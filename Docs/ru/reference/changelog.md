@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c854bec922ea7aecba775d7db76a02877899f141d15dbcad6c0806b78fd479d2"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6499589172011b189bfc59cb3f1097d9f41d412f2d10f343c0bc6ef2a8cdd786"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- `earcut.hpp` обновлён с 3.2.3 до 3.2.4. Используемые upstream имена `bMinX` и `diagMinX` заменяют два прежних `(FOnline Patch)` против shadowing в bbox, поэтому поставляемый заголовок теперь совпадает с upstream точно.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Геометрия спрайтовых сеток и детерминированный результат сохраняются, а удалённые локальные патчи больше не содержат смысловых отличий для повторного применения.
+
+## 2026.1.148-dev - 2026-11-30
 
 ### Изменено
 

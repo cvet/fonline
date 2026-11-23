@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update `earcut.hpp` from 3.2.3 to 3.2.4. Upstream's scoped `bMinX` and `diagMinX` names supersede the two former `(FOnline Patch)` bbox shadow fixes, so the vendored header now matches upstream exactly.
+
+### Migration
+
+- No project migration or compatibility change is required. Sprite mesh geometry and deterministic output are preserved, and the retired local patches have no remaining semantic delta to reapply.
+
+## 2026.1.148-dev - 2026-11-30
+
+### Changed
+
 - Add `--allow-unpublished-baseline` to the Engine version writer for exact local `HEAD` baselines when `origin/master` is an ancestor, preserving validation and published-history checks without publishing local work.
 
 ### Migration
