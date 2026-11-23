@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"07f05a01ba30f95080ed6d7d10c25d51cf12fabd9cc830cb452aae65ff348303"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c854bec922ea7aecba775d7db76a02877899f141d15dbcad6c0806b78fd479d2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- В writer версии Engine добавлен режим `--allow-unpublished-baseline` для baseline точного локального `HEAD`, когда `origin/master` является его предком; валидация и проверки опубликованной истории сохраняются без публикации локальной работы.
+
+### Миграция
+
+- Режим локального baseline не требует миграции проекта и не меняет совместимость. Обычная публикация продолжает использовать baseline fetched `origin/master`; локальные коммиты зависимостей могут использовать явный режим без изменения remote refs.
+
+## 2026.1.147-dev - 2026-11-30
 
 ### Изменено
 

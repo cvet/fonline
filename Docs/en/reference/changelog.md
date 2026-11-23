@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Add `--allow-unpublished-baseline` to the Engine version writer for exact local `HEAD` baselines when `origin/master` is an ancestor, preserving validation and published-history checks without publishing local work.
+
+### Migration
+
+- The local-baseline mode requires no project migration or compatibility change. Ordinary publication keeps using the fetched `origin/master` baseline; local dependency commits may advance through the explicit mode without changing remote refs.
+
+## 2026.1.147-dev - 2026-11-30
+
+### Changed
+
 - Update the bundled Catch2 test framework from 3.15.3 to the official 3.16.1 release assets.
 
 ### Migration
