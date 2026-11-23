@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Changed
+
+- Update the bundled Catch2 test framework from 3.15.3 to the official 3.16.1 release assets.
+
+### Migration
+
+- Catch2 3.16.1 requires no project migration. Test names, filters, reporter integration, native APIs, persisted data, the compatibility marker and resource formats remain unchanged.
+
+## 2026.1.146-dev - 2026-11-30
+
 ### Fixed
 
 - Guard the Animation Viewer's joint axis arrows and their constants with `FO_ENABLE_3D`. The arrows read `ModelAxisTips`, a 3D model type, so a configuration without 3D models could not compile the viewer.

@@ -4,7 +4,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 
 * AngelScript - [2.39.0 WIP 17.08.26 (0e6b5503)](https://github.com/anjo76/angelscript)
 * Asio - [asio-1.38.2](https://github.com/chriskohlhoff/asio)
-* Catch2 - [Catch2-3.15.3](https://github.com/catchorg/Catch2)
+* Catch2 - [Catch2-3.16.1](https://github.com/catchorg/Catch2)
 * Effekseer - [Effekseer-1.80.6](https://github.com/effekseer/Effekseer)
 * FreeType - [freetype-2.14.3](https://freetype.org)
 * Clipper2 - [Clipper2-2.0.1](https://github.com/AngusJohnson/Clipper2)

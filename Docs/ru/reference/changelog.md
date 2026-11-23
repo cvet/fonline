@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c33e28fe53a6dd3ed1d74662b4f0aa958bedbb7b3c256f14396d45563acb2814"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"07f05a01ba30f95080ed6d7d10c25d51cf12fabd9cc830cb452aae65ff348303"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Поставляемый фреймворк тестов Catch2 обновлён с 3.15.3 до официальных release assets 3.16.1.
+
+### Миграция
+
+- Catch2 3.16.1 не требует миграции проекта. Имена и фильтры тестов, интеграция reporter, нативные API, сохранённые данные, маркер совместимости и форматы ресурсов не меняются.
+
+## 2026.1.146-dev - 2026-11-30
 
 ### Исправлено
 
