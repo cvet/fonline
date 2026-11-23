@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6499589172011b189bfc59cb3f1097d9f41d412f2d10f343c0bc6ef2a8cdd786"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"772b11df740a9d55cb54d82dc93ebd62b40139f19e0e885a6449ca45f595f2e7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Безопасность
+
+- libpng обновлён с 1.6.58 до 1.6.59: исправлены use-after-free CVE-2026-46675 после неполного zTXt, iTXt или iCCP decompression, а также ошибки выделения памяти и сборки CMake upstream.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие PNG-ресурсы и форматы выпечки не меняются; достаточно пересобрать потребителей и ресурсы.
+
+## 2026.1.149-dev - 2026-11-30
 
 ### Изменено
 

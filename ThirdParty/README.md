@@ -20,7 +20,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * Theora - [libtheora-1.2.0](https://www.theora.org)
 * Vorbis - [libvorbis-1.3.7](https://xiph.org/vorbis)
 * imgui - [imgui-1.92.9b](https://github.com/ocornut/imgui)
-* libpng - [libpng-1.6.58](https://github.com/pnggroup/libpng)
+* libpng - [libpng-1.6.59](https://github.com/pnggroup/libpng)
 * LibreSSL - [4.3.2](https://www.libressl.org)
 * libbacktrace - [master 0b9b49c](https://github.com/ianlancetaylor/libbacktrace/tree/0b9b49cf4a2c9229fc052d6716e1528b2f23e91a)
 * llvm-libunwind - [llvmorg-23.1.1](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.1/libunwind)
