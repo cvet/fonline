@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"772b11df740a9d55cb54d82dc93ebd62b40139f19e0e885a6449ca45f595f2e7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b7cbed97a9bde4ea8c125d4da2e923d85f3de710abea8ee9cc2a88278c25e93c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Безопасность
+
+- ufbx обновлён с 0.23.0 до 0.23.1: исправлены переполнения буфера и целых чисел, выходы за границы памяти, обработка усечённого DEFLATE и загрузка внешних файлов из XML geometry cache на malformed inputs.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие FBX/model assets и форматы выпечки моделей не меняются; достаточно пересобрать потребителей и модели.
+
+## 2026.1.150-dev - 2026-11-30
 
 ### Безопасность
 

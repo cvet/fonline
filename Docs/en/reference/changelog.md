@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Security
 
+- Update ufbx from 0.23.0 to 0.23.1, fixing buffer and integer overflows, out-of-bounds access, truncated DEFLATE handling and XML geometry-cache external-file loading on malformed inputs.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing FBX/model source assets and baked model formats remain unchanged; rebuilding and rebaking model consumers is sufficient.
+
+## 2026.1.150-dev - 2026-11-30
+
+### Security
+
 - Update libpng from 1.6.58 to 1.6.59, fixing CVE-2026-46675 use-after-free after incomplete zTXt, iTXt or iCCP decompression and upstream allocation/CMake regressions.
 
 ### Migration

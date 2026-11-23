@@ -31,7 +31,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * ozz-animation - [0.17.0](https://github.com/guillaumeblanc/ozz-animation)
 * rpmalloc - [rpmalloc-2.0.1](https://github.com/mjansson/rpmalloc)
 * sqlite - [sqlite-amalgamation-3.53.4](https://sqlite.org)
-* ufbx - [ufbx-0.23.0](https://github.com/ufbx/ufbx)
+* ufbx - [ufbx-0.23.1](https://github.com/ufbx/ufbx)
 * unordered_dense - [unordered_dense-4.9.2](https://github.com/martinus/unordered_dense)
 * vkd3d - [vkd3d-2.1](https://gitlab.winehq.org/wine/vkd3d)
 * websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp)
