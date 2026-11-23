@@ -1859,4 +1859,103 @@ TEST_CASE("ServerCoverageProbeAcceptsDestroyedNativeArguments", "[server][sync][
     CHECK_THROWS_WITH(ordinary_conversion(), Catch::Matchers::ContainsSubstring("Entity access without sync"));
 }
 
+TEST_CASE("FullMapSpectatorsReceiveCritterEntryWithoutRecipientCover", "[server][map][observation]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto owners {MakeServerEntityLifetimeOwners(server, &static_map)};
+        ptr<Critter> cr {owners[0].dyn_cast<Critter>()};
+        ptr<Map> map {owners[2].dyn_cast<Map>()};
+        ptr<Player> full {owners[4].dyn_cast<Player>()};
+        auto bounded {safe_alloc::make_refcounted<Player>(server, ident_t {6}, safe_alloc::make_shared<ServerConnection>(server->Settings, NetworkServer::CreateDummyConnection(server->Settings), BakerTests::MakeTestChannelIdentity()))};
+        auto distant {safe_alloc::make_refcounted<Player>(server, ident_t {7}, safe_alloc::make_shared<ServerConnection>(server->Settings, NetworkServer::CreateDummyConnection(server->Settings), BakerTests::MakeTestChannelIdentity()))};
+        SyncContext ctx;
+        ctx.Activate();
+        auto release {scope_exit([&ctx]() noexcept {
+            ctx.Release();
+            ctx.Deactivate();
+        })};
+        vector<ptr<ServerEntity>> roots {cr, map, full, bounded, distant};
+        ctx.SyncEntities(roots);
+        auto clear {scope_exit([&]() noexcept {
+            safe_call([&] {
+                ctx.SyncEntities(roots);
+                full->ResetViewMap();
+                bounded->ResetViewMap();
+                distant->ResetViewMap();
+                if (map->GetCritter(cr->GetId())) {
+                    map->RemoveCritter(cr);
+                    cr->SetMapId({});
+                }
+            });
+        })};
+        full->SetViewMap(map, mpos {10, 10});
+        bounded->SetViewMap(map, mpos {10, 10}, 3);
+        distant->SetViewMap(map, mpos {20, 20}, 2);
+
+        ptr<ServerConnection> full_connection {full->GetConnection()};
+        ptr<ServerConnection> bounded_connection {bounded->GetConnection()};
+        ptr<ServerConnection> distant_connection {distant->GetConnection()};
+
+        for (ptr<ServerConnection> connection : {full_connection, bounded_connection, distant_connection}) {
+            auto out_buf {connection->WriteBuf()};
+            out_buf->ResetBuf();
+        }
+
+        auto check_message = [](ptr<ServerConnection> connection, NetMessage expected, string_view observer) {
+            INFO(observer);
+            auto out_buf {connection->WriteBuf()};
+            NetInBuffer packet {8};
+            packet.AddData(out_buf->GetData());
+            REQUIRE(packet.NeedProcess());
+            CHECK(packet.ReadMsg() == expected);
+            CHECK(packet.Read<ident_t>() == ident_t {1});
+
+            while (packet.GetUnreadSize() != 0) {
+                ignore_unused(packet.Read<uint8_t>());
+            }
+
+            packet.ShrinkReadBuf();
+            CHECK(packet.GetBufferedUnreadSize() == 0);
+            out_buf->ResetBuf();
+        };
+
+        // The map fan-out owns the subject, not the independent spectator roots
+        vector<ptr<ServerEntity>> subject_roots {cr, map};
+        ctx.SyncEntities(subject_roots);
+        CHECK_FALSE(IsEntityAccessValid(full, false));
+        CHECK_FALSE(IsEntityAccessValid(bounded, false));
+        CHECK_NOTHROW(server->MapMngr.AddCritterToMap(cr, map, mpos {10, 10}, mdir {}, ident_t {}));
+        CHECK(map->GetCritter(cr->GetId()));
+        CHECK(map->IsSpectatorEntityVisible(bounded->GetId(), cr->GetId()));
+        CHECK_FALSE(map->IsSpectatorEntityVisible(distant->GetId(), cr->GetId()));
+        CHECK_FALSE(IsEntityAccessValid(full, false));
+        CHECK_FALSE(IsEntityAccessValid(bounded, false));
+
+        check_message(full_connection, NetMessage::AddCritter, "full-map entry");
+        check_message(bounded_connection, NetMessage::AddCritter, "bounded entry");
+        {
+            auto out_buf {distant_connection->WriteBuf()};
+            CHECK(out_buf->IsEmpty());
+        }
+
+        CHECK_NOTHROW(server->MapMngr.RemoveCritterFromMap(cr, map));
+        CHECK_FALSE(map->GetCritter(cr->GetId()));
+        CHECK_FALSE(map->IsSpectatorEntityVisible(bounded->GetId(), cr->GetId()));
+        CHECK_FALSE(map->IsSpectatorEntityVisible(distant->GetId(), cr->GetId()));
+        check_message(full_connection, NetMessage::RemoveCritter, "full-map removal");
+        check_message(bounded_connection, NetMessage::RemoveCritter, "bounded removal");
+        {
+            auto out_buf {distant_connection->WriteBuf()};
+            CHECK(out_buf->IsEmpty());
+        }
+    }));
+}
+
 FO_END_NAMESPACE

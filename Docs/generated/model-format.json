@@ -419,7 +419,7 @@
       "context": "description",
       "repeatable": true,
       "stability": "experimental",
-      "description": "Selects a compile-time layer slot. Selecting a layer clears the mesh selector and moves subsequent modifiers to a dummy link until Root or Attach creates an active link.",
+      "description": "Selects a compile-time layer slot. Selecting a layer clears the mesh selector and moves subsequent modifiers to a dummy link until Root, Attach, or AttachParticles creates an active link.",
       "runtime_effect": "The selected layer participates only when its project-provided model-layer value is non-zero.",
       "source": [
         {
@@ -442,7 +442,7 @@
       "context": "selected Layer",
       "repeatable": true,
       "stability": "experimental",
-      "description": "Selects the exact non-zero value that activates the next Root or Attach entry. Selecting a value also clears the mesh selector and current link.",
+      "description": "Selects the exact non-zero value that activates the next Root, Attach, or AttachParticles entry. Selecting a value also clears the mesh selector and current link.",
       "runtime_effect": "A link is active only when the runtime layer array contains this exact value at the selected index.",
       "source": [
         {
@@ -1507,8 +1507,8 @@
     {
       "id": "model-format.rule.layer-zero",
       "name": "Layer zero value is inactive",
-      "requirement": "A runtime layer value of zero selects no link; authored Root and Attach entries require a non-zero Value.",
-      "rationale": "The composition loop skips zero layer values and the baker rejects links created with zero.",
+      "requirement": "A runtime layer value of zero selects no link. Root with a selected Layer and Attach/AttachParticles require a non-zero Value; Root with no selected Layer configures the default link.",
+      "rationale": "The composition loop skips zero layer values, and the baker rejects layer-selected links created with zero.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
@@ -1785,5 +1785,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "30a6b3d0a761d89a8a48aa25bc7cfa4eccc998c37b923913f15bdccd999e5320"
+  "contract_digest": "11a43cc7df987c12b01887ff93a9078c921ba5d1a683850ee42fa7300489de03"
 }

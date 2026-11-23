@@ -22200,6 +22200,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.233-dev, Added and Migration.",
       "compatibility": "The inventory digest changes. No existing script signature, saved data layout or network message changes. New callers require the matching server and generated script API.",
       "owner": "server-runtime"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.5f1f37cedf060ada",
+      "baseline_contract_sha256": "cb95562be95b9bded96081478834f621504fff2bf8b5401ba90d20c1a1498f64",
+      "current_contract_sha256": "a004d56b565ee8c63cde9e430fdca32f2d5e4f2a7b9056c2b3a18b73d35bfd0e",
+      "classification": "breaking",
+      "rationale": "Correct an overbroad generated requirement, without changing the parser or composition loop: ModelInfoBaker configures DefaultLink when Root has no selected Layer; selected-layer Root and Attach/AttachParticles require nonzero Value. ModelInstance still skips zero runtime layer values.",
+      "migration": "No asset or runtime migration. Retain existing default-root assets and the existing rejection of selected-layer zero values. See Docs/en/how-to/content/model-format.md#root-modifiers and BuildTools/ModelFormatInterface.json; source controls are ModelInfoBaker.cpp default-link selection and ModelInstance.cpp layer iteration.",
+      "release_note": "Docs/en/reference/changelog.md Current (2026.1.234-dev, 2026-12-19) and Docs/ru/reference/changelog.md",
+      "compatibility": "Editorial contract correction only; no grammar, default, valid input, baked format, runtime behavior or ABI changes. The comparator conservatively treats requirement fields as structural; its classification is retained.",
+      "owner": "model-format"
+    },
+    {
+      "domain": "particle-format",
+      "change_id": "particle-format-change.modified.d047210db840c95d",
+      "baseline_contract_sha256": "76a6066e8fe9fa8ecacdfe937ce14bda1ddd5fa8d1b621d8219c4c4708ae35b3",
+      "current_contract_sha256": "e8d6fc76e192f460f3a3116d934f1d3f407402dd648b16ad02002a2d106e688b",
+      "classification": "breaking",
+      "rationale": "Correct the SPARK-only wording: ParticleSprite::IsPlaying calls ParticleSystem::IsActive, which delegates to the selected ParticleRuntimeSystem, including Effekseer. No particle runtime implementation changes.",
+      "migration": "No effect or caller migration. Existing SPARK and Effekseer activity behavior is preserved; an active Effekseer instance does not require SPARK. See Source/Client/ParticleSprites.h, VisualParticles.cpp and EffekseerExtension.cpp.",
+      "release_note": "Docs/en/reference/changelog.md Current (2026.1.234-dev, 2026-12-19) and Docs/ru/reference/changelog.md",
+      "compatibility": "Editorial contract correction only. Play/Stop/SetTime/SetDir, backend selection, sprite formats, resource schemas and ABI remain unchanged; the conservative structural classification is retained.",
+      "owner": "particle-runtime"
+    },
+    {
+      "domain": "particle-format",
+      "change_id": "particle-format-change.modified.e9b4b1b3462ea8d3",
+      "baseline_contract_sha256": "76a6066e8fe9fa8ecacdfe937ce14bda1ddd5fa8d1b621d8219c4c4708ae35b3",
+      "current_contract_sha256": "e8d6fc76e192f460f3a3116d934f1d3f407402dd648b16ad02002a2d106e688b",
+      "classification": "breaking",
+      "rationale": "State the existing ParticleManager computation explicitly: nonzero Render.Animation3dFPS produces rounded 1000/FPS milliseconds, rather than treating the frequency itself as milliseconds. For example, 40 FPS gives 25 ms; zero keeps the threshold at zero.",
+      "migration": "No setting or effect migration; preserve every existing value and unit. Source/Client/VisualParticles.cpp computes the threshold and uses it for draw timing. This corrects documentation, not the simulation or timing implementation.",
+      "release_note": "Docs/en/reference/changelog.md Current (2026.1.234-dev, 2026-12-19) and Docs/ru/reference/changelog.md",
+      "compatibility": "No runtime/default/unit/API/format/ABI change. The existing FPS setting remains a frequency; only its documented conversion is corrected. The comparator conservative requirement-field classification is retained.",
+      "owner": "particle-runtime"
+    },
+    {
+      "domain": "audio",
+      "change_id": "audio-change.modified.38506c9e0acf6797",
+      "baseline_contract_sha256": "dda0200b9f64d96857e07b0886c7782aa65a1aa7291f39ffe250e5bff49dc32a",
+      "current_contract_sha256": "6fbda12efd01548b515bc1d6fc18b702df4ccac7aaf0fb8d771a02be8732cc29",
+      "classification": "breaking",
+      "rationale": "Correct an omitted qualifier: AudioBaker rejects malformed WAV/Ogg inputs, not all supported WAV and passthrough Ogg. Its existing valid Vorbis copy and WAV decode/encode/write paths in Source/Tools/AudioBaker.cpp remain unchanged.",
+      "migration": "No asset conversion or caller migration. Existing valid WAV and Ogg inputs remain accepted; malformed inputs still fail. Preserve the separate runtime decode/device diagnostics and do not treat a zero sound handle as content validation.",
+      "release_note": "Docs/en/reference/changelog.md Current (2026.1.234-dev, 2026-12-19) and Docs/ru/reference/changelog.md",
+      "compatibility": "Editorial rationale correction only; no codec, accepted format, baker/runtime behavior, packet, resource schema or ABI change. Conservative rationale-field classification is retained.",
+      "owner": "audio-content-pipeline"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.8dd0eb3319844669",
+      "baseline_contract_sha256": "bee48d6189b378c842056e5a5e6454fb1de26724e67148a9f183e6e120bc721e",
+      "current_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "classification": "breaking",
+      "rationale": "The cumulative native-codegen inventory grows from 2642 to 2648 symbols across the agent integration and the off-map group split. Additions are Agent.MaxRunningOperations, Game.AgentCancelOperation on client and server, Game.GetEntityProperty and Game.IsMapperHiddenSpritesVisible in the mapper, and Critter.LeaveOffMapGroup on the server.",
+      "migration": "When upgrading directly from 2026.1.231-dev, add Agent.MaxRunningOperations = 32 to main configs with an explicit Agent group. Regenerate script bindings, rebuild the affected applications and bake their resources together. New users of Critter.LeaveOffMapGroup must cover the source group and register a separate trip if the project tracks travel. See Docs/en/how-to/project/agent-host.md and Docs/en/explanation/runtime/server.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.232-dev and 2026.1.233-dev, Added and Migration.",
+      "compatibility": "Strict inventory consumers must adopt the new digest and use matching application binaries and generated metadata. Existing signatures, persisted data, network messages and the MigrationRule Version marker are unchanged.",
+      "owner": "runtime"
     }
   ]
 }

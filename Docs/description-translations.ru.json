@@ -11752,8 +11752,8 @@
           "translation": "Диагностика декодера"
         },
         "/validation_rules/@id=audio.validation.decoder-diagnostics/rationale": {
-          "source_sha256": "1c6419235429cf947b3190dfe7a83c01b86309839c1acd332f766a55a6f9a24e",
-          "translation": "WAV и Ogg без перекодирования отклоняются во время запекания, а существующий ресурс, который нельзя декодировать в runtime, записывает ошибку и входит в debugger вместо незаметного успеха с тишиной."
+          "source_sha256": "de1712e4eee1b011a154e0a540acf3d5d60695278326eed07b73546e133acbe8",
+          "translation": "Некорректные WAV и Ogg без перекодирования отклоняются во время запекания, а существующий ресурс, который нельзя декодировать во время выполнения, записывает ошибку и входит в отладчик вместо незаметного успеха с тишиной."
         },
         "/validation_rules/@id=audio.validation.decoder-diagnostics/requirement": {
           "source_sha256": "02c368a5026bb90220fc6e7b53d52f8b9d6861046dc4efacf13a9ac65e389d39",
@@ -17806,12 +17806,12 @@
           "translation": "Нулевой layer value неактивен"
         },
         "/rules/@id=model-format.rule.layer-zero/rationale": {
-          "source_sha256": "d14a520aacb01091515ebf829cdfba99efbb3740fedb2d440f4c39ccaf8413cf",
-          "translation": "Composition loop пропускает ноль, baker запрещает links с нулём."
+          "source_sha256": "dad724f0ff6ca2bbd92e1826224f5282e83a50bd829927f8cec2f06cc9703681",
+          "translation": "Цикл композиции пропускает нулевые значения слоёв, а подсистема запекания отклоняет выбираемые по слою связи, созданные с нулевым значением."
         },
         "/rules/@id=model-format.rule.layer-zero/requirement": {
-          "source_sha256": "e76ca9aa1c843fac4e416a21bfc8fb8f4e3027478524b641532426db77b97598",
-          "translation": "Runtime value 0 не выбирает link; authored Root и Attach требуют ненулевого Value."
+          "source_sha256": "5b939fb5270608f688757e2406932359043f5faa43520a96419c04d6e17ad9b8",
+          "translation": "Значение слоя 0 во время выполнения не выбирает ни одной связи. Root с выбранным Layer, а также Attach/AttachParticles требуют ненулевого Value; Root без выбранного Layer настраивает связь по умолчанию."
         },
         "/rules/@id=model-format.rule.lexical-syntax/name": {
           "source_sha256": "ec76a0e45019e46944cf387de4dcddb1bdd3f99efc0d3972a233ee95633ef2b4",
@@ -18116,8 +18116,8 @@
           "translation": "Included directives становятся частью concrete description до validation и baking."
         },
         "/tokens/@id=model-format.token.layer/description": {
-          "source_sha256": "508962b52c2010ff9582869bf61a4c6216e043cc790ea37cf4b3ca96107b8511",
-          "translation": "Выбирает compile-time layer slot. Очищает mesh selector и переводит modifiers на dummy link, пока Root или Attach не создаст active link."
+          "source_sha256": "d0bcef0ba9692fb7d971f66331e94c90f6124cfe0e2579981bb947b25b4700f0",
+          "translation": "Выбирает задаваемый при компиляции слот слоя. Очищает селектор сетки и переводит последующие модификаторы на фиктивную связь, пока Root, Attach или AttachParticles не создаст активную связь."
         },
         "/tokens/@id=model-format.token.layer/runtime_effect": {
           "source_sha256": "0340bde4644bb4d80c7e235092b49f48ba6b6300038ac35e79304c99398a20bf",
@@ -18268,8 +18268,8 @@
           "translation": "Ненулевые values умножают model transform или speed chain; ноль не даёт вклада."
         },
         "/tokens/@id=model-format.token.value/description": {
-          "source_sha256": "e548c9f028ef335d7c3302800fa7f2a37750cca8794eb6b6bb5ea7e1725f36d1",
-          "translation": "Выбирает точное ненулевое значение, активирующее следующую entry Root или Attach; также очищает mesh selector и current link."
+          "source_sha256": "64129c47edaa68829b18ad42ca55007414490f9b1af2b1fd34ddb08b66c1ca01",
+          "translation": "Выбирает точное ненулевое значение, активирующее следующую запись Root, Attach или AttachParticles; также очищает селектор сетки и текущую связь."
         },
         "/tokens/@id=model-format.token.value/runtime_effect": {
           "source_sha256": "6f3a50d8f41b23b705aa2b3916b125b2f9630805b57079a058e9518a594a3aa6",
@@ -19927,12 +19927,12 @@
           "translation": "Семантика анимации ParticleSprite"
         },
         "/runtime_rules/@id=particle-format.runtime.sprite-semantics/rationale": {
-          "source_sha256": "e7197c480a5d0df54a5034bca58cd3e065526aff70f257105ab2159170f88262",
-          "translation": "Универсальные элементы управления анимацией Sprite не соответствуют временной шкале SPARK или выбору направления."
+          "source_sha256": "f1c92bafd83635407e67b0be037b487afb0be839600b8fc88d8c06625c8f0918",
+          "translation": "Универсальные элементы управления анимацией Sprite не соответствуют временной шкале частиц или выбору направления."
         },
         "/runtime_rules/@id=particle-format.runtime.sprite-semantics/requirement": {
-          "source_sha256": "34f5c8fbd28837f1751c7e6649c24b49093ff6648a02e5b3f6b91f108e0d8578",
-          "translation": "ParticleSprite нельзя копировать и он никогда не участвует в hit test; Play пересоздаёт систему, Stop ничего не делает, SetTime и SetDir игнорируются, а IsPlaying отражает активное состояние SPARK."
+          "source_sha256": "63b4e732637f50f950e4a51c63eeba26c2a220786fb9e3bb38bf831c3dd7839a",
+          "translation": "ParticleSprite нельзя копировать и он никогда не проверяет попадание указателя; Play пересоздаёт систему, Stop ничего не делает, SetTime и SetDir игнорируются, а IsPlaying отражает активное состояние выбранной подсистемы."
         },
         "/runtime_rules/@id=particle-format.runtime.update-cadence/name": {
           "source_sha256": "fcf4ceb9053d713e20dd4bde9b336fcc9a7cebc8f8ca0f5d87f6c74ec14b7cda",
@@ -19943,8 +19943,8 @@
           "translation": "Симуляция частиц использует общую настройку 3D-анимации, а не отдельный FPS частиц."
         },
         "/runtime_rules/@id=particle-format.runtime.update-cadence/requirement": {
-          "source_sha256": "61829bdc1bb9b2f5b748de3b1325ceca4b78676413e87bf57adeeae3eb9d8829",
-          "translation": "Render.Animation3dFPS задаёт порог обновления частиц в миллисекундах; ноль оставляет нулевой порог и тем самым допускает обновление каждый кадр."
+          "source_sha256": "d8964dcc3e067d7584ea624c4ea050dc9d81871cd0f479c2be08e303306ef267",
+          "translation": "Render.Animation3dFPS задаёт частоту, по которой вычисляется порог обновления частиц в миллисекундах; при ненулевой частоте это округлённое значение 1000 / Render.Animation3dFPS. Ноль оставляет нулевой порог и тем самым допускает обновление каждый кадр."
         },
         "/runtime_rules/@id=particle-format.runtime.world-rebase/name": {
           "source_sha256": "775d7b45f5d2704e466ce0ce561098563989c0a138139bbaa379de489d6b2c64",

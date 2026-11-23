@@ -2649,7 +2649,7 @@
       "id": "particle-format.runtime.update-cadence",
       "name": "Update cadence",
       "stability": "experimental",
-      "requirement": "Render.Animation3dFPS sets the millisecond particle update threshold; zero leaves the threshold at zero and therefore permits an update every frame.",
+      "requirement": "Render.Animation3dFPS determines the millisecond particle update threshold as rounded 1000 / Render.Animation3dFPS when nonzero; zero leaves the threshold at zero and therefore permits an update every frame.",
       "rationale": "Particle simulation cadence shares the 3D animation setting rather than owning an independent particle FPS.",
       "source": [
         {
@@ -2712,8 +2712,8 @@
       "id": "particle-format.runtime.sprite-semantics",
       "name": "ParticleSprite animation semantics",
       "stability": "experimental",
-      "requirement": "ParticleSprite is non-copyable and never hit-tests; Play respawns, Stop is a no-op, SetTime and SetDir are ignored, and IsPlaying mirrors SPARK active state.",
-      "rationale": "Generic Sprite animation controls do not map to SPARK timeline or direction selection.",
+      "requirement": "ParticleSprite is non-copyable and never hit-tests; Play respawns, Stop is a no-op, SetTime and SetDir are ignored, and IsPlaying mirrors the selected backend active state.",
+      "rationale": "Generic Sprite animation controls do not map to the selected particle backend timeline or direction selection.",
       "source": [
         {
           "path": "Source/Client/ParticleSprites.h",

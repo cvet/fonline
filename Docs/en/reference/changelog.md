@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-19
 
+### Documentation
+
+- Correct generated audio, model and particle contract descriptions. AudioBaker rejects malformed WAV and passthrough Ogg inputs rather than all such inputs. Model documentation includes `AttachParticles` as an active-link creator and distinguishes `Root` without a selected `Layer`, which configures the default link. Particle documentation states the rounded `1000 / Render.Animation3dFPS` update threshold and that `IsPlaying` reflects the selected backend's active state.
+
+### Fixed
+
+- Cover full-map spectator notifications when a critter enters or leaves a map without recipient entity cover. The regression test drains the queued `AddCritter` and `RemoveCritter` frames for the full-map and nearby bounded observers, requires the expected subject id with no duplicate frames and confirms no delivery to a distant bounded observer.
+
+### Migration
+
+- Baseline `2026.1.233-dev` to `2026.1.234-dev`. No project migration is required: generated documentation, Russian translations and a native regression test change, while runtime behavior, APIs, properties, serialization, networking, resource schemas and the central `MigrationRule Version` marker `0.0.98` are unchanged. Regenerate the affected documentation models and references, and rebuild the native test target to run the new coverage.
+
+## 2026.1.233-dev - 2026-12-19
+
 ### Added
 
 - Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
