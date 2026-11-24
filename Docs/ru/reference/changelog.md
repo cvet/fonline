@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"41d74746f85f9b7557caf993cff3fce993ea5fd0aa19d7e1f2c26b2fad55acf2"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"208b6300090af29c63e38026ec733adafc37079ce66197dc3997cf1fd61b669b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Безопасность
+
+- mongo-c-driver обновлён с 2.4.0 до 2.5.9, включая CVE-2026-129939: значения URI скрываются в ошибках и журналах. Патчи cross-build, pruning, packaging и protocol consistency сохранены, а upstream handshake grouping заменяет прежний патч против расхода памяти препроцессором MSVC.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки MongoDB и сохранённые записи сохраняют свои значения. Проверка журналов на ранее раскрытые credentials выполняется как обычная security hygiene, а не как миграция данных.
+
+## 2026.1.154-dev - 2026-11-30
 
 ### Изменено
 

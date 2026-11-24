@@ -26,7 +26,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * llvm-libunwind - [llvmorg-23.1.6](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6/libunwind)
 * meshoptimizer - [v1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3)
 * Monocypher - [4.0.3](https://monocypher.org)
-* mongo-c-driver - [mongo-c-driver-2.4.0](https://github.com/mongodb/mongo-c-driver)
+* mongo-c-driver - [mongo-c-driver-2.5.9](https://github.com/mongodb/mongo-c-driver)
 * ogg - [libogg-1.3.6](https://xiph.org/ogg)
 * ozz-animation - [0.17.0](https://github.com/guillaumeblanc/ozz-animation)
 * rpmalloc - [rpmalloc-2.0.1](https://github.com/mjansson/rpmalloc)

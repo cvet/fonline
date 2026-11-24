@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Security
+
+- Update mongo-c-driver from 2.4.0 to 2.5.9, including CVE-2026-129939 redaction of URI values in errors and logs. Cross-build, pruned-test, packaging and protocol consistency patches are preserved; upstream's handshake grouping supersedes the former MSVC preprocessor-memory patch.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing MongoDB connection settings and persisted records keep their meanings. Review logs for previously unredacted credentials only as part of normal security hygiene, not as a data migration.
+
+## 2026.1.154-dev - 2026-11-30
+
 ### Changed
 
 - Update SQLite from 3.53.4 to the official 3.54.1 amalgamation. The published SHA3-256 and source ID are verified, and the retained sources remain byte-identical to upstream with the engine allocator configuration kept in CMake.
