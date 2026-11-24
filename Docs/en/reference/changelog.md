@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update meshoptimizer from 1.2 to 1.3, including stable permissive simplification, geometry-border fixes and codec optimizations while retaining the complete upstream core, including the new experimental remesher and normal generation.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing model assets and baked mesh formats keep their meanings; deterministic model baking and mesh tests are revalidated before adoption.
+
+## 2026.1.152-dev - 2026-11-30
+
+### Changed
+
 - Advance the `llvm-libunwind` pin from 23.1.1 to 23.1.6. The retained `libunwind/` payload is byte-identical between those releases, so no vendored source or local patch changes are required.
 
 ### Migration

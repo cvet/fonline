@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ab38130803f337b1d0ada757595d4816f74f6126c7c42696a0a54b100ca92c12"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d7f0fb4a836e199b85da5f628d28391783b51bf2c05fbf885676d11c4bd297f1"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- meshoptimizer обновлён с 1.2 до 1.3: стабильный permissive simplification, исправления геометрических границ и оптимизации кодеков. Полное upstream core сохранено, включая новые экспериментальные remesher и генерацию нормалей.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие модели и форматы выпечки сеток сохраняют свои значения; перед принятием повторно проверяются детерминированная выпечка и mesh tests.
+
+## 2026.1.152-dev - 2026-11-30
 
 ### Изменено
 
