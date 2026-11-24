@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5cae3c6dc50342f0a81d71409d2a2cc50711a60615c962db15cbdd293eae5a26"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a4153c80b30d094263e31cbd2de898551e2a34971e93a104ce3594d7497504b5"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Tracy обновлён с 0.13.1 до 0.15.0: переработка lock events, deadlock detection и улучшения profiling UI. Upstream теперь отключает profiling по умолчанию, поэтому прежний default-off patch удалён.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Profiling остаётся opt-in в текущих presets и отключён по умолчанию. Конфигурации enabled и disabled проверяются раздельно.
+
+## 2026.1.158-dev - 2026-11-30
 
 ### Изменено
 

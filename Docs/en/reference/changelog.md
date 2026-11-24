@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update Tracy from 0.13.1 to 0.15.0, including the lock-event rewrite, deadlock detection and profiling UI improvements. Upstream now disables profiling by default, so the former default-off patch is retired.
+
+### Migration
+
+- No project migration or compatibility change is required. Profiling remains opt-in under existing presets and disabled by default. Validate enabled and disabled profiler configurations separately.
+
+## 2026.1.158-dev - 2026-11-30
+
+### Changed
+
 - Update Dear ImGui from 1.92.9b to 1.93.0, including the revised ImDrawList stroke rendering, font/backend fixes and table regressions. Preserve the fresh-table NaN-weight guard.
 
 ### Migration

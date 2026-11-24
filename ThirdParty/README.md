@@ -16,7 +16,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * small_vector - [small_vector-0.10.2](https://github.com/gharveymn/small_vector)
 * spark - [SPARK master ff3e1c8](https://github.com/fredakilla/SPARK)
 * SPIRV-Cross - [SPIRV-Cross-1.4.357.0](https://github.com/KhronosGroup/SPIRV-Cross)
-* tracy - [tracy-0.13.1](https://github.com/wolfpld/tracy)
+* tracy - [tracy-0.15.0](https://github.com/wolfpld/tracy)
 * Theora - [libtheora-1.2.0](https://www.theora.org)
 * Vorbis - [libvorbis-1.3.7](https://xiph.org/vorbis)
 * imgui - [imgui-1.93.0](https://github.com/ocornut/imgui)
