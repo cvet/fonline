@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d812bc70ff4364a988b4343899a45e329d7bc8fe1ff4c030cee1eb8abc6de540"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5cae3c6dc50342f0a81d71409d2a2cc50711a60615c962db15cbdd293eae5a26"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Dear ImGui обновлён с 1.92.9b до 1.93.0: новая отрисовка ImDrawList, исправления font/backend и table regressions. Защита от NaN weights в новых таблицах сохранена.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Объявления GUI и настройки сохраняют свои значения. `ImDrawListFlags` слит с `ImDrawFlags`; устаревшие имена недоступны при `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`, которую задаёт конфигурация движка, поэтому потребители custom ImDrawList читают `Flags` как `ImDrawFlags` и заменяют `ImDrawListFlags_AntiAliasedLines` на `ImDrawFlags_AALines`. Линии наложения Animation Viewer переведены в этом же шаге. Потребители custom ImDrawList должны учитывать и документированные half-pixel различия вместо legacy offsets; native GUI и embedded-client проверки повторяются.
+
+## 2026.1.157-dev - 2026-11-30
 
 ### Изменено
 

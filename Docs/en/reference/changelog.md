@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update Dear ImGui from 1.92.9b to 1.93.0, including the revised ImDrawList stroke rendering, font/backend fixes and table regressions. Preserve the fresh-table NaN-weight guard.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing GUI declarations and settings keep their meanings. `ImDrawListFlags` is merged into `ImDrawFlags`; the obsolete names are unavailable under `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`, which the Engine configuration defines, so custom `ImDrawList` consumers read `Flags` as `ImDrawFlags` and replace `ImDrawListFlags_AntiAliasedLines` with `ImDrawFlags_AALines`. The overlay lines of the Animation Viewer are adapted in this step. Custom `ImDrawList` consumers should also expect the documented half-pixel rendering differences rather than legacy offsets; native GUI and embedded-client checks are revalidated.
+
+## 2026.1.157-dev - 2026-11-30
+
+### Changed
+
 - Update SDL from 3.4.14 to 3.4.20, including Windows relative-mouse, Vulkan binding, Android audio/input and controller fixes. Preserve the Android Java glue boundary; the revision header and its template carry the revision of the official release archive.
 
 ### Migration
