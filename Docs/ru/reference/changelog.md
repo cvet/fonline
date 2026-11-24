@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"04e10f1ad7fc2e6f108d657990dbd25a0fd5bc64348bbc97c312b4d7efc5ba7a"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fd50ee458445f92e4df0f1a1064ed365a74d7219caa574ebd52d54c78adfd4ee"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- glslang и SPIRV-Cross обновлены вместе, как одна граница Vulkan SDK, с 1.4.357.0 до 1.4.363.0. glslang приносит релизы 16.5.0 и 16.6.0: `GL_EXT_split_barrier`, `GL_QCOM_multiple_wait_queues`, `GL_QCOM_image_processing3`, `GL_EXT_function_control_attributes`, `GL_EXT_cooperative_matrix_maintenance1` и `GL_EXT_optional_input_attachment_index`, более строгие проверки аргументов `abortEXT` и `printf`, свёртку bit cast и гиперболических функций, исправления неопределённых сдвигов, рекурсии макросов, нескольких out-of-bounds read и iomapper. SPIRV-Cross приносит поддержку long vector и conservative depth в GLSL, исправления порядка `row_major` у push-constant, объявлений undef-блоков и zero-initializer переменных цикла в HLSL, эмуляцию depth clip в Metal, зарезервированные имена типов и исправление stride массивов структур. Сохранены исправление затенения имени для MSVC `/W4` и CMake-значения no-tests/no-install.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Исходники эффектов, формат эффектов, настройки, сохранённые данные и сетевые форматы не меняются. Скомпилированные данные эффектов создаёт resource bake, поэтому после обновления выполните полную выпечку, чтобы обновить выходы SPIR-V и Direct3D; тесты `EffectBaker*` повторно проверяют генерацию Direct3D bytecode и кода level 9.
+
+## 2026.1.160-dev - 2026-11-30
 
 ### Безопасность
 
