@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5bc60f2023d25f523703869cefdfbe7c3e88212fb9478ff43ce7ed8f00eb56fe"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d812bc70ff4364a988b4343899a45e329d7bc8fe1ff4c030cee1eb8abc6de540"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- SDL обновлён с 3.4.14 до 3.4.20: исправления Windows relative-mouse, Vulkan binding, Android audio/input и контроллеров. Граница Android Java glue сохранена; заголовок ревизии и его шаблон несут ревизию официального release-архива.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки ввода, окон, звука и рендеринга сохраняют свои значения; повторно проверяются нативное клиентское взаимодействие и все клиентские платформенные сборки.
+
+## 2026.1.156-dev - 2026-11-30
 
 ### Изменено
 

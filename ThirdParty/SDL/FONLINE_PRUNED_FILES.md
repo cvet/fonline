@@ -69,3 +69,4 @@ Removed paths:
 - src/hidapi/windows/hidtest.vcproj
 - src/hidapi/windows/hidtest.vcxproj
 - include/SDL3/SDL_test*.h
+- src/render/gpu/shaders/*.hlsl

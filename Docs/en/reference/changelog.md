@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update SDL from 3.4.14 to 3.4.20, including Windows relative-mouse, Vulkan binding, Android audio/input and controller fixes. Preserve the Android Java glue boundary; the revision header and its template carry the revision of the official release archive.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing input, windowing, audio and renderer settings keep their meanings; native client interaction and all client platform builds are revalidated.
+
+## 2026.1.156-dev - 2026-11-30
+
+### Changed
+
 - Update Effekseer from 1.80.6 to 1.80.8. Preserve the source-first Editor, shared zlib/libpng/Ogg/Vorbis wiring, English-only resources and Latin font subset; upstream's `size_t` draw-index offset conversion supersedes the previous local formatting/cast delta.
 
 ### Migration
