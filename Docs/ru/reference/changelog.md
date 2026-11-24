@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d7f0fb4a836e199b85da5f628d28391783b51bf2c05fbf885676d11c4bd297f1"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"41d74746f85f9b7557caf993cff3fce993ea5fd0aa19d7e1f2c26b2fad55acf2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- SQLite обновлён с 3.53.4 до официальной amalgamation 3.54.1. Опубликованные SHA3-256 и source id проверены, сохранённые исходники остаются байт-идентичными upstream, а конфигурация аллокатора движка сохраняется в CMake.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие файлы БД, схемы и сохранённые записи сохраняют свои значения; повторно проверяются reconnect, snapshot и persistence tests.
+
+## 2026.1.153-dev - 2026-11-30
 
 ### Изменено
 

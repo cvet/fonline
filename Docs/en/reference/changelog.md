@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update SQLite from 3.53.4 to the official 3.54.1 amalgamation. The published SHA3-256 and source ID are verified, and the retained sources remain byte-identical to upstream with the engine allocator configuration kept in CMake.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing database files, schemas and persisted records keep their meanings; database reconnect, snapshot and persistence tests are revalidated.
+
+## 2026.1.153-dev - 2026-11-30
+
+### Changed
+
 - Update meshoptimizer from 1.2 to 1.3, including stable permissive simplification, geometry-border fixes and codec optimizations while retaining the complete upstream core, including the new experimental remesher and normal generation.
 
 ### Migration
