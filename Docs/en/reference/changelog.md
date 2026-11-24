@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Changed
+
+- Update Effekseer from 1.80.6 to 1.80.8. Preserve the source-first Editor, shared zlib/libpng/Ogg/Vorbis wiring, English-only resources and Latin font subset; upstream's `size_t` draw-index offset conversion supersedes the previous local formatting/cast delta.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing `.efk` and `.efkproj` content keep their formats and meanings; embedded-client effects and the standalone Editor are revalidated.
+
+## 2026.1.155-dev - 2026-11-30
+
 ### Security
 
 - Update mongo-c-driver from 2.4.0 to 2.5.9, including CVE-2026-129939 redaction of URI values in errors and logs. Cross-build, pruned-test, packaging and protocol consistency patches are preserved; upstream's handshake grouping supersedes the former MSVC preprocessor-memory patch.

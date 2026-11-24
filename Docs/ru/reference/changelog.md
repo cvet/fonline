@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"208b6300090af29c63e38026ec733adafc37079ce66197dc3997cf1fd61b669b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5bc60f2023d25f523703869cefdfbe7c3e88212fb9478ff43ce7ed8f00eb56fe"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Effekseer обновлён с 1.80.6 до 1.80.8. Source-first Editor, общие zlib/libpng/Ogg/Vorbis, English-only ресурсы и Latin font subset сохранены; upstream `size_t` draw-index offset conversion заменяет прежнее локальное форматирование/cast.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие `.efk` и `.efkproj` сохраняют форматы и значения; повторно проверяются embedded-client effects и standalone Editor.
+
+## 2026.1.155-dev - 2026-11-30
 
 ### Безопасность
 

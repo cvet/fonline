@@ -1,7 +1,7 @@
 # FOnline ThirdParty pruning notes
 
-Upstream: Effekseer 1.80.6, tag `1806`, commit
-`93dd29c7b4e353fcef6186fe4ac74c9757243550`.
+Upstream: Effekseer 1.80.8, tag `1808`, commit
+`b5700082b49bc5f919610880dafddc90211a9a4e`.
 
 This is a source-only vendor slice for two independent consumers:
 
