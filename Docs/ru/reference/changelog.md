@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a4153c80b30d094263e31cbd2de898551e2a34971e93a104ce3594d7497504b5"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"04e10f1ad7fc2e6f108d657990dbd25a0fd5bc64348bbc97c312b4d7efc5ba7a"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Безопасность
+
+- LibreSSL обновлён с 4.3.2 до 4.4.1: исправлены out-of-bounds read при TLSv1.2 renegotiation и совместимость с peers, отправляющими более 32 signature algorithms. Все десять существующих build/platform и const-correctness patches сохранены.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки TLS и Noise, сертификаты и сохранённые данные сохраняют свои значения; secure-channel и реальные network reconnect paths проверяются повторно.
+
+## 2026.1.159-dev - 2026-11-30
 
 ### Изменено
 

@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Security
+
+- Update LibreSSL from 4.3.2 to 4.4.1, including the TLSv1.2 renegotiation out-of-bounds read fix and interoperability with peers sending more than 32 signature algorithms. Preserve all ten existing build/platform and const-correctness patches.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing TLS and Noise settings, certificates and persisted data keep their meanings; secure-channel and real network reconnect paths are revalidated.
+
+## 2026.1.159-dev - 2026-11-30
+
 ### Changed
 
 - Update Tracy from 0.13.1 to 0.15.0, including the lock-event rewrite, deadlock detection and profiling UI improvements. Upstream now disables profiling by default, so the former default-off patch is retired.

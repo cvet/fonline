@@ -194,25 +194,26 @@ libssl_la_DEPENDENCIES = $(abs_top_builddir)/crypto/libcrypto.la \
 	$(am__DEPENDENCIES_1) libbs.la
 am_libssl_la_OBJECTS = libssl_la-bio_ssl.lo libssl_la-d1_both.lo \
 	libssl_la-d1_lib.lo libssl_la-d1_pkt.lo libssl_la-d1_srtp.lo \
-	libssl_la-pqueue.lo libssl_la-s3_cbc.lo libssl_la-s3_lib.lo \
-	libssl_la-ssl_asn1.lo libssl_la-ssl_both.lo \
-	libssl_la-ssl_cert.lo libssl_la-ssl_ciph.lo \
-	libssl_la-ssl_ciphers.lo libssl_la-ssl_clnt.lo \
-	libssl_la-ssl_err.lo libssl_la-ssl_init.lo \
-	libssl_la-ssl_kex.lo libssl_la-ssl_lib.lo \
-	libssl_la-ssl_methods.lo libssl_la-ssl_pkt.lo \
-	libssl_la-ssl_rsa.lo libssl_la-ssl_seclevel.lo \
-	libssl_la-ssl_sess.lo libssl_la-ssl_sigalgs.lo \
-	libssl_la-ssl_srvr.lo libssl_la-ssl_stat.lo \
-	libssl_la-ssl_tlsext.lo libssl_la-ssl_transcript.lo \
-	libssl_la-ssl_txt.lo libssl_la-ssl_versions.lo \
-	libssl_la-t1_enc.lo libssl_la-t1_lib.lo \
-	libssl_la-tls_buffer.lo libssl_la-tls_content.lo \
-	libssl_la-tls_key_share.lo libssl_la-tls_lib.lo \
-	libssl_la-tls12_key_schedule.lo libssl_la-tls12_lib.lo \
-	libssl_la-tls12_record_layer.lo libssl_la-tls13_client.lo \
-	libssl_la-tls13_error.lo libssl_la-tls13_handshake.lo \
-	libssl_la-tls13_handshake_msg.lo \
+	libssl_la-dtls12_handshake_msg.lo libssl_la-pqueue.lo \
+	libssl_la-s3_cbc.lo libssl_la-s3_lib.lo libssl_la-ssl_asn1.lo \
+	libssl_la-ssl_both.lo libssl_la-ssl_cert.lo \
+	libssl_la-ssl_ciph.lo libssl_la-ssl_ciphers.lo \
+	libssl_la-ssl_clnt.lo libssl_la-ssl_err.lo \
+	libssl_la-ssl_init.lo libssl_la-ssl_kex.lo \
+	libssl_la-ssl_lib.lo libssl_la-ssl_methods.lo \
+	libssl_la-ssl_pkt.lo libssl_la-ssl_rsa.lo \
+	libssl_la-ssl_seclevel.lo libssl_la-ssl_sess.lo \
+	libssl_la-ssl_sigalgs.lo libssl_la-ssl_srvr.lo \
+	libssl_la-ssl_stat.lo libssl_la-ssl_tlsext.lo \
+	libssl_la-ssl_transcript.lo libssl_la-ssl_txt.lo \
+	libssl_la-ssl_versions.lo libssl_la-t1_enc.lo \
+	libssl_la-t1_lib.lo libssl_la-tls_buffer.lo \
+	libssl_la-tls_content.lo libssl_la-tls_key_share.lo \
+	libssl_la-tls_lib.lo libssl_la-tls12_key_schedule.lo \
+	libssl_la-tls12_legacy.lo libssl_la-tls12_lib.lo \
+	libssl_la-tls12_record.lo libssl_la-tls12_record_layer.lo \
+	libssl_la-tls13_client.lo libssl_la-tls13_error.lo \
+	libssl_la-tls13_handshake.lo libssl_la-tls13_handshake_msg.lo \
 	libssl_la-tls13_key_schedule.lo libssl_la-tls13_legacy.lo \
 	libssl_la-tls13_lib.lo libssl_la-tls13_quic.lo \
 	libssl_la-tls13_record.lo libssl_la-tls13_record_layer.lo \
@@ -244,6 +245,7 @@ am__depfiles_remade = ./$(DEPDIR)/bs_ber.Plo ./$(DEPDIR)/bs_cbb.Plo \
 	./$(DEPDIR)/libssl_la-d1_lib.Plo \
 	./$(DEPDIR)/libssl_la-d1_pkt.Plo \
 	./$(DEPDIR)/libssl_la-d1_srtp.Plo \
+	./$(DEPDIR)/libssl_la-dtls12_handshake_msg.Plo \
 	./$(DEPDIR)/libssl_la-pqueue.Plo \
 	./$(DEPDIR)/libssl_la-s3_cbc.Plo \
 	./$(DEPDIR)/libssl_la-s3_lib.Plo \
@@ -272,7 +274,9 @@ am__depfiles_remade = ./$(DEPDIR)/bs_ber.Plo ./$(DEPDIR)/bs_cbb.Plo \
 	./$(DEPDIR)/libssl_la-t1_enc.Plo \
 	./$(DEPDIR)/libssl_la-t1_lib.Plo \
 	./$(DEPDIR)/libssl_la-tls12_key_schedule.Plo \
+	./$(DEPDIR)/libssl_la-tls12_legacy.Plo \
 	./$(DEPDIR)/libssl_la-tls12_lib.Plo \
+	./$(DEPDIR)/libssl_la-tls12_record.Plo \
 	./$(DEPDIR)/libssl_la-tls12_record_layer.Plo \
 	./$(DEPDIR)/libssl_la-tls13_client.Plo \
 	./$(DEPDIR)/libssl_la-tls13_error.Plo \
@@ -402,6 +406,7 @@ PACKAGE_TARNAME = @PACKAGE_TARNAME@
 PACKAGE_URL = @PACKAGE_URL@
 PACKAGE_VERSION = @PACKAGE_VERSION@
 PATH_SEPARATOR = @PATH_SEPARATOR@
+PERL = @PERL@
 PLATFORM_LDADD = @PLATFORM_LDADD@
 PROG_LDADD = @PROG_LDADD@
 RANLIB = @RANLIB@
@@ -488,10 +493,11 @@ libssl_la_LIBADD = $(abs_top_builddir)/crypto/libcrypto.la \
 libbs_la_SOURCES = bs_ber.c bs_cbb.c bs_cbs.c
 noinst_HEADERS = bytestring.h hidden/ssl_namespace.h \
 	hidden/openssl/srtp.h hidden/openssl/tls1.h \
-	hidden/openssl/ssl.h srtp.h dtls_local.h ssl_local.h \
-	ssl_sigalgs.h ssl_tlsext.h tls_content.h tls_internal.h \
-	tls12_internal.h tls13_internal.h tls13_handshake.h \
-	tls13_record.h $(top_srcdir)/crypto/arch/aarch64/crypto_arch.h \
+	hidden/openssl/ssl.h srtp.h dtls12_internal.h dtls_local.h \
+	ssl_local.h ssl_sigalgs.h ssl_tlsext.h tls_content.h \
+	tls_internal.h tls12_internal.h tls12_record.h \
+	tls13_internal.h tls13_handshake.h tls13_record.h \
+	$(top_srcdir)/crypto/arch/aarch64/crypto_arch.h \
 	$(top_srcdir)/crypto/arch/arm/crypto_arch.h \
 	$(top_srcdir)/crypto/arch/i386/crypto_arch.h \
 	$(top_srcdir)/crypto/arch/loongarch64/crypto_arch.h \
@@ -503,17 +509,17 @@ noinst_HEADERS = bytestring.h hidden/ssl_namespace.h \
 	$(top_srcdir)/crypto/arch/sparc64/crypto_arch.h \
 	$(top_srcdir)/crypto/arch/amd64/crypto_arch.h
 libssl_la_SOURCES = bio_ssl.c d1_both.c d1_lib.c d1_pkt.c d1_srtp.c \
-	pqueue.c s3_cbc.c s3_lib.c ssl_asn1.c ssl_both.c ssl_cert.c \
-	ssl_ciph.c ssl_ciphers.c ssl_clnt.c ssl_err.c ssl_init.c \
-	ssl_kex.c ssl_lib.c ssl_methods.c ssl_pkt.c ssl_rsa.c \
-	ssl_seclevel.c ssl_sess.c ssl_sigalgs.c ssl_srvr.c ssl_stat.c \
-	ssl_tlsext.c ssl_transcript.c ssl_txt.c ssl_versions.c \
-	t1_enc.c t1_lib.c tls_buffer.c tls_content.c tls_key_share.c \
-	tls_lib.c tls12_key_schedule.c tls12_lib.c \
-	tls12_record_layer.c tls13_client.c tls13_error.c \
-	tls13_handshake.c tls13_handshake_msg.c tls13_key_schedule.c \
-	tls13_legacy.c tls13_lib.c tls13_quic.c tls13_record.c \
-	tls13_record_layer.c tls13_server.c
+	dtls12_handshake_msg.c pqueue.c s3_cbc.c s3_lib.c ssl_asn1.c \
+	ssl_both.c ssl_cert.c ssl_ciph.c ssl_ciphers.c ssl_clnt.c \
+	ssl_err.c ssl_init.c ssl_kex.c ssl_lib.c ssl_methods.c \
+	ssl_pkt.c ssl_rsa.c ssl_seclevel.c ssl_sess.c ssl_sigalgs.c \
+	ssl_srvr.c ssl_stat.c ssl_tlsext.c ssl_transcript.c ssl_txt.c \
+	ssl_versions.c t1_enc.c t1_lib.c tls_buffer.c tls_content.c \
+	tls_key_share.c tls_lib.c tls12_key_schedule.c tls12_legacy.c \
+	tls12_lib.c tls12_record.c tls12_record_layer.c tls13_client.c \
+	tls13_error.c tls13_handshake.c tls13_handshake_msg.c \
+	tls13_key_schedule.c tls13_legacy.c tls13_lib.c tls13_quic.c \
+	tls13_record.c tls13_record_layer.c tls13_server.c
 all: all-am
 
 .SUFFIXES:
@@ -611,6 +617,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-d1_lib.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-d1_pkt.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-d1_srtp.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-dtls12_handshake_msg.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-pqueue.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-s3_cbc.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-s3_lib.Plo@am__quote@ # am--include-marker
@@ -639,7 +646,9 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-t1_enc.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-t1_lib.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls12_key_schedule.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls12_legacy.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls12_lib.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls12_record.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls12_record_layer.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls13_client.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libssl_la-tls13_error.Plo@am__quote@ # am--include-marker
@@ -721,6 +730,13 @@ libssl_la-d1_srtp.lo: d1_srtp.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='d1_srtp.c' object='libssl_la-d1_srtp.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-d1_srtp.lo `test -f 'd1_srtp.c' || echo '$(srcdir)/'`d1_srtp.c
+
+libssl_la-dtls12_handshake_msg.lo: dtls12_handshake_msg.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-dtls12_handshake_msg.lo -MD -MP -MF $(DEPDIR)/libssl_la-dtls12_handshake_msg.Tpo -c -o libssl_la-dtls12_handshake_msg.lo `test -f 'dtls12_handshake_msg.c' || echo '$(srcdir)/'`dtls12_handshake_msg.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libssl_la-dtls12_handshake_msg.Tpo $(DEPDIR)/libssl_la-dtls12_handshake_msg.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dtls12_handshake_msg.c' object='libssl_la-dtls12_handshake_msg.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-dtls12_handshake_msg.lo `test -f 'dtls12_handshake_msg.c' || echo '$(srcdir)/'`dtls12_handshake_msg.c
 
 libssl_la-pqueue.lo: pqueue.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-pqueue.lo -MD -MP -MF $(DEPDIR)/libssl_la-pqueue.Tpo -c -o libssl_la-pqueue.lo `test -f 'pqueue.c' || echo '$(srcdir)/'`pqueue.c
@@ -946,12 +962,26 @@ libssl_la-tls12_key_schedule.lo: tls12_key_schedule.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-tls12_key_schedule.lo `test -f 'tls12_key_schedule.c' || echo '$(srcdir)/'`tls12_key_schedule.c
 
+libssl_la-tls12_legacy.lo: tls12_legacy.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-tls12_legacy.lo -MD -MP -MF $(DEPDIR)/libssl_la-tls12_legacy.Tpo -c -o libssl_la-tls12_legacy.lo `test -f 'tls12_legacy.c' || echo '$(srcdir)/'`tls12_legacy.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libssl_la-tls12_legacy.Tpo $(DEPDIR)/libssl_la-tls12_legacy.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='tls12_legacy.c' object='libssl_la-tls12_legacy.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-tls12_legacy.lo `test -f 'tls12_legacy.c' || echo '$(srcdir)/'`tls12_legacy.c
+
 libssl_la-tls12_lib.lo: tls12_lib.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-tls12_lib.lo -MD -MP -MF $(DEPDIR)/libssl_la-tls12_lib.Tpo -c -o libssl_la-tls12_lib.lo `test -f 'tls12_lib.c' || echo '$(srcdir)/'`tls12_lib.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libssl_la-tls12_lib.Tpo $(DEPDIR)/libssl_la-tls12_lib.Plo
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='tls12_lib.c' object='libssl_la-tls12_lib.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-tls12_lib.lo `test -f 'tls12_lib.c' || echo '$(srcdir)/'`tls12_lib.c
+
+libssl_la-tls12_record.lo: tls12_record.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-tls12_record.lo -MD -MP -MF $(DEPDIR)/libssl_la-tls12_record.Tpo -c -o libssl_la-tls12_record.lo `test -f 'tls12_record.c' || echo '$(srcdir)/'`tls12_record.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libssl_la-tls12_record.Tpo $(DEPDIR)/libssl_la-tls12_record.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='tls12_record.c' object='libssl_la-tls12_record.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o libssl_la-tls12_record.lo `test -f 'tls12_record.c' || echo '$(srcdir)/'`tls12_record.c
 
 libssl_la-tls12_record_layer.lo: tls12_record_layer.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libssl_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT libssl_la-tls12_record_layer.lo -MD -MP -MF $(DEPDIR)/libssl_la-tls12_record_layer.Tpo -c -o libssl_la-tls12_record_layer.lo `test -f 'tls12_record_layer.c' || echo '$(srcdir)/'`tls12_record_layer.c
@@ -1180,6 +1210,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/libssl_la-d1_lib.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-d1_pkt.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-d1_srtp.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-dtls12_handshake_msg.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-pqueue.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-s3_cbc.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-s3_lib.Plo
@@ -1208,7 +1239,9 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/libssl_la-t1_enc.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-t1_lib.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_key_schedule.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-tls12_legacy.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_lib.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-tls12_record.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_record_layer.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls13_client.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls13_error.Plo
@@ -1278,6 +1311,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/libssl_la-d1_lib.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-d1_pkt.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-d1_srtp.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-dtls12_handshake_msg.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-pqueue.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-s3_cbc.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-s3_lib.Plo
@@ -1306,7 +1340,9 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/libssl_la-t1_enc.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-t1_lib.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_key_schedule.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-tls12_legacy.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_lib.Plo
+	-rm -f ./$(DEPDIR)/libssl_la-tls12_record.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls12_record_layer.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls13_client.Plo
 	-rm -f ./$(DEPDIR)/libssl_la-tls13_error.Plo
