@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b7cbed97a9bde4ea8c125d4da2e923d85f3de710abea8ee9cc2a88278c25e93c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ab38130803f337b1d0ada757595d4816f74f6126c7c42696a0a54b100ca92c12"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Закрепление `llvm-libunwind` обновлено с 23.1.1 до 23.1.6. Сохраняемое содержимое `libunwind/` между этими релизами байт-идентично, поэтому изменения исходников или локальных патчей не требуются.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Поведение stack walking и crash reporting не меняется; нативные потребители пересобираются и тестируются для подтверждения границы зависимости.
+
+## 2026.1.151-dev - 2026-11-30
 
 ### Безопасность
 

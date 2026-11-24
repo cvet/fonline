@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Changed
+
+- Advance the `llvm-libunwind` pin from 23.1.1 to 23.1.6. The retained `libunwind/` payload is byte-identical between those releases, so no vendored source or local patch changes are required.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing stack walking and crash-reporting behavior is unchanged; native consumers are rebuilt and tested to confirm the dependency boundary.
+
+## 2026.1.151-dev - 2026-11-30
+
 ### Security
 
 - Update ufbx from 0.23.0 to 0.23.1, fixing buffer and integer overflows, out-of-bounds access, truncated DEFLATE handling and XML geometry-cache external-file loading on malformed inputs.
