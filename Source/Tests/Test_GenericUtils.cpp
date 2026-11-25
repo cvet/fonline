@@ -14,9 +14,9 @@ TEST_CASE("GenericUtils")
         auto data {make_ptr("abcdefg").reinterpret_as<uint8_t>()};
         auto data2 {make_ptr("abcdefh").reinterpret_as<uint8_t>()};
 
-        CHECK(hashing_ex::hash(data.get(), 4) != 0);
-        CHECK(hashing_ex::hash(data.get(), 4) != hashing_ex::hash(data.get(), 5));
-        CHECK(hashing_ex::hash(data.get(), 7) != hashing_ex::hash(data2.get(), 7));
+        CHECK(hashing::detail::hash_bytes(data.get(), 4) != 0);
+        CHECK(hashing::detail::hash_bytes(data.get(), 4) != hashing::detail::hash_bytes(data.get(), 5));
+        CHECK(hashing::detail::hash_bytes(data.get(), 7) != hashing::detail::hash_bytes(data2.get(), 7));
     }
 
     SECTION("StdRandom")

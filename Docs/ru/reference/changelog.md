@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"cac433d89805def20bd711c65eff8c429d6b26567da6d47787d35c3d1cef81e1"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9c74c364117aca837522739b8390c1a85afc98d63b9d689aa9cc98796979c4a1"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- unordered_dense обновлён с 4.9.2 до 5.3.3. Библиотека переходит на групповой индекс с проверкой SSE2/NEON и ограниченным поиском для неблагоприятных ключей и переименовывает внутренние точки входа хеша: `detail::wyhash::hash` разделён на `detail::hash_bytes` для байтовых диапазонов и `detail::hash_int` для целых. Хеширование движка вызывает их напрямую; внутренний alias `hashing_ex` удалён. Alias'ы `segmented_map` и `segmented_set` получили нетиповой шаблонный параметр, поэтому больше не могут быть template template argument; концепция `map_collection` распознаёт map из unordered_dense через структурное требование. Set и map построены на одном шаблоне класса, поэтому перегрузка для alias'а map может вывести void в качестве mapped type из set; перегрузки `copy_hold_ref` берут тип holder'а из контейнера, что отбрасывает такой вывод. Заголовок в vendored-копии сохраняет совместимый с 4.8.1 байтовый хеш, потому что движок сохраняет и передаёт хеши строк, и сохраняет два исправления предупреждений MSVC, поэтому значения хешей не меняются.
+
+### Исправлено
+
+- Хешеры указательных типов движка (`ptr`, `nptr`, `unique_ptr`, `refcount_ptr`, `shared_ptr` и их nullable- и удаляющие варианты) вызывали `ptr_hash` неполным именем извне пространства имён движка. Вызов находился только через argument-dependent lookup, поэтому хеширование указателя на тип, объявленный вне этого пространства имён (например, в анонимном или проектном), не компилировалось; теперь вызов квалифицирован.
+
+### Миграция
+
+- Миграция данных проекта не требуется: значения хешей, сохранённые хеши `hstring` и хеши в сетевом обмене не меняются. Проба старый/новый по байтовым длинам от 0 до 1000, целым значениям и строковым funnels библиотеки даёт одинаковые результаты, а тесты `HashedString` фиксируют сохранённые значения. Специализации через `FO_DECLARE_TYPE_HASHER` и `FO_DECLARE_TYPE_HASHER_EXT` не требуют изменений. Нативные расширения, вызывавшие `hashing_ex::hash` напрямую, должны использовать `ankerl::unordered_dense::detail::hash_bytes` для байтовых диапазонов и `ankerl::unordered_dense::detail::hash_int` для целых. Upstream удалил `bucket_type::standard`/`big` и седьмой шаблонный параметр `BucketContainer` у `map` и `set`; движок не использует ни то, ни другое.
+
+## 2026.1.162-dev - 2026-11-30
 
 ### Изменено
 

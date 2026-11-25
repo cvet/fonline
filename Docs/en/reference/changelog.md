@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update unordered_dense from 4.9.2 to 5.3.3. The library moves to a grouped index with SSE2/NEON probing and bounded probing for adversarial keys, and renames its internal hash entry points: `detail::wyhash::hash` becomes `detail::hash_bytes` for byte ranges and `detail::hash_int` for integers. Engine hashing calls these directly; the internal `hashing_ex` alias is gone. The `segmented_map` and `segmented_set` aliases gained a non-type template parameter, so they can no longer be template template arguments; the `map_collection` concept matches unordered_dense maps through its structural requirement. A set and a map share one class template, so an overload for the map alias can deduce a void mapped type from a set; the `copy_hold_ref` overloads read the holder type from the container, which discards such a deduction. The vendored header keeps the 4.8.1-compatible byte hash because the engine persists and transmits string hashes, and keeps the two MSVC warning fixes, so hash values do not change.
+
+### Fixed
+
+- The hashers of the engine pointer types (`ptr`, `nptr`, `unique_ptr`, `refcount_ptr`, `shared_ptr` and their nullable and deleting variants) called `ptr_hash` by an unqualified name from outside the engine namespace. The call resolved only through argument-dependent lookup, so hashing a pointer to a type declared outside that namespace, for example in an anonymous or project namespace, failed to compile; the call is now qualified.
+
+### Migration
+
+- No project data migration is required: hash values, persisted `hstring` hashes and network hash values are unchanged. An old/new probe over byte lengths 0 to 1000, integer inputs and the library's string funnels gives identical results, and the `HashedString` tests lock the persisted values. Specializations through `FO_DECLARE_TYPE_HASHER` and `FO_DECLARE_TYPE_HASHER_EXT` need no change. Native extensions that called `hashing_ex::hash` directly must use `ankerl::unordered_dense::detail::hash_bytes` for byte ranges and `ankerl::unordered_dense::detail::hash_int` for integers. Upstream removed `bucket_type::standard`/`big` and the seventh `BucketContainer` template parameter of `map` and `set`; the engine uses neither.
+
+## 2026.1.162-dev - 2026-11-30
+
+### Changed
+
 - Update vkd3d from 2.1 to 2.2. libvkd3d-shader adds integral expressions in HLSL attributes, a dot-product vectorisation pass, initial namespace support, `isfinite()`, `GetDimensions()` and `.mips[][]`, parsing of `this` operands in the tokenized program format, the legacy `texm3x2*` and `texm3x3*` instructions, and the global-flag, IEEE 754 and `packoffset` compile options of shader API 2.2. The effect baker keeps requesting shader API 2.1. The static-library import/export fix, the MSVC `<unistd.h>` guard and the constant-buffer dynamic-indexing fix are preserved; the HLSL lexer and parser are regenerated, the grammar and IDL headers now come from the official 2.2 release tarball, and the engine source list follows the upstream `utf8.c` to `string.c` rename.
 
 ### Migration

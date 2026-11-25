@@ -296,7 +296,7 @@ TEST_CASE("ClientDataValidation")
         RemoteCallDesc call {MakeRemoteCall(meta, {MakeSimpleArg(hstring_type)})};
         vector<uint8_t> data {};
         data_writer writer {data};
-        hstring::hash_t unknown_hash {hashing_ex::hash("MissingHash", 11)};
+        hstring::hash_t unknown_hash {hashing::detail::hash_bytes("MissingHash", 11)};
 
         writer.write<hstring::hash_t>(unknown_hash);
 
