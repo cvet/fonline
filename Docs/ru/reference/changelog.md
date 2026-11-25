@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fd50ee458445f92e4df0f1a1064ed365a74d7219caa574ebd52d54c78adfd4ee"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"cac433d89805def20bd711c65eff8c429d6b26567da6d47787d35c3d1cef81e1"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- vkd3d обновлён с 2.1 до 2.2. libvkd3d-shader получает целочисленные выражения в атрибутах HLSL, проход векторизации скалярного произведения, начальную поддержку пространств имён, `isfinite()`, `GetDimensions()` и `.mips[][]`, разбор операндов `this` в tokenized program format, инструкции `texm3x2*` и `texm3x3*`, а также опции компиляции global flags, IEEE 754 и `packoffset` для shader API 2.2. Effect baker по-прежнему запрашивает shader API 2.1. Сохранены исправления импорта/экспорта для статической библиотеки, защита `<unistd.h>` для MSVC и динамической индексации constant buffer; лексер и парсер HLSL перегенерированы, заголовки grammar и IDL теперь берутся из официального release-архива 2.2, а список source движка следует переименованию `utf8.c` в `string.c`.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Движок по-прежнему запрашивает shader API 2.1 и те же цели Direct3D; исходники эффектов, настройки, сохранённые данные и сетевые форматы не меняются. Скомпилированные данные эффектов создаёт resource bake, поэтому после обновления выполните полную выпечку, чтобы обновить выходы Direct3D; тесты `EffectBaker*` и полная выпечка повторно проверяют генерацию bytecode и кода level 9.
+
+## 2026.1.161-dev - 2026-11-30
 
 ### Изменено
 

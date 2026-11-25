@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update vkd3d from 2.1 to 2.2. libvkd3d-shader adds integral expressions in HLSL attributes, a dot-product vectorisation pass, initial namespace support, `isfinite()`, `GetDimensions()` and `.mips[][]`, parsing of `this` operands in the tokenized program format, the legacy `texm3x2*` and `texm3x3*` instructions, and the global-flag, IEEE 754 and `packoffset` compile options of shader API 2.2. The effect baker keeps requesting shader API 2.1. The static-library import/export fix, the MSVC `<unistd.h>` guard and the constant-buffer dynamic-indexing fix are preserved; the HLSL lexer and parser are regenerated, the grammar and IDL headers now come from the official 2.2 release tarball, and the engine source list follows the upstream `utf8.c` to `string.c` rename.
+
+### Migration
+
+- No project migration or compatibility change is required. The engine still requests shader API 2.1 and the same Direct3D targets; effect sources, settings, persisted data and network formats are unchanged. Compiled effect payloads are produced by the resource bake, so run a full bake after updating to refresh the Direct3D outputs; the `EffectBaker*` tests and a full bake revalidate bytecode and level-9 code generation.
+
+## 2026.1.161-dev - 2026-11-30
+
+### Changed
+
 - Update glslang and SPIRV-Cross as one Vulkan SDK boundary from 1.4.357.0 to 1.4.363.0. glslang brings the 16.5.0 and 16.6.0 releases: `GL_EXT_split_barrier`, `GL_QCOM_multiple_wait_queues`, `GL_QCOM_image_processing3`, `GL_EXT_function_control_attributes`, `GL_EXT_cooperative_matrix_maintenance1` and `GL_EXT_optional_input_attachment_index`, stricter `abortEXT` and `printf` argument checks, constant folding of bit casts and hyperbolic functions, and fixes for undefined shifts, macro recursion, several out-of-bounds reads and the iomapper. SPIRV-Cross brings GLSL long-vector support and conservative depth, fixes the `row_major` push-constant order, HLSL undef-block declarations and loop zero-initializers, and adds Metal depth-clip emulation, reserved type names and struct-array stride fixes. The MSVC `/W4` shadow fix and the no-tests/no-install CMake defaults are preserved.
 
 ### Migration

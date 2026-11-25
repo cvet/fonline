@@ -33,7 +33,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * sqlite - [sqlite-amalgamation-3.54.1](https://sqlite.org)
 * ufbx - [ufbx-0.23.1](https://github.com/ufbx/ufbx)
 * unordered_dense - [unordered_dense-4.9.2](https://github.com/martinus/unordered_dense)
-* vkd3d - [vkd3d-2.1](https://gitlab.winehq.org/wine/vkd3d)
+* vkd3d - [vkd3d-2.2](https://gitlab.winehq.org/wine/vkd3d)
 * websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp)
 * zlib - [zlib-1.3.2](https://www.zlib.net)
 
