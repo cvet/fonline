@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Changed
+
+- Update dotnet/runtime from v10.0.12 to v10.0.15, the source of the managed (Mono) runtime that applications with managed scripting link and of the class libraries they ship. The pin covers the 10.0.13, 10.0.14 and 10.0.15 servicing releases with their .NET security and non-security fixes. Upstream changes that reach this engine's subset are a fix for building with the latest MSVC, unsigned handling of the browser runtime's 4 GB pointers, a Mono interpreter fix for a miscompiled `newobj` whose target assigns through aliased byref arguments, OpenSSL 4 support in the cryptography shim and a fix for silent `fsync` errors on Unix. The engine's thirteen source patches apply to the new tag unchanged; the runtime subset, the CMake arguments and the published layout stay the same. The tag still declares patch version 13, so assemblies built from source report `10.0.13` in their version strings.
+
+### Migration
+
+- No project migration or compatibility change is required; managed sources compile without changes. The runtime markers carry the tag, so the next build of every host and target lane clones and builds v10.0.15 instead of reusing a tree prepared from the previous tag.
+
+## 2026.1.165-dev - 2026-11-30
+
 ### Fixed
 
 - `buildtools.py setup-mono` left the marker files of another runtime version in the workspace. After a runtime pin change a stale ready marker of the previous version stayed beside the tree published from the new tag, so a later build of the previous version reported the runtime ready and linked the new tree. The command now removes the clone, build and ready markers of every other version before it checks whether the runtime is ready; files that are not markers are not touched.
