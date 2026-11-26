@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9c74c364117aca837522739b8390c1a85afc98d63b9d689aa9cc98796979c4a1"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6e69ab0571451098370af0a022c8e0e94e49547808960bffce18edd756665525"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Безопасность
+
+- zlib обновлён с 1.3.2 до 1.4: исправлены переполнение буфера в `gzwrite` (CVE-2026-85091), уязвимости minizip и переполнение extra-поля Zip64, добавлены исправления память-безопасности после `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` и `gzseek`. Исправление `contrib/infback9` (CVE-2026-4738) вне vendored payload. Движок сохраняет CMake-значения no-tests, static-only и no-install. API, значения по умолчанию и сжатый выход не меняются, сборка по умолчанию остаётся на уровне C89 и не требует флага C11 atomics в MSVC, а `z_off_t` снова по умолчанию `long` — ни один вызов движка и проекта его не использует.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Потоки, архивы и resource packs, созданные предыдущими версиями, декодируются без изменений, поскольку вывод deflate для тех же входных данных и настроек совпадает побайтово. Нативные расширения, которым на native Windows нужны 64-битные смещения `gzseek` и `gztell`, должны определить `_FILE_OFFSET_BITS=64`; в движке такого кода нет.
+
+## 2026.1.163-dev - 2026-11-30
 
 ### Изменено
 

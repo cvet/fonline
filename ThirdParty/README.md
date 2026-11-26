@@ -35,7 +35,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * unordered_dense - [unordered_dense-5.3.3](https://github.com/martinus/unordered_dense)
 * vkd3d - [vkd3d-2.2](https://gitlab.winehq.org/wine/vkd3d)
 * websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp)
-* zlib - [zlib-1.3.2](https://www.zlib.net)
+* zlib - [zlib-1.4](https://www.zlib.net)
 
 * android-api [23](https://developer.android.com/tools/releases/platforms)
 * android-ndk [android-ndk-r29](https://developer.android.com/ndk)

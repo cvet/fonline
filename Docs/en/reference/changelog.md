@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Security
+
+- Update zlib from 1.3.2 to 1.4, including the `gzwrite` buffer overflow fix (CVE-2026-85091), the minizip vulnerabilities and the Zip64 extra-field overflow fix, and memory-safety fixes after `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` and `gzseek`. The `contrib/infback9` fix (CVE-2026-4738) is outside the vendored payload. The engine keeps its no-tests, static-only and no-install CMake defaults. The API, defaults and compressed output are unchanged, the default build keeps its C89 language level and needs no C11 atomics flag on MSVC, and `z_off_t` defaults to `long` again, which no engine or project call site uses.
+
+### Migration
+
+- No project migration or compatibility change is required. Streams, archives and resource packs produced by earlier versions decode unchanged, because deflate output for the same input and settings is byte-identical. Native extensions that need 64-bit `gzseek` and `gztell` offsets on native Windows must define `_FILE_OFFSET_BITS=64`; the engine has no such code.
+
+## 2026.1.163-dev - 2026-11-30
+
 ### Changed
 
 - Update unordered_dense from 4.9.2 to 5.3.3. The library moves to a grouped index with SSE2/NEON probing and bounded probing for adversarial keys, and renames its internal hash entry points: `detail::wyhash::hash` becomes `detail::hash_bytes` for byte ranges and `detail::hash_int` for integers. Engine hashing calls these directly; the internal `hashing_ex` alias is gone. The `segmented_map` and `segmented_set` aliases gained a non-type template parameter, so they can no longer be template template arguments; the `map_collection` concept matches unordered_dense maps through its structural requirement. A set and a map share one class template, so an overload for the map alias can deduce a void mapped type from a set; the `copy_hold_ref` overloads read the holder type from the container, which discards such a deduction. The vendored header keeps the 4.8.1-compatible byte hash because the engine persists and transmits string hashes, and keeps the two MSVC warning fixes, so hash values do not change.
