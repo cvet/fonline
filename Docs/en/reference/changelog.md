@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Fixed
+
+- `buildtools.py setup-mono` left the marker files of another runtime version in the workspace. After a runtime pin change a stale ready marker of the previous version stayed beside the tree published from the new tag, so a later build of the previous version reported the runtime ready and linked the new tree. The command now removes the clone, build and ready markers of every other version before it checks whether the runtime is ready; files that are not markers are not touched.
+
+### Migration
+
+- No project migration is required. A workspace that still carries markers of another runtime version loses them on its next `setup-mono` run, without rebuilding anything.
+
+## 2026.1.164-dev - 2026-11-30
+
 ### Security
 
 - Update zlib from 1.3.2 to 1.4, including the `gzwrite` buffer overflow fix (CVE-2026-85091), the minizip vulnerabilities and the Zip64 extra-field overflow fix, and memory-safety fixes after `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` and `gzseek`. The `contrib/infback9` fix (CVE-2026-4738) is outside the vendored payload. The engine keeps its no-tests, static-only and no-install CMake defaults. The API, defaults and compressed output are unchanged, the default build keeps its C89 language level and needs no C11 atomics flag on MSVC, and `z_off_t` defaults to `long` again, which no engine or project call site uses.

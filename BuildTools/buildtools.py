@@ -2577,6 +2577,9 @@ def run_validation(name: str, env: Mapping[str, str]) -> None:
 # for the target from CoreLib's revision: the SDK's own shared framework matches the build host and another release
 MONO_RUNTIME_SUBSET = 'mono.runtime+mono.corelib+libs.native+libs.sfx'
 
+# Marker files of a workspace root name the version, and for a built or ready marker the dotted triplet and the subset
+MONO_MARKER_NAME = re.compile(r'CLONED_.+|(?:BUILT|READY)_.+\.[^.]+\.[^.]+_.+')
+
 # Keep in sync with FO_MONO_READY_MARKER in cmake/stages/ThirdParty.cmake, and change both whenever the
 # subset, cmake args, or source patches change: an unchanged marker leaves a prepared host on the old runtime
 MONO_SUBSET_MARKER_SUFFIX = '_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators'
@@ -2601,6 +2604,7 @@ MONO_TARGET_TOOLCHAIN_PINS = {
 
 class MonoLayout(NamedTuple):
 	dotnet_runtime_arch: str
+	runtime_version: str
 	runtime_triplet: str
 	publish_triplet: str
 	workspace: Path
@@ -3463,6 +3467,7 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 			'Build it on Windows and point FO_MANAGED_RUNTIME_PREBUILT at the published output/mono/<triplet> tree')
 
 	layout = resolve_mono_layout(os_name, arch, config, env)
+	remove_other_runtime_markers(layout.workspace, layout.runtime_version)
 
 	if prebuilt_root:
 		adopt_prebuilt_mono(Path(prebuilt_root), layout.workspace, layout.publish_triplet, layout.ready_marker)
@@ -3510,6 +3515,23 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 	log(f'Runtime {layout.publish_triplet} is ready!')
 
 
+def remove_other_runtime_markers(workspace: Path, runtime_version: str) -> None:
+	# One workspace holds one runtime source tree and one published tree per triplet, so a marker of another
+	# version describes files that no longer exist; kept, it makes a later build of that version skip the runtime
+	if not workspace.is_dir():
+		return
+
+	for path in workspace.iterdir():
+		if not path.is_file():
+			continue
+
+		name = path.name
+		own = name == f'CLONED_{runtime_version}' or name.startswith((f'BUILT_{runtime_version}_', f'READY_{runtime_version}_'))
+		if MONO_MARKER_NAME.fullmatch(name) and not own:
+			remove_path_if_exists(path)
+			log('Removed runtime marker of another version:', path)
+
+
 def remove_incomplete_runtime_bootstrap(runtime_root: Path) -> None:
 	# Arcade installs its bootstrap SDK only while .dotnet/sdk/<version> is absent, so an install a cancelled job cut
 	# short - the SDK directory there, the shared runtime it needs missing - would fail every build on this tree
@@ -3540,6 +3562,7 @@ def resolve_mono_layout(os_name: str, arch: str, config: str, env: Mapping[str, 
 
 	return MonoLayout(
 		dotnet_runtime_arch=dotnet_runtime_arch,
+		runtime_version=runtime_version,
 		runtime_triplet=runtime_triplet,
 		publish_triplet=publish_triplet,
 		workspace=workspace,

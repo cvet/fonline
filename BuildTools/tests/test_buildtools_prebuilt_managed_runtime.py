@@ -643,9 +643,42 @@ def test_runtime_revision_uses_a_distinct_ready_marker(tmp_path: Path) -> None:
     _buildtools.setup_mono("windows", "x64", "Release", env)
     env["FO_DOTNET_RUNTIME"] = "v10.0.12"
     _buildtools.setup_mono("windows", "x64", "Release", env)
-    markers = sorted(path.name for path in (tmp_path / "workspace").glob("READY_*"))
     suffix = _buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX
-    assert markers == [f"READY_v10.0.11_windows.x64.Release{suffix}", f"READY_v10.0.12_windows.x64.Release{suffix}"]
+    workspace = tmp_path / "workspace"
+
+    # The published tree now holds the second revision; a marker of the first one left behind would make
+    # a later build of it report the runtime ready and link the other revision
+    assert [path.name for path in workspace.glob("READY_*")] == [f"READY_v10.0.12_windows.x64.Release{suffix}"]
+
+    write_published_runtime(tree, "windows", "first revision again")
+    env["FO_DOTNET_RUNTIME"] = "v10.0.11"
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+    assert [path.name for path in workspace.glob("READY_*")] == [f"READY_v10.0.11_windows.x64.Release{suffix}"]
+    assert (workspace / "output" / "mono" / "windows.x64.Release" / "lib" / "netcoreapp" / "System.Runtime.dll").read_text(encoding="utf-8") == "first revision again"
+
+
+@pytest.mark.parametrize("runtime, other", [("v10.0.11", "v10.0.1"), ("v10.0.1", "v10.0.11")])
+def test_setup_drops_markers_of_other_runtime_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: str, other: str) -> None:
+    tree = make_published_tree(tmp_path / "prebuilt", "windows.x64.Release")
+    env = setup_mono_env(tmp_path, tree)
+    env["FO_DOTNET_RUNTIME"] = runtime
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+    workspace = tmp_path / "workspace"
+    suffix = _buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX
+    for name in (f"CLONED_{other}", f"BUILT_{other}_windows.x64.Release{suffix}", f"READY_{other}_windows.x64.Release{suffix}"):
+        (workspace / name).write_text("", encoding="utf-8")
+
+    (workspace / f"CLONED_{runtime}").write_text("", encoding="utf-8")
+    (workspace / "READY_notes.txt").write_text("keep", encoding="utf-8")
+
+    def refuse_build(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a ready runtime must not be rebuilt")
+
+    monkeypatch.setattr(_buildtools, "build_mono", refuse_build)
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+
+    expected = sorted(("output", "READY_notes.txt", f"CLONED_{runtime}", f"READY_{runtime}_windows.x64.Release{suffix}"))
+    assert sorted(path.name for path in workspace.iterdir()) == expected
 
 
 @pytest.mark.parametrize("missing", [None, "corelib", "class_libraries"])

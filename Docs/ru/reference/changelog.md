@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6e69ab0571451098370af0a022c8e0e94e49547808960bffce18edd756665525"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"be7f62f104eeffa306f6da6d2326b8d78dfc036b7956e7c9080294a799c989d9"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Исправлено
+
+- `buildtools.py setup-mono` оставлял в workspace маркеры другой версии рантайма. После смены pin рантайма устаревший ready-маркер предыдущей версии оставался рядом с деревом, опубликованным из нового tag'а, поэтому следующая сборка предыдущей версии сообщала, что рантайм готов, и линковала новое дерево. Теперь команда удаляет маркеры clone, build и ready всех остальных версий до проверки готовности рантайма; файлы, не являющиеся маркерами, не трогаются.
+
+### Миграция
+
+- Миграция проекта не требуется. Workspace, в котором ещё остались маркеры другой версии рантайма, теряет их при следующем запуске `setup-mono` без пересборки.
+
+## 2026.1.164-dev - 2026-11-30
 
 ### Безопасность
 
