@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ad01576dedd7a170f369bf4765b2ce3e6bfc394c21c6400de8fee6ad154c8c45"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bf3a9dcbdecd742eb6b3f210ae09c7f9416feb74be55fd5ea2c2372dc7d58559"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Android SDK command-line tools обновлены со сборки 15859902 (22.0) до 16111833 (23.0) — новейшего стабильного пакета официального репозитория. Подготовка SDK скачивает `commandlinetools-<host>-16111833_latest.zip` и устанавливает те же `platform-tools`, build-tools 36.0.0 и platform android-35, что и раньше.
+
+### Исправлено
+
+- Подготовка SDK не могла скачать command-line tools на macOS. Начиная со сборки 15859902 архивы публикуются отдельно на каждую архитектуру — `commandlinetools-mac_arm64-<build>_latest.zip` и `commandlinetools-mac_x86_64-<build>_latest.zip`, — а имя архива собиралось с host tag `mac`; теперь tag следует архитектуре хоста.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace android-sdk` — он заменит workspace, подготовленный предыдущей сборкой.
+
+## 2026.1.166-dev - 2026-11-30
 
 ### Изменено
 

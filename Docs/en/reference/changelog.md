@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update the Android SDK command-line tools from build 15859902 (22.0) to 16111833 (23.0), the newest stable package of the official repository. SDK preparation downloads `commandlinetools-<host>-16111833_latest.zip` and installs the same `platform-tools`, build-tools 36.0.0 and platform android-35 as before.
+
+### Fixed
+
+- SDK preparation could not download the command-line tools on macOS. Since build 15859902 the archives are published once per architecture, `commandlinetools-mac_arm64-<build>_latest.zip` and `commandlinetools-mac_x86_64-<build>_latest.zip`, while the archive name was built with the host tag `mac`; the tag now follows the host architecture.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-sdk` once; it replaces a workspace prepared with the previous build.
+
+## 2026.1.166-dev - 2026-11-30
+
+### Changed
+
 - Update dotnet/runtime from v10.0.12 to v10.0.15, the source of the managed (Mono) runtime that applications with managed scripting link and of the class libraries they ship. The pin covers the 10.0.13, 10.0.14 and 10.0.15 servicing releases with their .NET security and non-security fixes. Upstream changes that reach this engine's subset are a fix for building with the latest MSVC, unsigned handling of the browser runtime's 4 GB pointers, a Mono interpreter fix for a miscompiled `newobj` whose target assigns through aliased byref arguments, OpenSSL 4 support in the cryptography shim and a fix for silent `fsync` errors on Unix. The engine's thirteen source patches apply to the new tag unchanged; the runtime subset, the CMake arguments and the published layout stay the same. The tag still declares patch version 13, so assemblies built from source report `10.0.13` in their version strings.
 
 ### Migration

@@ -5,7 +5,7 @@ locale: ru
 document_id: android-debugging
 permalink: /Docs/ru/how-to/platforms/android-debugging.html
 ---
-<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"832ac351ee087830b41dc20cabcaa61ae70b4b5edfbfda419d219dc84c54cd07"} -->
+<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"2f7ff5fb31649dfe09092db96dc8fd00c74a8780cadba8fd590bca1cb376f31c"} -->
 # Сборка, упаковка и отладка FOnline на Android
 
 Это принадлежащая Engine инструкция по сборке Android-клиента, созданию и сборке APK, установке через Wi-Fi ADB, подключению к серверу разработки и разделению ошибок сборки, пакета, устройства и runtime. Она опирается на текущую реализацию BuildTools, шаблон Android-проекта, модель поддержки, грамматику пакетов, settings и границу updater. Встраивающий проект отвечает за идентичность приложения, release-политику, парк устройств, серверный профиль, доставку через магазин и evidence приёмки.
@@ -66,7 +66,7 @@ bash Engine/BuildTools/prepare-workspace.sh android-packages android-arm64
 python3 Engine/BuildTools/buildtools.py prepare-workspace android-sdk android-ndk
 ```
 
-`prepare-workspace.sh android-arm64` является эквивалентным host wrapper для второго маршрута. Текущие descriptors выбирают Android SDK command-line tools `15859902`, NDK `r29` и native API level `23`. Подготовка SDK вызывает интерфейс `android sdk install` закреплённого пакета с отключёнными metrics и устанавливает `platform-tools`, build-tools `36.0.0` и platform `android-35` в `Workspace/android-sdk`; устаревший путь `sdkmanager` не используется. NDK устанавливается в `Workspace/android-ndk`.
+`prepare-workspace.sh android-arm64` является эквивалентным host wrapper для второго маршрута. Текущие descriptors выбирают Android SDK command-line tools `16111833`, NDK `r29` и native API level `23`. Подготовка SDK вызывает интерфейс `android sdk install` закреплённого пакета с отключёнными metrics и устанавливает `platform-tools`, build-tools `36.0.0` и platform `android-35` в `Workspace/android-sdk`; устаревший путь `sdkmanager` не используется. NDK устанавливается в `Workspace/android-ndk`.
 
 BuildTools разрешает расположение SDK/NDK в таком порядке:
 

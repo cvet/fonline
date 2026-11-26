@@ -424,8 +424,9 @@ def resolve_workspace_android_sdk_root(workspace: Path) -> str:
 def resolve_android_sdk_host_tag() -> str:
 	if os.name == 'nt':
 		return 'win'
+	# The command-line tools archive is published once per macOS architecture
 	if sys.platform == 'darwin':
-		return 'mac'
+		return 'mac_arm64' if platform.machine() == 'arm64' else 'mac_x86_64'
 	return 'linux'
 
 
