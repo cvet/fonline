@@ -33,11 +33,13 @@ public:
     [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return true; }
     [[nodiscard]] auto GetAtlasRect() const noexcept -> frect32 { return _atlasRect; }
+    [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return true; }
     [[nodiscard]] auto ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>;
 
     auto MakeCopy() const -> shared_ptr<Sprite> override;
     auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override;
     auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) const -> size_t;
+    auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t;
 
 protected:
     nptr<TextureAtlas> _atlas {};

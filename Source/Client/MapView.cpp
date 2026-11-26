@@ -4065,6 +4065,10 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
             return;
         }
 
+        if (auto clip_x {mspr->GetClipMapX()}; clip_x && (pos.x < clip_x->first || pos.x >= clip_x->second)) {
+            return;
+        }
+
         bool potentially_egg {!ignore_transparent_egg && _engine->SprMngr.IsEggTransp(pos, mspr)};
 
         if (potentially_egg ? sort_value <= best_egg_sort : sort_value <= best_sort) {

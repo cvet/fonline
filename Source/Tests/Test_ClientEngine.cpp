@@ -195,6 +195,264 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
     }
 }
 
+TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
+{
+    class RecordingSceneSprite final : public Sprite
+    {
+    public:
+        explicit RecordingSceneSprite(ptr<SpriteManager> manager) :
+            Sprite(manager, isize32 {8, 8}, ipos32 {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
+
+        auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& position, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(buffer, position, colors);
+            return 0;
+        }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(depth);
+            Calls.emplace_back(position);
+        }
+
+        mutable vector<fpos32> Calls {};
+    };
+
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("ClipWide.png", BakerTests::MakeMinimalBakedSprite(64, 32));
+    resources.emplace_back("ClipOdd.png", BakerTests::MakeMinimalBakedSprite(63, 32));
+    resources.emplace_back("ClipFrameA.png", BakerTests::MakeMinimalBakedSprite(32, 16));
+    resources.emplace_back("ClipFrameB.png", BakerTests::MakeMinimalBakedSprite(48, 16));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    constexpr irect32 draw_area {0, 0, 320, 200};
+    constexpr ipos32 hex_offset {12, -17};
+    ipos32 field_offset {100, 100};
+    constexpr int32_t hex_center_x {112};
+    constexpr float32_t margin {1.0e-4f};
+
+    auto draw {[&](MapSpriteList& list) {
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, draw_area, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {10, 10, 10}, &effect);
+    }};
+    auto load_atlas {[&](string_view name) {
+        auto sprite {client->ResMngr.LoadSpriteAsQuad(client->Hashes.to_hashed_string(name), AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        return sprite;
+    }};
+
+    SECTION("TheRangeAroundTheHexCenterBecomesOneQuadWithTheSameDepth")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        frect32 atlas {sprite->GetAtlasRect()};
+        MapSpriteList plain_list {};
+        plain_list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0);
+        draw(plain_list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto baseline {ReadRecordedLayerQuad(effect.Draws.front())};
+        CHECK(baseline[1].PosX == Catch::Approx(80.0f).margin(margin));
+        CHECK(baseline[2].PosX == Catch::Approx(144.0f).margin(margin));
+
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 8);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        CHECK(quad[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad[0].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad[3].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad[1].TexU == Catch::Approx(atlas.x + atlas.width * 0.375f).margin(margin));
+        CHECK(quad[2].TexU == Catch::Approx(atlas.x + atlas.width * 0.625f).margin(margin));
+
+        for (size_t index {0}; index < quad.size(); index++) {
+            CHECK(quad[index].PosY == Catch::Approx(baseline[index].PosY).margin(margin));
+            CHECK(quad[index].TexV == Catch::Approx(baseline[index].TexV).margin(margin));
+            CHECK(quad[index].PosZ == Catch::Approx(baseline[index].PosZ).margin(margin));
+        }
+    }
+
+    SECTION("ColorsBelongToTheEdgesOfTheDrawnColumns")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        ucolor light {};
+        ucolor light_right {100, 100, 100};
+        ucolor light_left {};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetLight(&light, &light_right, &light_left);
+        mspr->SetClipX(-8, 8);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        CHECK(quad[0].Color == ucolor {10, 10, 10});
+        CHECK(quad[1].Color == ucolor {10, 10, 10});
+        CHECK(quad[2].Color == ucolor {60, 60, 60});
+        CHECK(quad[3].Color == ucolor {60, 60, 60});
+    }
+
+    SECTION("NeighbouringRangesShareTheirEdgeExactly")
+    {
+        for (string_view name : {"ClipWide.png", "ClipOdd.png"}) {
+            auto sprite {load_atlas(name)};
+            int32_t width {sprite->GetSize().width};
+
+            for (int32_t shift {0}; shift < 4; shift++) {
+                CAPTURE(name, shift);
+                ipos32 shifted_field {100 + shift, 100};
+                MapSpriteList list {};
+                auto left {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &shifted_field, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                auto right {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &shifted_field, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                left->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+                right->SetClipX(0, std::numeric_limits<int32_t>::max());
+                draw(list);
+                REQUIRE(effect.Draws.size() == 1);
+
+                const auto& vertices {effect.Draws.front().Vertices};
+                REQUIRE(vertices.size() == 8);
+                float32_t sprite_left {numeric_cast<float32_t>(hex_center_x + shift - width / 2)};
+
+                CHECK(vertices[2].PosX == vertices[5].PosX);
+                CHECK(vertices[3].PosX == vertices[4].PosX);
+                CHECK(vertices[1].PosX == Catch::Approx(sprite_left).margin(margin));
+                CHECK(vertices[6].PosX == Catch::Approx(sprite_left + numeric_cast<float32_t>(width)).margin(margin));
+                CHECK(vertices[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + shift)).margin(margin));
+            }
+        }
+    }
+
+    SECTION("RotationStillTurnsAroundTheWholeSprite")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 24);
+        mspr->SetAngle(180);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        // Columns [104, 136) turned half a circle around the sprite center 112 occupy [88, 120)
+        CHECK(quad[1].PosX == Catch::Approx(120.0f).margin(1.0e-3f));
+        CHECK(quad[2].PosX == Catch::Approx(88.0f).margin(1.0e-3f));
+    }
+
+    SECTION("AnimatedFrameCutsItsOwnColumnsAndBatchesOnItsOwnTexture")
+    {
+        auto frame_a {load_atlas("ClipFrameA.png")};
+        auto frame_b {load_atlas("ClipFrameB.png")};
+        auto sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 2, timespan::zero, 1)};
+        sheet->SetFrame(0, frame_a, ipos32 {}, ipos32 {});
+        sheet->SetFrame(1, frame_b, ipos32 {}, ipos32 {});
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sheet.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 8);
+
+        sheet->SetPhase(0.0f);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad_a {ReadRecordedLayerQuad(effect.Draws.front())};
+        frect32 atlas_a {frame_a->GetAtlasRect()};
+        CHECK(effect.Draws.front().CustomTexture == frame_a->GetBatchTexture());
+        CHECK(quad_a[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad_a[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad_a[1].TexU == Catch::Approx(atlas_a.x + atlas_a.width * 0.25f).margin(margin));
+        CHECK(quad_a[2].TexU == Catch::Approx(atlas_a.x + atlas_a.width * 0.75f).margin(margin));
+
+        sheet->SetPhase(1.0f);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad_b {ReadRecordedLayerQuad(effect.Draws.front())};
+        frect32 atlas_b {frame_b->GetAtlasRect()};
+        CHECK(effect.Draws.front().CustomTexture == frame_b->GetBatchTexture());
+        CHECK(quad_b[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad_b[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad_b[1].TexU == Catch::Approx(atlas_b.x + atlas_b.width * (16.0f / 48.0f)).margin(margin));
+        CHECK(quad_b[2].TexU == Catch::Approx(atlas_b.x + atlas_b.width * (32.0f / 48.0f)).margin(margin));
+    }
+
+    SECTION("RangeOutsideTheSpriteDrawsNothing")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+
+        for (auto [left, right] : {pair<int32_t, int32_t> {100, 140}, pair<int32_t, int32_t> {-140, -100}, pair<int32_t, int32_t> {8, 8}, pair<int32_t, int32_t> {8, -8}}) {
+            CAPTURE(left, right);
+            MapSpriteList list {};
+            auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            mspr->SetClipX(left, right);
+            draw(list);
+            CHECK(effect.Draws.empty());
+        }
+    }
+
+    SECTION("DirectSceneSpriteIgnoresTheRange")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        draw(list);
+        REQUIRE(visual.Calls.size() == 1);
+
+        mspr->SetClipX(1000, 2000);
+        draw(list);
+        REQUIRE(visual.Calls.size() == 2);
+        CHECK(visual.Calls.back() == visual.Calls.front());
+    }
+}
+
+TEST_CASE("AtlasSpriteRegionColorsFollowTheRequestedRectangle")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    frect32 atlas_rect {0.25f, 0.5f, 0.5f, 0.25f};
+    frect32 pos {100.0f, 200.0f, 100.0f, 40.0f};
+    ucolor color_left {0, 0, 0, 0};
+    ucolor color_right {100, 200, 250, 255};
+
+    SECTION("WholeRegionKeepsTheEdgeColors")
+    {
+        auto sprite {safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {10, 10}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {})};
+        auto draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+
+        REQUIRE(sprite->FillRegionData(draw_buf, {0.0f, 0.0f}, {1.0f, 1.0f}, pos, tuple<ucolor, ucolor> {color_left, color_right}) == 6);
+        REQUIRE(draw_buf->VertCount == 4);
+        CHECK(draw_buf->Vertices[0].Color == color_left);
+        CHECK(draw_buf->Vertices[1].Color == color_left);
+        CHECK(draw_buf->Vertices[2].Color == color_right);
+        CHECK(draw_buf->Vertices[3].Color == color_right);
+    }
+
+    SECTION("FrameCropInterpolatesAcrossTheRequestedRectangle")
+    {
+        SpriteMeshData mesh {};
+        mesh.SourceSize = {10, 10};
+        mesh.SourceOffset = {2, 0};
+        mesh.Vertices = {{0, 0}, {6, 0}, {6, 10}, {0, 10}};
+        mesh.Indices = {0, 1, 2, 0, 2, 3};
+        auto sprite {safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {6, 10}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)})};
+        auto draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+
+        REQUIRE(sprite->FillRegionData(draw_buf, {0.0f, 0.0f}, {1.0f, 1.0f}, pos, tuple<ucolor, ucolor> {color_left, color_right}) == 6);
+        REQUIRE(draw_buf->VertCount == 4);
+
+        // The crop covers columns 2..8 of 10, that is a fifth in from each side
+        CHECK(draw_buf->Vertices[1].PosX == Catch::Approx(120.0f));
+        CHECK(draw_buf->Vertices[2].PosX == Catch::Approx(180.0f));
+        CHECK(draw_buf->Vertices[1].Color == ucolor {20, 40, 50, 51});
+        CHECK(draw_buf->Vertices[2].Color == ucolor {80, 160, 200, 204});
+    }
+}
+
 TEST_CASE("MapSpriteStandingPointAnchorOracle")
 {
     struct PointTransform
@@ -2476,6 +2734,65 @@ TEST_CASE("ModelSpritePreparesItsHitMaskDuringRenderUpdate")
     atlas_tex->UpdateTextureRegion(origin, {1, 1}, vector<ucolor>(1, ucolor {255, 255, 255, 255}));
 
     CHECK_FALSE(model_spr->IsHitTest({0, 0}));
+}
+#endif
+
+#if (FO_ENABLE_3D)
+TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
+{
+    constexpr string_view MESH_PATH {"Models/ClipModel.fbx"};
+    constexpr string_view MODEL_PATH {"Models/ClipModel.fo3d"};
+
+    vector<uint8_t> mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(MODEL_PATH));
+    model_resources.emplace_back(string {MESH_PATH}, mesh_blob);
+    model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    REQUIRE(model_spr->Update());
+    REQUIRE_FALSE(model_spr->IsDirectDraw());
+    CHECK_FALSE(model_spr->IsRegionDrawable());
+
+    RecordingQuadEffect effect {};
+    ipos32 field_offset {100, 100};
+    auto draw_with_clip {[&](optional<pair<int32_t, int32_t>> clip) {
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, ipos32 {12, -17}, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        if (clip) {
+            mspr->SetClipX(clip->first, clip->second);
+        }
+
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {255, 255, 255}, &effect);
+    }};
+
+    draw_with_clip(std::nullopt);
+    REQUIRE(effect.Draws.size() == 1);
+    vector<Vertex2D> whole {effect.Draws.front().Vertices};
+    REQUIRE_FALSE(whole.empty());
+    REQUIRE(whole.size() >= 4);
+    CHECK(whole[2].PosX - whole[1].PosX > 2.0f);
+
+    draw_with_clip(pair<int32_t, int32_t> {0, 1});
+    REQUIRE(effect.Draws.size() == 1);
+    const auto& clipped {effect.Draws.front().Vertices};
+    REQUIRE(clipped.size() == whole.size());
+
+    for (size_t index {0}; index < whole.size(); index++) {
+        CHECK(clipped[index].PosX == Catch::Approx(whole[index].PosX));
+        CHECK(clipped[index].PosY == Catch::Approx(whole[index].PosY));
+        CHECK(clipped[index].TexU == Catch::Approx(whole[index].TexU));
+        CHECK(clipped[index].TexV == Catch::Approx(whole[index].TexV));
+    }
 }
 #endif
 

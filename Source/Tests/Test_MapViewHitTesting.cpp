@@ -250,6 +250,66 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
     }
 }
 
+TEST_CASE("MapViewItemHitTestingHonoursTheHorizontalClip")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    ptr<ItemHexView> wall {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestWall"), mpos {8, 8}, nullptr)};
+    map->InstantScrollTo(mpos {8, 8});
+    map->RebuildMap();
+    REQUIRE(wall->IsMapSpriteVisible());
+
+    ptr<MapSprite> wall_sprite {wall->GetMapSprite()};
+    irect32 rect {wall_sprite->GetDrawRect()};
+    int32_t center_x {wall_sprite->GetHexOffset().x + wall_sprite->GetPHexOffset()->x};
+    int32_t row_y {rect.y + rect.height / 2};
+    ipos32 left_pixel {map->MapToScreenPos({center_x - 4, row_y})};
+    ipos32 right_pixel {map->MapToScreenPos({center_x + 4, row_y})};
+    ipos32 edge_pixel {map->MapToScreenPos({center_x, row_y})};
+    bool item_egg {false};
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first == wall);
+    }
+
+    wall_sprite->SetClipX(0, std::numeric_limits<int32_t>::max());
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK_FALSE(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first);
+        CHECK(map->GetItemAtScreen(edge_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first == wall);
+    }
+
+    wall_sprite->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK_FALSE(map->GetItemAtScreen(edge_pixel, item_egg, 0, check_transparent).first);
+        CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first);
+    }
+
+    // The click tolerance widens the full sprite rectangle only, never the strip
+    CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 8, true).first);
+    CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 8, false).first);
+    CHECK(map->GetItemAtScreen(left_pixel, item_egg, 8, true).first == wall);
+
+    wall_sprite->ResetClipX();
+    CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, true).first == wall);
+}
+
 TEST_CASE("MapViewGeometryItemShiftsOnlyItsSpriteOffset")
 {
     GlobalSettings settings {false};

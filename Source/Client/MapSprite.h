@@ -107,6 +107,8 @@ public:
     [[nodiscard]] auto GetMapProjected() const noexcept -> bool { return _mapProjected; }
     [[nodiscard]] auto GetItemOwner() const noexcept -> nptr<ItemHexView> { return _itemOwner; }
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
+    [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
+    [[nodiscard]] auto GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>;
 
     void Invalidate() noexcept;
     void SetEggAppearence(EggAppearenceType egg_appearence) noexcept;
@@ -122,6 +124,8 @@ public:
     void SetMapProjected(bool map_projected) noexcept;
     void SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept;
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
+    void SetClipX(int32_t left, int32_t right) noexcept;
+    void ResetClipX() noexcept;
     void CreateExtraChain(ptr<MapSprite*> mspr);
     void AddToExtraChain(ptr<MapSprite> mspr);
 
@@ -146,6 +150,8 @@ private:
     nptr<const ipos32> _pRootOffset {};
     // Borrowed HexView-owned frame offset override; absent falls back to the sprite's own offset
     nptr<const optional<ipos32>> _pSprOffsetOverride {};
+    // Horizontal draw and hit range [left, right) in map pixels from the hex center; absent draws the whole sprite
+    optional<pair<int32_t, int32_t>> _clipX {};
     nptr<const uint8_t> _alpha {};
     nptr<const ucolor> _light {};
     nptr<const ucolor> _lightRight {};
