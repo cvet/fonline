@@ -29,6 +29,7 @@ public:
     [[nodiscard]] auto IsMoving() const noexcept -> bool { return _isMoving; }
     [[nodiscard]] auto HasMultihexEntries() const noexcept -> bool { return !!_multihexEntries; }
     [[nodiscard]] auto GetMultihexEntries() const noexcept -> nptr<const vector<mpos>> { return _multihexEntries ? nptr<const vector<mpos>> {&*_multihexEntries} : nullptr; }
+    [[nodiscard]] auto GetFootprintHexes() const -> vector<mpos>;
 
     void Init();
     void Process();
@@ -45,6 +46,7 @@ public:
 private:
     void OnDestroySelf() override;
     void SetupSprite(ptr<MapSprite> mspr) override;
+    auto GetGeometryScreenShift() const -> ipos32;
 
     shared_ptr<Sprite> _anim {};
     hstring _animName {};

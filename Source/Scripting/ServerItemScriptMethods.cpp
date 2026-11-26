@@ -102,6 +102,17 @@ FO_SCRIPT_API FO_RETURNS_ANCESTOR nptr<Critter> Server_Item_GetCritter(ptr<Item>
     return cr ? cr.take_not_null().release_ownership() : nullptr;
 }
 
+// Return the hexes covered by this map item, origin first; throws when the item is not owned by a map hex
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Server_Item_GetFootprintHexes(ptr<Item> self)
+{
+    if (self->GetOwnership() != ItemOwnership::MapHex) {
+        throw ScriptException("Item is not on map", self->GetId(), self->GetProtoId());
+    }
+
+    return self->GetFootprintHexes();
+}
+
 // Refresh map visibility and blocking caches for an item owned by a map hex
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)

@@ -4,6 +4,7 @@
 #include "MapView.h"
 
 #include "Client.h"
+#include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "ResourceDefaults.h"
@@ -583,9 +584,9 @@ void MapView::DestroyUnloadedRuntimeStaticItems(span<refcount_ptr<ItemHexView>> 
 
         extend(item->GetHex());
 
-        if (item->IsNonEmptyMultihexMesh()) {
-            for (mpos mesh_hex : item->GetMultihexMesh()) {
-                extend(mesh_hex);
+        if (auto multihex_entries {item->GetMultihexEntries()}) {
+            for (mpos multihex : *multihex_entries) {
+                extend(multihex);
             }
         }
     }
@@ -853,50 +854,25 @@ void MapView::AddItemToField(ptr<ItemHexView> item)
     vec_add_unique_value(field->Items, item);
     RecacheHexFlags(hex, field);
 
-    if (item->IsNonEmptyMultihexLines() || item->IsNonEmptyMultihexMesh()) {
-        vector<mpos> multihex_entries {};
-        auto multihex_lines {item->GetMultihexLines()};
-        auto multihex_mesh {item->GetMultihexMesh()};
-        multihex_entries.reserve((1 + multihex_mesh.size()) * (1 + multihex_lines.size() / 2));
+    vector<mpos> footprint_entries {};
 
-        GeometryHelper::ForEachMultihexLines(multihex_lines, hex, _mapSize, [&](mpos multihex) {
-            auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-            if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                vec_add_unique_value(multihex_field->MultihexItems, pair(item, item->GetDrawMultihexLines()));
-                RecacheHexFlags(multihex, multihex_field);
-                multihex_entries.emplace_back(multihex);
-            }
-        });
-
-        for (auto multihex : multihex_mesh) {
-            if (multihex != hex && _mapSize.is_valid_pos(multihex)) {
-                auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-                if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                    vec_add_unique_value(multihex_field->MultihexItems, pair(item, item->GetDrawMultihexMesh()));
-                    RecacheHexFlags(multihex, multihex_field);
-                    multihex_entries.emplace_back(multihex);
-                }
-
-                if (item->IsNonEmptyMultihexLines()) {
-                    GeometryHelper::ForEachMultihexLines(multihex_lines, multihex, _mapSize, [&](mpos multihex2) {
-                        auto multihex_field2 {_hexField->GetCellForWriting(multihex2)};
-
-                        if (vec_safe_add_unique_value(multihex_field2->Items, item)) {
-                            vec_add_unique_value(multihex_field2->MultihexItems, pair(item, item->GetDrawMultihexLines()));
-                            RecacheHexFlags(multihex2, multihex_field2);
-                            multihex_entries.emplace_back(multihex2);
-                        }
-                    });
-                }
-            }
+    ItemFootprint::ForEachHex(*_engine, *item, hex, item->GetDir(), _mapSize, [&](mpos multihex, ItemFootprintSource source) {
+        if (source == ItemFootprintSource::Origin) {
+            return;
         }
 
-        if (!multihex_entries.empty()) {
-            item->SetMultihexEntries(std::move(multihex_entries));
+        auto multihex_field {_hexField->GetCellForWriting(multihex)};
+
+        if (vec_safe_add_unique_value(multihex_field->Items, item)) {
+            bool drawable {source == ItemFootprintSource::Mesh ? item->GetDrawMultihexMesh() : item->GetDrawMultihexLines()};
+
+            vec_add_unique_value(multihex_field->MultihexItems, pair(item, drawable));
+            RecacheHexFlags(multihex, multihex_field);
+            footprint_entries.emplace_back(multihex);
         }
-    }
+    });
+
+    item->SetMultihexEntries(std::move(footprint_entries));
 
     if (!item->GetLightThru()) {
         UpdateHexLightSources(hex);
@@ -1033,7 +1009,7 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     }
 }
 
-auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>
+auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>
 {
     FO_VERIFY_AND_THROW(id, "Received client map item has an empty entity id", GetId(), pid, hex);
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Received client map item targets a hex outside map bounds", GetId(), id, pid, hex, _mapSize);
@@ -1046,6 +1022,7 @@ auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, const vector<ve
     item->RestoreData(data);
     item->SetStatic(false);
     item->SetHex(hex);
+    item->SetDir(dir);
 
     if (!item->GetShootThru()) {
         RebuildFog();

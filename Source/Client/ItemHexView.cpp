@@ -5,6 +5,7 @@
 
 #include "Client.h"
 #include "EffectManager.h"
+#include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "MapView.h"
 
@@ -127,7 +128,9 @@ void ItemHexView::MoveToHex(mpos hex, float32_t speed)
     _moveStepOffset = GeometryHelper::GetStepsCoords({}, pos_offset);
     _moveWholeDist = fpos32(pos_offset).dist();
 
-    _moveStartOffset = fpos32(_sprOffset);
+    // The authored screen shift is re-applied by every offset refresh, so the movement starts without it
+    ipos32 screen_shift {GetGeometryScreenShift()};
+    _moveStartOffset = fpos32(ipos32 {_sprOffset.x - screen_shift.x, _sprOffset.y - screen_shift.y});
     _moveCurOffset = _moveStartOffset;
     _moveDir = mdir(iround<int32_t>(GeometryHelper::GetDirAngle(cur_hex, hex)));
     _moveUpdateLastTime = _engine->GameTime.GetFrameTime();
@@ -184,7 +187,7 @@ void ItemHexView::RefreshAnim()
     auto pic_name {GetPicMap()};
 
     if (pic_name) {
-        _anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites);
+        _anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites, GetDir());
     }
     else {
         _anim = nullptr;
@@ -243,10 +246,32 @@ void ItemHexView::RefreshOffs()
     _sprOffset = ipos32 {offset.x, offset.y};
     _rootOffset = ipos32 {offset.x, offset.y};
 
+    // The shift places the visual only: the root offset stays on the logical root of the object for depth sorting
+    ipos32 screen_shift {GetGeometryScreenShift()};
+    _sprOffset = ipos32 {_sprOffset.x + screen_shift.x, _sprOffset.y + screen_shift.y};
+
     if (_isMoving) {
         _sprOffset.x += iround<int32_t>(_moveCurOffset.x);
         _sprOffset.y += iround<int32_t>(_moveCurOffset.y);
     }
+}
+
+auto ItemHexView::GetGeometryScreenShift() const -> ipos32
+{
+    auto angle {ItemFootprint::GetAngle(*_engine, GetPicMap(), GetDir())};
+
+    return angle ? angle->ScreenShift : ipos32 {};
+}
+
+auto ItemHexView::GetFootprintHexes() const -> vector<mpos>
+{
+    vector<mpos> hexes {GetHex()};
+
+    if (_multihexEntries) {
+        hexes.insert(hexes.end(), _multihexEntries->begin(), _multihexEntries->end());
+    }
+
+    return hexes;
 }
 
 void ItemHexView::SetMultihexEntries(vector<mpos> entries)

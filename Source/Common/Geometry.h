@@ -187,6 +187,7 @@ namespace GeometryHelper
     auto GetDistance(int32_t x1, int32_t y1, int32_t x2, int32_t y2) -> int32_t;
     auto GetDistance(mpos hex1, mpos hex2) -> int32_t;
     auto GetDistance(ipos32 hex1, ipos32 hex2) -> int32_t;
+    auto GetDistanceToHexes(mpos hex, const_span<mpos> hexes) -> int32_t;
     auto GetHexDir(int32_t x1, int32_t y1, int32_t x2, int32_t y2) -> hdir;
     auto GetHexDir(int32_t x1, int32_t y1, int32_t x2, int32_t y2, float32_t offset) -> hdir;
     auto GetHexDir(mpos from_hex, mpos to_hex) -> hdir;

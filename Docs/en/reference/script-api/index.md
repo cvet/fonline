@@ -13,36 +13,36 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Reference | Symbols | Coverage |
 | --- | --- | --- |
-| [Native script methods](methods.md) | 1045 | Native methods exported to scripts. |
-| [Entity properties](properties.md) | 134 | Generated entity property contracts. |
+| [Native script methods](methods.md) | 1055 | Native methods exported to scripts. |
+| [Entity properties](properties.md) | 135 | Generated entity property contracts. |
 | [Engine events](events.md) | 117 | Server, client, common, and mapper events. |
-| [Script types](types.md) | 1013 | Entities, enums, value types, reference types, fields, and methods. |
-| [Engine settings](settings.md) | 299 | Read-only engine settings grouped by domain. |
+| [Script types](types.md) | 1014 | Entities, enums, value types, reference types, fields, and methods. |
+| [Engine settings](settings.md) | 300 | Read-only engine settings grouped by domain. |
 | [Migration rules](migrations.md) | 27 | Native metadata migration declarations. |
 
 ## Model quality
 
 | Signal | Count |
 | --- | --- |
-| Addressable symbols | 2635 |
-| Symbols with descriptions | 2635 |
+| Addressable symbols | 2648 |
+| Symbols with descriptions | 2648 |
 | Symbols missing descriptions | 0 |
 | Symbols without source provenance | 14 |
 | Metadata source files | 44 |
 | Explicit contract declarations | 5 |
-| Explicitly classified symbols | 2635 |
+| Explicitly classified symbols | 2648 |
 | Unclassified default symbols | 0 |
 
 ## Stability labels
 
 | Label | Symbols |
 | --- | --- |
-| <code>experimental</code> | 2634 |
+| <code>experimental</code> | 2647 |
 | <code>internal</code> | 1 |
 
 ## Scope contract
 
-The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2635 stable IDs with SHA-256 <code>235426203b8adb46157a6d59f97294fe44ea9c4a576c8b448aaadbf5e902ef85</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
+The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2648 stable IDs with SHA-256 <code>5818cf920da0a764f2118b43961462de36b9871192552110f7af32cc0e97116f</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
 
 The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.<br>SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
 

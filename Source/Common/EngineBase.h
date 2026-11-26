@@ -12,6 +12,7 @@
 #include "ProtoManager.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
+#include "SpriteGeometry.h"
 #include "TimeEvents.h"
 #include "Timer.h"
 
@@ -77,6 +78,7 @@ public:
     [[nodiscard]] auto GetProtoEntity(hstring type_name, hstring proto_id) const noexcept -> nptr<const ProtoEntity> override;
     [[nodiscard]] auto GetProtoEntities(hstring type_name) const noexcept -> const unordered_map<hstring, refcount_ptr<ProtoEntity>>&;
     [[nodiscard]] auto GetAnimationInfo(hstring resource_name) const noexcept -> nptr<const AnimationInfo>;
+    [[nodiscard]] auto GetSpriteGeometry(hstring resource_name) const noexcept -> nptr<const SpriteGeometry>;
     [[nodiscard]] auto GetProtoMigrators() const noexcept -> const auto& { return _protoMigrators; }
     [[nodiscard]] auto ResolveDocumentProto(hstring owner, hstring target, const AnyData::Document& document) const -> hstring;
 
@@ -108,6 +110,7 @@ public:
     void BindProtoMigrator(hstring owner, hstring target, function<optional<hstring>(hstring, const AnyData::Document&)> callback);
     void RegisterProtos(const FileSystem& resources);
     void RegisterAnimationInfo(const FileSystem& resources);
+    void RegisterSpriteGeometry(const FileSystem& resources);
     void RegisterProto(hstring type_name, refcount_ptr<ProtoEntity> proto);
     void FinalizeRegistration();
 
@@ -126,6 +129,7 @@ private:
     unordered_map<string_view, ptr<EntityTypeDesc>> _fixedTypesByStr {};
     ProtoManager _protoMngr;
     unordered_map<hstring, AnimationInfo> _animationInfos {};
+    unordered_map<hstring, SpriteGeometry> _spriteGeometries {};
     unordered_map<hstring, unordered_map<hstring, unordered_map<hstring, hstring>>> _entityEntries {};
     unordered_map<string, unordered_map<string, int32_t>> _enums {};
     unordered_map<string, unordered_map<int32_t, string>> _enumsRev {};

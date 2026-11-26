@@ -2001,6 +2001,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6"></a>
 - [`symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6)
 
+<a id="symbol-script-enum-value-itemproperty-dir-b61406dfbb"></a>
+- [`symbol-script-enum-value-itemproperty-dir-b61406dfbb`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-dir-b61406dfbb)
+
 <a id="symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a"></a>
 - [`symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a)
 

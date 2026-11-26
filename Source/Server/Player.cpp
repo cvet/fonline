@@ -686,6 +686,7 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddItemOnMap};
 
     out_buf->Write(item->GetHex());
+    out_buf->Write(item->GetDir());
     SendItem(*out_buf, item, false, false, true);
 }
 

@@ -75,7 +75,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), [&] { RegisterClientMetadata(this, &resources); }),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -254,7 +254,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), mapper_registrar),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -1791,6 +1791,7 @@ void ClientEngine::Net_OnAddItemOnMap()
     FO_TRACE_ZONE(Entity);
 
     auto hex {_conn.InBuf->Read<mpos>()};
+    auto dir {_conn.InBuf->Read<mdir>()};
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
@@ -1806,7 +1807,7 @@ void ClientEngine::Net_OnAddItemOnMap()
 
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
-    auto item {map->AddReceivedItem(item_id, item_pid, hex, _tempPropertiesData, _mapLoaded)};
+    auto item {map->AddReceivedItem(item_id, item_pid, hex, dir, _tempPropertiesData, _mapLoaded)};
 
     ReceiveCustomEntities(item);
 
@@ -2814,6 +2815,9 @@ void ClientEngine::OnSetItemPicMap(ptr<Entity> entity, ptr<const Property> prop)
 
     if (auto item {entity.dyn_cast<ItemHexView>()}) {
         item->RefreshAnim();
+
+        // The sprite geometry selects the footprint, so the field entries are built again
+        item->GetMap()->RefreshItem(item);
     }
 }
 

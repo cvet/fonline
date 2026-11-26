@@ -135,7 +135,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Crit
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Return the distance between two items on the same map
+// Return the distance between the nearest footprint hexes of two items on the same map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2)
 {
@@ -151,10 +151,17 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Items not on map");
     }
 
-    return GeometryHelper::GetDistance(item1->GetHex(), item2->GetHex());
+    vector<mpos> hexes2 {item2->GetFootprintHexes()};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(item1->GetHex(), hexes2)};
+
+    for (mpos hex1 : item1->GetFootprintHexes()) {
+        dist = std::min(dist, GeometryHelper::GetDistanceToHexes(hex1, hexes2));
+    }
+
+    return dist;
 }
 
-// Return the surface distance between a critter and item on the same map
+// Return the surface distance from a critter to the nearest footprint hex of an item on the same map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item)
 {
@@ -170,12 +177,38 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Crit
         throw ScriptException("Critter/Item not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), item->GetHex())};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(cr->GetHex(), item->GetFootprintHexes())};
     int32_t multihex {cr->GetMultihex()};
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Return the surface distance between a item and critter on the same map
+// Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem)
+{
+    ignore_unused(server);
+
+    ValidateEntityAccess(cr);
+
+    if (!cr->GetMapId()) {
+        throw ScriptException("Critter/StaticItem not on map");
+    }
+
+    auto map {cr->GetParent<Map>()};
+    FO_VERIFY_AND_THROW(map, "Missing map instance");
+
+    ValidateEntityAccess(map);
+
+    if (map->GetStaticItem(staticItem->GetId()) != staticItem) {
+        throw ScriptException("Critter/StaticItem different maps");
+    }
+
+    int32_t dist {GeometryHelper::GetDistanceToHexes(cr->GetHex(), staticItem->GetFootprintHexes())};
+    int32_t multihex {cr->GetMultihex()};
+    return multihex < dist ? dist - multihex : 0;
+}
+
+// Return the surface distance from the nearest footprint hex of an item to a critter on the same map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr)
 {
@@ -191,9 +224,16 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Item/Critter not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), item->GetHex())};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(cr->GetHex(), item->GetFootprintHexes())};
     int32_t multihex {cr->GetMultihex()};
     return multihex < dist ? dist - multihex : 0;
+}
+
+// Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr)
+{
+    return Server_Game_GetDistance(server, cr, staticItem);
 }
 
 // Return the surface distance from a critter on a map to a hex
@@ -230,7 +270,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Return the distance from a item on a map to a hex
+// Return the distance from the nearest footprint hex of an item on a map to a hex
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex)
 {
@@ -242,10 +282,10 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Item not on map");
     }
 
-    return GeometryHelper::GetDistance(item->GetHex(), hex);
+    return GeometryHelper::GetDistanceToHexes(hex, item->GetFootprintHexes());
 }
 
-// Return the distance from a hex to a item on a map
+// Return the distance from a hex to the nearest footprint hex of an item on a map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item)
 {
@@ -257,7 +297,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex
         throw ScriptException("Item not on map");
     }
 
-    return GeometryHelper::GetDistance(item->GetHex(), hex);
+    return GeometryHelper::GetDistanceToHexes(hex, item->GetFootprintHexes());
 }
 
 // Return a live item by id after rejecting a zero id, or null when it is missing or destroying
@@ -353,7 +393,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item
     return server->ItemMngr.MoveItem(item, toCr);
 }
 
-// Move the item to a valid hex on a map and return it
+// Move the item to a valid hex on a map keeping its current direction and return it
 ///@ ExportMethod
 FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex)
 {
@@ -365,7 +405,23 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Invalid hexex args");
     }
 
-    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex)};
+    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex, item->GetDir())};
+    return moved_item;
+}
+
+// Move the item to a valid hex on a map facing the given direction and return it
+///@ ExportMethod
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex, mdir toDir)
+{
+    ValidateEntityAccess(item);
+    ValidateEntityAccess(item->GetParentRaw());
+    ValidateEntityAccess(toMap);
+
+    if (!toMap->GetSize().is_valid_pos(toHex)) {
+        throw ScriptException("Invalid hexex args");
+    }
+
+    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex, toDir)};
     return moved_item;
 }
 
@@ -434,7 +490,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
             continue;
         }
 
-        server->ItemMngr.MoveItem(item, toMap, toHex);
+        server->ItemMngr.MoveItem(item, toMap, toHex, item->GetDir());
     }
 }
 

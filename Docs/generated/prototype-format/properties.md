@@ -171,6 +171,9 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-customholderid-214071879e"></a>
 - [`entry-prototype-format-property-item-customholderid-214071879e`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-customholderid-214071879e)
 
+<a id="entry-prototype-format-property-item-dir-7df0f91075"></a>
+- [`entry-prototype-format-property-item-dir-7df0f91075`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-dir-7df0f91075)
+
 <a id="entry-prototype-format-property-item-disableegg-394b88db77"></a>
 - [`entry-prototype-format-property-item-disableegg-394b88db77`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-disableegg-394b88db77)
 

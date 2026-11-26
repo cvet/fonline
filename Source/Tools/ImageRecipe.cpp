@@ -9,6 +9,44 @@
 
 FO_BEGIN_NAMESPACE
 
+static constexpr string_view ANGLE_SECTION_PREFIX {"Angle "};
+static constexpr size_t MAX_ANGLE_SECTIONS {255};
+
+static auto ReadAngleSection(string_view section, string_view fname) -> int16_t
+{
+    string_view digits {section.substr(ANGLE_SECTION_PREFIX.size())};
+    bool canonical {!digits.empty() && digits.size() <= 3 && (digits.size() == 1 || digits.front() != '0') && std::all_of(digits.begin(), digits.end(), [](char ch) { return ch >= '0' && ch <= '9'; })};
+    int32_t angle {};
+
+    if (canonical) {
+        auto parsed {std::from_chars(digits.data(), digits.data() + digits.size(), angle)};
+        canonical = parsed.ec == std::errc {} && parsed.ptr == digits.data() + digits.size();
+    }
+
+    FO_VERIFY_AND_THROW(canonical && angle >= 0 && angle <= 359, "FOFRM Angle section requires a canonical angle from 0 to 359", fname, section);
+
+    return numeric_cast<int16_t>(angle);
+}
+
+static auto ReadBox(string_view value, string_view fname) -> SpriteGeometryBox
+{
+    auto parsed_box {AnyData::ParseValue(string {value}, false, true, AnyData::ValueType::String)};
+    const auto& tokens {parsed_box.AsArray()};
+    FO_VERIFY_AND_THROW(tokens.Size() == 3, "FOFRM Box requires three positive finite numbers", fname, value);
+
+    array<float32_t, 3> sizes {};
+
+    for (size_t index {0}; index < sizes.size(); index++) {
+        strvex token {tokens[index].AsString()};
+        bool numeric {token.is_number()};
+        float32_t size {numeric ? token.to_float32() : 0.0f};
+        FO_VERIFY_AND_THROW(numeric && std::isfinite(size) && size > 0.0f, "FOFRM Box requires three positive finite numbers", fname, value);
+        sizes[index] = size;
+    }
+
+    return {sizes[0], sizes[1], sizes[2]};
+}
+
 auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
 {
     ImageRecipe recipe {ConfigFile {string {text}}};
@@ -25,6 +63,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
     }};
 
     string_view direction_prefix {FO_GEOMETRY == 1 ? "HexDir" : "SquareDir"};
+    bool has_direction_sections {};
 
     for (const auto& [section, entries] : fofrm.GetOrderedSections()) {
         if (section.starts_with("Dir_") || section.starts_with("dir_") || section.starts_with("DIR_") || section.starts_with("Dir ")) {
@@ -38,8 +77,15 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
             valid_section = section == strex("{} {}", direction_prefix, dir).str();
         }
 
+        has_direction_sections = has_direction_sections || (valid_section && !section.empty());
+
+        if (!valid_section && section.starts_with(ANGLE_SECTION_PREFIX)) {
+            recipe.AngleSections.emplace_back(ReadAngleSection(section, fname), string {section});
+            valid_section = true;
+        }
+
         if (!valid_section) {
-            throw ImageBakerException("FOFRM section requires HexDir/SquareDir and a supported nonzero index; direction zero is unnamed", fname, section);
+            throw ImageBakerException("FOFRM section requires HexDir/SquareDir or Angle and a supported nonzero index; direction zero is unnamed", fname, section);
         }
 
         for (const auto& [key, value] : *entries) {
@@ -59,6 +105,10 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Fps is allowed only in the unnamed section", fname, section);
             }
 
+            if (key == "Box" && !section.empty()) {
+                throw ImageBakerException("FOFRM Box is allowed only in the unnamed section", fname, section);
+            }
+
             if (key == "Count" || key == "OffsetX" || key == "OffsetY" || key == "Frm" || key == "fps" || key == "count" || key == "offs_x" || key == "offs_y" || key == "effect" || key == "frm" || key == "alias" || key == "offsetX" || key == "offsetY" || is_indexed_key(key, "Frm_") || is_indexed_key(key, "frm_") || is_indexed_key(key, "next_x_") || is_indexed_key(key, "next_y_") || is_indexed_key(key, "nextX_") || is_indexed_key(key, "nextY_") || is_indexed_key(key, "NextX_") || is_indexed_key(key, "NextY_")) {
                 FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
                 throw ImageBakerException("Legacy FOFRM key; migrate to Frame, Frames, Offset and FrameOffsets", fname, section, key);
@@ -69,11 +119,30 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Move/FrameMoves were replaced by Motion/FrameMotions", fname, section, key);
             }
 
-            if (key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
+            if (key != "Box" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
                 throw ImageBakerException("FOFRM key requires a supported PascalCase name", fname, section, key);
             }
         }
     }
+
+    std::ranges::sort(recipe.AngleSections, [](const auto& left, const auto& right) { return left.first < right.first; });
+
+    bool unique_angles {std::ranges::adjacent_find(recipe.AngleSections, [](const auto& left, const auto& right) { return left.first == right.first; }) == recipe.AngleSections.end()};
+    FO_VERIFY_AND_THROW(unique_angles, "FOFRM Angle sections require unique angles", fname);
+
+    bool has_box {fofrm.HasKey("", "Box")};
+    bool has_angles {!recipe.AngleSections.empty()};
+
+    if (has_box) {
+        recipe.Box = ReadBox(fofrm.GetAsStr("", "Box"), fname);
+    }
+
+    FO_VERIFY_AND_THROW(!has_box || has_angles, "FOFRM Box requires at least one Angle section", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !has_direction_sections, "FOFRM Angle sections cannot be combined with direction sections", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "Frame") || fofrm.HasKey("", "Frames") || fofrm.HasKey("", "Source")), "FOFRM Angle sections replace root frames and Source", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "FrameDurations") || fofrm.HasKey("", "FrameIndices")), "FOFRM Angle sections do not accept root FrameDurations or FrameIndices", fname);
+    FO_VERIFY_AND_THROW(!has_angles || has_box, "FOFRM Angle sections require Box", fname);
+    FO_VERIFY_AND_THROW(recipe.AngleSections.size() <= MAX_ANGLE_SECTIONS, "FOFRM supports at most 255 Angle sections", fname, recipe.AngleSections.size());
 
     bool has_source {fofrm.HasKey("", "Source")};
 
@@ -115,7 +184,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
         recipe.References.insert_or_assign(string {section}, std::move(references));
     }
 
-    if (!has_source && recipe.References.size() > 1) {
+    if (!has_source && !has_angles && recipe.References.size() > 1) {
         for (int32_t direction {1}; direction < GameSettings::MAP_DIR_COUNT; direction++) {
             string section {strex("{} {}", direction_prefix, direction).str()};
             FO_VERIFY_AND_THROW(fofrm.HasSection(section) && !recipe.References.at(section).empty(), "FOFRM composition requires a complete direction table", fname, section);

@@ -105,6 +105,19 @@ auto GeometryHelper::GetDistance(ipos32 hex1, ipos32 hex2) -> int32_t
     return GetDistance(hex1.x, hex1.y, hex2.x, hex2.y);
 }
 
+auto GeometryHelper::GetDistanceToHexes(mpos hex, const_span<mpos> hexes) -> int32_t
+{
+    FO_VERIFY_AND_THROW(!hexes.empty(), "Distance target hex set is empty", hex);
+
+    int32_t min_dist {GetDistance(hex, hexes.front())};
+
+    for (mpos target_hex : hexes.subspan(1)) {
+        min_dist = std::min(min_dist, GetDistance(hex, target_hex));
+    }
+
+    return min_dist;
+}
+
 auto GeometryHelper::GetHexDir(int32_t x1, int32_t y1, int32_t x2, int32_t y2) -> hdir
 {
     if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {

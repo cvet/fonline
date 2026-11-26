@@ -73,9 +73,22 @@ namespace
             proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png"));
         });
         items.emplace_back("HitTestStanding", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png")); });
+        items.emplace_back("HitTestAngleItem", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH));
+            proto.SetDir(mdir {150});
+            proto.SetOffset(ipos16 {3, 5});
+        });
+        items.emplace_back("HitTestAngleMover", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH));
+            proto.SetDir(mdir {150});
+        });
         source->AddFile("HitTestItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), items));
         source->AddFile("HitTest.png", BakerTests::MakeMinimalBakedSprite(32, 16));
         source->AddDefaultFont();
+
+        for (auto& [path, data] : BakerTests::MakeAngleSpriteResources()) {
+            source->AddFile(path, std::move(data));
+        }
 
         for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned"}) {
             source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
@@ -234,6 +247,70 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         CHECK(camera_position() == scrolled_position);
         CHECK(map->IsHexInViewArea(mpos {8, 8}));
         CHECK_FALSE(map->IsHexInViewArea(mpos {12, 12}));
+    }
+}
+
+TEST_CASE("MapViewGeometryItemShiftsOnlyItsSpriteOffset")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    // The authored shift of angle 150 is {-4, 6}
+    constexpr ipos32 screen_shift {-4, 6};
+
+    SECTION("StaticItemShiftsTheSpriteButNotTheDepthRoot")
+    {
+        ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleItem"), mpos {8, 8}, nullptr)};
+        map->InstantScrollTo(mpos {8, 8});
+        map->RebuildMap();
+        REQUIRE(item->IsMapSpriteVisible());
+
+        CHECK(item->GetSpriteOffset() == ipos32 {3 + screen_shift.x, 5 + screen_shift.y});
+        CHECK(item->GetMapSprite()->GetRootOffset() == ipos32 {3, 5});
+    }
+
+    SECTION("MovingItemAppliesTheShiftOnceAndEndsLikeALegacyItem")
+    {
+        ptr<ItemHexView> moving {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleMover"), mpos {8, 8}, nullptr)};
+        ptr<ItemHexView> legacy {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), mpos {8, 8}, nullptr)};
+        map->InstantScrollTo(mpos {8, 8});
+        map->RebuildMap();
+        REQUIRE(moving->GetSpriteOffset() == screen_shift);
+        REQUIRE(legacy->GetSpriteOffset() == ipos32 {});
+
+        moving->MoveToHex(mpos {10, 8}, 100000.0f);
+        legacy->MoveToHex(mpos {10, 8}, 100000.0f);
+        REQUIRE(moving->IsMoving());
+        REQUIRE(legacy->IsMoving());
+        moving->RefreshOffs();
+        CHECK(moving->GetSpriteOffset() == screen_shift);
+
+        // One frame covers the whole path, so both items take the ordinary end-of-move path on the same final step
+        coarse_sleep(std::chrono::milliseconds {1});
+        client->GameTime.FrameAdvance(false);
+        moving->Process();
+        legacy->Process();
+
+        REQUIRE_FALSE(moving->IsMoving());
+        REQUIRE_FALSE(legacy->IsMoving());
+        REQUIRE(moving->GetHex() == mpos {10, 8});
+        REQUIRE(legacy->GetHex() == mpos {10, 8});
+
+        ptr<ItemHexView> fresh {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleMover"), mpos {10, 8}, nullptr)};
+        ptr<ItemHexView> fresh_legacy {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), mpos {10, 8}, nullptr)};
+        CHECK(legacy->GetSpriteOffset() == fresh_legacy->GetSpriteOffset());
+        CHECK(moving->GetSpriteOffset() == fresh->GetSpriteOffset());
+        CHECK(moving->GetSpriteOffset().x - legacy->GetSpriteOffset().x == screen_shift.x);
+        CHECK(moving->GetSpriteOffset().y - legacy->GetSpriteOffset().y == screen_shift.y);
     }
 }
 

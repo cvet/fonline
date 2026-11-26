@@ -7,6 +7,7 @@
 #include "ConfigFile.h"
 #include "EngineBase.h"
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "ScriptSystem.h"
 #include "TextPack.h"
@@ -563,6 +564,33 @@ FO_SCRIPT_API vector<ptr<ProtoItem>> Common_Game_GetProtoItems(ptr<BaseEngine> e
     }
 
     return MakeMutableScriptHandleVector<ProtoItem>(result);
+}
+
+// Returns the ascending sprite-geometry angles baked for a picture map resource, or empty when it has no geometry
+///@ ExportMethod
+FO_SCRIPT_API vector<int16_t> Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap)
+{
+    vector<int16_t> angles {};
+    auto geometry {engine->GetSpriteGeometry(picMap)};
+
+    if (geometry) {
+        angles.reserve(geometry->Angles.size());
+
+        for (const auto& angle : geometry->Angles) {
+            angles.emplace_back(angle.Angle);
+        }
+    }
+
+    return angles;
+}
+
+// Returns the baked sprite-geometry angle that serves the direction, or the direction itself when the picture map has no geometry
+///@ ExportMethod
+FO_SCRIPT_API mdir Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir)
+{
+    auto angle {ItemFootprint::GetAngle(*engine, picMap, dir)};
+
+    return angle ? mdir(numeric_cast<int32_t>(angle->Angle)) : dir;
 }
 
 // Returns the registered critter prototype for the supplied id; an unknown id throws and can be tested first with CheckProtoCritter

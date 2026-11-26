@@ -194,7 +194,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Returns center-to-center hex distance between two items on the same map; throws for off-map or different-map inputs
+// Returns hex distance between the nearest footprint hexes of two items on the same map; throws for off-map or different-map inputs
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2)
 {
@@ -211,10 +211,17 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Item
         throw ScriptException("Items not on map");
     }
 
-    return GeometryHelper::GetDistance(hex_item1->GetHex(), hex_item2->GetHex());
+    vector<mpos> hexes2 {hex_item2->GetFootprintHexes()};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(hex_item1->GetHex(), hexes2)};
+
+    for (mpos hex1 : hex_item1->GetFootprintHexes()) {
+        dist = std::min(dist, GeometryHelper::GetDistanceToHexes(hex1, hexes2));
+    }
+
+    return dist;
 }
 
-// Returns edge-to-center hex distance from a critter to an item on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
+// Returns hex distance from a critter to the nearest footprint hex of an item on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<CritterView> cr, ptr<ItemView> item)
 {
@@ -231,12 +238,12 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
         throw ScriptException("Critter/Item not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex_item->GetHex())};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(hex_cr->GetHex(), hex_item->GetFootprintHexes())};
     int32_t multihex {hex_cr->GetMultihex()};
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Returns center-to-edge hex distance from an item to a critter on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
+// Returns hex distance from the nearest footprint hex of an item to a critter on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, ptr<CritterView> cr)
 {
@@ -253,7 +260,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Item
         throw ScriptException("Item/Critter not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex_item->GetHex())};
+    int32_t dist {GeometryHelper::GetDistanceToHexes(hex_cr->GetHex(), hex_item->GetFootprintHexes())};
     int32_t multihex {hex_cr->GetMultihex()};
     return multihex < dist ? dist - multihex : 0;
 }
@@ -292,7 +299,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex
     return multihex < dist ? dist - multihex : 0;
 }
 
-// Returns center-to-center hex distance from a hex to an on-map item; throws when the item is off map
+// Returns hex distance from a hex to the nearest footprint hex of an on-map item; throws when the item is off map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item)
 {
@@ -304,10 +311,10 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex
         throw ScriptException("Item not on map");
     }
 
-    return GeometryHelper::GetDistance(hex_item->GetHex(), hex);
+    return GeometryHelper::GetDistanceToHexes(hex, hex_item->GetFootprintHexes());
 }
 
-// Returns center-to-center hex distance from an on-map item to a hex; throws when the item is off map
+// Returns hex distance from the nearest footprint hex of an on-map item to a hex; throws when the item is off map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex)
 {
@@ -319,7 +326,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Item
         throw ScriptException("Item not on map");
     }
 
-    return GeometryHelper::GetDistance(hex_item->GetHex(), hex);
+    return GeometryHelper::GetDistanceToHexes(hex, hex_item->GetFootprintHexes());
 }
 
 // Writes every current texture atlas to a timestamped diagnostic PNG directory whose name includes total atlas memory use

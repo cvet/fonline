@@ -13,6 +13,7 @@ FO_BEGIN_NAMESPACE
 static auto TransformFixture() -> ImageImport::FrameCollection
 {
     ImageImport::FrameCollection result {};
+    result.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
 
     for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
         auto& sequence {dir == 0 ? result.Main : result.Dirs[numeric_cast<size_t>(dir - 1)]};

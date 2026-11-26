@@ -5,6 +5,7 @@
 
 #include "Client.h"
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "ScriptSystem.h"
 
@@ -912,6 +913,17 @@ FO_SCRIPT_API nptr<ClientEntity> Client_Map_GetEntityAtScreenPos(ptr<MapView> se
 FO_SCRIPT_API bool Client_Map_IsHexValid(ptr<MapView> self, mpos hex)
 {
     return self->GetSize().is_valid_pos(hex);
+}
+
+// Returns the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Client_Map_GetItemFootprintHexes(ptr<MapView> self, ptr<ProtoItem> proto, mpos hex, mdir dir)
+{
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    return ItemFootprint::GetHexes(*self->GetEngine(), *proto, hex, dir, self->GetSize());
 }
 
 // Returns every map hex currently selected for drawing by this view

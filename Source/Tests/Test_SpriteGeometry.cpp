@@ -1,0 +1,664 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+#include "Common.h"
+
+#include "catch_amalgamated.hpp"
+
+#include "DataSource.h"
+#include "EngineBase.h"
+#include "EntityProtos.h"
+#include "FileSystem.h"
+#include "Geometry.h"
+#include "ItemFootprint.h"
+#include "MetadataRegistration.h"
+#include "SpriteGeometry.h"
+#include "Test_BakerHelpers.h"
+
+FO_BEGIN_NAMESPACE
+
+static auto MoveRawHex(ipos32 raw_hex, int32_t dir) -> ipos32
+{
+    GeometryHelper::MoveHexByDirUnsafe(raw_hex, mdir(hdir(dir)));
+
+    return raw_hex;
+}
+
+static auto ToMapHex(ipos32 raw_hex) -> mpos
+{
+    return mpos {numeric_cast<mcoord_t>(raw_hex.x), numeric_cast<mcoord_t>(raw_hex.y)};
+}
+
+static auto WalkMultihexLines(const_span<uint8_t> lines, mpos origin) -> unordered_set<mpos>
+{
+    msize map_size {200, 200};
+    unordered_set<mpos> visited {};
+    GeometryHelper::ForEachMultihexLines(lines, origin, map_size, [&visited](mpos hex) { visited.emplace(hex); });
+
+    return visited;
+}
+
+// Raw hexes reached by the lines from the origin, the origin included
+static auto WalkRawMultihexLines(const_span<uint8_t> lines, ipos32 origin) -> unordered_set<ipos32>
+{
+    unordered_set<ipos32> visited {origin};
+    ipos32 raw_hex {origin};
+
+    for (size_t i {0}; i + 1 < lines.size(); i += 2) {
+        for (int32_t step {0}; step < numeric_cast<int32_t>(lines[i + 1]); step++) {
+            raw_hex = MoveRawHex(raw_hex, numeric_cast<int32_t>(lines[i]));
+            visited.emplace(raw_hex);
+        }
+    }
+
+    return visited;
+}
+
+static auto MakeGeometryWithAngles(const vector<int16_t>& angles) -> SpriteGeometry
+{
+    SpriteGeometry geometry {};
+
+    for (int16_t angle : angles) {
+        geometry.Angles.push_back({.Angle = angle});
+    }
+
+    return geometry;
+}
+
+TEST_CASE("SpriteGeometryCell")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+
+    SECTION("CellAreaMatchesLatticeDensity")
+    {
+        // A lattice cell holds one site, so its area equals the area spanned by two adjacent neighbour steps
+        fpos32 east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 1))};
+        fpos32 south_east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 2))};
+        float32_t basis_area {std::abs(east.x * south_east.y - east.y * south_east.x)};
+        CHECK(SpriteGeometryHelper::GetPolygonArea(SpriteGeometryHelper::GetCellPolygon()) == Catch::Approx(basis_area).epsilon(0.001));
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            CHECK(basis_area == Catch::Approx(std::sqrt(3.0f) / 2.0f * w * w).epsilon(0.001));
+        }
+    }
+
+    SECTION("GroundPosOfOriginIsZeroAndEastIsOneHexStep")
+    {
+        fpos32 origin {SpriteGeometryHelper::GetHexGroundPos({0, 0})};
+        CHECK(origin.x == 0.0f);
+        CHECK(origin.y == 0.0f);
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            fpos32 east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 1))};
+            CHECK(east.x == Catch::Approx(w));
+            CHECK(east.y == Catch::Approx(0.0f).margin(0.001));
+        }
+    }
+
+    SECTION("PolygonAreaIsUnsignedAndShiftInvariant")
+    {
+        vector<fpos32> square {{0.0f, 0.0f}, {4.0f, 0.0f}, {4.0f, 3.0f}, {0.0f, 3.0f}};
+        vector<fpos32> reversed {{0.0f, 3.0f}, {4.0f, 3.0f}, {4.0f, 0.0f}, {0.0f, 0.0f}};
+        vector<fpos32> shifted {{10.0f, 20.0f}, {14.0f, 20.0f}, {14.0f, 23.0f}, {10.0f, 23.0f}};
+        CHECK(SpriteGeometryHelper::GetPolygonArea(square) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(reversed) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(shifted) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea({}) == 0.0f);
+    }
+
+    SECTION("BoxBasePolygonIsRotatedClockwiseAndShifted")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {100.0f, 50.0f})};
+        REQUIRE(base.size() == 4);
+        CHECK(base[0].x == Catch::Approx(90.0f));
+        CHECK(base[0].y == Catch::Approx(45.0f));
+        CHECK(base[2].x == Catch::Approx(110.0f));
+        CHECK(base[2].y == Catch::Approx(55.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(base) == Catch::Approx(200.0f));
+
+        // Clockwise on screen: the width axis (+X) turns toward +Z
+        vector<fpos32> rotated {SpriteGeometryHelper::GetBoxBasePolygon(box, 90, {})};
+        REQUIRE(rotated.size() == 4);
+        CHECK(rotated[0].x == Catch::Approx(5.0f).margin(0.001));
+        CHECK(rotated[0].y == Catch::Approx(-10.0f).margin(0.001));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(rotated) == Catch::Approx(200.0f));
+    }
+
+    SECTION("FullyCoveredCellIsOne")
+    {
+        SpriteGeometryBox box {.Width = 200.0f, .Depth = 200.0f, .Height = 10.0f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+        CHECK(SpriteGeometryHelper::GetCellCoverage(base, {0, 0}) == Catch::Approx(1.0f).epsilon(0.0001));
+    }
+
+    SECTION("DistantCellIsNotCovered")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 20.0f, .Height = 10.0f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+        CHECK(SpriteGeometryHelper::GetCellCoverage(base, {10, 10}) == 0.0f);
+    }
+
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        ipos32 east_hex {MoveRawHex({0, 0}, 1)};
+
+        SECTION("HalfOfEastNeighbourIsCovered")
+        {
+            SpriteGeometryBox box {.Width = 2.0f * w, .Depth = row_spacing, .Height = 10.0f};
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+            float32_t coverage {SpriteGeometryHelper::GetCellCoverage(base, east_hex)};
+            CHECK(coverage >= 0.40f);
+            CHECK(coverage <= 0.50f);
+        }
+
+        SECTION("RotationTurnsTheBoxAwayFromEastNeighbour")
+        {
+            SpriteGeometryBox box {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f};
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {}), east_hex) > 0.25f);
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 180, {}), east_hex) > 0.25f);
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 90, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 270, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+        }
+
+        SECTION("ShiftMovesTheBoxOntoTheEastNeighbour")
+        {
+            SpriteGeometryBox box {.Width = w, .Depth = row_spacing, .Height = 10.0f};
+            vector<fpos32> centered {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+            vector<fpos32> shifted {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {w, 0.0f})};
+            CHECK(SpriteGeometryHelper::GetCellCoverage(shifted, east_hex) > SpriteGeometryHelper::GetCellCoverage(centered, east_hex));
+            CHECK(SpriteGeometryHelper::GetCellCoverage(shifted, {0, 0}) < SpriteGeometryHelper::GetCellCoverage(centered, {0, 0}));
+        }
+    }
+}
+
+TEST_CASE("SpriteGeometryEncodeMultihexLines")
+{
+    ipos32 origin {10, 10};
+
+    SECTION("StraightRun")
+    {
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 east_of_east {MoveRawHex(east, 1)};
+        vector<ipos32> hexes {origin, east, east_of_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 2});
+    }
+
+    SECTION("RunLongerThanOnePairIsSplit")
+    {
+        vector<ipos32> hexes {origin};
+        ipos32 cursor {origin};
+
+        for (int32_t i {0}; i < 300; i++) {
+            cursor = MoveRawHex(cursor, 1);
+            hexes.emplace_back(cursor);
+        }
+
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 255, 1, 45});
+    }
+
+    SECTION("BranchesStayInsideTheSet")
+    {
+        ipos32 north_east {MoveRawHex(origin, 0)};
+        ipos32 south_east {MoveRawHex(origin, 2)};
+        vector<ipos32> hexes {origin, north_east, south_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        unordered_set<mpos> visited {WalkMultihexLines(lines, ToMapHex(origin))};
+        unordered_set<mpos> expected {ToMapHex(north_east), ToMapHex(south_east)};
+        CHECK(visited == expected);
+    }
+
+    SECTION("TrailingReturnsAreDropped")
+    {
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 east_north_east {MoveRawHex(east, 0)};
+        vector<ipos32> hexes {origin, east, east_north_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 1, 0, 1});
+    }
+
+    SECTION("FilledAreaIsWalkedExactly")
+    {
+        vector<ipos32> hexes {origin};
+
+        for (size_t i {0}; i < hexes.size(); i++) {
+            for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+                ipos32 neighbour {MoveRawHex(hexes[i], dir)};
+
+                if (GeometryHelper::GetDistance(origin, neighbour) <= 2 && std::ranges::find(hexes, neighbour) == hexes.end()) {
+                    hexes.emplace_back(neighbour);
+                }
+            }
+        }
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            CHECK(hexes.size() == 19);
+        }
+
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        unordered_set<mpos> visited {WalkMultihexLines(lines, ToMapHex(origin))};
+        unordered_set<mpos> expected {};
+
+        for (const ipos32& hex : hexes) {
+            if (hex != origin) {
+                expected.emplace(ToMapHex(hex));
+            }
+        }
+
+        CHECK(visited == expected);
+        CHECK(lines.size() % 2 == 0);
+    }
+
+    SECTION("OriginOnlyIsEmpty")
+    {
+        vector<ipos32> hexes {origin};
+        CHECK(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin).empty());
+    }
+
+    SECTION("DisconnectedSetThrows")
+    {
+        ipos32 east_of_east {MoveRawHex(MoveRawHex(origin, 1), 1)};
+        vector<ipos32> hexes {origin, east_of_east};
+        CHECK_THROWS_AS(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin), VerificationException);
+        CHECK_THROWS_WITH(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin), Catch::Matchers::ContainsSubstring("Multihex footprint is not connected"));
+    }
+}
+
+TEST_CASE("SpriteGeometryComputeAngle")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+
+    SECTION("SmallObjectStaysOnTheOrigin")
+    {
+        SpriteGeometryBox small_box {.Width = 8.0f, .Depth = 8.0f, .Height = 8.0f};
+        SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(small_box, 0, 55)};
+        CHECK(a.Angle == 0);
+        CHECK(a.MultihexLines.empty());
+        CHECK(a.GroundShift.x == 0.0f);
+        CHECK(a.GroundShift.y == 0.0f);
+        CHECK(a.ScreenShift == ipos32 {0, 0});
+        CHECK(a.StripCuts.empty());
+        CHECK(a.StripHexes == vector<int32_t> {0});
+    }
+
+    SECTION("InvalidInputThrows")
+    {
+        SpriteGeometryBox box {.Width = w, .Depth = w, .Height = 10.0f};
+        SpriteGeometryBox flat_box {.Width = w, .Depth = 0.0f, .Height = 10.0f};
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 0), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 101), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, -1, 50), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 360, 50), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(flat_box, 0, 50), VerificationException);
+    }
+
+    SECTION("LongBoxFootprintMatchesBruteForce")
+    {
+        // Reference claims every hex of a wide raw square at the chosen shift, far beyond any search bound
+        constexpr int32_t reference_radius {60};
+        constexpr int32_t coverage_percent {50};
+
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        SpriteGeometryBox long_box {.Width = 12.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox longer_box {.Width = 24.0f * w, .Depth = 2.0f * row_spacing, .Height = 20.0f};
+        SpriteGeometryBox longest_box {.Width = 40.0f * w, .Depth = 2.0f * row_spacing, .Height = 20.0f};
+
+        for (const SpriteGeometryBox& box : {long_box, longer_box, longest_box}) {
+            for (int16_t angle : {int16_t {0}, int16_t {30}}) {
+                SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(box, angle, coverage_percent)};
+                vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, angle, a.GroundShift)};
+                unordered_set<ipos32> expected {ipos32 {}};
+
+                for (int32_t y {-reference_radius}; y <= reference_radius; y++) {
+                    for (int32_t x {-reference_radius}; x <= reference_radius; x++) {
+                        if (SpriteGeometryHelper::GetCellCoverage(base, {x, y}) >= numeric_cast<float32_t>(coverage_percent) / 100.0f) {
+                            expected.emplace(ipos32 {x, y});
+                        }
+                    }
+                }
+
+                CHECK(expected.size() > 1);
+                CHECK(WalkRawMultihexLines(a.MultihexLines, {}) == expected);
+            }
+        }
+    }
+
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+
+        SECTION("TwoHexBenchShiftsToTheEastEdge")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 0, 55)};
+            CHECK(a.MultihexLines == vector<uint8_t> {1, 1});
+            CHECK(a.GroundShift.x == Catch::Approx(w / 2.0f));
+            CHECK(a.GroundShift.y == Catch::Approx(0.0f).margin(0.001));
+            CHECK(a.ScreenShift == ipos32 {half_width, 0});
+            CHECK(a.StripCuts == vector<int32_t> {half_width});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("RotationBy60TurnsTheFootprintToSouthEast")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 60, 55)};
+            CHECK(a.Angle == 60);
+            CHECK(a.MultihexLines == vector<uint8_t> {2, 1});
+            CHECK(a.GroundShift.x == Catch::Approx(w / 4.0f));
+            CHECK(a.GroundShift.y == Catch::Approx(row_spacing / 2.0f));
+            CHECK(a.ScreenShift == ipos32 {GameSettings::MAP_HEX_WIDTH / 4, GameSettings::MAP_HEX_LINE_HEIGHT / 2});
+            CHECK(a.StripCuts == vector<int32_t> {0});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("HalfTurnOfASymmetricBoxKeepsTheFootprint")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 180, 55)};
+            CHECK(a.MultihexLines == vector<uint8_t> {1, 1});
+            CHECK(a.StripCuts == vector<int32_t> {half_width});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("HighThresholdLeavesOnlyTheOrigin")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 0, 95)};
+            CHECK(a.MultihexLines.empty());
+            CHECK(a.StripCuts.empty());
+            CHECK(a.StripHexes == vector<int32_t> {0});
+        }
+
+        SECTION("StripsIndexTheFootprintWalkAtEveryAngle")
+        {
+            SpriteGeometryBox wide_box {.Width = 3.0f * w, .Depth = 2.0f * row_spacing, .Height = 40.0f};
+
+            for (const SpriteGeometryBox& box : {bench, wide_box}) {
+                for (int32_t angle {0}; angle < 360; angle += 15) {
+                    SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(box, numeric_cast<int16_t>(angle), 50)};
+                    int32_t hex_count {numeric_cast<int32_t>(WalkMultihexLines(a.MultihexLines, ToMapHex({100, 100})).size()) + 1};
+                    CHECK(a.Angle == angle);
+                    REQUIRE(a.StripHexes.size() == a.StripCuts.size() + 1);
+
+                    for (size_t i {0}; i < a.StripHexes.size(); i++) {
+                        CHECK(a.StripHexes[i] >= 0);
+                        CHECK(a.StripHexes[i] < hex_count);
+
+                        if (i != 0) {
+                            CHECK(a.StripHexes[i] != a.StripHexes[i - 1]);
+                            CHECK(a.StripCuts[i - 1] % half_width == 0);
+                        }
+                        if (i > 1) {
+                            CHECK(a.StripCuts[i - 1] > a.StripCuts[i - 2]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("SpriteGeometrySelectPlacement")
+{
+    SpriteGeometryBox box {.Width = 64.0f, .Depth = 28.0f, .Height = 20.0f};
+
+    auto make_placement {[](float32_t iou, float32_t margin, float32_t shift_length) {
+        return SpriteGeometryPlacement {.Shift = {shift_length, 0.0f}, .ShiftLength = shift_length, .Hexes = {ipos32 {}}, .Iou = iou, .Margin = margin};
+    }};
+
+    SECTION("NoConnectedPlacementThrows")
+    {
+        CHECK_THROWS_AS(SpriteGeometryHelper::SelectPlacement(box, 30, {}), GenericException);
+        CHECK_THROWS_WITH(SpriteGeometryHelper::SelectPlacement(box, 30, {}), Catch::Matchers::ContainsSubstring("Sprite geometry footprint is not connected at any placement"));
+    }
+
+    SECTION("NearBestValuesTieAgainstTheBestOnly")
+    {
+        // The first two tie by IoU and the last two too, yet the last one is clearly below the best;
+        // a pairwise running comparison would end on the last one through the chain of ties
+        vector<SpriteGeometryPlacement> placements {make_placement(0.50016f, 0.1f, 0.0f), make_placement(0.50008f, 0.5f, 0.0f), make_placement(0.50000f, 0.9f, 0.0f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, placements) == 1);
+    }
+
+    SECTION("ShorterShiftThenCandidateOrderBreakTheTie")
+    {
+        vector<SpriteGeometryPlacement> placements {make_placement(0.5f, 0.2f, 2.0f), make_placement(0.5f, 0.2f, 1.0f), make_placement(0.5f, 0.2f, 1.0005f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, placements) == 1);
+
+        vector<SpriteGeometryPlacement> tied {make_placement(0.5f, 0.2f, 1.0005f), make_placement(0.5f, 0.2f, 1.0f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, tied) == 0);
+    }
+}
+
+TEST_CASE("SpriteGeometryResolveAngleIndex")
+{
+    SpriteGeometry geometry {MakeGeometryWithAngles({30, 90, 150, 210, 270, 330})};
+
+    SECTION("TieTakesTheSmallerAngle")
+    {
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(0)) == 0);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(60)) == 0);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(180)) == 2);
+    }
+
+    SECTION("NearestWins")
+    {
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(100)) == 1);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(359)) == 5);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(-30)) == 5);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(390)) == 0);
+    }
+
+    SECTION("SingleAngleAlwaysWins")
+    {
+        SpriteGeometry single {MakeGeometryWithAngles({120})};
+
+        for (int32_t angle {0}; angle < 360; angle += 10) {
+            CHECK(SpriteGeometryHelper::ResolveAngleIndex(single, mdir(angle)) == 0);
+        }
+    }
+
+    SECTION("NoAnglesThrows")
+    {
+        SpriteGeometry empty {};
+        CHECK_THROWS_AS(SpriteGeometryHelper::ResolveAngleIndex(empty, mdir(0)), VerificationException);
+    }
+}
+
+namespace
+{
+    class FootprintTestEngine final : public EngineMetadata
+    {
+    public:
+        explicit FootprintTestEngine(const FileSystem& resources) :
+            EngineMetadata([this] { RegisterServerStubMetadata(this, nullptr); })
+        {
+            RegisterSpriteGeometry(resources);
+        }
+    };
+}
+
+static auto MakeFootprintIndex(const vector<pair<string, vector<pair<int16_t, vector<uint8_t>>>>>& sprites) -> FileSystem
+{
+    vector<SpriteGeometryFileEntry> entries {};
+
+    for (const auto& [resource_path, angles] : sprites) {
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = resource_path;
+        entry.ResourcePath = resource_path;
+        entry.Geometry.Box = {10.0f, 10.0f, 10.0f};
+        entry.Geometry.FootprintCoverage = 50;
+
+        for (const auto& [angle, lines] : angles) {
+            SpriteGeometryAngle geometry_angle {};
+            geometry_angle.Angle = angle;
+            geometry_angle.MultihexLines = lines;
+            geometry_angle.StripHexes = {0};
+            entry.Geometry.Angles.emplace_back(std::move(geometry_angle));
+        }
+
+        entries.emplace_back(std::move(entry));
+    }
+
+    auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("FootprintGeometry")};
+    source->AddFile(strex("{}/FootprintPack.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), SpriteGeometryHelper::WriteFile(entries));
+
+    FileSystem resources {};
+    resources.AddCustomSource(std::move(source));
+
+    return resources;
+}
+
+// Reference walk: the footprint registration order of Map::SetItem
+static auto WalkReferenceFootprint(mpos origin, const_span<uint8_t> lines, const vector<mpos>& mesh, msize map_size) -> vector<mpos>
+{
+    vector<mpos> hexes {origin};
+
+    auto add_unique {[&hexes](mpos hex) {
+        if (std::ranges::find(hexes, hex) == hexes.end()) {
+            hexes.emplace_back(hex);
+        }
+    }};
+
+    GeometryHelper::ForEachMultihexLines(lines, origin, map_size, add_unique);
+
+    for (auto mesh_hex : mesh) {
+        if (mesh_hex != origin && map_size.is_valid_pos(mesh_hex)) {
+            add_unique(mesh_hex);
+            GeometryHelper::ForEachMultihexLines(lines, mesh_hex, map_size, add_unique);
+        }
+    }
+
+    return hexes;
+}
+
+TEST_CASE("ItemFootprint")
+{
+    msize map_size {200, 200};
+    mpos origin {10, 10};
+
+    FileSystem resources {MakeFootprintIndex({{"gfx/crate.fofrm", {{0, {1, 1}}, {60, {2, 1}}}}})};
+    FootprintTestEngine meta {resources};
+    auto item_registrar {meta.GetPropertyRegistrar("Item")};
+    REQUIRE(static_cast<bool>(item_registrar));
+
+    auto make_proto {[&](string_view pic_map, const vector<uint8_t>& lines, const vector<mpos>& mesh) {
+        auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+        proto->SetPicMap(meta.Hashes.to_hashed_string(pic_map));
+        proto->SetMultihexLines(lines);
+        proto->SetMultihexMesh(mesh);
+
+        return proto;
+    }};
+
+    SECTION("GeometryLinesFollowDir")
+    {
+        auto proto_ptr {make_proto("gfx/crate.fofrm", {}, {})};
+        auto& proto {*proto_ptr};
+
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(0)) == vector<uint8_t> {1, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(50)) == vector<uint8_t> {2, 1});
+
+        auto angle {ItemFootprint::GetAngle(meta, proto.GetPicMap(), mdir(50))};
+        REQUIRE(static_cast<bool>(angle));
+        CHECK(angle->Angle == 60);
+
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {1, 1}, {}, map_size));
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(50), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {2, 1}, {}, map_size));
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size).size() == 2);
+    }
+
+    SECTION("PrototypeLinesOverrideGeometry")
+    {
+        auto proto_ptr {make_proto("gfx/crate.fofrm", {5, 1}, {})};
+        auto& proto {*proto_ptr};
+
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(0)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(50)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(200)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(50), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {5, 1}, {}, map_size));
+    }
+
+    SECTION("LegacySpriteUsesItsLines")
+    {
+        auto legacy_ptr {make_proto("gfx/legacy.fofrm", {3, 2}, {})};
+        auto& legacy {*legacy_ptr};
+        auto bare_ptr {make_proto("gfx/legacy.fofrm", {}, {})};
+        auto& bare {*bare_ptr};
+
+        CHECK_FALSE(static_cast<bool>(ItemFootprint::GetAngle(meta, legacy.GetPicMap(), mdir(0))));
+        CHECK(ItemFootprint::GetLines(meta, legacy, mdir(90)) == vector<uint8_t> {3, 2});
+        CHECK(ItemFootprint::GetHexes(meta, legacy, origin, mdir(90), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {3, 2}, {}, map_size));
+        CHECK(ItemFootprint::GetLines(meta, bare, mdir(90)).empty());
+        CHECK(ItemFootprint::GetHexes(meta, bare, origin, mdir(90), map_size) == vector<mpos> {origin});
+    }
+
+    SECTION("HexesSkipOutsideMap")
+    {
+        vector<uint8_t> all_directions {0, 1, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", all_directions, {})};
+        auto& proto {*proto_ptr};
+        mpos corner {0, 0};
+
+        vector<mpos> hexes {};
+        REQUIRE_NOTHROW(hexes = ItemFootprint::GetHexes(meta, proto, corner, mdir(0), map_size));
+
+        CHECK(hexes == WalkReferenceFootprint(corner, all_directions, {}, map_size));
+        CHECK(hexes.front() == corner);
+        CHECK(hexes.size() > 1);
+        CHECK(hexes.size() < 7);
+
+        for (auto hex : hexes) {
+            CHECK(map_size.is_valid_pos(hex));
+        }
+    }
+
+    SECTION("MeshCellsAddLines")
+    {
+        vector<mpos> mesh {{12, 10}, {15, 13}};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", {0, 1}, mesh)};
+        auto& proto {*proto_ptr};
+        auto expected {WalkReferenceFootprint(origin, vector<uint8_t> {0, 1}, mesh, map_size)};
+
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == expected);
+
+        // Regression anchor for the Map::SetItem order: origin, its line, then each mesh cell followed by its line
+        vector<mpos> literal_expected {{10, 10}, {9, 10}, {12, 10}, {11, 10}, {15, 13}, {14, 12}};
+        CHECK(expected == literal_expected);
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == literal_expected);
+
+        vector<pair<mpos, ItemFootprintSource>> visits {};
+        ItemFootprint::ForEachHex(meta, proto, origin, mdir(0), map_size, [&visits](mpos hex, ItemFootprintSource source) { visits.emplace_back(hex, source); });
+
+        REQUIRE(visits.size() == expected.size());
+        CHECK(visits.front().second == ItemFootprintSource::Origin);
+
+        for (size_t i {0}; i < visits.size(); i++) {
+            CHECK(visits[i].first == expected[i]);
+        }
+
+        CHECK(visits[1].second == ItemFootprintSource::Lines);
+        CHECK(visits[2].first == mesh[0]);
+        CHECK(visits[2].second == ItemFootprintSource::Mesh);
+        CHECK(visits[3].second == ItemFootprintSource::Lines);
+    }
+
+    SECTION("MeshSkipsOriginDuplicatesAndOutsideCells")
+    {
+        auto first_line_hex {ToMapHex(MoveRawHex(ipos32 {origin.x, origin.y}, 0))};
+        vector<mpos> mesh {origin, first_line_hex, {250, 250}, {12, 10}, {12, 10}};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", {0, 1}, mesh)};
+        auto& proto {*proto_ptr};
+        auto expected {WalkReferenceFootprint(origin, vector<uint8_t> {0, 1}, mesh, map_size)};
+
+        auto hexes {ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size)};
+        CHECK(hexes == expected);
+
+        unordered_set<mpos> unique_hexes {hexes.begin(), hexes.end()};
+        CHECK(unique_hexes.size() == hexes.size());
+        CHECK_FALSE(unique_hexes.contains(mpos {250, 250}));
+    }
+}
+
+FO_END_NAMESPACE

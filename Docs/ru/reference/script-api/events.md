@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-events","locale":"ru","source_path":"Docs/en/reference/script-api/events.md","source_sha256":"3cefde5289a66b862ad1f085bf519e80de11fdb8cab928d2345baece30b8bbb7"} -->
+<!-- docs-translation: {"document_id":"generated-api-events","locale":"ru","source_path":"Docs/en/reference/script-api/events.md","source_sha256":"96ea9db4b8588f5d730b560960f53b234de36367ae8d43930b1d7791598ecc23"} -->
 
 # События движка
 
@@ -155,8 +155,8 @@ generated: true
 
 | Сигнатура | ID символа | Runtime | Контракт | Флаги | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>event Item.OnCritterWalk(Critter critter, bool isIn, mdir dir)</code> | <a id="symbol-script-event-server-item-oncritterwalk-a45f313e76"></a><code>script.event.server.Item.OnCritterWalk</code> | server | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Item.h:58](https://github.com/cvet/fonline/blob/master/Source/Server/Item.h#L58) | Выполняется, когда существо пересекает область триггера этого статического предмета; `isIn` отличает вход от выхода. |
-| <code>event Item.OnFinish()</code> | <a id="symbol-script-event-server-item-onfinish-6b74680abd"></a><code>script.event.server.Item.OnFinish</code> | server | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Item.h:55](https://github.com/cvet/fonline/blob/master/Source/Server/Item.h#L55) | Выполняется во время завершения этого предмета. |
+| <code>event Item.OnCritterWalk(Critter critter, bool isIn, mdir dir)</code> | <a id="symbol-script-event-server-item-oncritterwalk-a45f313e76"></a><code>script.event.server.Item.OnCritterWalk</code> | server | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Item.h:59](https://github.com/cvet/fonline/blob/master/Source/Server/Item.h#L59) | Выполняется, когда существо пересекает область триггера этого статического предмета; `isIn` отличает вход от выхода. |
+| <code>event Item.OnFinish()</code> | <a id="symbol-script-event-server-item-onfinish-6b74680abd"></a><code>script.event.server.Item.OnFinish</code> | server | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Item.h:56](https://github.com/cvet/fonline/blob/master/Source/Server/Item.h#L56) | Выполняется во время завершения этого предмета. |
 
 <a id="group-event-server-location-7a8778e0e8"></a>
 ## <code>Location</code> (server)

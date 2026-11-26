@@ -717,10 +717,31 @@ auto DefaultSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> sha
     }
 
     SpriteResourceData resource {ReadSpriteResource(file.GetDataSpan())};
+
+    return BuildSprite(path, atlas_type, resource);
+}
+
+auto DefaultSpriteFactory::LoadSpriteDirection(hstring path, AtlasType atlas_type, int32_t direction) -> shared_ptr<Sprite>
+{
+    FO_TRACE_ZONE(Render);
+
+    auto file {_resMngr->GetResources()->ReadFile(path)};
+
+    if (!file) {
+        return nullptr;
+    }
+
+    SpriteResourceData resource {ReadSpriteResourceDirection(file.GetDataSpan(), direction)};
+
+    return BuildSprite(path, atlas_type, resource);
+}
+
+auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, SpriteResourceData& resource) -> shared_ptr<Sprite>
+{
     FO_VERIFY_AND_THROW(resource.Animation.Sprite.has_value(), "Sprite resource has no sprite animation info", path);
     const SpriteInfo& sprite_info {*resource.Animation.Sprite};
     int32_t direction_count {numeric_cast<int32_t>(resource.Directions.size())};
-    FO_VERIFY_AND_THROW(direction_count == 1 || direction_count == GameSettings::MAP_DIR_COUNT, "Sprite file direction count is unsupported", direction_count, GameSettings::MAP_DIR_COUNT);
+    FO_VERIFY_AND_THROW(direction_count == 1 || direction_count == GameSettings::MAP_DIR_COUNT, "Sprite file direction count is unsupported", path, direction_count, GameSettings::MAP_DIR_COUNT);
 
     shared_ptr<Sprite> result {};
 

@@ -209,6 +209,7 @@ namespace ImageBakerFofrm
         const ConfigFile& fofrm {recipe.Values};
 
         FrameCollection collection {context.Resolve(strex(fname).extract_dir().combine_path(recipe.Source).str())};
+        FO_VERIFY_AND_THROW(!collection.Angular, "FOFRM Source cannot forward an Angle descriptor", fname, recipe.Source);
         collection.NewName = string {fname};
 
         auto root_transform {ReadImageTransforms(fofrm, "", 1, fname, true)[0]};
@@ -283,13 +284,87 @@ namespace ImageBakerFofrm
         return collection;
     }
 
+    static auto ReadCommonSize(const ConfigFile& fofrm, string_view fname) -> optional<isize32>
+    {
+        if (!fofrm.HasKey("", "Size")) {
+            return {};
+        }
+
+        return ReadSizeValue(fofrm.GetAsStr("", "Size"), fname, "", "Size");
+    }
+
+    static auto LoadReferenceSequence(const ImageRecipe& recipe, string_view section, ipos32 offset, optional<isize32> common_size, string_view fname, const ImageImport::Context& context) -> FrameSequence
+    {
+        const ConfigFile& fofrm {recipe.Values};
+        const auto& names {recipe.References.at(string {section})};
+        FO_VERIFY_AND_THROW(!names.empty(), "FOFRM file invalid data", fname, section);
+
+        auto offsets {ReadFrameOffsets(fofrm, section, names.size(), fname)};
+        auto sizes {ReadFrameSizes(fofrm, section, names.size(), common_size, fname)};
+        auto transforms {ReadImageTransforms(fofrm, section, names.size(), fname, false)};
+
+        FrameSequence sequence {};
+        sequence.OffsX = numeric_cast<int16_t>(offset.x);
+        sequence.OffsY = numeric_cast<int16_t>(offset.y);
+
+        for (size_t ref {0}; ref < names.size(); ref++) {
+            FrameCollection child {};
+
+            try {
+                child = context.Resolve(strex(fname).extract_dir().combine_path(names[ref]).str());
+            }
+            catch (const std::exception& ex) {
+                throw ImageBakerException("FOFRM nested image loading failed", fname, names[ref], ex.what());
+            }
+
+            FO_VERIFY_AND_THROW(!child.Angular, "FOFRM Frame cannot reference an Angle descriptor", fname, names[ref]);
+
+            transforms[ref].Size = sizes[ref];
+            auto frames {MaterializeFrames(SelectImageSequence(child, transforms[ref].InputDir, fname), fname)};
+
+            for (const auto& frame : frames) {
+                auto transformed {TransformImageFrame(frame, transforms[ref], fname)};
+
+                for (auto& shot : transformed) {
+                    shot.Offset = {numeric_cast<int32_t>(numeric_cast<int64_t>(shot.Offset.x) + offsets[ref].x), numeric_cast<int32_t>(numeric_cast<int64_t>(shot.Offset.y) + offsets[ref].y)};
+                    FO_VERIFY_AND_THROW(sequence.Frames.size() < 65535, "FOFRM exceeds the frame-count limit", fname, section);
+                    sequence.Frames.emplace_back(std::move(shot));
+                }
+            }
+        }
+
+        sequence.Frames = SelectImageFrames(std::move(sequence.Frames), fofrm, section, fname, false);
+        ApplySequenceTimeline(sequence, fofrm, section, fname, false);
+
+        return sequence;
+    }
+
+    static auto LoadAngleCollection(const ImageRecipe& recipe, string_view fname, const ImageImport::Context& context) -> FrameCollection
+    {
+        const ConfigFile& fofrm {recipe.Values};
+
+        FrameCollection collection {};
+        collection.Angular = true;
+        collection.Dirs.resize(recipe.AngleSections.size() - 1);
+
+        ipos32 root_offset {ReadOffset(fofrm, "", {}, fname)};
+        optional<isize32> common_size {ReadCommonSize(fofrm, fname)};
+
+        for (size_t index {0}; index < recipe.AngleSections.size(); index++) {
+            const string& section {recipe.AngleSections[index].second};
+            ipos32 offset {ReadOffset(fofrm, section, root_offset, fname)};
+            auto& sequence {index == 0 ? collection.Main : collection.Dirs[index - 1]};
+            sequence = LoadReferenceSequence(recipe, section, offset, common_size, fname, context);
+        }
+
+        return collection;
+    }
+
     auto Load(string_view fname, string_view opt, FileReader reader, const ImageImport::Context& context) -> FrameCollection
     {
         FO_TRACE_ZONE(Baking);
 
         ignore_unused(opt);
-
-        FrameCollection collection {};
 
         auto recipe {ParseImageRecipe(fname, reader.GetStr())};
         const ConfigFile& fofrm {recipe.Values};
@@ -307,12 +382,15 @@ namespace ImageBakerFofrm
             (void)ReadImageTransforms(fofrm, section, count, fname, false);
         }
 
-        ipos32 offset {ReadOffset(fofrm, "", {}, fname)};
-        optional<isize32> common_size {};
-
-        if (fofrm.HasKey("", "Size")) {
-            common_size = ReadSizeValue(fofrm.GetAsStr("", "Size"), fname, "", "Size");
+        if (!recipe.AngleSections.empty()) {
+            return LoadAngleCollection(recipe, fname, context);
         }
+
+        FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
+
+        ipos32 offset {ReadOffset(fofrm, "", {}, fname)};
+        optional<isize32> common_size {ReadCommonSize(fofrm, fname)};
 
         for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
             string section {dir == 0 ? string {} : strex("{} {}", direction_prefix, dir).str()};
@@ -329,41 +407,8 @@ namespace ImageBakerFofrm
                 offset = ReadOffset(fofrm, section, offset, fname);
             }
 
-            const auto& names {recipe.References.at(section)};
-            FO_VERIFY_AND_THROW(!names.empty(), "FOFRM file invalid data", fname, section);
-            auto offsets {ReadFrameOffsets(fofrm, section, names.size(), fname)};
-            auto sizes {ReadFrameSizes(fofrm, section, names.size(), common_size, fname)};
-            auto transforms {ReadImageTransforms(fofrm, section, names.size(), fname, false)};
             auto& sequence {dir == 0 ? collection.Main : collection.Dirs[numeric_cast<size_t>(dir - 1)]};
-            sequence.OffsX = numeric_cast<int16_t>(offset.x);
-            sequence.OffsY = numeric_cast<int16_t>(offset.y);
-
-            for (size_t ref {0}; ref < names.size(); ref++) {
-                FrameCollection child {};
-
-                try {
-                    child = context.Resolve(strex(fname).extract_dir().combine_path(names[ref]).str());
-                }
-                catch (const std::exception& ex) {
-                    throw ImageBakerException("FOFRM nested image loading failed", fname, names[ref], ex.what());
-                }
-
-                transforms[ref].Size = sizes[ref];
-                auto frames {MaterializeFrames(SelectImageSequence(child, transforms[ref].InputDir, fname), fname)};
-
-                for (const auto& frame : frames) {
-                    auto transformed {TransformImageFrame(frame, transforms[ref], fname)};
-
-                    for (auto& shot : transformed) {
-                        shot.Offset = {numeric_cast<int32_t>(numeric_cast<int64_t>(shot.Offset.x) + offsets[ref].x), numeric_cast<int32_t>(numeric_cast<int64_t>(shot.Offset.y) + offsets[ref].y)};
-                        FO_VERIFY_AND_THROW(sequence.Frames.size() < 65535, "FOFRM exceeds the frame-count limit", fname, section);
-                        sequence.Frames.emplace_back(std::move(shot));
-                    }
-                }
-            }
-
-            sequence.Frames = SelectImageFrames(std::move(sequence.Frames), fofrm, section, fname, false);
-            ApplySequenceTimeline(sequence, fofrm, section, fname, false);
+            sequence = LoadReferenceSequence(recipe, section, offset, common_size, fname, context);
         }
 
         return collection;

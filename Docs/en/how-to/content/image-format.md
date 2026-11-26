@@ -88,10 +88,11 @@ resurfacing. These baker rules do not clear an already loaded client sprite cach
 ## FOFRM grammar
 
 FOFRM uses `ConfigFile`. Names are case-sensitive: `Source`, `Fps`, `Offset`,
-`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`.
+`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `Box`.
 Root is direction 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Use exact one-space names and indexes,
-not degrees; named zero/old Dir forms fail.
+not degrees; named zero/old Dir forms fail. Object sprites use `Box` with
+`[Angle N]` sections instead, see [object geometry](#object-geometry-and-angles).
 Names fail before Source/frames; legacy refusals use
 `FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`.
 
@@ -200,6 +201,60 @@ Frames = \
 
 # Continue every configured map direction.
 ```
+
+### Object geometry and angles
+
+A sprite that stands on the map as an object, such as furniture or a vehicle,
+can declare the box it occupies and be drawn from several viewing angles.
+`Box = Width Depth Height` is root-only and takes three positive finite numbers
+in map world units, the units of `GeometryHelper::GetHexWorldPos`: map pixels at
+zoom 1, where hexes in one row are `GameSettings::MAP_HEX_WIDTH` apart. Width
+runs along screen X, depth along the ground toward the camera, and height is
+measured in Elevation units.
+
+Each `[Angle N]` section is one view. `N` is a canonical decimal number of
+degrees from 0 to 359 in `mdir` terms (0 points up the screen, angles grow
+clockwise), without sign or leading zeros. A descriptor has up to 255 angles,
+all unique, written in any order. The baker sorts them ascending and stores
+them as the directions of one sprite, so the smallest angle becomes direction 0.
+Angle sections take the frame, timing, size and transform keys of direction
+sections. Their `Offset` defaults to the root `Offset` and is never carried from
+another angle.
+
+```ini
+Box = 64 28 20
+Offset = -32 -40
+
+[Angle 30]
+Frame = Bench_30.png
+
+[Angle 90]
+Frame = Bench_90.png
+Offset = -30 -38
+
+[Angle 150]
+Frame = Bench_150.png
+```
+
+Box and Angle sections require each other. They replace the HexDir/SquareDir
+table, so the two kinds of section cannot share a descriptor, and the root has
+no `Frame`, `Frames` or `Source`. Root `FrameDurations` and `FrameIndices` are
+rejected because only angle sections run the timeline and frame selection. Box
+inside a named section, a non-positive or non-finite number, a duplicate angle
+and a non-canonical angle name fail before resolution.
+
+Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
+Angle descriptor fails, because flattening would drop the box and the angles;
+reference the individual images instead. A descriptor without `Box` keeps the
+plain sprite behavior.
+
+At runtime the map picks the angle nearest to the item's `Dir`, measured on the
+circle, with a tie going to the smaller angle. Exact keys and validation are in
+the [FOFRM reference](../../reference/image-format/fofrm.md). The
+[sprite geometry index](../../explanation/content-pipeline/baking.md#sprite-geometry-index)
+derives the footprint of every angle from the box, and
+[maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
+describes how the footprint is used.
 
 ### Nested references and flattening
 

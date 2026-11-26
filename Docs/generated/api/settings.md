@@ -360,6 +360,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-filterresources-cc409dd914"></a>
 - [`symbol-setting-common-baking-filterresources-cc409dd914`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-filterresources-cc409dd914)
 
+<a id="symbol-setting-common-baking-footprintcoverage-1bc17a7812"></a>
+- [`symbol-setting-common-baking-footprintcoverage-1bc17a7812`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-footprintcoverage-1bc17a7812)
+
 <a id="symbol-setting-common-baking-forcebaking-70ea452460"></a>
 - [`symbol-setting-common-baking-forcebaking-70ea452460`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-forcebaking-70ea452460)
 

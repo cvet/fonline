@@ -5,8 +5,10 @@
 
 #include "EffekseerCompiler.h"
 #include "EffekseerExtension.h"
+#include "ItemHexView.h"
 #include "MapView.h"
 #include "ParticleSprites.h"
+#include "SpriteGeometry.h"
 #include "Test_ClientEngineHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -2782,6 +2784,93 @@ TEST_CASE("MultiFrameSpritesPlayAndCopy")
         }
 
         CHECK(copy->IsPlaying());
+    }
+}
+
+TEST_CASE("ClientLoadsOneSpriteAngle")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(BakerTests::MakeAngleSpriteResources()))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    hstring path {client->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+    size_t initial_cache_size {client->ResMngr.GetCachedSpriteCount()};
+
+    SECTION("LoadsTheNearestAngleOnly")
+    {
+        auto angle_90 {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(angle_90);
+        CHECK(angle_90->GetSize() == isize32 {6, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+
+        auto angle_150 {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(angle_150);
+        CHECK(angle_150->GetSize() == isize32 {8, 4});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 2);
+
+        // The same angle is served from the cache
+        auto angle_90_again {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {100})};
+        REQUIRE(angle_90_again);
+        CHECK(angle_90_again->GetSize() == isize32 {6, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 2);
+    }
+
+    SECTION("PlainLoadResolvesTheAngleNearestToZero")
+    {
+        auto sprite {client->ResMngr.LoadSprite(path, AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        CHECK(sprite->GetSize() == isize32 {4, 2});
+
+        // The angle distance is circular, so 350 degrees is closest to 30
+        auto wrapped {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {350})};
+        REQUIRE(wrapped);
+        CHECK(wrapped->GetSize() == isize32 {4, 2});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+    }
+
+    SECTION("SpriteWithoutGeometryIgnoresTheDirection")
+    {
+        hstring plain_path {client->Hashes.to_hashed_string("gfx/plain.png")};
+        auto plain {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites)};
+        REQUIRE(plain);
+        CHECK(plain->GetSize() == isize32 {5, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+
+        auto with_direction {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites, mdir {})};
+        REQUIRE(with_direction);
+        CHECK(with_direction->GetSize() == isize32 {5, 3});
+
+        auto other_direction {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(other_direction);
+        CHECK(other_direction->GetSize() == isize32 {5, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+    }
+
+    SECTION("MapItemUsesItsDirectionAndScreenShift")
+    {
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleSpriteMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+        map_proto->SetSize(msize {32, 32});
+        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept {
+            safe_call([&map] {
+                if (!map->IsDestroyed()) {
+                    map->DestroySelf();
+                }
+            });
+        })};
+
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleSpriteItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        item_proto->SetPicMap(path);
+        item_proto->SetDir(mdir {150});
+        item_proto->SetOffset(ipos16 {10, 20});
+
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+        item->Init();
+
+        REQUIRE(item->GetSprite());
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
+
+        item->DestroySelf();
     }
 }
 

@@ -136,6 +136,9 @@ public:
     // Disables transparent-foreground egg processing for the item's map sprite
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DisableEgg);
+    // Facing angle of the map item; sprite geometry resolves it to the nearest authored angle
+    ///@ ExportProperty Common Persistent
+    FO_ENTITY_PROPERTY(mdir, Dir);
     // Maps the legacy Item property name BlockLines to MultihexLines during Engine migration lookup
     ///@ MigrationRule Property Item Rename BlockLines MultihexLines
     // Direction and step-count pairs that trace additional footprint hexes from each mesh origin

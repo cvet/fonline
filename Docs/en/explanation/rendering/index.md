@@ -1148,6 +1148,32 @@ and factories; `ClientEngine::Shutdown` also detaches them explicitly.
 Mutable critter preview models belong to `MapperEngine`. Neither owner chooses project
 filenames, animation identifiers or frame-splice rules.
 
+### Single-angle sprite loading
+
+A baked sprite with geometry stores one direction per authored angle.
+`ResourceManager` receives the engine metadata at construction, and
+`LoadSprite(path, atlas, dir)` looks up the baked
+[sprite geometry](../content-pipeline/baking.md#sprite-geometry-index) of the
+path, resolves `dir` to an angle (the nearest one, a tie going to the smaller
+angle) and asks `DefaultSpriteFactory::LoadSpriteDirection` for that direction
+only. The container is still validated as a whole, but the pixels of the other
+directions are neither copied nor uploaded to an atlas. A path with geometry must
+be served by `DefaultSpriteFactory`; otherwise `LoadSprite` throws. A path without
+geometry loads exactly as before, as one whole sprite.
+
+The copyable-sprite cache is keyed by path, atlas type and direction index, with
+`-1` for a whole sprite, so the angles of one resource are cached and copied
+independently and invalidating a path drops all of them. The plain overload
+without a direction loads for `mdir {}`, which selects the angle nearest to 0.
+Map items load with their `Dir` and reload when `PicMap` changes. The updater
+has no metadata and always loads whole sprites.
+
+The ScreenShift of the angle moves only the sprite offset: `ItemHexView` adds it
+to the drawn offset while the root offset used for depth sorting stays on the
+logical root of the object. A move animation starts without the shift and the
+offset is refreshed when the move ends, so the item stops exactly where a fresh
+one on the target hex would be.
+
 ## Validation checklist
 
 When changing frontend or rendering behavior, verify:

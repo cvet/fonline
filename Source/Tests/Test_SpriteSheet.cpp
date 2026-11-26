@@ -213,7 +213,7 @@ namespace
         hash_storage _hashes {};
         EffectManager _effects {&_settings, &_resources, _window->GetRender()};
         SpriteManager _sprites {&_settings, _window, &_timer, &_effects, &_hashes};
-        ResourceManager _assets {&_resources, &_sprites};
+        ResourceManager _assets {&_resources, &_sprites, nullptr};
         nptr<RecordingSpriteSheetFactory> _factory {};
     };
 
@@ -717,7 +717,7 @@ TEST_CASE("ResourceManagerDetachesCallbacksAtShutdownAndDestruction", "[sprite]"
     SpriteSheetFixture fixture {};
     size_t updates {0};
     {
-        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites()};
+        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites(), nullptr};
         auto factory {safe_alloc::make_unique<RecordingSpriteSheetFactory>(&fixture.GetSprites(), &resources)};
         factory->OnUpdate = [&updates] { updates++; };
         resources.RegisterSpriteFactory(std::move(factory));

@@ -225,6 +225,9 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-customholderid-630c9eb4d0"></a>
 - [`entry-map-format-property-item-customholderid-630c9eb4d0`](../../en/reference/map-format/properties.md#entry-map-format-property-item-customholderid-630c9eb4d0)
 
+<a id="entry-map-format-property-item-dir-a98be01f36"></a>
+- [`entry-map-format-property-item-dir-a98be01f36`](../../en/reference/map-format/properties.md#entry-map-format-property-item-dir-a98be01f36)
+
 <a id="entry-map-format-property-item-disableegg-40e1ca061d"></a>
 - [`entry-map-format-property-item-disableegg-40e1ca061d`](../../en/reference/map-format/properties.md#entry-map-format-property-item-disableegg-40e1ca061d)
 
