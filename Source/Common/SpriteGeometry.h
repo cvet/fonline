@@ -75,6 +75,8 @@ namespace SpriteGeometryHelper
     auto GetCellCoverage(const_span<fpos32> base, ipos32 raw_hex) -> float32_t;
     auto GetCellCoverage(const_span<fpos32> base, const_span<fpos32> cell, ipos32 raw_hex) -> float32_t;
     auto EncodeMultihexLines(const_span<ipos32> raw_hexes, ipos32 raw_origin) -> vector<uint8_t>;
+    // Raw hexes in the order consumers first reach them when they replay the lines from the origin; the origin is first
+    auto GetWalkOrder(const_span<uint8_t> lines, ipos32 raw_origin) -> vector<ipos32>;
 
     // Per-pack index document; entries are written sorted by resource path, and on a resource clash
     // the highest-priority (most recently mounted) pack wins, as for SpriteInfo

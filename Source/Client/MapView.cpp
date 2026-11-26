@@ -999,6 +999,28 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     }
 
     int8_t sub_layer {item->GetDrawOrderSubLayer()};
+
+    // A standing item with sprite geometry is drawn as clipped strips, each ordered and lit by its own hex
+    // but placed at the origin screen position, so the strips join into the full sprite
+    vector<ItemStrip> strips {};
+
+    if (!extra_draw && draw_order == DrawOrderType::Item) {
+        strips = ItemFootprint::GetStrips(*_engine, item->GetPicMap(), hex, item->GetDir(), _mapSize);
+    }
+
+    if (!strips.empty()) {
+        for (size_t i {0}; i < strips.size(); i++) {
+            const ItemStrip& strip {strips[i]};
+            auto strip_spr {i == 0 ? item->AddSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset)};
+            strip_spr->SetClipX(strip.Left, strip.Right);
+            strip_spr->SetItemOwner(item, false);
+
+            AddSpriteToChain(field, strip_spr);
+        }
+
+        return;
+    }
+
     auto mspr {!extra_draw ? item->AddSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset)};
     mspr->SetItemOwner(item, extra_draw);
 

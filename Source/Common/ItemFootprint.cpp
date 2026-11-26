@@ -33,6 +33,31 @@ auto ItemFootprint::GetLines(const EngineMetadata& metadata, const ItemPropertie
     return {};
 }
 
+auto ItemFootprint::GetStrips(const EngineMetadata& metadata, hstring pic_map, mpos hex, mdir dir, msize map_size) -> vector<ItemStrip>
+{
+    auto angle {GetAngle(metadata, pic_map, dir)};
+
+    if (!angle || angle->StripHexes.size() < 2) {
+        return {};
+    }
+
+    vector<ipos32> walk_hexes {SpriteGeometryHelper::GetWalkOrder(angle->MultihexLines, ipos32 {numeric_cast<int32_t>(hex.x), numeric_cast<int32_t>(hex.y)})};
+    vector<ItemStrip> strips {};
+
+    for (size_t i {0}; i < angle->StripHexes.size(); i++) {
+        size_t walk_index {numeric_cast<size_t>(angle->StripHexes[i])};
+        FO_VERIFY_AND_THROW(walk_index < walk_hexes.size(), "Sprite geometry strip hex index is outside the footprint walk", pic_map, angle->Angle, walk_index, walk_hexes.size());
+
+        ItemStrip strip {};
+        strip.Hex = map_size.is_valid_pos(walk_hexes[walk_index]) ? map_size.from_raw_pos(walk_hexes[walk_index]) : hex;
+        strip.Left = i == 0 ? std::numeric_limits<int32_t>::min() : angle->StripCuts[i - 1];
+        strip.Right = i + 1 == angle->StripHexes.size() ? std::numeric_limits<int32_t>::max() : angle->StripCuts[i];
+        strips.emplace_back(strip);
+    }
+
+    return strips;
+}
+
 void ItemFootprint::ForEachHex(const EngineMetadata& metadata, const ItemProperties& item, mpos hex, mdir dir, msize map_size, const function<void(mpos, ItemFootprintSource)>& callback)
 {
     auto lines {GetLines(metadata, item, dir)};

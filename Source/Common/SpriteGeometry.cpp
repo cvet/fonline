@@ -301,28 +301,6 @@ static void KeepNearBestSpriteGeometryPlacements(vector<size_t>& candidates, con
     std::erase_if(candidates, [&values, best_value, tolerance](size_t index) { return best_value - values[index] > tolerance; });
 }
 
-// Hexes in the order consumers first reach them when they replay the lines from the main hex
-static auto GetSpriteGeometryWalkOrder(const_span<uint8_t> lines) -> vector<ipos32>
-{
-    vector<ipos32> walk_hexes {ipos32 {}};
-    ipos32 raw_hex {};
-
-    for (size_t i {0}; i + 1 < lines.size(); i += 2) {
-        hdir dir {numeric_cast<int32_t>(lines[i])};
-        int32_t steps {numeric_cast<int32_t>(lines[i + 1])};
-
-        for (int32_t step {0}; step < steps; step++) {
-            GeometryHelper::MoveHexByDirUnsafe(raw_hex, dir);
-
-            if (std::ranges::find(walk_hexes, raw_hex) == walk_hexes.end()) {
-                walk_hexes.emplace_back(raw_hex);
-            }
-        }
-    }
-
-    return walk_hexes;
-}
-
 // Column k spans [k * C, (k + 1) * C) of screen X from the main hex and belongs to the covering hex
 // nearest to the camera, which is the front edge of the footprint
 static void FillSpriteGeometryStrips(SpriteGeometryAngle& geometry_angle, const_span<ipos32> walk_hexes)
@@ -405,7 +383,7 @@ auto SpriteGeometryHelper::ComputeAngle(const SpriteGeometryBox& box, int16_t an
     geometry_angle.ScreenShift = {iround<int32_t>(shift.x), iround<int32_t>(shift.y * sin_a)};
     geometry_angle.MultihexLines = EncodeMultihexLines(best.Hexes, ipos32 {});
 
-    vector<ipos32> walk_hexes {GetSpriteGeometryWalkOrder(geometry_angle.MultihexLines)};
+    vector<ipos32> walk_hexes {SpriteGeometryHelper::GetWalkOrder(geometry_angle.MultihexLines, ipos32 {})};
     FO_VERIFY_AND_THROW(walk_hexes.size() == best.Hexes.size(), "Footprint walk does not reach every claimed hex", walk_hexes.size(), best.Hexes.size());
 
     FillSpriteGeometryStrips(geometry_angle, walk_hexes);
@@ -632,6 +610,27 @@ auto SpriteGeometryHelper::EncodeMultihexLines(const_span<ipos32> raw_hexes, ipo
     return lines;
 }
 
+auto SpriteGeometryHelper::GetWalkOrder(const_span<uint8_t> lines, ipos32 raw_origin) -> vector<ipos32>
+{
+    vector<ipos32> walk_hexes {raw_origin};
+    ipos32 raw_hex {raw_origin};
+
+    for (size_t i {0}; i + 1 < lines.size(); i += 2) {
+        hdir dir {numeric_cast<int32_t>(lines[i])};
+        int32_t steps {numeric_cast<int32_t>(lines[i + 1])};
+
+        for (int32_t step {0}; step < steps; step++) {
+            GeometryHelper::MoveHexByDirUnsafe(raw_hex, dir);
+
+            if (std::ranges::find(walk_hexes, raw_hex) == walk_hexes.end()) {
+                walk_hexes.emplace_back(raw_hex);
+            }
+        }
+    }
+
+    return walk_hexes;
+}
+
 static auto GetRequiredGeometryValue(const map<string_view, string_view>& values, string_view file_name, string_view section_name, string_view key) -> string_view
 {
     auto it {values.find(key)};
@@ -708,7 +707,7 @@ static void CheckSpriteGeometry(string_view file_name, string_view section_name,
         }
 
         // Strip hexes index the raw first-visit walk, which also counts the hexes a placement leaves outside the map
-        int32_t walk_length {numeric_cast<int32_t>(GetSpriteGeometryWalkOrder(angle.MultihexLines).size())};
+        int32_t walk_length {numeric_cast<int32_t>(SpriteGeometryHelper::GetWalkOrder(angle.MultihexLines, ipos32 {}).size())};
         FO_VERIFY_AND_THROW(std::ranges::all_of(angle.StripHexes, [walk_length](int32_t hex_index) { return hex_index < walk_length; }), "Sprite geometry strip hex index is outside the footprint walk", file_name, section_name, angle_value, walk_length);
     }
 }

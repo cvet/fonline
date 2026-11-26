@@ -500,6 +500,42 @@ namespace BakerTests
         return resources;
     }
 
+    inline constexpr string_view STRIP_SPRITE_PATH {"gfx/strips.fofrm"};
+    inline constexpr string_view WIDE_STRIP_SPRITE_PATH {"gfx/strips_wide.fofrm"};
+
+    // Geometry of a bench that is width_in_hexes hex steps wide and one hex row deep, computed by the baker algorithm
+    inline auto MakeStripSpriteGeometryEntry(string_view resource_path, float32_t width_in_hexes, const vector<int16_t>& angles) -> SpriteGeometryFileEntry
+    {
+        float32_t hex_width {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = string {resource_path};
+        entry.ResourcePath = string {resource_path};
+        entry.Geometry.Box = {.Width = width_in_hexes * hex_width, .Depth = row_spacing, .Height = 20.0f};
+        entry.Geometry.FootprintCoverage = 55;
+
+        for (int16_t angle : angles) {
+            entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(entry.Geometry.Box, angle, entry.Geometry.FootprintCoverage));
+        }
+
+        return entry;
+    }
+
+    // Six-direction sprites with strip geometry: a two-hex bench (angle 0 spans the origin and its east neighbour,
+    // angle 60 the origin and its south-east neighbour) and a three-hex bench
+    inline auto MakeStripSpriteResources() -> vector<pair<string, vector<uint8_t>>>
+    {
+        string geometry_text {SpriteGeometryHelper::WriteFile({MakeStripSpriteGeometryEntry(STRIP_SPRITE_PATH, 2.0f, {0, 60}), MakeStripSpriteGeometryEntry(WIDE_STRIP_SPRITE_PATH, 3.0f, {0})})};
+
+        vector<pair<string, vector<uint8_t>>> resources {};
+        resources.emplace_back(string {STRIP_SPRITE_PATH}, MakeMultiDirectionBakedSprite(vector<isize32>(6, isize32 {64, 32})));
+        resources.emplace_back(string {WIDE_STRIP_SPRITE_PATH}, MakeMultiDirectionBakedSprite(vector<isize32>(6, isize32 {96, 32})));
+        resources.emplace_back(string {"SpriteGeometry/Strips.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+        return resources;
+    }
+
     class MemoryDataSource final : public DataSource
     {
     public:

@@ -661,4 +661,163 @@ TEST_CASE("ItemFootprint")
     }
 }
 
+// Index of bench sprites whose angles are computed by the baker algorithm, so the strips are real
+static auto MakeBenchStripIndex(const vector<SpriteGeometryFileEntry>& entries) -> FileSystem
+{
+    auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("StripGeometry")};
+    source->AddFile(strex("{}/StripPack.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), SpriteGeometryHelper::WriteFile(entries));
+
+    FileSystem resources {};
+    resources.AddCustomSource(std::move(source));
+
+    return resources;
+}
+
+TEST_CASE("SpriteGeometryGetWalkOrder")
+{
+    vector<uint8_t> lines {1, 1, 2, 1, 1, 1};
+
+    SECTION("OriginIsFirstAndRepeatedHexesAreSkipped")
+    {
+        ipos32 origin {7, 9};
+        vector<ipos32> walk {SpriteGeometryHelper::GetWalkOrder(lines, origin)};
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 south_east {MoveRawHex(east, 2)};
+
+        REQUIRE(walk.size() == 4);
+        CHECK(walk[0] == origin);
+        CHECK(walk[1] == east);
+        CHECK(walk[2] == south_east);
+        CHECK(walk[3] == MoveRawHex(south_east, 1));
+        CHECK(SpriteGeometryHelper::GetWalkOrder({}, origin) == vector<ipos32> {origin});
+        CHECK(SpriteGeometryHelper::GetWalkOrder(vector<uint8_t> {1, 1, 4, 1}, origin) == vector<ipos32> {origin, east});
+    }
+}
+
+TEST_CASE("ItemFootprintStrips")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        constexpr int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+        constexpr int32_t open_left {std::numeric_limits<int32_t>::min()};
+        constexpr int32_t open_right {std::numeric_limits<int32_t>::max()};
+
+        msize map_size {200, 200};
+        mpos origin {10, 10};
+
+        FileSystem resources {MakeBenchStripIndex({BakerTests::MakeStripSpriteGeometryEntry("gfx/bench.fofrm", 2.0f, {0, 60}), BakerTests::MakeStripSpriteGeometryEntry("gfx/long.fofrm", 3.0f, {0})})};
+        FootprintTestEngine meta {resources};
+        auto item_registrar {meta.GetPropertyRegistrar("Item")};
+        REQUIRE(static_cast<bool>(item_registrar));
+
+        hstring bench {meta.Hashes.to_hashed_string("gfx/bench.fofrm")};
+        hstring long_bench {meta.Hashes.to_hashed_string("gfx/long.fofrm")};
+        hstring legacy {meta.Hashes.to_hashed_string("gfx/legacy.fofrm")};
+        ipos32 raw_origin {numeric_cast<int32_t>(origin.x), numeric_cast<int32_t>(origin.y)};
+        mpos east {ToMapHex(MoveRawHex(raw_origin, 1))};
+        mpos south_east {ToMapHex(MoveRawHex(raw_origin, 2))};
+
+        SECTION("BenchAtAngleZeroSplitsAtTheHalfHexWidth")
+        {
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, origin, mdir(0), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == origin);
+            CHECK(strips[0].Left == open_left);
+            CHECK(strips[0].Right == half_width);
+            CHECK(strips[1].Hex == east);
+            CHECK(strips[1].Left == half_width);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("BenchAtSixtyDegreesSplitsAtTheHexCentre")
+        {
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, origin, mdir(60), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == origin);
+            CHECK(strips[0].Left == open_left);
+            CHECK(strips[0].Right == 0);
+            CHECK(strips[1].Hex == south_east);
+            CHECK(strips[1].Left == 0);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("StripHexOutsideTheMapBecomesTheOrigin")
+        {
+            mpos edge {0, 10};
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, edge, mdir(0), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == edge);
+            CHECK(strips[1].Hex == edge);
+            CHECK(strips[1].Left == half_width);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("FirstStripMayBeAnotherHexThanTheOrigin")
+        {
+            // A three-hex bench centred on the origin reaches a hex left of it, which fronts the leftmost column
+            auto angle {ItemFootprint::GetAngle(meta, long_bench, mdir(0))};
+            REQUIRE(static_cast<bool>(angle));
+            REQUIRE(angle->StripHexes.size() >= 2);
+            REQUIRE(angle->StripHexes.front() != 0);
+
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, long_bench, origin, mdir(0), map_size)};
+            REQUIRE(strips.size() == angle->StripHexes.size());
+            CHECK(strips.front().Hex != origin);
+            CHECK(strips.front().Left == open_left);
+            CHECK(strips.back().Right == open_right);
+
+            vector<ipos32> walk {SpriteGeometryHelper::GetWalkOrder(angle->MultihexLines, raw_origin)};
+
+            for (size_t i {0}; i < strips.size(); i++) {
+                CHECK(strips[i].Hex == ToMapHex(walk[numeric_cast<size_t>(angle->StripHexes[i])]));
+
+                if (i + 1 < strips.size()) {
+                    CHECK(strips[i].Right == strips[i + 1].Left);
+                    CHECK(strips[i].Left < strips[i].Right);
+                }
+            }
+
+            auto origin_strip {std::ranges::find_if(strips, [origin](const ItemStrip& strip) { return strip.Hex == origin; })};
+            REQUIRE(origin_strip != strips.end());
+            CHECK(origin_strip->Left < 0);
+            CHECK(origin_strip->Right > 0);
+        }
+
+        SECTION("NoGeometryGivesNoStrips")
+        {
+            CHECK(ItemFootprint::GetStrips(meta, legacy, origin, mdir(0), map_size).empty());
+        }
+
+        SECTION("SingleStripAngleGivesNoStrips")
+        {
+            // A sprite whose angle claims only the origin hex has nothing to split
+            FileSystem single_resources {MakeFootprintIndex({{"gfx/single.fofrm", {{0, {}}}}})};
+            FootprintTestEngine single_meta {single_resources};
+
+            CHECK(ItemFootprint::GetStrips(single_meta, single_meta.Hashes.to_hashed_string("gfx/single.fofrm"), origin, mdir(0), map_size).empty());
+        }
+
+        SECTION("ItemMultihexLinesDoNotChangeTheStrips")
+        {
+            auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+            proto->SetPicMap(bench);
+
+            vector<ItemStrip> without_override {ItemFootprint::GetStrips(meta, proto->GetPicMap(), origin, mdir(0), map_size)};
+            proto->SetMultihexLines(vector<uint8_t> {5, 1});
+            vector<ItemStrip> with_override {ItemFootprint::GetStrips(meta, proto->GetPicMap(), origin, mdir(0), map_size)};
+
+            CHECK(ItemFootprint::GetLines(meta, *proto, mdir(0)) == vector<uint8_t> {5, 1});
+            REQUIRE(with_override.size() == without_override.size());
+
+            for (size_t i {0}; i < with_override.size(); i++) {
+                CHECK(with_override[i].Hex == without_override[i].Hex);
+                CHECK(with_override[i].Left == without_override[i].Left);
+                CHECK(with_override[i].Right == without_override[i].Right);
+            }
+        }
+    }
+}
+
 FO_END_NAMESPACE
