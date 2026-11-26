@@ -16,7 +16,20 @@ auto Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, hstring protoId) -> p
 auto Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, ptr<ProtoItem> proto) -> ptr<Item>;
 auto Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex) -> nptr<Item>;
 auto Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex, mdir toDir) -> nptr<Item>;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, mpos hex) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item, mpos& crHex, mpos& itemHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr, mpos& itemHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem, mpos& crHex, mpos& itemHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr, mpos& itemHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, mpos hex, mpos& crHex, mpos& outHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr, mpos& outHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, mpos hex, mpos& itemHex, mpos& outHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Item> item, mpos& outHex, mpos& itemHex) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem) -> int32_t;
@@ -1353,6 +1366,293 @@ TEST_CASE("ServerGameDistanceToFootprint")
         auto other_cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_south_east, mdir {0})};
         CHECK_THROWS_AS(Server_Game_GetDistance(server, other_cr, static_item.as_ptr()), ScriptException);
         CHECK_THROWS_AS(Server_Game_GetDistance(server, static_item.as_ptr(), other_cr), ScriptException);
+    }
+}
+
+TEST_CASE("ServerGameContactHexes")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring geometry_map_pid {server->Hashes.to_hashed_string("GeometryMap")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap"), geometry_map_pid})};
+    REQUIRE(location->GetMaps().size() == 2);
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> static_instance {location->GetMaps().back()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    auto walk {[&neighbor](mpos hex, hdir dir, int32_t count) -> mpos {
+        for (int32_t i {0}; i < count; i++) {
+            hex = neighbor(hex, dir);
+        }
+
+        return hex;
+    }};
+
+    // Hexes of a body with the given radius around its center
+    auto body_hexes {[](mpos center, int32_t radius) -> vector<mpos> {
+        vector<mpos> hexes {};
+
+        for (int32_t y {-radius - 1}; y <= radius + 1; y++) {
+            for (int32_t x {-radius - 1}; x <= radius + 1; x++) {
+                mpos hex {numeric_cast<mcoord_t>(center.x + x), numeric_cast<mcoord_t>(center.y + y)};
+
+                if (GeometryHelper::GetDistance(center, hex) <= radius) {
+                    hexes.emplace_back(hex);
+                }
+            }
+        }
+
+        return hexes;
+    }};
+
+    // The hexes are taken by reference because the call writing them is evaluated among the arguments
+    // The value equals the distance, the hexes belong to their entities and span exactly that distance
+    auto check_contacts {[](int32_t value, int32_t distance, const mpos& hex1, const mpos& hex2, const vector<mpos>& set1, const vector<mpos>& set2) {
+        CHECK(value == distance);
+        CHECK(std::ranges::find(set1, hex1) != set1.end());
+        CHECK(std::ranges::find(set2, hex2) != set2.end());
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        if (value == 0) {
+            CHECK(hex1 == hex2);
+        }
+    }};
+
+    // The footprint of TestGeometryItem at Dir 0 is the origin and its East neighbour
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos beyond_east {neighbor(east, hdir::East)};
+    mpos two_beyond_east {neighbor(beyond_east, hdir::East)};
+    vector<mpos> footprint {origin, east};
+
+    SECTION("CritterNearTheFarEndOfAnItem")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_east, mdir {0})};
+
+        for (int32_t multihex : {0, 1, 2}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(beyond_east, multihex)};
+            int32_t distance {Server_Game_GetDistance(server, cr, item)};
+            mpos cr_hex {};
+            mpos item_hex {};
+
+            CHECK(distance == std::max(0, 1 - multihex));
+            check_contacts(Server_Game_GetContactHexes(server, cr, item, cr_hex, item_hex), distance, cr_hex, item_hex, body, footprint);
+
+            if (multihex == 0) {
+                CHECK(cr_hex == beyond_east);
+                CHECK(item_hex == east);
+            }
+
+            check_contacts(Server_Game_GetContactHexes(server, item, cr, item_hex, cr_hex), distance, item_hex, cr_hex, footprint, body);
+        }
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("ItemPairSeparatedAndOverlapping")
+    {
+        mpos far_origin {neighbor(beyond_east, hdir::East)};
+        vector<mpos> far_footprint {far_origin, neighbor(far_origin, hdir::East)};
+        auto item1 {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto item2 {server->ItemMngr.CreateItemOnHex(map, far_origin, mdir(0), geometry_pid, nullptr)};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        check_contacts(Server_Game_GetContactHexes(server, item1, item2, hex1, hex2), Server_Game_GetDistance(server, item1, item2), hex1, hex2, footprint, far_footprint);
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+
+        check_contacts(Server_Game_GetContactHexes(server, item2, item1, hex2, hex1), Server_Game_GetDistance(server, item2, item1), hex2, hex1, far_footprint, footprint);
+
+        // The same item overlaps itself on its first footprint hex
+        check_contacts(Server_Game_GetContactHexes(server, item1, item1, hex1, hex2), 0, hex1, hex2, footprint, footprint);
+        CHECK(hex1 == origin);
+
+        map->RemoveItem(item1->GetId());
+        map->RemoveItem(item2->GetId());
+
+        // An item shifted by one hex shares the East hex with the first one
+        auto base {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto shifted {server->ItemMngr.CreateItemOnHex(map, east, mdir(0), geometry_pid, nullptr)};
+        vector<mpos> shifted_footprint {east, beyond_east};
+
+        check_contacts(Server_Game_GetContactHexes(server, base, shifted, hex1, hex2), 0, hex1, hex2, footprint, shifted_footprint);
+        CHECK(hex1 == east);
+
+        map->RemoveItem(base->GetId());
+        map->RemoveItem(shifted->GetId());
+    }
+
+    SECTION("CritterPairSeparatedAndOverlapping")
+    {
+        mpos start {30, 30};
+        auto cr1 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, start, mdir {0})};
+        cr1->SetMultihex(1);
+
+        for (int32_t gap : {5, 4, 3, 2}) {
+            mpos other {walk(start, hdir::East, gap)};
+            auto cr2 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, other, mdir {0})};
+            cr2->SetMultihex(1);
+            mpos hex1 {};
+            mpos hex2 {};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr1, cr2, hex1, hex2), Server_Game_GetDistance(server, cr1, cr2), hex1, hex2, body_hexes(start, 1), body_hexes(other, 1));
+            CHECK(Server_Game_GetDistance(server, cr1, cr2) == std::max(0, gap - 2));
+
+            check_contacts(Server_Game_GetContactHexes(server, cr2, cr1, hex2, hex1), Server_Game_GetDistance(server, cr2, cr1), hex2, hex1, body_hexes(other, 1), body_hexes(start, 1));
+
+            // The field registration of a body is made at placement, so the radius returns to its placed value before removal
+            cr2->SetMultihex(0);
+            server->CrMngr.DestroyCritter(cr2);
+        }
+
+        // Different radii
+        mpos far_hex {walk(start, hdir::East, 6)};
+        auto cr3 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, far_hex, mdir {0})};
+        cr3->SetMultihex(2);
+        mpos hex1 {};
+        mpos hex2 {};
+
+        check_contacts(Server_Game_GetContactHexes(server, cr1, cr3, hex1, hex2), Server_Game_GetDistance(server, cr1, cr3), hex1, hex2, body_hexes(start, 1), body_hexes(far_hex, 2));
+        CHECK(Server_Game_GetDistance(server, cr1, cr3) == 3);
+
+        cr3->SetMultihex(0);
+        cr1->SetMultihex(0);
+        server->CrMngr.DestroyCritter(cr3);
+        server->CrMngr.DestroyCritter(cr1);
+    }
+
+    SECTION("NegativeMultihexKeepsTheDistanceArithmetic")
+    {
+        mpos cr_hex {30, 30};
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, cr_hex, mdir {0})};
+        auto other {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, walk(cr_hex, hdir::East, 4), mdir {0})};
+        mpos target {walk(cr_hex, hdir::East, 4)};
+        cr->SetMultihex(-1);
+        mpos hex1 {};
+        mpos hex2 {};
+
+        // The old arithmetic subtracts the radius, so a negative radius lengthens the distance
+        int32_t center_dist {GeometryHelper::GetDistance(cr_hex, target)};
+        CHECK(Server_Game_GetDistance(server, cr, target) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, target, cr) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, cr, other) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, cr, item) == GeometryHelper::GetDistanceToHexes(cr_hex, footprint) + 1);
+
+        // The contact hex of a body with a negative radius is its centre
+        CHECK(Server_Game_GetContactHexes(server, cr, target, hex1, hex2) == center_dist + 1);
+        CHECK(hex1 == cr_hex);
+        CHECK(hex2 == target);
+        CHECK(Server_Game_GetContactHexes(server, cr, other, hex1, hex2) == center_dist + 1);
+        CHECK(hex1 == cr_hex);
+        CHECK(hex2 == target);
+        CHECK(Server_Game_GetContactHexes(server, cr, item, hex1, hex2) == GeometryHelper::GetDistanceToHexes(cr_hex, footprint) + 1);
+        CHECK(hex1 == cr_hex);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("EntityToHex")
+    {
+        mpos cr_hex {30, 30};
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, cr_hex, mdir {0})};
+        mpos target {walk(cr_hex, hdir::East, 4)};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        for (int32_t multihex : {0, 1, 2}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(cr_hex, multihex)};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr, target, hex1, hex2), Server_Game_GetDistance(server, cr, target), hex1, hex2, body, vector<mpos> {target});
+            check_contacts(Server_Game_GetContactHexes(server, target, cr, hex2, hex1), Server_Game_GetDistance(server, target, cr), hex2, hex1, vector<mpos> {target}, body);
+            CHECK(Server_Game_GetDistance(server, cr, target) == 4 - multihex);
+        }
+
+        // A hex inside the body is reached at distance zero
+        check_contacts(Server_Game_GetContactHexes(server, cr, cr_hex, hex1, hex2), 0, hex1, hex2, body_hexes(cr_hex, 2), vector<mpos> {cr_hex});
+
+        for (mpos hex : {origin, east, beyond_east, two_beyond_east}) {
+            check_contacts(Server_Game_GetContactHexes(server, item, hex, hex1, hex2), Server_Game_GetDistance(server, item, hex), hex1, hex2, footprint, vector<mpos> {hex});
+            check_contacts(Server_Game_GetContactHexes(server, hex, item, hex2, hex1), Server_Game_GetDistance(server, hex, item), hex2, hex1, vector<mpos> {hex}, footprint);
+        }
+
+        Server_Game_GetContactHexes(server, item, two_beyond_east, hex1, hex2);
+        CHECK(hex1 == east);
+
+        // The distance accepts a hex outside the map, only the contact query refuses it
+        mpos outside {numeric_cast<mcoord_t>(map_size.width + 2), numeric_cast<mcoord_t>(cr_hex.y)};
+
+        for (int32_t multihex : {0, 2}) {
+            cr->SetMultihex(multihex);
+            CHECK(Server_Game_GetDistance(server, cr, outside) == std::max(0, GeometryHelper::GetDistance(cr_hex, outside) - multihex));
+            CHECK(Server_Game_GetDistance(server, outside, cr) == Server_Game_GetDistance(server, cr, outside));
+        }
+
+        CHECK(Server_Game_GetDistance(server, item, outside) == GeometryHelper::GetDistanceToHexes(outside, footprint));
+        CHECK(Server_Game_GetDistance(server, outside, item) == Server_Game_GetDistance(server, item, outside));
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, cr, outside, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, outside, cr, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, item, outside, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, outside, item, hex1, hex2), ScriptException);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("StaticItemAndDifferentMaps")
+    {
+        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        REQUIRE(static_item);
+        vector<mpos> static_footprint {static_item->GetFootprintHexes()};
+
+        mpos beyond_south_east {neighbor(neighbor(origin, hdir::SouthEast), hdir::SouthEast)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, static_instance, beyond_south_east, mdir {0})};
+
+        for (int32_t multihex : {0, 1}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(beyond_south_east, multihex)};
+            int32_t distance {Server_Game_GetDistance(server, cr, static_item.as_ptr())};
+            mpos cr_hex {};
+            mpos item_hex {};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr, static_item.as_ptr(), cr_hex, item_hex), distance, cr_hex, item_hex, body, static_footprint);
+            check_contacts(Server_Game_GetContactHexes(server, static_item.as_ptr(), cr, item_hex, cr_hex), distance, item_hex, cr_hex, static_footprint, body);
+        }
+
+        // A critter on another map cannot be measured against this static item or critter
+        auto other_cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_south_east, mdir {0})};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, other_cr, static_item.as_ptr(), hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, static_item.as_ptr(), other_cr, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, cr, other_cr, hex1, hex2), ScriptException);
     }
 }
 

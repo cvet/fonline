@@ -118,6 +118,61 @@ auto GeometryHelper::GetDistanceToHexes(mpos hex, const_span<mpos> hexes) -> int
     return min_dist;
 }
 
+auto GeometryHelper::FindNearestHexes(const_span<mpos> from, const_span<mpos> to) -> pair<mpos, mpos>
+{
+    FO_VERIFY_AND_THROW(!from.empty() && !to.empty(), "Nearest hex sets must not be empty", from.size(), to.size());
+
+    pair<mpos, mpos> nearest {from.front(), to.front()};
+    int32_t min_dist {GetDistance(nearest.first, nearest.second)};
+
+    for (mpos from_hex : from) {
+        for (mpos to_hex : to) {
+            int32_t dist {GetDistance(from_hex, to_hex)};
+
+            if (dist < min_dist) {
+                min_dist = dist;
+                nearest = {from_hex, to_hex};
+            }
+        }
+    }
+
+    return nearest;
+}
+
+auto GeometryHelper::GetBodyContactHex(mpos center, int32_t radius, mpos target) -> mpos
+{
+    // Every step shortens the distance by one and stays in the raw box of the current hex and the target, so the walk never leaves the map
+    int32_t steps {std::max(0, std::min(radius, GetDistance(center, target)))};
+    ipos32 raw_hex {center.x, center.y};
+
+    for (int32_t i {0}; i < steps; i++) {
+        int32_t dist {GetDistance(raw_hex.x, raw_hex.y, target.x, target.y)};
+        int32_t min_x {std::min(raw_hex.x, numeric_cast<int32_t>(target.x))};
+        int32_t max_x {std::max(raw_hex.x, numeric_cast<int32_t>(target.x))};
+        int32_t min_y {std::min(raw_hex.y, numeric_cast<int32_t>(target.y))};
+        int32_t max_y {std::max(raw_hex.y, numeric_cast<int32_t>(target.y))};
+
+        // The sector direction goes first, then the other directions in index order
+        hdir preferred_dir {GetHexDir(raw_hex.x, raw_hex.y, target.x, target.y)};
+        bool moved {false};
+
+        for (int32_t dir_index {-1}; dir_index < GameSettings::MAP_DIR_COUNT && !moved; dir_index++) {
+            hdir dir {dir_index < 0 ? preferred_dir : hdir(dir_index)};
+            ipos32 next_hex {raw_hex};
+            MoveHexByDirUnsafe(next_hex, mdir(dir));
+
+            if (next_hex.x >= min_x && next_hex.x <= max_x && next_hex.y >= min_y && next_hex.y <= max_y && GetDistance(next_hex.x, next_hex.y, target.x, target.y) == dist - 1) {
+                raw_hex = next_hex;
+                moved = true;
+            }
+        }
+
+        FO_VERIFY_AND_THROW(moved, "Body contact walk has no step toward the target", center, target);
+    }
+
+    return mpos {numeric_cast<mcoord_t>(raw_hex.x), numeric_cast<mcoord_t>(raw_hex.y)};
+}
+
 auto GeometryHelper::GetHexDir(int32_t x1, int32_t y1, int32_t x2, int32_t y2) -> hdir
 {
     if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {

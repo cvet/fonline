@@ -4974,6 +4974,38 @@
           "source_sha256": "890f6d6ad823ae04f1e153504445a4f2c4719fce4b9083c23739370878a07267",
           "translation": "Возвращает строку из записи клиентского кеша либо пустую строку, если запись нельзя прочитать."
         },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%232ad3fa9a377abe8d/description": {
+          "source_sha256": "b420548bad481e8d6bbcd7e845e80fc34ad6313fc58573bf2b272ce9a8be7817",
+          "translation": "Возвращает гексовое расстояние между ближайшими гексами следа двух предметов на одной карте и записывает эти гексы; бросает исключение для предметов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%236e309f306e4ac7c8/description": {
+          "source_sha256": "0dfc578199b2a660db1c3a5024bc9f438f6db7a2817eb6a9421781c105f7331a",
+          "translation": "Возвращает гексовое расстояние от криттера до ближайшего гекса следа предмета на той же карте за вычетом радиуса multihex криттера и записывает гексы контакта; бросает исключение для объектов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%2398c2ac8f1ab3150d/description": {
+          "source_sha256": "b357e1e6ad231cfa9e71fae32ad99e5f660c2c20ab7a2fff7e9695989dca3172",
+          "translation": "Возвращает гексовое расстояние между краями двух криттеров на одной карте за вычетом их multihex-радиусов и записывает гексы их тел, между которыми оно измерено; бросает исключение для криттеров вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%239f78b19769512f58/description": {
+          "source_sha256": "dc70a77f81e4b0344b401c4c643bafbaead57ff1cd3f1c3829ec4404bb19ce8f",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если предмет вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23a33bac37188e3bd3/description": {
+          "source_sha256": "c8857d72f29f6979a37492144dbc196d511e668514c16d14894a0a38a86af617",
+          "translation": "Возвращает расстояние по гексам от центра гекса карты до края криттера на карте после вычитания его multihex-радиуса и записывает гексы контакта; бросает исключение, если криттер вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23a64733ea9fc46f23/description": {
+          "source_sha256": "1d6cc36118a4c9028768f61322a4dd6b199676c8d773defd26910e6404e051a5",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета до криттера на той же карте за вычетом радиуса multihex криттера и записывает гексы контакта; бросает исключение для объектов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23decd13316a0758b2/description": {
+          "source_sha256": "1e072109863d31eb32f73e735b33894f1b3fb392290326591d8741c37d0151ec",
+          "translation": "Возвращает расстояние по гексам от края криттера на карте до центра гекса его карты после вычитания его multihex-радиуса и записывает гексы контакта; бросает исключение, если криттер вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23f2af1662187f1e33/description": {
+          "source_sha256": "e45108930dd3da1491a2c1516b8d4a52a6b8d4e302e1269d423f00099f0a9932",
+          "translation": "Возвращает гексовое расстояние от гекса карты до ближайшего гекса следа предмета на карте и записывает гексы контакта; бросает исключение, если предмет вне карты или гекс вне карты."
+        },
         "/symbols/@id=script.method.client.Game.GetCritter/description": {
           "source_sha256": "1a6aa287063455aeca748d0b3d271017216625c0db70dcc0ea3d1eae98d8518e",
           "translation": "Ищет существо по идентификатору на текущей локальной карте либо среди существ глобальной карты, когда локальная карта не загружена; для нуля, отсутствующей или уничтожаемой записи локальной карты возвращает null."
@@ -7945,6 +7977,46 @@
         "/symbols/@id=script.method.server.Game.GetAllocatorMemoryUsage/description": {
           "source_sha256": "88991df8c5cbcced83388ed7dca0a61fa2a0ca8dfe09a9f5376d70c157e81cad",
           "translation": "Возвращает объём используемой памяти аллокатора в байтах"
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23168e41f810614315/description": {
+          "source_sha256": "51ef0954abed74a2187bef89cd4a503a23214a0d2f7ea2cab04ed0040f6be994",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа статического предмета до криттера на карте этого предмета и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%232ad3fa9a377abe8d/description": {
+          "source_sha256": "97955b5cf967db3f261d9f5eee32655b1130216d2d87ce1970b4460aaaf923b7",
+          "translation": "Возвращает расстояние между ближайшими гексами следа двух предметов на одной карте и записывает эти гексы."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%233a2b5257e0ee512e/description": {
+          "source_sha256": "304c2bdf62d576d58b793ab8e7a265453eec99298839ff86d7484e253bd3e0fb",
+          "translation": "Возвращает расстояние по поверхности от криттера до ближайшего гекса следа статического предмета на карте криттера и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%236e309f306e4ac7c8/description": {
+          "source_sha256": "a4a792fb84ff043796cdfa040f2bafcf9c4a3fadf07565867372cb25e91d8d5a",
+          "translation": "Возвращает расстояние по поверхности от криттера до ближайшего гекса следа предмета на той же карте и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%2398c2ac8f1ab3150d/description": {
+          "source_sha256": "423b75508b59bdb1044dac602d181016b54deb5d5629622994d3b63e46b3d2cf",
+          "translation": "Возвращает расстояние по поверхности между двумя криттерами на одной карте и записывает гексы их тел, между которыми оно измерено."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%239f78b19769512f58/description": {
+          "source_sha256": "d19bb2b2d23978d74ca487e04fc6f7c6bcdd9832e137952bdb2df80a849d5440",
+          "translation": "Возвращает расстояние от ближайшего гекса следа предмета на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23a33bac37188e3bd3/description": {
+          "source_sha256": "43f9b3748345f5295b563338fb38cd1162f3c5880ea6870d4946ca6b587079ca",
+          "translation": "Возвращает расстояние по поверхности от гекса карты до криттера на этой карте и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23a64733ea9fc46f23/description": {
+          "source_sha256": "d1069c5cabaa87005fff951f58d51f967fbd4a0c8bc6f362c064b80bfd703c1a",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа предмета до криттера на той же карте и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23decd13316a0758b2/description": {
+          "source_sha256": "0b48f299e72d856c3bddd10910106e1916e9bd2c14bfa0e9beb6b559955149a0",
+          "translation": "Возвращает расстояние по поверхности от криттера на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23f2af1662187f1e33/description": {
+          "source_sha256": "763ba645102c9b436805355b369f66003b68be11ca8e4495811e9cd9cfce6580",
+          "translation": "Возвращает расстояние от гекса карты до ближайшего гекса следа предмета на этой карте и записывает гексы контакта; бросает исключение, если гекс вне карты."
         },
         "/symbols/@id=script.method.server.Game.GetCritter/description": {
           "source_sha256": "bd3812f6ba103b0286c9da86712980cfd8d8b709f26aa8ee87920fa52dbd7722",

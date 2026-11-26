@@ -80,7 +80,7 @@ The map camera uses a world frame of `+X` right, `+Y` up, and `+Z` map-south, wi
 - map hex/tile to projected screen/map coordinate conversion: `GetHexPos()`, `GetHexPosCoord()`, `GetHexOffset()`;
 - hex/offset canonicalization: `NormalizeHexOffset()` rewrites a projected point to the nearest in-bounds hex plus a small local offset;
 - axial-coordinate helpers: `GetHexAxialCoord()`, `GetAxialHexes()`;
-- distance and direction: `GetDistance()`, `GetDistanceToHexes()` (nearest of a hex set), `GetHexDir()`, `GetDirAngle()`, angle-difference helpers;
+- distance and direction: `GetDistance()`, `GetDistanceToHexes()` (nearest of a hex set), `FindNearestHexes()` (nearest pair of two hex sets), `GetBodyContactHex()` (hex of a multihex body nearest to a target), `GetHexDir()`, `GetDirAngle()`, angle-difference helpers;
 - radius and line/circle checks: `HexesInRadius()`, `IntersectCircleLine()`;
 - movement stepping: `MoveHexByDir()`, `MoveHexByDirUnsafe()`, `MoveHexAroundAway()`;
 - multihex traversal helpers: `ForEachMultihexLines()`.
@@ -334,6 +334,35 @@ the results of existing calls change for every item that has `MultihexLines`,
 Find affected call sites by searching scripts for `GetDistance(` calls that take
 an `Item` or `StaticItem`. The server adds `Game.GetDistance` overloads for a critter
 and a `StaticItem` in both orders.
+
+`Game.GetContactHexes(a, b, aHex, bHex)` takes the same argument pairs as
+`GetDistance` (server: `Critter`, `Item`, `StaticItem`, `mpos`; client:
+`CritterView`, `ItemView`, `mpos`), in the same order and with the same
+exceptions. It returns exactly the `GetDistance` value and writes the two hexes
+that distance is measured between: `aHex` belongs to the footprint or body of the
+first argument, `bHex` to the second, and
+`GeometryHelper::GetDistance(aHex, bHex)` equals the returned value. The body of
+a critter is the hexes within its multihex radius, and its contact hex is the one
+nearest to the other side. When the entities overlap the value is `0` and both
+hexes are the same shared hex. `GetDistance` is computed from the same contacts,
+so the two never disagree.
+
+Ties are resolved deterministically. For item footprints the first pair wins in
+the order of the first argument's hexes, then the second's. A critter body walks
+from its center toward the other contact, one hex at a time: each step shortens
+the distance by one and stays inside the raw coordinate box of the current hex
+and the target, so the walk never leaves the map for two on-map entities. Among
+the directions that satisfy both conditions the sector direction of
+`GeometryHelper::GetHexDir` goes first, then the others in index order. A
+negative multihex radius keeps the `GetDistance` arithmetic of subtracting it and
+gives the center as the body contact.
+
+The `GetContactHexes` overloads that take an `mpos` read the map of the entity
+and throw `Hex is outside the map` for a hex outside it. `GetDistance` with an
+`mpos` does not read the map and keeps accepting any hex. All other overloads add
+no entity cover or map access beyond what the matching `GetDistance` overload
+needed. Native code uses `GeometryHelper::FindNearestHexes(from, to)` for two hex
+sets and `GeometryHelper::GetBodyContactHex(center, radius, target)` for a body.
 
 Scripts read the footprint through these methods, each returning the hexes with
 the origin first:

@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"89cb5b01e2b864184bd8bed58123fbbedfcde327c9b01a28b3208f81f52e2edf"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"5c4ac85b64b696d74c07302f7c935d96e72ea6c797ed60dd173e8b84312eabb3"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -80,7 +80,7 @@ Engine владеет типами координат, алгоритмами п
 - преобразование гекса или тайла в экранные координаты карты: `GetHexPos()`, `GetHexPosCoord()`, `GetHexOffset()`;
 - канонизацию гекса и смещения: `NormalizeHexOffset()` переписывает проецируемую точку как ближайший находящийся в границах гекс и малое локальное смещение;
 - помощники осевых координат: `GetHexAxialCoord()`, `GetAxialHexes()`;
-- расстояния и направления: `GetDistance()`, `GetDistanceToHexes()` (ближайший из набора гексов), `GetHexDir()`, `GetDirAngle()` и помощники разности углов;
+- расстояния и направления: `GetDistance()`, `GetDistanceToHexes()` (ближайший из набора гексов), `FindNearestHexes()` (ближайшая пара гексов двух наборов), `GetBodyContactHex()` (гекс multihex-тела, ближайший к цели), `GetHexDir()`, `GetDirAngle()` и помощники разности углов;
 - радиусы и проверки линии с окружностью: `HexesInRadius()`, `IntersectCircleLine()`;
 - шаг движения: `MoveHexByDir()`, `MoveHexByDirUnsafe()`, `MoveHexAroundAway()`;
 - обход multihex: `ForEachMultihexLines()`.
@@ -304,6 +304,35 @@ static предметы получают футпринт при загрузк�
 футпринта. Радиус multihex криттера по-прежнему вычитается там, где вычитался
 раньше. Сигнатуры не меняются, и ничего не падает при компиляции или бейке, поэтому результаты существующих вызовов меняются для каждого предмета с `MultihexLines`, `MultihexMesh` или выпеченной геометрией спрайта; предметы без всего этого сохраняют результаты. Найдите затронутые вызовы поиском по скриптам вызовов `GetDistance(`, принимающих `Item` или `StaticItem`. Сервер добавляет перегрузки `Game.GetDistance` для
 криттера и `StaticItem` в обоих порядках.
+
+`Game.GetContactHexes(a, b, aHex, bHex)` принимает те же пары аргументов, что и
+`GetDistance` (сервер: `Critter`, `Item`, `StaticItem`, `mpos`; клиент:
+`CritterView`, `ItemView`, `mpos`), в том же порядке и с теми же исключениями. Метод
+возвращает ровно значение `GetDistance` и записывает два гекса, между которыми оно
+измерено: `aHex` принадлежит футпринту или телу первого аргумента, `bHex` —
+второго, а `GeometryHelper::GetDistance(aHex, bHex)` равно возвращённому значению.
+Тело криттера — гексы в радиусе его multihex, а его гекс контакта — ближайший к
+другой стороне. Если сущности пересекаются, значение `0`, а оба гекса — один общий
+гекс. `GetDistance` считается по тем же контактам, поэтому они никогда не
+расходятся.
+
+Равенства разрешаются детерминированно. Для футпринтов предметов побеждает первая
+пара в порядке гексов первого аргумента, затем второго. Тело криттера идёт от
+своего центра к другому контакту по одному гексу: каждый шаг сокращает расстояние
+на единицу и остаётся в координатном прямоугольнике текущего гекса и цели, поэтому
+для двух сущностей на карте путь не покидает карту. Среди направлений, которые
+удовлетворяют обоим условиям, первым идёт секторное направление
+`GeometryHelper::GetHexDir`, затем остальные по порядку индексов. Отрицательный
+радиус multihex сохраняет арифметику `GetDistance` (вычитание радиуса), а гексом
+контакта тела становится центр.
+
+Перегрузки `GetContactHexes` с `mpos` читают карту сущности и бросают исключение
+`Hex is outside the map` для гекса вне неё. `GetDistance` с `mpos` карту не читает и
+по-прежнему принимает любой гекс. Остальные перегрузки не добавляют требований к
+cover сущностей или доступу к карте сверх нужных соответствующей перегрузке
+`GetDistance`. Native-код использует `GeometryHelper::FindNearestHexes(from, to)` для
+двух наборов гексов и `GeometryHelper::GetBodyContactHex(center, radius, target)`
+для тела.
 
 Скрипты читают футпринт этими методами; каждый возвращает гексы, начальный первым:
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2e4a2c2bf16b138df18fcf0109cd9d8a946b4b712a331c393f1f347034366776"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"82b3553ad05b64c82930e6945c0c04210225bc4e2c6863b2588b64e99a0de0b6"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -90,6 +90,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Геометрия объектов для спрайтов `.fofrm`. Корневой `Box = Width Depth Height` в мировых единицах карты, хотя бы с одной секцией `[Angle N]` (градусы `0..359` в терминах `mdir`, до 255 на дескриптор), выпекается в один спрайт, направления которого — углы по возрастанию. Новый baker `SpriteGeometry` считает футпринт карты для каждого угла и пишет один индекс `SpriteGeometry/<PackName>.foinfo` на пак ресурсов. `Baking.FootprintCoverage` (по умолчанию `50`, допустимо `1..100`) — процент площади клетки карты, который должно покрыть основание бокса, чтобы клетка вошла в футпринт.
 - `Item.Dir` — сохраняемое направление `mdir` предметов карты со значением по умолчанию из прототипа. Для скриптов оно только читается: меняется лишь через `Map.AddItem(hex, dir, ...)` и `Game.MoveItem(item, map, hex, dir)` — новые перегрузки. Сообщение `AddItemOnMap` несёт направление.
 - Скриптовое API футпринта: `Item.GetFootprintHexes()` (сервер и клиент), `Map.GetItemFootprintHexes(proto, hex, dir)` (сервер и клиент), `Map.GetStaticItemFootprintHexes(staticItem)` (сервер), `Game.GetSpriteAngles(picMap)` и `Game.ResolveSpriteAngle(picMap, dir)` (все стороны) и серверные перегрузки `Game.GetDistance` для криттера и `StaticItem` в обоих порядках. Native `GeometryHelper::GetDistanceToHexes` возвращает дистанцию до ближайшего гекса набора.
+- `Game.GetContactHexes(a, b, aHex, bHex)` для тех же пар аргументов, что у `GetDistance`, на сервере и клиенте. Метод возвращает значение `GetDistance` и два гекса, между которыми оно измерено: гекс футпринта или гекс тела криттера, ближайший к другой стороне, либо один общий гекс при пересечении сущностей. `GetDistance` считается по тем же контактам. Опираются на него native `GeometryHelper::FindNearestHexes` и `GeometryHelper::GetBodyContactHex`.
 - Native `ItemFootprint` разрешает футпринт предмета для сервера, клиента и загрузки статических карт. `ResourceManager::LoadSprite(path, atlas, dir)` загружает один угол спрайта с геометрией.
 
 ### Изменено

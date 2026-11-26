@@ -372,6 +372,30 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-getcachetext-f76bafb0c8"></a>
 - [`symbol-script-method-client-game-getcachetext-f76bafb0c8`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcachetext-f76bafb0c8)
 
+<a id="symbol-script-method-client-game-getcontacthexes-2ad3fa9a377abe8d-f5a586475f"></a>
+- [`symbol-script-method-client-game-getcontacthexes-2ad3fa9a377abe8d-f5a586475f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-2ad3fa9a377abe8d-f5a586475f)
+
+<a id="symbol-script-method-client-game-getcontacthexes-6e309f306e4ac7c8-d0ccf8c45f"></a>
+- [`symbol-script-method-client-game-getcontacthexes-6e309f306e4ac7c8-d0ccf8c45f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-6e309f306e4ac7c8-d0ccf8c45f)
+
+<a id="symbol-script-method-client-game-getcontacthexes-98c2ac8f1ab3150d-e0c709b644"></a>
+- [`symbol-script-method-client-game-getcontacthexes-98c2ac8f1ab3150d-e0c709b644`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-98c2ac8f1ab3150d-e0c709b644)
+
+<a id="symbol-script-method-client-game-getcontacthexes-9f78b19769512f58-e71e541264"></a>
+- [`symbol-script-method-client-game-getcontacthexes-9f78b19769512f58-e71e541264`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-9f78b19769512f58-e71e541264)
+
+<a id="symbol-script-method-client-game-getcontacthexes-a33bac37188e3bd3-d7abde9687"></a>
+- [`symbol-script-method-client-game-getcontacthexes-a33bac37188e3bd3-d7abde9687`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-a33bac37188e3bd3-d7abde9687)
+
+<a id="symbol-script-method-client-game-getcontacthexes-a64733ea9fc46f23-e4075b3889"></a>
+- [`symbol-script-method-client-game-getcontacthexes-a64733ea9fc46f23-e4075b3889`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-a64733ea9fc46f23-e4075b3889)
+
+<a id="symbol-script-method-client-game-getcontacthexes-decd13316a0758b2-cdc64d5476"></a>
+- [`symbol-script-method-client-game-getcontacthexes-decd13316a0758b2-cdc64d5476`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-decd13316a0758b2-cdc64d5476)
+
+<a id="symbol-script-method-client-game-getcontacthexes-f2af1662187f1e33-7a0c5d027e"></a>
+- [`symbol-script-method-client-game-getcontacthexes-f2af1662187f1e33-7a0c5d027e`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcontacthexes-f2af1662187f1e33-7a0c5d027e)
+
 <a id="symbol-script-method-client-game-getcritter-b80c10981f"></a>
 - [`symbol-script-method-client-game-getcritter-b80c10981f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcritter-b80c10981f)
 
@@ -2657,6 +2681,36 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251"></a>
 - [`symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251)
+
+<a id="symbol-script-method-server-game-getcontacthexes-168e41f810614315-65ec385d05"></a>
+- [`symbol-script-method-server-game-getcontacthexes-168e41f810614315-65ec385d05`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-168e41f810614315-65ec385d05)
+
+<a id="symbol-script-method-server-game-getcontacthexes-2ad3fa9a377abe8d-19d0c38d60"></a>
+- [`symbol-script-method-server-game-getcontacthexes-2ad3fa9a377abe8d-19d0c38d60`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-2ad3fa9a377abe8d-19d0c38d60)
+
+<a id="symbol-script-method-server-game-getcontacthexes-3a2b5257e0ee512e-47bfb2855f"></a>
+- [`symbol-script-method-server-game-getcontacthexes-3a2b5257e0ee512e-47bfb2855f`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-3a2b5257e0ee512e-47bfb2855f)
+
+<a id="symbol-script-method-server-game-getcontacthexes-6e309f306e4ac7c8-ead3b4f983"></a>
+- [`symbol-script-method-server-game-getcontacthexes-6e309f306e4ac7c8-ead3b4f983`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-6e309f306e4ac7c8-ead3b4f983)
+
+<a id="symbol-script-method-server-game-getcontacthexes-98c2ac8f1ab3150d-6b245cb724"></a>
+- [`symbol-script-method-server-game-getcontacthexes-98c2ac8f1ab3150d-6b245cb724`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-98c2ac8f1ab3150d-6b245cb724)
+
+<a id="symbol-script-method-server-game-getcontacthexes-9f78b19769512f58-d81612faa7"></a>
+- [`symbol-script-method-server-game-getcontacthexes-9f78b19769512f58-d81612faa7`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-9f78b19769512f58-d81612faa7)
+
+<a id="symbol-script-method-server-game-getcontacthexes-a33bac37188e3bd3-cc5f93674c"></a>
+- [`symbol-script-method-server-game-getcontacthexes-a33bac37188e3bd3-cc5f93674c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-a33bac37188e3bd3-cc5f93674c)
+
+<a id="symbol-script-method-server-game-getcontacthexes-a64733ea9fc46f23-f574be657b"></a>
+- [`symbol-script-method-server-game-getcontacthexes-a64733ea9fc46f23-f574be657b`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-a64733ea9fc46f23-f574be657b)
+
+<a id="symbol-script-method-server-game-getcontacthexes-decd13316a0758b2-85c581ceea"></a>
+- [`symbol-script-method-server-game-getcontacthexes-decd13316a0758b2-85c581ceea`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-decd13316a0758b2-85c581ceea)
+
+<a id="symbol-script-method-server-game-getcontacthexes-f2af1662187f1e33-5014251da4"></a>
+- [`symbol-script-method-server-game-getcontacthexes-f2af1662187f1e33-5014251da4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontacthexes-f2af1662187f1e33-5014251da4)
 
 <a id="symbol-script-method-server-game-getcritter-4ecf2282b4"></a>
 - [`symbol-script-method-server-game-getcritter-4ecf2282b4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcritter-4ecf2282b4)

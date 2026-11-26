@@ -25,6 +25,9 @@ FO_BEGIN_NAMESPACE
 auto Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2) -> int32_t;
 auto Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex) -> int32_t;
 auto Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex, mpos& itemHex, mpos& outHex) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item, mpos& outHex, mpos& itemHex) -> int32_t;
 auto Client_Item_GetFootprintHexes(ptr<ItemView> self) -> vector<mpos>;
 auto Client_Map_GetItemFootprintHexes(ptr<MapView> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
 auto Common_Game_GetProtoItem(ptr<BaseEngine> engine, hstring pid) -> ptr<ProtoItem>;
@@ -1646,6 +1649,67 @@ TEST_CASE("ClientGameDistanceToFootprint")
         CHECK(Client_Game_GetDistance(client, item1, item2) == expected);
         CHECK(Client_Game_GetDistance(client, item2, item1) == expected);
         CHECK(Client_Game_GetDistance(client, item1, item1) == 0);
+    }
+
+    SECTION("ContactHexesOfAnItemPair")
+    {
+        mpos hex1 {};
+        mpos hex2 {};
+
+        int32_t value {Client_Game_GetContactHexes(client, item1, item2, hex1, hex2)};
+        CHECK(value == Client_Game_GetDistance(client, item1, item2));
+        CHECK(value > 0);
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        value = Client_Game_GetContactHexes(client, item2, item1, hex2, hex1);
+        CHECK(value == Client_Game_GetDistance(client, item2, item1));
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        // The same item overlaps itself on its first footprint hex
+        value = Client_Game_GetContactHexes(client, item1, item1, hex1, hex2);
+        CHECK(value == 0);
+        CHECK(hex1 == origin);
+        CHECK(hex2 == origin);
+    }
+
+    SECTION("ContactHexesOfAnItemAndAHex")
+    {
+        vector<mpos> footprint {origin, east};
+        mpos item_hex {};
+        mpos hex {};
+
+        for (mpos target : {origin, east, beyond_east, two_beyond_east}) {
+            int32_t value {Client_Game_GetContactHexes(client, item1, target, item_hex, hex)};
+            CHECK(value == Client_Game_GetDistance(client, item1, target));
+            CHECK(std::ranges::find(footprint, item_hex) != footprint.end());
+            CHECK(hex == target);
+            CHECK(GeometryHelper::GetDistance(item_hex, hex) == value);
+
+            if (value == 0) {
+                CHECK(item_hex == hex);
+            }
+
+            value = Client_Game_GetContactHexes(client, target, item1, hex, item_hex);
+            CHECK(value == Client_Game_GetDistance(client, target, item1));
+            CHECK(std::ranges::find(footprint, item_hex) != footprint.end());
+            CHECK(hex == target);
+            CHECK(GeometryHelper::GetDistance(item_hex, hex) == value);
+        }
+
+        Client_Game_GetContactHexes(client, item1, two_beyond_east, item_hex, hex);
+        CHECK(item_hex == east);
+
+        // The distance accepts a hex outside the map, only the contact query refuses it
+        mpos outside {numeric_cast<mcoord_t>(map_size.width + 2), origin.y};
+
+        CHECK(Client_Game_GetDistance(client, item1, outside) == GeometryHelper::GetDistanceToHexes(outside, footprint));
+        CHECK(Client_Game_GetDistance(client, outside, item1) == Client_Game_GetDistance(client, item1, outside));
+        CHECK_THROWS_AS(Client_Game_GetContactHexes(client, item1, outside, item_hex, hex), ScriptException);
+        CHECK_THROWS_AS(Client_Game_GetContactHexes(client, outside, item1, hex, item_hex), ScriptException);
     }
 
     SECTION("SpriteAnglesAndResolution")

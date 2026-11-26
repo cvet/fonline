@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2648,
-      "inventory_sha256": "5818cf920da0a764f2118b43961462de36b9871192552110f7af32cc0e97116f",
+      "symbol_count": 2666,
+      "inventory_sha256": "fa9c49c5dc006d72d1fceefa5357d131c08de865c45fd9176859fd9afe0276a3",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2648,
+    "symbol_count": 2666,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 774,
       "event": 117,
-      "method": 1055,
+      "method": 1073,
       "migration-rule": 27,
       "property": 135,
       "ref-field": 43,
@@ -89,17 +89,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2647,
+      "experimental": 2665,
       "internal": 1
     },
     "explicit_contract_declaration_count": 5,
-    "explicit_contract_symbol_count": 2648,
+    "explicit_contract_symbol_count": 2666,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2647,
+      "experimental": 2665,
       "internal": 1
     },
-    "described_symbol_count": 2648,
+    "described_symbol_count": 2666,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -40578,7 +40578,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1720
+        "line": 1846
       },
       "contract": {
         "explicit": true,
@@ -40628,7 +40628,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2135
+        "line": 2261
       },
       "contract": {
         "explicit": true,
@@ -40668,7 +40668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2252
+        "line": 2378
       },
       "contract": {
         "explicit": true,
@@ -40730,7 +40730,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2264
+        "line": 2390
       },
       "contract": {
         "explicit": true,
@@ -40770,7 +40770,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2184
+        "line": 2310
       },
       "contract": {
         "explicit": true,
@@ -40810,7 +40810,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2197
+        "line": 2323
       },
       "contract": {
         "explicit": true,
@@ -40942,7 +40942,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2240
+        "line": 2366
       },
       "contract": {
         "explicit": true,
@@ -40990,7 +40990,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2228
+        "line": 2354
       },
       "contract": {
         "explicit": true,
@@ -41038,7 +41038,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2148
+        "line": 2274
       },
       "contract": {
         "explicit": true,
@@ -41114,7 +41114,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2171
+        "line": 2297
       },
       "contract": {
         "explicit": true,
@@ -41154,7 +41154,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 866
+        "line": 992
       },
       "contract": {
         "explicit": true,
@@ -41230,7 +41230,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 407
+        "line": 533
       },
       "contract": {
         "explicit": true,
@@ -41270,7 +41270,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 400
+        "line": 526
       },
       "contract": {
         "explicit": true,
@@ -41310,7 +41310,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1929
+        "line": 2055
       },
       "contract": {
         "explicit": true,
@@ -41358,7 +41358,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2085
+        "line": 2211
       },
       "contract": {
         "explicit": true,
@@ -41448,7 +41448,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 900
+        "line": 1026
       },
       "contract": {
         "explicit": true,
@@ -41503,7 +41503,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2078
+        "line": 2204
       },
       "contract": {
         "explicit": true,
@@ -41543,7 +41543,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2101
+        "line": 2227
       },
       "contract": {
         "explicit": true,
@@ -41583,7 +41583,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1181
+        "line": 1307
       },
       "contract": {
         "explicit": true,
@@ -41668,7 +41668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 737
+        "line": 863
       },
       "contract": {
         "explicit": true,
@@ -41849,7 +41849,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2108
+        "line": 2234
       },
       "contract": {
         "explicit": true,
@@ -41889,7 +41889,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1529
+        "line": 1655
       },
       "contract": {
         "explicit": true,
@@ -42007,7 +42007,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1541
+        "line": 1667
       },
       "contract": {
         "explicit": true,
@@ -42097,7 +42097,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 351
+        "line": 477
       },
       "contract": {
         "explicit": true,
@@ -42173,7 +42173,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1507
+        "line": 1633
       },
       "contract": {
         "explicit": true,
@@ -42228,7 +42228,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1367
+        "line": 1493
       },
       "contract": {
         "explicit": true,
@@ -42297,7 +42297,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1409
+        "line": 1535
       },
       "contract": {
         "explicit": true,
@@ -42366,7 +42366,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1392
+        "line": 1518
       },
       "contract": {
         "explicit": true,
@@ -42428,7 +42428,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1426
+        "line": 1552
       },
       "contract": {
         "explicit": true,
@@ -42511,7 +42511,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1445
+        "line": 1571
       },
       "contract": {
         "explicit": true,
@@ -42587,7 +42587,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1462
+        "line": 1588
       },
       "contract": {
         "explicit": true,
@@ -42670,7 +42670,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1479
+        "line": 1605
       },
       "contract": {
         "explicit": true,
@@ -42746,7 +42746,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 760
+        "line": 886
       },
       "contract": {
         "explicit": true,
@@ -42808,7 +42808,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 333
+        "line": 459
       },
       "contract": {
         "explicit": true,
@@ -42848,7 +42848,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2092
+        "line": 2218
       },
       "contract": {
         "explicit": true,
@@ -42888,7 +42888,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1220
+        "line": 1346
       },
       "contract": {
         "explicit": true,
@@ -42936,7 +42936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2002
+        "line": 2128
       },
       "contract": {
         "explicit": true,
@@ -42984,7 +42984,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2016
+        "line": 2142
       },
       "contract": {
         "explicit": true,
@@ -43014,6 +43014,558 @@
       ]
     },
     {
+      "id": "script.method.client.Game.GetContactHexes#2ad3fa9a377abe8d",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item1, Item item2, mpos& hex1, mpos& hex2)",
+      "description": "Returns hex distance between the nearest footprint hexes of two items on the same map and writes those hexes; throws for off-map or different-map inputs",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 251
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item1",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item2",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex1",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "hex2",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#6e309f306e4ac7c8",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr, Item item, mpos& crHex, mpos& itemHex)",
+      "description": "Returns hex distance from a critter to the nearest footprint hex of an item on the same map after subtracting the critter multihex radius and writes the contact hexes; throws for off-map or different-map inputs",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 275
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#98c2ac8f1ab3150d",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr1, Critter cr2, mpos& hex1, mpos& hex2)",
+      "description": "Returns edge-to-edge hex distance between two critters on the same map after subtracting both multihex radii and writes the hexes of their bodies it is measured between; throws for off-map or different-map inputs",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 225
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr1",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr2",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex1",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "hex2",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#9f78b19769512f58",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item, mpos hex, mpos& itemHex, mpos& targetHex)",
+      "description": "Returns hex distance from the nearest footprint hex of an on-map item to a hex of the map and writes the contact hexes; throws when the item is off map or the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 372
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#a33bac37188e3bd3",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(mpos hex, Critter cr, mpos& targetHex, mpos& crHex)",
+      "description": "Returns center-to-edge hex distance from a hex of the map to an on-map critter after subtracting its multihex radius and writes the contact hexes; throws when the critter is off map or the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 344
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#a64733ea9fc46f23",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item, Critter cr, mpos& itemHex, mpos& crHex)",
+      "description": "Returns hex distance from the nearest footprint hex of an item to a critter on the same map after subtracting the critter multihex radius and writes the contact hexes; throws for off-map or different-map inputs",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 299
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#decd13316a0758b2",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr, mpos hex, mpos& crHex, mpos& targetHex)",
+      "description": "Returns edge-to-center hex distance from an on-map critter to a hex of its map after subtracting its multihex radius and writes the contact hexes; throws when the critter is off map or the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 323
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.GetContactHexes#f2af1662187f1e33",
+      "family_id": "script.method.client.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(mpos hex, Item item, mpos& targetHex, mpos& itemHex)",
+      "description": "Returns hex distance from a hex of the map to the nearest footprint hex of an on-map item and writes the contact hexes; throws when the item is off map or the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 351
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.client.Game.GetCritter",
       "family_id": "script.method.client.Game.GetCritter",
       "kind": "method",
@@ -43032,7 +43584,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 491
+        "line": 617
       },
       "contract": {
         "explicit": true,
@@ -43080,7 +43632,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 518
+        "line": 644
       },
       "contract": {
         "explicit": true,
@@ -43128,7 +43680,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 552
+        "line": 678
       },
       "contract": {
         "explicit": true,
@@ -43183,7 +43735,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 606
+        "line": 732
       },
       "contract": {
         "explicit": true,
@@ -43318,7 +43870,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 198
+        "line": 388
       },
       "contract": {
         "explicit": true,
@@ -43373,7 +43925,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 247
+        "line": 406
       },
       "contract": {
         "explicit": true,
@@ -43428,7 +43980,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 286
+        "line": 430
       },
       "contract": {
         "explicit": true,
@@ -43483,7 +44035,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 225
+        "line": 397
       },
       "contract": {
         "explicit": true,
@@ -43538,7 +44090,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 318
+        "line": 452
       },
       "contract": {
         "explicit": true,
@@ -43593,7 +44145,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 269
+        "line": 415
       },
       "contract": {
         "explicit": true,
@@ -43648,7 +44200,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 303
+        "line": 437
       },
       "contract": {
         "explicit": true,
@@ -43703,7 +44255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 176
+        "line": 379
       },
       "contract": {
         "explicit": true,
@@ -43758,7 +44310,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1649
+        "line": 1775
       },
       "contract": {
         "explicit": true,
@@ -43860,7 +44412,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 421
+        "line": 547
       },
       "contract": {
         "explicit": true,
@@ -43908,7 +44460,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 372
+        "line": 498
       },
       "contract": {
         "explicit": true,
@@ -43948,7 +44500,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 414
+        "line": 540
       },
       "contract": {
         "explicit": true,
@@ -43988,7 +44540,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 682
+        "line": 808
       },
       "contract": {
         "explicit": true,
@@ -44028,7 +44580,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 386
+        "line": 512
       },
       "contract": {
         "explicit": true,
@@ -44068,7 +44620,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1138
+        "line": 1264
       },
       "contract": {
         "explicit": true,
@@ -44116,7 +44668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1148
+        "line": 1274
       },
       "contract": {
         "explicit": true,
@@ -44164,7 +44716,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1128
+        "line": 1254
       },
       "contract": {
         "explicit": true,
@@ -44212,7 +44764,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1169
+        "line": 1295
       },
       "contract": {
         "explicit": true,
@@ -44274,7 +44826,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1158
+        "line": 1284
       },
       "contract": {
         "explicit": true,
@@ -44336,7 +44888,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1227
+        "line": 1353
       },
       "contract": {
         "explicit": true,
@@ -44384,7 +44936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 805
+        "line": 931
       },
       "contract": {
         "explicit": true,
@@ -44439,7 +44991,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 791
+        "line": 917
       },
       "contract": {
         "explicit": true,
@@ -44494,7 +45046,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 798
+        "line": 924
       },
       "contract": {
         "explicit": true,
@@ -44542,7 +45094,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 816
+        "line": 942
       },
       "contract": {
         "explicit": true,
@@ -44590,7 +45142,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1351
+        "line": 1477
       },
       "contract": {
         "explicit": true,
@@ -44666,7 +45218,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1360
+        "line": 1486
       },
       "contract": {
         "explicit": true,
@@ -44889,7 +45441,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 358
+        "line": 484
       },
       "contract": {
         "explicit": true,
@@ -44929,7 +45481,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2023
+        "line": 2149
       },
       "contract": {
         "explicit": true,
@@ -45137,7 +45689,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1240
+        "line": 1366
       },
       "contract": {
         "explicit": true,
@@ -45192,7 +45744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 823
+        "line": 949
       },
       "contract": {
         "explicit": true,
@@ -45240,7 +45792,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 730
+        "line": 856
       },
       "contract": {
         "explicit": true,
@@ -45280,7 +45832,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1072
+        "line": 1198
       },
       "contract": {
         "explicit": true,
@@ -45328,7 +45880,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1079
+        "line": 1205
       },
       "contract": {
         "explicit": true,
@@ -45376,7 +45928,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1086
+        "line": 1212
       },
       "contract": {
         "explicit": true,
@@ -45424,7 +45976,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1093
+        "line": 1219
       },
       "contract": {
         "explicit": true,
@@ -45472,7 +46024,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1058
+        "line": 1184
       },
       "contract": {
         "explicit": true,
@@ -45520,7 +46072,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1065
+        "line": 1191
       },
       "contract": {
         "explicit": true,
@@ -45650,7 +46202,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 711
+        "line": 837
       },
       "contract": {
         "explicit": true,
@@ -45705,7 +46257,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1312
+        "line": 1438
       },
       "contract": {
         "explicit": true,
@@ -45760,7 +46312,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 697
+        "line": 823
       },
       "contract": {
         "explicit": true,
@@ -45822,7 +46374,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 690
+        "line": 816
       },
       "contract": {
         "explicit": true,
@@ -45870,7 +46422,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1299
+        "line": 1425
       },
       "contract": {
         "explicit": true,
@@ -45939,7 +46491,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 723
+        "line": 849
       },
       "contract": {
         "explicit": true,
@@ -46001,7 +46553,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1694
+        "line": 1820
       },
       "contract": {
         "explicit": true,
@@ -46041,7 +46593,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 848
+        "line": 974
       },
       "contract": {
         "explicit": true,
@@ -46089,7 +46641,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1818
+        "line": 1944
       },
       "contract": {
         "explicit": true,
@@ -46193,7 +46745,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1773
+        "line": 1899
       },
       "contract": {
         "explicit": true,
@@ -46255,7 +46807,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1790
+        "line": 1916
       },
       "contract": {
         "explicit": true,
@@ -46345,7 +46897,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1763
+        "line": 1889
       },
       "contract": {
         "explicit": true,
@@ -46393,7 +46945,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1331
+        "line": 1457
       },
       "contract": {
         "explicit": true,
@@ -46441,7 +46993,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1687
+        "line": 1813
       },
       "contract": {
         "explicit": true,
@@ -46496,7 +47048,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2030
+        "line": 2156
       },
       "contract": {
         "explicit": true,
@@ -46544,7 +47096,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 830
+        "line": 956
       },
       "contract": {
         "explicit": true,
@@ -46606,7 +47158,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 839
+        "line": 965
       },
       "contract": {
         "explicit": true,
@@ -46668,7 +47220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1906
+        "line": 2032
       },
       "contract": {
         "explicit": true,
@@ -46716,7 +47268,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1954
+        "line": 2080
       },
       "contract": {
         "explicit": true,
@@ -46813,7 +47365,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 365
+        "line": 491
       },
       "contract": {
         "explicit": true,
@@ -46861,7 +47413,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1989
+        "line": 2115
       },
       "contract": {
         "explicit": true,
@@ -46923,7 +47475,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1982
+        "line": 2108
       },
       "contract": {
         "explicit": true,
@@ -46978,7 +47530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2009
+        "line": 2135
       },
       "contract": {
         "explicit": true,
@@ -47033,7 +47585,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 873
+        "line": 999
       },
       "contract": {
         "explicit": true,
@@ -47095,7 +47647,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 880
+        "line": 1006
       },
       "contract": {
         "explicit": true,
@@ -47164,7 +47716,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 887
+        "line": 1013
       },
       "contract": {
         "explicit": true,
@@ -47247,7 +47799,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2070
+        "line": 2196
       },
       "contract": {
         "explicit": true,
@@ -47295,7 +47847,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2063
+        "line": 2189
       },
       "contract": {
         "explicit": true,
@@ -47343,7 +47895,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 379
+        "line": 505
       },
       "contract": {
         "explicit": true,
@@ -47391,7 +47943,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1279
+        "line": 1405
       },
       "contract": {
         "explicit": true,
@@ -47446,7 +47998,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 340
+        "line": 466
       },
       "contract": {
         "explicit": true,
@@ -47501,7 +48053,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2115
+        "line": 2241
       },
       "contract": {
         "explicit": true,
@@ -47549,7 +48101,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 393
+        "line": 519
       },
       "contract": {
         "explicit": true,
@@ -47597,7 +48149,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1266
+        "line": 1392
       },
       "contract": {
         "explicit": true,
@@ -47652,7 +48204,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2050
+        "line": 2176
       },
       "contract": {
         "explicit": true,
@@ -47700,7 +48252,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2037
+        "line": 2163
       },
       "contract": {
         "explicit": true,
@@ -47748,7 +48300,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1010
+        "line": 1136
       },
       "contract": {
         "explicit": true,
@@ -47788,7 +48340,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1001
+        "line": 1127
       },
       "contract": {
         "explicit": true,
@@ -47828,7 +48380,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1017
+        "line": 1143
       },
       "contract": {
         "explicit": true,
@@ -47883,7 +48435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1024
+        "line": 1150
       },
       "contract": {
         "explicit": true,
@@ -47938,7 +48490,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1036
+        "line": 1162
       },
       "contract": {
         "explicit": true,
@@ -48007,7 +48559,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 944
+        "line": 1070
       },
       "contract": {
         "explicit": true,
@@ -48062,7 +48614,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 918
+        "line": 1044
       },
       "contract": {
         "explicit": true,
@@ -48117,7 +48669,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 907
+        "line": 1033
       },
       "contract": {
         "explicit": true,
@@ -48165,7 +48717,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 931
+        "line": 1057
       },
       "contract": {
         "explicit": true,
@@ -48220,7 +48772,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 966
+        "line": 1092
       },
       "contract": {
         "explicit": true,
@@ -48275,7 +48827,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 973
+        "line": 1099
       },
       "contract": {
         "explicit": true,
@@ -48337,7 +48889,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 994
+        "line": 1120
       },
       "contract": {
         "explicit": true,
@@ -48392,7 +48944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 987
+        "line": 1113
       },
       "contract": {
         "explicit": true,
@@ -48440,7 +48992,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 980
+        "line": 1106
       },
       "contract": {
         "explicit": true,
@@ -48495,7 +49047,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 638
+        "line": 764
       },
       "contract": {
         "explicit": true,
@@ -48543,7 +49095,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1253
+        "line": 1379
       },
       "contract": {
         "explicit": true,
@@ -48631,7 +49183,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 704
+        "line": 830
       },
       "contract": {
         "explicit": true,
@@ -79349,7 +79901,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1586
+        "line": 1736
       },
       "contract": {
         "explicit": true,
@@ -79417,7 +79969,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 373
+        "line": 523
       },
       "contract": {
         "explicit": true,
@@ -79694,7 +80246,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 334
+        "line": 484
       },
       "contract": {
         "explicit": true,
@@ -79748,7 +80300,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 327
+        "line": 477
       },
       "contract": {
         "explicit": true,
@@ -79795,7 +80347,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 354
+        "line": 504
       },
       "contract": {
         "explicit": true,
@@ -79849,7 +80401,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 316
+        "line": 466
       },
       "contract": {
         "explicit": true,
@@ -79896,7 +80448,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 669
+        "line": 819
       },
       "contract": {
         "explicit": true,
@@ -79957,7 +80509,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 654
+        "line": 804
       },
       "contract": {
         "explicit": true,
@@ -80011,7 +80563,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 617
+        "line": 767
       },
       "contract": {
         "explicit": true,
@@ -80058,7 +80610,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 609
+        "line": 759
       },
       "contract": {
         "explicit": true,
@@ -80105,7 +80657,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 625
+        "line": 775
       },
       "contract": {
         "explicit": true,
@@ -80159,7 +80711,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 633
+        "line": 783
       },
       "contract": {
         "explicit": true,
@@ -80213,7 +80765,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 755
+        "line": 905
       },
       "contract": {
         "explicit": true,
@@ -80252,7 +80804,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1280
+        "line": 1430
       },
       "contract": {
         "explicit": true,
@@ -80327,7 +80879,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1300
+        "line": 1450
       },
       "contract": {
         "explicit": true,
@@ -80402,7 +80954,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1095
+        "line": 1245
       },
       "contract": {
         "explicit": true,
@@ -80449,7 +81001,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1106
+        "line": 1256
       },
       "contract": {
         "explicit": true,
@@ -80496,7 +81048,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1126
+        "line": 1276
       },
       "contract": {
         "explicit": true,
@@ -80543,7 +81095,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1193
+        "line": 1343
       },
       "contract": {
         "explicit": true,
@@ -80597,7 +81149,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1172
+        "line": 1322
       },
       "contract": {
         "explicit": true,
@@ -80651,7 +81203,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1117
+        "line": 1267
       },
       "contract": {
         "explicit": true,
@@ -80698,7 +81250,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1158
+        "line": 1308
       },
       "contract": {
         "explicit": true,
@@ -80752,7 +81304,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1144
+        "line": 1294
       },
       "contract": {
         "explicit": true,
@@ -80806,7 +81358,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1320
+        "line": 1470
       },
       "contract": {
         "explicit": true,
@@ -80867,7 +81419,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1357
+        "line": 1507
       },
       "contract": {
         "explicit": true,
@@ -80928,7 +81480,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1500
+        "line": 1650
       },
       "contract": {
         "explicit": true,
@@ -80982,7 +81534,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1516
+        "line": 1666
       },
       "contract": {
         "explicit": true,
@@ -81036,7 +81588,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1247
+        "line": 1397
       },
       "contract": {
         "explicit": true,
@@ -81097,7 +81649,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1214
+        "line": 1364
       },
       "contract": {
         "explicit": true,
@@ -81158,7 +81710,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1486
+        "line": 1636
       },
       "contract": {
         "explicit": true,
@@ -81226,7 +81778,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1493
+        "line": 1643
       },
       "contract": {
         "explicit": true,
@@ -81294,7 +81846,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1472
+        "line": 1622
       },
       "contract": {
         "explicit": true,
@@ -81362,7 +81914,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1479
+        "line": 1629
       },
       "contract": {
         "explicit": true,
@@ -81430,7 +81982,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1465
+        "line": 1615
       },
       "contract": {
         "explicit": true,
@@ -81498,7 +82050,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1458
+        "line": 1608
       },
       "contract": {
         "explicit": true,
@@ -81566,7 +82118,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1444
+        "line": 1594
       },
       "contract": {
         "explicit": true,
@@ -81634,7 +82186,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1451
+        "line": 1601
       },
       "contract": {
         "explicit": true,
@@ -81702,7 +82254,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 577
+        "line": 727
       },
       "contract": {
         "explicit": true,
@@ -81749,7 +82301,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 592
+        "line": 742
       },
       "contract": {
         "explicit": true,
@@ -81796,7 +82348,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 537
+        "line": 687
       },
       "contract": {
         "explicit": true,
@@ -81843,7 +82395,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 525
+        "line": 675
       },
       "contract": {
         "explicit": true,
@@ -81890,7 +82442,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 551
+        "line": 701
       },
       "contract": {
         "explicit": true,
@@ -81937,7 +82489,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 563
+        "line": 713
       },
       "contract": {
         "explicit": true,
@@ -81984,7 +82536,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 690
+        "line": 840
       },
       "contract": {
         "explicit": true,
@@ -82031,7 +82583,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 702
+        "line": 852
       },
       "contract": {
         "explicit": true,
@@ -82127,7 +82679,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1046
+        "line": 1196
       },
       "contract": {
         "explicit": true,
@@ -82176,7 +82728,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1026
+        "line": 1176
       },
       "contract": {
         "explicit": true,
@@ -82223,7 +82775,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1540
+        "line": 1690
       },
       "contract": {
         "explicit": true,
@@ -82270,7 +82822,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1559
+        "line": 1709
       },
       "contract": {
         "explicit": true,
@@ -82317,7 +82869,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1532
+        "line": 1682
       },
       "contract": {
         "explicit": true,
@@ -82356,7 +82908,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1952
+        "line": 2102
       },
       "contract": {
         "explicit": true,
@@ -82378,6 +82930,686 @@
       "arguments": []
     },
     {
+      "id": "script.method.server.Game.GetContactHexes#168e41f810614315",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(StaticItem staticItem, Critter cr, mpos& itemHex, mpos& crHex)",
+      "description": "Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map and write the contact hexes",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 311
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "staticItem",
+          "type": "StaticItem",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#2ad3fa9a377abe8d",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item1, Item item2, mpos& hex1, mpos& hex2)",
+      "description": "Return the distance between the nearest footprint hexes of two items on the same map and write those hexes",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 214
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item1",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item2",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex1",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "hex2",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#3a2b5257e0ee512e",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr, StaticItem staticItem, mpos& crHex, mpos& itemHex)",
+      "description": "Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map and write the contact hexes",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 283
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "staticItem",
+          "type": "StaticItem",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#6e309f306e4ac7c8",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr, Item item, mpos& crHex, mpos& itemHex)",
+      "description": "Return the surface distance from a critter to the nearest footprint hex of an item on the same map and write the contact hexes",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 237
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#98c2ac8f1ab3150d",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr1, Critter cr2, mpos& hex1, mpos& hex2)",
+      "description": "Return the surface distance between two critters on the same map and write the hexes of their bodies it is measured between",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 189
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr1",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr2",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex1",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "hex2",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#9f78b19769512f58",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item, mpos hex, mpos& itemHex, mpos& targetHex)",
+      "description": "Return the distance from the nearest footprint hex of an item on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 341
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#a33bac37188e3bd3",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(mpos hex, Critter cr, mpos& targetHex, mpos& crHex)",
+      "description": "Return the surface distance from a hex of a map to a critter on that map and write the contact hexes; throws when the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 334
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#a64733ea9fc46f23",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Item item, Critter cr, mpos& itemHex, mpos& crHex)",
+      "description": "Return the surface distance from the nearest footprint hex of an item to a critter on the same map and write the contact hexes",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 260
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#decd13316a0758b2",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(Critter cr, mpos hex, mpos& crHex, mpos& targetHex)",
+      "description": "Return the surface distance from a critter on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 318
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "crHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.GetContactHexes#f2af1662187f1e33",
+      "family_id": "script.method.server.Game.GetContactHexes",
+      "kind": "method",
+      "name": "GetContactHexes",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "int32 Game.GetContactHexes(mpos hex, Item item, mpos& targetHex, mpos& itemHex)",
+      "description": "Return the distance from a hex of a map to the nearest footprint hex of an item on that map and write the contact hexes; throws when the hex is outside the map",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 357
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "int32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "item",
+          "type": "Item",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "targetHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        },
+        {
+          "name": "itemHex",
+          "type": "mpos&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.GetCritter",
       "family_id": "script.method.server.Game.GetCritter",
       "kind": "method",
@@ -82397,7 +83629,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 714
+        "line": 864
       },
       "contract": {
         "explicit": true,
@@ -82444,7 +83676,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1989
+        "line": 2139
       },
       "contract": {
         "explicit": true,
@@ -82485,7 +83717,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 738
+        "line": 888
       },
       "contract": {
         "explicit": true,
@@ -82532,7 +83764,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 139
+        "line": 373
       },
       "contract": {
         "explicit": true,
@@ -82586,7 +83818,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 212
+        "line": 400
       },
       "contract": {
         "explicit": true,
@@ -82640,7 +83872,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 257
+        "line": 429
       },
       "contract": {
         "explicit": true,
@@ -82694,7 +83926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 165
+        "line": 382
       },
       "contract": {
         "explicit": true,
@@ -82748,7 +83980,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 274
+        "line": 436
       },
       "contract": {
         "explicit": true,
@@ -82802,7 +84034,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 240
+        "line": 418
       },
       "contract": {
         "explicit": true,
@@ -82856,7 +84088,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 186
+        "line": 391
       },
       "contract": {
         "explicit": true,
@@ -82910,7 +84142,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 289
+        "line": 447
       },
       "contract": {
         "explicit": true,
@@ -82964,7 +84196,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 118
+        "line": 364
       },
       "contract": {
         "explicit": true,
@@ -83018,7 +84250,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 233
+        "line": 409
       },
       "contract": {
         "explicit": true,
@@ -83074,7 +84306,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 726
+        "line": 876
       },
       "contract": {
         "explicit": true,
@@ -83121,7 +84353,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1961
+        "line": 2111
       },
       "contract": {
         "explicit": true,
@@ -83160,7 +84392,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1909
+        "line": 2059
       },
       "contract": {
         "explicit": true,
@@ -83201,7 +84433,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 304
+        "line": 454
       },
       "contract": {
         "explicit": true,
@@ -83248,7 +84480,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1996
+        "line": 2146
       },
       "contract": {
         "explicit": true,
@@ -83287,7 +84519,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2003
+        "line": 2153
       },
       "contract": {
         "explicit": true,
@@ -83328,7 +84560,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 905
+        "line": 1055
       },
       "contract": {
         "explicit": true,
@@ -83377,7 +84609,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 921
+        "line": 1071
       },
       "contract": {
         "explicit": true,
@@ -83433,7 +84665,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 913
+        "line": 1063
       },
       "contract": {
         "explicit": true,
@@ -83489,7 +84721,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 930
+        "line": 1080
       },
       "contract": {
         "explicit": true,
@@ -83543,7 +84775,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1975
+        "line": 2125
       },
       "contract": {
         "explicit": true,
@@ -83584,7 +84816,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 946
+        "line": 1096
       },
       "contract": {
         "explicit": true,
@@ -83625,7 +84857,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 981
+        "line": 1131
       },
       "contract": {
         "explicit": true,
@@ -83674,7 +84906,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 961
+        "line": 1111
       },
       "contract": {
         "explicit": true,
@@ -83723,7 +84955,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1008
+        "line": 1158
       },
       "contract": {
         "explicit": true,
@@ -83779,7 +85011,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 829
+        "line": 979
       },
       "contract": {
         "explicit": true,
@@ -83835,7 +85067,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 821
+        "line": 971
       },
       "contract": {
         "explicit": true,
@@ -83884,7 +85116,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 837
+        "line": 987
       },
       "contract": {
         "explicit": true,
@@ -83938,7 +85170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1982
+        "line": 2132
       },
       "contract": {
         "explicit": true,
@@ -83977,7 +85209,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 854
+        "line": 1004
       },
       "contract": {
         "explicit": true,
@@ -84024,7 +85256,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 846
+        "line": 996
       },
       "contract": {
         "explicit": true,
@@ -84063,7 +85295,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 876
+        "line": 1026
       },
       "contract": {
         "explicit": true,
@@ -84112,7 +85344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1073
+        "line": 1223
       },
       "contract": {
         "explicit": true,
@@ -84153,7 +85385,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 809
+        "line": 959
       },
       "contract": {
         "explicit": true,
@@ -84200,7 +85432,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1968
+        "line": 2118
       },
       "contract": {
         "explicit": true,
@@ -84239,7 +85471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1943
+        "line": 2093
       },
       "contract": {
         "explicit": true,
@@ -84278,7 +85510,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1672
+        "line": 1822
       },
       "contract": {
         "explicit": true,
@@ -84325,7 +85557,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1088
+        "line": 1238
       },
       "contract": {
         "explicit": true,
@@ -84364,7 +85596,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1663
+        "line": 1813
       },
       "contract": {
         "explicit": true,
@@ -84411,7 +85643,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1697
+        "line": 1847
       },
       "contract": {
         "explicit": true,
@@ -84460,7 +85692,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1918
+        "line": 2068
       },
       "contract": {
         "explicit": true,
@@ -84507,7 +85739,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1637
+        "line": 1787
       },
       "contract": {
         "explicit": true,
@@ -84554,7 +85786,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1690
+        "line": 1840
       },
       "contract": {
         "explicit": true,
@@ -84718,7 +85950,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2018
+        "line": 2168
       },
       "contract": {
         "explicit": true,
@@ -84765,7 +85997,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1604
+        "line": 1754
       },
       "contract": {
         "explicit": true,
@@ -84819,7 +86051,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1617
+        "line": 1767
       },
       "contract": {
         "explicit": true,
@@ -84873,7 +86105,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1927
+        "line": 2077
       },
       "contract": {
         "explicit": true,
@@ -84912,7 +86144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 792
+        "line": 942
       },
       "contract": {
         "explicit": true,
@@ -84966,7 +86198,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 764
+        "line": 914
       },
       "contract": {
         "explicit": true,
@@ -85013,7 +86245,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 778
+        "line": 928
       },
       "contract": {
         "explicit": true,
@@ -85060,7 +86292,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 429
+        "line": 579
       },
       "contract": {
         "explicit": true,
@@ -85121,7 +86353,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 397
+        "line": 547
       },
       "contract": {
         "explicit": true,
@@ -85182,7 +86414,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 413
+        "line": 563
       },
       "contract": {
         "explicit": true,
@@ -85250,7 +86482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 386
+        "line": 536
       },
       "contract": {
         "explicit": true,
@@ -85304,7 +86536,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 440
+        "line": 590
       },
       "contract": {
         "explicit": true,
@@ -85358,7 +86590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 498
+        "line": 648
       },
       "contract": {
         "explicit": true,
@@ -85419,7 +86651,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 467
+        "line": 617
       },
       "contract": {
         "explicit": true,
@@ -85480,7 +86712,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1578
+        "line": 1728
       },
       "contract": {
         "explicit": true,
@@ -85530,7 +86762,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1790
+        "line": 1940
       },
       "contract": {
         "explicit": true,
@@ -85580,7 +86812,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1822
+        "line": 1972
       },
       "contract": {
         "explicit": true,
@@ -85644,7 +86876,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1844
+        "line": 1994
       },
       "contract": {
         "explicit": true,
@@ -85694,7 +86926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1804
+        "line": 1954
       },
       "contract": {
         "explicit": true,
@@ -85748,7 +86980,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1893
+        "line": 2043
       },
       "contract": {
         "explicit": true,
@@ -85790,7 +87022,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1869
+        "line": 2019
       },
       "contract": {
         "explicit": true,
@@ -85839,7 +87071,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1901
+        "line": 2051
       },
       "contract": {
         "explicit": true,
@@ -85878,7 +87110,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1756
+        "line": 1906
       },
       "contract": {
         "explicit": true,
@@ -85932,7 +87164,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1746
+        "line": 1896
       },
       "contract": {
         "explicit": true,
@@ -85981,7 +87213,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1773
+        "line": 1923
       },
       "contract": {
         "explicit": true,
@@ -86075,7 +87307,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1650
+        "line": 1800
       },
       "contract": {
         "explicit": true,
@@ -86122,7 +87354,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1935
+        "line": 2085
       },
       "contract": {
         "explicit": true,
