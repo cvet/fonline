@@ -7,6 +7,7 @@
 
 #include "Geometry.h"
 #include "HexView.h"
+#include "ItemFootprint.h"
 #include "ItemView.h"
 #include "SpriteManager.h"
 
@@ -30,6 +31,9 @@ public:
     [[nodiscard]] auto HasMultihexEntries() const noexcept -> bool { return !!_multihexEntries; }
     [[nodiscard]] auto GetMultihexEntries() const noexcept -> nptr<const vector<mpos>> { return _multihexEntries ? nptr<const vector<mpos>> {&*_multihexEntries} : nullptr; }
     [[nodiscard]] auto GetFootprintHexes() const -> vector<mpos>;
+    // Strips the item is drawn as at the hex: only standing items are cut, tiles and flattened items stay whole
+    [[nodiscard]] auto GetStrips(mpos hex) const -> vector<ItemStrip>;
+    [[nodiscard]] auto GetDrawElevation() const -> int16_t;
 
     void Init();
     void Process();

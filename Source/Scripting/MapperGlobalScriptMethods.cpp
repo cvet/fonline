@@ -231,6 +231,9 @@ FO_SCRIPT_API void Mapper_Game_SelectEntity(ptr<MapperEngine> mapper, ptr<Client
 ///@ ExportMethod
 FO_SCRIPT_API void Mapper_Game_SelectEntities(ptr<MapperEngine> mapper, readonly_vector<nptr<ClientEntity>> entities, bool set)
 {
+    mapper->BeginSelectionBatch();
+    auto end_batch {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->EndSelectionBatch(); }); })};
+
     for (nptr<ClientEntity> entity : entities) {
         if (entity) {
             if (set) {

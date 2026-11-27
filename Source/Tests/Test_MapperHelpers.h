@@ -42,7 +42,12 @@ namespace MapperTests
     constexpr auto GEOMETRY_A {"MapperGeometryA"}; // Static SameSibling item whose picture has three sprite-geometry angles
     constexpr auto GEOMETRY_B {"MapperGeometryB"}; // Static SameSibling item whose angle 210 has a bent three-hex footprint
     constexpr auto GEOMETRY_TILE {"MapperGeometryTile"}; // Tile prototype that uses the three-angle picture
+    constexpr auto GEOMETRY_BENCH {"MapperGeometryBench"}; // Static two-hex bench whose angles 0 and 60 are cut into two strips
+    constexpr auto GEOMETRY_BENCH_TILE {"MapperGeometryBenchTile"}; // Tile that uses the two-strip bench picture
+    constexpr auto GEOMETRY_BENCH_FLAT {"MapperGeometryBenchFlat"}; // Flattened static item that uses the two-strip bench picture
+    constexpr auto GEOMETRY_OVERSIZED {"MapperGeometryOversized"}; // Static item whose sprite is far wider than its box projection
     constexpr string_view BENT_SPRITE_PATH {"gfx/mapper_bent.fofrm"};
+    constexpr string_view OVERSIZED_SPRITE_PATH {"gfx/mapper_oversized.fofrm"};
 
     inline auto MakeMapperTestSettings() -> GlobalSettings
     {
@@ -805,11 +810,25 @@ namespace MapperMergeTest
             bent_entry.Geometry.Angles.emplace_back(std::move(angle));
         }
 
-        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry})};
+        // One angle whose box projection is about seventy pixels wide, under a sprite more than four times wider
+        SpriteGeometryFileEntry oversized_entry {};
+        oversized_entry.SourcePath = string {OVERSIZED_SPRITE_PATH};
+        oversized_entry.ResourcePath = string {OVERSIZED_SPRITE_PATH};
+        oversized_entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        oversized_entry.Geometry.FootprintCoverage = 50;
+        oversized_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(oversized_entry.Geometry.Box, 30, oversized_entry.Geometry.FootprintCoverage));
+
+        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry, oversized_entry})};
 
         vector<pair<string, vector<uint8_t>>> resources {};
         resources.emplace_back(string {BakerTests::ANGLE_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}, isize32 {8, 4}}));
         resources.emplace_back(string {BENT_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+        resources.emplace_back(string {OVERSIZED_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {300, 40}}));
+
+        for (auto& strip_resource : BakerTests::MakeStripSpriteResources()) {
+            resources.emplace_back(std::move(strip_resource));
+        }
+
         resources.emplace_back(string {"SpriteGeometry/MapperGeometry.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
 
         return resources;
@@ -886,6 +905,33 @@ namespace MapperMergeTest
             proto.SetPicMap(bent_pic);
         }};
 
+        hstring bench_pic {proto_engine.Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+
+        auto configure_bench {[bench_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        auto configure_bench_tile {[bench_pic](ProtoItem& proto) {
+            proto.SetIsTile(true);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        auto configure_bench_flat {[bench_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetDrawFlatten(true);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        hstring oversized_pic {proto_engine.Hashes.to_hashed_string(OVERSIZED_SPRITE_PATH)};
+
+        auto configure_oversized {[oversized_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(oversized_pic);
+        }};
+
         auto configure_geometry_tile {[geometry_pic](ProtoItem& proto) {
             proto.SetIsTile(true);
             proto.SetPicMap(geometry_pic);
@@ -900,6 +946,10 @@ namespace MapperMergeTest
         tile_protos.emplace_back(string(GEOMETRY_A), configure_geometry);
         tile_protos.emplace_back(string(GEOMETRY_B), configure_bent);
         tile_protos.emplace_back(string(GEOMETRY_TILE), configure_geometry_tile);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH), configure_bench);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_TILE), configure_bench_tile);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_FLAT), configure_bench_flat);
+        tile_protos.emplace_back(string(GEOMETRY_OVERSIZED), configure_oversized);
 
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, tile_protos)};
 

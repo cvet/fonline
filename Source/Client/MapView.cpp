@@ -1004,8 +1004,8 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     // but placed at the origin screen position, so the strips join into the full sprite
     vector<ItemStrip> strips {};
 
-    if (!extra_draw && draw_order == DrawOrderType::Item) {
-        strips = ItemFootprint::GetStrips(*_engine, item->GetPicMap(), hex, item->GetDir(), _mapSize);
+    if (!extra_draw) {
+        strips = item->GetStrips(hex);
     }
 
     if (!strips.empty()) {

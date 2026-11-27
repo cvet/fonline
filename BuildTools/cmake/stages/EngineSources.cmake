@@ -399,6 +399,8 @@ AppendList(FO_PARTICLE_VIEWER_SOURCE
 AppendList(FO_MAPPER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/MapperGeometryOverlay.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/MapperGeometryOverlay.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleEditor.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleEditor.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/SparkParticleEditor.h"

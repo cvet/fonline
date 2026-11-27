@@ -11,6 +11,7 @@
 #include "ItemFootprint.h"
 #include "ManagedScripting.h"
 #include "MapLoader.h"
+#include "MapperGeometryOverlay.h"
 #include "MetadataRegistration.h"
 #include "ModelSprites.h"
 #include "ParticleSprites.h"
@@ -21,6 +22,18 @@ static constexpr ipos32 MAPPER_CONSOLE_WINDOW_OFFSET {0, 6};
 static constexpr string_view MAPPER_IMGUI_SETTINGS_KEY {"ImGuiLayout"};
 static constexpr int32_t DAY_TIME_WRAP_MINUTES {1440};
 static constexpr int32_t DAY_TIME_VISIBLE_UPPER_BOUND {DAY_TIME_WRAP_MINUTES * 2};
+static constexpr int32_t GEOMETRY_EXPLODED_STRIP_STEP {8};
+static constexpr ucolor GEOMETRY_LABEL_COLOR {255, 255, 255};
+static constexpr ucolor GEOMETRY_LABEL_SHADOW_COLOR {0, 0, 0};
+static constexpr float32_t GEOMETRY_PREVIEW_CELL_WIDTH {128.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_CELL_HEIGHT {112.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_ANCHOR_Y {76.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_CAPTION_HEIGHT {48.0f};
+
+static auto ToImGuiColor(ucolor color) -> ImU32
+{
+    return IM_COL32(color.comp.r, color.comp.g, color.comp.b, color.comp.a);
+}
 
 MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window) :
     ClientEngine(settings, std::move(resources), window, [&] { RegisterMapperMetadata(this, &resources); }),
@@ -469,6 +482,7 @@ void MapperEngine::DrawMapperFrame()
             auto cur_map {GetCurMap()};
             FO_VERIFY_AND_THROW(cur_map, "Current map is null");
             cur_map->DrawMap();
+            DrawGeometryLayers();
         }
 
         SpritesCanDraw = true;
@@ -485,6 +499,231 @@ void MapperEngine::DrawMapperFrame()
 
         SprMngr.EndScene();
     }
+}
+
+void MapperEngine::DrawGeometryLayers()
+{
+    FO_TRACE_ZONE(Editor);
+
+    if (GeometryLayers == 0 || !_curMap) {
+        return;
+    }
+
+    auto cur_map {GetCurMap()};
+    FO_VERIFY_AND_THROW(cur_map, "Current map is null");
+
+    // A selection limits the layers to its items, an empty one shows every item in view
+    vector<ptr<ItemHexView>> items {};
+
+    if (!SelectedEntities.empty()) {
+        for (auto& entity : SelectedEntities) {
+            if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
+                items.emplace_back(item.as_ptr());
+            }
+        }
+    }
+    else {
+        for (auto& item : cur_map->GetItems()) {
+            if (cur_map->IsHexToDraw(item->GetHex()) && item->IsMapSpriteVisible() && GetSpriteGeometry(item->GetPicMap())) {
+                items.emplace_back(item.as_ptr());
+            }
+        }
+    }
+
+    MapperGeometryOverlayData overlay {};
+
+    for (const auto& item : items) {
+        MapperGeometryOverlayData item_overlay {MapperGeometryOverlay::Build(*this, *cur_map, *item, GeometryLayers)};
+        overlay.Lines.insert(overlay.Lines.end(), item_overlay.Lines.begin(), item_overlay.Lines.end());
+        overlay.Triangles.insert(overlay.Triangles.end(), item_overlay.Triangles.begin(), item_overlay.Triangles.end());
+        overlay.Labels.insert(overlay.Labels.end(), std::make_move_iterator(item_overlay.Labels.begin()), std::make_move_iterator(item_overlay.Labels.end()));
+    }
+
+    // The exploded copies go first, so the lines and the labels stay readable over them
+    if (MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, MapperGeometryLayer::ExplodedStrips)) {
+        for (auto& entity : SelectedEntities) {
+            if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
+                DrawExplodedStrips(cur_map, item.as_ptr());
+            }
+        }
+    }
+
+    SprMngr.DrawPoints(overlay.Triangles, RenderPrimitiveType::TriangleList);
+    SprMngr.DrawPoints(overlay.Lines, RenderPrimitiveType::LineList);
+
+    // Labels use ImGui text, which needs no bound game font
+    auto draw_list {make_ptr(ImGui::GetBackgroundDrawList())};
+
+    for (const auto& [pos, text] : overlay.Labels) {
+        ImVec2 text_size {ImGui::CalcTextSize(text.c_str())};
+        ImVec2 text_pos {numeric_cast<float32_t>(pos.x) - text_size.x * 0.5f, numeric_cast<float32_t>(pos.y) - text_size.y * 0.5f};
+
+        draw_list->AddText({text_pos.x + 1.0f, text_pos.y + 1.0f}, ToImGuiColor(GEOMETRY_LABEL_SHADOW_COLOR), text.c_str());
+        draw_list->AddText(text_pos, ToImGuiColor(GEOMETRY_LABEL_COLOR), text.c_str());
+    }
+}
+
+// Every strip gets an extra copy shifted right by its index, so the cuts show as gaps
+void MapperEngine::DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item)
+{
+    auto spr {item->GetSprite()};
+
+    if (!spr || !item->IsMapSpriteVisible()) {
+        return;
+    }
+
+    vector<ItemStrip> strips {item->GetStrips(item->GetHex())};
+
+    if (strips.empty()) {
+        return;
+    }
+
+    irect32 rect {item->GetMapSprite()->GetDrawRect()};
+    int32_t center_x {map->GetHexMapPos(item->GetHex()).x + GameSettings::MAP_HEX_WIDTH / 2};
+    float32_t zoom {map->GetSpritesZoom()};
+
+    for (size_t i {0}; i < strips.size(); i++) {
+        int32_t left {strips[i].Left == std::numeric_limits<int32_t>::min() ? rect.x : std::max(rect.x, center_x + strips[i].Left)};
+        int32_t right {strips[i].Right == std::numeric_limits<int32_t>::max() ? rect.x + rect.width : std::min(rect.x + rect.width, center_x + strips[i].Right)};
+
+        if (right <= left) {
+            continue;
+        }
+
+        float32_t u0 {numeric_cast<float32_t>(left - rect.x) / numeric_cast<float32_t>(rect.width)};
+        float32_t u1 {numeric_cast<float32_t>(right - rect.x) / numeric_cast<float32_t>(rect.width)};
+        ipos32 screen_pos {map->MapToScreenPos(ipos32 {left, rect.y})};
+        fpos32 pos {numeric_cast<float32_t>(screen_pos.x + numeric_cast<int32_t>(i) * GEOMETRY_EXPLODED_STRIP_STEP), numeric_cast<float32_t>(screen_pos.y)};
+        fsize32 size {numeric_cast<float32_t>(right - left) * zoom, numeric_cast<float32_t>(rect.height) * zoom};
+
+        SprMngr.DrawSpriteRegion(spr.as_ptr(), fpos32 {u0, 0.0f}, fpos32 {u1, 1.0f}, pos, size, Color::Neutral);
+    }
+}
+
+void MapperEngine::ReportGeometryWarnings(ptr<const ItemHexView> item)
+{
+    vector<string> warnings {MapperGeometryOverlay::GetWarnings(*this, *item)};
+
+    if (warnings.empty()) {
+        return;
+    }
+
+    string item_name {strex("{} ({})", item->GetProtoId(), item->GetId()).str()};
+
+    for (const string& warning : warnings) {
+        PendingGeometryWarningLines.emplace_back(strex("{}: {}", item_name, warning).str());
+    }
+
+    PendingGeometryWarningItems.emplace_back(std::move(item_name));
+
+    if (SelectionBatchDepth == 0) {
+        FlushGeometryWarnings();
+    }
+}
+
+// One selected item reports its own lines, a batch of them reports a single summary
+void MapperEngine::FlushGeometryWarnings()
+{
+    if (PendingGeometryWarningItems.size() == 1) {
+        for (const string& line : PendingGeometryWarningLines) {
+            AddMess(line);
+        }
+    }
+    else if (PendingGeometryWarningItems.size() > 1) {
+        AddMess(strex("{} selected items have geometry warnings; first: {}", PendingGeometryWarningItems.size(), PendingGeometryWarningItems.front()).str());
+    }
+
+    PendingGeometryWarningLines.clear();
+    PendingGeometryWarningItems.clear();
+}
+
+void MapperEngine::BeginSelectionBatch()
+{
+    SelectionBatchDepth++;
+}
+
+void MapperEngine::EndSelectionBatch()
+{
+    FO_VERIFY_AND_THROW(SelectionBatchDepth > 0, "Selection batch is not open");
+
+    SelectionBatchDepth--;
+
+    if (SelectionBatchDepth == 0) {
+        FlushGeometryWarnings();
+    }
+}
+
+// Shows every angle of the picture with the enabled layers, without placing anything on a map
+void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
+{
+    auto geometry {GetSpriteGeometry(proto->GetPicMap())};
+
+    if (!geometry) {
+        return;
+    }
+
+    if (!ImGui::BeginChild("##GeometryAnglePreview", {0.0f, GEOMETRY_PREVIEW_CELL_HEIGHT + GEOMETRY_PREVIEW_CAPTION_HEIGHT}, true, ImGuiWindowFlags_HorizontalScrollbar)) {
+        ImGui::EndChild();
+        return;
+    }
+
+    for (size_t i {0}; i < geometry->Angles.size(); i++) {
+        const SpriteGeometryAngle& angle {geometry->Angles[i]};
+        mdir angle_dir {numeric_cast<int32_t>(angle.Angle)};
+
+        ImGui::PushID(numeric_cast<int32_t>(i));
+        ImGui::BeginGroup();
+
+        ImVec2 cell_min {ImGui::GetCursorScreenPos()};
+        ImVec2 cell_max {cell_min.x + GEOMETRY_PREVIEW_CELL_WIDTH, cell_min.y + GEOMETRY_PREVIEW_CELL_HEIGHT};
+        ImVec2 anchor {cell_min.x + GEOMETRY_PREVIEW_CELL_WIDTH * 0.5f, cell_min.y + GEOMETRY_PREVIEW_ANCHOR_Y};
+        ImGui::Dummy({GEOMETRY_PREVIEW_CELL_WIDTH, GEOMETRY_PREVIEW_CELL_HEIGHT});
+
+        auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
+        draw_list->PushClipRect(cell_min, cell_max, true);
+        draw_list->AddRectFilled(cell_min, cell_max, ImGui::ColorConvertFloat4ToU32({0.12f, 0.12f, 0.12f, 1.0f}), 4.0f);
+
+        auto spr {GetPreviewSprite(proto->GetPicMap(), angle_dir)};
+
+        if (auto atlas_sprite {ResolveAtlasSprite(spr)}) {
+            FO_VERIFY_AND_THROW(spr, "Resolved atlas sprite requires a source sprite");
+
+            // The sprite stands on the main hex centre shifted by the prototype offset and the angle screen shift
+            isize32 spr_size {spr->GetSize()};
+            ipos32 spr_offset {spr->GetOffset()};
+            float32_t image_x {anchor.x + numeric_cast<float32_t>(proto->GetOffset().x + angle.ScreenShift.x + spr_offset.x - spr_size.width / 2)};
+            float32_t image_y {anchor.y + numeric_cast<float32_t>(proto->GetOffset().y + angle.ScreenShift.y + spr_offset.y - spr_size.height)};
+            DrawAtlasSpriteImage(draw_list, atlas_sprite.as_ptr(), {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
+        }
+
+        MapperGeometryOverlayData overlay {MapperGeometryOverlay::BuildAngle(*this, proto->GetPicMap(), angle_dir, GeometryLayers)};
+
+        for (size_t triangle {0}; triangle + 2 < overlay.Triangles.size(); triangle += 3) {
+            ImVec2 p0 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.y)};
+            ImVec2 p1 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle + 1].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle + 1].PointPos.y)};
+            ImVec2 p2 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle + 2].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle + 2].PointPos.y)};
+            draw_list->AddTriangleFilled(p0, p1, p2, ToImGuiColor(overlay.Triangles[triangle].PointColor));
+        }
+
+        for (size_t line {0}; line + 1 < overlay.Lines.size(); line += 2) {
+            ImVec2 from {anchor.x + numeric_cast<float32_t>(overlay.Lines[line].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Lines[line].PointPos.y)};
+            ImVec2 to {anchor.x + numeric_cast<float32_t>(overlay.Lines[line + 1].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Lines[line + 1].PointPos.y)};
+            draw_list->AddLine(from, to, ToImGuiColor(overlay.Lines[line].PointColor));
+        }
+
+        for (const auto& [pos, text] : overlay.Labels) {
+            ImVec2 text_size {ImGui::CalcTextSize(text.c_str())};
+            draw_list->AddText({anchor.x + numeric_cast<float32_t>(pos.x) - text_size.x * 0.5f, anchor.y + numeric_cast<float32_t>(pos.y) - text_size.y * 0.5f}, ToImGuiColor(GEOMETRY_LABEL_COLOR), text.c_str());
+        }
+
+        draw_list->PopClipRect();
+        ImGui::Text("Angle %d", numeric_cast<int32_t>(angle.Angle));
+        ImGui::EndGroup();
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+
+    ImGui::EndChild();
 }
 
 void MapperEngine::ProcessRightMouseInertia()
@@ -1532,6 +1771,21 @@ void MapperEngine::DrawMainPanelImGui()
             }
 
             ImGui::Separator();
+
+            auto geometry_menu_item {[this](string_view_nt label, MapperGeometryLayer layer) {
+                bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+
+                if (ImGui::MenuItem(label.c_str(), nullptr, &enabled)) {
+                    GeometryLayers = MapperGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+                }
+            }};
+
+            geometry_menu_item("Geometry box", MapperGeometryLayer::Box);
+            geometry_menu_item("Geometry footprint", MapperGeometryLayer::Footprint);
+            geometry_menu_item("Geometry strips", MapperGeometryLayer::Strips);
+            geometry_menu_item("Exploded strips", MapperGeometryLayer::ExplodedStrips);
+
+            ImGui::Separator();
             ImGui::MenuItem("Axial grid selection", nullptr, &SelectAxialGrid);
             ImGui::MenuItem("Select entire entity", nullptr, &SelectEntireEntity);
             ImGui::MenuItem("Hide interface", "F7", &InterfaceHidden);
@@ -1775,6 +2029,10 @@ void MapperEngine::DrawWorkspaceWindowImGui()
             ImGuiInputTextStringWithHint("##WorkspaceFilter", "Filter prototypes...", WorkspaceFilter);
             string_view filter {static_cast<string_view>(WorkspaceFilter)};
             ImGui::Separator();
+
+            if (auto active_proto {GetActiveItemProto()}) {
+                DrawGeometryAnglePreview(active_proto.as_ptr());
+            }
 
             if (ImGui::BeginChild("##WorkspaceProtoList", {0.0f, 0.0f}, false)) {
                 auto draw_proto_entry {[&](int32_t index, string_view label, nptr<const Sprite> sprite, auto&& on_select) {
@@ -2542,6 +2800,21 @@ void MapperEngine::DrawMapWindowImGui()
         cur_map->RebuildMap();
     }
 
+    if (ImGui::CollapsingHeader("Geometry")) {
+        auto draw_geometry_checkbox {[this](string_view_nt label, MapperGeometryLayer layer) {
+            bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+
+            if (ImGui::Checkbox(label.c_str(), &enabled)) {
+                GeometryLayers = MapperGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+            }
+        }};
+
+        draw_geometry_checkbox("Geometry box", MapperGeometryLayer::Box);
+        draw_geometry_checkbox("Geometry footprint", MapperGeometryLayer::Footprint);
+        draw_geometry_checkbox("Geometry strips", MapperGeometryLayer::Strips);
+        draw_geometry_checkbox("Exploded strips", MapperGeometryLayer::ExplodedStrips);
+    }
+
     if (ImGui::CollapsingHeader("Selection")) {
         draw_checkbox_group(array {
             std::pair {"Select items", &SelectItemsEnabled},
@@ -2778,6 +3051,18 @@ void MapperEngine::DrawInspectorImGui()
             draw_summary_row("Type", type_name);
             draw_summary_row("Id", strex("{}", entity->GetId()).str());
             draw_summary_row("ProtoId", entity_with_proto->GetProtoId());
+
+            if (auto hex_item {item.dyn_cast<ItemHexView>()}) {
+                for (const auto& [row_label, row_value] : MapperGeometryOverlay::GetInfoRows(*this, *hex_item)) {
+                    draw_summary_row(row_label, row_value);
+                }
+
+                for (const string& warning : MapperGeometryOverlay::GetWarnings(*this, *hex_item)) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4 {1.0f, 0.55f, 0.25f, 1.0f});
+                    draw_summary_row("Warning", warning);
+                    ImGui::PopStyleColor();
+                }
+            }
 
             for (size_t i {0}; i < ShowProps.size(); i++) {
                 int32_t line {START_LINE + numeric_cast<int32_t>(i)};
@@ -3529,6 +3814,9 @@ void MapperEngine::HandleLeftMouseUp()
                     }
                 }};
 
+                BeginSelectionBatch();
+                auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
+
                 for (auto hex : hexes) {
                     for (ptr<ItemHexView> hex_item : copy_hold_ref(cur_map->GetItemsOnHex(hex))) {
                         if (check_item_to_add(hex_item)) {
@@ -3970,6 +4258,10 @@ void MapperEngine::SelectAdd(ptr<ClientEntity> entity, optional<mpos> hex, bool 
     SelectedEntitiesSet.emplace(corrected_entity);
     InspectorVisible = true;
 
+    if (auto hex_item {corrected_entity.dyn_cast<ItemHexView>()}) {
+        ReportGeometryWarnings(hex_item.as_ptr());
+    }
+
     // Make transparent + outline the selection (contour via the script pipeline)
     if (auto hex_view {corrected_entity.dyn_cast<HexView>()}) {
         hex_view->SetTargetAlpha(SelectAlpha);
@@ -3990,6 +4282,9 @@ void MapperEngine::SelectAll()
     auto cur_map {GetCurMap()};
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
     span<refcount_ptr<ItemHexView>> items {cur_map->GetItems()};
+
+    BeginSelectionBatch();
+    auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
 
     for (size_t i {0}; i < items.size(); i++) {
         auto item {items[i].as_ptr()};
@@ -5527,6 +5822,9 @@ void MapperEngine::BufferPaste()
     int32_t hy_offset {screen_raw_hex.y - BufferRawHex.y};
 
     SelectClear();
+
+    BeginSelectionBatch();
+    auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
 
     for (const auto& entity_buf : EntitiesBuffer) {
         int32_t raw_hx {numeric_cast<int32_t>(entity_buf.Hex.x) + hx_offset};

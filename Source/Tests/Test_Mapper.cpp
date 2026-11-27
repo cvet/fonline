@@ -3,7 +3,9 @@
 
 #include "Common.h"
 
+#include "ItemFootprint.h"
 #include "MapLoader.h"
+#include "MapperGeometryOverlay.h"
 #include "Test_MapperHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -4385,6 +4387,793 @@ TEST_CASE("MapperRotateHandlesReentrantDirPostSetters")
 
         CHECK(item_a->GetDir() == mdir {30});
         CHECK(item_b->GetDir() == mdir {90});
+    }
+}
+
+static auto CountDistinctColors(const vector<PrimitivePoint>& points) -> size_t
+{
+    set<uint32_t> colors {};
+
+    for (const auto& point : points) {
+        colors.emplace(point.PointColor.underlying_value());
+    }
+
+    return colors.size();
+}
+
+static auto GetOverlayPercent(string_view label) -> int32_t
+{
+    return strex(label.substr(0, label.size() - 1)).to_int32();
+}
+
+static auto GetOverlayLocalToScreen(ptr<MapView> map, mpos hex, ipos32 local) -> ipos32
+{
+    ipos32 center {map->GetHexMapPos(hex) + ipos32 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}};
+
+    return map->MapToScreenPos(center + local);
+}
+
+static auto ProjectOverlayGround(fpos32 ground, float32_t height) -> ipos32
+{
+    vec3 projected {GeometryHelper::ProjectWorldToMap(vec3 {ground.x, height, ground.y})};
+
+    return ipos32 {iround<int32_t>(projected.x), iround<int32_t>(projected.y)};
+}
+
+static auto CountColoredVertices(const vector<PrimitivePoint>& points, ucolor color) -> size_t
+{
+    return numeric_cast<size_t>(std::ranges::count_if(points, [&](const PrimitivePoint& point) { return point.PointColor == color; }));
+}
+
+static auto GetOverlayHexCenter(ptr<MapView> map, mpos hex) -> ipos32
+{
+    ipos32 center {map->GetHexMapPos(hex) + ipos32 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}};
+
+    return map->MapToScreenPos(center);
+}
+
+TEST_CASE("MapperGeometryOverlayBuildsLayers")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // The bench at angle 0 spans its hex and the east neighbour; the corner item pokes outside the map
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 0, 0, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20) + MakeItemBlock(13, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(14, GEOMETRY_BENCH_TILE, 16, 16, "Dir = 0") + MakeItemBlock(15, GEOMETRY_BENCH_FLAT, 20, 12, "Dir = 0") + MakeItemBlock(16, GEOMETRY_BENCH, 12, 8, "Dir = 0\nElevation = 100")};
+    auto map {mapper->LoadMapFromText("OverlayMap", "OverlayMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> corner {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {13}).as_ptr()};
+    ptr<ItemHexView> tile {map->GetItem(ident_t {14}).as_ptr()};
+    ptr<ItemHexView> flat {map->GetItem(ident_t {15}).as_ptr()};
+    ptr<ItemHexView> elevated {map->GetItem(ident_t {16}).as_ptr()};
+
+    auto build {[&](ptr<ItemHexView> item, uint8_t layers) { return MapperGeometryOverlay::Build(*mapper, *map, *item, layers); }};
+    auto layer_bits {[](MapperGeometryLayer layer) { return static_cast<uint8_t>(layer); }};
+
+    auto strips {ItemFootprint::GetStrips(*mapper, bench->GetPicMap(), bench->GetHex(), bench->GetDir(), map->GetSize())};
+    auto angle {ItemFootprint::GetAngle(*mapper, bench->GetPicMap(), bench->GetDir())};
+    REQUIRE(strips.size() == 2);
+    REQUIRE(angle);
+    REQUIRE(SpriteGeometryHelper::GetWalkOrder(angle->MultihexLines, ipos32 {bench->GetHex()}).size() == 2);
+
+    SECTION("TheBoxLayerDrawsTwelveEdgesAndTheFloor")
+    {
+        auto data {build(bench, layer_bits(MapperGeometryLayer::Box))};
+
+        // Twelve edges are the box colour, the base centre cross is two more lines of its own colour
+        CHECK(CountColoredVertices(data.Lines, MapperGeometryOverlay::BoxColor) == 24);
+        CHECK(data.Lines.size() == 28);
+        CHECK(data.Triangles.size() == 6);
+        CHECK(data.Labels.empty());
+        CHECK(CountDistinctColors(data.Lines) == 2);
+
+        // The first edge starts at the first base corner of the box at this angle
+        auto geometry {mapper->GetSpriteGeometry(bench->GetPicMap())};
+        REQUIRE(geometry);
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(geometry->Box, angle->Angle, angle->GroundShift)};
+        CHECK(data.Lines.front().PointPos == GetOverlayLocalToScreen(map, bench->GetHex(), ProjectOverlayGround(base.front(), 0.0f)));
+
+        // The base centre cross sits at the screen shift of the angle
+        const PrimitivePoint& cross_left {data.Lines[data.Lines.size() - 4]};
+        const PrimitivePoint& cross_right {data.Lines[data.Lines.size() - 3]};
+        CHECK(cross_left.PointColor == MapperGeometryOverlay::BaseCenterColor);
+        CHECK((cross_left.PointPos.x + cross_right.PointPos.x) / 2 == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).x);
+        CHECK(cross_left.PointPos.y == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).y);
+    }
+
+    SECTION("TheBoxStandsAtTheItemElevationLikeItsSprite")
+    {
+        REQUIRE(elevated->GetDrawElevation() == 100);
+        REQUIRE(bench->IsMapSpriteValid());
+        REQUIRE(elevated->IsMapSpriteValid());
+
+        auto flat_box {build(bench, layer_bits(MapperGeometryLayer::Box))};
+        auto raised_box {build(elevated, layer_bits(MapperGeometryLayer::Box))};
+        REQUIRE(flat_box.Lines.size() == raised_box.Lines.size());
+
+        // Positions relative to each own hex centre, so the two hexes can differ
+        ipos32 flat_center {GetOverlayLocalToScreen(map, bench->GetHex(), ipos32 {})};
+        ipos32 raised_center {GetOverlayLocalToScreen(map, elevated->GetHex(), ipos32 {})};
+        int32_t box_shift {(raised_box.Lines.front().PointPos.y - raised_center.y) - (flat_box.Lines.front().PointPos.y - flat_center.y)};
+
+        ipos32 flat_sprite_origin {bench->GetMapSprite()->GetDrawRect().x, bench->GetMapSprite()->GetDrawRect().y};
+        ipos32 raised_sprite_origin {elevated->GetMapSprite()->GetDrawRect().x, elevated->GetMapSprite()->GetDrawRect().y};
+        int32_t sprite_shift {(raised_sprite_origin.y - map->GetHexMapPos(elevated->GetHex()).y) - (flat_sprite_origin.y - map->GetHexMapPos(bench->GetHex()).y)};
+
+        CHECK(box_shift < -50);
+        CHECK(std::abs(box_shift - sprite_shift) <= 1);
+    }
+
+    SECTION("TheFootprintLayerLabelsOccupiedAndTouchedHexes")
+    {
+        auto data {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
+
+        REQUIRE(data.Labels.size() > 2);
+        CHECK(data.Triangles.empty());
+
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, bench->GetHex()); })};
+        REQUIRE(main_label != data.Labels.end());
+        CHECK(main_label->second.ends_with("%"));
+        CHECK(GetOverlayPercent(main_label->second) >= 55);
+
+        // The occupied east hex and at least one hex touched below the threshold are told apart by colour
+        mpos east {StepMapperHex(map->GetSize(), bench->GetHex(), hdir::East)};
+        auto east_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, east); })};
+        REQUIRE(east_label != data.Labels.end());
+        CHECK(GetOverlayPercent(east_label->second) >= 55);
+
+        for (const auto& label : data.Labels) {
+            CHECK(label.second.ends_with("%"));
+        }
+
+        CHECK(CountDistinctColors(data.Lines) == 3);
+    }
+
+    SECTION("TheFootprintLayerShowsTheOverrideFootprintAsOccupied")
+    {
+        mpos west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West)};
+        ipos32 raw_origin {overridden->GetHex()};
+        ipos32 raw_west {west};
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, raw_west}, raw_origin));
+
+        auto data {build(overridden, layer_bits(MapperGeometryLayer::Footprint))};
+        auto reference {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
+        int32_t center_x {GetOverlayHexCenter(map, overridden->GetHex()).x};
+        int32_t reference_center_x {GetOverlayHexCenter(map, bench->GetHex()).x};
+
+        auto max_x_of {[](const vector<PrimitivePoint>& points, ucolor color) {
+            int32_t max_x {std::numeric_limits<int32_t>::min()};
+
+            for (const auto& point : points) {
+                if (point.PointColor == color) {
+                    max_x = std::max(max_x, point.PointPos.x);
+                }
+            }
+
+            return max_x;
+        }};
+
+        // The override puts the occupied hex west of the main hex, and the box-claimed east hex is only touched
+        REQUIRE(CountColoredVertices(data.Lines, MapperGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(max_x_of(data.Lines, MapperGeometryOverlay::OccupiedHexColor) < center_x);
+        CHECK(max_x_of(data.Lines, MapperGeometryOverlay::TouchedHexColor) > center_x);
+
+        // Without the override the same box claims the east hex
+        CHECK(max_x_of(reference.Lines, MapperGeometryOverlay::OccupiedHexColor) > reference_center_x);
+
+        // Coverage stays the box coverage
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, overridden->GetHex()); })};
+        REQUIRE(main_label != data.Labels.end());
+        CHECK(GetOverlayPercent(main_label->second) >= 55);
+    }
+
+    SECTION("AHexOutsideTheMapHasItsOwnColour")
+    {
+        auto inside {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
+        auto outside {build(corner, layer_bits(MapperGeometryLayer::Footprint))};
+
+        set<uint32_t> inside_colors {};
+        set<uint32_t> outside_colors {};
+
+        for (const auto& point : inside.Lines) {
+            inside_colors.emplace(point.PointColor.underlying_value());
+        }
+
+        for (const auto& point : outside.Lines) {
+            outside_colors.emplace(point.PointColor.underlying_value());
+        }
+
+        // The colour of the outside hexes is the one the interior item never uses
+        CHECK(std::ranges::any_of(outside_colors, [&](uint32_t color) { return !inside_colors.contains(color); }));
+        CHECK(outside.Labels.size() > 2);
+    }
+
+    SECTION("TheStripLayerDrawsCutsAndHexLinks")
+    {
+        auto data {build(bench, layer_bits(MapperGeometryLayer::Strips))};
+
+        // One vertical line per cut and one link per strip, two vertices each
+        CHECK(data.Lines.size() == 2 * ((strips.size() - 1) + strips.size()));
+        CHECK(data.Labels.size() == strips.size());
+        CHECK(data.Triangles.empty());
+
+        // The cut stands at the strip boundary in map pixels from the main hex centre
+        int32_t cut_x {GetOverlayLocalToScreen(map, bench->GetHex(), ipos32 {strips.front().Right, 0}).x};
+        bool has_cut {false};
+
+        for (size_t i {0}; i + 1 < data.Lines.size(); i += 2) {
+            // A link can run straight down too, so the cut is the vertical line standing at the boundary
+            if (data.Lines[i].PointPos.x == cut_x && data.Lines[i + 1].PointPos.x == cut_x && data.Lines[i].PointPos.y != data.Lines[i + 1].PointPos.y) {
+                has_cut = true;
+            }
+        }
+
+        CHECK(has_cut);
+
+        for (const auto& label : data.Labels) {
+            CHECK_FALSE(label.second.empty());
+        }
+    }
+
+    SECTION("StripLabelsFollowTheDrawOrderOfTheirHexes")
+    {
+        // Angle 60 spans the origin and its south-east neighbour, which is drawn later
+        bench->SetDir(mdir {60});
+
+        auto data {build(bench, layer_bits(MapperGeometryLayer::Strips))};
+
+        REQUIRE(data.Labels.size() == 2);
+        set<string> texts {};
+
+        for (const auto& label : data.Labels) {
+            texts.emplace(label.second);
+        }
+
+        CHECK(texts == set<string> {"#0", "#1"});
+
+        // The strip linked to the south-east hex is drawn last
+        mpos south_east {StepMapperHex(map->GetSize(), bench->GetHex(), hdir::SouthEast)};
+        ipos32 south_east_center {GetOverlayHexCenter(map, south_east)};
+        optional<ipos32> link_start {};
+
+        for (size_t i {0}; i + 1 < data.Lines.size(); i += 2) {
+            if (data.Lines[i + 1].PointPos == south_east_center) {
+                link_start = data.Lines[i].PointPos;
+            }
+        }
+
+        REQUIRE(link_start.has_value());
+        auto south_east_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == link_start.value(); })};
+        REQUIRE(south_east_label != data.Labels.end());
+        CHECK(south_east_label->second == "#1");
+    }
+
+    SECTION("OnlyStandingItemsAreCutIntoStrips")
+    {
+        REQUIRE_FALSE(bench->GetStrips(bench->GetHex()).empty());
+        REQUIRE(tile->GetIsTile());
+        REQUIRE(flat->GetDrawFlatten());
+
+        for (ptr<ItemHexView> whole_item : {tile, flat}) {
+            CHECK(whole_item->GetStrips(whole_item->GetHex()).empty());
+
+            auto data {build(whole_item, layer_bits(MapperGeometryLayer::Strips))};
+
+            CHECK(data.Lines.empty());
+            CHECK(data.Labels.empty());
+
+            // The other layers still describe the box and the footprint
+            CHECK(build(whole_item, layer_bits(MapperGeometryLayer::Box)).Lines.size() == 28);
+            CHECK_FALSE(build(whole_item, layer_bits(MapperGeometryLayer::Footprint)).Labels.empty());
+        }
+    }
+
+    SECTION("NoLayersBuildNothing")
+    {
+        for (uint8_t layers : {uint8_t {0}, layer_bits(MapperGeometryLayer::ExplodedStrips)}) {
+            auto data {build(bench, layers)};
+
+            CHECK(data.Lines.empty());
+            CHECK(data.Triangles.empty());
+            CHECK(data.Labels.empty());
+        }
+    }
+
+    SECTION("AnItemWithoutGeometryBuildsNothing")
+    {
+        auto data {build(plain, 0xFF)};
+
+        CHECK(data.Lines.empty());
+        CHECK(data.Triangles.empty());
+        CHECK(data.Labels.empty());
+    }
+
+    SECTION("BuildingIsRepeatable")
+    {
+        auto first {build(bench, 0xFF)};
+        auto second {build(bench, 0xFF)};
+
+        REQUIRE(first.Lines.size() == second.Lines.size());
+        REQUIRE(first.Triangles.size() == second.Triangles.size());
+        REQUIRE(first.Labels == second.Labels);
+
+        for (size_t i {0}; i < first.Lines.size(); i++) {
+            CHECK(first.Lines[i].PointPos == second.Lines[i].PointPos);
+            CHECK(first.Lines[i].PointColor == second.Lines[i].PointColor);
+        }
+    }
+
+    SECTION("AnglePreviewUsesTheSameLayersWithoutAMap")
+    {
+        auto data {MapperGeometryOverlay::BuildAngle(*mapper, bench->GetPicMap(), mdir {0}, 0xFF)};
+
+        CHECK(data.Lines.size() >= 24);
+        CHECK(data.Triangles.size() == 6);
+        CHECK(data.Labels.size() > 2);
+        CHECK(MapperGeometryOverlay::BuildAngle(*mapper, plain->GetPicMap(), mdir {0}, 0xFF).Lines.empty());
+        CHECK(MapperGeometryOverlay::BuildAngle(*mapper, bench->GetPicMap(), mdir {0}, 0).Lines.empty());
+    }
+}
+
+TEST_CASE("MapperGeometryLayerFlagsToggleIndependently")
+{
+    uint8_t layers {};
+
+    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Footprint, true);
+    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Strips, true);
+
+    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Footprint));
+    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Strips));
+    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Box));
+    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::ExplodedStrips));
+
+    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Footprint, false);
+
+    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Footprint));
+    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Strips));
+}
+
+TEST_CASE("MapperGeometryWarnings")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 12, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 16, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 8) + MakeItemBlock(14, GEOMETRY_BENCH, 24, 8, "Dir = 0\nElevation = 100")};
+    auto map {mapper->LoadMapFromText("WarningMap", "WarningMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {13}).as_ptr()};
+    ptr<ItemHexView> elevated {map->GetItem(ident_t {14}).as_ptr()};
+
+    SECTION("ANormalItemHasNoWarnings")
+    {
+        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+    }
+
+    SECTION("AnElevatedItemRaisesItsSpriteAndBoxTogether")
+    {
+        REQUIRE(elevated->GetDrawElevation() == 100);
+        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *elevated).empty());
+    }
+
+    SECTION("AnItemWithoutGeometryHasNoWarnings")
+    {
+        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *plain).empty());
+    }
+
+    SECTION("AMultihexLinesOverrideWarns")
+    {
+        ipos32 raw_origin {overridden->GetHex()};
+        ipos32 east {raw_origin};
+        GeometryHelper::MoveHexByDirUnsafe(east, hdir::East);
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, east}, raw_origin));
+
+        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *overridden)};
+
+        REQUIRE(warnings.size() == 1);
+        CHECK(warnings.front().find("MultihexLines") != string::npos);
+        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+    }
+
+    SECTION("ASpriteFarWiderThanTheBoxProjectionWarns")
+    {
+        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *oversized)};
+
+        REQUIRE_FALSE(warnings.empty());
+        CHECK(std::ranges::any_of(warnings, [](const string& warning) { return warning.find("horizontally") != string::npos; }));
+    }
+}
+
+TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // Dir 100 is not an authored angle and resolves to the nearest one, 90
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, TILE_A, 9, 9)};
+    auto map {mapper->LoadMapFromText("InfoMap", "InfoMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {11}).as_ptr()};
+
+    auto find_row {[](const vector<pair<string, string>>& rows, string_view label) -> string {
+        for (const auto& [row_label, row_value] : rows) {
+            if (row_label == label) {
+                return row_value;
+            }
+        }
+
+        return "<missing>";
+    }};
+
+    auto rows {MapperGeometryOverlay::GetInfoRows(*mapper, *item)};
+
+    CHECK(find_row(rows, "Angles") == "30, 90, 150");
+    CHECK(find_row(rows, "Set angle") == "100");
+    CHECK(find_row(rows, "Effective angle") == "90");
+    CHECK(find_row(rows, "Footprint source") == "Box");
+    CHECK(find_row(rows, "Shift").find("ground") != string::npos);
+    CHECK(find_row(rows, "Shift").find("screen (5, 3)") != string::npos);
+    CHECK(MapperGeometryOverlay::GetInfoRows(*mapper, *plain).empty());
+
+    item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+
+    CHECK(find_row(MapperGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "MultihexLines override");
+}
+
+TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 60") + MakeItemBlock(11, GEOMETRY_A, 16, 16, "Dir = 90") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 20, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 24, 24)};
+    auto map {mapper->LoadMapFromText("PanelsMap", "PanelsMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    mapper->MapWindowVisible = true;
+    mapper->WorkspaceWindowVisible = true;
+    mapper->InspectorVisible = true;
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto seed_controls_header {[&] {
+        if (auto controls_window {make_nptr(ImGui::FindWindowByName("Controls"))}) {
+            controls_window->StateStorage.SetInt(controls_window->GetID("Geometry"), 1);
+        }
+    }};
+
+    auto draw_text {[&](auto&& draw_panels) {
+        ImGui::NewFrame();
+        seed_controls_header();
+        ImGui::LogToBuffer(12);
+        REQUIRE_NOTHROW(draw_panels());
+        string text {ImGui::GetCurrentContext()->LogBuffer.c_str()};
+        ImGui::LogFinish();
+        ImGui::Render();
+        return text;
+    }};
+
+    SECTION("TheViewMenuTogglesTheLayers")
+    {
+        auto draw_menu {[&] { mapper->DrawMainPanelImGui(); }};
+
+        for (auto [label, layer] : {pair<string_view, MapperGeometryLayer> {"Geometry box", MapperGeometryLayer::Box}, {"Geometry footprint", MapperGeometryLayer::Footprint}, {"Geometry strips", MapperGeometryLayer::Strips}, {"Exploded strips", MapperGeometryLayer::ExplodedStrips}}) {
+            INFO(label);
+
+            draw_text(draw_menu);
+
+            // Menu bar items live under the "##MenuBar" id scope that ImGui pushes inside the bar window
+            auto menu_bar {ImGuiTestHarness::FindWindow("##MainMenuBar")};
+            REQUIRE(menu_bar);
+
+            ImGui::NewFrame();
+            ImGui::OpenPopupEx(ImHashStr("View", 0, ImHashStr("##MenuBar", 0, menu_bar->ID)), ImGuiPopupFlags_None);
+            REQUIRE_NOTHROW(draw_menu());
+            ImGui::Render();
+            draw_text(draw_menu);
+
+            auto menu_window {ImGuiTestHarness::FindWindow("View###Menu_00")};
+            REQUIRE(menu_window);
+            ImGui::ClearActiveID();
+            ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window.as_ptr(), label));
+            draw_text(draw_menu);
+
+            CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+        }
+
+        CHECK(mapper->GeometryLayers == 0x0F);
+    }
+
+    SECTION("TheControlsWindowTogglesTheLayers")
+    {
+        auto draw_controls {[&] { mapper->DrawMapWindowImGui(); }};
+
+        for (auto [label, layer] : {pair<string_view, MapperGeometryLayer> {"Geometry box", MapperGeometryLayer::Box}, {"Geometry footprint", MapperGeometryLayer::Footprint}, {"Geometry strips", MapperGeometryLayer::Strips}, {"Exploded strips", MapperGeometryLayer::ExplodedStrips}}) {
+            INFO(label);
+
+            draw_text(draw_controls);
+            REQUIRE(ImGuiTestHarness::ActivateItem("Controls", label));
+            draw_text(draw_controls);
+
+            CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+        }
+
+        // A second press switches the layer off again
+        draw_text(draw_controls);
+        REQUIRE(ImGuiTestHarness::ActivateItem("Controls", "Geometry box"));
+        draw_text(draw_controls);
+
+        CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, MapperGeometryLayer::Box));
+        CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, MapperGeometryLayer::Strips));
+    }
+
+    SECTION("TheInspectorShowsTheGeometryOfTheSelectedItem")
+    {
+        mapper->SelectAdd(bench);
+        REQUIRE(mapper->GetInspectorEntity() == bench.as_ptr());
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        INFO(text);
+        CHECK(text.find("Angles") != string::npos);
+        CHECK(text.find("0, 60") != string::npos);
+        CHECK(text.find("Set angle") != string::npos);
+        CHECK(text.find("Effective angle") != string::npos);
+        CHECK(text.find("Footprint source") != string::npos);
+        CHECK(text.find("Box") != string::npos);
+        CHECK(text.find("Shift") != string::npos);
+        CHECK(text.find("Warning") == string::npos);
+    }
+
+    SECTION("TheInspectorAndTheConsoleReportWarningsOnce")
+    {
+        auto count_warning_messages {[&] {
+            int32_t count {0};
+
+            for (const auto& message : mapper->MessBox) {
+                if (message.Mess.find("horizontally") != string::npos) {
+                    count++;
+                }
+            }
+
+            return count;
+        }};
+
+        REQUIRE(count_warning_messages() == 0);
+
+        mapper->SelectAdd(oversized);
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 3; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        INFO(text);
+        CHECK(text.find("Warning") != string::npos);
+        CHECK(text.find("horizontally") != string::npos);
+
+        // The console line comes with the selection and is not repeated by the frames
+        CHECK(count_warning_messages() == 1);
+
+        mapper->SelectAdd(bench);
+        CHECK(count_warning_messages() == 1);
+    }
+
+    SECTION("ThePaletteShowsTheAnglesWithoutPlacingAnything")
+    {
+        mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+        REQUIRE(mapper->ActiveItemProtos);
+
+        hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+        int32_t proto_index {-1};
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == geometry_a) {
+                proto_index = i;
+            }
+        }
+
+        REQUIRE(proto_index >= 0);
+        mapper->SetActiveProtoIndex(proto_index);
+
+        size_t items_before {map->GetItems().size()};
+        int32_t cur_mode_before {mapper->CurMode};
+        mdir place_dir_before {mapper->PlaceItemDir};
+        mapper->GeometryLayers = 0x07;
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }
+
+        INFO(text);
+
+        for (string_view angle_label : {"Angle 30", "Angle 90", "Angle 150"}) {
+            CHECK(text.find(angle_label) != string::npos);
+        }
+
+        CHECK(map->GetItems().size() == items_before);
+        CHECK(mapper->CurMode == cur_mode_before);
+        CHECK(mapper->PlaceItemDir == place_dir_before);
+        CHECK_FALSE(mapper->CanUndo());
+
+        // A picture without geometry shows no angle preview
+        mapper->GeometryLayers = 0;
+        hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == tile_a) {
+                mapper->SetActiveProtoIndex(i);
+            }
+        }
+
+        text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        CHECK(text.find("Angle 30") == string::npos);
+    }
+
+    SECTION("AFrameWithEveryLayerDrawsForTheSelectionAndForTheWholeMap")
+    {
+        mapper->GeometryLayers = 0x0F;
+
+        // Nothing selected: every visible item with geometry gets its layers
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+
+        // A selection limits the layers to the selected items and adds the exploded strips
+        mapper->SelectAdd(bench);
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+    }
+
+    SECTION("TheLabelsAreDrawnThroughImGuiWithoutAGameFont")
+    {
+        mapper->SelectAdd(bench);
+
+        mapper->GeometryLayers = 0;
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+        CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size == 0);
+        ImGui::Render();
+
+        mapper->GeometryLayers = static_cast<uint8_t>(MapperGeometryLayer::Footprint);
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+        CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size > 0);
+        ImGui::Render();
+    }
+}
+
+TEST_CASE("MapperGeometryWarningsSummarizeBulkSelection")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_OVERSIZED, 8, 8, "Dir = 30") + MakeItemBlock(11, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(12, GEOMETRY_BENCH, 16, 8, "Dir = 0")};
+    auto map {mapper->LoadMapFromText("BulkMap", "BulkMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> first {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> second {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> bench {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto count_messages {[&](string_view text) {
+        int32_t count {0};
+
+        for (const auto& message : mapper->MessBox) {
+            if (message.Mess.find(text) != string::npos) {
+                count++;
+            }
+        }
+
+        return count;
+    }};
+
+    SECTION("ASingleSelectionKeepsItsOwnLine")
+    {
+        mapper->SelectAdd(first);
+
+        CHECK(count_messages("horizontally") == 1);
+        CHECK(count_messages("selected items have geometry warnings") == 0);
+
+        mapper->SelectAdd(second);
+
+        CHECK(count_messages("horizontally") == 2);
+    }
+
+    SECTION("SelectAllPrintsOneSummary")
+    {
+        mapper->SelectItemsEnabled = true;
+        mapper->SelectAll();
+
+        REQUIRE(mapper->SelectedEntities.size() >= 3);
+        CHECK(count_messages("horizontally") == 0);
+        REQUIRE(count_messages("2 selected items have geometry warnings; first: ") == 1);
+        CHECK(count_messages(GEOMETRY_OVERSIZED) == 1);
+    }
+
+    SECTION("AnExplicitBatchPrintsTheSummaryWhenItEnds")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(second);
+        mapper->SelectAdd(bench);
+
+        CHECK(mapper->MessBox.empty());
+
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
+        CHECK(count_messages("horizontally") == 0);
+    }
+
+    SECTION("ABatchWithOneWarnedItemKeepsItsLine")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(bench);
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("horizontally") == 1);
+        CHECK(count_messages("selected items have geometry warnings") == 0);
+    }
+
+    SECTION("NestedBatchesFlushWhenTheOutermostEnds")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(second);
+        mapper->EndSelectionBatch();
+
+        CHECK(mapper->MessBox.empty());
+
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
     }
 }
 

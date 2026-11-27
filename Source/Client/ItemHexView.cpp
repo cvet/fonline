@@ -47,7 +47,7 @@ void ItemHexView::SetupSprite(ptr<MapSprite> mspr)
 {
     HexView::SetupSprite(mspr);
 
-    mspr->SetElevation(GetIsTile() && GetIsRoofTile() ? numeric_cast<int16_t>(_engine->Settings->Geometry.MapRoofElevation) : GetElevation());
+    mspr->SetElevation(GetDrawElevation());
     mspr->SetColor(GetColorize() ? GetColorizeColor() : ucolor::clear);
     mspr->SetEggAppearence(GetEggType());
     mspr->SetEggStructure(GetIsWall() || (GetIsTile() && GetIsRoofTile()));
@@ -261,6 +261,20 @@ auto ItemHexView::GetGeometryScreenShift() const -> ipos32
     auto angle {ItemFootprint::GetAngle(*_engine, GetPicMap(), GetDir())};
 
     return angle ? angle->ScreenShift : ipos32 {};
+}
+
+auto ItemHexView::GetStrips(mpos hex) const -> vector<ItemStrip>
+{
+    if (GetIsTile() || GetDrawFlatten()) {
+        return {};
+    }
+
+    return ItemFootprint::GetStrips(*_engine, GetPicMap(), hex, GetDir(), _map->GetSize());
+}
+
+auto ItemHexView::GetDrawElevation() const -> int16_t
+{
+    return GetIsTile() && GetIsRoofTile() ? numeric_cast<int16_t>(_engine->Settings->Geometry.MapRoofElevation) : GetElevation();
 }
 
 auto ItemHexView::GetFootprintHexes() const -> vector<mpos>

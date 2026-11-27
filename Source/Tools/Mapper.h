@@ -170,6 +170,7 @@ public:
     auto BeginMapperFrameInput() -> bool;
     void ProcessMapperInputEvent(const InputEvent& ev);
     void DrawMapperFrame();
+    void DrawGeometryLayers();
     void HandleMapperKeyboardEvent(const InputEvent& ev);
     void HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
     void HandleShiftMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
@@ -219,6 +220,9 @@ public:
     void DeleteEntity(ptr<ClientEntity> entity);
     void SelectAdd(ptr<ClientEntity> entity, optional<mpos> hex = std::nullopt, bool skip_refresh = false);
     void SelectAll();
+    // Warnings of items selected inside a batch are summarized when the outermost batch ends
+    void BeginSelectionBatch();
+    void EndSelectionBatch();
     void SelectRemove(ptr<ClientEntity> entity, bool skip_refresh = false);
     void SelectClear();
     auto SelectMove(bool hex_move, int32_t& offs_hx, int32_t& offs_hy, int32_t& offs_x, int32_t& offs_y) -> bool;
@@ -438,6 +442,11 @@ public:
     bool SpritesCanDraw {};
     uint8_t SelectAlpha {100};
     ucolor SelectContourColor {255, 215, 40};
+    // Debug layers of sprite-geometry items, a MapperGeometryLayer bit set
+    uint8_t GeometryLayers {};
+    int32_t SelectionBatchDepth {};
+    vector<string> PendingGeometryWarningItems {};
+    vector<string> PendingGeometryWarningLines {};
 
 private:
     auto GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>;
@@ -483,6 +492,10 @@ private:
     auto IsInspectorValueSameAsProto(ptr<const Entity> entity, ptr<const Property> prop, string_view value_text) const -> bool;
     void UpdateLocalConfigValue(CacheStorage& cache, string_view key, string_view value) const;
     void SetSelectionContour(ptr<ClientEntity> entity, ucolor color) const;
+    void DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item);
+    void DrawGeometryAnglePreview(ptr<const ProtoItem> proto);
+    void ReportGeometryWarnings(ptr<const ItemHexView> item);
+    void FlushGeometryWarnings();
 
     // Per-user editor settings (currently the ImGui window layout). Registry-backed on Windows, file-backed
     // elsewhere; distinct from the resource Cache so tool preferences do not live in the baked-resource store
