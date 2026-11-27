@@ -1790,7 +1790,7 @@ void MapperEngine::DrawMainPanelImGui()
 
             ImGui::Separator();
 
-            auto geometry_menu_item {[this](string_view_nt label, MapperGeometryLayer layer) {
+            auto geometry_menu_item {[this](const string& label, MapperGeometryLayer layer) {
                 bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
 
                 if (ImGui::MenuItem(label.c_str(), nullptr, &enabled)) {
@@ -2819,7 +2819,7 @@ void MapperEngine::DrawMapWindowImGui()
     }
 
     if (ImGui::CollapsingHeader("Geometry")) {
-        auto draw_geometry_checkbox {[this](string_view_nt label, MapperGeometryLayer layer) {
+        auto draw_geometry_checkbox {[this](const string& label, MapperGeometryLayer layer) {
             bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
 
             if (ImGui::Checkbox(label.c_str(), &enabled)) {

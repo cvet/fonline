@@ -15,7 +15,7 @@ FO_DECLARE_EXCEPTION(SpriteGeometryBakerException);
 class SpriteGeometryBaker final : public BaseBaker
 {
 public:
-    static constexpr string_view_nt NAME {"SpriteGeometry"};
+    static constexpr string_view NAME {"SpriteGeometry"};
 
     explicit SpriteGeometryBaker(shared_ptr<BakingContext> ctx);
     SpriteGeometryBaker(const SpriteGeometryBaker&) = delete;
