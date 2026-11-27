@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d0419e0f7558ff8bf0ec75007d1f641d50cbd334f0c8284c2df368084f2ef790"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ea8d30e2cd16a1069a8aaef3776eb288be69780048d77ac2be0a8a0526c1b511"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- xwin обновлён с 0.9.0 до 0.10.0 — последний релиз. С 0.9.0 подготовка дерева Windows SDK падает на текущих манифестах Microsoft: splat `x86` останавливался с `unable to find SDK libs for 'x86'`, splat `x86_64` — с `unable to find x86_64 headers for Win11SDK_10.0.26100`. 0.10.0 читает исправленные пути манифестов и завершает оба splat; дополнительно он устанавливает заголовки OneCoreUAP для каждой архитектуры и добавляет символические ссылки для ещё нескольких отладочных библиотек.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace xwin`, чтобы заменить дерево: preparer удаляет прежние каталоги `xwin`, `xwin-tool` и `xwin-extra` и скачивает закреплённый релиз.
+
+## 2026.1.170-dev - 2026-11-30
 
 ### Исправлено
 

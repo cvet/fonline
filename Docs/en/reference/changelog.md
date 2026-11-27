@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Changed
+
+- Update xwin from 0.9.0 to 0.10.0, the latest release. With 0.9.0 the preparation of the Windows SDK tree fails against the current Microsoft manifests: the `x86` splat stopped with `unable to find SDK libs for 'x86'` and the `x86_64` splat with `unable to find x86_64 headers for Win11SDK_10.0.26100`. 0.10.0 reads the corrected manifest paths and completes both splats; it also installs the OneCoreUAP headers for each architecture and adds symlinks for more debug libraries.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace xwin` once to replace the tree: the preparer removes the previous `xwin`, `xwin-tool` and `xwin-extra` directories and downloads the pinned release.
+
+## 2026.1.170-dev - 2026-11-30
+
 ### Fixed
 
 - The `win32` cross build with clang-cl failed in `StackTrace.cpp`. `stack_trace::save_resume_point` is a naked function on x86, and clang-cl rejects the C++ statement in front of its assembly block (`non-ASM statement in naked function is not supported`). The statement is now left out of clang builds; the MSVC build does not change.
