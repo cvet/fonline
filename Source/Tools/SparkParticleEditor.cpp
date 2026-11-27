@@ -8,6 +8,7 @@
 #include "Application.h"
 #include "ImGuiStuff.h"
 #include "Mapper.h"
+#include "ResourceDefaults.h"
 #include "SparkExtension.h"
 #include "SpriteResource.h"
 #include "VisualParticles.h"
@@ -352,7 +353,7 @@ SparkParticleEditor::SparkParticleEditor(string_view asset_path, ptr<GlobalSetti
     _closePopupTitle {strex("Unsaved SPARK particle changes###SparkParticleEditorClose_{}", asset_path)},
     _onSaved {std::move(on_saved)}
 {
-    auto fofx_files {raw_resources->FilterFiles("fofx")};
+    auto fofx_files {raw_resources->FilterFiles(ResourceExtensions::Fofx)};
 
     for (const auto& file_header : fofx_files) {
         _impl->_allEffects.emplace_back(string(file_header.GetPath()));

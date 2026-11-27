@@ -5,6 +5,7 @@
 
 #include "AnyData.h"
 #include "ImageImport.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -77,7 +78,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
     if (fofrm.HasKey("", "Effect")) {
         recipe.Effect = string {fofrm.GetAsStr("", "Effect")};
         string effect_ext {static_cast<string&&>(strex(recipe.Effect).get_file_extension())};
-        FO_VERIFY_AND_THROW(effect_ext == "fofx", "FOFRM Effect requires a .fofx effect resource path", fname, recipe.Effect);
+        FO_VERIFY_AND_THROW(effect_ext == ResourceExtensions::Fofx, "FOFRM Effect requires a .fofx effect resource path", fname, recipe.Effect);
         FO_VERIFY_AND_THROW(recipe.Effect.size() <= std::numeric_limits<uint16_t>::max(), "FOFRM Effect path exceeds the serialized length", fname, recipe.Effect.size());
     }
 

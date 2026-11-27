@@ -70,7 +70,7 @@ auto EffectBaker::CollectResourceDependencies(const FileCollection& files, strin
     ignore_unused(providers);
     vector<string> result {};
 
-    if (strex(path).get_file_extension() != "fofx") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Fofx) {
         return result;
     }
 
@@ -121,7 +121,7 @@ void EffectBaker::BakeFiles(const FileCollection& files, string_view target_path
         for (const auto& file_header : files) {
             string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-            if (ext != "fofx") {
+            if (ext != ResourceExtensions::Fofx) {
                 continue;
             }
 
@@ -141,11 +141,11 @@ void EffectBaker::BakeFiles(const FileCollection& files, string_view target_path
         }
     }
     else {
-        if (!strex(target_path).get_file_extension().starts_with("fofx")) {
+        if (!strex(target_path).get_file_extension().starts_with(ResourceExtensions::Fofx)) {
             return;
         }
 
-        string base_name {static_cast<string&&>(strex(target_path).change_file_extension("fofx"))};
+        string base_name {static_cast<string&&>(strex(target_path).change_file_extension(ResourceExtensions::Fofx))};
         auto file {files.FindFileByPath(base_name)};
 
         if (!file) {

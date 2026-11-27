@@ -19,6 +19,7 @@
 #include "ImageBaker-Zar.h"
 #include "ImageDependencyCache.h"
 #include "ImageDependencyGraph.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 #include "SpriteMeshing.h"
 #include "SpriteResource.h"
@@ -44,7 +45,7 @@ struct SpriteInfoBakingStats
 ImageBaker::ImageBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource)
 {
-    AddLoader(ImageBakerFofrm::Load, {"fofrm"});
+    AddLoader(ImageBakerFofrm::Load, {string {ResourceExtensions::Fofrm}});
 #if FO_IMAGE_FRM
     AddLoader(ImageBakerFrm::Load, {"frm"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
     AddLoader(ImageBakerFrm::LoadFrX, {"fr0"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
@@ -299,7 +300,7 @@ auto ImageBaker::CollectResourceDependencies(const FileCollection& files, string
     ignore_unused(providers);
     vector<string> result {};
 
-    if (strex(path).get_file_extension() != "fofrm") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Fofrm) {
         return result;
     }
 

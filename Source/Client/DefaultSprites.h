@@ -6,6 +6,7 @@
 #include "Common.h"
 
 #include "Rendering.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "SpriteManager.h"
 #include "SpriteResource.h"
@@ -132,7 +133,7 @@ public:
     auto operator=(DefaultSpriteFactory&&) noexcept -> DefaultSpriteFactory& = delete;
     ~DefaultSpriteFactory() override = default;
 
-    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {"fofrm", "frm", "fr0", "rix", "art", "zar", "til", "mos", "bam", "png", "tga"}; }
+    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {string {ResourceExtensions::Fofrm}, "frm", "fr0", "rix", "art", "zar", "til", "mos", "bam", "png", "tga"}; }
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;
     auto LoadSpriteAsQuad(hstring path, AtlasType atlas_type) -> shared_ptr<AtlasSprite>;

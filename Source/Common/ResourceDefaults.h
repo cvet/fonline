@@ -7,6 +7,13 @@
 
 FO_BEGIN_NAMESPACE
 
+// Extensions of the resource formats the bakers and loaders select by name, in the lowercase form get_file_extension returns
+namespace ResourceExtensions
+{
+    inline constexpr string_view Fofrm {"fofrm"};
+    inline constexpr string_view Fofx {"fofx"};
+}
+
 namespace EffectDefaults
 {
     inline constexpr string_view Sprite2D {"Effects/2D_Default.fofx"};

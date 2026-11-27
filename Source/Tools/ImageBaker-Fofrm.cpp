@@ -8,6 +8,7 @@
 #include "EffectBaker.h"
 #include "ImageRecipe.h"
 #include "ImageTransforms.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -385,7 +386,7 @@ namespace ImageBakerFofrm
         vector<string> errors {};
 
         for (const FileHeader& header : sources) {
-            if (strex(header.GetPath()).get_file_extension() != "fofrm") {
+            if (strex(header.GetPath()).get_file_extension() != ResourceExtensions::Fofrm) {
                 continue;
             }
 
