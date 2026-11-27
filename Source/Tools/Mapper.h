@@ -81,6 +81,13 @@ public:
         int32_t CleanUndoDepth {-1};
     };
 
+    struct PropertyTextEdit
+    {
+        ident_t EntityId {};
+        string OldText {};
+        string NewText {};
+    };
+
     struct MoveCommandEntry
     {
         ident_t EntityId {};
@@ -150,13 +157,14 @@ public:
     [[nodiscard]] auto GetMapperTrackOverlayKinds() const noexcept -> const vector<int32_t>& { return MapperTrackOverlayKinds; }
     [[nodiscard]] auto IsItemMode() const -> bool { return ActiveItemProtos && ActiveProtoScroll; }
     [[nodiscard]] auto IsCritMode() const -> bool { return ActiveCritterProtos && ActiveProtoScroll; }
+    [[nodiscard]] auto CanRotateItems() const -> bool;
     [[nodiscard]] auto IsImGuiMouseCaptured() const -> bool;
     [[nodiscard]] auto IsImGuiTextInputActive() const -> bool;
 
     void Shutdown() override;
 
     void InitIface();
-    auto GetPreviewSprite(hstring fname) -> nptr<Sprite>;
+    auto GetPreviewSprite(hstring fname, mdir dir) -> nptr<Sprite>;
     void SetInputLocked(bool locked) noexcept;
     void MapperMainLoop();
     auto BeginMapperFrameInput() -> bool;
@@ -215,9 +223,12 @@ public:
     void SelectClear();
     auto SelectMove(bool hex_move, int32_t& offs_hx, int32_t& offs_hy, int32_t& offs_x, int32_t& offs_y) -> bool;
     void SelectDelete();
+    void HandleRotateItemsHotkey(bool reverse);
+    void RotateItems(int32_t step);
+    void RotateSelectedItems(int32_t step);
 
     auto CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>;
-    auto CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<ItemView>;
+    auto CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optional<mdir> dir = std::nullopt) -> ptr<ItemView>;
     auto CloneEntity(ptr<Entity> entity) -> nptr<Entity>;
     void PushManualScroll();
     void PushLayerVisibility();
@@ -238,7 +249,7 @@ public:
     void BufferPaste();
 
     void DrawInspectorImGui();
-    auto ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text) -> bool;
+    auto ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text, bool apply_to_siblings = true) -> bool;
     void ApplyInspectorPropertyEdit(ptr<Entity> entity);
     void ResetInspectorPropertyEditState();
     auto CancelInspectorPropertyEdit() -> bool;
@@ -304,7 +315,7 @@ public:
     unordered_map<ptr<MapView>, UndoContext> UndoContexts {};
     vector<nptr<const Property>> ShowProps {};
     bool PressedKeys[0x100] {};
-    unordered_map<hstring, shared_ptr<Sprite>> PreviewSprites {};
+    unordered_map<pair<hstring, int32_t>, shared_ptr<Sprite>> PreviewSprites {};
     int32_t CurMode {};
     shared_ptr<Sprite> CurPDef {};
     shared_ptr<Sprite> CurPHand {};
@@ -362,6 +373,7 @@ public:
     nptr<vector<ptr<const ProtoItem>>> ActiveItemProtos {};
     nptr<vector<ptr<const ProtoCritter>>> ActiveCritterProtos {};
     mdir CritterDir {};
+    mdir PlaceItemDir {};
     nptr<int32_t> ActiveProtoScroll {};
     int32_t ProtoWidth {};
     int32_t ProtosOnScreen {};
@@ -446,6 +458,9 @@ private:
     auto ScaleZoomValue(float32_t current_zoom, float32_t factor) const -> float32_t;
     auto GetTileLayerFromKey(KeyCode key) const -> optional<int32_t>;
     auto GetNextCritterDir(mdir dir) const -> mdir;
+    auto GetActiveItemProto() const -> nptr<const ProtoItem>;
+    auto GetPlaceItemProto() const -> nptr<const ProtoItem>;
+    void ReseedPlaceItemDir();
     void AdvanceCritterDir(ptr<CritterHexView> cr) const;
     void ToggleMapVisibilityFlag(MapLayers layer);
     auto ContainsCaseInsensitive(string_view text, string_view filter) const -> bool;

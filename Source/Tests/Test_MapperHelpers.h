@@ -39,6 +39,10 @@ namespace MapperTests
     constexpr auto TILE_A {"MapperMergeTileA"}; // SameSibling (spatial, adjacency-based merge)
     constexpr auto TILE_B {"MapperMergeTileB"}; // SameSibling
     constexpr auto TILE_U {"MapperMergeTileU"}; // AnyUnique (position-independent same-proto+same-data merge)
+    constexpr auto GEOMETRY_A {"MapperGeometryA"}; // Static SameSibling item whose picture has three sprite-geometry angles
+    constexpr auto GEOMETRY_B {"MapperGeometryB"}; // Static SameSibling item whose angle 210 has a bent three-hex footprint
+    constexpr auto GEOMETRY_TILE {"MapperGeometryTile"}; // Tile prototype that uses the three-angle picture
+    constexpr string_view BENT_SPRITE_PATH {"gfx/mapper_bent.fofrm"};
 
     inline auto MakeMapperTestSettings() -> GlobalSettings
     {
@@ -754,6 +758,63 @@ namespace MapperMergeTest
 
 #endif
 
+    // Three-angle sprite with footprint lines: angle 30 covers the origin hex only, angle 90 adds its east
+    // neighbour and angle 150 its south-east neighbour; every angle has its own sprite size and screen shift
+    inline auto MakeMapperGeometryResources() -> vector<pair<string, vector<uint8_t>>>
+    {
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = string {BakerTests::ANGLE_SPRITE_PATH};
+        entry.ResourcePath = string {BakerTests::ANGLE_SPRITE_PATH};
+        entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        entry.Geometry.FootprintCoverage = 50;
+
+        ipos32 origin {};
+        ipos32 east {};
+        ipos32 south_east {};
+        GeometryHelper::MoveHexByDirUnsafe(east, hdir::East);
+        GeometryHelper::MoveHexByDirUnsafe(south_east, hdir::SouthEast);
+
+        vector<vector<ipos32>> footprints {{origin}, {origin, east}, {origin, south_east}};
+        int16_t angles[] {30, 90, 150};
+        ipos32 screen_shifts[] {{2, -1}, {5, 3}, {-4, 6}};
+
+        for (size_t i {0}; i < 3; i++) {
+            SpriteGeometryAngle angle {};
+            angle.Angle = angles[i];
+            angle.ScreenShift = screen_shifts[i];
+            angle.MultihexLines = SpriteGeometryHelper::EncodeMultihexLines(footprints[i], origin);
+            angle.StripHexes = {0};
+            entry.Geometry.Angles.emplace_back(std::move(angle));
+        }
+
+        // Angle 30 is a single hex and angle 210 bends around the origin through the east and south-east neighbours
+        SpriteGeometryFileEntry bent_entry {};
+        bent_entry.SourcePath = string {BENT_SPRITE_PATH};
+        bent_entry.ResourcePath = string {BENT_SPRITE_PATH};
+        bent_entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        bent_entry.Geometry.FootprintCoverage = 50;
+
+        vector<vector<ipos32>> bent_footprints {{origin}, {origin, east, south_east}};
+        int16_t bent_angles[] {30, 210};
+
+        for (size_t i {0}; i < 2; i++) {
+            SpriteGeometryAngle angle {};
+            angle.Angle = bent_angles[i];
+            angle.MultihexLines = SpriteGeometryHelper::EncodeMultihexLines(bent_footprints[i], origin);
+            angle.StripHexes = {0};
+            bent_entry.Geometry.Angles.emplace_back(std::move(angle));
+        }
+
+        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry})};
+
+        vector<pair<string, vector<uint8_t>>> resources {};
+        resources.emplace_back(string {BakerTests::ANGLE_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}, isize32 {8, 4}}));
+        resources.emplace_back(string {BENT_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+        resources.emplace_back(string {"SpriteGeometry/MapperGeometry.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+        return resources;
+    }
+
     inline auto MakeMapperTestResources(string_view critter_model = {}) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property",
@@ -808,12 +869,37 @@ namespace MapperMergeTest
             proto.SetPicMap(tile_pic);
         }};
 
+        // A standing item whose picture carries sprite geometry, so its direction picks the angle
+        hstring geometry_pic {proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+
+        auto configure_geometry {[geometry_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(geometry_pic);
+        }};
+
+        hstring bent_pic {proto_engine.Hashes.to_hashed_string(BENT_SPRITE_PATH)};
+
+        auto configure_bent {[bent_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bent_pic);
+        }};
+
+        auto configure_geometry_tile {[geometry_pic](ProtoItem& proto) {
+            proto.SetIsTile(true);
+            proto.SetPicMap(geometry_pic);
+        }};
+
         vector<pair<string, function<void(ProtoItem&)>>> tile_protos {};
         tile_protos.emplace_back(string(TILE_A), configure_tile);
         tile_protos.emplace_back(string(TILE_B), configure_tile);
         tile_protos.emplace_back(string(TILE_U), configure_unique);
         tile_protos.emplace_back(string(SCENERY_A), configure_scenery);
         tile_protos.emplace_back(string(WALL_A), configure_wall);
+        tile_protos.emplace_back(string(GEOMETRY_A), configure_geometry);
+        tile_protos.emplace_back(string(GEOMETRY_B), configure_bent);
+        tile_protos.emplace_back(string(GEOMETRY_TILE), configure_geometry_tile);
 
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, tile_protos)};
 
@@ -841,6 +927,11 @@ namespace MapperMergeTest
         }
 
         runtime_source->AddFile(TILE_PICTURE, BakerTests::MakeMinimalBakedSprite(32, 16));
+
+        for (auto& [path, data] : MakeMapperGeometryResources()) {
+            runtime_source->AddFile(path, std::move(data));
+        }
+
         runtime_source->AddFile("CurDefault.png", BakerTests::MakeMinimalBakedSprite());
         runtime_source->AddFile("CurHand.png", BakerTests::MakeMinimalBakedSprite());
 

@@ -3611,4 +3611,781 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
     }
 }
 
+static void SetupMapperImGui()
+{
+    REQUIRE(ImGui::GetCurrentContext() == nullptr);
+    ImGuiExt::Init();
+
+    ImGuiIO& io {ImGui::GetIO()};
+    io.DisplaySize = ImVec2 {1920.0f, 1080.0f};
+    io.DeltaTime = 1.0f / 60.0f;
+    io.IniFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+}
+
+static void DestroyMapperImGui() noexcept
+{
+    safe_call([] {
+        if (ImGui::GetCurrentContext() != nullptr) {
+            ImGui::DestroyContext();
+        }
+    });
+}
+
+static void PressMapperKey(ptr<MapperEngine> mapper, KeyCode code)
+{
+    InputEvent down {};
+    down.Type = InputEvent::EventType::KeyDownEvent;
+    down.KeyDown.Code = code;
+    mapper->ProcessMapperInputEvent(down);
+
+    InputEvent up {};
+    up.Type = InputEvent::EventType::KeyUpEvent;
+    up.KeyUp.Code = code;
+    mapper->ProcessMapperInputEvent(up);
+}
+
+static void ClickMapperMouse(ptr<MapperEngine> mapper, ipos32 screen_pos)
+{
+    mapper->MousePos = screen_pos;
+
+    InputEvent down {};
+    down.Type = InputEvent::EventType::MouseDownEvent;
+    down.MouseDown.Button = MouseButton::Left;
+    mapper->ProcessMapperInputEvent(down);
+
+    InputEvent up {};
+    up.Type = InputEvent::EventType::MouseUpEvent;
+    up.MouseUp.Button = MouseButton::Left;
+    mapper->ProcessMapperInputEvent(up);
+}
+
+static auto StepMapperHex(msize map_size, mpos hex, hdir dir, int32_t count = 1) -> mpos
+{
+    ipos32 raw_hex {hex.x, hex.y};
+
+    for (int32_t i {0}; i < count; i++) {
+        GeometryHelper::MoveHexByDirUnsafe(raw_hex, dir);
+    }
+
+    return map_size.from_raw_pos(raw_hex);
+}
+
+static auto GetMapperUndoDepth(ptr<MapperEngine> mapper, ptr<MapView> map) -> size_t
+{
+    auto ctx {mapper->GetUndoContext(nptr<MapView> {map}, false)};
+    return ctx ? ctx->UndoStack.size() : 0;
+}
+
+static auto GetItemFootprintEntries(ptr<const ItemHexView> item) -> vector<mpos>
+{
+    auto entries {item->GetMultihexEntries()};
+    return entries ? *entries : vector<mpos> {};
+}
+
+TEST_CASE("MapperRotatesSelectedItems")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // Item 13 is a same-prototype neighbour of item 10 that the tests never select
+    mpos neighbour_hex {StepMapperHex(msize {32, 32}, mpos {5, 5}, hdir::East)};
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90") + MakeItemBlock(12, TILE_A, 25, 25) + MakeItemBlock(13, GEOMETRY_A, neighbour_hex.x, neighbour_hex.y, "Dir = 150")};
+    auto map {mapper->LoadMapFromText("RotateMap", "RotateMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+    mpos east_of_a {StepMapperHex(map->GetSize(), item_a->GetHex(), hdir::East)};
+    mpos east_of_b {StepMapperHex(map->GetSize(), item_b->GetHex(), hdir::East)};
+    mpos south_east_of_b {StepMapperHex(map->GetSize(), item_b->GetHex(), hdir::SouthEast)};
+
+    REQUIRE(item_a->GetSprite()->GetSize() == isize32 {4, 2});
+    REQUIRE(item_b->GetSprite()->GetSize() == isize32 {6, 3});
+    REQUIRE(GetItemFootprintEntries(item_a).empty());
+    REQUIRE(GetItemFootprintEntries(item_b) == vector<mpos> {east_of_b});
+    REQUIRE_FALSE(mapper->IsMapDirty(map));
+
+    mapper->SelectAdd(item_a);
+    mapper->SelectAdd(item_b);
+    mapper->SelectAdd(plain);
+    REQUIRE(mapper->SelectedEntities.size() == 3);
+
+    size_t undo_depth_before {GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr())};
+
+    SECTION("TheHotkeyStepsEveryItemToItsNextAngleWithOneUndo")
+    {
+        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_a->GetSpriteOffset() == ipos32 {5, 3});
+        CHECK(GetItemFootprintEntries(item_a) == vector<mpos> {east_of_a});
+
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item_b->GetSpriteOffset() == ipos32 {-4, 6});
+        CHECK(GetItemFootprintEntries(item_b) == vector<mpos> {south_east_of_b});
+
+        CHECK(plain->GetDir() == mdir {});
+        CHECK(mapper->IsMapDirty(map));
+
+        REQUIRE(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before + 1);
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(item_a->GetSpriteOffset() == ipos32 {2, -1});
+        CHECK(GetItemFootprintEntries(item_a).empty());
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_b->GetSpriteOffset() == ipos32 {5, 3});
+        CHECK(GetItemFootprintEntries(item_b) == vector<mpos> {east_of_b});
+        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+    }
+
+    SECTION("OnlySelectedItemsRotateAndUndoReplaysExactlyThem")
+    {
+        ptr<ItemHexView> neighbour {map->GetItem(ident_t {13}).as_ptr()};
+        REQUIRE(neighbour->GetHex() == neighbour_hex);
+        REQUIRE(neighbour->GetDir() == mdir {150});
+
+        mapper->SelectClear();
+        mapper->SelectAdd(item_a);
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(neighbour->GetDir() == mdir {150});
+        CHECK(item_b->GetDir() == mdir {90});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(neighbour->GetDir() == mdir {150});
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(neighbour->GetDir() == mdir {150});
+    }
+
+    SECTION("TwoSelectedItemsRotateIndependentlyAndUndoRestoresEach")
+    {
+        mapper->SelectClear();
+        mapper->SelectAdd(item_a);
+        mapper->SelectAdd(item_b);
+
+        mapper->HandleRotateItemsHotkey(false);
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {150});
+        CHECK(item_b->GetDir() == mdir {30});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {150});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheReverseHotkeyWrapsAroundTheAngles")
+    {
+        mapper->HandleRotateItemsHotkey(true);
+
+        CHECK(item_a->GetDir() == mdir {150});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item_b->GetDir() == mdir {30});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(GetItemFootprintEntries(item_b).empty());
+        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before + 1);
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheSavedMapKeepsTheNewDirections")
+    {
+        mapper->RotateSelectedItems(1);
+
+        string saved {map->SaveToText("RotateSaved")};
+        CHECK(saved.find("Dir = 90") != string::npos);
+        CHECK(saved.find("Dir = 150") != string::npos);
+        CHECK(saved.find("Dir = 30") == string::npos);
+    }
+
+    SECTION("ItemsWithoutGeometryAreSkipped")
+    {
+        mapper->SelectClear();
+        mapper->SelectAdd(plain);
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(plain->GetDir() == mdir {});
+        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+        CHECK_FALSE(mapper->IsMapDirty(map));
+    }
+
+    SECTION("TypingTextBlocksTheHotkey")
+    {
+        ImGui::GetIO().WantTextInput = true;
+        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+    }
+}
+
+TEST_CASE("MapperEditRefreshesDirAndPicMap")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    auto map {mapper->LoadMapFromText("EditMap", "EditMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30")))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    mpos south_east {StepMapperHex(map->GetSize(), item->GetHex(), hdir::SouthEast)};
+
+    REQUIRE(item->GetSprite()->GetSize() == isize32 {4, 2});
+
+    SECTION("DirEditSwitchesTheSpriteAngleAndFootprint")
+    {
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyDir(), "150"));
+
+        CHECK(item->GetDir() == mdir {150});
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item->GetSpriteOffset() == ipos32 {-4, 6});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+        CHECK(item->GetFootprintHexes() == vector<mpos> {item->GetHex(), south_east});
+    }
+
+    SECTION("PicMapEditReloadsTheSpriteAndDropsTheFootprint")
+    {
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyDir(), "90"));
+        REQUIRE_FALSE(GetItemFootprintEntries(item).empty());
+
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyPicMap(), TILE_PICTURE));
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {32, 16});
+        CHECK(item->GetSpriteOffset() == ipos32 {});
+        CHECK(GetItemFootprintEntries(item).empty());
+
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyPicMap(), BakerTests::ANGLE_SPRITE_PATH));
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK_FALSE(GetItemFootprintEntries(item).empty());
+    }
+
+    SECTION("InspectorEditAndItsUndoRefreshTheItem")
+    {
+        mapper->ShowProps = {item->GetPropertyDir()};
+        mapper->InspectorSelectedLine = 3;
+        mapper->InspectorSelectedLineInitialValue = "30";
+        mapper->InspectorSelectedLineValue = "150";
+
+        mapper->ApplyInspectorPropertyEdit(item);
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item->GetDir() == mdir {30});
+        CHECK(item->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(GetItemFootprintEntries(item).empty());
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+    }
+}
+
+TEST_CASE("MapperPlacesItemsWithChosenDir")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    auto map {mapper->LoadMapFromText("PlaceMap", "PlaceMap.fomap", MakeMapText(""))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+    mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+    map->InstantScrollTo(mpos {12, 12});
+    map->RebuildMap();
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+    hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
+
+    auto pick_proto {[&](hstring proto_id) {
+        REQUIRE(mapper->ActiveItemProtos);
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                mapper->SetActiveProtoIndex(i);
+                mapper->SetCurMode(MapperEngine::CUR_MODE_PLACE_OBJECT);
+                return;
+            }
+        }
+
+        FAIL("Prototype is missing from the item palette");
+    }};
+
+    // The hexes are spread out so that the placed items never merge into one mesh
+    auto screen_pos_of {[&](mpos hex) {
+        ipos32 origin_pos {map->MapToScreenPos(map->GetHexMapPos(hex))};
+        ipos32 found_pos {};
+        bool found {false};
+
+        for (int32_t dy {0}; dy < 40 && !found; dy += 2) {
+            for (int32_t dx {0}; dx < 40 && !found; dx += 2) {
+                mpos hit_hex {};
+                ipos32 pos {origin_pos.x + dx, origin_pos.y + dy};
+
+                if (map->GetHexAtScreen(pos, hit_hex, nullptr) && hit_hex == hex) {
+                    found_pos = pos;
+                    found = true;
+                }
+            }
+        }
+
+        REQUIRE(found);
+        return found_pos;
+    }};
+
+    auto find_item_on {[&](hstring proto_id, mpos hex) -> nptr<ItemHexView> {
+        for (auto& item : map->GetItems()) {
+            if (item->GetProtoId() == proto_id && item->GetHex() == hex) {
+                return item.as_ptr();
+            }
+        }
+
+        return nullptr;
+    }};
+
+    mpos first_hex {12, 12};
+    pick_proto(geometry_a);
+    REQUIRE(mapper->CanRotateItems());
+
+    PressMapperKey(mapper.as_ptr(), KeyCode::R);
+    ClickMapperMouse(mapper.as_ptr(), screen_pos_of(first_hex));
+
+    auto placed {find_item_on(geometry_a, first_hex)};
+    REQUIRE(placed);
+    CHECK(placed->GetDir() == mdir {90});
+    CHECK(placed->GetSprite()->GetSize() == isize32 {6, 3});
+    CHECK(GetItemFootprintEntries(placed.as_ptr()) == vector<mpos> {StepMapperHex(map->GetSize(), first_hex, hdir::East)});
+    CHECK(mapper->CurMode == MapperEngine::CUR_MODE_DEFAULT);
+    CHECK(mapper->IsMapDirty(map));
+
+    ident_t placed_id {placed->GetId()};
+
+    SECTION("UndoRemovesTheItemAndRedoRestoresItsDir")
+    {
+        REQUIRE(mapper->ExecuteUndo());
+        CHECK_FALSE(find_item_on(geometry_a, first_hex));
+
+        REQUIRE(mapper->ExecuteRedo());
+
+        auto restored {map->GetItem(placed_id)};
+        REQUIRE(restored);
+        CHECK(restored->GetDir() == mdir {90});
+        CHECK(restored->GetSprite()->GetSize() == isize32 {6, 3});
+    }
+
+    SECTION("EveryPaletteChoiceStartsFromThePrototypeDirection")
+    {
+        mpos second_hex {12, 17};
+        mpos third_hex {17, 17};
+
+        // Picking the same prototype again forgets the direction chosen before
+        pick_proto(geometry_a);
+        ClickMapperMouse(mapper.as_ptr(), screen_pos_of(second_hex));
+        REQUIRE(find_item_on(geometry_a, second_hex));
+        CHECK(find_item_on(geometry_a, second_hex)->GetDir() == mdir {});
+
+        // Choosing another prototype and coming back starts over too
+        pick_proto(geometry_a);
+        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        CHECK(mapper->PlaceItemDir == mdir {90});
+        pick_proto(tile_a);
+        pick_proto(geometry_a);
+        CHECK(mapper->PlaceItemDir == mdir {});
+
+        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        ClickMapperMouse(mapper.as_ptr(), screen_pos_of(third_hex));
+        REQUIRE(find_item_on(geometry_a, third_hex));
+        CHECK(find_item_on(geometry_a, third_hex)->GetDir() == mdir {90});
+    }
+
+    SECTION("TilePrototypesDoNotTakePartInPlacementRotation")
+    {
+        pick_proto(mapper->Hashes.to_hashed_string(GEOMETRY_TILE));
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+
+        CHECK(mapper->PlaceItemDir == mdir {});
+    }
+}
+
+TEST_CASE("MapperRotateButtonMatchesHotkey")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90")};
+    auto map {mapper->LoadMapFromText("ButtonMap", "ButtonMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    mapper->MapWindowVisible = true;
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+
+    auto draw_frame {[&] {
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapWindowImGui());
+        ImGui::Render();
+    }};
+
+    auto press_button {[&] {
+        draw_frame();
+        REQUIRE(ImGuiTestHarness::ActivateItem("Controls", "Rotate"));
+        draw_frame();
+    }};
+
+    SECTION("PressingTheButtonDoesWhatTheHotkeyDoes")
+    {
+        mapper->SelectAdd(item_a);
+        mapper->SelectAdd(item_b);
+
+        press_button();
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(mapper->IsMapDirty(map));
+        CHECK(mapper->GetUndoLabel() == "Rotate items");
+
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheButtonIsUnavailableWithoutRotatableSelection")
+    {
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        press_button();
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK_FALSE(mapper->CanUndo());
+    }
+
+    SECTION("TheButtonTooltipNamesTheHotkey")
+    {
+        mapper->SelectAdd(item_a);
+        draw_frame();
+        draw_frame();
+
+        auto controls {ImGuiTestHarness::FindWindow("Controls")};
+        REQUIRE(controls);
+
+        ImGuiContext& context {*ImGui::GetCurrentContext()};
+        ImGuiID button_id {ImGuiTestHarness::GetItemId(controls.as_ptr(), "Rotate")};
+        float32_t button_x {controls->Pos.x + 24.0f};
+        bool hovered {false};
+
+        // The button position is not known up front, so the cursor sweeps the window until the button reports a hover
+        for (float32_t y {controls->Pos.y}; y < controls->Pos.y + controls->Size.y && !hovered; y += 2.0f) {
+            ImGui::GetIO().AddMousePosEvent(button_x, y);
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapWindowImGui());
+            hovered = context.HoveredId == button_id;
+            ImGui::Render();
+        }
+
+        REQUIRE(hovered);
+
+        // The tooltip window sizes itself from the previous frame, so the hover is held for one more frame
+        draw_frame();
+
+        auto tooltip {ImGuiTestHarness::FindWindow("##Tooltip_00")};
+        REQUIRE(tooltip);
+        CHECK(tooltip->WasActive);
+
+        float32_t text_width {tooltip->Size.x - ImGui::GetStyle().WindowPadding.x * 2.0f};
+        CHECK(std::abs(text_width - ImGui::CalcTextSize("Rotate selected items, or the placement direction in placement mode (R / Shift+R)").x) < 1.0f);
+    }
+}
+
+TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+
+    REQUIRE(mapper->GetProtoItem(geometry_a));
+    REQUIRE(mapper->GetProtoItem(geometry_a)->GetMultihexLines().empty());
+    REQUIRE(mapper->GetProtoItem(geometry_a)->GetMultihexGeneration() == MultihexGenerationType::SameSibling);
+
+    int32_t map_counter {0};
+
+    // Two items on one row: the offset decides whether the footprint of the first angle reaches the hex between them
+    auto load_pair {[&](string_view dir_a, string_view dir_b, hdir offset_dir, int32_t offset_count) {
+        mpos origin {10, 10};
+        mpos other {StepMapperHex(msize {32, 32}, origin, offset_dir, offset_count)};
+        string body {MakeItemBlock(10, GEOMETRY_A, origin.x, origin.y, strex("Dir = {}", dir_a).str()) + MakeItemBlock(11, GEOMETRY_A, other.x, other.y, strex("Dir = {}", dir_b).str())};
+        string map_name {strex("PairMap{}", map_counter++).str()};
+
+        return mapper->LoadMapFromText(map_name, strex("{}.fomap", map_name).str(), MakeMapText(body));
+    }};
+
+    SECTION("MergeCountsTheFootprintHexesOfTheAngle")
+    {
+        auto joined {load_pair("90", "90", hdir::East, 2)};
+        REQUIRE(joined);
+        CHECK(CountItemsOfProto(joined.as_ptr(), geometry_a) == 1);
+
+        auto apart {load_pair("30", "30", hdir::East, 2)};
+        REQUIRE(apart);
+        CHECK(CountItemsOfProto(apart.as_ptr(), geometry_a) == 2);
+    }
+
+    SECTION("TheFootprintLinesJoinItemsWhoseOriginsAreNotAdjacent")
+    {
+        hstring bent {mapper->Hashes.to_hashed_string(GEOMETRY_B)};
+        msize map_size {32, 32};
+
+        auto footprint_of {[&](mpos origin) { return vector<mpos> {origin, StepMapperHex(map_size, origin, hdir::East), StepMapperHex(map_size, origin, hdir::SouthEast)}; }};
+
+        auto is_near {[&](mpos hex, const vector<mpos>& hexes, bool allow_same) {
+            for (mpos other : hexes) {
+                if (hex == other) {
+                    if (allow_same) {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                for (int32_t i {0}; i < GameSettings::MAP_DIR_COUNT; i++) {
+                    if (StepMapperHex(map_size, hex, hdir(i)) == other) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }};
+
+        // The second origin is two steps away along east minus south-east
+        mpos first {10, 10};
+        mpos second {StepMapperHex(map_size, StepMapperHex(map_size, StepMapperHex(map_size, StepMapperHex(map_size, first, hdir::East), hdir::NorthWest), hdir::East), hdir::NorthWest)};
+
+        // The footprints touch each other while neither origin touches the other footprint
+        bool footprints_touch {false};
+
+        for (mpos hex : footprint_of(first)) {
+            footprints_touch = footprints_touch || is_near(hex, footprint_of(second), true);
+        }
+
+        REQUIRE(footprints_touch);
+        REQUIRE_FALSE(is_near(second, footprint_of(first), true));
+        REQUIRE_FALSE(is_near(first, footprint_of(second), true));
+
+        auto load_bent {[&](string_view dir) {
+            string body {MakeItemBlock(10, GEOMETRY_B, first.x, first.y, strex("Dir = {}", dir).str()) + MakeItemBlock(11, GEOMETRY_B, second.x, second.y, strex("Dir = {}", dir).str())};
+            string map_name {strex("BentMap{}", map_counter++).str()};
+
+            return mapper->LoadMapFromText(map_name, strex("{}.fomap", map_name).str(), MakeMapText(body));
+        }};
+
+        auto joined {load_bent("210")};
+        REQUIRE(joined);
+        CHECK(CountItemsOfProto(joined.as_ptr(), bent) == 1);
+
+        // The single-hex angle leaves the same two origins unconnected
+        auto apart {load_bent("30")};
+        REQUIRE(apart);
+        CHECK(CountItemsOfProto(apart.as_ptr(), bent) == 2);
+    }
+
+    SECTION("ItemsWithDifferentDirsAreNotMerged")
+    {
+        auto same_dir {load_pair("90", "90", hdir::East, 1)};
+        REQUIRE(same_dir);
+        CHECK(CountItemsOfProto(same_dir.as_ptr(), geometry_a) == 1);
+
+        // A clean item matches its prototype, yet it must not join a neighbour that faces another way
+        auto clean_neighbour {load_pair("90", "0", hdir::East, 1)};
+        REQUIRE(clean_neighbour);
+        CHECK(CountItemsOfProto(clean_neighbour.as_ptr(), geometry_a) == 2);
+
+        auto other_dir {load_pair("90", "150", hdir::East, 1)};
+        REQUIRE(other_dir);
+        CHECK(CountItemsOfProto(other_dir.as_ptr(), geometry_a) == 2);
+    }
+
+    SECTION("ClickingAFootprintHexSelectsTheItem")
+    {
+        auto map {load_pair("90", "90", hdir::East, 2)};
+        REQUIRE(map);
+        mapper->ShowMap(map.as_ptr());
+        REQUIRE(CountItemsOfProto(map.as_ptr(), geometry_a) == 1);
+
+        SetupMapperImGui();
+        auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+        nptr<ItemHexView> merged {};
+
+        for (auto& item : map->GetItems()) {
+            if (item->GetProtoId() == geometry_a) {
+                merged = item.as_ptr();
+            }
+        }
+
+        REQUIRE(merged);
+        REQUIRE(merged->IsNonEmptyMultihexMesh());
+
+        // The first line hex belongs to the item at the origin, the second one to the item in the mesh
+        mpos origin_line_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East)};
+        mpos mesh_line_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 3)};
+        mpos mesh_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 2)};
+
+        mapper->SelectAdd(merged.as_ptr(), mesh_line_hex);
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        auto selected {mapper->SelectedEntities.front().dyn_cast<ItemHexView>()};
+        REQUIRE(selected);
+        CHECK(selected->GetHex() == mesh_hex);
+        CHECK(selected->GetDir() == mdir {90});
+
+        mapper->SelectClear();
+
+        auto rest {map->GetItemsOnHex(mpos {10, 10})};
+        REQUIRE_FALSE(rest.empty());
+
+        mapper->SelectAdd(rest.front(), origin_line_hex);
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        CHECK(mapper->SelectedEntities.front().dyn_cast<ItemHexView>()->GetHex() == mpos {10, 10});
+    }
+}
+
+TEST_CASE("MapperRotateHandlesReentrantDirPostSetters")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90")};
+    auto map {mapper->LoadMapFromText("ReentrantRotateMap", "ReentrantRotateMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<const Property> dir_prop {item_a->GetPropertyDir()};
+
+    mapper->SelectAdd(item_a);
+    mapper->SelectAdd(item_b);
+    REQUIRE(mapper->SelectedEntities.size() == 2);
+
+    bool armed {true};
+
+    SECTION("UnloadingTheMapStopsTheRotationAndPushesNoUndo")
+    {
+        auto held_map {map.hold_ref()};
+        dir_prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            if (armed) {
+                armed = false;
+                mapper->UnloadMap(map);
+            }
+        });
+
+        CHECK_NOTHROW(mapper->RotateSelectedItems(1));
+
+        CHECK_FALSE(armed);
+        CHECK(held_map->IsDestroyed());
+        CHECK_FALSE(mapper->GetCurMap());
+        CHECK_FALSE(mapper->IsMapDirty(held_map));
+        CHECK_FALSE(mapper->GetUndoContext(nptr<MapView> {held_map.as_ptr()}, false));
+    }
+
+    SECTION("SwitchingTheMapStopsTheRotationAndKeepsTheUndoWithTheOriginalMap")
+    {
+        auto other_map {mapper->LoadMapFromText("OtherRotateMap", "OtherRotateMap.fomap", MakeMapText(""))};
+        REQUIRE(other_map);
+        dir_prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            if (armed) {
+                armed = false;
+                mapper->ShowMap(other_map);
+            }
+        });
+
+        mapper->RotateSelectedItems(1);
+
+        CHECK_FALSE(armed);
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(mapper->GetCurMap() == other_map);
+        CHECK_FALSE(mapper->CanUndo());
+        CHECK(mapper->IsMapDirty(map));
+
+        mapper->ShowMap(map);
+
+        REQUIRE(mapper->CanUndo());
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+}
+
 FO_END_NAMESPACE

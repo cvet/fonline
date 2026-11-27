@@ -8,6 +8,7 @@
 #include "ConfigFile.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
+#include "ItemFootprint.h"
 #include "ManagedScripting.h"
 #include "MapLoader.h"
 #include "MetadataRegistration.h"
@@ -248,19 +249,23 @@ void MapperEngine::ResetImGuiSettings()
     AddMess("ImGui layout reset");
 }
 
-auto MapperEngine::GetPreviewSprite(hstring fname) -> nptr<Sprite>
+auto MapperEngine::GetPreviewSprite(hstring fname, mdir dir) -> nptr<Sprite>
 {
-    if (auto it {PreviewSprites.find(fname)}; it != PreviewSprites.end()) {
+    // A picture without sprite geometry has one preview whatever the direction, keyed by an angle no geometry can hold
+    auto angle {ItemFootprint::GetAngle(*this, fname, dir)};
+    pair<hstring, int32_t> key {fname, angle ? numeric_cast<int32_t>(angle->Angle) : -1};
+
+    if (auto it {PreviewSprites.find(key)}; it != PreviewSprites.end()) {
         return it->second;
     }
 
-    auto spr {ResMngr.LoadSprite(fname, AtlasType::IfaceSprites)};
+    auto spr {angle ? ResMngr.LoadSprite(fname, AtlasType::IfaceSprites, dir) : ResMngr.LoadSprite(fname, AtlasType::IfaceSprites)};
 
     if (spr) {
         spr->PlayDefault();
     }
 
-    return PreviewSprites.emplace(fname, std::move(spr)).first->second;
+    return PreviewSprites.emplace(key, std::move(spr)).first->second;
 }
 
 void MapperEngine::SetInputLocked(bool locked) noexcept
@@ -705,6 +710,9 @@ void MapperEngine::HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
     case KeyCode::Tab:
         SelectAxialGrid = !SelectAxialGrid;
         break;
+    case KeyCode::R:
+        HandleRotateItemsHotkey(false);
+        break;
     default:
         break;
     }
@@ -737,6 +745,12 @@ void MapperEngine::HandleShiftMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
         break;
     case KeyCode::Tab:
         SelectEntireEntity = !SelectEntireEntity;
+        break;
+    case KeyCode::R:
+        if (!GetApp()->Input.IsAltDown() && !GetApp()->Input.IsCtrlDown()) {
+            HandleRotateItemsHotkey(true);
+        }
+
         break;
     default:
         break;
@@ -1302,7 +1316,7 @@ auto MapperEngine::RestoreMapSnapshot(ptr<ptr<MapView>> map, string_view map_nam
     return true;
 }
 
-auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text) -> bool
+auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text, bool apply_to_siblings) -> bool
 {
     auto map {_curMap};
     vector<pair<refcount_ptr<Entity>, Properties>> pending {};
@@ -1321,7 +1335,7 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
 
         prepare(entity);
 
-        if (auto item {entity.dyn_cast<ItemHexView>()}) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && apply_to_siblings) {
             if (pending.front().second.GetValueFast<MultihexGenerationType>(item->GetPropertyMultihexGeneration()) == MultihexGenerationType::SameSibling) {
                 auto cur_map {GetCurMap()};
                 FO_VERIFY_AND_THROW(cur_map, "Current map is null");
@@ -1377,8 +1391,9 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
                 hex_item->RefreshOffs();
             }
 
-            if (prop == hex_item->GetPropertyPicMap()) {
+            if (prop == hex_item->GetPropertyPicMap() || prop == hex_item->GetPropertyDir()) {
                 hex_item->RefreshAnim();
+                hex_item->GetMap()->RefreshItem(hex_item);
             }
         }
     }
@@ -1843,7 +1858,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                             const auto& proto {(*ActiveItemProtos)[i]};
                             string label {string(proto->GetName())};
 
-                            draw_proto_entry(i, label, GetPreviewSprite(proto->GetPicMap()), [&] {
+                            draw_proto_entry(i, label, GetPreviewSprite(proto->GetPicMap(), proto->GetDir()), [&] {
                                 SetActiveProtoIndex(i);
 
                                 if (_curMap && ImGui::GetIO().KeyCtrl) {
@@ -2479,6 +2494,18 @@ void MapperEngine::DrawMapWindowImGui()
 
     if (ImGui::Button("Rotate selected critters")) {
         rotate_selected_critters();
+    }
+
+    ImGui::BeginDisabled(!CanRotateItems());
+
+    if (ImGui::Button("Rotate")) {
+        RotateItems(ImGui::GetIO().KeyShift ? -1 : 1);
+    }
+
+    ImGui::EndDisabled();
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("Rotate selected items, or the placement direction in placement mode (R / Shift+R)");
     }
 
     ImGui::Checkbox("Axial grid selection", &SelectAxialGrid);
@@ -3428,7 +3455,7 @@ void MapperEngine::HandleLeftMouseUp()
 
         if (cur_map->GetHexAtScreen(MousePos, SelectHex2, nullptr)) {
             if (IsItemMode() && ActiveItemProtos && !ActiveItemProtos->empty()) {
-                CreateItem((*ActiveItemProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2, nullptr);
+                CreateItem((*ActiveItemProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2, nullptr, PlaceItemDir);
             }
             else if (IsCritMode() && ActiveCritterProtos && !ActiveCritterProtos->empty()) {
                 CreateCritter((*ActiveCritterProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2);
@@ -3716,6 +3743,8 @@ void MapperEngine::SetActiveProtoIndex(int32_t index)
     if (ActivePanelMode >= 0 && ActivePanelMode < INT_MODE_COUNT) {
         TabIndex[ActivePanelMode] = index;
     }
+
+    ReseedPlaceItemDir();
 }
 
 void MapperEngine::RefreshActiveProtoLists()
@@ -3736,6 +3765,8 @@ void MapperEngine::RefreshActiveProtoLists()
 
         ActiveProtoScroll = &stab->Scroll;
     }
+
+    ReseedPlaceItemDir();
 
     if (_curMap) {
         auto cur_map {GetCurMap()};
@@ -4423,6 +4454,148 @@ void MapperEngine::SelectDelete()
     SetCurMode(CUR_MODE_DEFAULT);
 }
 
+static auto GetRotatableGeometry(const EngineMetadata& metadata, hstring pic_map) -> nptr<const SpriteGeometry>
+{
+    auto geometry {metadata.GetSpriteGeometry(pic_map)};
+
+    if (geometry && geometry->Angles.size() > 1) {
+        return geometry;
+    }
+
+    return nullptr;
+}
+
+static auto GetSteppedSpriteDir(const SpriteGeometry& geometry, mdir dir, int32_t step) -> mdir
+{
+    int32_t angle_count {numeric_cast<int32_t>(geometry.Angles.size())};
+    int32_t index {numeric_cast<int32_t>(SpriteGeometryHelper::ResolveAngleIndex(geometry, dir))};
+    int32_t next_index {((index + step) % angle_count + angle_count) % angle_count};
+
+    return mdir(numeric_cast<int32_t>(geometry.Angles[numeric_cast<size_t>(next_index)].Angle));
+}
+
+// Replays only the recorded entities, never their same-sibling neighbours; undo walks the edits backwards
+static auto ApplyPropertyTextEdits(ptr<MapperEngine> mapper, ptr<MapView> map, string_view prop_name, const vector<MapperEngine::PropertyTextEdit>& edits, bool undo) -> bool
+{
+    for (size_t i {0}; i < edits.size(); i++) {
+        const auto& edit {edits[undo ? edits.size() - 1 - i : i]};
+        auto target {mapper->FindEntityById(map, edit.EntityId)};
+
+        if (!target) {
+            return false;
+        }
+
+        auto prop {target->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
+
+        if (!prop) {
+            return false;
+        }
+
+        if (!mapper->ApplyEntityPropertyText(target, prop, undo ? edit.OldText : edit.NewText, false)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+auto MapperEngine::CanRotateItems() const -> bool
+{
+    if (CurMode == CUR_MODE_PLACE_OBJECT) {
+        auto proto {GetPlaceItemProto()};
+        return proto && GetRotatableGeometry(*this, proto->GetPicMap());
+    }
+
+    for (const auto& entity : SelectedEntities) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableGeometry(*this, item->GetPicMap())) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void MapperEngine::HandleRotateItemsHotkey(bool reverse)
+{
+    if (ConsoleEdit || !CanRotateItems()) {
+        return;
+    }
+
+    RotateItems(reverse ? -1 : 1);
+}
+
+void MapperEngine::RotateItems(int32_t step)
+{
+    if (CurMode != CUR_MODE_PLACE_OBJECT) {
+        RotateSelectedItems(step);
+        return;
+    }
+
+    auto proto {GetPlaceItemProto()};
+
+    if (!proto) {
+        return;
+    }
+
+    auto geometry {GetRotatableGeometry(*this, proto->GetPicMap())};
+
+    if (geometry) {
+        PlaceItemDir = GetSteppedSpriteDir(*geometry, PlaceItemDir, step);
+    }
+}
+
+void MapperEngine::RotateSelectedItems(int32_t step)
+{
+    FO_TRACE_ZONE(Editor);
+
+    // The map is held because a Dir post-setter may unload or switch it in the middle of the rotation
+    auto map {_curMap};
+
+    if (!map) {
+        return;
+    }
+
+    vector<PropertyTextEdit> edits {};
+
+    for (ptr<ClientEntity> entity : copy_hold_ref(SelectedEntities)) {
+        if (map->IsDestroyed() || GetCurMap() != map) {
+            break;
+        }
+
+        auto item {entity.dyn_cast<ItemHexView>()};
+
+        if (!item || item->IsDestroyed()) {
+            continue;
+        }
+
+        auto geometry {GetRotatableGeometry(*this, item->GetPicMap())};
+
+        if (!geometry) {
+            continue;
+        }
+
+        // Only the selected item turns; each one steps through its own angles
+        ptr<const Property> dir_prop {item->GetPropertyDir()};
+        string old_text {item->GetProperties()->SavePropertyToText(dir_prop)};
+        string new_text {strex("{}", GetSteppedSpriteDir(*geometry, item->GetDir(), step)).str()};
+
+        if (!ApplyEntityPropertyText(item, dir_prop, new_text, false) || old_text == new_text) {
+            continue;
+        }
+
+        edits.emplace_back(PropertyTextEdit {item->GetId(), std::move(old_text), std::move(new_text)});
+    }
+
+    if (edits.empty() || map->IsDestroyed()) {
+        return;
+    }
+
+    PushUndoOp(map,
+        UndoOp {"Rotate items",
+            [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, true); },
+            [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, false); }});
+}
+
 auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
 {
     FO_VERIFY_AND_THROW(_curMap, "Mapper has no current map");
@@ -4467,7 +4640,7 @@ auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
     return cr;
 }
 
-auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<ItemView>
+auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optional<mdir> dir) -> ptr<ItemView>
 {
     FO_VERIFY_AND_THROW(_curMap, "Mapper has no current map");
     auto cur_map {GetCurMap()};
@@ -4505,6 +4678,12 @@ auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<
     }
     else if (proto->GetIsTile()) {
         created_item = cur_map->AddMapperTile(proto->GetProtoId(), corrected_hex, numeric_cast<uint8_t>(TileLayer), PreviewRoofTiles);
+    }
+    else if (dir && *dir != proto->GetDir()) {
+        // The direction is set before the item exists so that its first sprite and the undo buffer already carry it
+        auto props {proto->GetProperties()->Copy()};
+        props.SetValue<mdir>(proto->GetPropertyDir(), *dir);
+        created_item = cur_map->AddMapperItem(proto->GetProtoId(), corrected_hex, make_nptr(&props));
     }
     else {
         created_item = cur_map->AddMapperItem(proto->GetProtoId(), corrected_hex, nullptr);
@@ -4859,7 +5038,7 @@ auto MapperEngine::CoalesceItemMultihexMesh(ptr<MapView> map, ptr<ItemHexView> i
     auto scan_hex {[&](mpos hex) {
         // Re-read from the current survivor so a changed survivor object stays faithful, even though the value
         // is proto-derived and constant within a region
-        auto multihex_lines {item->GetMultihexLines()};
+        auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
         FindMultihexMeshForItemAroundHex(map, item, hex, true, target_items);
         FindMultihexMeshForItemAroundHex(map, item, hex, false, source_items);
@@ -4998,7 +5177,7 @@ auto MapperEngine::TryMergeItemToMultihexMesh(ptr<MapView> map, ptr<ItemHexView>
     if (item->GetMultihexGeneration() == MultihexGenerationType::SameSibling) {
         unordered_set<ptr<ItemHexView>> target_items {};
         unordered_set<ptr<ItemHexView>> source_items {};
-        auto multihex_lines {item->GetMultihexLines()};
+        auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
         auto find_include_multihex_lines {[&](mpos hex) {
             FindMultihexMeshForItemAroundHex(map, item, hex, true, target_items);
@@ -5165,6 +5344,11 @@ auto MapperEngine::CompareMultihexItemForMerge(ptr<const ItemHexView> source_ite
         return false;
     }
 
+    // Items facing different ways never merge, even when one of them still matches its prototype
+    if (source_item->GetDir() != target_item->GetDir()) {
+        return false;
+    }
+
     // Our data is not modified (same as in proto)
     small_vector<ptr<const Property>, 2> ignore_props {source_item->GetPropertyHex(), source_item->GetPropertyMultihexMesh()};
 
@@ -5218,7 +5402,7 @@ auto MapperEngine::TryBreakItemFromMultihexMesh(ptr<MapView> map, ptr<ItemHexVie
         return item;
     }
 
-    auto multihex_lines {item->GetMultihexLines()};
+    auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
     auto check_hex_for_hit {[&](mpos item_hex) {
         if (item_hex == hex) {
@@ -5578,12 +5762,18 @@ void MapperEngine::CurDraw()
             hex = cur_map->GetSize().from_raw_pos(hex.x - hex.x % Settings->Geometry.MapTileStep, hex.y - hex.y % Settings->Geometry.MapTileStep);
         }
 
-        auto spr {GetPreviewSprite(proto->GetPicMap())};
+        mdir place_dir {proto->GetIsTile() ? proto->GetDir() : PlaceItemDir};
+        auto spr {GetPreviewSprite(proto->GetPicMap(), place_dir)};
 
         if (spr) {
             float32_t zoom {cur_map->GetSpritesZoom()};
             ipos32 pos {cur_map->MapToScreenPos(cur_map->GetHexMapPos(hex))};
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(proto->GetOffset().x) * zoom), iround<int32_t>(numeric_cast<float32_t>(proto->GetOffset().y) * zoom));
+
+            if (auto angle {ItemFootprint::GetAngle(*this, proto->GetPicMap(), place_dir)}) {
+                pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(angle->ScreenShift.x) * zoom), iround<int32_t>(numeric_cast<float32_t>(angle->ScreenShift.y) * zoom));
+            }
+
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().x) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().y) * zoom));
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexWidth / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexHeight) * zoom));
             pos -= ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().width / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().height) * zoom));
@@ -6858,6 +7048,44 @@ auto MapperEngine::GetNextCritterDir(mdir dir) const -> mdir
 void MapperEngine::AdvanceCritterDir(ptr<CritterHexView> cr) const
 {
     cr->ChangeDir(GetNextCritterDir(cr->GetDir()));
+}
+
+auto MapperEngine::GetActiveItemProto() const -> nptr<const ProtoItem>
+{
+    if (!IsItemMode() || !ActiveItemProtos) {
+        return nullptr;
+    }
+
+    int32_t index {GetActiveProtoIndex()};
+
+    if (index < 0 || index >= numeric_cast<int32_t>(ActiveItemProtos->size())) {
+        return nullptr;
+    }
+
+    return (*ActiveItemProtos)[numeric_cast<size_t>(index)];
+}
+
+// Tiles ignore the placement direction, so they never take part in placement rotation
+auto MapperEngine::GetPlaceItemProto() const -> nptr<const ProtoItem>
+{
+    if (CurMode != CUR_MODE_PLACE_OBJECT) {
+        return nullptr;
+    }
+
+    auto proto {GetActiveItemProto()};
+
+    if (!proto || proto->GetIsTile()) {
+        return nullptr;
+    }
+
+    return proto;
+}
+
+// Restarts the placement direction from the active prototype's own direction on every palette, panel or map change
+void MapperEngine::ReseedPlaceItemDir()
+{
+    auto proto {GetActiveItemProto()};
+    PlaceItemDir = proto ? proto->GetDir() : mdir {};
 }
 
 void MapperEngine::ToggleMapVisibilityFlag(MapLayers layer)
