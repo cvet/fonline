@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2613 InventorySha256=b3f0fac11bcd626745fd9c67c425a726b262e76f0047e630094fa2122db3f1c2
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2624 InventorySha256=e46025c9e9947dde0bd3d3416ff5b22bd5406ba933cb558e8c93cd93dc8d7b5d
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 91
@@ -364,7 +364,7 @@ static_assert(!some_property_plain_type<hstring>);
 static_assert(!some_property_plain_type<any_t>);
 
 // Generic constants
-static constexpr string_view_nt LOCAL_CONFIG_NAME {"LocalSettings.focfg"};
+static constexpr string_view LOCAL_CONFIG_NAME {"LocalSettings.focfg"};
 
 // Property type in network interaction
 enum class NetProperty : uint8_t

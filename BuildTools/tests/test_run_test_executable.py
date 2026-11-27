@@ -12,6 +12,8 @@ import time
 
 import pytest
 
+from _timeouts import CMAKE_TIMEOUT_SECONDS
+
 
 ENGINE = Path(__file__).resolve().parents[2]
 CMAKE = shutil.which('cmake')

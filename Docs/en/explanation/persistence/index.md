@@ -173,6 +173,10 @@ When operation logging is enabled, `DataBase.OpLogPath` must be non-empty. The c
 
 If a log size cannot be represented by `size_t` or exceeds the string implementation limit, opening fails before allocating or reading its contents. If opening or validating either log fails, `InitializeOpLogs()` closes both handles before propagating the failure. The files are not truncated by this cleanup, so a caller can inspect and repair them before retrying initialization.
 
+Recovery requires the committed log to be an exact prefix of a nonempty pending log, and resumes at that prefix boundary. Once every command has durable progress, cleanup retires the pending log before the committed one. An empty pending log marks a retired generation: a surviving committed log without a cleanup marker is interrupted cleanup, not commands to replay. Startup and in-process reconnect re-sync the empty pending log and then truncate the committed log at the revision they captured, before reusing the pending journal. A longer or mismatched committed log is still an error when pending commands remain.
+
+Retiring the pending log first keeps progress available if the process stops before the retirement becomes durable. It does not automatically repair journals left by the old committed-first cleanup order: a nonempty pending log with missing progress may still need operator recovery from a consistent backup. Do not discard either journal to force startup. Before rolling back to a runtime that lacks retired-generation handling, let recovery finish and stop the server with both logs empty; otherwise that runtime rejects the progress-only cleanup state.
+
 Recovery/panic settings include:
 
 - `_pendingChangesPanicThreshold`

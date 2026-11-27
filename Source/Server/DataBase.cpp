@@ -112,6 +112,12 @@ auto DataBase::GetDbRequestsPerMinute() const -> size_t
     return _impl->GetDbRequestsPerMinute();
 }
 
+auto DataBase::GetDbRequestsTotal() const -> size_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetDbRequestsTotal();
+}
+
 auto DataBase::GetAllIds(hstring collection_name) const -> vector<DataBaseKey>
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -401,7 +407,8 @@ void DataBaseImpl::InitializeOpLogs()
     auto committed_content {_committedChangesLog->SnapshotContent()};
     bool cleanup_marked {!committed_content.empty() && (committed_content.back() == "@reset-v1" || committed_content.back() == "@reset-v2")};
 
-    if (!cleanup_marked && committed_content.size() > _pendingChangesLog->GetLinesCount()) {
+    // An empty pending log marks a retired recovery generation, so a surviving committed log is interrupted cleanup
+    if (!cleanup_marked && _pendingChangesLog->GetLinesCount() != 0 && committed_content.size() > _pendingChangesLog->GetLinesCount()) {
         throw DataBaseException("Committed database changes file line count is greater than pending database changes file line count");
     }
 
@@ -531,6 +538,19 @@ auto DataBaseImpl::TryRestorePendingChanges(RecoveryWatch& watch) -> bool
             CompleteRecovery(watch);
             OnPendingChangesRestored();
             return true;
+        }
+
+        // Cleanup without a marker: the pending log is retired first, so its leftover progress is not commands to replay
+        if (pending_changes_content.empty() && !committed_changes_content.empty()) {
+            if (!_pendingChangesLog->TruncateIfRevision(pending_revision) && !_pendingChangesLog->IsUsable()) {
+                throw DataBaseException("Pending database changes file can't be synced during interrupted cleanup", _settings->DataBase.OpLogPath);
+            }
+
+            if (!_committedChangesLog->TruncateIfRevision(committed_initial_snapshot.second) && !_committedChangesLog->IsUsable()) {
+                throw DataBaseException("Committed database changes file can't be truncated during interrupted cleanup");
+            }
+
+            continue;
         }
 
         break;
@@ -773,6 +793,12 @@ auto DataBaseImpl::InValidState() const noexcept -> bool
 auto DataBaseImpl::GetDbRequestsPerMinute() const -> size_t
 {
     return _dbRequestsPerMinute.load(std::memory_order_relaxed);
+}
+
+// Monotonic, unlike the sliding per-minute window, whose old buckets age out between two reads of a slow caller
+auto DataBaseImpl::GetDbRequestsTotal() const -> size_t
+{
+    return _dbRequestsTotal.load(std::memory_order_relaxed);
 }
 
 auto DataBaseImpl::ReadPendingReplayOverlay() const -> PendingReplayOverlay
@@ -1923,6 +1949,7 @@ void DataBaseImpl::RegisterDbRequests(size_t request_count) const
     }
 
     _dbRequestsPerMinute.store(requests_per_minute, std::memory_order_relaxed);
+    _dbRequestsTotal.fetch_add(request_count, std::memory_order_relaxed);
 }
 
 void DataBaseImpl::ValidateCollectionKey(hstring collection_name, const DataBaseKey& id) const

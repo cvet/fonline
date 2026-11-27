@@ -8,7 +8,7 @@ permalink: /Docs/ru/how-to/migration/script-owned-sprite-animations.html
 
 # Перенос анимаций спрайтов в скрипты
 <!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"4a4b354878004f73678653903712206460fb50bf3d9ca243c5edf326669b5a11"} -->
-### Скриптовые 2D-анимации криттеров
+### Скриптовые 2D-анимации существ
 
 Удалите OnCritterAnimationFrames(modelName,stateAnim,actionAnim,pass,flags,ox,oy,animName) и
 OnCritterAnimationFallout(modelName,stateAnim,actionAnim,fStateAnim,fActionAnim,fStateAnimEx,fActionAnimEx,flags).
