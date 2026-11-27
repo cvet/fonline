@@ -38,7 +38,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * zlib - [zlib-1.4](https://www.zlib.net)
 
 * android-api [23](https://developer.android.com/tools/releases/platforms)
-* android-ndk [android-ndk-r29](https://developer.android.com/ndk)
+* android-ndk [android-ndk-r30](https://developer.android.com/ndk)
 * android-sdk [16111833](https://developer.android.com/tools)
 * dotnet-runtime [v10.0.15](https://github.com/dotnet/runtime)
 * emscripten [6.0.8](https://github.com/emscripten-core/emscripten)

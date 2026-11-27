@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bf3a9dcbdecd742eb6b3f210ae09c7f9416feb74be55fd5ea2c2372dc7d58559"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"85fdd03fd76259981b2a4e255821c8fd076072098e4f900f2c7cf87b14458751"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Android NDK обновлён с r29 (29.0.14206865) до r30 (30.0.16248370) — последний LTS-релиз. r30 переводит LLVM с clang-r563880c на clang-r574158c, поднимает максимальный API level sysroot'ов NDK до 37 и приносит исправления компилятора, в том числе segfault рантайма при LTO с вложенными обработчиками исключений, зависание компилятора с `-O3` на ARM и неверную компиляцию с участием ссылок и указателей. Компилятор по-прежнему сообщает clang 21.0.0, native API level движка остаётся 23.
+
+### Исправлено
+
+- Managed-рантайм не собирался для Android с r30. Инструмент смещений Mono в dotnet/runtime разбирает заголовки с Android-target triple без версии API (например, `aarch64---android`), а заголовки r30 отвергают такой target ошибкой `Unversioned target triples are not supported!`. Сборка рантайма теперь патчит инструмент на target'ы обёрток NDK с API level (`aarch64-linux-android21`, `armv7a-linux-androideabi21`, `i686-linux-android21`, `x86_64-linux-android21`) и на явный поиск в sysroot NDK, потому что Android-target сам не добавляет корни включения. Нативные shim рантайта также получали 126 предупреждений о совместимости с C++ от Clang из r30; они остаются кодом на C и освобождены от них через проверяемые опции в собственном списке предупреждений upstream. Маркер Android-рантайма называет эти патчи, поэтому каждая Android lane пересобирает рантайм следующей сборкой.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace android-ndk`, чтобы заменить workspace r29; managed-рантайм каждой Android lane пересобирается следующей сборкой. `setup-mono` теперь удаляет и маркеры своей версии рантайма, записанные для выведенного из оборота набора исходных патчей, поэтому такой маркер больше не заставляет следующую сборку пропустить рантайм.
+
+## 2026.1.167-dev - 2026-11-30
 
 ### Изменено
 

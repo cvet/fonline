@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update the Android NDK from r29 (29.0.14206865) to r30 (30.0.16248370), the latest LTS release. r30 moves LLVM from clang-r563880c to clang-r574158c, raises the maximum API level of the NDK sysroots to 37 and brings compiler fixes, among them a runtime segfault with LTO and nested exception handlers, a compiler hang with `-O3` on ARM and a miscompilation involving references and pointers. The compiler still reports clang 21.0.0, and the engine's native API level stays 23.
+
+### Fixed
+
+- The managed runtime could not be built for Android with r30. dotnet/runtime's Mono offsets tool parses headers with unversioned Android target triples such as `aarch64---android`, and r30 headers fail such a target with `Unversioned target triples are not supported!`. The runtime build now patches the tool to use the NDK wrapper targets with an API level (`aarch64-linux-android21`, `armv7a-linux-androideabi21`, `i686-linux-android21`, `x86_64-linux-android21`) and to search the NDK sysroot explicitly, because an Android target adds no include roots of its own. The runtime's native shims also drew 126 C++-compatibility warnings from r30's Clang; they stay C and are exempted through checked options in upstream's own warning list. The Android runtime marker names these patches, so every Android lane rebuilds its runtime on the next build.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-ndk` once to replace an r29 workspace; the managed runtime of each Android lane is rebuilt by its next build. `setup-mono` now also removes markers of its own runtime version that were written for a retired source patch set, so such a marker no longer makes a later build skip the runtime.
+
+## 2026.1.167-dev - 2026-11-30
+
+### Changed
+
 - Update the Android SDK command-line tools from build 15859902 (22.0) to 16111833 (23.0), the newest stable package of the official repository. SDK preparation downloads `commandlinetools-<host>-16111833_latest.zip` and installs the same `platform-tools`, build-tools 36.0.0 and platform android-35 as before.
 
 ### Fixed

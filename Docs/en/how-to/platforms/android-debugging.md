@@ -66,7 +66,7 @@ When system packages already exist, prepare only the workspace-local SDK and NDK
 python3 Engine/BuildTools/buildtools.py prepare-workspace android-sdk android-ndk
 ```
 
-`prepare-workspace.sh android-arm64` is the equivalent host wrapper for the second route. The current descriptors select Android SDK command-line tools `16111833`, NDK `r29`, and native API level `23`. SDK preparation calls the pinned package's `android sdk install` interface with metrics disabled and installs `platform-tools`, build-tools `36.0.0`, and platform `android-35` under `Workspace/android-sdk`; the deprecated `sdkmanager` path is not used. NDK preparation installs under `Workspace/android-ndk`.
+`prepare-workspace.sh android-arm64` is the equivalent host wrapper for the second route. The current descriptors select Android SDK command-line tools `16111833`, NDK `r30`, and native API level `23`. SDK preparation calls the pinned package's `android sdk install` interface with metrics disabled and installs `platform-tools`, build-tools `36.0.0`, and platform `android-35` under `Workspace/android-sdk`; the deprecated `sdkmanager` path is not used. NDK preparation installs under `Workspace/android-ndk`.
 
 BuildTools resolves SDK/NDK locations in this order:
 

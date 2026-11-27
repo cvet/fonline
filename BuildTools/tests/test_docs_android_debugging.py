@@ -61,7 +61,7 @@ class AndroidDebuggingDocumentationTests(unittest.TestCase):
         self.assertIn("'build-tools/36.0.0'", buildtools)
         self.assertIn("'platforms/android-35'", buildtools)
         self.assertEqual(self._read("ThirdParty/android-sdk").strip(), "16111833")
-        self.assertEqual(self._read("ThirdParty/android-ndk").strip(), "android-ndk-r29")
+        self.assertEqual(self._read("ThirdParty/android-ndk").strip(), "android-ndk-r30")
         self.assertEqual(self._read("ThirdParty/android-api").strip(), "23")
 
         platforms = {entry["id"]: entry for entry in support["platforms"]}
