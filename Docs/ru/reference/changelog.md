@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"85fdd03fd76259981b2a4e255821c8fd076072098e4f900f2c7cf87b14458751"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"dc08d1bdcd8e1cc6723f5036e7a2ab882278268401d81b5b17fe6e065367d0a7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Emscripten обновлён с 6.0.8 до 7.0.1 — последний стабильный релиз. Инструментарий переходит с LLVM 22 на LLVM 23 (libc++ с 22.1.8 на 23.1.3), а минимальные версии браузеров по умолчанию повышаются с Chrome 85, Firefox 79 и Safari 15.0 до Chrome 93, Firefox 92 и Safari 15.4. Движок не задаёт собственного минимума, поэтому Web-клиент с настройками по умолчанию теперь требует эти браузеры; минимальная версия Node.js остаётся 18.3.
+
+### Исправлено
+
+- Два vendored-файла не проходили новый инструментарий. Выровненное выделение памяти в Effekseer выбирало свой fallback для Emscripten в 4.0 и новее, потому что upstream проверяет только `__EMSCRIPTEN_minor__ < 38`, а версии начиная с 4.0 сообщают minor version 0; fallback теперь ограничен Emscripten до 3.38 и объявляет вызываемый `malloc`. `overflow()` полуцелых чисел GLM возводил в квадрат `volatile float` одним выражением — несеквенированный доступ, который Clang теперь отмечает в каждой единице трансляции, включающей заголовок; значение читается один раз на выражение.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace emscripten`, чтобы заменить workspace 6.0.8. Маркер браузерного рантайма не называет SDK, поэтому уже подготовленная Web lane сохраняет managed-рантайм, собранный прежним SDK; удалите её каталог сборки `Workspace/build-web-client-Release` или маркеры `CLONED_*`, `BUILT_*` и `READY_*` в его подкаталоге `dotnet`, чтобы пересобрать рантайм с 7.0.1.
+
+## 2026.1.168-dev - 2026-11-30
 
 ### Изменено
 

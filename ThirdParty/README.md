@@ -41,7 +41,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * android-ndk [android-ndk-r30](https://developer.android.com/ndk)
 * android-sdk [16111833](https://developer.android.com/tools)
 * dotnet-runtime [v10.0.15](https://github.com/dotnet/runtime)
-* emscripten [6.0.8](https://github.com/emscripten-core/emscripten)
+* emscripten [7.0.1](https://github.com/emscripten-core/emscripten)
 * iOS-sdk [26.0](https://developer.apple.com/ios)
 * xwin [0.9.0](https://github.com/Jake-Shadle/xwin)
 * wix [3.14.1](https://github.com/wixtoolset/wix3)

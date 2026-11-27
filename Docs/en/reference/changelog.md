@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Update Emscripten from 6.0.8 to 7.0.1, the latest stable release. The toolchain moves from LLVM 22 to LLVM 23 (libc++ 22.1.8 to 23.1.3), and the default minimum browser versions rise from Chrome 85, Firefox 79 and Safari 15.0 to Chrome 93, Firefox 92 and Safari 15.4. The engine sets no minimum of its own, so a Web client built with default settings now requires these browsers; the minimum Node.js version stays 18.3.
+
+### Fixed
+
+- Two vendored sources failed under the new toolchain. Effekseer's aligned allocation selected its Emscripten fallback for 4.0 and later, because upstream tests `__EMSCRIPTEN_minor__ < 38` alone and versions since 4.0 report minor version 0; the fallback is now limited to Emscripten before 3.38 and declares the `malloc` it calls. GLM's half-float `overflow()` squared a `volatile float` in one statement, an unsequenced access that Clang now reports in every translation unit that includes the header; it reads the value once per statement.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace emscripten` once to replace a 6.0.8 workspace. The browser runtime marker does not name the SDK, so an already prepared Web lane keeps the managed runtime built by the previous SDK; remove its build directory `Workspace/build-web-client-Release`, or the markers `CLONED_*`, `BUILT_*` and `READY_*` under its `dotnet` directory, to rebuild the runtime with 7.0.1.
+
+## 2026.1.168-dev - 2026-11-30
+
+### Changed
+
 - Update the Android NDK from r29 (29.0.14206865) to r30 (30.0.16248370), the latest LTS release. r30 moves LLVM from clang-r563880c to clang-r574158c, raises the maximum API level of the NDK sysroots to 37 and brings compiler fixes, among them a runtime segfault with LTO and nested exception handlers, a compiler hang with `-O3` on ARM and a miscompilation involving references and pointers. The compiler still reports clang 21.0.0, and the engine's native API level stays 23.
 
 ### Fixed
