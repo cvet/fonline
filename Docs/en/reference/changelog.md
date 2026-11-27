@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Fixed
+
+- The `win32` cross build with clang-cl failed in `StackTrace.cpp`. `stack_trace::save_resume_point` is a naked function on x86, and clang-cl rejects the C++ statement in front of its assembly block (`non-ASM statement in naked function is not supported`). The statement is now left out of clang builds; the MSVC build does not change.
+
+### Migration
+
+- No migration is required.
+
+## 2026.1.169-dev - 2026-11-30
+
 ### Changed
 
 - Update Emscripten from 6.0.8 to 7.0.1, the latest stable release. The toolchain moves from LLVM 22 to LLVM 23 (libc++ 22.1.8 to 23.1.3), and the default minimum browser versions rise from Chrome 85, Firefox 79 and Safari 15.0 to Chrome 93, Firefox 92 and Safari 15.4. The engine sets no minimum of its own, so a Web client built with default settings now requires these browsers; the minimum Node.js version stays 18.3.

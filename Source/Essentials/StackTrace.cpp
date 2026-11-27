@@ -394,7 +394,10 @@ void stack_trace::capture_native_frames_from_context(const void* os_context, voi
 // kept are the return address, the caller's stack pointer after the return and its frame pointer
 __declspec(naked) auto stack_trace::save_resume_point(stack_trace::resume_point* point) noexcept -> int
 {
+    // clang-cl rejects any statement before the assembly block
+#if !defined(__clang__)
     (void)point;
+#endif
 
     // clang-format off
     __asm {

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"dc08d1bdcd8e1cc6723f5036e7a2ab882278268401d81b5b17fe6e065367d0a7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d0419e0f7558ff8bf0ec75007d1f641d50cbd334f0c8284c2df368084f2ef790"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Исправлено
+
+- Cross-сборка `win32` через clang-cl падала в `StackTrace.cpp`. `stack_trace::save_resume_point` на x86 — naked-функция, а clang-cl отклоняет оператор C++ перед её блоком ассемблера (`non-ASM statement in naked function is not supported`). В сборках clang этого оператора больше нет; сборка MSVC не меняется.
+
+### Миграция
+
+- Миграция не требуется.
+
+## 2026.1.169-dev - 2026-11-30
 
 ### Изменено
 
