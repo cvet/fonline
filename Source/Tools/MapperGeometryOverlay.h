@@ -44,8 +44,8 @@ namespace MapperGeometryOverlay
     auto SetLayerEnabled(uint8_t layers, MapperGeometryLayer layer, bool enabled) -> uint8_t;
     // Box edges and floor, footprint hexes with coverage, strip cuts and hex links of the item at its hex
     auto Build(const EngineMetadata& metadata, const MapView& map, const ItemHexView& item, uint8_t layers) -> MapperGeometryOverlayData;
-    // The same layers of a picture angle, in pixels from the main hex centre and without any map
-    auto BuildAngle(const EngineMetadata& metadata, hstring pic_map, mdir dir, uint8_t layers) -> MapperGeometryOverlayData;
+    // The same layers of a prototype angle, in pixels from the main hex centre and without any map
+    auto BuildAngle(const EngineMetadata& metadata, const ItemProperties& proto, mdir dir, uint8_t layers) -> MapperGeometryOverlayData;
     auto GetWarnings(const EngineMetadata& metadata, const ItemHexView& item) -> vector<string>;
     // Label and value pairs describing the resolved angle of an item with sprite geometry
     auto GetInfoRows(const EngineMetadata& metadata, const ItemHexView& item) -> vector<pair<string, string>>;

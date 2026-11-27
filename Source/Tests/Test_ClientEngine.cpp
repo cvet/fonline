@@ -2797,6 +2797,106 @@ TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("SpriteRegionDrawingStillCutsAnAtlasModelSprite")
+{
+    constexpr string_view MESH_PATH {"Models/RegionModel.fbx"};
+    constexpr string_view MODEL_PATH {"Models/RegionModel.fo3d"};
+
+    vector<uint8_t> mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(MODEL_PATH));
+    model_resources.emplace_back(string {MESH_PATH}, mesh_blob);
+    model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    REQUIRE(model_spr->Update());
+    REQUIRE_FALSE(model_spr->IsDirectDraw());
+    REQUIRE_FALSE(model_spr->IsRegionDrawable());
+
+    RecordingQuadEffect effect {};
+    sprite->SetDrawEffect(make_nptr(&effect));
+
+    // Explicit region drawing keeps working on an atlas model sprite, only the map strips need a cuttable frame
+    CHECK(client->SprMngr.DrawSpriteRegion(sprite, {0.0f, 0.0f}, {1.0f, 1.0f}, {50.0f, 60.0f}, {4.0f, 3.0f}, ucolor {255, 255, 255, 255}));
+    client->SprMngr.Flush();
+
+    CHECK_FALSE(effect.Draws.empty());
+
+    // The strip decision refuses the model frame, also through a sheet, while the plain unwrap still finds it
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sprite)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sprite)));
+
+    auto sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
+    sheet->SetFrame(0, sprite, ipos32 {}, ipos32 {});
+
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sheet)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sheet)));
+}
+#endif
+
+TEST_CASE("AtlasSpriteFindsTheFrameThatCanDrawRegions")
+{
+    // A sprite that is not an atlas frame at all
+    class PlainSprite final : public Sprite
+    {
+    public:
+        explicit PlainSprite(ptr<SpriteManager> spr_mngr) :
+            Sprite(spr_mngr, isize32 {4, 4}, ipos32 {})
+        {
+        }
+
+        auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(dbuf, pos, colors);
+
+            return 0;
+        }
+    };
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(BakerTests::MakeAngleSpriteResources()))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH), AtlasType::MapSprites, mdir {30})};
+    REQUIRE(sprite);
+
+    auto frame {AtlasSprite::FindRegionDrawable(sprite)};
+    REQUIRE(frame);
+    CHECK(frame->IsRegionDrawable());
+
+    // A sheet resolves to its current atlas frame
+    if (auto sheet {sprite.dyn_cast<SpriteSheet>()}) {
+        auto current {sheet->GetCurrentSprite().dyn_cast<const AtlasSprite>()};
+        REQUIRE(current);
+        CHECK((frame.as_ptr() == current.as_ptr()));
+    }
+    else {
+        auto atlas {sprite.dyn_cast<AtlasSprite>()};
+        REQUIRE(atlas);
+        CHECK((frame.as_ptr() == make_ptr(atlas.get())));
+    }
+
+    // A sprite that is not an atlas frame, or no sprite at all, has nothing to cut
+    auto empty_sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
+    auto plain_sprite {safe_alloc::make_shared<PlainSprite>(&client->SprMngr)};
+    empty_sheet->SetFrame(0, plain_sprite, ipos32 {}, ipos32 {});
+
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindAtlasFrame(plain_sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindAtlasFrame(empty_sheet)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(plain_sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(empty_sheet)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(nptr<const Sprite> {})));
+}
+
+#if (FO_ENABLE_3D)
 TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 {
     // A model sprite has no pixels on the CPU until its atlas picture comes back from the GPU. The null renderer reads

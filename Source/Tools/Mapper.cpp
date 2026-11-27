@@ -611,12 +611,12 @@ void MapperEngine::ReportGeometryWarnings(ptr<const ItemHexView> item)
     string item_name {strex("{} ({})", item->GetProtoId(), item->GetId()).str()};
 
     for (const string& warning : warnings) {
-        PendingGeometryWarningLines.emplace_back(strex("{}: {}", item_name, warning).str());
+        _pendingGeometryWarningLines.emplace_back(strex("{}: {}", item_name, warning).str());
     }
 
-    PendingGeometryWarningItems.emplace_back(std::move(item_name));
+    _pendingGeometryWarningItems.emplace_back(std::move(item_name));
 
-    if (SelectionBatchDepth == 0) {
+    if (_selectionBatchDepth == 0) {
         FlushGeometryWarnings();
     }
 }
@@ -624,33 +624,51 @@ void MapperEngine::ReportGeometryWarnings(ptr<const ItemHexView> item)
 // One selected item reports its own lines, a batch of them reports a single summary
 void MapperEngine::FlushGeometryWarnings()
 {
-    if (PendingGeometryWarningItems.size() == 1) {
-        for (const string& line : PendingGeometryWarningLines) {
+    if (_pendingGeometryWarningItems.size() == 1) {
+        for (const string& line : _pendingGeometryWarningLines) {
             AddMess(line);
         }
     }
-    else if (PendingGeometryWarningItems.size() > 1) {
-        AddMess(strex("{} selected items have geometry warnings; first: {}", PendingGeometryWarningItems.size(), PendingGeometryWarningItems.front()).str());
+    else if (_pendingGeometryWarningItems.size() > 1) {
+        AddMess(strex("{} selected items have geometry warnings; first: {}", _pendingGeometryWarningItems.size(), _pendingGeometryWarningItems.front()).str());
     }
 
-    PendingGeometryWarningLines.clear();
-    PendingGeometryWarningItems.clear();
+    _pendingGeometryWarningLines.clear();
+    _pendingGeometryWarningItems.clear();
 }
 
 void MapperEngine::BeginSelectionBatch()
 {
-    SelectionBatchDepth++;
+    _selectionBatchDepth++;
 }
 
 void MapperEngine::EndSelectionBatch()
 {
-    FO_VERIFY_AND_THROW(SelectionBatchDepth > 0, "Selection batch is not open");
+    FO_VERIFY_AND_THROW(_selectionBatchDepth > 0, "Selection batch is not open");
 
-    SelectionBatchDepth--;
+    _selectionBatchDepth--;
 
-    if (SelectionBatchDepth == 0) {
+    if (_selectionBatchDepth == 0) {
         FlushGeometryWarnings();
     }
+}
+
+// A failing body drops the warnings it collected instead of reporting them
+void MapperEngine::RunSelectionBatch(const function<void()>& body)
+{
+    int32_t entry_depth {_selectionBatchDepth};
+
+    BeginSelectionBatch();
+
+    auto drop_batch {scope_fail([this, entry_depth]() noexcept {
+        _selectionBatchDepth = entry_depth;
+        _pendingGeometryWarningLines.clear();
+        _pendingGeometryWarningItems.clear();
+    })};
+
+    body();
+
+    EndSelectionBatch();
 }
 
 // Shows every angle of the picture with the enabled layers, without placing anything on a map
@@ -696,7 +714,7 @@ void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
             DrawAtlasSpriteImage(draw_list, atlas_sprite.as_ptr(), {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
         }
 
-        MapperGeometryOverlayData overlay {MapperGeometryOverlay::BuildAngle(*this, proto->GetPicMap(), angle_dir, GeometryLayers)};
+        MapperGeometryOverlayData overlay {MapperGeometryOverlay::BuildAngle(*this, *proto, angle_dir, GeometryLayers)};
 
         for (size_t triangle {0}; triangle + 2 < overlay.Triangles.size(); triangle += 3) {
             ImVec2 p0 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.y)};
@@ -3814,21 +3832,20 @@ void MapperEngine::HandleLeftMouseUp()
                     }
                 }};
 
-                BeginSelectionBatch();
-                auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
-
-                for (auto hex : hexes) {
-                    for (ptr<ItemHexView> hex_item : copy_hold_ref(cur_map->GetItemsOnHex(hex))) {
-                        if (check_item_to_add(hex_item)) {
-                            SelectAdd(hex_item, hex, true);
+                RunSelectionBatch([&] {
+                    for (auto hex : hexes) {
+                        for (ptr<ItemHexView> hex_item : copy_hold_ref(cur_map->GetItemsOnHex(hex))) {
+                            if (check_item_to_add(hex_item)) {
+                                SelectAdd(hex_item, hex, true);
+                            }
+                        }
+                        for (ptr<CritterHexView> hex_cr : copy_hold_ref(cur_map->GetCrittersOnHex(hex, CritterFindType::Any))) {
+                            if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
+                                SelectAdd(hex_cr, hex);
+                            }
                         }
                     }
-                    for (ptr<CritterHexView> hex_cr : copy_hold_ref(cur_map->GetCrittersOnHex(hex, CritterFindType::Any))) {
-                        if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
-                            SelectAdd(hex_cr, hex);
-                        }
-                    }
-                }
+                });
 
                 cur_map->DefferedRefreshItems();
             }
@@ -3837,7 +3854,8 @@ void MapperEngine::HandleLeftMouseUp()
 
                 if (auto item {entity.first.dyn_cast<ItemHexView>()}) {
                     if (!item->GetIsTile()) {
-                        SelectAdd(item, entity.second->GetHex());
+                        // A strip sorts by its own hex but belongs to the item, so the click stands on the item's hex
+                        SelectAdd(item, entity.second->GetClipX().has_value() ? item->GetHex() : entity.second->GetHex());
                     }
                 }
                 else if (auto cr {entity.first.dyn_cast<CritterHexView>()}) {
@@ -4283,32 +4301,31 @@ void MapperEngine::SelectAll()
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
     span<refcount_ptr<ItemHexView>> items {cur_map->GetItems()};
 
-    BeginSelectionBatch();
-    auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
+    RunSelectionBatch([&] {
+        for (size_t i {0}; i < items.size(); i++) {
+            auto item {items[i].as_ptr()};
 
-    for (size_t i {0}; i < items.size(); i++) {
-        auto item {items[i].as_ptr()};
+            if (cur_map->IsIgnorePid(item->GetProtoId())) {
+                continue;
+            }
 
-        if (cur_map->IsIgnorePid(item->GetProtoId())) {
-            continue;
+            if ((!item->GetIsScenery() && !item->GetIsWall() && SelectItemsEnabled && is_enum_set(VisibleLayers, MapLayers::Items)) || //
+                (item->GetIsScenery() && SelectSceneryEnabled && is_enum_set(VisibleLayers, MapLayers::Scenery)) || //
+                (item->GetIsWall() && SelectWallsEnabled && is_enum_set(VisibleLayers, MapLayers::Walls)) || //
+                (item->GetIsTile() && !item->GetIsRoofTile() && SelectTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Tiles)) || //
+                (item->GetIsTile() && item->GetIsRoofTile() && SelectRoofTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Roof))) {
+                SelectAdd(item);
+            }
         }
 
-        if ((!item->GetIsScenery() && !item->GetIsWall() && SelectItemsEnabled && is_enum_set(VisibleLayers, MapLayers::Items)) || //
-            (item->GetIsScenery() && SelectSceneryEnabled && is_enum_set(VisibleLayers, MapLayers::Scenery)) || //
-            (item->GetIsWall() && SelectWallsEnabled && is_enum_set(VisibleLayers, MapLayers::Walls)) || //
-            (item->GetIsTile() && !item->GetIsRoofTile() && SelectTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Tiles)) || //
-            (item->GetIsTile() && item->GetIsRoofTile() && SelectRoofTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Roof))) {
-            SelectAdd(item);
-        }
-    }
+        if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
+            span<refcount_ptr<CritterHexView>> critters {cur_map->GetCritters()};
 
-    if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
-        span<refcount_ptr<CritterHexView>> critters {cur_map->GetCritters()};
-
-        for (size_t i {0}; i < critters.size(); i++) {
-            SelectAdd(critters[i]);
+            for (size_t i {0}; i < critters.size(); i++) {
+                SelectAdd(critters[i]);
+            }
         }
-    }
+    });
 
     cur_map->RebuildMap();
 }
@@ -4760,6 +4777,16 @@ static auto GetRotatableGeometry(const EngineMetadata& metadata, hstring pic_map
     return nullptr;
 }
 
+// Tiles never turn: placement cannot give them a direction either
+static auto GetRotatableItemGeometry(const EngineMetadata& metadata, ptr<const ItemHexView> item) -> nptr<const SpriteGeometry>
+{
+    if (item->GetIsTile()) {
+        return nullptr;
+    }
+
+    return GetRotatableGeometry(metadata, item->GetPicMap());
+}
+
 static auto GetSteppedSpriteDir(const SpriteGeometry& geometry, mdir dir, int32_t step) -> mdir
 {
     int32_t angle_count {numeric_cast<int32_t>(geometry.Angles.size())};
@@ -4802,7 +4829,7 @@ auto MapperEngine::CanRotateItems() const -> bool
     }
 
     for (const auto& entity : SelectedEntities) {
-        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableGeometry(*this, item->GetPicMap())) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableItemGeometry(*this, item.as_ptr())) {
             return true;
         }
     }
@@ -4863,7 +4890,7 @@ void MapperEngine::RotateSelectedItems(int32_t step)
             continue;
         }
 
-        auto geometry {GetRotatableGeometry(*this, item->GetPicMap())};
+        auto geometry {GetRotatableItemGeometry(*this, item.as_ptr())};
 
         if (!geometry) {
             continue;
@@ -5823,50 +5850,49 @@ void MapperEngine::BufferPaste()
 
     SelectClear();
 
-    BeginSelectionBatch();
-    auto end_batch {scope_exit([this]() noexcept { safe_call([this] { EndSelectionBatch(); }); })};
+    RunSelectionBatch([&] {
+        for (const auto& entity_buf : EntitiesBuffer) {
+            int32_t raw_hx {numeric_cast<int32_t>(entity_buf.Hex.x) + hx_offset};
+            int32_t raw_hy {numeric_cast<int32_t>(entity_buf.Hex.y) + hy_offset};
 
-    for (const auto& entity_buf : EntitiesBuffer) {
-        int32_t raw_hx {numeric_cast<int32_t>(entity_buf.Hex.x) + hx_offset};
-        int32_t raw_hy {numeric_cast<int32_t>(entity_buf.Hex.y) + hy_offset};
-
-        if (!cur_map->GetSize().is_valid_pos(raw_hx, raw_hy)) {
-            continue;
-        }
-
-        mpos hex {cur_map->GetSize().from_raw_pos(raw_hx, raw_hy)};
-
-        function<void(const EntityBuf&, ptr<ItemView>)> add_item_inner_items {};
-
-        add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
-            for (const auto& child_buf : item_entity_buf.Children) {
-                auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), {}, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
-                add_item_inner_items(*child_buf, inner_item);
-            }
-        };
-
-        if (entity_buf.IsCritter) {
-            auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), hex, mdir(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
-
-            for (const auto& child_buf : entity_buf.Children) {
-                auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), CritterItemSlot::Inventory, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
-                add_item_inner_items(*child_buf, inv_item);
+            if (!cur_map->GetSize().is_valid_pos(raw_hx, raw_hy)) {
+                continue;
             }
 
-            SelectAdd(cr);
+            mpos hex {cur_map->GetSize().from_raw_pos(raw_hx, raw_hy)};
 
-            pasted_entities.emplace_back();
-            CaptureEntityBuf(pasted_entities.back(), cr);
-        }
-        else if (entity_buf.IsItem) {
-            auto item {cur_map->AddMapperItem(entity_buf.Proto->GetProtoId(), hex, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
-            add_item_inner_items(entity_buf, item);
-            SelectAdd(item);
+            function<void(const EntityBuf&, ptr<ItemView>)> add_item_inner_items {};
 
-            pasted_entities.emplace_back();
-            CaptureEntityBuf(pasted_entities.back(), item);
+            add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
+                for (const auto& child_buf : item_entity_buf.Children) {
+                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), {}, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    add_item_inner_items(*child_buf, inner_item);
+                }
+            };
+
+            if (entity_buf.IsCritter) {
+                auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), hex, mdir(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+
+                for (const auto& child_buf : entity_buf.Children) {
+                    auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), CritterItemSlot::Inventory, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    add_item_inner_items(*child_buf, inv_item);
+                }
+
+                SelectAdd(cr);
+
+                pasted_entities.emplace_back();
+                CaptureEntityBuf(pasted_entities.back(), cr);
+            }
+            else if (entity_buf.IsItem) {
+                auto item {cur_map->AddMapperItem(entity_buf.Proto->GetProtoId(), hex, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+                add_item_inner_items(entity_buf, item);
+                SelectAdd(item);
+
+                pasted_entities.emplace_back();
+                CaptureEntityBuf(pasted_entities.back(), item);
+            }
         }
-    }
+    });
 
     vector<ident_t> pasted_ids {};
     pasted_ids.reserve(pasted_entities.size());

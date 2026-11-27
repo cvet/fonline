@@ -300,6 +300,26 @@ auto AtlasSprite::ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) cons
     };
 }
 
+auto AtlasSprite::FindAtlasFrame(nptr<const Sprite> spr) -> nptr<const AtlasSprite>
+{
+    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
+        spr = sheet->GetCurrentSprite();
+    }
+
+    return spr.dyn_cast<const AtlasSprite>();
+}
+
+auto AtlasSprite::FindRegionDrawable(nptr<const Sprite> spr) -> nptr<const AtlasSprite>
+{
+    auto atlas_spr {FindAtlasFrame(spr)};
+
+    if (atlas_spr && !atlas_spr->IsRegionDrawable()) {
+        return nullptr;
+    }
+
+    return atlas_spr;
+}
+
 auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) const -> size_t
 {
     return FillRegionData(dbuf, uv0, uv1, pos, tuple<ucolor, ucolor> {color, color});

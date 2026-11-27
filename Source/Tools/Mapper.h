@@ -223,6 +223,7 @@ public:
     // Warnings of items selected inside a batch are summarized when the outermost batch ends
     void BeginSelectionBatch();
     void EndSelectionBatch();
+    void RunSelectionBatch(const function<void()>& body);
     void SelectRemove(ptr<ClientEntity> entity, bool skip_refresh = false);
     void SelectClear();
     auto SelectMove(bool hex_move, int32_t& offs_hx, int32_t& offs_hy, int32_t& offs_x, int32_t& offs_y) -> bool;
@@ -444,9 +445,6 @@ public:
     ucolor SelectContourColor {255, 215, 40};
     // Debug layers of sprite-geometry items, a MapperGeometryLayer bit set
     uint8_t GeometryLayers {};
-    int32_t SelectionBatchDepth {};
-    vector<string> PendingGeometryWarningItems {};
-    vector<string> PendingGeometryWarningLines {};
 
 private:
     auto GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>;
@@ -496,6 +494,10 @@ private:
     void DrawGeometryAnglePreview(ptr<const ProtoItem> proto);
     void ReportGeometryWarnings(ptr<const ItemHexView> item);
     void FlushGeometryWarnings();
+
+    int32_t _selectionBatchDepth {};
+    vector<string> _pendingGeometryWarningItems {};
+    vector<string> _pendingGeometryWarningLines {};
 
     // Per-user editor settings (currently the ImGui window layout). Registry-backed on Windows, file-backed
     // elsewhere; distinct from the resource Cache so tool preferences do not live in the baked-resource store

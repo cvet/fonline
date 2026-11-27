@@ -35,6 +35,8 @@ namespace ItemFootprint
 {
     auto GetAngle(const EngineMetadata& metadata, hstring pic_map, mdir dir) -> nptr<const SpriteGeometryAngle>;
     auto GetLines(const EngineMetadata& metadata, const ItemProperties& item, mdir dir) -> vector<uint8_t>;
+    // Only standing items are drawn in strips: tiles and flattened items stay whole
+    auto IsCutIntoStrips(const ItemProperties& item) -> bool;
     // Empty without sprite geometry or with a single-strip angle; the item MultihexLines override does not change the strips
     auto GetStrips(const EngineMetadata& metadata, hstring pic_map, mpos hex, mdir dir, msize map_size) -> vector<ItemStrip>;
     void ForEachHex(const EngineMetadata& metadata, const ItemProperties& item, mpos hex, mdir dir, msize map_size, const function<void(mpos, ItemFootprintSource)>& callback);

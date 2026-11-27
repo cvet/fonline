@@ -730,13 +730,7 @@ void SpriteManager::DrawSpriteSizeExt(ptr<const Sprite> spr, fpos32 pos, fsize32
 
 auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 uv1, fpos32 pos, fsize32 size, ucolor color) -> bool
 {
-    auto source_spr {spr};
-
-    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
-        source_spr = sheet->GetCurrentSprite();
-    }
-
-    auto atlas_spr {source_spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
 
     if (!atlas_spr) {
         return false;
@@ -1030,17 +1024,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
 
         if (clip_x) {
             // Only a bitmap frame can be cut, any other sprite draws whole
-            nptr<const Sprite> clip_source {spr};
-
-            if (auto clip_sheet {spr.dyn_cast<const SpriteSheet>()}) {
-                clip_source = clip_sheet->GetCurrentSprite();
-            }
-
-            clip_atlas = clip_source.dyn_cast<const AtlasSprite>();
-
-            if (clip_atlas && !clip_atlas->IsRegionDrawable()) {
-                clip_atlas = nullptr;
-            }
+            clip_atlas = AtlasSprite::FindRegionDrawable(spr);
         }
 
         if (clip_atlas) {

@@ -4,6 +4,7 @@
 #include "ItemHexView.h"
 
 #include "Client.h"
+#include "DefaultSprites.h"
 #include "EffectManager.h"
 #include "ItemFootprint.h"
 #include "MapSprite.h"
@@ -265,7 +266,8 @@ auto ItemHexView::GetGeometryScreenShift() const -> ipos32
 
 auto ItemHexView::GetStrips(mpos hex) const -> vector<ItemStrip>
 {
-    if (GetIsTile() || GetDrawFlatten()) {
+    // A sprite that cannot draw a region would be drawn whole once per strip
+    if (!ItemFootprint::IsCutIntoStrips(*this) || !AtlasSprite::FindRegionDrawable(GetSprite())) {
         return {};
     }
 

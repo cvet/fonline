@@ -34048,7 +34048,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 291
+        "line": 307
       },
       "contract": {
         "explicit": true,
@@ -34088,7 +34088,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 294
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -34128,7 +34128,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 297
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -34175,7 +34175,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 288
+        "line": 304
       },
       "contract": {
         "explicit": true,
@@ -72314,7 +72314,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 836
+        "line": 838
       },
       "contract": {
         "explicit": true,
@@ -72361,7 +72361,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 654
+        "line": 656
       },
       "contract": {
         "explicit": true,
@@ -72408,7 +72408,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 290
+        "line": 292
       },
       "contract": {
         "explicit": true,
@@ -72476,7 +72476,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 859
+        "line": 861
       },
       "contract": {
         "explicit": true,
@@ -72523,7 +72523,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 717
+        "line": 719
       },
       "contract": {
         "explicit": true,
@@ -72570,7 +72570,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 695
+        "line": 697
       },
       "contract": {
         "explicit": true,
@@ -72609,7 +72609,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 730
+        "line": 732
       },
       "contract": {
         "explicit": true,
@@ -72750,7 +72750,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 268
+        "line": 270
       },
       "contract": {
         "explicit": true,
@@ -72905,7 +72905,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 661
+        "line": 663
       },
       "contract": {
         "explicit": true,
@@ -72944,7 +72944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 670
+        "line": 672
       },
       "contract": {
         "explicit": true,
@@ -73077,7 +73077,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 388
+        "line": 390
       },
       "contract": {
         "explicit": true,
@@ -73124,7 +73124,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 412
+        "line": 414
       },
       "contract": {
         "explicit": true,
@@ -73178,7 +73178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 789
+        "line": 791
       },
       "contract": {
         "explicit": true,
@@ -73217,7 +73217,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 775
+        "line": 777
       },
       "contract": {
         "explicit": true,
@@ -73256,7 +73256,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 782
+        "line": 784
       },
       "contract": {
         "explicit": true,
@@ -73295,7 +73295,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 254
+        "line": 256
       },
       "contract": {
         "explicit": true,
@@ -73334,7 +73334,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 247
+        "line": 249
       },
       "contract": {
         "explicit": true,
@@ -73412,7 +73412,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 768
+        "line": 770
       },
       "contract": {
         "explicit": true,
@@ -73451,7 +73451,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 748
+        "line": 750
       },
       "contract": {
         "explicit": true,
@@ -73490,7 +73490,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 341
+        "line": 343
       },
       "contract": {
         "explicit": true,
@@ -73591,7 +73591,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 309
+        "line": 311
       },
       "contract": {
         "explicit": true,
@@ -73652,7 +73652,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 327
+        "line": 329
       },
       "contract": {
         "explicit": true,
@@ -73706,7 +73706,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 435
+        "line": 437
       },
       "contract": {
         "explicit": true,
@@ -73760,7 +73760,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 356
+        "line": 358
       },
       "contract": {
         "explicit": true,
@@ -73814,7 +73814,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 363
+        "line": 365
       },
       "contract": {
         "explicit": true,
@@ -73875,7 +73875,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 902
+        "line": 904
       },
       "contract": {
         "explicit": true,
@@ -74030,7 +74030,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 277
+        "line": 279
       },
       "contract": {
         "explicit": true,
@@ -74091,7 +74091,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 761
+        "line": 763
       },
       "contract": {
         "explicit": true,
@@ -74138,7 +74138,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 827
+        "line": 829
       },
       "contract": {
         "explicit": true,
@@ -74185,7 +74185,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 739
+        "line": 741
       },
       "contract": {
         "explicit": true,
@@ -74232,7 +74232,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 849
+        "line": 851
       },
       "contract": {
         "explicit": true,
@@ -74279,7 +74279,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 682
+        "line": 684
       },
       "contract": {
         "explicit": true,
@@ -74326,7 +74326,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 888
+        "line": 890
       },
       "contract": {
         "explicit": true,
@@ -74474,7 +74474,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 381
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -74521,7 +74521,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 608
+        "line": 610
       },
       "contract": {
         "explicit": true,
@@ -74568,7 +74568,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 464
+        "line": 466
       },
       "contract": {
         "explicit": true,
@@ -74622,7 +74622,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 443
+        "line": 445
       },
       "contract": {
         "explicit": true,
@@ -74676,7 +74676,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 621
+        "line": 623
       },
       "contract": {
         "explicit": true,
@@ -74737,7 +74737,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 546
+        "line": 548
       },
       "contract": {
         "explicit": true,
@@ -74798,7 +74798,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 485
+        "line": 487
       },
       "contract": {
         "explicit": true,
@@ -74859,7 +74859,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 643
+        "line": 645
       },
       "contract": {
         "explicit": true,
@@ -74913,7 +74913,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/MapperGlobalScriptMethods.cpp",
-        "line": 349
+        "line": 351
       },
       "contract": {
         "explicit": true,
@@ -99877,7 +99877,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -99911,7 +99911,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -99945,7 +99945,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -99979,7 +99979,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100013,7 +100013,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100047,7 +100047,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100081,7 +100081,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100115,7 +100115,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100149,7 +100149,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100183,7 +100183,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100217,7 +100217,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100251,7 +100251,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100285,7 +100285,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100319,7 +100319,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100353,7 +100353,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100387,7 +100387,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100421,7 +100421,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100455,7 +100455,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100489,7 +100489,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100523,7 +100523,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -100832,7 +100832,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -102113,7 +102113,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,

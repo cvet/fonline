@@ -799,6 +799,24 @@ TEST_CASE("ItemFootprintStrips")
             CHECK(ItemFootprint::GetStrips(single_meta, single_meta.Hashes.to_hashed_string("gfx/single.fofrm"), origin, mdir(0), map_size).empty());
         }
 
+        SECTION("OnlyStandingItemsAreCut")
+        {
+            auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+            proto->SetPicMap(bench);
+
+            CHECK(ItemFootprint::IsCutIntoStrips(*proto));
+
+            proto->SetIsTile(true);
+            CHECK_FALSE(ItemFootprint::IsCutIntoStrips(*proto));
+
+            proto->SetIsTile(false);
+            proto->SetDrawFlatten(true);
+            CHECK_FALSE(ItemFootprint::IsCutIntoStrips(*proto));
+
+            proto->SetDrawFlatten(false);
+            CHECK(ItemFootprint::IsCutIntoStrips(*proto));
+        }
+
         SECTION("ItemMultihexLinesDoNotChangeTheStrips")
         {
             auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};

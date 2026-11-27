@@ -138,8 +138,15 @@ static void BuildFootprintLayer(MapperGeometryOverlayData& data, const SpriteGeo
             AddPolygonOutline(data.Lines, cell_outline, offset, color);
         }
 
+        // A hex the base only brushes is told apart from one the footprint claims without any base coverage
         int32_t percent {iround<int32_t>(coverage * 100.0f)};
-        data.Labels.emplace_back(offset, percent > 0 ? strex("{}%", percent).str() : string {"<1%"});
+        string label {strex("{}%", percent).str()};
+
+        if (percent == 0 && coverage > MIN_VISIBLE_COVERAGE) {
+            label = "<1%";
+        }
+
+        data.Labels.emplace_back(offset, std::move(label));
 
         for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
             ipos32 neighbour {raw_hex};
@@ -252,14 +259,16 @@ auto MapperGeometryOverlay::Build(const EngineMetadata& metadata, const MapView&
     return data;
 }
 
-auto MapperGeometryOverlay::BuildAngle(const EngineMetadata& metadata, hstring pic_map, mdir dir, uint8_t layers) -> MapperGeometryOverlayData
+auto MapperGeometryOverlay::BuildAngle(const EngineMetadata& metadata, const ItemProperties& proto, mdir dir, uint8_t layers) -> MapperGeometryOverlayData
 {
     // A virtual hex far from every border keeps the whole footprint inside the virtual map
     mpos hex {50, 50};
     msize map_size {100, 100};
+    hstring pic_map {proto.GetPicMap()};
     auto angle {ItemFootprint::GetAngle(metadata, pic_map, dir)};
+    vector<ItemStrip> strips {ItemFootprint::IsCutIntoStrips(proto) ? ItemFootprint::GetStrips(metadata, pic_map, hex, dir, map_size) : vector<ItemStrip> {}};
 
-    return BuildLocal(metadata, pic_map, hex, dir, map_size, layers, angle ? angle->MultihexLines : vector<uint8_t> {}, ItemFootprint::GetStrips(metadata, pic_map, hex, dir, map_size), 0.0f);
+    return BuildLocal(metadata, pic_map, hex, dir, map_size, layers, angle ? angle->MultihexLines : vector<uint8_t> {}, strips, 0.0f);
 }
 
 auto MapperGeometryOverlay::GetWarnings(const EngineMetadata& metadata, const ItemHexView& item) -> vector<string>

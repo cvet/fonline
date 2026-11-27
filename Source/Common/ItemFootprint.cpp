@@ -33,6 +33,11 @@ auto ItemFootprint::GetLines(const EngineMetadata& metadata, const ItemPropertie
     return {};
 }
 
+auto ItemFootprint::IsCutIntoStrips(const ItemProperties& item) -> bool
+{
+    return !item.GetIsTile() && !item.GetDrawFlatten();
+}
+
 auto ItemFootprint::GetStrips(const EngineMetadata& metadata, hstring pic_map, mpos hex, mdir dir, msize map_size) -> vector<ItemStrip>
 {
     auto angle {GetAngle(metadata, pic_map, dir)};
