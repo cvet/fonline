@@ -31,6 +31,8 @@ tool. Together these paths contain:
 - `Source/Tools/*Baker.cpp`
 - `Source/Tools/Mapper.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Tools/MapperGeometryOverlay.h`
+- `Source/Tools/MapperGeometryOverlay.cpp`
 - `Source/Tools/AnimationViewer.h`
 - `Source/Tools/AnimationViewer.cpp`
 - `Source/Tools/ParticleViewer.h`
@@ -137,6 +139,7 @@ fullscreen/embedded presentation, separate sound, and visible validation.
 ### Mapper
 
 `Source/Tools/Mapper.h` / `.cpp` implement `MapperEngine`, a mapper-specific client-like runtime for editing maps and map entities. It derives through the client/view side of the engine, registers mapper metadata, sets up sprite factories, processes input, draws map/editor UI frames, loads/saves maps, and exposes mapper automation helpers to scripts.
+`Source/Tools/MapperGeometryOverlay.h` / `.cpp` build the screen-space primitives, labels, warnings and inspector rows of the sprite-geometry layers without drawing anything; `MapperEngine` draws them.
 
 Main areas inside `Mapper.cpp` include:
 

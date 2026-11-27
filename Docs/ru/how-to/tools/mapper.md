@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"8fd42a86aaf36bf27e300f3001d6d9be3ae17abf92dd0923c57249a9ba3dbe6d"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"b37fe9294579d9c029406f444e1b5443bc50ef3e1455fe2a49c126e6bf5d382d"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -150,6 +150,16 @@ overlay inputs делают captures сравнимыми, но не обеща�
 при загрузке и сохранении. Регрессия `MapperMultihexMeshMerge` проверяет загрузку,
 повторную нормализацию и сохранение с перезагрузкой без изменения физического
 покрытия и начала спрайта.
+
+Слияние, разбиение и сканирование слияния берут линии футпринта каждого предмета
+из `ItemFootprint::GetLines` по `Dir` предмета: его собственные `MultihexLines`
+либо линии угла геометрии спрайта, который обслуживает `Dir`. Поэтому предметы,
+чья картинка имеет геометрию, сливаются по футпринту, а предметы с разным `Dir`
+не сливаются никогда, ведь слитый меш имеет один `Dir`. `SetEntityProperty` для
+`Dir` или `PicMap` обновляет анимацию предмета и заново регистрирует его
+футпринт, как правка в Inspector. Поворот, направление размещения и слои
+геометрии интерактивного Mapper описаны в
+[интерактивном руководстве](mapper-interactive.md#предметы-с-геометрией-спрайта).
 
 Не помещайте авторитетную игровую политику в автоматизацию Mapper. Mapper
 создаёт сериализованные входные данные, а авторитет времени выполнения и
@@ -374,6 +384,8 @@ Script method непосредственно создаёт PNG. Конвейе�
 ## Проверенные пути исходников
 
 - `Source/Tools/Mapper.cpp`
+- `Source/Tools/MapperGeometryOverlay.h`
+- `Source/Tools/MapperGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`

@@ -120,6 +120,16 @@ covered cell would shift doors or other single pictures during load/save.
 The `MapperMultihexMeshMerge` regression covers loading, repeated normalization,
 and a save/reload without changing the physical coverage or sprite origin.
 
+Merging, breaking and the merge scan take the footprint lines of each item from
+`ItemFootprint::GetLines` at the item's `Dir`: its own `MultihexLines`, or else
+the lines of the sprite-geometry angle that serves `Dir`. Items whose picture has
+geometry therefore merge by their footprint, and items with different `Dir`
+values never merge, because a merged mesh shares one `Dir`. `SetEntityProperty`
+on `Dir` or `PicMap` refreshes the item animation and re-registers its footprint,
+as an Inspector edit does. Rotation, placement direction and the geometry layers
+of the interactive Mapper are described in
+[the interactive manual](mapper-interactive.md#sprite-geometry-items).
+
 Do not put authoritative gameplay policy in mapper automation. The mapper authors serialized inputs, while runtime authority and persistence remain server-owned; see [Server Runtime](../../explanation/runtime/server.md), [Entity Model](../../explanation/entity-and-property-model/), and [Persistence](../../explanation/persistence/).
 
 ## Particle tools
@@ -279,6 +289,8 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 ## Source paths inspected
 
 - `Source/Tools/Mapper.cpp`
+- `Source/Tools/MapperGeometryOverlay.h`
+- `Source/Tools/MapperGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`

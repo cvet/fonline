@@ -274,13 +274,13 @@ batch reachability and the removal transition using baked static items.
 ## Item direction and footprint
 
 `Item.Dir` is the facing of a map item: a persistent `mdir` whose angle is in
-degrees, 0 pointing up the screen and growing clockwise. A prototype supplies the
-default. Scripts read it but cannot assign it; it changes only through the
-`dir` argument of `Map.AddItem` and `Game.MoveItem`. The footprint of an item is the set of hexes it occupies, and the
-engine derives it from the item's data and the baked
-[sprite geometry](content-pipeline/baking.md#sprite-geometry-index) in one
-place, `ItemFootprint` (`Source/Common/ItemFootprint.h`), for the server, the
-client and static map loading alike.
+degrees, 0 pointing up the screen and growing clockwise. A prototype supplies
+the default. Scripts read it but cannot assign it; it changes only through the
+`dir` argument of `Map.AddItem` and `Game.MoveItem`. The footprint of an item is
+the set of hexes it occupies, and the engine derives it from the item's data and
+the baked [sprite geometry](content-pipeline/baking.md#sprite-geometry-index) in
+one place, `ItemFootprint` (`Source/Common/ItemFootprint.h`), for the server,
+the client and static map loading alike.
 
 Resolution order:
 
@@ -321,6 +321,19 @@ change it on a map item, and that change refreshes the server footprint only;
 the client never receives the change and keeps its previous footprint.
 Static and runtime static items receive their footprint when the static map is
 loaded, because the static map holds no engine metadata.
+
+### Editing direction in the Mapper
+
+The Mapper sets `Dir` without re-placement, because it edits the authored item
+itself, not an item on a live server map. `R` and `Shift+R` (or the Rotate button),
+placement with a chosen direction, and Inspector edits of `Dir` or `PicMap`
+change the `Dir` of map items, `Static` ones included, and the saved map keeps
+it as `Dir`. After such an edit the Mapper refreshes the item animation and puts
+the item into its field again (`MapView::RefreshItem`), which registers the
+footprint of the new angle and draws the strips for it. The baked map carries
+`Dir` with the item, and baked static items receive their footprint when the
+static map is loaded. Controls and layers are in the
+[Mapper interactive manual](../how-to/tools/mapper-interactive.md#sprite-geometry-items).
 
 ### Distances and footprint queries
 
@@ -390,8 +403,9 @@ for (uint i = 1; ok && i < fp.length(); i++) { ok =
 map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }` and, in
 Managed C#, `List<mpos> fp = ...; bool ok = map.IsHexMovable(fp[0]); for (int i = 1;
 ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i],
-CritterFindType.Any).Count == 0; }`. Requiring `IsHexMovable` for every footprint hex
-is a stricter policy, not the old check. The full migration record is in the
+CritterFindType.Any).Count == 0; }`. With a mesh or sprite geometry the same
+code also covers those cells, which is the new footprint. Requiring `IsHexMovable` for every footprint
+hex is a stricter policy, not the old check. The full migration record is in the
 [changelog](../reference/changelog.md).
 
 ## Static item removal
