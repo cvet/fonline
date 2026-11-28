@@ -3660,7 +3660,7 @@ TEST_CASE("ServerMapTriggerJoinsIdenticalNeighboursFacingDifferently")
         trigger->SetIsTrigger(true);
 
         Entity::EventCallbackData walk {};
-        walk.SubscriptionPtr = reinterpret_cast<uintptr_t>(trigger.get());
+        walk.SubscriptionPtr = std::bit_cast<uintptr_t>(trigger.get());
         walk.Callback = [counts = shared_ptr<MultihexTriggerCounts> {counts}](FuncCallData& call) mutable {
             ptr<void> entered_data {call.ArgsData[2]};
 

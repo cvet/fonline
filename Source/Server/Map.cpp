@@ -1946,13 +1946,17 @@ void Map::AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items)
         FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(static_item->GetHex()), "Runtime static item is outside the map", GetId(), GetProtoId(), static_item->GetId(), static_item->GetHex());
     }
 
+    // The footprint can throw, so it is assigned before the runtime static map is touched
+    for (auto& static_item : static_items) {
+        _engine->MapMngr.AssignStaticItemFootprint(static_item, _mapSize);
+    }
+
     if (!_runtimeStatics) {
         _runtimeStatics = safe_alloc::make_unique<StaticMap>(_mapSize, _engine->Settings->Server.MapInstanceGridType);
     }
 
     for (auto& static_item : static_items) {
         ident_t static_item_id {static_item->GetId()};
-        _engine->MapMngr.AssignStaticItemFootprint(static_item, _mapSize);
         _runtimeStatics->AddOwnedItemBillet(static_item_id, static_item);
         _runtimeStatics->AddStaticItem(static_item_id, static_item);
     }
