@@ -14,12 +14,14 @@ class FileSystem;
 constexpr string_view SPRITE_GEOMETRY_DIRECTORY {"SpriteGeometry"};
 constexpr int32_t SPRITE_GEOMETRY_VERSION {1};
 
-// Object box in map world units: width lies along ground X, depth along ground Z, height is in elevation units
+// Object box in map world units: width lies along ground X, depth along ground Z, height is in elevation units;
+// Yaw is the constant turn of the base in degrees, clockwise as mdir, added to every angle and kept within 0..360
 struct SpriteGeometryBox
 {
     float32_t Width {};
     float32_t Depth {};
     float32_t Height {};
+    float32_t Yaw {};
 };
 
 // Placement of the box at one angle relative to the main hex; StripCuts are ascending screen X offsets
@@ -71,6 +73,9 @@ namespace SpriteGeometryHelper
     auto GetHexGroundPos(ipos32 raw_hex) -> fpos32;
     auto GetCellPolygon() -> vector<fpos32>;
     auto GetPolygonArea(const_span<fpos32> polygon) -> float32_t;
+    // Folds a finite yaw into 0..360, where 360 itself is 0
+    auto NormalizeBoxYaw(float32_t yaw) -> float32_t;
+    // The base is turned by the angle plus the box yaw
     auto GetBoxBasePolygon(const SpriteGeometryBox& box, int16_t angle, fpos32 shift) -> vector<fpos32>;
     auto GetCellCoverage(const_span<fpos32> base, ipos32 raw_hex) -> float32_t;
     auto GetCellCoverage(const_span<fpos32> base, const_span<fpos32> cell, ipos32 raw_hex) -> float32_t;

@@ -524,16 +524,16 @@
     {
       "id": "image-format.field.box",
       "name": "Box",
-      "syntax": "Box = <width> <depth> <height>",
+      "syntax": "Box = <width> <depth> <height> [<yaw>]",
       "stability": "experimental",
-      "requirement": "Root-only object box of three positive finite numbers in map world units: width along screen X and depth along ground Z, with the units of GeometryHelper::GetHexWorldPos (map pixels at zoom 1, where neighbouring hex centres are GameSettings::MAP_HEX_WIDTH apart), and height in Elevation units. Box requires at least one Angle section and Angle sections require Box. A Box in a named section, a missing or non-positive number or a non-finite value fails before resolution.",
-      "rationale": "The parser validates the box and exposes it on the recipe; descriptors without Box keep the plain sprite behavior.",
+      "requirement": "Root-only object box of three positive finite numbers in map world units: width along screen X and depth along ground Z, with the units of GeometryHelper::GetHexWorldPos (map pixels at zoom 1, where neighbouring hex centres are GameSettings::MAP_HEX_WIDTH apart), and height in Elevation units. An optional fourth number is the yaw: a finite angle in degrees in the mdir convention (clockwise, 0 adds no rotation, default 0), normalized into 0 up to but excluding 360, that turns the box base against the facing, so the box of an Angle section stands at the angle plus the yaw while the angle keys stay the facing. Box requires at least one Angle section and Angle sections require Box. A Box in a named section, a missing or non-positive size, more than four numbers or a non-finite value fails before resolution.",
+      "rationale": "The parser validates the box and exposes it on the recipe; the yaw lets art whose ground rectangle stands crooked against its facing keep angle keys equal to the facing. Descriptors without Box keep the plain sprite behavior, and a Box without yaw keeps its meaning exactly.",
       "source": [
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
             "static auto ReadBox(",
-            "FOFRM Box requires three positive finite numbers",
+            "FOFRM Box requires three positive finite numbers and an optional finite yaw",
             "FOFRM Box is allowed only in the unnamed section",
             "FOFRM Box requires at least one Angle section",
             "FOFRM Angle sections require Box"
@@ -544,6 +544,13 @@
           "anchors": [
             "TEST_CASE(\"ImageBakerFofrmAngles\")",
             "SECTION(\"RejectsInvalidAngleDescriptors\")"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_SpriteGeometryBaker.cpp",
+          "anchors": [
+            "TEST_CASE(\"ImageRecipeBoxYaw\")",
+            "SECTION(\"RejectsInvalidYawAndNumberCount\")"
           ]
         }
       ]

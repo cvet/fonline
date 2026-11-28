@@ -46,8 +46,10 @@ namespace MapperTests
     constexpr auto GEOMETRY_BENCH_TILE {"MapperGeometryBenchTile"}; // Tile that uses the two-strip bench picture
     constexpr auto GEOMETRY_BENCH_FLAT {"MapperGeometryBenchFlat"}; // Flattened static item that uses the two-strip bench picture
     constexpr auto GEOMETRY_OVERSIZED {"MapperGeometryOversized"}; // Static item whose sprite is far wider than its box projection
+    constexpr auto GEOMETRY_YAWED {"MapperGeometryYawed"}; // Static item whose box stands crooked by a yaw of 40 degrees
     constexpr string_view BENT_SPRITE_PATH {"gfx/mapper_bent.fofrm"};
     constexpr string_view OVERSIZED_SPRITE_PATH {"gfx/mapper_oversized.fofrm"};
+    constexpr string_view YAWED_SPRITE_PATH {"gfx/mapper_yawed.fofrm"};
 
     inline auto MakeMapperTestSettings() -> GlobalSettings
     {
@@ -818,12 +820,24 @@ namespace MapperMergeTest
         oversized_entry.Geometry.FootprintCoverage = 50;
         oversized_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(oversized_entry.Geometry.Box, 30, oversized_entry.Geometry.FootprintCoverage));
 
-        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry, oversized_entry})};
+        // One angle 0 with a box turned by the yaw, and a sprite wider than the unturned box projection allows
+        SpriteGeometryFileEntry yawed_entry {};
+        yawed_entry.SourcePath = string {YAWED_SPRITE_PATH};
+        yawed_entry.ResourcePath = string {YAWED_SPRITE_PATH};
+        yawed_entry.Geometry.Box = {64.0f, 28.0f, 20.0f, 40.0f};
+        yawed_entry.Geometry.FootprintCoverage = 50;
+
+        SpriteGeometryAngle yawed_angle {};
+        yawed_angle.StripHexes = {0};
+        yawed_entry.Geometry.Angles.emplace_back(std::move(yawed_angle));
+
+        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry, oversized_entry, yawed_entry})};
 
         vector<pair<string, vector<uint8_t>>> resources {};
         resources.emplace_back(string {BakerTests::ANGLE_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}, isize32 {8, 4}}));
         resources.emplace_back(string {BENT_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
         resources.emplace_back(string {OVERSIZED_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {300, 40}}));
+        resources.emplace_back(string {YAWED_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {98, 3}}));
 
         for (auto& strip_resource : BakerTests::MakeStripSpriteResources()) {
             resources.emplace_back(std::move(strip_resource));
@@ -932,6 +946,14 @@ namespace MapperMergeTest
             proto.SetPicMap(oversized_pic);
         }};
 
+        hstring yawed_pic {proto_engine.Hashes.to_hashed_string(YAWED_SPRITE_PATH)};
+
+        auto configure_yawed {[yawed_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(yawed_pic);
+        }};
+
         auto configure_geometry_tile {[geometry_pic](ProtoItem& proto) {
             proto.SetIsTile(true);
             proto.SetPicMap(geometry_pic);
@@ -950,6 +972,7 @@ namespace MapperMergeTest
         tile_protos.emplace_back(string(GEOMETRY_BENCH_TILE), configure_bench_tile);
         tile_protos.emplace_back(string(GEOMETRY_BENCH_FLAT), configure_bench_flat);
         tile_protos.emplace_back(string(GEOMETRY_OVERSIZED), configure_oversized);
+        tile_protos.emplace_back(string(GEOMETRY_YAWED), configure_yawed);
 
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, tile_protos)};
 

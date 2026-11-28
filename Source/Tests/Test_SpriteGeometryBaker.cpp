@@ -7,6 +7,7 @@
 
 #include "EngineBase.h"
 #include "FileSystem.h"
+#include "ImageRecipe.h"
 #include "SpriteGeometry.h"
 #include "SpriteGeometryBaker.h"
 #include "Test_BakerHelpers.h"
@@ -47,7 +48,7 @@ static auto MakeIndexTestEntries() -> vector<SpriteGeometryFileEntry>
     SpriteGeometryFileEntry crate {};
     crate.SourcePath = "gfx/crate.fofrm";
     crate.ResourcePath = "gfx/crate.fofrm";
-    crate.Geometry.Box = {10.0f, 12.0f, 3.5f};
+    crate.Geometry.Box = {10.0f, 12.0f, 3.5f, 25.5f};
     crate.Geometry.FootprintCoverage = 75;
     crate.Geometry.Angles = {other};
 
@@ -70,6 +71,7 @@ static void CheckGeometryEqual(const SpriteGeometry& actual, const SpriteGeometr
     CHECK(actual.Box.Width == expected.Box.Width);
     CHECK(actual.Box.Depth == expected.Box.Depth);
     CHECK(actual.Box.Height == expected.Box.Height);
+    CHECK(actual.Box.Yaw == expected.Box.Yaw);
     CHECK(actual.FootprintCoverage == expected.FootprintCoverage);
     REQUIRE(actual.Angles.size() == expected.Angles.size());
 
@@ -137,6 +139,46 @@ TEST_CASE("SpriteGeometryIndexFile")
             CHECK(read[i].SourcePath == entries[i].SourcePath);
             CHECK(read[i].ResourcePath == entries[i].ResourcePath);
             CheckGeometryEqual(read[i].Geometry, entries[i].Geometry);
+        }
+    }
+
+    SECTION("WritesYawOnlyWhenItIsNotZero")
+    {
+        string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
+
+        // The unyawed bench keeps the three-number line, so existing indexes stay byte for byte the same
+        CHECK(text.contains("\nBox = 64 28.5 20\n"));
+        CHECK(text.contains("\nBox = 10 12 3.5 25.5\n"));
+    }
+
+    SECTION("ReadsAnIndexWithoutYawAsZeroYaw")
+    {
+        string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
+        vector<SpriteGeometryFileEntry> read {SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", text)};
+
+        REQUIRE(read.size() == 2);
+        CHECK(read[0].Geometry.Box.Yaw == 0.0f);
+        CHECK(read[1].Geometry.Box.Yaw == 25.5f);
+    }
+
+    SECTION("RejectsInvalidBoxYaw")
+    {
+        string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
+
+        // The first entry is gfx/bench.fofrm
+        CHECK_NOTHROW(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "Box", "64 28.5 20 359.5")));
+
+        for (string_view box : {"64 28.5 20 360", "64 28.5 20 -1", "64 28.5 20 nan", "64 28.5 20 inf", "64 28.5 20 abc", "64 28.5 20 1 2", "64 28.5"}) {
+            CAPTURE(box);
+            CHECK_THROWS_AS(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "Box", box)), VerificationException);
+        }
+
+        for (float32_t yaw : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -1.0f, 360.0f}) {
+            CAPTURE(yaw);
+            vector<SpriteGeometryFileEntry> entries {MakeIndexTestEntries()};
+            entries[0].Geometry.Box.Yaw = yaw;
+
+            CHECK_THROWS_AS(SpriteGeometryHelper::WriteFile(entries), VerificationException);
         }
     }
 
@@ -229,6 +271,50 @@ TEST_CASE("SpriteGeometryBaker")
 
         CheckAngleEqual(geometry.Angles[0], SpriteGeometryHelper::ComputeAngle(geometry.Box, 30, 50));
         CheckAngleEqual(geometry.Angles[1], SpriteGeometryHelper::ComputeAngle(geometry.Box, 90, 50));
+    }
+
+    SECTION("BakesBoxYawIntoTheIndexAndPlacementsOfTheRotatedBase")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20 40\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+
+        SpriteGeometryBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        vector<SpriteGeometryFileEntry> entries {ReadBakedIndex(rig)};
+        REQUIRE(entries.size() == 1);
+
+        const SpriteGeometry& geometry {entries[0].Geometry};
+        CHECK(geometry.Box.Width == 64.0f);
+        CHECK(geometry.Box.Depth == 28.0f);
+        CHECK(geometry.Box.Height == 20.0f);
+        CHECK(geometry.Box.Yaw == 40.0f);
+        REQUIRE(geometry.Angles.size() == 2);
+
+        // The angle keys stay the facing; the yaw is only the offset of the box
+        CHECK(geometry.Angles[0].Angle == 30);
+        CHECK(geometry.Angles[1].Angle == 90);
+
+        SpriteGeometryBox plain {.Width = 64.0f, .Depth = 28.0f, .Height = 20.0f};
+        CheckAngleEqual(geometry.Angles[0], SpriteGeometryHelper::ComputeAngle(geometry.Box, 30, 50));
+        CheckAngleEqual(geometry.Angles[1], SpriteGeometryHelper::ComputeAngle(geometry.Box, 90, 50));
+
+        SpriteGeometryAngle same_as_unyawed {SpriteGeometryHelper::ComputeAngle(plain, 70, 50)};
+        same_as_unyawed.Angle = 30;
+        CheckAngleEqual(geometry.Angles[0], same_as_unyawed);
+    }
+
+    SECTION("NormalizesBoxYawBeforeTheIndex")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20 -30\n[Angle 30]\nFrame = a.tga\n");
+
+        SpriteGeometryBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        vector<SpriteGeometryFileEntry> entries {ReadBakedIndex(rig)};
+        REQUIRE(entries.size() == 1);
+        CHECK(entries[0].Geometry.Box.Yaw == 330.0f);
     }
 
     SECTION("UsesFootprintCoverageSetting")
@@ -341,6 +427,61 @@ TEST_CASE("SpriteGeometryBaker")
         baker.BakeFiles(rig.GetAllSourceFiles(), GEOMETRY_INDEX_PATH);
 
         CHECK(rig.Outputs.contains(string {GEOMETRY_INDEX_PATH}));
+    }
+}
+
+TEST_CASE("ImageRecipeBoxYaw")
+{
+    static constexpr string_view ANGLES {"\n[Angle 30]\nFrame = a.tga\n"};
+
+    auto parse_box {[](string_view box_value) {
+        ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box_value, ANGLES).str())};
+        REQUIRE(recipe.Box.has_value());
+
+        return recipe.Box.value();
+    }};
+
+    SECTION("YawIsOptionalAndDefaultsToZero")
+    {
+        SpriteGeometryBox box {parse_box("64 28 20")};
+        CHECK(box.Width == 64.0f);
+        CHECK(box.Depth == 28.0f);
+        CHECK(box.Height == 20.0f);
+        CHECK(box.Yaw == 0.0f);
+    }
+
+    SECTION("ExplicitYawIsKept")
+    {
+        SpriteGeometryBox box {parse_box("64 28 20 12.5")};
+        CHECK(box.Width == 64.0f);
+        CHECK(box.Depth == 28.0f);
+        CHECK(box.Height == 20.0f);
+        CHECK(box.Yaw == 12.5f);
+        CHECK(parse_box("64 28 20 0").Yaw == 0.0f);
+    }
+
+    SECTION("YawIsNormalizedIntoTheCanonicalRange")
+    {
+        CHECK(parse_box("64 28 20 360").Yaw == 0.0f);
+        CHECK(parse_box("64 28 20 390").Yaw == 30.0f);
+        CHECK(parse_box("64 28 20 -30").Yaw == 330.0f);
+        CHECK(parse_box("64 28 20 -0").Yaw == 0.0f);
+    }
+
+    SECTION("RejectsInvalidYawAndNumberCount")
+    {
+        for (string_view box : {"64 28 20 nan", "64 28 20 inf", "64 28 20 -inf", "64 28 20 abc", "64 28 20 1e999", "64 28 20 30 5", "64 28", "64"}) {
+            CAPTURE(box);
+            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM Box requires three positive finite numbers and an optional finite yaw"));
+        }
+    }
+
+    SECTION("SizesStayPositive")
+    {
+        for (string_view box : {"0 28 20 30", "64 -1 20 30", "64 28 0 30"}) {
+            CAPTURE(box);
+            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM Box requires three positive finite numbers"));
+        }
     }
 }
 

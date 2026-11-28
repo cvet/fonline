@@ -602,7 +602,8 @@ any conversion failure fails the pack rather than accepting incomplete output.
 boxes declared by `.fofrm` descriptors into placement data, so the server, the
 client and the Mapper derive the same map footprint without decoding pixels. Any
 pack can select it; behavior never branches on `PackName`. It parses every
-`.fofrm` in its pack and skips descriptors without `Box`. For each `[Angle N]`
+`.fofrm` in its pack and skips descriptors without `Box`; the box yaw, when given, is
+added to the angle of every section. For each `[Angle N]`
 section it searches shifts of the box base inside the origin cell, relative to
 the main hex: the cell centre, the cell vertices, the midpoints of the edges the
 cell shares with a neighbour, and a grid with a step of one eighth of
@@ -624,7 +625,10 @@ The result is one `SpriteGeometry/<PackName>.foinfo` index per pack, with one
 section per boxed descriptor named by its resource path, sorted by that path.
 Each section stores `SourcePath`, `GeometryVersion` (currently `1`),
 `FootprintCoverage`, `Box` and parallel per-angle arrays in ascending angle
-order. `Angles`, `GroundShifts` and `ScreenShifts` give each angle and the
+order. `Box` is `Width Depth Height`, followed by the normalized `Yaw` only when it
+is not `0`, so an index of unyawed boxes is identical to one written before the yaw
+existed and the reader accepts either form. The base of every angle is turned by
+the angle plus the box yaw. `Angles`, `GroundShifts` and `ScreenShifts` give each angle and the
 placement of the box relative to the main hex, as ground units and as a sprite
 pixel shift. `LineCounts` and `Lines` carry the angle's `MultihexLines`, the
 footprint relative to the main hex. `StripCounts`, `StripCuts` and `StripHexes`

@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"9fb21c5717829bf44da2149efb2b1de886847e3e9a88bfc39bc93b84ba8fd420"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"403f6c128013a6cc7d555b6ba78418be1dc3822f878213bb0f043c5dd22b6208"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -499,7 +499,8 @@ Discovery model-info регистрирует пути выходов без п�
 превращает боксы объектов из дескрипторов `.fofrm` в данные размещения, чтобы
 сервер, клиент и Mapper выводили один и тот же футпринт карты без декодирования
 пикселей. Его может выбрать любой пак; поведение не ветвится по `PackName`.
-Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `Box`.
+Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `Box`; yaw
+бокса, если он задан, прибавляется к углу каждой секции.
 Для каждой секции `[Angle N]` он ищет сдвиги основания бокса внутри исходной
 клетки относительно главного гекса: центр клетки, её вершины, середины рёбер,
 общих с соседом, и сетку с шагом в одну восьмую `GameSettings::MAP_HEX_WIDTH`.
@@ -520,7 +521,10 @@ Baker разбирает каждый `.fofrm` своего пака и проп
 дескриптор с боксом; секция названа путём ресурса, секции отсортированы по этому
 пути. Секция хранит `SourcePath`, `GeometryVersion` (сейчас `1`),
 `FootprintCoverage`, `Box` и параллельные массивы по углам в порядке возрастания.
-`Angles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
+`Box` — это `Width Depth Height`, за которыми идёт нормализованный `Yaw`, только когда
+он не равен `0`; поэтому индекс боксов без yaw совпадает с записанным до появления
+yaw, а читатель принимает обе формы. Основание каждого угла повёрнуто на угол плюс
+yaw бокса. `Angles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
 относительно главного гекса в наземных единицах и в пикселях спрайта.
 `LineCounts` и `Lines` несут `MultihexLines` угла — футпринт относительно главного
 гекса. `StripCounts`, `StripCuts` и `StripHexes` описывают вертикальные экранные

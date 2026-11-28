@@ -399,6 +399,148 @@ TEST_CASE("SpriteGeometryComputeAngle")
     }
 }
 
+TEST_CASE("SpriteGeometryBoxYaw")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    auto check_same_placement {[](const SpriteGeometryAngle& actual, const SpriteGeometryAngle& expected) {
+        CHECK(actual.GroundShift.x == expected.GroundShift.x);
+        CHECK(actual.GroundShift.y == expected.GroundShift.y);
+        CHECK(actual.ScreenShift == expected.ScreenShift);
+        CHECK(actual.MultihexLines == expected.MultihexLines);
+        CHECK(actual.StripCuts == expected.StripCuts);
+        CHECK(actual.StripHexes == expected.StripHexes);
+    }};
+
+    SECTION("DefaultYawKeepsTheBaseExactly")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+        CHECK(box.Yaw == 0.0f);
+
+        for (int16_t angle : {int16_t {0}, int16_t {30}, int16_t {90}, int16_t {211}, int16_t {359}}) {
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, angle, {3.0f, -2.0f})};
+            vector<fpos32> same {SpriteGeometryHelper::GetBoxBasePolygon(SpriteGeometryBox {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 0.0f}, angle, {3.0f, -2.0f})};
+            REQUIRE(base.size() == same.size());
+
+            for (size_t i {0}; i < base.size(); i++) {
+                CHECK(base[i].x == same[i].x);
+                CHECK(base[i].y == same[i].y);
+            }
+        }
+    }
+
+    SECTION("YawAddsToTheAngleOfTheBasePolygon")
+    {
+        SpriteGeometryBox plain {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+        SpriteGeometryBox yawed {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 40.0f};
+
+        for (int16_t angle : {int16_t {0}, int16_t {30}, int16_t {90}, int16_t {200}, int16_t {319}}) {
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(yawed, angle, {3.0f, -2.0f})};
+            vector<fpos32> expected {SpriteGeometryHelper::GetBoxBasePolygon(plain, numeric_cast<int16_t>(angle + 40), {3.0f, -2.0f})};
+            REQUIRE(base.size() == expected.size());
+
+            for (size_t i {0}; i < base.size(); i++) {
+                CHECK(base[i].x == expected[i].x);
+                CHECK(base[i].y == expected[i].y);
+            }
+        }
+
+        // A turn past a full circle lands on the same corners
+        vector<fpos32> wrapped {SpriteGeometryHelper::GetBoxBasePolygon(yawed, 350, {})};
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain, 30, {})};
+        REQUIRE(wrapped.size() == turned.size());
+
+        for (size_t i {0}; i < wrapped.size(); i++) {
+            CHECK(wrapped[i].x == Catch::Approx(turned[i].x).margin(0.001));
+            CHECK(wrapped[i].y == Catch::Approx(turned[i].y).margin(0.001));
+        }
+    }
+
+    SECTION("FractionalYawRotatesByExactlyThatManyDegrees")
+    {
+        SpriteGeometryBox yawed {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 22.5f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(yawed, 0, {})};
+        REQUIRE(base.size() == 4);
+
+        float32_t angle_rad {22.5f * DEG_TO_RAD_FLOAT};
+        CHECK(base[0].x == Catch::Approx(-10.0f * std::cos(angle_rad) + 5.0f * std::sin(angle_rad)).margin(0.001));
+        CHECK(base[0].y == Catch::Approx(-10.0f * std::sin(angle_rad) - 5.0f * std::cos(angle_rad)).margin(0.001));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(base) == Catch::Approx(200.0f));
+    }
+
+    SECTION("YawedBoxPlacesLikeTheUnyawedBoxAtTheSumAngle")
+    {
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox wide {.Width = 3.0f * w, .Depth = 2.0f * row_spacing, .Height = 40.0f};
+
+        for (const SpriteGeometryBox& plain : {bench, wide}) {
+            for (int32_t yaw : {15, 40, 60, 125}) {
+                SpriteGeometryBox yawed {plain};
+                yawed.Yaw = numeric_cast<float32_t>(yaw);
+
+                for (int32_t angle {0}; angle + yaw < 360; angle += 30) {
+                    CAPTURE(yaw, angle);
+                    SpriteGeometryAngle actual {SpriteGeometryHelper::ComputeAngle(yawed, numeric_cast<int16_t>(angle), 50)};
+                    SpriteGeometryAngle expected {SpriteGeometryHelper::ComputeAngle(plain, numeric_cast<int16_t>(angle + yaw), 50)};
+
+                    CHECK(actual.Angle == angle);
+                    check_same_placement(actual, expected);
+                }
+            }
+        }
+    }
+
+    SECTION("YawOfAHalfTurnKeepsASymmetricBoxFootprint")
+    {
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox turned {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f, .Yaw = 180.0f};
+
+        check_same_placement(SpriteGeometryHelper::ComputeAngle(turned, 0, 55), SpriteGeometryHelper::ComputeAngle(bench, 180, 55));
+    }
+
+    SECTION("YawMovesTheCoverageOfAHex")
+    {
+        // A long box along X reaches the east neighbour; a quarter turn of yaw takes it away, as a quarter turn of the angle does
+        ipos32 east_hex {MoveRawHex(ipos32 {}, 1)};
+        SpriteGeometryBox long_box {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f};
+        SpriteGeometryBox yawed {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f, .Yaw = 90.0f};
+
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(long_box, 0, {}), east_hex) > 0.25f);
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(yawed, 0, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(yawed, 90, {}), east_hex) > 0.25f);
+    }
+
+    SECTION("InvalidYawThrows")
+    {
+        SpriteGeometryBox box {.Width = w, .Depth = w, .Height = 10.0f};
+
+        for (float32_t yaw : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -1.0f, 360.0f}) {
+            CAPTURE(yaw);
+            box.Yaw = yaw;
+            CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 50), VerificationException);
+        }
+    }
+
+    SECTION("NormalizeBoxYawFoldsIntoTheCanonicalRange")
+    {
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(0.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-0.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(44.0f) == 44.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(359.5f) == 359.5f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(360.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(390.0f) == 30.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-30.0f) == 330.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-360.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-725.0f) == 355.0f);
+
+        // A tiny negative yaw rounds to a full turn in float, which is not canonical
+        float32_t tiny {SpriteGeometryHelper::NormalizeBoxYaw(-1.0e-9f)};
+        CHECK(tiny >= 0.0f);
+        CHECK(tiny < 360.0f);
+    }
+}
+
 TEST_CASE("SpriteGeometrySelectPlacement")
 {
     SpriteGeometryBox box {.Width = 64.0f, .Depth = 28.0f, .Height = 20.0f};

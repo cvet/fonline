@@ -32,19 +32,20 @@ static auto ReadBox(string_view value, string_view fname) -> SpriteGeometryBox
 {
     auto parsed_box {AnyData::ParseValue(string {value}, false, true, AnyData::ValueType::String)};
     const auto& tokens {parsed_box.AsArray()};
-    FO_VERIFY_AND_THROW(tokens.Size() == 3, "FOFRM Box requires three positive finite numbers", fname, value);
+    FO_VERIFY_AND_THROW(tokens.Size() == 3 || tokens.Size() == 4, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
 
-    array<float32_t, 3> sizes {};
+    array<float32_t, 4> numbers {};
 
-    for (size_t index {0}; index < sizes.size(); index++) {
+    for (size_t index {0}; index < tokens.Size(); index++) {
         strvex token {tokens[index].AsString()};
         bool numeric {token.is_number()};
-        float32_t size {numeric ? token.to_float32() : 0.0f};
-        FO_VERIFY_AND_THROW(numeric && std::isfinite(size) && size > 0.0f, "FOFRM Box requires three positive finite numbers", fname, value);
-        sizes[index] = size;
+        float32_t number {numeric ? token.to_float32() : 0.0f};
+        bool is_yaw {index == 3};
+        FO_VERIFY_AND_THROW(numeric && std::isfinite(number) && (is_yaw || number > 0.0f), "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+        numbers[index] = number;
     }
 
-    return {sizes[0], sizes[1], sizes[2]};
+    return {numbers[0], numbers[1], numbers[2], SpriteGeometryHelper::NormalizeBoxYaw(numbers[3])};
 }
 
 auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe

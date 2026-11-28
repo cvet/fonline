@@ -261,7 +261,7 @@ Four independent layers draw over the map, between the map and the interface:
 
 | Layer | Draws |
 |---|---|
-| `Geometry box` | The 12 edges of the box at the item's angle and elevation, a translucent floor, and a cross at the base centre. |
+| `Geometry box` | The 12 edges of the box at the item's angle (plus the box yaw) and elevation, a translucent floor, and a cross at the base centre. |
 | `Geometry footprint` | The main hex outline and, with the percentage of each hex the box base covers, the hexes of the footprint (green), hexes the base touches that the footprint does not occupy (orange). Any hex other than the main one that lies outside the map is red, whether the footprint claims it or the base only touches it; the footprint itself skips such hexes. |
 | `Geometry strips` | A vertical line at every strip cut, a line from each strip to the centre of its hex, and a label `#N` with the strip's draw-order number counted from zero. The strips take six colours in turn by strip index (blue, pink, green, yellow, violet, cyan), so the seventh strip reuses the first colour; a strip's cut line and hex link share its colour. Items that are not cut into strips show nothing: tiles, flattened items, and items whose sprite cannot be drawn in regions, such as a model. |
 | `Exploded strips` | Selected items only: every strip drawn again, shifted right by its index times 8 screen pixels, so the cuts show as gaps. |

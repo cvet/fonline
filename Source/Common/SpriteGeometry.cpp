@@ -358,6 +358,7 @@ auto SpriteGeometryHelper::ComputeAngle(const SpriteGeometryBox& box, int16_t an
 
     FO_VERIFY_AND_THROW(box.Width > 0.0f, "Sprite geometry box width must be positive", box.Width);
     FO_VERIFY_AND_THROW(box.Depth > 0.0f, "Sprite geometry box depth must be positive", box.Depth);
+    FO_VERIFY_AND_THROW(std::isfinite(box.Yaw) && box.Yaw >= 0.0f && box.Yaw < 360.0f, "Sprite geometry box yaw must be within 0..360", box.Yaw);
     FO_VERIFY_AND_THROW(angle >= 0 && angle < 360, "Sprite geometry angle is outside 0..359", angle);
     FO_VERIFY_AND_THROW(coverage_percent > 0 && coverage_percent <= 100, "Footprint coverage percent is outside 1..100", coverage_percent);
 
@@ -492,11 +493,27 @@ auto SpriteGeometryHelper::GetPolygonArea(const_span<fpos32> polygon) -> float32
     return std::abs(doubled_area) * 0.5f;
 }
 
+auto SpriteGeometryHelper::NormalizeBoxYaw(float32_t yaw) -> float32_t
+{
+    float32_t result {std::fmod(yaw, 360.0f)};
+
+    if (result < 0.0f) {
+        result += 360.0f;
+    }
+
+    // A tiny negative remainder rounds up to a full turn in float, and zero may carry a sign
+    if (result >= 360.0f || result == 0.0f) {
+        result = 0.0f;
+    }
+
+    return result;
+}
+
 auto SpriteGeometryHelper::GetBoxBasePolygon(const SpriteGeometryBox& box, int16_t angle, fpos32 shift) -> vector<fpos32>
 {
     float32_t half_width {box.Width * 0.5f};
     float32_t half_depth {box.Depth * 0.5f};
-    float32_t angle_rad {numeric_cast<float32_t>(angle) * DEG_TO_RAD_FLOAT};
+    float32_t angle_rad {(numeric_cast<float32_t>(angle) + box.Yaw) * DEG_TO_RAD_FLOAT};
     float32_t sin_a {std::sin(angle_rad)};
     float32_t cos_a {std::cos(angle_rad)};
 
@@ -684,6 +701,7 @@ static void CheckSpriteGeometry(string_view file_name, string_view section_name,
 {
     FO_VERIFY_AND_THROW(std::isfinite(geometry.Box.Width) && std::isfinite(geometry.Box.Depth) && std::isfinite(geometry.Box.Height), "Sprite geometry box contains a non-finite size", file_name, section_name);
     FO_VERIFY_AND_THROW(geometry.Box.Width > 0.0f && geometry.Box.Depth > 0.0f && geometry.Box.Height > 0.0f, "Sprite geometry box requires positive sizes", file_name, section_name);
+    FO_VERIFY_AND_THROW(std::isfinite(geometry.Box.Yaw) && geometry.Box.Yaw >= 0.0f && geometry.Box.Yaw < 360.0f, "Sprite geometry box yaw must be within 0..360", file_name, section_name, geometry.Box.Yaw);
     FO_VERIFY_AND_THROW(geometry.FootprintCoverage > 0 && geometry.FootprintCoverage <= 100, "Sprite geometry footprint coverage is outside 1..100", file_name, section_name, geometry.FootprintCoverage);
     FO_VERIFY_AND_THROW(!geometry.Angles.empty() && geometry.Angles.size() <= 255, "Sprite geometry angle count is invalid", file_name, section_name, geometry.Angles.size());
 
@@ -791,7 +809,14 @@ auto SpriteGeometryHelper::WriteFile(const vector<SpriteGeometryFileEntry>& entr
         AppendGeometryLine(result, "SourcePath", entry.SourcePath);
         AppendGeometryLine(result, "GeometryVersion", strex("{}", SPRITE_GEOMETRY_VERSION).str());
         AppendGeometryLine(result, "FootprintCoverage", strex("{}", geometry.FootprintCoverage).str());
-        AppendGeometryLine(result, "Box", strex("{} {} {}", geometry.Box.Width, geometry.Box.Depth, geometry.Box.Height).str());
+        string box_text {strex("{} {} {}", geometry.Box.Width, geometry.Box.Depth, geometry.Box.Height).str()};
+
+        // Zero yaw is left out, so an index of unturned boxes keeps its form
+        if (geometry.Box.Yaw != 0.0f) {
+            box_text += strex(" {}", geometry.Box.Yaw).str();
+        }
+
+        AppendGeometryLine(result, "Box", box_text);
         AppendGeometryLine(result, "Angles", JoinGeometryValues(angles));
         AppendGeometryLine(result, "GroundShifts", JoinGeometryValues(ground_shifts));
         AppendGeometryLine(result, "ScreenShifts", JoinGeometryValues(screen_shifts));
@@ -838,8 +863,8 @@ auto SpriteGeometryHelper::ReadFile(string_view file_name, string_view content) 
         geometry.FootprintCoverage = ParseGeometryScalar(values, file_name, section_name, "FootprintCoverage");
 
         vector<float32_t> box {ParseGeometryFloats(values, file_name, section_name, "Box")};
-        FO_VERIFY_AND_THROW(box.size() == 3, "Sprite geometry box requires three sizes", file_name, section_name, box.size());
-        geometry.Box = {box[0], box[1], box[2]};
+        FO_VERIFY_AND_THROW(box.size() == 3 || box.size() == 4, "Sprite geometry box requires three sizes and an optional yaw", file_name, section_name, box.size());
+        geometry.Box = {box[0], box[1], box[2], box.size() == 4 ? box[3] : 0.0f};
 
         vector<int32_t> angles {ParseGeometryInts(values, file_name, section_name, "Angles")};
         vector<float32_t> ground_shifts {ParseGeometryFloats(values, file_name, section_name, "GroundShifts")};

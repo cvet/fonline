@@ -5111,6 +5111,71 @@ TEST_CASE("MapperExplodedStripsAreDrawnShiftedByTheirIndex")
     CHECK(count_quads(exploded_quads, unshifted_second) == count_quads(plain_quads, unshifted_second));
 }
 
+TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_YAWED, 8, 8, "Dir = 0")};
+    auto map {mapper->LoadMapFromText("YawMap", "YawMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> yawed {map->GetItem(ident_t {10}).as_ptr()};
+    auto geometry {mapper->GetSpriteGeometry(yawed->GetPicMap())};
+    auto angle {ItemFootprint::GetAngle(*mapper, yawed->GetPicMap(), yawed->GetDir())};
+    REQUIRE(geometry);
+    REQUIRE(angle);
+    REQUIRE(geometry->Box.Yaw == 40.0f);
+    REQUIRE(angle->Angle == 0);
+
+    SpriteGeometryBox plain_box {.Width = geometry->Box.Width, .Depth = geometry->Box.Depth, .Height = geometry->Box.Height};
+
+    SECTION("TheBoxLayerDrawsTheBaseTurnedByTheYaw")
+    {
+        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Box))};
+        REQUIRE(data.Lines.size() >= 2);
+
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, angle->GroundShift)};
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, angle->GroundShift)};
+        ipos32 first_corner {GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(turned.front(), 0.0f))};
+        ipos32 unturned_corner {GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(unturned.front(), 0.0f))};
+
+        CHECK(data.Lines.front().PointPos == first_corner);
+        CHECK(data.Lines.front().PointPos != unturned_corner);
+
+        // The second vertex of the first edge is the next corner of the turned base
+        CHECK(data.Lines[1].PointPos == GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(turned[1], 0.0f)));
+    }
+
+    SECTION("TheFootprintLayerLabelsTheCoverageOfTheTurnedBase")
+    {
+        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Footprint))};
+        ipos32 origin_raw {yawed->GetHex()};
+        fpos32 origin_ground {SpriteGeometryHelper::GetHexGroundPos(origin_raw)};
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, {angle->GroundShift.x + origin_ground.x, angle->GroundShift.y + origin_ground.y})};
+        int32_t expected_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, origin_raw) * 100.0f)};
+
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, yawed->GetHex()); })};
+        REQUIRE(main_label != data.Labels.end());
+        CHECK(std::abs(GetOverlayPercent(main_label->second) - expected_percent) <= 1);
+    }
+
+    SECTION("TheSpriteWidthLimitFollowsTheTurnedProjection")
+    {
+        // The sprite is 98 pixels wide: past the allowance of the unturned box and within the allowance of the turned one
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, angle->GroundShift)};
+        float32_t unturned_limit {std::abs(unturned.front().x) * 1.5f};
+        REQUIRE(49.0f > unturned_limit);
+
+        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *yawed)};
+        CHECK(std::ranges::none_of(warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+    }
+}
+
 TEST_CASE("MapperGeometryLayerFlagsToggleIndependently")
 {
     uint8_t layers {};
