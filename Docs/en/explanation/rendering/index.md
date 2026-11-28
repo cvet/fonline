@@ -1181,7 +1181,9 @@ the handle. `Map.DrawMapSprite` adds it to the offset of the map sprite it
 creates, so a ghost drawn at a hex with the `Offset` of the item lines up with the
 item, which gets the same sum from `ItemHexView`. The shift stays beside the
 handle instead of inside the sprite because every handle of an angle copies one
-cached sprite, and the draw offset is where an item applies it. Loads without a
+cached sprite, and the draw offset is where an item applies it. Only
+`Map.DrawMapSprite` applies the shift: screen-space draws (`Game.DrawSprite`,
+`DrawSpritePattern`, ImGui image draws) draw the sprite unshifted. Loads without a
 direction and pictures without geometry carry no shift. Freed handles are reused
 by name, atlas and angle index, so a handle of one angle is never handed out for
 another.

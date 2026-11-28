@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"f51faf16cfb933b114977b02352478acde46703412846b7b095b8b5316d9ed35"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"410cf5dc637c02e177cc8b61ee16d6306a4cc4178a068333229d4f12f9304f79"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -290,7 +290,8 @@ direction in placement mode (R / Shift+R)`. Клавишам не нужен м�
 Inspector выбранного предмета с геометрией добавляет после `ProtoId` строки:
 `Angles` (выпеченные углы), `Set angle` (`Dir`), `Effective angle` (выпеченный
 угол, который его обслуживает), `Footprint source` (`Box` либо `MultihexLines
-override`) и `Shift` (наземный и экранный сдвиг угла).
+override`), `Shift` (наземный и экранный сдвиг угла) и, только для бокса с ненулевым
+yaw, `Box yaw` (yaw в градусах).
 
 Предупреждение вызывают две ситуации; оно показывается оранжевой строкой
 `Warning` и сообщается при выборе предмета:

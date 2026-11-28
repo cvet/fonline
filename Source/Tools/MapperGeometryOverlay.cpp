@@ -347,6 +347,11 @@ auto MapperGeometryOverlay::GetInfoRows(const EngineMetadata& metadata, const It
     rows.emplace_back("Set angle", strex("{}", item.GetDir()).str());
     rows.emplace_back("Effective angle", strex("{}", angle->Angle).str());
     rows.emplace_back("Footprint source", is_override ? "MultihexLines override" : "Box");
+
+    if (geometry->Box.Yaw != 0.0f) {
+        rows.emplace_back("Box yaw", strex("{:.1f}", numeric_cast<float64_t>(geometry->Box.Yaw)).str());
+    }
+
     rows.emplace_back("Shift", std::move(shift));
 
     return rows;

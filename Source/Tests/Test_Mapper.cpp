@@ -5153,15 +5153,42 @@ TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
 
     SECTION("TheFootprintLayerLabelsTheCoverageOfTheTurnedBase")
     {
-        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Footprint))};
         ipos32 origin_raw {yawed->GetHex()};
         fpos32 origin_ground {SpriteGeometryHelper::GetHexGroundPos(origin_raw)};
-        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, {angle->GroundShift.x + origin_ground.x, angle->GroundShift.y + origin_ground.y})};
-        int32_t expected_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, origin_raw) * 100.0f)};
+        fpos32 base_shift {angle->GroundShift.x + origin_ground.x, angle->GroundShift.y + origin_ground.y};
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, base_shift)};
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, base_shift)};
 
+        // The hex around the main one whose coverage the yaw changes the most tells the turned base from the unturned one
+        mpos probe_hex {yawed->GetHex()};
+        int32_t probe_turned {};
+        int32_t probe_unturned {};
+
+        for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+            mpos hex {StepMapperHex(map->GetSize(), yawed->GetHex(), hdir(dir))};
+            int32_t turned_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, ipos32(hex)) * 100.0f)};
+            int32_t unturned_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(unturned, ipos32(hex)) * 100.0f)};
+
+            if (turned_percent >= 5 && std::abs(turned_percent - unturned_percent) > std::abs(probe_turned - probe_unturned)) {
+                probe_hex = hex;
+                probe_turned = turned_percent;
+                probe_unturned = unturned_percent;
+            }
+        }
+
+        REQUIRE(probe_hex != yawed->GetHex());
+        REQUIRE(std::abs(probe_turned - probe_unturned) > 1);
+
+        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Footprint))};
         auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, yawed->GetHex()); })};
+        auto probe_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, probe_hex); })};
+        int32_t main_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, origin_raw) * 100.0f)};
+
         REQUIRE(main_label != data.Labels.end());
-        CHECK(std::abs(GetOverlayPercent(main_label->second) - expected_percent) <= 1);
+        REQUIRE(probe_label != data.Labels.end());
+        CHECK(std::abs(GetOverlayPercent(main_label->second) - main_percent) <= 1);
+        CHECK(std::abs(GetOverlayPercent(probe_label->second) - probe_turned) <= 1);
+        CHECK(std::abs(GetOverlayPercent(probe_label->second) - probe_unturned) > 1);
     }
 
     SECTION("TheSpriteWidthLimitFollowsTheTurnedProjection")
@@ -5318,6 +5345,18 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
     item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
 
     CHECK(find_row(MapperGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "MultihexLines override");
+
+    // Only a turned box reports its yaw
+    CHECK(find_row(rows, "Box yaw") == "<missing>");
+
+    string yawed_body {MakeItemBlock(10, GEOMETRY_YAWED, 5, 5, "Dir = 0")};
+    auto yawed_map {mapper->LoadMapFromText("InfoYawMap", "InfoYawMap.fomap", MakeMapText(yawed_body))};
+    REQUIRE(yawed_map);
+    mapper->ShowMap(yawed_map.as_ptr());
+
+    ptr<ItemHexView> yawed {yawed_map->GetItem(ident_t {10}).as_ptr()};
+
+    CHECK(find_row(MapperGeometryOverlay::GetInfoRows(*mapper, *yawed), "Box yaw") == "40.0");
 }
 
 TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")

@@ -284,7 +284,8 @@ that the method excludes.
 The Inspector of a selected item with geometry adds rows after `ProtoId`:
 `Angles` (the baked angles), `Set angle` (the `Dir`), `Effective angle` (the
 baked angle that serves it), `Footprint source` (`Box`, or `MultihexLines
-override`) and `Shift` (the ground and screen shift of the angle).
+override`), `Shift` (the ground and screen shift of the angle) and, only for a
+box turned by a non-zero yaw, `Box yaw` (the yaw in degrees).
 
 Two situations raise a warning, shown as an orange `Warning` row and reported
 when the item is selected:
