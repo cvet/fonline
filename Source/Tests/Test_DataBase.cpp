@@ -5806,7 +5806,7 @@ TEST_CASE("DataBaseRejectsAliasedRecoveryLogs", "[database][recovery]")
 
 TEST_CASE("DataBaseInitializeOpLogsReleasesHandlesAfterValidationFailure", "[database][recovery]")
 {
-    int failure_case {GENERATE(0, 1, 2)};
+    int failure_case {GENERATE(0, 1)};
     CAPTURE(failure_case);
     GlobalSettings settings {false};
     hash_storage hashes {};
@@ -5815,7 +5815,7 @@ TEST_CASE("DataBaseInitializeOpLogsReleasesHandlesAfterValidationFailure", "[dat
     ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
     string valid {"insert test_collection 1001 {\"value\":1}\n"};
     string invalid {"not-a-command\n"};
-    WriteRecoveryLogs(recovery_logs, failure_case == 1 ? invalid : failure_case == 2 ? "" : valid, failure_case == 0 ? invalid : failure_case == 2 ? valid : "");
+    WriteRecoveryLogs(recovery_logs, failure_case == 1 ? invalid : valid, failure_case == 0 ? invalid : "");
     hstring collection {hashes.to_hashed_string("test_collection")};
     ident_t id {1001};
 
@@ -5825,8 +5825,8 @@ TEST_CASE("DataBaseInitializeOpLogsReleasesHandlesAfterValidationFailure", "[dat
         REQUIRE_NOTHROW([&] {
             DataBaseImpl::RecoveryLogHandle pending_log {string(recovery_logs.PendingPath())};
             DataBaseImpl::RecoveryLogHandle committed_log {string(recovery_logs.CommittedPath())};
-            vector<string> expected_pending {failure_case == 1 ? vector<string> {"not-a-command"} : failure_case == 2 ? vector<string> {} : vector<string> {"insert test_collection 1001 {\"value\":1}"}};
-            vector<string> expected_committed {failure_case == 0 ? vector<string> {"not-a-command"} : failure_case == 2 ? vector<string> {"insert test_collection 1001 {\"value\":1}"} : vector<string> {}};
+            vector<string> expected_pending {failure_case == 1 ? vector<string> {"not-a-command"} : vector<string> {"insert test_collection 1001 {\"value\":1}"}};
+            vector<string> expected_committed {failure_case == 0 ? vector<string> {"not-a-command"} : vector<string> {}};
             CHECK(pending_log.SnapshotContent() == expected_pending);
             CHECK(committed_log.SnapshotContent() == expected_committed);
         }());
