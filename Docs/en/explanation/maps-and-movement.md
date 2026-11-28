@@ -386,7 +386,10 @@ the origin first:
 - `Map.GetStaticItemFootprintHexes(staticItem)` on the server;
 - `Game.GetSpriteAngles(picMap)` and `Game.ResolveSpriteAngle(picMap, dir)` on
   every side, listing the baked angles of a picture or resolving a direction to
-  the angle that serves it, or returning the direction itself without geometry.
+  the angle that serves it, or returning the direction itself without geometry;
+- `Game.LoadMapSprite(picMap, dir)` on the client, loading the angle that serves
+  the direction for a script preview; `Map.DrawMapSprite` then applies the screen
+  shift of that angle as `ItemHexView` does for a placed item.
 
 `Map.CheckPlaceForItem` (both overloads) and the native
 `Map::IsValidPlaceForItem` are removed, and a script that calls them fails to

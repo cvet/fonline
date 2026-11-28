@@ -16,6 +16,8 @@ FO_BEGIN_NAMESPACE
 using namespace ClientEngineTests;
 
 void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr);
+uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash);
+uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash, mdir dir);
 bool Client_Critter_GetBoneMapAnchor(ptr<CritterView> self, hstring boneName, float32_t moveX, float32_t moveY, float32_t moveZ, ipos32& boneOffset, float32_t& depthOffset);
 bool Client_Critter_GetBoneSpriteMapAnchor(ptr<CritterView> self, hstring boneName, float32_t moveX, float32_t moveY, float32_t moveZ, ipos32& boneOffset, float32_t& depthOffset);
 
@@ -3287,6 +3289,137 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
         CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
         CHECK(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
 
+        item->DestroySelf();
+    }
+
+    SECTION("DirectedAnimationLoadSelectsTheAngleOfTheDirection")
+    {
+        uint32_t angle_90_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(angle_90_id != 0);
+        REQUIRE(client->AnimGetSpr(angle_90_id));
+        CHECK(client->AnimGetSpr(angle_90_id)->GetSize() == isize32 {6, 3});
+        CHECK(client->AnimGetScreenShift(angle_90_id) == ipos32 {5, 3});
+
+        uint32_t angle_150_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(angle_150_id != 0);
+        CHECK(client->AnimGetSpr(angle_150_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(angle_150_id) == ipos32 {-4, 6});
+
+        // The angle distance is circular, so 350 degrees is closest to 30
+        uint32_t wrapped_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {350})};
+        REQUIRE(wrapped_id != 0);
+        CHECK(client->AnimGetSpr(wrapped_id)->GetSize() == isize32 {4, 2});
+        CHECK(client->AnimGetScreenShift(wrapped_id) == ipos32 {2, -1});
+
+        // Each handle owns its own sprite copy
+        CHECK(client->AnimGetSpr(angle_90_id) != client->AnimGetSpr(angle_150_id));
+    }
+
+    SECTION("DirectedAnimationCacheKeepsTheAnglesApart")
+    {
+        uint32_t first_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(first_id != 0);
+        client->AnimFree(first_id);
+        CHECK_FALSE(client->AnimGetSpr(first_id));
+
+        // A freed handle is reused only for the angle it was loaded for
+        uint32_t other_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(other_id != 0);
+        CHECK(client->AnimGetSpr(other_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(other_id) == ipos32 {-4, 6});
+        client->AnimFree(other_id);
+
+        uint32_t again_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {100})};
+        REQUIRE(again_id != 0);
+        CHECK(client->AnimGetSpr(again_id)->GetSize() == isize32 {6, 3});
+        CHECK(client->AnimGetScreenShift(again_id) == ipos32 {5, 3});
+    }
+
+    SECTION("UndirectedAndPlainAnimationLoadsKeepTheirMeaning")
+    {
+        // Without a direction the angle nearest to zero is shown and no screen shift is carried
+        uint32_t undirected_id {client->AnimLoad(path, AtlasType::MapSprites)};
+        REQUIRE(undirected_id != 0);
+        CHECK(client->AnimGetSpr(undirected_id)->GetSize() == isize32 {4, 2});
+        CHECK(client->AnimGetScreenShift(undirected_id) == ipos32 {});
+
+        // A picture without geometry ignores the direction
+        hstring plain_path {client->Hashes.to_hashed_string("gfx/plain.png")};
+        uint32_t plain_id {client->AnimLoad(plain_path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(plain_id != 0);
+        CHECK(client->AnimGetSpr(plain_id)->GetSize() == isize32 {5, 3});
+        CHECK(client->AnimGetScreenShift(plain_id) == ipos32 {});
+
+        CHECK(client->AnimGetScreenShift(0) == ipos32 {});
+        CHECK(client->AnimGetScreenShift(plain_id + 1000) == ipos32 {});
+    }
+
+    SECTION("ScriptLoadMapSpriteTakesTheDirection")
+    {
+        uint32_t directed_id {Client_Game_LoadMapSprite(client, path, mdir {150})};
+        REQUIRE(directed_id != 0);
+        CHECK(client->AnimGetSpr(directed_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(directed_id) == ipos32 {-4, 6});
+
+        uint32_t undirected_id {Client_Game_LoadMapSprite(client, path)};
+        REQUIRE(undirected_id != 0);
+        CHECK(client->AnimGetSpr(undirected_id)->GetSize() == isize32 {4, 2});
+
+        CHECK(Client_Game_LoadMapSprite(client, client->Hashes.to_hashed_string("gfx/missing.fofrm"), mdir {150}) == 0);
+    }
+
+    SECTION("DrawnDirectedSpriteLinesUpWithAPlacedItem")
+    {
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleGhostMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+        map_proto->SetSize(msize {32, 32});
+        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9002}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept {
+            safe_call([&map] {
+                if (!map->IsDestroyed()) {
+                    map->DestroySelf();
+                }
+            });
+        })};
+
+        map->InstantScrollTo(mpos {16, 16});
+        map->RebuildMap();
+        REQUIRE(map->IsHexToDraw(mpos {16, 16}));
+
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleGhostItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        item_proto->SetPicMap(path);
+        item_proto->SetDir(mdir {150});
+        item_proto->SetOffset(ipos16 {10, 20});
+
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+        item->Init();
+        REQUIRE(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
+
+        // The ghost is drawn with the offset of the placed item, and its sprite carries the shift of the angle
+        MapSpriteHolder ghost {};
+        ghost.SprId = client->AnimLoad(path, AtlasType::MapSprites, mdir {150});
+        ghost.Hex = mpos {16, 16};
+        ghost.Offset = ipos32 {10, 20};
+        REQUIRE(ghost.SprId != 0);
+
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map.as_ptr(), &ghost));
+        REQUIRE(ghost.MSpr);
+
+        ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+        CHECK(ghost.MSpr->GetHexOffset() == hex_center + item->GetSpriteOffset());
+
+        // A handle loaded without a direction is drawn exactly where the script put it
+        MapSpriteHolder plain_ghost {};
+        plain_ghost.SprId = client->AnimLoad(path, AtlasType::MapSprites);
+        plain_ghost.Hex = mpos {16, 16};
+        plain_ghost.Offset = ipos32 {10, 20};
+        REQUIRE(plain_ghost.SprId != 0);
+
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map.as_ptr(), &plain_ghost));
+        REQUIRE(plain_ghost.MSpr);
+        CHECK(plain_ghost.MSpr->GetHexOffset() == hex_center + ipos32 {10, 20});
+
+        ghost.StopDraw();
+        plain_ghost.StopDraw();
         item->DestroySelf();
     }
 }

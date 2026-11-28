@@ -1208,6 +1208,14 @@ FO_SCRIPT_API uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstri
     return client->AnimLoad(nameHash, AtlasType::MapSprites);
 }
 
+// Loads the sprite-geometry angle of a picture map resource that serves the direction into the map-sprite atlas, starts its default animation, and returns a client-local handle, or zero when unresolved.
+// Map.DrawMapSprite then applies the screen shift of that angle on top of the holder offset, as for a placed item; a picture without geometry ignores the direction
+///@ ExportMethod
+FO_SCRIPT_API uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash, mdir dir)
+{
+    return client->AnimLoad(nameHash, AtlasType::MapSprites, dir);
+}
+
 // Loads a named sprite as a separate one-image texture, starts its default animation, and returns a client-local handle, or zero when unresolved
 ///@ ExportMethod
 FO_SCRIPT_API uint32_t Client_Game_LoadSeparateSprite(ptr<ClientEngine> client, string_view sprName)

@@ -13,7 +13,7 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Reference | Symbols | Coverage |
 | --- | --- | --- |
-| [Native script methods](methods.md) | 1073 | Native methods exported to scripts. |
+| [Native script methods](methods.md) | 1074 | Native methods exported to scripts. |
 | [Entity properties](properties.md) | 135 | Generated entity property contracts. |
 | [Engine events](events.md) | 117 | Server, client, common, and mapper events. |
 | [Script types](types.md) | 1014 | Entities, enums, value types, reference types, fields, and methods. |
@@ -24,25 +24,25 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Signal | Count |
 | --- | --- |
-| Addressable symbols | 2666 |
-| Symbols with descriptions | 2666 |
+| Addressable symbols | 2667 |
+| Symbols with descriptions | 2667 |
 | Symbols missing descriptions | 0 |
 | Symbols without source provenance | 14 |
 | Metadata source files | 44 |
 | Explicit contract declarations | 5 |
-| Explicitly classified symbols | 2666 |
+| Explicitly classified symbols | 2667 |
 | Unclassified default symbols | 0 |
 
 ## Stability labels
 
 | Label | Symbols |
 | --- | --- |
-| <code>experimental</code> | 2665 |
+| <code>experimental</code> | 2666 |
 | <code>internal</code> | 1 |
 
 ## Scope contract
 
-The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2666 stable IDs with SHA-256 <code>fa9c49c5dc006d72d1fceefa5357d131c08de865c45fd9176859fd9afe0276a3</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
+The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2667 stable IDs with SHA-256 <code>8aa2b9f7182039da6029d91d33dbfd72e64f2fd1121c8b8a50d5173fe259b41b</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
 
 The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.<br>SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
 

@@ -534,6 +534,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-isvideoplaying-697925d960"></a>
 - [`symbol-script-method-client-game-isvideoplaying-697925d960`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-isvideoplaying-697925d960)
 
+<a id="symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5"></a>
+- [`symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5)
+
 <a id="symbol-script-method-client-game-loadmapsprite-7a0d7d6483239069-59e28575b6"></a>
 - [`symbol-script-method-client-game-loadmapsprite-7a0d7d6483239069-59e28575b6`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-loadmapsprite-7a0d7d6483239069-59e28575b6)
 

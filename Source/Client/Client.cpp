@@ -2447,7 +2447,25 @@ void ClientEngine::UnregisterEntity(ptr<ClientEntity> entity)
 
 auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 {
-    if (auto it {_ifaceAnimationsCache.find({name, atlas_type})}; it != _ifaceAnimationsCache.end()) {
+    return AnimLoadResolved(name, atlas_type, mdir {}, -1, ipos32 {});
+}
+
+auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t
+{
+    nptr<const SpriteGeometry> geometry {GetSpriteGeometry(name)};
+
+    if (!geometry) {
+        return AnimLoadResolved(name, atlas_type, dir, -1, ipos32 {});
+    }
+
+    size_t angle_index {SpriteGeometryHelper::ResolveAngleIndex(*geometry, dir)};
+
+    return AnimLoadResolved(name, atlas_type, dir, numeric_cast<int32_t>(angle_index), geometry->Angles[angle_index].ScreenShift);
+}
+
+auto ClientEngine::AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t
+{
+    if (auto it {_ifaceAnimationsCache.find({name, atlas_type, direction})}; it != _ifaceAnimationsCache.end()) {
         auto& cached_anim {it->second};
 
         cached_anim->Anim->PlayDefault();
@@ -2458,7 +2476,7 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
         return _ifaceAnimCounter;
     }
 
-    auto anim {ResMngr.LoadSprite(name, atlas_type)};
+    auto anim {ResMngr.LoadSprite(name, atlas_type, dir)};
 
     if (!anim) {
         return 0;
@@ -2470,6 +2488,8 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 
     iface_anim->Name = name;
     iface_anim->Atlas = atlas_type;
+    iface_anim->Direction = direction;
+    iface_anim->ScreenShift = screen_shift;
     iface_anim->Anim = anim;
 
     _ifaceAnimations.emplace(++_ifaceAnimCounter, std::move(iface_anim));
@@ -2497,7 +2517,7 @@ void ClientEngine::AnimFree(uint32_t anim_id)
         iface_anim->Anim->Stop();
 
         if (iface_anim->Name) {
-            _ifaceAnimationsCache.emplace(pair {iface_anim->Name, iface_anim->Atlas}, std::move(iface_anim));
+            _ifaceAnimationsCache.emplace(tuple {iface_anim->Name, iface_anim->Atlas, iface_anim->Direction}, std::move(iface_anim));
         }
     }
 }
@@ -2513,6 +2533,15 @@ auto ClientEngine::AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>
     }
 
     return nullptr;
+}
+
+auto ClientEngine::AnimGetScreenShift(uint32_t anim_id) const -> ipos32
+{
+    if (auto it {_ifaceAnimations.find(anim_id)}; it != _ifaceAnimations.end()) {
+        return it->second->ScreenShift;
+    }
+
+    return ipos32 {};
 }
 
 void ClientEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)

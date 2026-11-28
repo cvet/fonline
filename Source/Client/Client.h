@@ -111,9 +111,13 @@ public:
     auto GetOffscreenEffect(int32_t effectSubtype) -> ptr<RenderEffect>;
 
     auto AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t;
+    // Loads the angle of a sprite-geometry picture that serves the direction; other pictures ignore it
+    auto AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t;
     auto AnimAdd(shared_ptr<Sprite> sprite) -> uint32_t;
     void AnimFree(uint32_t anim_id);
     auto AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>;
+    // The screen shift of the angle that a directed load resolved, as ItemHexView applies it to a placed item
+    auto AnimGetScreenShift(uint32_t anim_id) const -> ipos32;
 
     void Connect();
     void Disconnect();
@@ -346,10 +350,13 @@ public:
 #endif
 
 protected:
+    // Direction is the baked angle index of a directed geometry load, or -1 for every other load
     struct IfaceAnim
     {
         hstring Name {};
         AtlasType Atlas {};
+        int32_t Direction {-1};
+        ipos32 ScreenShift {};
         shared_ptr<Sprite> Anim {};
     };
 
@@ -379,6 +386,7 @@ protected:
     void PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run);
     void TraceFrameHealth();
 
+    auto AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t;
     void CleanupSpriteCache();
     void DestroyInnerEntities();
 
@@ -499,7 +507,7 @@ protected:
 
     uint32_t _ifaceAnimCounter {};
     unordered_map<uint32_t, unique_ptr<IfaceAnim>> _ifaceAnimations {};
-    unordered_multimap<pair<hstring, AtlasType>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
+    unordered_multimap<tuple<hstring, AtlasType, int32_t>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
 
     vector<PrimitivePoint> _lmapPrepPix {};
     irect32 _lmapWMap {};

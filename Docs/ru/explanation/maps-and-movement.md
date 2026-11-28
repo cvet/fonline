@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"efe1bd516a3087dba59dcb1057ddcbc9c2643b9ec4d5864569dddc036fe303e1"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"1e3f75a8d83eb88efa9c16712c4b6427da4550470f77b032c64a584a79b4a1a0"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -363,7 +363,10 @@ cover сущностей или доступу к карте сверх нужн
 - `Map.GetStaticItemFootprintHexes(staticItem)` на сервере;
 - `Game.GetSpriteAngles(picMap)` и `Game.ResolveSpriteAngle(picMap, dir)` на всех
   сторонах: список выпеченных углов картинки либо разрешение направления в
-  обслуживающий его угол (без геометрии возвращается само направление).
+  обслуживающий его угол (без геометрии возвращается само направление);
+- `Game.LoadMapSprite(picMap, dir)` на клиенте — загрузка угла, обслуживающего
+  направление, для скриптового превью; `Map.DrawMapSprite` затем применяет экранный
+  сдвиг этого угла так же, как `ItemHexView` для размещённого предмета.
 
 `Map.CheckPlaceForItem` (обе перегрузки) и native `Map::IsValidPlaceForItem`
 удалены, а скрипт, который их вызывает, не компилируется: AngelScript сообщает

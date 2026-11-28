@@ -1174,6 +1174,18 @@ logical root of the object. A move animation starts without the shift and the
 offset is refreshed when the move ends, so the item stops exactly where a fresh
 one on the target hex would be.
 
+A script preview of such a picture loads it with `Game.LoadMapSprite(picMap, dir)`.
+It loads the angle that serves `dir` through the same resolution rule as an item,
+and `ClientEngine::AnimGetScreenShift` returns the ScreenShift of that angle for
+the handle. `Map.DrawMapSprite` adds it to the offset of the map sprite it
+creates, so a ghost drawn at a hex with the `Offset` of the item lines up with the
+item, which gets the same sum from `ItemHexView`. The shift stays beside the
+handle instead of inside the sprite because every handle of an angle copies one
+cached sprite, and the draw offset is where an item applies it. Loads without a
+direction and pictures without geometry carry no shift. Freed handles are reused
+by name, atlas and angle index, so a handle of one angle is never handed out for
+another.
+
 ### Strips of items with sprite geometry
 
 A standing item whose `PicMap` has baked

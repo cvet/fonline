@@ -22,7 +22,7 @@ FO_SCRIPT_API void Client_Map_DrawMap(ptr<MapView> self)
     self->DrawMap();
 }
 
-// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present.
+// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present and, for a sprite loaded with a direction, the screen shift of its angle on top of the holder offset.
 // Rejects a non-finite DepthOffset before processing the holder; otherwise skips invalid, offscreen or unresolved sprites
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr)
@@ -70,8 +70,12 @@ FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHold
         egg_structure = proto->GetIsWall() || is_roof;
     }
 
+    // The shift places the picture inside the hex exactly as ItemHexView does for a placed item
+    ipos32 screen_shift {engine->AnimGetScreenShift(mapSpr->SprId)};
+    ipos32 offset {checked_add(mapSpr->Offset.x, screen_shift.x), checked_add(mapSpr->Offset.y, screen_shift.y)};
+
     auto mspr {self->AddMapSprite(anim, mapSpr->Hex, draw_order, draw_order_sub_layer, //
-        mapSpr->Offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
+        offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
         mapSpr->IsTweakAlpha ? &mapSpr->TweakAlpha : nullptr, &mapSpr->Valid)};
 
     mapSpr->MSpr = mspr;
