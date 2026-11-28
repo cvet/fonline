@@ -7,148 +7,20 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-// Owns the native references of one entry assembly without retaining its managed wrappers
-internal sealed class EntityReferenceRegistry
-{
-    private readonly object Gate = new();
-    private readonly Dictionary<IntPtr, int> References = new();
-    private bool Closed;
-    private bool FinalizerReleasesStopped;
-    private int ActiveDescriptions;
-
-    internal void Acquire(IntPtr pointer)
-    {
-        if (pointer == IntPtr.Zero) {
-            throw new ArgumentException("Entity reference pointer must not be null", nameof(pointer));
-        }
-
-        lock (Gate)
-        {
-            ObjectDisposedException.ThrowIf(Closed || !Native.IsBackendAlive, typeof(EntityReferenceRegistry));
-            bool present = References.TryGetValue(pointer, out int count);
-            int nextCount = checked(count + 1);
-
-            if (!present) {
-                References.Add(pointer, 0);
-            }
-
-            try {
-                Native.AddRefEntity(pointer);
-            }
-            catch {
-                if (!present) {
-                    References.Remove(pointer);
-                }
-
-                throw;
-            }
-
-            References[pointer] = nextCount;
-        }
-    }
-
-    internal void Release(IntPtr pointer)
-    {
-        lock (Gate)
-        {
-            if (Closed || FinalizerReleasesStopped || !Native.IsBackendAlive) {
-                return;
-            }
-
-            if (!References.TryGetValue(pointer, out int count) || count == 0) {
-                throw new InvalidOperationException("Entity reference is not owned by this backend");
-            }
-
-            Native.ReleaseEntity(pointer);
-
-            if (count == 1) {
-                References.Remove(pointer);
-            }
-            else {
-                References[pointer] = count - 1;
-            }
-        }
-    }
-
-    internal string? Describe(IntPtr pointer)
-    {
-        lock (Gate)
-        {
-            if (Closed) {
-                return null;
-            }
-
-            ActiveDescriptions = checked(ActiveDescriptions + 1);
-        }
-
-        try {
-            return Native.GetEntityName(pointer) + " id=" + Native.GetEntityId(pointer);
-        }
-        finally {
-            lock (Gate)
-            {
-                ActiveDescriptions--;
-                Monitor.PulseAll(Gate);
-            }
-        }
-    }
-
-    internal void StopFinalizerReleases()
-    {
-        // Wait for in-flight releases before the engine takes exclusive teardown locks.
-        // Finish callbacks can still acquire references that Close will return
-        lock (Gate)
-        {
-            FinalizerReleasesStopped = true;
-        }
-    }
-
-    internal long Close()
-    {
-        lock (Gate)
-        {
-            Closed = true;
-
-            while (ActiveDescriptions != 0) {
-                Monitor.Wait(Gate);
-            }
-
-            long released = 0;
-            List<IntPtr> pointers = new(References.Keys);
-
-            foreach (IntPtr pointer in pointers) {
-                while (References.TryGetValue(pointer, out int count)) {
-                    Native.ReleaseEntity(pointer);
-
-                    if (count == 1) {
-                        References.Remove(pointer);
-                    }
-                    else {
-                        References[pointer] = count - 1;
-                    }
-
-                    released++;
-                }
-            }
-
-            // The entry assembly remains loaded after shutdown
-            References.TrimExcess();
-
-            return released;
-        }
-    }
-}
-
-// Tracks wrapper diagnostics separately from native references, which the backend can return at shutdown.
-// Deep tracking holds only weak wrapper references so it does not change their lifetime
+// Counts wrappers and, on request, names them. The backend counts each wrapper's native reference and returns any
+// left at shutdown; deep tracking holds only weak wrapper references so it does not change their lifetime
 internal static class EntityWrapperTracker
 {
-    private static readonly EntityReferenceRegistry References = new();
     private static readonly ConcurrentDictionary<long, TrackedWrapper> Tracked =
         new ConcurrentDictionary<long, TrackedWrapper>();
     private static long LiveWrappers;
     private static long LastTrackerId;
     private static bool DeepTrackingEnabled;
+
+    // A finalizer release announces itself before it reads the stop flag, so a stop that sees no release in flight
+    // has no release left that could still reach the backend
+    private static int FinalizerReleasesStopped;
+    private static int ReleasesInFlight;
 
     private sealed class TrackedWrapper
     {
@@ -175,9 +47,13 @@ internal static class EntityWrapperTracker
     // Acquire the native reference before publishing the wrapper; roll back optional diagnostics on failure
     internal static long Register(Entity wrapper, IntPtr entityPtr)
     {
+        if (entityPtr == IntPtr.Zero) {
+            throw new ArgumentException("Entity reference pointer must not be null", nameof(entityPtr));
+        }
+
         long trackerId = 0;
 
-        References.Acquire(entityPtr);
+        Native.AcquireEntityReference(entityPtr);
         try {
             if (DeepTrackingEnabled) {
                 trackerId = Interlocked.Increment(ref LastTrackerId);
@@ -185,7 +61,7 @@ internal static class EntityWrapperTracker
             }
         }
         catch {
-            References.Release(entityPtr);
+            ReleaseReference(entityPtr);
             throw;
         }
 
@@ -195,7 +71,7 @@ internal static class EntityWrapperTracker
 
     internal static void Unregister(IntPtr entityPtr, long trackerId)
     {
-        References.Release(entityPtr);
+        ReleaseReference(entityPtr);
         Interlocked.Decrement(ref LiveWrappers);
 
         if (trackerId != 0) {
@@ -203,18 +79,16 @@ internal static class EntityWrapperTracker
         }
     }
 
+    // Finish callbacks may still build wrappers after this; the backend returns their references once unbound
     [CallableByEngine]
     internal static void StopFinalizerReleases()
     {
-        References.StopFinalizerReleases();
-    }
+        Interlocked.Exchange(ref FinalizerReleasesStopped, 1);
+        SpinWait wait = new SpinWait();
 
-    [CallableByEngine]
-    internal static long CloseAndReleaseReferences()
-    {
-        long released = References.Close();
-        Tracked.Clear();
-        return released;
+        while (Volatile.Read(ref ReleasesInFlight) != 0) {
+            wait.SpinOnce();
+        }
     }
 
     // Collecting from managed code rather than through the embedding API: GC.WaitForPendingFinalizers is the
@@ -285,14 +159,8 @@ internal static class EntityWrapperTracker
                 continue;
             }
 
-            string? entityDescription = References.Describe(entry.Value.EntityPtr);
+            string description = wrapper.GetType().Name + " (" + Describe(entry.Value.EntityPtr) + ")";
             GC.KeepAlive(wrapper);
-
-            if (entityDescription == null) {
-                continue;
-            }
-
-            string description = wrapper.GetType().Name + " (" + entityDescription + ")";
             reachable.TryGetValue(description, out int count);
             reachable[description] = count + 1;
         }
@@ -310,6 +178,26 @@ internal static class EntityWrapperTracker
         }
 
         return report.ToString();
+    }
+
+    // Once stopped, a finalized wrapper keeps its reference, which the backend returns with the rest at shutdown
+    private static void ReleaseReference(IntPtr entityPtr)
+    {
+        Interlocked.Increment(ref ReleasesInFlight);
+        try {
+            if (Volatile.Read(ref FinalizerReleasesStopped) == 0) {
+                Native.ReleaseEntityReference(entityPtr);
+            }
+        }
+        finally {
+            Interlocked.Decrement(ref ReleasesInFlight);
+        }
+    }
+
+    // The live wrapper being described holds a native reference, so the entity can name itself
+    private static string Describe(IntPtr entityPtr)
+    {
+        return Native.GetEntityName(entityPtr) + " id=" + Native.GetEntityId(entityPtr);
     }
 
     // A count too large for the engine's int32 is not a count any more, it is a defect measuring itself, so the

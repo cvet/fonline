@@ -12,6 +12,7 @@
 #if FO_MANAGED_SCRIPTING
 #include "Entity.h"
 #include "ManagedAssemblyReferences.h"
+#include "ManagedEntityReferences.h"
 #include "ManagedInteropAbi.h"
 #include "ManagedRuntime.h"
 #include "ManagedScriptBackend.h"
@@ -788,7 +789,10 @@ TEST_CASE("Managed backend returns every entry assembly entity reference", "[.ma
         }
 
         CHECK(entity->GetRefCount() == (inject_untracked ? 4 : 3));
+        CHECK(entity->GetScriptRefCount() == 2);
     }
+
+    CHECK(entity->GetScriptRefCount() == 0);
 
     int32_t outstanding {entity->GetRefCount() - 1};
     CHECK(outstanding == (inject_untracked ? 1 : 0));
@@ -796,6 +800,91 @@ TEST_CASE("Managed backend returns every entry assembly entity reference", "[.ma
     // A failing negative control still returns its intentionally retained native references
     for (int32_t i {0}; i < outstanding; i++) {
         entity->Release();
+    }
+#endif
+}
+
+TEST_CASE("Managed entity references count wrappers per entity and return the rest when drained")
+{
+#if FO_MANAGED_SCRIPTING
+    ManagedBackendTestMetadata metadata {};
+    metadata.RegisterEntityType("ManagedLifetimeProbe", true, false, true, false, false);
+    auto registrar {metadata.GetPropertyRegistrar("ManagedLifetimeProbe")};
+    REQUIRE(registrar);
+    auto first {safe_alloc::make_refcounted<ManagedLifetimeProbeEntity>(registrar)};
+    auto second {safe_alloc::make_refcounted<ManagedLifetimeProbeEntity>(registrar)};
+
+    ManagedEntityReferences references {};
+
+    SECTION("Only the first and last wrapper of an entity change the held set")
+    {
+        references.Acquire(first);
+        references.Acquire(first);
+        references.Acquire(second);
+        CHECK(first->GetScriptRefCount() == 2);
+        CHECK(first->GetRefCount() == 3);
+        CHECK(references.GetHeldEntitiesCount() == 2);
+
+        references.Release(first);
+        CHECK(first->GetScriptRefCount() == 1);
+        CHECK(references.GetHeldEntitiesCount() == 2);
+
+        references.Release(first);
+        references.Release(second);
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetRefCount() == 1);
+        CHECK(references.GetHeldEntitiesCount() == 0);
+        CHECK(references.Drain() == 0);
+    }
+
+    SECTION("Drain returns every reference still held and closes the set")
+    {
+        references.Acquire(first);
+        references.Acquire(first);
+        references.Acquire(second);
+        references.Release(second);
+        references.Acquire(second);
+
+        CHECK(references.Drain() == 3);
+        CHECK(references.IsDrained());
+        CHECK(references.GetHeldEntitiesCount() == 0);
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetRefCount() == 1);
+        CHECK(references.Drain() == 0);
+    }
+
+    SECTION("Concurrent wrappers of shared entities keep both counts balanced")
+    {
+        constexpr int32_t thread_count {8};
+        constexpr int32_t iterations {20000};
+        vector<std::thread> threads {};
+
+        // The second entity keeps one reference throughout, so its count also exercises the lock-free path
+        references.Acquire(second);
+
+        for (int32_t t {0}; t < thread_count; t++) {
+            threads.emplace_back([&references, &first, &second, t] {
+                for (int32_t i {0}; i < iterations; i++) {
+                    ptr<const Entity> entity {(i + t) % 2 == 0 ? first.as_ptr() : second.as_ptr()};
+                    references.Acquire(entity);
+                    references.Release(entity);
+                }
+            });
+        }
+
+        for (auto& thread : threads) {
+            thread.join();
+        }
+
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetScriptRefCount() == 1);
+        CHECK(second->GetRefCount() == 2);
+        CHECK(references.GetHeldEntitiesCount() == 1);
+        CHECK(references.Drain() == 1);
+        CHECK(second->GetRefCount() == 1);
     }
 #endif
 }

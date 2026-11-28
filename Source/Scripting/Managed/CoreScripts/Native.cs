@@ -888,9 +888,32 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.InternalCall)]
     internal static extern IntPtr GetEntityProtoId(IntPtr entityPtr);
 
-    [MethodImpl(MethodImplOptions.InternalCall)]
-    internal static extern void AddRefEntity(IntPtr entityPtr);
+    // A wrapper's reference is counted by the engine that owns the wrapper, which returns what is left at shutdown
+    internal static void AcquireEntityReference(IntPtr entityPtr)
+    {
+        IntPtr backend = BoundBackend;
+        ObjectDisposedException.ThrowIf(backend == IntPtr.Zero, typeof(Native));
 
+        AcquireEntityReferenceInternal(backend, entityPtr);
+    }
+
+    // Unbinding means the engine has taken the remaining references back already
+    internal static void ReleaseEntityReference(IntPtr entityPtr)
+    {
+        IntPtr backend = BoundBackend;
+
+        if (backend != IntPtr.Zero) {
+            ReleaseEntityReferenceInternal(backend, entityPtr);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern void AcquireEntityReferenceInternal(IntPtr backend, IntPtr entityPtr);
+
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern void ReleaseEntityReferenceInternal(IntPtr backend, IntPtr entityPtr);
+
+    // Gives back a reference a native call handed over with its result
     [MethodImpl(MethodImplOptions.InternalCall)]
     internal static extern void ReleaseEntity(IntPtr entityPtr);
 

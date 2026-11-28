@@ -24,6 +24,7 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 internal sealed class CallableByEngineAttribute : Attribute { }
 
@@ -42,9 +43,16 @@ internal static class Native
     internal static bool CollectDuringDescription;
     internal static int References;
     internal static bool Released => Volatile.Read(ref References) == 0;
-    internal static bool IsBackendAlive = true;
-    internal static void AddRefEntity(IntPtr entity) => Interlocked.Increment(ref References);
-    internal static void ReleaseEntity(IntPtr entity) => Interlocked.Decrement(ref References);
+    internal static ManualResetEventSlim? ReleaseEntered;
+    internal static ManualResetEventSlim? ReleaseGate;
+    internal static void AcquireEntityReference(IntPtr entity) => Interlocked.Increment(ref References);
+
+    internal static void ReleaseEntityReference(IntPtr entity)
+    {
+        ReleaseEntered?.Set();
+        ReleaseGate?.Wait();
+        Interlocked.Decrement(ref References);
+    }
 
     internal static string GetEntityName(IntPtr entity)
     {
@@ -127,27 +135,42 @@ internal static class Program
 
         Seed();
 
-        if (args[0] == "retained-close") {
-            Invoke(typeof(EntityWrapperTracker), "StopFinalizerReleases");
-            Entity finish = new Entity();
-            if (Volatile.Read(ref Native.References) != 2) {
-                throw new InvalidOperationException("Finish could not retain its native entity");
+        if (args[0] == "stopped-release") {
+            // A release already in flight holds the stop until it returns
+            Native.ReleaseEntered = new ManualResetEventSlim();
+            Native.ReleaseGate = new ManualResetEventSlim();
+            Fixtures.State.Held = null;
+            GC.Collect();
+
+            if (!Native.ReleaseEntered.Wait(5000)) {
+                throw new InvalidOperationException("Finalizer release did not start");
             }
 
-            Native.IsBackendAlive = false;
-            long released = (long)(Invoke(typeof(EntityWrapperTracker), "CloseAndReleaseReferences")
-                ?? throw new InvalidOperationException("Missing reference drain count"));
-            if (released != 2 || !Native.Released || Fixtures.State.Held == null) {
-                throw new InvalidOperationException("The registry did not return both live wrappers' native references");
+            Task stop = Task.Run(() => Invoke(typeof(EntityWrapperTracker), "StopFinalizerReleases"));
+
+            if (stop.Wait(200)) {
+                throw new InvalidOperationException("Stop returned while a finalizer release was still in flight");
             }
 
-            long repeatedRelease = (long)(Invoke(typeof(EntityWrapperTracker), "CloseAndReleaseReferences")
-                ?? throw new InvalidOperationException("Missing repeated reference drain count"));
-            if (repeatedRelease != 0 || !Native.Released) {
-                throw new InvalidOperationException("Closing the registry twice returned a native reference twice");
+            Native.ReleaseGate.Set();
+            stop.Wait();
+            GC.WaitForPendingFinalizers();
+
+            if (!Native.Released) {
+                throw new InvalidOperationException("The in-flight release did not complete");
             }
 
-            GC.KeepAlive(finish);
+            // After the stop a finish callback still builds wrappers, and their finalizers keep the references
+            Native.ReleaseEntered = null;
+            Native.ReleaseGate = null;
+            SeedUnrooted();
+            int stoppedLive = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 8)
+                ?? throw new InvalidOperationException("Missing wrapper count"));
+
+            if (stoppedLive != 0 || Volatile.Read(ref Native.References) != 1) {
+                throw new InvalidOperationException("A stopped finalizer gave its reference back: " + Native.References);
+            }
+
             return 0;
         }
 
@@ -242,7 +265,7 @@ def shutdown_probe(tmp_path_factory):
     return dotnet, output / "bin/Release/net10.0/Probe.dll"
 
 
-@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only", "retained-close"])
+@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only", "stopped-release"])
 def test_managed_shutdown(shutdown_probe, kind):
     dotnet, assembly = shutdown_probe
     # Tier-zero JIT keeps dead locals alive and hides an absent KeepAlive during the diagnostic lookup

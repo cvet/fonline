@@ -7,6 +7,7 @@
 
 #if FO_MANAGED_SCRIPTING
 
+#include "ManagedEntityReferences.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
@@ -42,6 +43,8 @@ public:
     void AdoptPersistentGcHandle(uint32_t gc_handle);
     void BuildAbiTables();
     void AddInnerEntityVisits(uint64_t count);
+    void AcquireEntityReference(ptr<const Entity> entity) noexcept;
+    void ReleaseEntityReference(ptr<const Entity> entity) noexcept;
     void StopEntityFinalizerReleases();
 
 private:
@@ -65,6 +68,7 @@ private:
     vector<nptr<void>> _snapshotWorkCounters {};
     vector<nptr<void>> _refTypePumps {};
     vector<nptr<void>> _refTypeShutdowns {};
+    ManagedEntityReferences _entityRefs {};
     bool _entityFinalizerReleasesStopped {};
     std::atomic<bool> _continuationsReady {};
     mutex _callCompletionsLocker {};

@@ -44,6 +44,55 @@ auto Entity::TryAddRef() const noexcept -> bool
     return false;
 }
 
+// Increments only while another script reference keeps the count above zero, so no transition is crossed
+auto Entity::TryAddHeldScriptRef() const noexcept -> bool
+{
+    int32_t count {_scriptRefCounter.load(std::memory_order_relaxed)};
+
+    while (count > 0) {
+        if (_scriptRefCounter.compare_exchange_weak(count, count + 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Decrements only while it is not the last script reference, so no transition is crossed
+auto Entity::TryReleaseSharedScriptRef() const noexcept -> bool
+{
+    int32_t count {_scriptRefCounter.load(std::memory_order_relaxed)};
+
+    while (count > 1) {
+        if (_scriptRefCounter.compare_exchange_weak(count, count - 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Answers whether this was the first script reference
+auto Entity::AddScriptRef() const noexcept -> bool
+{
+    int32_t old {_scriptRefCounter.fetch_add(1, std::memory_order_acq_rel)};
+    FO_STRONG_ASSERT(old >= 0, "Script reference count is negative", old);
+    return old == 0;
+}
+
+// Answers whether this was the last script reference
+auto Entity::ReleaseScriptRef() const noexcept -> bool
+{
+    int32_t old {_scriptRefCounter.fetch_sub(1, std::memory_order_acq_rel)};
+    FO_STRONG_ASSERT(old > 0, "Script reference released without being held", old);
+    return old == 1;
+}
+
+auto Entity::TakeScriptRefs() const noexcept -> int32_t
+{
+    return _scriptRefCounter.exchange(0, std::memory_order_acq_rel);
+}
+
 auto Entity::HasEventCallbacks(string_view event_name) const noexcept -> bool
 {
     if (_events) {

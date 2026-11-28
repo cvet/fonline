@@ -11,7 +11,6 @@ import pytest
 
 ENGINE = Path(__file__).resolve().parents[2]
 HOST_SOURCE = ENGINE / "Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs"
-TRACKER_SOURCE = ENGINE / "Source/Scripting/Managed/CoreScripts/EntityWrapperTracker.cs"
 ENTRY_SOURCE = r"""
 namespace FOnline;
 using System;
@@ -27,8 +26,8 @@ internal static class Native
     internal static bool IsBackendAlive => BoundBackend != IntPtr.Zero;
     internal static void BindBackend(IntPtr backend) { BoundBackend = backend; }
     internal static void UnbindBackend() { BoundBackend = IntPtr.Zero; FixtureTrace.Record("unbind"); }
-    [MethodImpl(MethodImplOptions.InternalCall)] internal static extern void AddRefEntity(IntPtr entity);
-    [MethodImpl(MethodImplOptions.InternalCall)] internal static extern void ReleaseEntity(IntPtr entity);
+    [MethodImpl(MethodImplOptions.InternalCall)] private static extern void AcquireEntityReferenceInternal(IntPtr backend, IntPtr entity);
+    internal static void AcquireEntityReference(IntPtr entity) { AcquireEntityReferenceInternal(BoundBackend, entity); }
     internal static string GetEntityName(IntPtr entity) => "fixture";
     internal static long GetEntityId(IntPtr entity) => 1;
     internal static void PumpContinuations() { }
@@ -69,21 +68,11 @@ internal static class EntityWrapperTracker
         return 0;
     }
     internal static string DumpOutstandingWrappers() => string.Empty;
-    internal static void StopFinalizerReleases() { FixtureOwnership.Stop(); FixtureTrace.Record("stop"); }
-    internal static long CloseAndReleaseReferences()
-    {
-        if (Native.IsBackendAlive) throw new InvalidOperationException("A bound backend cannot release entity references");
-        long released = FixtureOwnership.Close();
-        FixtureTrace.Record("release");
-        return released;
-    }
+    internal static void StopFinalizerReleases() { FixtureTrace.Record("stop"); }
 }
 internal static class FixtureOwnership
 {
-    private static readonly EntityReferenceRegistry References = new();
-    internal static void Acquire(IntPtr pointer) { References.Acquire(pointer); }
-    internal static void Stop() { References.StopFinalizerReleases(); }
-    internal static long Close() => References.Close();
+    internal static void Acquire(IntPtr pointer) { Native.AcquireEntityReference(pointer); }
 }
 internal static class ScriptStaticCleanup
 {
@@ -144,10 +133,7 @@ def test_native_multi_entry_teardown(tmp_path, scenario):
     assembly_dir = fixture_root / "FixturePack/Assemblies/Assemblies-server"
     assembly_dir.mkdir(parents=True)
     entry_source = tmp_path / "Entry.cs"
-    tracker = TRACKER_SOURCE.read_text(encoding="utf-8")
-    registry_start = tracker.index("internal sealed class EntityReferenceRegistry")
-    registry_end = tracker.index("\n// Tracks wrapper diagnostics", registry_start)
-    entry_source.write_text(ENTRY_SOURCE + "\n" + tracker[registry_start:registry_end], encoding="utf-8")
+    entry_source.write_text(ENTRY_SOURCE, encoding="utf-8")
 
     for name in ("FixtureA.Server", "FixtureB.Server"):
         shutil.copyfile(build_fixture(dotnet, tmp_path / name, name, entry_source), assembly_dir / f"{name}.dll")
@@ -190,11 +176,11 @@ def test_native_multi_entry_teardown(tmp_path, scenario):
         assert phases.read_text(encoding="utf-8").splitlines() == [
             "stop:FixtureA.Server", "stop:FixtureB.Server",
             "clear:FixtureA.Server", "clear:FixtureB.Server", "collect:FixtureA.Server", "collect:FixtureB.Server",
-            "unbind:FixtureA.Server", "unbind:FixtureB.Server", "release:FixtureA.Server", "release:FixtureB.Server"]
+            "unbind:FixtureA.Server", "unbind:FixtureB.Server"]
     else:
         assert result.returncode == 0, result.stdout + result.stderr
         assert sorted(marker.read_text(encoding="utf-8").splitlines()) == ["FixtureA.Server", "FixtureB.Server"]
         assert phases.read_text(encoding="utf-8").splitlines() == [
             "stop:FixtureA.Server", "stop:FixtureB.Server",
             "clear:FixtureA.Server", "clear:FixtureB.Server", "collect:FixtureA.Server", "collect:FixtureB.Server",
-            "unbind:FixtureA.Server", "unbind:FixtureB.Server", "release:FixtureA.Server", "release:FixtureB.Server"]
+            "unbind:FixtureA.Server", "unbind:FixtureB.Server"]

@@ -474,7 +474,8 @@ static auto NativeGetProtoEntityCount(void* backend_ptr, MonoString* type_name, 
 static auto NativeGetProtoEntityAt(void* backend_ptr, MonoString* type_name, int32_t index, MonoString** error) noexcept -> void*;
 
 // Native ABI: entity lifetime and property access
-static void NativeAddRefEntity(void* entity_ptr) noexcept;
+static void NativeAcquireEntityReference(void* backend_ptr, void* entity_ptr) noexcept;
+static void NativeReleaseEntityReference(void* backend_ptr, void* entity_ptr) noexcept;
 static void NativeReleaseEntity(void* entity_ptr) noexcept;
 static auto FindCoreScriptMethod(ptr<const ManagedScriptBackend> backend, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*;
 static auto RequireCoreMethodInImage(nptr<void> image, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*;
@@ -1227,19 +1228,13 @@ void ManagedScriptBackend::FinalizeManagedObjects() noexcept
     }
 }
 
+// Every entry assembly is unbound and its finalizers no longer release, so the wrapper references are final
 void ManagedScriptBackend::DrainEntityReferences()
 {
-    for (auto image : _images) {
-        MonoMethod* method {RequireCoreMethodInImage(image, "EntityWrapperTracker", "CloseAndReleaseReferences", 0)};
-        MonoObject* result {InvokeManagedScript(this, method, nullptr, nullptr, "Returning managed entity references failed")};
-        FO_VERIFY_AND_THROW(result != nullptr && mono_object_get_class(result) == mono_get_int64_class(), "Invalid managed entity release count");
+    int64_t released {_entityRefs.Drain()};
 
-        int64_t released {*static_cast<int64_t*>(mono_object_unbox(result))};
-        FO_VERIFY_AND_THROW(released >= 0, "Invalid managed entity release count", released);
-
-        if (released != 0) {
-            logging::write("Managed entity references returned at shutdown: {}", released);
-        }
+    if (released != 0) {
+        logging::write("Managed entity references returned at shutdown: {}", released);
     }
 }
 
@@ -2206,13 +2201,16 @@ static auto InvokeEntityWrapperTrackerDump(ptr<const ManagedScriptBackend> backe
     return ToStringAndFree(reinterpret_cast<MonoString*>(result));
 }
 
-// A wrapper AddRefs the native entity and releases it only in its finalizer, so one retained past destroy keeps it alive-but-destroyed;
-// what teardown's collection cannot reach is reported by the live entity count rather than taken away behind the wrapper's back
-static void NativeAddRefEntity(void* entity_ptr) noexcept
+// A wrapper's reference keeps a destroyed entity alive-but-destroyed until the finalizer or backend shutdown returns it;
+// the managed side passes only its live bound backend and the non-null pointer of the wrapper it builds or finalizes
+static void NativeAcquireEntityReference(void* backend_ptr, void* entity_ptr) noexcept
 {
-    if (entity_ptr != nullptr) {
-        static_cast<const Entity*>(entity_ptr)->AddRef();
-    }
+    cast_from_void<ManagedScriptBackend*>(backend_ptr)->AcquireEntityReference(make_ptr(static_cast<const Entity*>(entity_ptr)));
+}
+
+static void NativeReleaseEntityReference(void* backend_ptr, void* entity_ptr) noexcept
+{
+    cast_from_void<ManagedScriptBackend*>(backend_ptr)->ReleaseEntityReference(make_ptr(static_cast<const Entity*>(entity_ptr)));
 }
 
 static void NativeReleaseEntity(void* entity_ptr) noexcept
@@ -5180,7 +5178,8 @@ static void RegisterInternalCalls()
     AddInternalCall("FOnline.Native::ResolveHashInternal", NativeResolveHash);
     AddInternalCall("FOnline.Native::GetEntityId", NativeGetEntityId);
     AddInternalCall("FOnline.Native::GetEntityProtoId", NativeGetEntityProtoId);
-    AddInternalCall("FOnline.Native::AddRefEntity", NativeAddRefEntity);
+    AddInternalCall("FOnline.Native::AcquireEntityReferenceInternal", NativeAcquireEntityReference);
+    AddInternalCall("FOnline.Native::ReleaseEntityReferenceInternal", NativeReleaseEntityReference);
     AddInternalCall("FOnline.Native::ReleaseEntity", NativeReleaseEntity);
     AddInternalCall("FOnline.Native::IsEntityDestroyed", NativeIsEntityDestroyed);
     AddInternalCall("FOnline.Native::IsEntityDestroying", NativeIsEntityDestroying);
@@ -8776,6 +8775,16 @@ void ManagedScriptBackend::AddInnerEntityVisits(uint64_t count)
     }
 }
 
+void ManagedScriptBackend::AcquireEntityReference(ptr<const Entity> entity) noexcept
+{
+    _entityRefs.Acquire(entity);
+}
+
+void ManagedScriptBackend::ReleaseEntityReference(ptr<const Entity> entity) noexcept
+{
+    _entityRefs.Release(entity);
+}
+
 auto ManagedScriptBackend::GetGlobalEntity() const noexcept -> nptr<Entity>
 {
     return GetMetadata().dyn_cast<Entity>();
@@ -8943,7 +8952,6 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
 
             (void)RequireCoreMethodInImage(make_nptr(image), "Native", "BeginBackendTeardown", 0);
             (void)RequireCoreMethodInImage(make_nptr(image), "EntityWrapperTracker", "StopFinalizerReleases", 0);
-            (void)RequireCoreMethodInImage(make_nptr(image), "EntityWrapperTracker", "CloseAndReleaseReferences", 0);
 
             _continuationPumps.emplace_back(pump);
             _continuationShutdowns.emplace_back(shutdown);
