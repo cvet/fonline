@@ -6,7 +6,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * Asio - [asio-1.38.2](https://github.com/chriskohlhoff/asio)
 * Catch2 - [Catch2-3.16.1](https://github.com/catchorg/Catch2)
 * Effekseer - [Effekseer-1.80.8](https://github.com/effekseer/Effekseer)
-* FreeType - [freetype-2.14.3](https://freetype.org)
+* FreeType - [freetype-2.15.0](https://freetype.org)
 * Clipper2 - [Clipper2-2.0.1](https://github.com/AngusJohnson/Clipper2)
 * earcut.hpp - [earcut.hpp-3.2.4](https://github.com/mapbox/earcut.hpp)
 * GLM - [glm-1.0.3](https://github.com/g-truc/glm)
