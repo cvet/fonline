@@ -728,6 +728,9 @@ void SpriteManager::DrawSpriteSizeExt(ptr<const Sprite> spr, fpos32 pos, fsize32
 
 void SpriteManager::DrawSpriteSizeUnblended(ptr<const Sprite> spr, ipos32 pos, isize32 size, ucolor color)
 {
+    // Sprites queued earlier may share the effect, so they flush with their own blending before it is switched off
+    Flush();
+
     ptr<RenderEffect> effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
 
     bool blending_was_disabled {effect->DisableBlending};

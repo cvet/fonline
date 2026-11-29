@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"b734e8973ea2f51e935fd3b23936d85bf099164fb59fd97a601614912fb6c8f8"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"c0c04027bb11c623b353e4470b6e9ac4b42f758657c1201bddfda435351aab9b"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -401,12 +401,10 @@ Runtime ведёт себя так:
 `SetEffect` не гарантирует сброс. SetEffect does not reset cached values.
 
 Engine-внутренний эффект `ModelShadow_Blur` — единственный producer `ScriptValueBuf`
-со стороны Engine: перед каждым draw factory model sprite записывает `.x`/`.y` как
-направление прохода и `.z` как шаг отводов в текселях mask, а центр отвода и каждый
-отвод ограничивает центрами текселей прямоугольника mask через `SpriteBorderBuf`.
-Проект, загрузивший тот же путь в
-script slot, делит кешированный effect, и эти три значения перезаписываются перед
-каждым draw размытия.
+со стороны Engine: перед каждым draw factory model sprite записывает первые пять
+значений — смещения ближней и дальней пары в текселях mask, затем веса центра, ближней
+и дальней пары ядра размытия. Проект, загрузивший тот же путь в script slot, делит
+кешированный effect, и эти пять значений перезаписываются перед каждым draw размытия.
 
 ## Runtime-загрузка и идентичность кеша
 

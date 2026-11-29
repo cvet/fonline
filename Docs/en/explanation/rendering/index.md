@@ -431,21 +431,22 @@ projected shadow, live particles, and any effect-forced full frame. It remains
 an internal renderer contract that sizes the frame and atlas crop.
 
 The projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
-sprite pixels; `0` keeps the hard edge. A blurred shadow is drawn in three steps. The model sprite
-factory first draws the shadow passes alone into a mask target leased from the intermediate cache at
-one texel per logical pixel, then blurs the mask with the engine-internal `ModelShadow_Blur` effect —
-one separable pass submitted as a horizontal/vertical pair, repeated while a pass sigma stays at or
-below three texels — and finally composites the blurred mask into the scratch frame before the body
-passes draw over it. Each blur pass writes the mask together with a one-texel ring around it that
-repeats the mask's edge, so the composite never reads what an earlier frame left in a grown target.
-`RenderEffect::ShadowPassesOnly` keeps the shadow passes alone in the mask and
-`RenderEffect::DisableShadow` drops them from the frame. `DrawRect` and `ModelSpriteBounds::Rect`
-reserve `1.25` times the radius around the projected shadow so the fade ends inside the frame and the
-atlas crop; `ViewRect` and the lighting frame do not move. A negative or non-finite radius is the hard
-edge and the radius is clamped to `16`. The blur targets belong to the factory, grow in 128-pixel
-steps and are released together with the intermediate cache; the mask target is no longer needed by
-the time the frame target is leased, so the cache budget keeps its meaning. Direct scene draws keep
-disabling the shadow pass, and the penumbra is ordinary sprite alpha: picking follows
+sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
+sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
+then draws the mask into the scratch frame through the engine-internal `ModelShadow_Blur` effect,
+which blurs it while compositing, and the body passes draw over the result. The composite kernel is a
+fixed separable Gaussian over mask texels -4..4 read by 5x5 bilinear fetches, so its sigma stays
+within two mask texels. A larger radius renders a coarser mask instead: up to a radius of `4` the mask
+has one texel per logical pixel, and beyond it an integer downscale of `ceil(radius / 4)` keeps the
+kernel sigma within reach, so every radius costs the same 25 fetches per frame pixel. The mask fills
+its whole target and the clamped sampler repeats its edge. `RenderEffect::ShadowPassesOnly` keeps the
+shadow passes alone in the mask and `RenderEffect::DisableShadow` drops them from the frame.
+`DrawRect` and `ModelSpriteBounds::Rect` reserve `1.25` times the radius around the projected shadow
+so the fade ends inside the frame and the atlas crop; `ViewRect` and the lighting frame do not move.
+A negative or non-finite radius is the hard edge and the radius is clamped to `16`. The frame target
+is leased while the mask is still to be read, so that lease never retires the mask; the pair may
+exceed the cache budget for one oversized frame, as a single oversized frame already may. Direct
+scene draws keep disabling the shadow pass, and the penumbra is ordinary sprite alpha: picking follows
 `Render.SpriteHitValue`.
 
 `Game.GetDrawCritter3dBounds` exposes two stable layout rectangles. `DrawRect`

@@ -186,17 +186,41 @@ auto GetModelShadowBlurMargin(float32_t blur) noexcept -> float32_t
     return ResolveModelShadowBlur(blur) * MODEL_SHADOW_BLUR_MARGIN_FACTOR;
 }
 
-auto CalculateModelShadowBlurPassCount(float32_t blur) noexcept -> int32_t
+auto GetModelShadowMaskDownscale(float32_t blur) -> int32_t
 {
+    // The blur radius spans two sigmas, and an integer downscale keeps aligned frames an exact multiple of the mask
     float32_t sigma {ResolveModelShadowBlur(blur) * 0.5f};
-    constexpr float32_t max_pass_variance {MODEL_SHADOW_BLUR_PASS_SIGMA * MODEL_SHADOW_BLUR_PASS_SIGMA};
 
-    return std::max(iround<int32_t>(std::ceil(sigma * sigma / max_pass_variance)), 1);
+    return std::max(iround<int32_t>(std::ceil(sigma / MODEL_SHADOW_MASK_MAX_SIGMA)), 1);
 }
 
-auto GetModelShadowBlurPassSize(isize32 mask_size) noexcept -> isize32
+auto CalculateModelShadowMaskSize(isize32 logical_frame_size, float32_t blur) -> isize32
 {
-    return {mask_size.width + MODEL_SHADOW_BLUR_RING * 2, mask_size.height + MODEL_SHADOW_BLUR_RING * 2};
+    int32_t downscale {GetModelShadowMaskDownscale(blur)};
+
+    return {std::max((logical_frame_size.width + downscale - 1) / downscale, 1), std::max((logical_frame_size.height + downscale - 1) / downscale, 1)};
+}
+
+auto CalculateModelShadowBlurKernel(float32_t blur) -> ModelShadowBlurKernel
+{
+    float32_t sigma {ResolveModelShadowBlur(blur) * 0.5f / numeric_cast<float32_t>(GetModelShadowMaskDownscale(blur))};
+    array<float32_t, 5> texel_weights {};
+
+    for (size_t texel {0}; texel < texel_weights.size(); texel++) {
+        float32_t distance {numeric_cast<float32_t>(texel)};
+        texel_weights[texel] = sigma > 0.0f ? std::exp(-distance * distance / (2.0f * sigma * sigma)) : (texel == 0 ? 1.0f : 0.0f);
+    }
+
+    // A pair whose weights underflow keeps a fetch inside the pair; its zero weight drops the fetch from the sum
+    float32_t near_weight {texel_weights[1] + texel_weights[2]};
+    float32_t far_weight {texel_weights[3] + texel_weights[4]};
+    float32_t total_weight {texel_weights[0] + 2.0f * (near_weight + far_weight)};
+    ModelShadowBlurKernel kernel {};
+    kernel.PairOffsets[0] = near_weight > 0.0f ? (texel_weights[1] + 2.0f * texel_weights[2]) / near_weight : 1.0f;
+    kernel.PairOffsets[1] = far_weight > 0.0f ? (3.0f * texel_weights[3] + 4.0f * texel_weights[4]) / far_weight : 3.0f;
+    kernel.Weights = {texel_weights[0] / total_weight, near_weight / total_weight, far_weight / total_weight};
+
+    return kernel;
 }
 
 auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, bool include_shadow, bool clamp_to_max_frame, isize32 max_logical_frame, float32_t shadow_blur) -> optional<ModelSpriteLayout>

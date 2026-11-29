@@ -1261,7 +1261,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     CHECK(blurred_shadowless_bounds->Pivot == shadowless_bounds->Pivot);
     model->EnableShadow(true);
 
-    // The sprite path runs the whole soft pipeline: mask, blur passes, composite and body
+    // The sprite path runs the whole soft pipeline: a downscaled mask, the blurred composite and the body
     shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true)};
     auto model_spr {sprite.dyn_cast<ModelSprite>()};
     REQUIRE(static_cast<bool>(model_spr));
@@ -1401,6 +1401,18 @@ TEST_CASE("SpriteManagerDrawsAnUnblendedSpriteAndRestoresItsEffect")
     CHECK(iround<int32_t>(effect.Draws[0].Vertices[1].PosY) == 20);
     CHECK(iround<int32_t>(effect.Draws[0].Vertices[2].PosX) == 42);
     CHECK(iround<int32_t>(effect.Draws[0].Vertices[0].PosY) == 52);
+    CHECK_FALSE(effect.DisableBlending);
+
+    // A sprite queued earlier through the same effect keeps its blending instead of joining the unblended batch
+    effect.Draws.clear();
+    client->SprMngr.DrawSpriteSize(sprite.get(), {0, 0}, {8, 8}, true, false, Color::Neutral);
+    client->SprMngr.DrawSpriteSizeUnblended(sprite.get(), {10, 20}, {32, 32}, Color::Neutral);
+
+    REQUIRE(effect.Draws.size() == 2);
+    CHECK_FALSE(effect.Draws[0].BlendingDisabled);
+    CHECK(effect.Draws[0].Vertices.size() == 4);
+    CHECK(effect.Draws[1].BlendingDisabled);
+    CHECK(effect.Draws[1].Vertices.size() == 4);
     CHECK_FALSE(effect.DisableBlending);
 }
 

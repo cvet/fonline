@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"79721182d2dbe99d28b25d0b2998ab3266883bbee1af8360c72182e62bf41b50"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a6878bd3da62f5b5e6a5fc5394e1ad12df04b3837741c14f5d98cb349df91047"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -483,23 +483,24 @@ projected shadow, live particles и full frame, принудительно вы�
 
 Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
-тень рисуется в три шага. Сначала factory model sprite рисует только shadow passes в
-mask target, взятый из intermediate cache, из расчёта один тексель на логический
-пиксель; затем размывает mask engine-внутренним эффектом `ModelShadow_Blur` — один
-separable pass, подаваемый парой горизонталь/вертикаль и повторяемый, пока sigma
-прохода не превышает три текселя; в конце размытая mask копируется в scratch frame,
-поверх которого рисуются body passes. Каждый blur pass пишет mask вместе с кольцом в один
-тексель вокруг неё, повторяющим край mask, поэтому composite не читает то, что более ранний
-кадр оставил в выросшей target. `RenderEffect::ShadowPassesOnly` оставляет в
-mask только shadow passes, а `RenderEffect::DisableShadow` убирает их из frame.
-`DrawRect` и `ModelSpriteBounds::Rect` резервируют вокруг projected shadow по `1.25`
-радиуса, чтобы fade заканчивался внутри frame и atlas crop; `ViewRect` и lighting
-frame не сдвигаются. Отрицательный или не конечный радиус означает жёсткий край,
-радиус ограничен значением `16`. Blur targets принадлежат factory, растут шагами по
-128 пикселей и освобождаются вместе с intermediate cache; mask target больше не нужен
-к моменту аренды frame target, поэтому бюджет cache сохраняет смысл. Direct scene draws
-по-прежнему отключают shadow pass, а полутень — обычная альфа спрайта: picking
-следует `Render.SpriteHitValue`.
+тень стоит одного дополнительного переключения target. Factory model sprite рисует
+только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
+scratch frame через engine-внутренний эффект `ModelShadow_Blur`, который размывает её
+при наложении, и поверх результата рисуются body passes. Ядро наложения — фиксированная
+separable гауссиана по текселям mask -4..4, читаемая 5x5 билинейными выборками, поэтому
+её sigma не превышает двух текселей mask. Больший радиус вместо этого рисует более
+грубую mask: до радиуса `4` mask имеет один тексель на логический пиксель, а дальше
+целочисленное уменьшение `ceil(radius / 4)` удерживает sigma ядра в досягаемости, так что
+любой радиус стоит тех же 25 выборок на пиксель frame. Mask занимает всю свою target, а
+sampler с clamp повторяет её край. `RenderEffect::ShadowPassesOnly` оставляет в mask только
+shadow passes, а `RenderEffect::DisableShadow` убирает их из frame. `DrawRect` и
+`ModelSpriteBounds::Rect` резервируют вокруг projected shadow по `1.25` радиуса, чтобы fade
+заканчивался внутри frame и atlas crop; `ViewRect` и lighting frame не сдвигаются.
+Отрицательный или не конечный радиус означает жёсткий край, радиус ограничен значением
+`16`. Frame target арендуется, пока mask ещё предстоит прочитать, поэтому эта аренда
+никогда не вытесняет mask; пара может превысить бюджет cache для одного слишком большого
+frame, как уже может один такой frame. Direct scene draws по-прежнему отключают shadow
+pass, а полутень — обычная альфа спрайта: picking следует `Render.SpriteHitValue`.
 
 `Game.GetDrawCritter3dBounds` предоставляет два стабильных layout rectangles.
 `DrawRect` является conservative envelope baked active clip и selected links

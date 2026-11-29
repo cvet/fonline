@@ -120,11 +120,11 @@ public:
     void ClenupCache() override;
 
 private:
-    auto AcquireIntermediateRenderTarget(isize32 size) -> ptr<RenderTarget>;
-    void ReleaseScratchRenderTarget(ptr<RenderTarget> rt);
-    auto AcquireShadowBlurTarget(size_t index, isize32 size) -> ptr<RenderTarget>;
-    auto RenderBlurredShadow(ptr<ModelInstance> model, isize32 mask_size) -> nptr<const RenderTexture>;
-    void BlurShadow(nptr<const RenderTexture> source, ptr<RenderTarget> target, isize32 mask_size, fpos32 direction, float32_t stride);
+    // keep is a cached target the caller still reads, so making room for the new target never retires it
+    auto AcquireIntermediateRenderTarget(isize32 size, nptr<const RenderTarget> keep = nullptr) -> ptr<RenderTarget>;
+    void ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt);
+    auto RenderShadowMask(ptr<ModelInstance> model, isize32 mask_size) -> ptr<RenderTarget>;
+    void DrawBlurredShadow(ptr<const RenderTexture> mask, float32_t blur);
     auto LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>;
     void DrawModelToAtlas(ptr<ModelSprite> model_spr);
 
@@ -135,7 +135,6 @@ private:
     unique_ptr<ModelManager> _modelMngr;
     unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedMeshTextures {};
     vector<ptr<RenderTarget>> _rtIntermediate {};
-    array<nptr<RenderTarget>, 2> _rtShadowBlur {};
 };
 
 FO_END_NAMESPACE

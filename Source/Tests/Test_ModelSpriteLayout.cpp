@@ -287,10 +287,10 @@ TEST_CASE("ModelSpriteViewBoundsCompareHeightAfterTheModelBaseRotation", "[model
     }
 }
 
-TEST_CASE("ModelShadowBlurResolvesItsRadiusMarginAndPassCount")
+TEST_CASE("ModelShadowBlurResolvesItsRadiusMarginMaskAndKernel")
 {
     // A negative or non-finite radius is the hard-edged shadow, and the radius is bounded so the frame margin and
-    // the blur pass count stay finite
+    // the mask downscale stay finite
     CHECK(ResolveModelShadowBlur(-1.0f) == 0.0f);
     CHECK(ResolveModelShadowBlur(std::numeric_limits<float32_t>::quiet_NaN()) == 0.0f);
     CHECK(ResolveModelShadowBlur(std::numeric_limits<float32_t>::infinity()) == 0.0f);
@@ -299,15 +299,45 @@ TEST_CASE("ModelShadowBlurResolvesItsRadiusMarginAndPassCount")
     CHECK(GetModelShadowBlurMargin(4.0f) == 5.0f);
     CHECK(GetModelShadowBlurMargin(-4.0f) == 0.0f);
 
-    // One horizontal/vertical pair covers a radius of 6; a larger one shares its sigma over more iterations
-    CHECK(CalculateModelShadowBlurPassCount(0.0f) == 1);
-    CHECK(CalculateModelShadowBlurPassCount(6.0f) == 1);
-    CHECK(CalculateModelShadowBlurPassCount(6.5f) == 2);
-    CHECK(CalculateModelShadowBlurPassCount(10.0f) == 3);
-    CHECK(CalculateModelShadowBlurPassCount(100.0f) == 8);
+    // The mask keeps one texel per logical pixel up to a radius of 4, then coarsens so the kernel sigma stays in reach
+    CHECK(GetModelShadowMaskDownscale(0.0f) == 1);
+    CHECK(GetModelShadowMaskDownscale(4.0f) == 1);
+    CHECK(GetModelShadowMaskDownscale(4.5f) == 2);
+    CHECK(GetModelShadowMaskDownscale(8.0f) == 2);
+    CHECK(GetModelShadowMaskDownscale(10.0f) == 3);
+    CHECK(GetModelShadowMaskDownscale(100.0f) == 4);
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 4.0f) == isize32 {96, 128});
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 16.0f) == isize32 {24, 32});
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 10.0f) == isize32 {32, 43});
+    CHECK(CalculateModelShadowMaskSize({1, 1}, 16.0f) == isize32 {1, 1});
 
-    // Every blur pass writes a one-texel ring around the mask besides the mask itself
-    CHECK(GetModelShadowBlurPassSize({76, 80}) == isize32 {78, 82});
+    // The centre and both sides of each pair cover the whole kernel, and each fetch stays inside the pair it reads
+    auto check_kernel {[](const ModelShadowBlurKernel& kernel) {
+        CHECK(kernel.Weights[0] + 2.0f * (kernel.Weights[1] + kernel.Weights[2]) == Catch::Approx(1.0f));
+        CHECK(kernel.PairOffsets[0] >= 1.0f);
+        CHECK(kernel.PairOffsets[0] <= 2.0f);
+        CHECK(kernel.PairOffsets[1] >= 3.0f);
+        CHECK(kernel.PairOffsets[1] <= 4.0f);
+    }};
+
+    ModelShadowBlurKernel kernel_4 {CalculateModelShadowBlurKernel(4.0f)};
+    check_kernel(kernel_4);
+    check_kernel(CalculateModelShadowBlurKernel(0.01f));
+    check_kernel(CalculateModelShadowBlurKernel(10.0f));
+
+    // A radius of 4 is a sigma of two mask texels, so each pair weighs its nearer texel more
+    CHECK(kernel_4.Weights[0] == Catch::Approx(0.2042f).epsilon(0.001f));
+    CHECK(kernel_4.PairOffsets[0] == Catch::Approx(1.4074f).epsilon(0.001f));
+    CHECK(kernel_4.PairOffsets[1] == Catch::Approx(3.2943f).epsilon(0.001f));
+
+    // A radius of 16 renders a mask four times coarser, so it reuses the texel kernel of a radius of 4
+    ModelShadowBlurKernel kernel_16 {CalculateModelShadowBlurKernel(16.0f)};
+    CHECK(kernel_16.PairOffsets == kernel_4.PairOffsets);
+    CHECK(kernel_16.Weights == kernel_4.Weights);
+
+    // Without a blur the centre texel alone is read
+    ModelShadowBlurKernel kernel_0 {CalculateModelShadowBlurKernel(0.0f)};
+    CHECK(kernel_0.Weights == array<float32_t, 3> {1.0f, 0.0f, 0.0f});
 }
 
 TEST_CASE("ModelSpriteLayoutWidensOnlyTheShadowRangeByTheBlurMargin")
