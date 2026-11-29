@@ -203,3 +203,5 @@ option(ZLIB_BUILD_SHARED "Enable zlib shared library" OFF) # (FOnline Patch) eng
 
 Avoid reformatting large upstream files just to add the marker. Keep the local
 delta small enough that the next update can reapply it by inspection.
+
+Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit: such a file carries no marker. The marker is reserved for differences that change what the upstream code does.

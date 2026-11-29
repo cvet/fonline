@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2d49b39d0f6ffd10833d13c0ef786169bb93e2c8cd1179db21a5a0c6b8145756"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6a99ca9ffe93d16b36aba0d2f9668be8ac775dd74d6b3342770477f6378f4cab"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Нормализация пробелов в вендорном файле больше не несёт маркер `(FOnline Patch)`. Удаление конечных пробелов upstream, которые `git diff --check` отвергает в изменённой строке, не является локальным изменением; маркер остаётся за отличиями, меняющими поведение кода upstream. Файлы SDL, Dear ImGui и glslang с таким маркером теряют его, правило записано в руководстве по сторонним зависимостям.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Строки upstream не меняются, удаляются только комментарии-маркеры. Аудит вендорного дерева относительно upstream принимает отличие в конечных пробелах без маркера.
+
+## 2026.1.172-dev - 2026-11-30
 
 ### Изменено
 

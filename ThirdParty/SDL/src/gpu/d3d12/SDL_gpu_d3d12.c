@@ -19,8 +19,6 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* (FOnline Patch) Upstream trailing whitespace is normalized in this vendored file. */
-
 #include "SDL_internal.h"
 
 #ifdef SDL_GPU_D3D12

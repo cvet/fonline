@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Whitespace normalization of a vendored file no longer carries an `(FOnline Patch)` marker. Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit; the marker stays reserved for differences that change what the upstream code does. The SDL, Dear ImGui and glslang files that carried such a marker lose it, and the third-party guide states the rule.
+
+### Migration
+
+- No project migration or compatibility change is required. No upstream line changes, only marker comments are removed. An audit of a vendored tree against upstream accepts a difference in trailing whitespace without a marker.
+
+## 2026.1.172-dev - 2026-11-30
+
+### Changed
+
 - Update FreeType from 2.14.3 to 2.15.0, the latest release. The engine's module list keeps its meaning, and its twelve option lines are re-applied to the new upstream `ftoption.h`. The release adds support for the Open Font Format Edition 5 tables (`VARC` variable composites, fonts with more than 65536 glyphs), uses heap memory instead of a fixed pool for large anti-aliased glyphs and improves the TrueType version 40 interpreter. Variable composite glyphs stay enabled as upstream ships them; variable font axes stay disabled. The release's experimental HVF driver is pruned together with `mkfile`, and the pruning manifest now also lists `.clang-format`, which the copy always dropped. The release contains the fixes for CVE-2026-50811 and CVE-2026-95512; neither code path is built by the engine.
 
 ### Migration

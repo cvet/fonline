@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/third-party/
 ---
 
 # Сопровождение ThirdParty
-<!-- docs-translation: {"document_id":"third-party-maintenance","locale":"ru","source_path":"Docs/en/contributing/third-party/index.md","source_sha256":"98088cac30033f30c2788fbaf1c245356590b2bd29ce4ad6ed77ad568f2e5bd7"} -->
+<!-- docs-translation: {"document_id":"third-party-maintenance","locale":"ru","source_path":"Docs/en/contributing/third-party/index.md","source_sha256":"0016a7c8f4b92f029bd53ea7685937bf8e369a1c478acce4a8fca498aa806da5"} -->
 Этот документ определяет переиспользуемый процесс движка для вендорных зависимостей в `ThirdParty/`. Проектные комплектные библиотеки принадлежат подключающему проекту; их выбор, интеграция, доставка и сопровождение описаны в разделе [Проектные зависимости](../../how-to/native-extensions/project-dependencies.md), а точный реестр и релизные свидетельства должны храниться в самом проекте.
 
 ## Владение
@@ -94,3 +94,5 @@ option(ZLIB_BUILD_SHARED "Enable zlib shared library" OFF) # (FOnline Patch) eng
 ```
 
 Не переформатируйте крупные upstream-файлы только ради добавления маркера. Сохраняйте локальную разницу достаточно небольшой, чтобы следующее обновление можно было применить вручную.
+
+Удаление конечных пробелов upstream, которые `git diff --check` отвергает в изменённой строке, не является локальным изменением: такой файл остаётся без маркера. Маркер зарезервирован для отличий, меняющих поведение кода upstream.

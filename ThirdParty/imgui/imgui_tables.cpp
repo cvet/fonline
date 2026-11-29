@@ -1,6 +1,5 @@
 // dear imgui, v1.93.0
 // (tables and columns code)
-// (FOnline Patch) Upstream trailing whitespace is normalized in this vendored file.
 
 /*
 

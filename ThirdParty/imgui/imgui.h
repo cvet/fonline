@@ -1,6 +1,5 @@
 // dear imgui, v1.93.0
 // (headers)
-// (FOnline Patch) Upstream trailing whitespace is normalized in this vendored file.
 
 // Help:
 // - Call and read ImGui::ShowDemoWindow() in imgui_demo.cpp. All applications in examples/ are doing that.

@@ -40,7 +40,6 @@
 // translate them to SPIR-V.
 //
 
-// (FOnline Patch) Upstream trailing whitespace is normalized in this vendored file.
 #include "spirv.hpp11"
 #include "GlslangToSpv.h"
 #include "SpvBuilder.h"
