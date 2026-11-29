@@ -190,7 +190,9 @@ public:
     [[nodiscard]] auto GetTimeEvents() noexcept -> nptr<TimeEventList> { return _timeEvents ? make_nptr(&*_timeEvents) : nullptr; }
     [[nodiscard]] auto HasTimeEvents() const noexcept -> bool;
     [[nodiscard]] auto GetRefCount() const noexcept -> int32_t { return _refCounter.load(); }
+#if FO_MANAGED_SCRIPTING
     [[nodiscard]] auto GetScriptRefCount() const noexcept -> int32_t { return _scriptRefCounter.load(std::memory_order_acquire); }
+#endif
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
@@ -214,12 +216,14 @@ public:
     auto TryAddRef() const noexcept -> bool;
     void Release() const noexcept;
 
-    // Script references are counted by the backend that holds them; each also holds one native reference
+#if FO_MANAGED_SCRIPTING
+    // How many of the native references belong to managed entity wrappers; the managed backend returns them at shutdown
     auto TryAddHeldScriptRef() const noexcept -> bool;
     auto TryReleaseSharedScriptRef() const noexcept -> bool;
     auto AddScriptRef() const noexcept -> bool;
     auto ReleaseScriptRef() const noexcept -> bool;
     auto TakeScriptRefs() const noexcept -> int32_t;
+#endif
 
     virtual void ValidateAccess() const { }
     virtual void LockForPropertyAccess() { }
@@ -252,7 +256,9 @@ private:
     std::atomic_bool _isDestroying {};
     std::atomic_bool _isDestroyed {};
     mutable std::atomic_int _refCounter {1};
+#if FO_MANAGED_SCRIPTING
     mutable std::atomic_int _scriptRefCounter {};
+#endif
 };
 
 class EntityEvent

@@ -44,6 +44,7 @@ auto Entity::TryAddRef() const noexcept -> bool
     return false;
 }
 
+#if FO_MANAGED_SCRIPTING
 // Increments only while another script reference keeps the count above zero, so no transition is crossed
 auto Entity::TryAddHeldScriptRef() const noexcept -> bool
 {
@@ -92,6 +93,7 @@ auto Entity::TakeScriptRefs() const noexcept -> int32_t
 {
     return _scriptRefCounter.exchange(0, std::memory_order_acq_rel);
 }
+#endif
 
 auto Entity::HasEventCallbacks(string_view event_name) const noexcept -> bool
 {
