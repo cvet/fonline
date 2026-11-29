@@ -7,19 +7,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-// How many entity wrappers are alive, and - when asked for it - which ones. A wrapper gives its native entity
-// reference back from its finalizer and from nowhere else, so a wrapper still alive when scripting shuts down is
-// a reference nobody gave back.
-//
-// Two depths, because the two answers cost differently. The live counter is always on: one interlocked increment
-// in the wrapper constructor and one decrement in its finalizer, which is what makes "how many are left" an
-// answer every shutdown has. Deep tracking adds the weak table that can NAME them, and costs a dictionary write
-// per wrapper - a wrapper is built on every marshalling, so that is millions of writes per run - therefore it
-// waits for ManagedScript.DeepTrackEntityWrappers to ask. A non-zero count is what tells an operator to turn it
-// on.
-//
-// The reference to the wrapper is weak on purpose: a strong one would root exactly what the table measures,
-// nothing would ever be finalized and the table would never empty
+// Counts wrappers and, on request, names them. The backend counts each wrapper's native reference and returns any
+// left at shutdown; deep tracking holds only weak wrapper references so it does not change their lifetime
 internal static class EntityWrapperTracker
 {
     private static readonly ConcurrentDictionary<long, TrackedWrapper> Tracked =
@@ -27,6 +16,11 @@ internal static class EntityWrapperTracker
     private static long LiveWrappers;
     private static long LastTrackerId;
     private static bool DeepTrackingEnabled;
+
+    // A finalizer release announces itself before it reads the stop flag, so a stop that sees no release in flight
+    // has no release left that could still reach the backend
+    private static int FinalizerReleasesStopped;
+    private static int ReleasesInFlight;
 
     private sealed class TrackedWrapper
     {
@@ -50,28 +44,50 @@ internal static class EntityWrapperTracker
         DeepTrackingEnabled = true;
     }
 
-    // Called from the generated wrapper constructor. The returned id is what the finalizer gives back, so a
-    // wrapper never touches an entry that a later wrapper of the same entity put there; zero means the deep
-    // table was not asked for and this wrapper is carried by the counter alone
+    // Acquire the native reference before publishing the wrapper; roll back optional diagnostics on failure
     internal static long Register(Entity wrapper, IntPtr entityPtr)
     {
-        Interlocked.Increment(ref LiveWrappers);
-
-        if (!DeepTrackingEnabled) {
-            return 0;
+        if (entityPtr == IntPtr.Zero) {
+            throw new ArgumentException("Entity reference pointer must not be null", nameof(entityPtr));
         }
 
-        long trackerId = Interlocked.Increment(ref LastTrackerId);
-        Tracked[trackerId] = new TrackedWrapper(wrapper, entityPtr);
+        long trackerId = 0;
+
+        Native.AcquireEntityReference(entityPtr);
+        try {
+            if (DeepTrackingEnabled) {
+                trackerId = Interlocked.Increment(ref LastTrackerId);
+                Tracked[trackerId] = new TrackedWrapper(wrapper, entityPtr);
+            }
+        }
+        catch {
+            ReleaseReference(entityPtr);
+            throw;
+        }
+
+        Interlocked.Increment(ref LiveWrappers);
         return trackerId;
     }
 
-    internal static void Unregister(long trackerId)
+    internal static void Unregister(IntPtr entityPtr, long trackerId)
     {
+        ReleaseReference(entityPtr);
         Interlocked.Decrement(ref LiveWrappers);
 
         if (trackerId != 0) {
             Tracked.TryRemove(trackerId, out TrackedWrapper? _);
+        }
+    }
+
+    // Finish callbacks may still build wrappers after this; the backend returns their references once unbound
+    [CallableByEngine]
+    internal static void StopFinalizerReleases()
+    {
+        Interlocked.Exchange(ref FinalizerReleasesStopped, 1);
+        SpinWait wait = new SpinWait();
+
+        while (Volatile.Read(ref ReleasesInFlight) != 0) {
+            wait.SpinOnce();
         }
     }
 
@@ -164,22 +180,31 @@ internal static class EntityWrapperTracker
         return report.ToString();
     }
 
+    // Once stopped, a finalized wrapper keeps its reference, which the backend returns with the rest at shutdown
+    private static void ReleaseReference(IntPtr entityPtr)
+    {
+        Interlocked.Increment(ref ReleasesInFlight);
+        try {
+            if (Volatile.Read(ref FinalizerReleasesStopped) == 0) {
+                Native.ReleaseEntityReference(entityPtr);
+            }
+        }
+        finally {
+            Interlocked.Decrement(ref ReleasesInFlight);
+        }
+    }
+
+    // The live wrapper being described holds a native reference, so the entity can name itself
+    private static string Describe(IntPtr entityPtr)
+    {
+        return Native.GetEntityName(entityPtr) + " id=" + Native.GetEntityId(entityPtr);
+    }
+
     // A count too large for the engine's int32 is not a count any more, it is a defect measuring itself, so the
     // report saturates instead of wrapping into a negative number
     private static int LiveWrapperCount()
     {
         long live = Interlocked.Read(ref LiveWrappers);
         return live > int.MaxValue ? int.MaxValue : (int)live;
-    }
-
-    // The entry holds a native reference for as long as it exists, so the entity behind the pointer is alive and
-    // can name itself
-    private static string Describe(IntPtr entityPtr)
-    {
-        if (entityPtr == IntPtr.Zero) {
-            return "(null)";
-        }
-
-        return Native.GetEntityName(entityPtr) + " id=" + Native.GetEntityId(entityPtr);
     }
 }

@@ -19,6 +19,12 @@ internal static class Native
     }
     public static string GetEntityName(IntPtr entity) => "Player";
     public static long GetEntityId(IntPtr entity) => 12;
+    public static void AcquireEntityReference(IntPtr entity)
+    {
+    }
+    public static void ReleaseEntityReference(IntPtr entity)
+    {
+    }
     public static int FallbackCalls;
     public static bool InvokeScriptFunc(string name, object?[] args)
     {
