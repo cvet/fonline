@@ -11,8 +11,8 @@
 
 FO_BEGIN_NAMESPACE
 
-// Native references held by one backend's entity wrappers. An entity's own script count carries the hot path;
-// a shard of the held set changes only when an entity gains its first or loses its last wrapper reference
+// Entities held by one backend's wrappers. An entity's script count tallies its wrappers and carries the hot path;
+// the backend holds one native reference per such entity, taken with its first wrapper and returned with its last
 class ManagedEntityReferences final
 {
 public:

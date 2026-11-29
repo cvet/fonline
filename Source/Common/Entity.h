@@ -217,7 +217,7 @@ public:
     void Release() const noexcept;
 
 #if FO_MANAGED_SCRIPTING
-    // How many of the native references belong to managed entity wrappers; the managed backend returns them at shutdown
+    // How many managed wrappers hold the entity; the managed backend keeps one native reference for all of them
     auto TryAddHeldScriptRef() const noexcept -> bool;
     auto TryReleaseSharedScriptRef() const noexcept -> bool;
     auto AddScriptRef() const noexcept -> bool;

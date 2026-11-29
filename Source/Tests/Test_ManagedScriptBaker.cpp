@@ -788,7 +788,8 @@ TEST_CASE("Managed backend returns every entry assembly entity reference", "[.ma
             REQUIRE(exception == nullptr);
         }
 
-        CHECK(entity->GetRefCount() == (inject_untracked ? 4 : 3));
+        // Both wrappers share the backend's one native reference
+        CHECK(entity->GetRefCount() == (inject_untracked ? 3 : 2));
         CHECK(entity->GetScriptRefCount() == 2);
     }
 
@@ -816,17 +817,20 @@ TEST_CASE("Managed entity references count wrappers per entity and return the re
 
     ManagedEntityReferences references {};
 
-    SECTION("Only the first and last wrapper of an entity change the held set")
+    SECTION("Only the first and last wrapper of an entity touch its native references and the held set")
     {
         references.Acquire(first);
+        CHECK(first->GetRefCount() == 2);
+
         references.Acquire(first);
         references.Acquire(second);
         CHECK(first->GetScriptRefCount() == 2);
-        CHECK(first->GetRefCount() == 3);
+        CHECK(first->GetRefCount() == 2);
         CHECK(references.GetHeldEntitiesCount() == 2);
 
         references.Release(first);
         CHECK(first->GetScriptRefCount() == 1);
+        CHECK(first->GetRefCount() == 2);
         CHECK(references.GetHeldEntitiesCount() == 2);
 
         references.Release(first);
@@ -838,7 +842,7 @@ TEST_CASE("Managed entity references count wrappers per entity and return the re
         CHECK(references.Drain() == 0);
     }
 
-    SECTION("Drain returns every reference still held and closes the set")
+    SECTION("Drain returns the reference of every entity still held and closes the set")
     {
         references.Acquire(first);
         references.Acquire(first);

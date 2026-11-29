@@ -94,7 +94,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
-- Return the native references owned by managed entity wrappers when each script backend shuts down. The engine can release these references even while a shared Mono heap still holds the managed objects. The backend counts the references on each entity, so building or finalizing a wrapper of an entity that other wrappers already hold costs one atomic update, and only an entity's first wrapper and last finalization take the backend's lock.
+- Return the native references owned by managed entity wrappers when each script backend shuts down. The engine can release these references even while a shared Mono heap still holds the managed objects. The backend counts the wrappers of each entity on the entity and holds one native reference for all of them, so building or finalizing a wrapper of an entity that other wrappers already hold costs one atomic update and leaves the entity's shared reference count alone; only its first wrapper and last finalization take the backend's lock.
 - Restore the Engine native gates: shorten two comments to two lines, replace a range-for over raw pointers and a direct `.get()` cast in the map trigger code and its test, shorten the glyph rasterizer comment to two lines, and refresh the exception-safety baseline for the changed map trigger, spectator, model-axes, Animation Viewer, script-project and managed teardown functions and for the new and changed FreeType font functions.
 
 ### Migration

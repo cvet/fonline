@@ -20,43 +20,65 @@ auto ManagedEntityReferences::GetHeldEntitiesCount() const -> int32_t
     return numeric_cast<int32_t>(count);
 }
 
-// The native reference is taken first, so a concurrent release of another wrapper never drops the entity under it
+// A wrapper of an entity that already has wrappers only counts itself; the backend's native reference is already held
 void ManagedEntityReferences::Acquire(ptr<const Entity> entity) noexcept
 {
-    entity->AddRef();
-
     if (entity->TryAddHeldScriptRef()) {
         return;
     }
 
-    Shard& shard {GetShard(entity)};
-    scoped_lock lock {shard.Locker};
+    // Taken before the lock, so the entity stays alive whichever wrapper ends up recording it
+    entity->AddRef();
 
-    FO_STRONG_ASSERT(!IsDrained(), "Entity reference acquired after the backend returned its references", entity->GetName());
+    bool first {};
 
-    if (entity->AddScriptRef()) {
-        shard.Entities.emplace(entity);
-    }
-}
-
-// The final native release can destroy the entity, so it runs after the set is updated and outside the lock
-void ManagedEntityReferences::Release(ptr<const Entity> entity) noexcept
-{
-    if (!entity->TryReleaseSharedScriptRef()) {
+    {
         Shard& shard {GetShard(entity)};
         scoped_lock lock {shard.Locker};
 
-        FO_STRONG_ASSERT(!IsDrained(), "Entity reference released after the backend returned its references", entity->GetName());
+        FO_STRONG_ASSERT(!IsDrained(), "Entity wrapper acquired after the backend returned its references", entity->GetName());
 
-        if (entity->ReleaseScriptRef()) {
+        first = entity->AddScriptRef();
+
+        if (first) {
+            shard.Entities.emplace(entity);
+        }
+    }
+
+    // Another first wrapper recorded the entity meanwhile, so its reference is the one the backend keeps
+    if (!first) {
+        entity->Release();
+    }
+}
+
+// The last wrapper returns the backend's reference outside the lock, because that release can destroy the entity
+void ManagedEntityReferences::Release(ptr<const Entity> entity) noexcept
+{
+    if (entity->TryReleaseSharedScriptRef()) {
+        return;
+    }
+
+    bool last {};
+
+    {
+        Shard& shard {GetShard(entity)};
+        scoped_lock lock {shard.Locker};
+
+        FO_STRONG_ASSERT(!IsDrained(), "Entity wrapper released after the backend returned its references", entity->GetName());
+
+        last = entity->ReleaseScriptRef();
+
+        if (last) {
             shard.Entities.erase(entity);
         }
     }
 
-    entity->Release();
+    if (last) {
+        entity->Release();
+    }
 }
 
-// Requires that no wrapper acquires or releases any more; returns how many native references were given back
+// Requires that no wrapper acquires or releases any more; returns how many wrappers were still counted
 auto ManagedEntityReferences::Drain() noexcept -> int64_t
 {
     _drained.store(true, std::memory_order_release);
@@ -77,10 +99,8 @@ auto ManagedEntityReferences::Drain() noexcept -> int64_t
             FO_STRONG_ASSERT(count > 0, "Held entity has no script references", entity->GetName());
             released += count;
 
-            // The last release may destroy the entity, which is not touched afterwards
-            for (int32_t i {0}; i < count; i++) {
-                entity->Release();
-            }
+            // The backend's one reference per entity; the release may destroy the entity, which is not touched afterwards
+            entity->Release();
         }
     }
 
