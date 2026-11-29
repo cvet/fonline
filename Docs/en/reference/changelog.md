@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-11-28
+## Current - 2026-11-29
+
+### Added
+
+- `Game.SetMouseGrab(bool enable)` lets client and Mapper scripts keep the mouse cursor confined to the focused window until they withdraw the request, for example while edge scrolling is enabled in windowed mode. The client still grabs the cursor on its own while the map scrolls manually; either reason keeps the grab. Mapper applies only the script request.
+
+### Migration
+
+- No project migration, ABI, compatibility marker, or resource format changes are required. The method is an addition, and scripts that never call it keep the previous grab behavior.
+
+## 2026.1.142-dev - 2026-11-28
 
 ### Fixed
 

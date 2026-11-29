@@ -5298,6 +5298,10 @@
           "source_sha256": "4c13e945168fdcb67194b2ae92bda924009a9a1bc968b3b024942f243f092b04",
           "translation": "Принудительно задаёт логическую позицию мыши клиента после каждого опроса ввода, не перемещая нативный курсор."
         },
+        "/symbols/@id=script.method.client.Game.SetMouseGrab/description": {
+          "source_sha256": "5f98d3a13e5019df589b032ced04e6cb3a50c8dcac4102b07be3c296caae4b33",
+          "translation": "Удерживает курсор мыши в пределах окна клиента с фокусом, пока запрос не снят; клиент также захватывает курсор, пока карта прокручивается вручную."
+        },
         "/symbols/@id=script.method.client.Game.SetMousePos/description": {
           "source_sha256": "64c66eceef3669c1e6be7a7538c8cd0e3db3a9d36014d48bc118dd96f3f1fe41",
           "translation": "Перемещает курсор мыши нативного backend ввода в заданную клиентскую позицию."

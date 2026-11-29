@@ -13,7 +13,7 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Reference | Symbols | Coverage |
 | --- | --- | --- |
-| [Native script methods](methods.md) | 1045 | Native methods exported to scripts. |
+| [Native script methods](methods.md) | 1046 | Native methods exported to scripts. |
 | [Entity properties](properties.md) | 134 | Generated entity property contracts. |
 | [Engine events](events.md) | 117 | Server, client, common, and mapper events. |
 | [Script types](types.md) | 1013 | Entities, enums, value types, reference types, fields, and methods. |
@@ -24,25 +24,25 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Signal | Count |
 | --- | --- |
-| Addressable symbols | 2635 |
-| Symbols with descriptions | 2635 |
+| Addressable symbols | 2636 |
+| Symbols with descriptions | 2636 |
 | Symbols missing descriptions | 0 |
 | Symbols without source provenance | 14 |
 | Metadata source files | 44 |
-| Explicit contract declarations | 5 |
-| Explicitly classified symbols | 2635 |
+| Explicit contract declarations | 6 |
+| Explicitly classified symbols | 2636 |
 | Unclassified default symbols | 0 |
 
 ## Stability labels
 
 | Label | Symbols |
 | --- | --- |
-| <code>experimental</code> | 2634 |
+| <code>experimental</code> | 2635 |
 | <code>internal</code> | 1 |
 
 ## Scope contract
 
-The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2635 stable IDs with SHA-256 <code>235426203b8adb46157a6d59f97294fe44ea9c4a576c8b448aaadbf5e902ef85</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
+The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2636 stable IDs with SHA-256 <code>e67b8b1c89d3c92f5dbc5870031bd18c90caf46f20bdc5cd4ed89c33cdac7bb6</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
 
 The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.<br>SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
 
