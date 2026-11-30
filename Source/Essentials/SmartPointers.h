@@ -631,13 +631,13 @@ FO_FORCE_INLINE auto ptr<T>::dyn_cast() const noexcept -> nptr<const U>
 [[nodiscard]] inline auto ptr_hash(const void* p) noexcept -> size_t
 {
     if constexpr (sizeof(p) == sizeof(uint64_t)) {
-        return hashing_ex::hash(static_cast<uint64_t>(reinterpret_cast<size_t>(p)));
+        return hashing::detail::hash_int(static_cast<uint64_t>(reinterpret_cast<size_t>(p)));
     }
     else if constexpr (sizeof(p) < sizeof(uint64_t)) {
-        return static_cast<size_t>(hashing_ex::hash(static_cast<uint64_t>(reinterpret_cast<size_t>(p))));
+        return static_cast<size_t>(hashing::detail::hash_int(static_cast<uint64_t>(reinterpret_cast<size_t>(p))));
     }
     else {
-        return hashing_ex::hash(static_cast<const void*>(&p), sizeof(p));
+        return hashing::detail::hash_bytes(static_cast<const void*>(&p), sizeof(p));
     }
 }
 
@@ -646,13 +646,13 @@ template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE nptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE nptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE nptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 FO_BEGIN_NAMESPACE
 
@@ -921,13 +921,13 @@ template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE unique_ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE unique_ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE unique_ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE unique_nptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE unique_nptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE unique_nptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 FO_BEGIN_NAMESPACE
 
@@ -1450,13 +1450,13 @@ template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE refcount_ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE refcount_ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE refcount_ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE refcount_nptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE refcount_nptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE refcount_nptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 FO_BEGIN_NAMESPACE
 
@@ -2245,25 +2245,25 @@ template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE shared_ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE shared_ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE shared_ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE unique_arr_ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE unique_arr_ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE unique_arr_ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE unique_del_nptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE unique_del_nptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE unique_del_nptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 template<typename T>
 struct FO_NAMESPACE hashing::hash<FO_NAMESPACE unique_del_ptr<T>>
 {
     using is_avalanching = void;
-    auto operator()(const FO_NAMESPACE unique_del_ptr<T>& v) const noexcept -> size_t { return ptr_hash(v.get()); }
+    auto operator()(const FO_NAMESPACE unique_del_ptr<T>& v) const noexcept -> size_t { return FO_NAMESPACE ptr_hash(v.get()); }
 };
 FO_BEGIN_NAMESPACE
 

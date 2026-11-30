@@ -60,8 +60,9 @@ template<typename T>
 concept vector_collection = specialization_of<T, std::vector> || requires(const T& value) {
     { value.inlined() } -> std::convertible_to<bool>;
 };
+// unordered_dense maps carry a non-type template parameter and cannot be template template arguments
 template<typename T>
-concept map_collection = specialization_of<T, std::map> || specialization_of<T, std::unordered_map> || specialization_of<T, ankerl::unordered_dense::segmented_map> || requires(const T& value, const typename T::key_type& key) {
+concept map_collection = specialization_of<T, std::map> || specialization_of<T, std::unordered_map> || requires(const T& value, const typename T::key_type& key) {
     typename T::mapped_type;
     { value.contains(key) } -> std::convertible_to<bool>;
 };

@@ -1072,8 +1072,8 @@ Diagnostics name the source asset, node, field, element, and component. Invalid
 values are never clamped or replaced with identity.
 
 After `ufbx_generate_indices` has removed byte-identical duplicate vertices,
-the baker runs the pinned `meshoptimizer` v1.2 release (tag commit
-`9d9890c73011d75920af614485296d1e03e95448`) on each drawable mesh. Vertex-cache
+the baker runs the pinned `meshoptimizer` v1.3 release (tag commit
+`9e1f07b159d3cb777f1c67ed31fc11fd117986f4`) on each drawable mesh. Vertex-cache
 optimization first reorders whole triangles to improve transformed-vertex
 reuse; vertex-fetch optimization then reorders the interleaved `Vertex3D`
 buffer to first-use order and rewrites its 32-bit working indices. Both passes

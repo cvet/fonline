@@ -204,6 +204,8 @@ if(FO_MANAGED_SCRIPTING)
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedRuntime.cpp"
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedAssemblyReferences.h"
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedAssemblyReferences.cpp"
+        "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedEntityReferences.h"
+        "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedEntityReferences.cpp"
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedScriptBackend.h"
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedScriptBackend.cpp"
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedInteropAbi.h"

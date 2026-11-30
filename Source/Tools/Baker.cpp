@@ -1320,9 +1320,14 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         output_pack = _outputPacks.at(string {path});
     }
 
-    auto accept_output_path {[&](string_view output_path) -> string {
+    auto accept_output_path {[&](string_view output_path, bool current_by_fingerprint) -> string {
         write_time = input_write_time;
-        FO_VERIFY_AND_THROW(write_time != 0, "Baked output file write time is not available");
+
+        if (write_time == 0 && current_by_fingerprint) {
+            write_time = fs::last_write_time(output_path);
+        }
+
+        FO_VERIFY_AND_THROW(write_time != 0, "Baked output file write time is not available", path, output_path);
 
         return string {output_path};
     }};
@@ -1335,7 +1340,7 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         const auto& graph {*entry.ImageDependencies};
         const auto& roots {GetRootOutputs(graph.Outputs, entry.Name)};
 
-        if (!roots.empty() && path == strex("{}/{}.foinfo", SPRITE_INFO_DIRECTORY, entry.Name).str()) {
+        if (path == strex("{}/{}.foinfo", SPRITE_INFO_DIRECTORY, entry.Name).str()) {
             return IsImagePackInfoCurrent(*_settings, entry.Name, GetPackFingerprint(graph, entry.Name));
         }
 
@@ -1355,7 +1360,8 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         string output_path {MakeOutputPath(res_entry.Name, path)};
 
         if (fs::exists(output_path)) {
-            bool current {image_is_current(res_entry).value_or(input_write_time <= fs::last_write_time(output_path))};
+            optional<bool> image_current {image_is_current(res_entry)};
+            bool current {image_current.value_or(input_write_time <= fs::last_write_time(output_path))};
 
             if (!current) {
                 bool delete_output_file_ok {fs::remove_file(output_path)};
@@ -1363,7 +1369,7 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
                 break;
             }
 
-            return accept_output_path(output_path);
+            return accept_output_path(output_path, image_current.has_value());
         }
     }
 
@@ -1382,12 +1388,14 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         }
 
         if (fs::exists(output_path)) {
+            optional<bool> image_current {};
+
             {
                 scoped_lock locker {_outputFilesLocker};
 
                 input_write_time = _outputFiles.at(string(path));
                 uint64_t output_write_time {fs::last_write_time(output_path)};
-                optional<bool> image_current {image_is_current(res_entry)};
+                image_current = image_is_current(res_entry);
                 bool always_stale {input_write_time == ALWAYS_STALE_INPUT_WRITE_TIME};
                 bool current {image_current.value_or(always_stale || input_write_time <= output_write_time)};
                 FO_VERIFY_AND_THROW(current, "Baked output is not current for its source inputs", path, output_path, input_write_time, output_write_time);
@@ -1398,7 +1406,7 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
                 }
             }
 
-            return accept_output_path(output_path);
+            return accept_output_path(output_path, image_current.has_value());
         }
     }
 

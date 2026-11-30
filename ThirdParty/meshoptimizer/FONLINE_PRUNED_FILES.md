@@ -1,7 +1,7 @@
 FOnline ThirdParty pruning notes
 
-This vendored copy is based on the upstream meshoptimizer v1.2 release tag
-(commit 9d9890c73011d75920af614485296d1e03e95448) and is intentionally trimmed
+This vendored copy is based on the upstream meshoptimizer v1.3 release tag
+(commit 9e1f07b159d3cb777f1c67ed31fc11fd117986f4) and is intentionally trimmed
 for the engine build. When updating from upstream, remove these paths again
 after copying the new version.
 

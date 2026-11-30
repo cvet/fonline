@@ -150,7 +150,7 @@ enum parse_assign_op
 struct parse_attribute_list
 {
     unsigned int count;
-    const struct hlsl_attribute **attrs;
+    struct hlsl_attribute **attrs;
 };
 
 struct state_block_index
@@ -309,8 +309,9 @@ struct state_block_index
     PRE_LINE = 394,                /* PRE_LINE  */
     VAR_IDENTIFIER = 395,          /* VAR_IDENTIFIER  */
     NEW_IDENTIFIER = 396,          /* NEW_IDENTIFIER  */
-    STRING = 397,                  /* STRING  */
-    TYPE_IDENTIFIER = 398          /* TYPE_IDENTIFIER  */
+    NAMESPACE_IDENTIFIER = 397,    /* NAMESPACE_IDENTIFIER  */
+    STRING = 398,                  /* STRING  */
+    TYPE_IDENTIFIER = 399          /* TYPE_IDENTIFIER  */
   };
   typedef enum hlsl_yytokentype hlsl_yytoken_kind_t;
 #endif
@@ -325,6 +326,7 @@ union HLSL_YYSTYPE
     FLOAT floatval;
     bool boolval;
     char *name;
+    struct hlsl_identifier identifier;
     uint32_t modifiers;
     struct hlsl_block *block;
     struct list *list;
