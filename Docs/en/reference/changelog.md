@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Fixed
+
+- The Russian model format guide links its model shadow flag to the Russian rendering page section again. The link carried the English anchor `sprite-and-model-atlas-geometry`, which the Russian page does not have, and `Build documentation site` failed in `docs_site_artifact.py` with `model-format-guide:ru: local fragment is missing`.
+
+### Migration
+
+- No project migration or compatibility change is required. Only the anchor of one link in the Russian page changed.
+
+## 2026.1.174-dev - 2026-11-30
+
 ### Changed
 
 - The documentation browser audit clips its full-page evidence screenshots to the first 134217728 device pixels when a page is taller, so a long changelog no longer fails `Build documentation site` with `Unable to capture screenshot`. Every layout assertion still covers the whole page, and the report lists each clipped image under `clipped_screenshots`. `npm test` under `BuildTools/docs-browser` now also exercises the capture budget.

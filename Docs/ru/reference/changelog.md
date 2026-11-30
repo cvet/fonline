@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2558d1d794763aa0a834388851dc774912e8ee017bf9c152fe3e7a7d2594a972"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d03b6316b9466d1a3967aec0c6de3d4ff4f2a613dbfcf00ed035ca9e2804d965"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Исправлено
+
+- Русское руководство формата модели снова ссылается на раздел русской страницы рендеринга о флаге тени модели. Ссылка несла английский якорь `sprite-and-model-atlas-geometry`, которого на русской странице нет, и `Build documentation site` падал в `docs_site_artifact.py` с `model-format-guide:ru: local fragment is missing`.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Изменился только якорь одной ссылки на русской странице.
+
+## 2026.1.174-dev - 2026-11-30
 
 ### Изменено
 
