@@ -17,11 +17,11 @@ struct SpriteGeometryWork
     vector<int16_t> Angles {};
 };
 
-// The previous output is current when it was written for the same coverage, format and set of boxed descriptors;
-// descriptor content changes are left to the write time check
+// The previous pack output is current when written for the same coverage, format and boxed descriptors; the shared baked
+// files are not read, as they would bake this very index again, and descriptor content changes are left to the write time check
 static auto IsSpriteGeometryIndexCurrent(const BakingContext& ctx, string_view output_path, int32_t coverage, const set<string>& boxed_paths) -> bool
 {
-    nptr<const FileSystem> baked_files {ctx.GetPackBakedFiles() ? ctx.GetPackBakedFiles() : ctx.GetBakedFiles()};
+    nptr<const FileSystem> baked_files {ctx.GetPackBakedFiles()};
 
     if (!baked_files || !baked_files->IsFileExists(output_path)) {
         return false;
@@ -77,7 +77,7 @@ void SpriteGeometryBaker::BakeFiles(const FileCollection& files, string_view tar
     FO_VERIFY_AND_THROW(coverage >= 1 && coverage <= 100, "Baking.FootprintCoverage must be within 1..100", coverage);
 
     vector<ptr<const FileHeader>> descriptors {};
-    uint64_t max_write_time {0};
+    uint64_t max_write_time {NO_SOURCES_INPUT_WRITE_TIME};
 
     for (const FileHeader& file_header : files) {
         if (strex(file_header.GetPath()).get_file_extension() == "fofrm") {

@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"f07b7f84669705575af3dd6614261e4dfbfcddefbf1caa0f255597c14b8ed9d3"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d68fd96b8afbc40789a2f8bb9b3c2d68b43413f78cff353ca924a67c32a9265c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -112,6 +112,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Mapper обновляет анимацию предмета и заново регистрирует футпринт после правки `Dir` или `PicMap`. Слияние, разбиение и сканирование слияния мультигексов читают линии футпринта по `Dir` предмета через `ItemFootprint::GetLines`, а предметы с разным `Dir` никогда не сливаются. Предпросмотр палитры кэшируется по картинке и углу, а `MapperEngine::GetPreviewSprite`, `CreateItem` и `ApplyEntityPropertyText` получили направление и аргументы соседей, нужные новым инструментам.
 - Поворот в Mapper (`R`, `Shift+R`, кнопка Rotate) пропускает тайлы, как и режим размещения, потому что движок не может разместить тайл под углом. Щелчок по полосе предмета выбирает предмет на его собственном гексе и никогда не отделяет часть меша на гексе полосы.
 - Руководство по рендерингу описывает стоящий ключ сортировки `MapSpriteList::MakeDrawOrderPos` как `[group 6][row 24][layer 4][sub-layer 8][hex X 22]`, что и строит код.
+- `ImageBaker` и `SpriteGeometryBaker` регистрируют индекс `SpriteInfo/<PackName>.foinfo` и `SpriteGeometry/<PackName>.foinfo` пака без подходящих исходников со временем записи `NO_SOURCES_INPUT_WRITE_TIME` (`1`) вместо `0`. `BakerDataSource` считает `0` недоступным временем записи, поэтому открытие такого пустого индекса, например пака Embedded без единой картинки, падало с `Baked output file write time is not available` и останавливало Mapper и остальные инструменты, читающие выпеченные ресурсы по требованию. Пустой индекс по-прежнему публикуется и выпекается один раз, а существующий остаётся актуальным. `SpriteGeometryBaker` также больше не читает прежний индекс через общие выпеченные файлы при выпечке по требованию: это чтение разрешало тот самый индекс, который выпекался, и рекурсия доходила до переполнения стека, когда выход отсутствовал или устарел. Прежний индекс сравнивается только из выхода пака при полной выпечке. Изменений в проектах не требуется.
 
 ### Удалено
 

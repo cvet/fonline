@@ -684,7 +684,7 @@ header and frame table. For metadata queries that must not load pixel payloads,
 `SpriteInfo/<PackName>.foinfo` index per resource pack. The index is an
 aggregate over published roots, with independent direction counts and per-frame
 durations. Packs without roots publish an empty index before dependent bakers,
-preventing stale metadata after last-root removal. Successful snapshots retain entries: full/lazy baking
+preventing stale metadata after last-root removal. An empty index is registered under `NO_SOURCES_INPUT_WRITE_TIME`, the earliest valid write time, because `BakerDataSource` rejects `0` as an unavailable write time. Successful snapshots retain entries: full/lazy baking
 can restore a missing index without decoding unchanged pixels. Consumed inputs and
 intermediate FOFRM are absent. Pack-local outputs remain distinct from cross-pack
 resource winners. Sprite schema changes require matching binaries and a full rebake. The
