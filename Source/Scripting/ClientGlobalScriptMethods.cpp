@@ -2074,7 +2074,7 @@ FO_SCRIPT_API void Client_Game_ClearForcedMousePos(ptr<ClientEngine> client)
     client->HasForcedMousePos = false;
 }
 
-///@ ApiContract script.method.client.Game.SetMouseGrab experimental Since=2026.1.143-dev
+///@ ApiContract script.method.client.Game.SetMouseGrab experimental Since=2026.1.176-dev
 // Keeps the mouse cursor confined to the focused client window until disabled; the client also grabs it while the map scrolls manually
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable)

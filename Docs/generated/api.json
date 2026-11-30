@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2636,
-      "inventory_sha256": "36959e6e50712f419d8868657e22907a866507ed5c2ea5db650d1c55fa36dcbb",
+      "symbol_count": 2637,
+      "inventory_sha256": "d3dc929823bf77f99ec88bb7758b676ac7fb4489e9ccf63c801fb030c3b0a0bf",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2636,
+    "symbol_count": 2637,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 773,
       "event": 117,
-      "method": 1045,
+      "method": 1046,
       "migration-rule": 27,
       "property": 134,
       "ref-field": 43,
@@ -89,21 +89,21 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2635,
+      "experimental": 2636,
       "internal": 1
     },
-    "explicit_contract_declaration_count": 5,
-    "explicit_contract_symbol_count": 2636,
+    "explicit_contract_declaration_count": 6,
+    "explicit_contract_symbol_count": 2637,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2635,
+      "experimental": 2636,
       "internal": 1
     },
-    "described_symbol_count": 2636,
+    "described_symbol_count": 2637,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
-    "contract_source_file_count": 4
+    "contract_source_file_count": 5
   },
   "metadata_source_files": [
     "Source/Client/Client.h",
@@ -40592,7 +40592,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2128
+        "line": 2136
       },
       "contract": {
         "explicit": true,
@@ -40632,7 +40632,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2245
+        "line": 2253
       },
       "contract": {
         "explicit": true,
@@ -40694,7 +40694,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2257
+        "line": 2265
       },
       "contract": {
         "explicit": true,
@@ -40734,7 +40734,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2177
+        "line": 2185
       },
       "contract": {
         "explicit": true,
@@ -40774,7 +40774,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2190
+        "line": 2198
       },
       "contract": {
         "explicit": true,
@@ -40906,7 +40906,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2233
+        "line": 2241
       },
       "contract": {
         "explicit": true,
@@ -40954,7 +40954,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2221
+        "line": 2229
       },
       "contract": {
         "explicit": true,
@@ -41002,7 +41002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2141
+        "line": 2149
       },
       "contract": {
         "explicit": true,
@@ -41078,7 +41078,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2164
+        "line": 2172
       },
       "contract": {
         "explicit": true,
@@ -41322,7 +41322,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2078
+        "line": 2086
       },
       "contract": {
         "explicit": true,
@@ -41507,7 +41507,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2094
+        "line": 2102
       },
       "contract": {
         "explicit": true,
@@ -41813,7 +41813,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2101
+        "line": 2109
       },
       "contract": {
         "explicit": true,
@@ -42812,7 +42812,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2085
+        "line": 2093
       },
       "contract": {
         "explicit": true,
@@ -47241,6 +47241,54 @@
       ]
     },
     {
+      "id": "script.method.client.Game.SetMouseGrab",
+      "family_id": "script.method.client.Game.SetMouseGrab",
+      "kind": "method",
+      "name": "SetMouseGrab",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.SetMouseGrab(bool enable)",
+      "description": "Keeps the mouse cursor confined to the focused client window until disabled; the client also grabs it while the map scrolls manually",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.176-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 2079
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.client.Game.SetMouseGrab",
+        "source": {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "line": 2077
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "enable",
+          "type": "bool",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.client.Game.SetMousePos",
       "family_id": "script.method.client.Game.SetMousePos",
       "kind": "method",
@@ -47465,7 +47513,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2108
+        "line": 2116
       },
       "contract": {
         "explicit": true,

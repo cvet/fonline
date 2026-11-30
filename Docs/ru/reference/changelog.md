@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d03b6316b9466d1a3967aec0c6de3d4ff4f2a613dbfcf00ed035ca9e2804d965"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8627cf43d173d3de09360521faa092e01afa18501f87976e09299f8b0886fbaf"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Добавлено
+
+- `Game.SetMouseGrab(bool enable)` позволяет скриптам клиента и Mapper запрашивать ограничение курсора, пока у окна есть фокус. Курсор удерживается в видимой области отрисовки, в том числе при наличии чёрных полос. Клиент также удерживает курсор при ручной прокрутке карты. Запрос применяется сразу, изменения окна и фокуса обновляют границы захвата.
+
+### Миграция
+
+- Миграция проекта, изменение ABI, маркера совместимости или формата ресурсов не требуются. Метод дополняет скриптовый API.
+
+## 2026.1.175-dev - 2026-11-30
 
 ### Исправлено
 
