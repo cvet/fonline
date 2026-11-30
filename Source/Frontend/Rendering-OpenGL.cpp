@@ -1681,11 +1681,10 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
     size_t start_offset {start_index * sizeof(vindex_t)};
 
     for (size_t pass {0}; pass < _passCount; pass++) {
-#if FO_ENABLE_3D
         if (!IsPassDrawn(pass)) {
             continue;
         }
-#endif
+
         size_t depth_slot {ResolveDepthVariantSlot(pass)};
 
         if (GL_HAS(uniform_buffer_object)) {

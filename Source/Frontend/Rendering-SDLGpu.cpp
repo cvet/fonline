@@ -1814,11 +1814,9 @@ void SDLGpu_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
     FO_VERIFY_AND_THROW(cmd_buf, "Command buffer is null");
 
     for (size_t pass {0}; pass < _passCount; pass++) {
-#if FO_ENABLE_3D
         if (!IsPassDrawn(pass)) {
             continue;
         }
-#endif
 
         const auto& slots {PassSlots[pass]};
 

@@ -265,9 +265,9 @@ auto RenderEffect::ResolveCullMode() const -> CullModeType
     return CullMode;
 }
 
-#if FO_ENABLE_3D
 auto RenderEffect::IsPassDrawn(size_t pass) const -> bool
 {
+#if FO_ENABLE_3D
     FO_VERIFY_AND_THROW(!(DisableShadow && ShadowPassesOnly), "Draw disables the shadow passes and requests only them", _name);
 
     if (DisableShadow && _isShadow[pass]) {
@@ -275,8 +275,13 @@ auto RenderEffect::IsPassDrawn(size_t pass) const -> bool
     }
 
     return !ShadowPassesOnly || _isShadow[pass];
-}
+
+#else
+    ignore_unused(pass);
+
+    return true;
 #endif
+}
 
 auto RenderEffect::GetDepthWrite(size_t pass) const noexcept -> bool
 {

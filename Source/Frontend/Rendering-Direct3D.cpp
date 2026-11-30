@@ -1525,11 +1525,10 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
     auto draw_count {numeric_cast<UINT>(indices_to_draw.value_or(d3d_dbuf->IndCount))};
 
     for (size_t pass {0}; pass < _passCount; pass++) {
-#if FO_ENABLE_3D
         if (!IsPassDrawn(pass)) {
             continue;
         }
-#endif
+
         // Setup shader and vertex buffers
 #if FO_ENABLE_3D
         UINT stride {numeric_cast<UINT>(_usage == EffectUsage::Model ? sizeof(Vertex3D) : sizeof(Vertex2D))};
