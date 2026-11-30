@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6a99ca9ffe93d16b36aba0d2f9668be8ac775dd74d6b3342770477f6378f4cab"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2558d1d794763aa0a834388851dc774912e8ee017bf9c152fe3e7a7d2594a972"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-11-30
+
+### Изменено
+
+- Аудит документации в браузере обрезает полностраничные снимки-доказательства до первых 134217728 пикселей устройства, если страница выше, поэтому длинный changelog больше не валит `Build documentation site` ошибкой `Unable to capture screenshot`. Все проверки макета по-прежнему охватывают всю страницу, а отчёт перечисляет каждый обрезанный снимок в `clipped_screenshots`. `npm test` в `BuildTools/docs-browser` теперь проверяет и бюджет снимков.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. В отчёте браузера появилось поле `clipped_screenshots`, а снимок-доказательство страницы выше бюджета показывает только её первые строки.
+
+## 2026.1.173-dev - 2026-11-30
 
 ### Изменено
 

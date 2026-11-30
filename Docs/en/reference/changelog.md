@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- The documentation browser audit clips its full-page evidence screenshots to the first 134217728 device pixels when a page is taller, so a long changelog no longer fails `Build documentation site` with `Unable to capture screenshot`. Every layout assertion still covers the whole page, and the report lists each clipped image under `clipped_screenshots`. `npm test` under `BuildTools/docs-browser` now also exercises the capture budget.
+
+### Migration
+
+- No project migration or compatibility change is required. The browser report gains `clipped_screenshots`, and the evidence image of a page taller than the budget shows its first rows only.
+
+## 2026.1.173-dev - 2026-11-30
+
+### Changed
+
 - Whitespace normalization of a vendored file no longer carries an `(FOnline Patch)` marker. Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit; the marker stays reserved for differences that change what the upstream code does. The SDL, Dear ImGui and glslang files that carried such a marker lose it, and the third-party guide states the rule.
 
 ### Migration
