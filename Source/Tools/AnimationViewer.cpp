@@ -35,11 +35,13 @@ static constexpr ucolor VIEW_RECT_COLOR {235, 90, 220, 200}; // visual (view) re
 static constexpr ucolor PARTICLE_ATTACH_COLOR {80, 220, 235, 230}; // where an attached particle effect emits from
 static constexpr ucolor MODEL_ATTACH_COLOR {240, 175, 70, 230}; // where a bone-attached child model hangs
 static constexpr int32_t OVERLAY_CROSS_HALF {5}; // marker cross arm length, screen pixels
+#if FO_ENABLE_3D
 static constexpr ucolor AXIS_X_COLOR {235, 70, 70, 235}; // joint local X
 static constexpr ucolor AXIS_Y_COLOR {80, 215, 90, 235}; // joint local Y: the direction an attached effect emits along
 static constexpr ucolor AXIS_Z_COLOR {80, 130, 255, 235}; // joint local Z
 static constexpr float32_t ARROW_HEAD_LENGTH {7.0f}; // screen pixels
 static constexpr float32_t ARROW_HEAD_HALF_WIDTH {3.5f}; // screen pixels
+#endif
 
 // Distinct bright colours cycled by bone-name hash so a bone's tree entry and
 // its viewport marker share the same colour
@@ -760,6 +762,7 @@ void AnimationViewer::DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 spr
         add_segment({c.x - OVERLAY_CROSS_HALF, c.y}, {c.x + OVERLAY_CROSS_HALF, c.y}, color);
         add_segment({c.x, c.y - OVERLAY_CROSS_HALF}, {c.x, c.y + OVERLAY_CROSS_HALF}, color);
     }};
+#if FO_ENABLE_3D
     // A shaft with a two-barb head at the tip; an axis seen end-on projects to almost nothing and is drawn as the cross alone
     auto add_arrow {[&](ipos32 from, ipos32 to, ucolor color, bool bold) {
         float32_t dx {numeric_cast<float32_t>(to.x - from.x)};
@@ -792,6 +795,7 @@ void AnimationViewer::DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 spr
         add_arrow(axes_origin, to_screen(axes.Z), AXIS_Z_COLOR, false);
         add_arrow(axes_origin, to_screen(axes.Y), main_color.value_or(AXIS_Y_COLOR), true);
     }};
+#endif
 
     if (_drawRenderRect) {
         // The draw rect is the maximal area the model rasterizes into, larger than the cropped sprite
