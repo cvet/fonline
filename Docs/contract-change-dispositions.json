@@ -18108,6 +18108,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md Current 2026-11-26 document the new setting, the atlas border fix, the blur ring and the viewer preview; the bilingual rendering, effect-format and animation-particle-viewers guides own the mechanism.",
       "compatibility": "The additive setting keeps every existing value's meaning, and 0 reproduces the previous rendering. Runtime 0.0.90, Managed ABI 9 and the resource schema are unchanged from published 2026.1.137-dev; no save conversion. The generated settings surface gains the setting, so deploy or roll back matching configuration, generated bindings, binaries and bakes together.",
       "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.d437f3be2eb046a2",
+      "baseline_contract_sha256": "e88bb1a2de416010bffccf19afbc1a9f729c39fcacf2ec7669a3e636026616bc",
+      "current_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from 2636 to 2637 symbols. The comparator classifies the inventory change as breaking. The only symbol change is the additive client and Mapper method Game.SetMouseGrab.",
+      "migration": "No script or data migration is required. Regenerate bindings and use binaries and resources from the same build when adopting the new method.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.176-dev, Added and Migration.",
+      "compatibility": "Existing API signatures, the runtime migration marker, ABI and resource formats are preserved. The generated API inventory is pinned to the updated revision.",
+      "owner": "frontend-input"
     }
   ]
 }
