@@ -174,6 +174,22 @@ internal static class Program
             return 0;
         }
 
+        if (args[0] == "rooted") {
+            // A wrapper a root keeps holds the count above zero: one pass frees the rest, the next has nothing left
+            SeedUnrooted();
+            int collections = GC.CollectionCount(GC.MaxGeneration);
+            int rootedLive = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 8)
+                ?? throw new InvalidOperationException("Missing wrapper count"));
+            int passes = GC.CollectionCount(GC.MaxGeneration) - collections;
+
+            if (rootedLive != 1 || passes != 2) {
+                throw new InvalidOperationException("A rooted wrapper kept the collection going: " + rootedLive +
+                                                    " live after " + passes + " collections");
+            }
+
+            return 0;
+        }
+
         if (args[0] == "count-only") {
             int collections = GC.CollectionCount(GC.MaxGeneration);
             int before = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 0)
@@ -265,7 +281,8 @@ def shutdown_probe(tmp_path_factory):
     return dotnet, output / "bin/Release/net10.0/Probe.dll"
 
 
-@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only", "stopped-release"])
+@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only",
+                                 "stopped-release", "rooted"])
 def test_managed_shutdown(shutdown_probe, kind):
     dotnet, assembly = shutdown_probe
     # Tier-zero JIT keeps dead locals alive and hides an absent KeepAlive during the diagnostic lookup

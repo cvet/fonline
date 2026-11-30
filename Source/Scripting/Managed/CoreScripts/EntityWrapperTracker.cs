@@ -93,8 +93,9 @@ internal static class EntityWrapperTracker
 
     // Collecting from managed code rather than through the embedding API: GC.WaitForPendingFinalizers is the
     // supported way to wait for the finalizer thread, and it is the runtime's own business how that is done.
-    // Passes alternate because a finalized wrapper can drop the last reference to another one, and the loop
-    // stops at zero or the pass limit. Waiting for the finalizer queue has its own deadline
+    // Passes alternate because a finalized wrapper can drop the last reference to another one. What a pass
+    // leaves behind is held by a root or waits for the collector, so a pass that finalizes nothing ends the
+    // loop. No pass starts once the budget is spent, and a wait is never cut short by its own collection
     [CallableByEngine]
     internal static int CollectAndWaitForFinalizers(int passLimit)
     {
@@ -102,6 +103,8 @@ internal static class EntityWrapperTracker
         long deadline = Environment.TickCount64 + waitBudgetMilliseconds;
 
         for (int pass = 0; pass < passLimit; pass++) {
+            long liveBefore = Interlocked.Read(ref LiveWrappers);
+
             GC.Collect();
 
             // Browser finalizers are main-thread jobs; native teardown pumps them between managed collection calls
@@ -110,14 +113,18 @@ internal static class EntityWrapperTracker
                 break;
             }
 
-            long remaining = deadline - Environment.TickCount64;
-
             // The runtime wait has no timeout; keep it off the engine teardown thread
-            if (remaining <= 0 || !Task.Run(GC.WaitForPendingFinalizers).Wait((int)remaining)) {
+            if (!Task.Run(GC.WaitForPendingFinalizers).Wait(waitBudgetMilliseconds)) {
                 throw new TimeoutException("Managed finalizer queue did not drain within the shutdown budget");
             }
 
-            if (Interlocked.Read(ref LiveWrappers) == 0) {
+            long liveAfter = Interlocked.Read(ref LiveWrappers);
+
+            // A pass that finalized nothing leaves only what a root holds or the collector has not reached yet
+            if (liveAfter == 0 || liveAfter == liveBefore) {
+                break;
+            }
+            if (Environment.TickCount64 >= deadline) {
                 break;
             }
         }

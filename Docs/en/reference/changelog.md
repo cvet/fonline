@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Fixed
+
+- Guard the Animation Viewer's joint axis arrows and their constants with `FO_ENABLE_3D`. The arrows read `ModelAxisTips`, a 3D model type, so a configuration without 3D models could not compile the viewer.
+- End the shutdown collection of managed entity wrappers after a pass that finalizes none. A wrapper that a root still holds kept every pass of the collection running until the five-second budget was spent, and a backend with a large heap then reported `Managed finalizer queue did not drain within the shutdown budget` although its finalizer queue had drained on every pass. Each wait for the finalizer queue now has the budget to itself, no pass starts once the budget is spent, and the timeout remains for a finalizer queue that does not drain.
+- Run `BuildTools/tests/test_managed_shutdown.py` in the validate workflow. The regression tests of the managed wrapper collection and the static cleanup had no workflow step, so the published loop reached master without running there.
+- Reconcile the exception-safety baseline after #242. Seven functions kept a row for a body that no longer exists next to the row of the current one, and the hash of two changed bodies was missing, so `native_safety_audit.py exception-safety --require-classified` reported nine errors on master and the `Check formatting` job failed. The stale rows are pruned; the hashes of the `EndRendering` callbacks of `EffekseerExtension.cpp` and of `AnimationViewer::DrawOverlays` are refreshed with their levels and reasons unchanged.
+- Regenerate the example config, the API model and the generated reference pages. The soft shadow setting arrived without `Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain`, so both example validators stopped at `stale generated config`; the line anchors of the API reference and the anchors and contract digest of the map-format pages follow `Common.h`.
+
+### Migration
+
+- Projects require no migration: only the shutdown collection of managed entity wrappers and the Animation Viewer's build guard changed. A log that reported the timeout together with `still reachable` wrappers reports those wrappers alone after the update. The core scripts are compiled into every managed role at bake, so bake the managed roles again; the Animation Viewer guard matters only to a build without 3D models, which has to be rebuilt. The baseline rows, the example config and the generated pages change no API.
+
+## 2026.1.145-dev - 2026-11-30
+
 ### Added
 
 - Add `Render.ModelShadowBlur`, the blur radius of the projected 3D model shadow in logical sprite pixels; the default `0` keeps the hard-edged shadow. With a radius set, the model sprite factory draws the shadow passes alone into a mask target and composites the mask into the scratch frame through the new engine-internal `ModelShadow_Blur` effect, which blurs it in the same draw with a fixed 9x9 Gaussian read by 25 bilinear fetches, before the body passes. A radius above `4` renders the mask `ceil(radius / 4)` times coarser instead of widening the kernel, so every radius costs one extra target switch and the same fetches per frame pixel. `RenderEffect::ShadowPassesOnly` keeps the marked shadow passes alone, and `RenderEffect::IsPassDrawn` is the single pass rule for every backend, and a build without 3D support draws every pass; sprite frame and crop bounds reserve `1.25` times the radius around the projected shadow. A negative or non-finite radius is the hard edge, and the radius is clamped to `16`.

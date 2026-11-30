@@ -90,6 +90,7 @@ jobs:
         BuildTools/tests/test_check_text_packs.py
         BuildTools/tests/test_move_sync_analysis.py
         BuildTools/tests/test_buildtools_managed_project.py
+        BuildTools/tests/test_managed_shutdown.py
         BuildTools/tests/test_buildtools_host_workspace.py
         BuildTools/tests/test_ai_control_mcp.py
         BuildTools/tests/test_script_test_harness_example.py
