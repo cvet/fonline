@@ -120,9 +120,12 @@ public:
     void ClenupCache() override;
 
 private:
-    auto LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>;
-    auto AcquireIntermediateRenderTarget(isize32 size) -> ptr<RenderTarget>;
+    // keep is a cached target the caller still reads, so making room for the new target never retires it
+    auto AcquireIntermediateRenderTarget(isize32 size, nptr<const RenderTarget> keep = nullptr) -> ptr<RenderTarget>;
     void ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt);
+    auto RenderShadowMask(ptr<ModelInstance> model, isize32 mask_size) -> ptr<RenderTarget>;
+    void DrawBlurredShadow(ptr<const RenderTexture> mask, float32_t blur);
+    auto LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>;
     void DrawModelToAtlas(ptr<ModelSprite> model_spr);
 
     ptr<SpriteManager> _sprMngr;

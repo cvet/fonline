@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"cdace04d86189a0a7b27f52a5b7c3e8e2736ba759b03cef1a078b469458ae7f1"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a6878bd3da62f5b5e6a5fc5394e1ad12df04b3837741c14f5d98cb349df91047"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -481,6 +481,27 @@ Dynamic draw envelope задаётся `ModelSpriteBounds::Rect`: baked geometry
 projected shadow, live particles и full frame, принудительно выбранный effect.
 Это внутренний renderer contract, который определяет frame и atlas crop.
 
+Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
+тень стоит одного дополнительного переключения target. Factory model sprite рисует
+только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
+scratch frame через engine-внутренний эффект `ModelShadow_Blur`, который размывает её
+при наложении, и поверх результата рисуются body passes. Ядро наложения — фиксированная
+separable гауссиана по текселям mask -4..4, читаемая 5x5 билинейными выборками, поэтому
+её sigma не превышает двух текселей mask. Больший радиус вместо этого рисует более
+грубую mask: до радиуса `4` mask имеет один тексель на логический пиксель, а дальше
+целочисленное уменьшение `ceil(radius / 4)` удерживает sigma ядра в досягаемости, так что
+любой радиус стоит тех же 25 выборок на пиксель frame. Mask занимает всю свою target, а
+sampler с clamp повторяет её край. `RenderEffect::ShadowPassesOnly` оставляет в mask только
+shadow passes, а `RenderEffect::DisableShadow` убирает их из frame. `DrawRect` и
+`ModelSpriteBounds::Rect` резервируют вокруг projected shadow по `1.25` радиуса, чтобы fade
+заканчивался внутри frame и atlas crop; `ViewRect` и lighting frame не сдвигаются.
+Отрицательный или не конечный радиус означает жёсткий край, радиус ограничен значением
+`16`. Frame target арендуется, пока mask ещё предстоит прочитать, поэтому эта аренда
+никогда не вытесняет mask; пара может превысить бюджет cache для одного слишком большого
+frame, как уже может один такой frame. Direct scene draws по-прежнему отключают shadow
+pass, а полутень — обычная альфа спрайта: picking следует `Render.SpriteHitValue`.
+
 `Game.GetDrawCritter3dBounds` предоставляет два стабильных layout rectangles.
 `DrawRect` является conservative envelope baked active clip и selected links
 вместе с projected shadow и предназначен для diagnostics renderer layout.
@@ -565,6 +586,13 @@ wasted area без rotation. Manager сравнивает fit во всех су
 данного type и только затем создаёт page; при equal score выбирается старый
 atlas. Packed rectangle уже включает one-pixel texture border, поэтому padding,
 sprite pixels и UV не меняются.
+
+Каждый спрайт сохраняет эту one-pixel рамку: линейно фильтруемая выборка на краю
+увеличенного спрайта читает её. Запечённые изображения загружают в рамку свои краевые
+пиксели. Спрайты моделей и частиц сначала рисуются в scratch target, поэтому их
+копирование в atlas — один batch из девяти quad, собранный `MakeAtlasPlaceCopies`:
+спрайт, затем его краевые тексели, повторённые в рамку. Рамка, оставленная прежним
+occupant этого места, на увеличенном спрайте видна как кайма или линия.
 
 Страницы текстур моделей начинают с 1024 x 2048 и растут под изображение с рамкой
 в пределах backend. Текстуре шириной 1024 нужны 1026 пикселей с учётом рамки.
@@ -962,7 +990,8 @@ Default mapping: `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`;
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
 `ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
 `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `Particles_*`
-выбираются per draw/mesh/particle system.
+выбираются per draw/mesh/particle system. У `ModelShadow_Blur` нет script slot: его
+рисует только factory model sprite для размытой тени модели.
 
 `FlushMap` соединяет intermediate map target с готовым viewport layer. Его RGB
 уже alpha-composited, поэтому `Flush_Map` и `Flush_Map_BlackWhite` пишут output

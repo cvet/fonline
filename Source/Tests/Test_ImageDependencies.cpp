@@ -341,6 +341,58 @@ TEST_CASE("ImageDependencyLazyMatchesFull")
     CHECK(fs::read_file(strex(output_dir).combine_path("Art/SpriteInfo/Art.foinfo")) == info_file.GetStr());
 }
 
+TEST_CASE("ImageBakerServesTheSpriteInfoOfAPackWithoutImages")
+{
+    // A pack that lists the Image baker but holds no image still owns a sprite info output, and an on-demand source
+    // (viewers, Mapper) must serve it to a consumer that lists every pack's sprite info
+    string temp_dir {fs::path_to_string(std::filesystem::temp_directory_path() / std::format("fo_image_empty_pack_{}", std::chrono::steady_clock::now().time_since_epoch().count()))};
+    auto cleanup {scope_exit([&temp_dir]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Note.txt"), string_view {"No image in this pack\n"}));
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    ConfigFile config {strex("Baking.BakeOutput = {}\nBaking.SingleThreadBaking = True\n[ResourcePack]\nName = Empty\nInputDirs = input\nBakers = Image\n", output_dir).str()};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    auto read_sprite_infos {[&settings] {
+        FileSystem resources {};
+        resources.AddCustomSource(safe_alloc::make_unique<BakerDataSource>(&settings));
+        size_t entry_count {0};
+
+        for (const auto& header : resources.FilterFiles("foinfo", "SpriteInfo")) {
+            File file {File::Load(header)};
+            entry_count += ReadSpriteInfoFile(file.GetPath(), file.GetStr()).size();
+        }
+
+        return entry_count;
+    }};
+
+    SECTION("OnDemand")
+    {
+        CHECK(read_sprite_infos() == 0);
+    }
+
+    SECTION("AfterFullBake")
+    {
+        MasterBaker baker {&settings};
+        REQUIRE(baker.BakeAll());
+        CHECK(read_sprite_infos() == 0);
+    }
+
+    SECTION("AfterTheLastImageIsRemoved")
+    {
+        // The pack's only image is baked into its sprite info first; once it is gone the info must not keep serving it
+        string image_path {strex(temp_dir).combine_path("input/Source.tga").str()};
+        vector<uint8_t> pixels {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, 0, 0, 255, 255};
+        REQUIRE(fs::write_file(image_path, pixels));
+        MasterBaker baker {&settings};
+        REQUIRE(baker.BakeAll());
+        CHECK(read_sprite_infos() == 1);
+        REQUIRE(fs::remove_file(image_path));
+        CHECK(read_sprite_infos() == 0);
+    }
+}
+
 #if FO_ENABLE_3D
 TEST_CASE("ImageDependenciesExposeTextureMetadataBeforeModelBaking")
 {

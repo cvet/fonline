@@ -12,7 +12,25 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-11-29
+## Current - 2026-11-30
+
+### Added
+
+- Add `Render.ModelShadowBlur`, the blur radius of the projected 3D model shadow in logical sprite pixels; the default `0` keeps the hard-edged shadow. With a radius set, the model sprite factory draws the shadow passes alone into a mask target and composites the mask into the scratch frame through the new engine-internal `ModelShadow_Blur` effect, which blurs it in the same draw with a fixed 9x9 Gaussian read by 25 bilinear fetches, before the body passes. A radius above `4` renders the mask `ceil(radius / 4)` times coarser instead of widening the kernel, so every radius costs one extra target switch and the same fetches per frame pixel. `RenderEffect::ShadowPassesOnly` keeps the marked shadow passes alone, and `RenderEffect::IsPassDrawn` is the single pass rule for every backend, and a build without 3D support draws every pass; sprite frame and crop bounds reserve `1.25` times the radius around the projected shadow. A negative or non-finite radius is the hard edge, and the radius is clamped to `16`.
+
+### Fixed
+
+- Model and particle sprites left the one-pixel border of their atlas place unwritten, so a linearly filtered magnified sprite blended in whatever an earlier occupant of the place had left there; at zoom this shows as a fringe or a line along the sprite edge. Both sprite factories now copy the frame into its place as one batch (`SpriteManager::DrawRenderTargetCopies` with `MakeAtlasPlaceCopies`) that also replicates the frame's edge texels into the border.
+- The Animation Viewer's sprite mode drew the baked frame into a render target that ImGui blended a second time, which showed translucent pixels — the blurred shadow among them — with squared alpha. The frame now replaces the target's pixels (`SpriteManager::DrawSpriteSizeUnblended`) and is blended once; the root crosshair and the diagnostic overlays are ImGui lines around the image.
+- Fix the on-demand `BakerDataSource` of the Animation Viewer, the Particle Viewer and the Mapper throwing `Baked output file write time is not available` while indexing a project whose `Image`-baker pack holds no image. The shipped `Embedded` pack lost its only image when the default font became a TrueType face, so every project with the documented `Bakers = Image Effect RawCopy` layout hit it as soon as a model description asked for the sprite info of all packs. The sprite info of an image pack is now current by its pack fingerprint even when the pack has no image, which also stops a pack that lost its last image from serving its stale entries. An output that is current by fingerprint and has no input time reports its own write time; an output whose currency depends on timestamps still requires an input time, and the failure message names the path.
+- The Vulkan backend drew every pass of a model effect even when a draw disabled its shadow passes. It now asks `RenderEffect::IsPassDrawn` like the Direct3D, OpenGL and SDL GPU backends do.
+
+### Migration
+
+- The atlas border and the single-pass shadow blur change rendering only: no setting, format, protocol or ABI changes. `Effects/ModelShadow_Blur.fofx` changed again, so rebake the `Core` pack together with the binaries. `SpriteManager::DrawTexture` and `SpriteManager::DrawRenderTarget` keep their behavior; native code that writes a rendered sprite into an atlas page submits `MakeAtlasPlaceCopies` through `DrawRenderTargetCopies` so the border is filled.
+- No project migration is required. The setting defaults to `0`, so existing configurations keep the hard-edged shadow; set `Render.ModelShadowBlur` in the project configuration and rebake so the `Core` pack carries `Effects/ModelShadow_Blur.fofx`. Model effects keep their `ShadowPass` contract. In native code `ModelInstance::DrawSpriteFrame` takes an optional `ModelSpritePasses` selection and `CalculateModelSpriteLayout` takes a trailing shadow blur radius; existing callers keep their behavior through the default arguments. Test fixtures that stub the default effects by name must include `ModelShadow_Blur`. Network protocol, the `MigrationRule Version` marker, Managed ABI and the resource schema are unchanged; the generated settings surface gains the setting, so regenerate bindings and roll back configuration, binaries and bakes together.
+
+## 2026.1.144-dev - 2026-11-29
 
 ### Fixed
 
