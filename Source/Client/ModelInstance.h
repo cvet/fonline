@@ -115,6 +115,7 @@ public:
     [[nodiscard]] auto GetAnimDuration(CritterStateAnim state_anim, CritterActionAnim action_anim) -> timespan;
     [[nodiscard]] auto HasBodyRotation() const { return !!_moveAnimController; }
     [[nodiscard]] auto GetMoveDirAngle() const noexcept -> float32_t { return _moveDirAngle; }
+    [[nodiscard]] auto GetBodyDirAngle() const noexcept -> float32_t { return _moveDirAngle + (_isMovingBack ? 180.0f : 0.0f); }
     [[nodiscard]] auto GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>;
 
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
@@ -138,12 +139,8 @@ public:
     void AddMoveOffset(ipos32 offset);
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
     void SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init);
+    void SetAnimationEventCallback(function<void(hstring, hstring)> anim_event);
     void RunParticle(string_view particle_name, hstring bone_name, vec3 move);
-
-    void AddAnimationCallback(ModelAnimationCallback callback);
-    void SetAnimationCallbacks(vector<ModelAnimationCallback> callbacks);
-    auto TakeAnimationCallbacks() -> vector<ModelAnimationCallback>;
-    void ClearAnimationCallbacks();
 
 private:
     struct PoseJointBinding
@@ -205,6 +202,7 @@ private:
     void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided);
     void ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale);
+    void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void InvalidateSceneFrame() noexcept;
@@ -274,6 +272,7 @@ private:
     vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
     vector<ptr<const ModelSeverData>> _allSevers {};
     function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> _animInitCallback {};
+    function<void(hstring, hstring)> _animEventCallback {};
     bool _movementEnabled {};
     bool _isMoving {};
     bool _isMovingBack {};
@@ -301,7 +300,6 @@ private:
     bool _scenePoseMutated {};
     nanotime _scenePoseTime {};
     float32_t _scenePoseScale {};
-    vector<ModelAnimationCallback> _animationCallbacks {};
 
     // Derived animations
     vector<unique_ptr<ModelInstance>> _children {};

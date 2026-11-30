@@ -177,11 +177,6 @@ public sealed class LocationInitAttribute : Attribute
 {
 }
 
-[AttributeUsage(AttributeTargets.All)]
-public sealed class AnimCallbackAttribute : Attribute
-{
-}
-
 // Entities reachable from an annotated one that share its cover requirement. Element-wise application
 // over a collection parameter needs no syntax at all -- it follows from the parameter's own type.
 //

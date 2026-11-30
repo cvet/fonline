@@ -7,12 +7,36 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bc4160a8cfe96372878a025471d8b4fe3294acbb9afecdc397db40fc884b7af8"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fbbf31b9c01519c2fd7079a2b9977dbd404f5f5c0e3471219c8d4fca1ffd0378"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-05
+
+### Добавлено
+
+- Авторские события клипов анимации. Стек анимации FBX может нести пользовательское строковое свойство `AnimationEvents` с записями `Имя[:Кость]@Секунды`; `ModelSourceLoader` проверяет их (грамматику токенов, время внутри клипа, наличие кости в исходнике), runtime-риг хранит их вместе с клипом, а `ModelAnimationInfo.foinfo` хранит события каждой пары как доли цикла в порядке проигрывания, зеркально для обратной привязки. См. [Анимация моделей](../how-to/content/model-animation.md#авторские-события-клипа).
+- Клиентское скриптовое событие `OnCritterAnimationEvent(cr, eventName, boneName)`: отрисованная модель криттера дошла до авторского события клипа. До событий доходит только текущий трек; пока играет movement-слой, событие с костью из `Render.LegBones` приходит от трека передвижения, остальные — от трека тела.
+- Общий скриптовый метод `Game.GetModelAnimEventPhases(modelName, state, action, eventName)`: доли цикла, на которых запечённая пара доходит до событий одного имени.
+
+### Изменено
+
+- `Critter.GetBodyAngle` возвращает угол, под которым отрисована модель, с учётом разворота модели, идущей спиной. Раньше он возвращал направление движения вопреки своему описанию.
+- Runtime-риг (`LFOZZRIG`) переходит на схему 2: каждый клип несёт список событий после архивов анимации и перестановки суставов. Данные model-info схемы 1 отклоняются и требуют перезапекания.
+
+### Удалено
+
+- `Critter.AddAnimCallback`, скриптовый атрибут `AnimCallback` в обоих бэкендах и нативные `ModelAnimationCallback`/`ModelInstance::AddAnimationCallback`/`SetAnimationCallbacks`/`TakeAnimationCallbacks`/`ClearAnimationCallbacks`. Момент, на который реагирует скрипт, принадлежит клипу: разметьте его событием и подпишитесь на `OnCritterAnimationEvent`. Нативный код, которому нужны события одной модели, использует `ModelInstance::SetAnimationEventCallback`. `IsModelAnimationCallbackReached` заменён на `IsModelAnimationTimeReached`, который принимает время события вместо нормализованной доли.
+
+### Миграция
+
+- Перезапеките все ресурсы моделей: файлы model-info, запечённые до этого изменения, отклоняются проверкой схемы.
+- Замените каждый `cr.AddAnimCallback(state, action, normalizedTime, Func)` событием, размеченным в клипе на этом моменте: добавьте `AnimationEvents` в стек анимации FBX (в конвейере Blender — метку Action, которую пишет экспорт), затем подпишитесь на `Game.OnCritterAnimationEvent` и разбирайте событие по имени. Уберите `[AnimCallback]` с бывших колбэков; оставшийся атрибут или вызов не компилируется. Время, заданное на пару state/action, становится временем клипа, который эта пара играет; обратная привязка встречает его на `duration - time` без отдельного значения.
+- Код, который использовал `Critter.GetBodyAngle` как направление движения криттера, идущего спиной, должен сам вернуть разворот (`+180`) или брать направление гекса движения; коду, которому нужен угол отрисованного тела, менять ничего не нужно.
+- Нативные вызовы удалённых методов колбэков `ModelInstance` переходят на `SetAnimationEventCallback(function<void(hstring, hstring)>)`; колбэк получает имя события и кость вместо замыкания на пару state/action.
+
+## 2026.1.194-dev - 2026-12-05
 
 ### Исправлено
 

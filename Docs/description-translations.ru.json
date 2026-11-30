@@ -4070,6 +4070,10 @@
           "source_sha256": "d667ed9c51ad1942a691b1356fe696c9fba888a4e9f4a36865c5fbbc067289a4",
           "translation": "Выполняется до применения клиентом действия существа; `localCall` отличает локальную инициацию от доставки сервером."
         },
+        "/symbols/@id=script.event.client.Game.OnCritterAnimationEvent/description": {
+          "source_sha256": "d3a5bdc198d2a42e08d4c104d60478b8075ddd4826784f3999f93cfd642160f2",
+          "translation": "Выполняется, когда проигрываемый 3D-клип доходит до авторского события; `boneName` — точка события, пустая у события без точки."
+        },
         "/symbols/@id=script.event.client.Game.OnCritterAnimationPlaybackInit/description": {
           "source_sha256": "d1ef399c3d12ac0ca4c8e0e69b6b6903c7d3f0f327cdef24f36d960a27365715",
           "translation": "Выбирает проектные идентификаторы анимации и воспроизведение для контекста и эффективной скорости движения; normalizedPosition в [0,1] означает зависящие от режима положение кадра/фазу 2D или начало клипа 3D, speed должна быть конечной и положительной"
@@ -4522,10 +4526,6 @@
           "source_sha256": "e217dd39c563c3f076ceaa8920dc205b68be466beb90bb824edf48fc303c8ec0",
           "translation": "Выполняется после обнаружения жёсткого разрыва соединения, сразу после глобального события выхода и до отсоединения критера и карты обзора этого игрока."
         },
-        "/symbols/@id=script.method.client.Critter.AddAnimCallback/description": {
-          "source_sha256": "860fc52f34d6b14f45fd8bb0e3b82a8be9e6448c93dc96062ce5554aa40eab21",
-          "translation": "Регистрирует отложенный callback на ограниченной нормализованной отметке выбранной пары 3D-анимации; ничего не делает без модели, пропускает уничтоженных существ и выбрасывает исключение вне карты."
-        },
         "/symbols/@id=script.method.client.Critter.Animate/description": {
           "source_sha256": "00f35c7a39fc0dd9a251640e50826e24ad2f5d1016724262774a0bb00562a779",
           "translation": "Ставит в очередь заданную визуальную анимацию с необязательным контекстом предмета, предварительно очищая существующую последовательность, если append не равен true; выбрасывает исключение для существа вне карты."
@@ -4543,8 +4543,8 @@
           "translation": "Возвращает снимок полученных ID прикреплённых существ, включая ID сущностей, не загруженных на этом клиенте"
         },
         "/symbols/@id=script.method.client.Critter.GetBodyAngle/description": {
-          "source_sha256": "dada7d239159b7ee7903bb7628c1a40981b814b774a2c10e25e0e1191e88be14",
-          "translation": "Возвращает отображаемый угол тела 3D-модели в градусах при наличии модели, иначе угол дискретного направления существа."
+          "source_sha256": "c7211fd6c9b42716d8891576a4cbcc808b94059729bac58eecc8bd5a93a3590b",
+          "translation": "Возвращает отображаемый угол тела 3D-модели в градусах при наличии модели, с разворотом модели, идущей спиной, иначе угол дискретного направления криттера."
         },
         "/symbols/@id=script.method.client.Critter.GetBoneMapAnchor/description": {
           "source_sha256": "e51101959da5dc3f5830f79e14e22236b74b0a1d0ea1cd0f3221c1a06811dfff",
@@ -5877,6 +5877,10 @@
         "/symbols/@id=script.method.common.Game.GetModelAnimDuration/description": {
           "source_sha256": "db5d453bad90f3057a6b13878c5c579d3dfe0850d17a56116888eb01df00bb14",
           "translation": "Возвращает baked-длительность пары анимаций состояния и действия модели или ноль, если metadata модели, пара либо поддержка 3D недоступны."
+        },
+        "/symbols/@id=script.method.common.Game.GetModelAnimEventPhases/description": {
+          "source_sha256": "c404a61a9e2f310820b0fa676f18913dfbb459be0cf3512bcf2c63fcf886c675",
+          "translation": "Возвращает доли цикла в [0,1], на которых запечённый клип пары состояния/действия модели доходит до событий с заданным именем, в порядке проигрывания; пусто, если нет метаданных, пары, события или поддержки 3D."
         },
         "/symbols/@id=script.method.common.Game.GetPrecisionTime/description": {
           "source_sha256": "cc5e9e0a0ce394ac20857248d1b5a87da02e5e0f0a077c8054b8a52795036f1a",
@@ -9570,6 +9574,10 @@
           "source_sha256": "faa217c16707d6effd4e5a46e191fc3c3e79347dfe2157c253d34453940f4dc1",
           "translation": "Временный контекст обработчика для чтения и изменения выполняющегося time event; запрошенные изменения применяются после завершения выполнения скрипта"
         },
+        "/symbols/@id=script.ref-type.server.ServerImage/description": {
+          "source_sha256": "de1f0da642f6d8c8035fa0f054f04cd116839e0ccc6702d310e5f116ca0c8064",
+          "translation": "Декодированные пиксели одного собранного однокадрового спрайтового ресурса для серверных поисков, например масок мировой карты"
+        },
         "/symbols/@id=script.value-field.FontOptions.Embolden/description": {
           "source_sha256": "d7f539c87db8790fc5e232d0c2b2163b4acfb99b798f670ecf432c567835f3ac",
           "translation": "Синтетический полужирный: расширяет растеризованные штрихи на пиксель вправо и сдвигает продвижение ещё на пиксель"
@@ -9597,10 +9605,6 @@
         "/symbols/@id=script.value-field.FontOptions.OutlineWidth/description": {
           "source_sha256": "342b719c8d6aff4884db55fa27a79e332266784a599accbc4de84020dabdade7",
           "translation": "Пиксели тёмного контура, который рисует FontFlag::Bordered; ноль оставляет этот вариант без контура"
-        },
-        "/symbols/@id=script.ref-type.server.ServerImage/description": {
-          "source_sha256": "de1f0da642f6d8c8035fa0f054f04cd116839e0ccc6702d310e5f116ca0c8064",
-          "translation": "Декодированные пиксели одного собранного однокадрового спрайтового ресурса для серверных поисков, например масок мировой карты"
         },
         "/symbols/@id=script.value-field.GamepadState.Available/description": {
           "source_sha256": "391d07af65cada08546e44516de4067a2b86dc03403853898bac920e2374bdcc",

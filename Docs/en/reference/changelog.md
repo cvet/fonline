@@ -14,6 +14,30 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-05
 
+### Added
+
+- Authored animation clip events. An FBX animation stack may carry the user string property `AnimationEvents` with `Name[:Bone]@Seconds` entries; `ModelSourceLoader` validates them (token grammar, time inside the clip, bone present in the source), the runtime rig stores them with their clip and `ModelAnimationInfo.foinfo` stores the events of every pair as cycle phases in playback order, mirrored for a reversed binding. See [Model Animation](../how-to/content/model-animation.md#authored-clip-events).
+- Client script event `OnCritterAnimationEvent(cr, eventName, boneName)`: a rendered critter model reached an authored clip event. Only the current track reaches events; while the movement overlay plays, an event whose bone is one of `Render.LegBones` comes from the movement track and every other event from the body track.
+- Common script method `Game.GetModelAnimEventPhases(modelName, state, action, eventName)`: the cycle phases of the baked pair's events of one name.
+
+### Changed
+
+- `Critter.GetBodyAngle` returns the angle the model is drawn at, including the turn of a model walking backwards. It used to return the movement direction, against its documented contract.
+- The runtime rig (`LFOZZRIG`) moves to schema 2: every clip carries its event list after its animation and remap archives. Model-info data of schema 1 is rejected and must be rebaked.
+
+### Removed
+
+- `Critter.AddAnimCallback`, the `AnimCallback` script attribute in both backends and the native `ModelAnimationCallback`/`ModelInstance::AddAnimationCallback`/`SetAnimationCallbacks`/`TakeAnimationCallbacks`/`ClearAnimationCallbacks`. The moment a script reacts to belongs to the clip: author it as an event and subscribe `OnCritterAnimationEvent`. Native code that needs the events of one model uses `ModelInstance::SetAnimationEventCallback`. `IsModelAnimationCallbackReached` is replaced by `IsModelAnimationTimeReached`, which takes the event time instead of a normalized phase.
+
+### Migration
+
+- Rebake all model resources: model-info files baked before this change are rejected by the schema check.
+- Replace every `cr.AddAnimCallback(state, action, normalizedTime, Func)` with an event authored in the clip at that moment: add `AnimationEvents` to the FBX animation stack (for a Blender pipeline, an Action marker the exporter writes), then subscribe `Game.OnCritterAnimationEvent` and dispatch on the event name. Remove `[AnimCallback]` from the former callbacks; a remaining attribute or call fails to compile. A time that was given per state/action pair becomes a time of the clip that pair plays; a reversed binding meets it at `duration - time` without a separate value.
+- Code that used `Critter.GetBodyAngle` as the movement direction of a critter walking backwards must add the turn back itself (`+180`) or use the hex direction of its movement; code that used it as the drawn body angle needs no change.
+- Native callers of the removed `ModelInstance` callback methods move to `SetAnimationEventCallback(function<void(hstring, hstring)>)`; the callback receives the event name and bone instead of a closure per state/action pair.
+
+## 2026.1.194-dev - 2026-12-05
+
 ### Fixed
 
 - The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.

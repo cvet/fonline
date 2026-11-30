@@ -305,6 +305,9 @@ public:
     // Runs after animation selection and before playback; `refreshAnim` distinguishes view refresh from a queued action
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationProcess, ptr<CritterView> /*cr*/, CritterStateAnim /*stateAnim*/, CritterActionAnim /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, bool /*refreshAnim*/);
+    // Runs when a playing 3D clip reaches an event authored in it; `boneName` is the event point, empty for an event without one
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnCritterAnimationEvent, ptr<CritterView> /*cr*/, hstring /*eventName*/, hstring /*boneName*/);
     // Resolves a project-owned 2D animation; a nonzero sprId transfers a loaded sprite handle to the engine, while StopChain reports failure
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationSprite, hstring /*modelName*/, CritterStateAnim /*stateAnim*/, CritterActionAnim /*actionAnim*/, uint32_t& /*sprId*/);
