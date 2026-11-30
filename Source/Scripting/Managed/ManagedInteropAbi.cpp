@@ -71,7 +71,7 @@ void CopyBackManagedAbiNativeFrame(const ManagedAbiNativeFrame& frame)
 
 static void MixHash(uint64_t& hash, uint64_t value) noexcept
 {
-    uint64_t part {hashing_ex::hash(&value, sizeof(value))};
+    uint64_t part {hashing::detail::hash_bytes(&value, sizeof(value))};
     hash ^= part + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
 }
 
@@ -82,7 +82,7 @@ static void MixHash(uint64_t& hash, string_view text) noexcept
         return;
     }
 
-    uint64_t part {hashing_ex::hash(text.data(), text.size())};
+    uint64_t part {hashing::detail::hash_bytes(text.data(), text.size())};
     hash ^= part + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
 }
 
