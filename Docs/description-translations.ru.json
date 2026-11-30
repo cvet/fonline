@@ -8339,8 +8339,8 @@
           "translation": "Определяет существо, удерживающее предмет через владение контейнером, или null для предмета на карте"
         },
         "/symbols/@id=script.method.server.Item.GetFootprintHexes/description": {
-          "source_sha256": "ab9b0dcec9ac6f3cbb05e73dbf0baa05138c8016d553d83a5703748898646e5d",
-          "translation": "Возвращает гексы, занятые этим предметом карты, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
+          "source_sha256": "b7cf1fab38b89a5877f588ddf6a3f86bcb0d75c9019223b4d323d9c04a6ff293",
+          "translation": "Возвращает гексы, занятые этим предметом карты или статическим предметом, в том числе предметом карты-прототипа, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
         },
         "/symbols/@id=script.method.server.Item.GetItems/description": {
           "source_sha256": "040d87aa9512ed3adbe753a8347845a9cb08b7fa6b573d49fbd2abc3724d30bc",

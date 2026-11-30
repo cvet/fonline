@@ -380,7 +380,12 @@ sets and `GeometryHelper::GetBodyContactHex(center, radius, target)` for a body.
 Scripts read the footprint through these methods, each returning the hexes with
 the origin first:
 
-- `Item.GetFootprintHexes()` on the server and the client, for an item on a map;
+- `Item.GetFootprintHexes()` on the server and the client, for an item on a map.
+  In Managed C# a server `StaticItem` is an `AbstractItem` and calls it too,
+  including an item of `Game.GetStaticItemsForProtoMap` with no live map: static
+  map loading assigns the footprint before the item is registered. AngelScript's
+  `StaticItem` carries no methods and reads it through
+  `Map.GetStaticItemFootprintHexes`;
 - `Map.GetItemFootprintHexes(proto, hex, dir)` on the server and the client, for
   a prototype that is not placed yet;
 - `Map.GetStaticItemFootprintHexes(staticItem)` on the server;

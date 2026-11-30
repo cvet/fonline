@@ -102,7 +102,7 @@ FO_SCRIPT_API FO_RETURNS_ANCESTOR nptr<Critter> Server_Item_GetCritter(ptr<Item>
     return cr ? cr.take_not_null().release_ownership() : nullptr;
 }
 
-// Return the hexes covered by this map item, origin first; throws when the item is not owned by a map hex
+// Return the hexes covered by this map item or by a static item, including one of a prototype map, origin first; throws when the item is not owned by a map hex
 ///@ ExportMethod
 FO_SCRIPT_API vector<mpos> Server_Item_GetFootprintHexes(ptr<Item> self)
 {

@@ -87589,7 +87589,7 @@
       ],
       "receiver": "Item",
       "signature": "mpos[] Item.GetFootprintHexes()",
-      "description": "Return the hexes covered by this map item, origin first; throws when the item is not owned by a map hex",
+      "description": "Return the hexes covered by this map item or by a static item, including one of a prototype map, origin first; throws when the item is not owned by a map hex",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",

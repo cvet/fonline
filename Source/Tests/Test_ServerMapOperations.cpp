@@ -36,6 +36,7 @@ auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Stat
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex) -> int32_t;
 auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item) -> int32_t;
+auto Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<ptr<StaticItem>>;
 auto Server_Item_GetFootprintHexes(ptr<Item> self) -> vector<mpos>;
 auto Server_Map_GetStaticItemFootprintHexes(ptr<Map> self, ptr<StaticItem> staticItem) -> vector<mpos>;
 auto Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
@@ -1654,6 +1655,41 @@ TEST_CASE("ServerGameContactHexes")
         CHECK_THROWS_AS(Server_Game_GetContactHexes(server, static_item.as_ptr(), other_cr, hex1, hex2), ScriptException);
         CHECK_THROWS_AS(Server_Game_GetContactHexes(server, cr, other_cr, hex1, hex2), ScriptException);
     }
+}
+
+TEST_CASE("ServerItemGetFootprintHexesOfProtoMapStaticItem")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    // No map of this prototype is instantiated: the items come from the baked content alone
+    auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("GeometryMap"))};
+    REQUIRE(map_proto);
+
+    ptr<ProtoMap> script_proto {make_ptr(const_cast<ProtoMap*>(std::addressof(*map_proto)))};
+    vector<ptr<StaticItem>> static_items {Server_Game_GetStaticItemsForProtoMap(server, script_proto)};
+    REQUIRE(static_items.size() == 1);
+
+    ptr<StaticItem> static_item {static_items.front()};
+    msize map_size {map_proto->GetSize()};
+    mpos origin {20, 20};
+    mpos south_east {origin};
+    REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map_size));
+
+    CHECK(static_item->GetHex() == origin);
+    CHECK(Server_Item_GetFootprintHexes(static_item) == vector<mpos> {origin, south_east});
 }
 
 TEST_CASE("ServerMapGetItemFootprintHexes")

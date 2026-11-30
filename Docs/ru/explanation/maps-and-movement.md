@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"1e3f75a8d83eb88efa9c16712c4b6427da4550470f77b032c64a584a79b4a1a0"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"94579adb6e434a1ff5499cd5e417df3a98557fe8406252620981e3baeb61e25b"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -357,7 +357,12 @@ cover сущностей или доступу к карте сверх нужн
 
 Скрипты читают футпринт этими методами; каждый возвращает гексы, начальный первым:
 
-- `Item.GetFootprintHexes()` на сервере и клиенте — для предмета на карте;
+- `Item.GetFootprintHexes()` на сервере и клиенте — для предмета на карте.
+  В Managed C# серверный `StaticItem` является `AbstractItem` и вызывает его
+  тоже, в том числе для предмета из `Game.GetStaticItemsForProtoMap` без живой
+  карты: загрузка статической карты назначает футпринт до регистрации предмета.
+  У `StaticItem` в AngelScript методов нет, и он читает футпринт через
+  `Map.GetStaticItemFootprintHexes`;
 - `Map.GetItemFootprintHexes(proto, hex, dir)` на сервере и клиенте — для ещё не
   размещённого прототипа;
 - `Map.GetStaticItemFootprintHexes(staticItem)` на сервере;
