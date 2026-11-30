@@ -19,6 +19,13 @@ constexpr float32_t SHADOW_CAMERA_ANGLE_COS {0.9010770213221f};
 constexpr float32_t SHADOW_CAMERA_ANGLE_SIN {0.4336590845875f};
 constexpr float32_t SHADOW_ANGLE_TAN {0.2548968037538f};
 
+// Upper bound of Render.ModelShadowBlur in logical pixels: the shadow frame margin and the mask downscale grow with it
+constexpr float32_t MODEL_SHADOW_BLUR_MAX {16.0f};
+// The blurred shadow stays inside this multiple of the blur radius, so frame bounds reserve it around the shadow
+constexpr float32_t MODEL_SHADOW_BLUR_MARGIN_FACTOR {1.25f};
+// The composite kernel spans mask texels -4..4, two sigmas of this bound; a larger blur renders a coarser mask instead
+constexpr float32_t MODEL_SHADOW_MASK_MAX_SIGMA {2.0f};
+
 // Bake-host MAX_ATLAS_WIDTH is not the game device. MIN_ATLAS_SIZE is the portable GPU floor, and the model renders at 2x
 constexpr int32_t MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION {AppRender::MIN_ATLAS_SIZE / MODEL_SPRITE_FRAME_SCALE};
 
@@ -61,12 +68,27 @@ struct ModelSpriteFramePlacement
     ipos32 Pivot {};
 };
 
+// Gaussian over mask texels -4..4 read by bilinear fetches: the centre texel, then the mirrored pairs 1-2 and 3-4
+struct ModelShadowBlurKernel
+{
+    array<float32_t, 2> PairOffsets {}; // Mask texels from the centre to the fetch reading each pair
+    array<float32_t, 3> Weights {}; // Centre, near pair and far pair; the centre plus both sides of each pair sum to one
+};
+
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame = false, isize32 max_logical_frame = {}) -> optional<isize32>;
 auto CalculateModelSpriteFramePlacement(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, ipos32 current_pivot, float32_t guard_padding, isize32 minimum_size) -> optional<ModelSpriteFramePlacement>;
 auto MergeModelSpriteFramePlacements(ModelSpriteFramePlacement current, ModelSpriteFramePlacement required) -> optional<ModelSpriteFramePlacement>;
 auto ResolveModelSpriteMaxLogicalFrame(int32_t max_texture_width, int32_t max_texture_height, int32_t device_atlas_width, int32_t device_atlas_height) -> isize32;
 auto ClampModelSpriteFramePlacement(ModelSpriteFramePlacement placement, isize32 max_logical_frame) -> ModelSpriteFramePlacement;
-auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, bool include_shadow, bool clamp_to_max_frame = false, isize32 max_logical_frame = {}) -> optional<ModelSpriteLayout>;
+auto ResolveModelShadowBlur(float32_t blur) noexcept -> float32_t;
+auto GetModelShadowBlurMargin(float32_t blur) noexcept -> float32_t;
+// Logical pixels per shadow mask texel, chosen so the kernel sigma stays within MODEL_SHADOW_MASK_MAX_SIGMA texels
+auto GetModelShadowMaskDownscale(float32_t blur) -> int32_t;
+auto CalculateModelShadowMaskSize(isize32 logical_frame_size, float32_t blur) -> isize32;
+auto CalculateModelShadowBlurKernel(float32_t blur) -> ModelShadowBlurKernel;
+
+// shadow_blur is a resolved blur radius in logical pixels; it widens the drawn shadow range and leaves the view range untouched
+auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, bool include_shadow, bool clamp_to_max_frame = false, isize32 max_logical_frame = {}, float32_t shadow_blur = 0.0f) -> optional<ModelSpriteLayout>;
 auto SelectModelViewBounds(const ModelBounds3D& idle_bounds, const optional<ModelBounds3D>& active_animation_bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, isize32 max_logical_frame = {}) -> ModelBounds3D;
 
 FO_END_NAMESPACE

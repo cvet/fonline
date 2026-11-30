@@ -26,7 +26,7 @@ class AlignedAllocationPolicy
 public:
 	static void* operator new(size_t size)
 	{
-#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_minor__ < 38
+#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_major__ <= 3 && __EMSCRIPTEN_minor__ < 38 // (FOnline Patch) the fallback is for Emscripten before 3.38; 4.0 and later report minor version 0
 		return malloc(size);
 #elif defined(_WIN32)
 		return _mm_malloc(size, align);
@@ -38,7 +38,7 @@ public:
 	}
 	static void operator delete(void* ptr)
 	{
-#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_minor__ < 38
+#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_major__ <= 3 && __EMSCRIPTEN_minor__ < 38 // (FOnline Patch) the fallback is for Emscripten before 3.38; 4.0 and later report minor version 0
 		free(ptr);
 #elif defined(_WIN32)
 		_mm_free(ptr);

@@ -4,12 +4,14 @@ This vendored copy is intentionally trimmed for the engine build. When updating
 from upstream, remove these paths again after copying the new version.
 
 Removed paths:
+- .claude/
 - .github/
 - cmake/
 - data/
 - doc/
 - example/
-- handoff/
+- lldb/
+- notes/
 - scripts/
 - src/
 - subprojects/
@@ -20,6 +22,8 @@ Removed paths:
 - CMakeLists.txt
 - CODE_OF_CONDUCT.md
 - CONTRIBUTING.md
+- include/ankerl/huge_page_allocator.h
+- include/ankerl/mapped_view.h
 - meson.build
 - meson_options.txt
 - requirements.txt
