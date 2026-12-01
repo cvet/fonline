@@ -354,6 +354,11 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
+    nanotime connection_time {_netConnection->GetConnectionTime()};
+    _activity.ConnectionStartTime = connection_time;
+    _activity.LastActivityTime = connection_time;
+    _activity.LastLoginProgressTime = connection_time;
+
     auto send {[this]() FO_DEFERRED -> vector<uint8_t> { return AsyncSendData(); }};
     auto receive {[this](const_span<uint8_t> buf) FO_DEFERRED { AsyncReceiveData(buf); }};
     auto disconnect {[this]() FO_DEFERRED {
@@ -497,6 +502,11 @@ void ServerConnection::UpdateInputDiagnostics(size_t added_bytes)
 auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
 {
     return _activity.HandshakeComplete;
+}
+
+auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
+{
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool

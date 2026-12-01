@@ -237,26 +237,28 @@ TEST_CASE("ServerResourcesFollowPackagedSetting")
 
 TEST_CASE("ServerEngineConnectionAcceptPredicates")
 {
-    // Pure accept-path decision logic for the network population cap + per-source rate guard
-    // (launch-network-load-test-and-caps Track 1). Static + side-effect-free, so no live server is needed
-
     SECTION("PopulationCapAcceptsUnderLimitAndRejectsAtOrOver")
     {
-        // 0 means unlimited on both axes
-        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 0, 0));
+        // Zero keeps the explicit unlimited configuration on every axis
+        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 1000, 0, 0, 0));
 
         // Connection cap
-        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 10, 0));
+        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 4, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 6, 10, 0, 0));
 
         // Player cap
-        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 0, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 0, 5));
+        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 96, 0, 5, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 95, 0, 5, 0));
+
+        // Pre-login cap reserves the rest of the total connection budget for established players
+        CHECK(ServerEngine::ShouldAcceptConnection(99, 0, 99, 1000, 900, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 0, 100, 1000, 900, 100));
 
         // Either ceiling rejects
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 10, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(1, 5, 10, 5));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 9, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(5, 5, 0, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 100, 100, 5));
     }
 
     SECTION("RateGuardCountsPerSecondBucketAndResetsOnRollover")
