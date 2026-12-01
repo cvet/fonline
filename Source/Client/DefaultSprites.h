@@ -135,7 +135,7 @@ public:
 
     [[nodiscard]] auto GetExtensions() const -> vector<string> override
     {
-        vector<string> extensions {string {ResourceExtensions::Fofrm}};
+        vector<string> extensions {ResourceExtensions::Fofrm};
 
 #if FO_IMAGE_FRM
         extensions.emplace_back(ResourceExtensions::Frm);

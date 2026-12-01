@@ -42,9 +42,9 @@ static void AppendOggPage(vector<uint8_t>& output, const ogg_page& page);
 AudioBaker::AudioBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource)
 {
-    AddLoader(std::bind(&AudioBaker::LoadWav, this, std::placeholders::_1, std::placeholders::_2), {string {ResourceExtensions::Wav}});
+    AddLoader(std::bind(&AudioBaker::LoadWav, this, std::placeholders::_1, std::placeholders::_2), {ResourceExtensions::Wav});
 #if FO_AUDIO_ACM
-    AddLoader(AudioBakerAcm::Load, {string {ResourceExtensions::Acm}});
+    AddLoader(AudioBakerAcm::Load, {ResourceExtensions::Acm});
 #endif
 }
 

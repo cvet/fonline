@@ -6,7 +6,7 @@ from pathlib import Path
 DEFAULTS_PATH = "Source/Common/ResourceDefaults.h"
 NAMESPACES = ("ResourceExtensions", "ResourcePrefixes", "ResourceSuffixes")
 
-_CONSTANT_RE = re.compile(r'string_view\s+(\w+)\s*\{"([^"]*)"\}')
+_CONSTANT_RE = re.compile(r'string(?:_view)?\s+(\w+)\s*\{"([^"]*)"\}')
 
 
 def _namespace_literals(defaults: str, namespace: str) -> dict[str, str]:

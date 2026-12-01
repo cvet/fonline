@@ -346,7 +346,7 @@
         {
           "path": "Source/Client/SparkExtension.cpp",
           "anchors": [
-            "return {string {ResourceExtensions::Spk}};"
+            "return {ResourceExtensions::Spk};"
           ]
         }
       ]
@@ -396,7 +396,7 @@
         {
           "path": "Source/Client/EffekseerExtension.cpp",
           "anchors": [
-            "return {string {ResourceExtensions::Efk}};"
+            "return {ResourceExtensions::Efk};"
           ]
         }
       ]

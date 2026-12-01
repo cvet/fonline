@@ -114,7 +114,7 @@ public:
     auto operator=(ModelSpriteFactory&&) noexcept -> ModelSpriteFactory& = delete;
     ~ModelSpriteFactory() override;
 
-    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {string {ResourceExtensions::Fo3d}, string {ResourceExtensions::Fbx}, string {ResourceExtensions::Dae}, string {ResourceExtensions::Obj}}; }
+    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {ResourceExtensions::Fo3d, ResourceExtensions::Fbx, ResourceExtensions::Dae, ResourceExtensions::Obj}; }
     [[nodiscard]] auto GetModelMngr() -> ptr<ModelManager>;
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;

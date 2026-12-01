@@ -11,90 +11,90 @@ FO_BEGIN_NAMESPACE
 namespace ResourceExtensions
 {
     // Source images and the loaders that read them
-    inline constexpr string_view Png {"png"};
-    inline constexpr string_view Tga {"tga"};
-    inline constexpr string_view Fofrm {"fofrm"};
+    inline constexpr string Png {"png"};
+    inline constexpr string Tga {"tga"};
+    inline constexpr string Fofrm {"fofrm"};
 #if FO_IMAGE_FRM
-    inline constexpr string_view Frm {"frm"};
-    inline constexpr string_view Fr0 {"fr0"};
+    inline constexpr string Frm {"frm"};
+    inline constexpr string Fr0 {"fr0"};
 #endif
 #if FO_IMAGE_RIX
-    inline constexpr string_view Rix {"rix"};
+    inline constexpr string Rix {"rix"};
 #endif
 #if FO_IMAGE_ART
-    inline constexpr string_view Art {"art"};
+    inline constexpr string Art {"art"};
 #endif
 #if FO_IMAGE_SPR
-    inline constexpr string_view Spr {"spr"};
+    inline constexpr string Spr {"spr"};
 #endif
 #if FO_IMAGE_ZAR
-    inline constexpr string_view Zar {"zar"};
+    inline constexpr string Zar {"zar"};
 #endif
 #if FO_IMAGE_TIL
-    inline constexpr string_view Til {"til"};
+    inline constexpr string Til {"til"};
 #endif
 #if FO_IMAGE_MOS
-    inline constexpr string_view Mos {"mos"};
+    inline constexpr string Mos {"mos"};
 #endif
 #if FO_IMAGE_BAM
-    inline constexpr string_view Bam {"bam"};
+    inline constexpr string Bam {"bam"};
 #endif
 
     // Audio and models
-    inline constexpr string_view Wav {"wav"};
-    inline constexpr string_view Ogg {"ogg"};
+    inline constexpr string Wav {"wav"};
+    inline constexpr string Ogg {"ogg"};
 #if FO_AUDIO_ACM
-    inline constexpr string_view Acm {"acm"};
+    inline constexpr string Acm {"acm"};
 #endif
 #if FO_ENABLE_3D
-    inline constexpr string_view Fo3d {"fo3d"};
-    inline constexpr string_view Fbx {"fbx"};
-    inline constexpr string_view Dae {"dae"};
-    inline constexpr string_view Obj {"obj"};
+    inline constexpr string Fo3d {"fo3d"};
+    inline constexpr string Fbx {"fbx"};
+    inline constexpr string Dae {"dae"};
+    inline constexpr string Obj {"obj"};
 #endif
 
     // Particles and effects
-    inline constexpr string_view Fofx {"fofx"};
+    inline constexpr string Fofx {"fofx"};
 #if FO_SPARK_PARTICLES
-    inline constexpr string_view Spark {"spark"};
-    inline constexpr string_view Spk {"spk"};
+    inline constexpr string Spark {"spark"};
+    inline constexpr string Spk {"spk"};
 #endif
 #if FO_EFFEKSEER_PARTICLES
-    inline constexpr string_view Efk {"efk"};
-    inline constexpr string_view Efkproj {"efkproj"};
+    inline constexpr string Efk {"efk"};
+    inline constexpr string Efkproj {"efkproj"};
 #endif
 
     // Scripts, managed projects and data
-    inline constexpr string_view Fos {"fos"};
-    inline constexpr string_view Cs {"cs"};
-    inline constexpr string_view Foinfo {"foinfo"};
-    inline constexpr string_view Fotxt {"fotxt"};
+    inline constexpr string Fos {"fos"};
+    inline constexpr string Cs {"cs"};
+    inline constexpr string Foinfo {"foinfo"};
+    inline constexpr string Fotxt {"fotxt"};
 #if FO_MANAGED_SCRIPTING
-    inline constexpr string_view Csproj {"csproj"};
-    inline constexpr string_view Dll {"dll"};
+    inline constexpr string Csproj {"csproj"};
+    inline constexpr string Dll {"dll"};
 #endif
 #if FO_DATABASE_JSON
-    inline constexpr string_view Json {"json"};
+    inline constexpr string Json {"json"};
 #endif
 
     // Baked outputs, one per engine role
-    inline constexpr string_view Fores {"fores"};
+    inline constexpr string Fores {"fores"};
 #if FO_ANGELSCRIPT_SCRIPTING
-    inline constexpr string_view FosBinServer {"fos-bin-server"};
-    inline constexpr string_view FosBinClient {"fos-bin-client"};
-    inline constexpr string_view FosBinMapper {"fos-bin-mapper"};
+    inline constexpr string FosBinServer {"fos-bin-server"};
+    inline constexpr string FosBinClient {"fos-bin-client"};
+    inline constexpr string FosBinMapper {"fos-bin-mapper"};
 #endif
-    inline constexpr string_view FoproBinServer {"fopro-bin-server"};
-    inline constexpr string_view FoproBinClient {"fopro-bin-client"};
-    inline constexpr string_view FoproBinMapper {"fopro-bin-mapper"};
-    inline constexpr string_view FometaServer {"fometa-server"};
-    inline constexpr string_view FometaClient {"fometa-client"};
-    inline constexpr string_view FometaMapper {"fometa-mapper"};
-    inline constexpr string_view FomainServer {"fomain-server"};
-    inline constexpr string_view FomainClient {"fomain-client"};
-    inline constexpr string_view FomapBinServer {"fomap-bin-server"};
-    inline constexpr string_view FomapBinClient {"fomap-bin-client"};
-    inline constexpr string_view FotxtBin {"fotxt-bin"};
+    inline constexpr string FoproBinServer {"fopro-bin-server"};
+    inline constexpr string FoproBinClient {"fopro-bin-client"};
+    inline constexpr string FoproBinMapper {"fopro-bin-mapper"};
+    inline constexpr string FometaServer {"fometa-server"};
+    inline constexpr string FometaClient {"fometa-client"};
+    inline constexpr string FometaMapper {"fometa-mapper"};
+    inline constexpr string FomainServer {"fomain-server"};
+    inline constexpr string FomainClient {"fomain-client"};
+    inline constexpr string FomapBinServer {"fomap-bin-server"};
+    inline constexpr string FomapBinClient {"fomap-bin-client"};
+    inline constexpr string FotxtBin {"fotxt-bin"};
 
     // Baked output of one pack: the pack name, a dot and the extension
     auto MakePackOutputName(string_view pack_name, string_view extension) -> string;
@@ -104,27 +104,27 @@ namespace ResourceExtensions
 namespace ResourcePrefixes
 {
 #if FO_ANGELSCRIPT_SCRIPTING
-    inline constexpr string_view Fos {"fos-"};
+    inline constexpr string Fos {"fos-"};
 #endif
-    inline constexpr string_view Fopro {"fopro-"};
-    inline constexpr string_view Fometa {"fometa-"};
-    inline constexpr string_view Fomain {"fomain-"};
-    inline constexpr string_view Fomap {"fomap-"};
-    inline constexpr string_view Fotxt {"fotxt-"};
+    inline constexpr string Fopro {"fopro-"};
+    inline constexpr string Fometa {"fometa-"};
+    inline constexpr string Fomain {"fomain-"};
+    inline constexpr string Fomap {"fomap-"};
+    inline constexpr string Fotxt {"fotxt-"};
 }
 
 // Dotted endings, for names that are tested as text and compound endings that one extension cannot express
 namespace ResourceSuffixes
 {
-    inline constexpr string_view Fores {".fores"};
-    inline constexpr string_view PatchFores {".patch.fores"};
+    inline constexpr string Fores {".fores"};
+    inline constexpr string PatchFores {".patch.fores"};
 #if FO_MANAGED_SCRIPTING
-    inline constexpr string_view Dll {".dll"};
-    inline constexpr string_view GenCs {".gen.cs"};
-    inline constexpr string_view GenCsproj {".gen.csproj"};
-    inline constexpr string_view GenSln {".gen.sln"};
-    inline constexpr string_view Cmd {".cmd"};
-    inline constexpr string_view Bat {".bat"};
+    inline constexpr string Dll {".dll"};
+    inline constexpr string GenCs {".gen.cs"};
+    inline constexpr string GenCsproj {".gen.csproj"};
+    inline constexpr string GenSln {".gen.sln"};
+    inline constexpr string Cmd {".cmd"};
+    inline constexpr string Bat {".bat"};
 #endif
 }
 

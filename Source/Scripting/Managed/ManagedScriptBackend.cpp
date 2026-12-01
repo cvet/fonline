@@ -8183,7 +8183,7 @@ static auto CollectBakeOutputAssemblyPaths(string_view bake_output_dir, string_v
         bool has_entry {false};
 
         for (auto it {std::filesystem::directory_iterator(target_dir)}; it != std::filesystem::directory_iterator(); ++it) {
-            if (!it->is_regular_file() || it->path().extension() != ResourceSuffixes::Dll) {
+            if (!it->is_regular_file() || it->path().extension() != string_view {ResourceSuffixes::Dll}) {
                 continue;
             }
 

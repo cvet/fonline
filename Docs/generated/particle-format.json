@@ -350,7 +350,7 @@
         {
           "path": "Source/Client/SparkExtension.cpp",
           "anchors": [
-            "return {string {ResourceExtensions::Spk}};"
+            "return {ResourceExtensions::Spk};"
           ]
         }
       ]
@@ -400,7 +400,7 @@
         {
           "path": "Source/Client/EffekseerExtension.cpp",
           "anchors": [
-            "return {string {ResourceExtensions::Efk}};"
+            "return {ResourceExtensions::Efk};"
           ]
         }
       ]
@@ -3133,5 +3133,5 @@
       "stable": 4
     }
   },
-  "contract_digest": "ad7dbfff228209be74e860a2b34a87dcdf5fa5f457e48a042c0aa27029c481aa"
+  "contract_digest": "69c55976363a00a1837c63b079869197881290a848abee6c9ffe8e2f24594de0"
 }

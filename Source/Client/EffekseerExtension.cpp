@@ -3558,7 +3558,7 @@ EffekseerParticleRuntimeBackend::~EffekseerParticleRuntimeBackend()
 
 auto EffekseerParticleRuntimeBackend::GetExtensions() const -> vector<string>
 {
-    return {string {ResourceExtensions::Efk}};
+    return {ResourceExtensions::Efk};
 }
 
 void EffekseerParticleRuntimeBackend::InvalidateResource(string_view path)

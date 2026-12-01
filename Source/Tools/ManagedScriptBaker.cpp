@@ -5204,7 +5204,7 @@ static void BakeManagedRuntimePayload(const BakingContext& context, const vector
         if (relative_path.empty() || relative_path.is_absolute() || std::ranges::any_of(relative_path, [](const std::filesystem::path& component) { return component == ".."; })) {
             throw ManagedScriptBakerException("Unsafe Managed runtime payload path", relative_path.string());
         }
-        if (relative_path.parent_path().generic_string() != "lib/netcoreapp" || relative_path.extension() != ResourceSuffixes::Dll) {
+        if (relative_path.parent_path().generic_string() != "lib/netcoreapp" || relative_path.extension() != string_view {ResourceSuffixes::Dll}) {
             throw ManagedScriptBakerException("Managed runtime payload entry is not a class-library assembly", relative_path.string());
         }
         if (!std::filesystem::is_regular_file(*runtime_dir / relative_path)) {
@@ -5313,7 +5313,7 @@ static auto CollectManagedAssemblyFiles(const std::filesystem::path& dir) -> vec
         if (!it->is_regular_file()) {
             continue;
         }
-        if (it->path().extension() != ResourceSuffixes::Dll) {
+        if (it->path().extension() != string_view {ResourceSuffixes::Dll}) {
             continue;
         }
 
@@ -5340,7 +5340,7 @@ static void RemoveManagedOutputAssemblies(const std::filesystem::path& assemblie
         if (!it->is_regular_file()) {
             continue;
         }
-        if (it->path().extension() != ResourceSuffixes::Dll) {
+        if (it->path().extension() != string_view {ResourceSuffixes::Dll}) {
             continue;
         }
 

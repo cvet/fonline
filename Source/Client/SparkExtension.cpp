@@ -168,7 +168,7 @@ SparkParticleRuntimeBackend::~SparkParticleRuntimeBackend()
 
 auto SparkParticleRuntimeBackend::GetExtensions() const -> vector<string>
 {
-    return {string {ResourceExtensions::Spk}};
+    return {ResourceExtensions::Spk};
 }
 
 void SparkParticleRuntimeBackend::InvalidateResource(string_view path)

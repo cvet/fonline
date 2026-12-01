@@ -172,7 +172,7 @@
         {
           "path": "Source/Tools/AudioBaker.cpp",
           "anchors": [
-            "AddLoader(AudioBakerAcm::Load, {string {ResourceExtensions::Acm}})"
+            "AddLoader(AudioBakerAcm::Load, {ResourceExtensions::Acm})"
           ]
         }
       ]
@@ -799,5 +799,5 @@
       "internal": 2
     }
   },
-  "contract_digest": "0535a52f28a15588e3f6b4ac19832c189f74dbb11b12000f95e4d481c7112275"
+  "contract_digest": "6599cedcd4909a76bb629853488683006907eb0bfac0d6fe089e0e3585204ee6"
 }

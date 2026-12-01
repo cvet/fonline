@@ -83,7 +83,7 @@ class AudioDocumentationTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertIn("{string {ResourceExtensions::Wav}}", baker)
+        self.assertIn("{ResourceExtensions::Wav}", baker)
         self.assertIn("ext == NATIVE_EXTENSION", baker)
         self.assertIn("VerifyVorbisStream", baker)
         self.assertIn("ov_open_callbacks", manager)

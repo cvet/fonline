@@ -139,7 +139,7 @@
         {
           "path": "Source/Tools/AudioBaker.cpp",
           "anchors": [
-            "AddLoader(AudioBakerAcm::Load, {string {ResourceExtensions::Acm}})"
+            "AddLoader(AudioBakerAcm::Load, {ResourceExtensions::Acm})"
           ]
         }
       ]

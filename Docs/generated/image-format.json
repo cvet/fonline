@@ -238,7 +238,7 @@
         {
           "path": "Source/Client/DefaultSprites.h",
           "anchors": [
-            "vector<string> extensions {string {ResourceExtensions::Fofrm}};"
+            "vector<string> extensions {ResourceExtensions::Fofrm};"
           ]
         },
         {
@@ -1706,7 +1706,7 @@
           "path": "Source/Client/DefaultSprites.h",
           "anchors": [
             "auto GetExtensions() const -> vector<string> override",
-            "vector<string> extensions {string {ResourceExtensions::Fofrm}};"
+            "vector<string> extensions {ResourceExtensions::Fofrm};"
           ]
         }
       ]
@@ -2205,5 +2205,5 @@
       "internal": 8
     }
   },
-  "contract_digest": "3bed29b6f4255c337d85e135f1784bafa2d0ddcf231389ef0210fcf015fdb251"
+  "contract_digest": "1b5f4b17e47897d9bddfc5043dc72ba7277a301864d7541fd7618e34c78f6e9d"
 }

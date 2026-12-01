@@ -45,34 +45,34 @@ struct SpriteInfoBakingStats
 ImageBaker::ImageBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource)
 {
-    AddLoader(ImageBakerFofrm::Load, {string {ResourceExtensions::Fofrm}});
+    AddLoader(ImageBakerFofrm::Load, {ResourceExtensions::Fofrm});
 #if FO_IMAGE_FRM
-    AddLoader(ImageBakerFrm::Load, {string {ResourceExtensions::Frm}}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
-    AddLoader(ImageBakerFrm::LoadFrX, {string {ResourceExtensions::Fr0}}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
+    AddLoader(ImageBakerFrm::Load, {ResourceExtensions::Frm}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
+    AddLoader(ImageBakerFrm::LoadFrX, {ResourceExtensions::Fr0}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
 #endif
 #if FO_IMAGE_RIX
-    AddLoader(ImageBakerRix::Load, {string {ResourceExtensions::Rix}});
+    AddLoader(ImageBakerRix::Load, {ResourceExtensions::Rix});
 #endif
 #if FO_IMAGE_ART
-    AddLoader(ImageBakerArt::Load, {string {ResourceExtensions::Art}});
+    AddLoader(ImageBakerArt::Load, {ResourceExtensions::Art});
 #endif
 #if FO_IMAGE_SPR
-    AddLoader(ImageBakerSpr::Load, {string {ResourceExtensions::Spr}});
+    AddLoader(ImageBakerSpr::Load, {ResourceExtensions::Spr});
 #endif
 #if FO_IMAGE_ZAR
-    AddLoader(ImageBakerZar::Load, {string {ResourceExtensions::Zar}});
+    AddLoader(ImageBakerZar::Load, {ResourceExtensions::Zar});
 #endif
 #if FO_IMAGE_TIL
-    AddLoader(ImageBakerTil::Load, {string {ResourceExtensions::Til}});
+    AddLoader(ImageBakerTil::Load, {ResourceExtensions::Til});
 #endif
 #if FO_IMAGE_MOS
-    AddLoader(ImageBakerMos::Load, {string {ResourceExtensions::Mos}});
+    AddLoader(ImageBakerMos::Load, {ResourceExtensions::Mos});
 #endif
 #if FO_IMAGE_BAM
-    AddLoader(ImageBakerBam::Load, {string {ResourceExtensions::Bam}});
+    AddLoader(ImageBakerBam::Load, {ResourceExtensions::Bam});
 #endif
-    AddLoader(ImageBakerPng::Load, {string {ResourceExtensions::Png}});
-    AddLoader(ImageBakerTga::Load, {string {ResourceExtensions::Tga}});
+    AddLoader(ImageBakerPng::Load, {ResourceExtensions::Png});
+    AddLoader(ImageBakerTga::Load, {ResourceExtensions::Tga});
 }
 
 void ImageBaker::AddLoader(const ImageImport::LoadFunc& loader, const vector<string>& file_extensions, const ImageImport::OutputResolver& output_resolver, const ImageImport::DependencyDiscovery& dependency_discovery)
