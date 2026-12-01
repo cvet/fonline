@@ -63,8 +63,20 @@ ALLOWED_PAGES_SOURCE_STATES = {"pending-admin-verification", "verified"}
 ALLOWED_PAGES_BUILD_TYPES = {"legacy", "workflow"}
 ALLOWED_DNS_STATES = {"public-resolution-confirmed"}
 ALLOWED_DNS_OWNERSHIP_STATES = {"not-observed", "verified"}
-PAGES_BUILD_ACTION = "ruby/setup-ruby@v1"
-SITE_ARTIFACT_ACTION = "actions/upload-artifact@v4"
+PAGES_BUILD_ACTION = "ruby/setup-ruby"
+SITE_ARTIFACT_ACTION = "actions/upload-artifact"
+PAGES_ARTIFACT_ACTION = "actions/upload-pages-artifact"
+PAGES_DEPLOY_ACTION = "actions/deploy-pages"
+PAGES_WORKFLOW_ACTIONS = {
+    "documentation-site": (
+        PAGES_BUILD_ACTION,
+        SITE_ARTIFACT_ACTION,
+        PAGES_ARTIFACT_ACTION,
+    ),
+    "documentation-publish": (PAGES_DEPLOY_ACTION,),
+}
+WORKFLOW_ACTION_USE_RE = re.compile(r"(?m)^\s*(?:-\s+)?uses:\s*(?P<target>\S+)")
+FULL_COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
 PAGES_README_PERMALINKS = {
     "BuildTools/README.md": "/BuildTools/README.html",
     "Docs/README.md": "/Docs/README.html",
@@ -111,6 +123,44 @@ def _top_level_yaml_scalar(text: str, key: str) -> str | None:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\"", "'"}:
         return value[1:-1]
     return value
+
+
+def _validate_pages_workflow_actions(workflow_text: str, errors: list[str]) -> None:
+    for job_name, required_actions in PAGES_WORKFLOW_ACTIONS.items():
+        job = re.search(
+            rf"(?ms)^  {re.escape(job_name)}:\s*\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*\n|\Z)",
+            workflow_text,
+        )
+        if job is None:
+            errors.append(f"GitHub Pages workflow job is missing: {job_name}")
+            continue
+
+        action_targets = [
+            match.group("target")
+            for match in WORKFLOW_ACTION_USE_RE.finditer(job.group("body"))
+        ]
+        action_names = {
+            target.rpartition("@")[0]
+            for target in action_targets
+            if "@" in target
+        }
+        for required_action in required_actions:
+            if required_action not in action_names:
+                errors.append(
+                    "GitHub Pages validation workflow is missing: "
+                    f"uses: {required_action}@"
+                )
+
+        for target in action_targets:
+            if target.startswith("./"):
+                continue
+
+            action_name, separator, revision = target.rpartition("@")
+            if not separator or not action_name or not FULL_COMMIT_SHA_RE.fullmatch(revision):
+                errors.append(
+                    "GitHub Pages workflow action must use a full commit SHA: "
+                    f"{job_name}: {target}"
+                )
 
 
 def _validate_publishing(
@@ -263,18 +313,17 @@ def _validate_publishing(
     else:
         workflow_text = workflow_path.read_text(encoding="utf-8")
         required_workflow_markers = (
-            f"uses: {PAGES_BUILD_ACTION}",
             "working-directory: Workspace/Documentation",
             "BuildTools/docs_site_build.py",
             "BuildTools/docs_site_artifact.py",
             "--site-dir Workspace/DocumentationSite",
             "Workspace/docs-site-artifact-report.json",
-            f"uses: {SITE_ARTIFACT_ACTION}",
             "path: Workspace/DocumentationSite/",
         )
         for marker in required_workflow_markers:
             if marker not in workflow_text:
                 errors.append(f"GitHub Pages validation workflow is missing: {marker}")
+        _validate_pages_workflow_actions(workflow_text, errors)
         lifecycle_test = "BuildTools/tests/test_docs_script_lifecycle.py"
         if lifecycle_test not in workflow_text:
             errors.append(f"documentation script lifecycle workflow is missing: {lifecycle_test}")

@@ -90,7 +90,7 @@ class DocumentationOperationsFoundationsTests(unittest.TestCase):
         self.assertIn('gem "github-pages", "= 232"', (documentation_metadata.output_path(ROOT, "Gemfile")).read_text(encoding="utf-8"))
         self.assertEqual(browser_package["dependencies"]["playwright"], "1.62.0")
         self.assertEqual(browser_package["dependencies"]["axe-core"], "4.12.1")
-        self.assertIn("ruby/setup-ruby@v1", workflow)
+        self.assertRegex(workflow, r"ruby/setup-ruby@[0-9a-f]{40} # v1")
         self.assertIn("node-version: 24.16.0", workflow)
         for marker in (
             "Versioned Markdown in this repository",

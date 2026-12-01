@@ -322,11 +322,11 @@ jobs:
     needs: [documentation, documentation-snippets]
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
     - name: Prepare documentation build outputs
       run: python3 BuildTools/docs_prepare.py
     - name: Use pinned Ruby and install site dependencies
-      uses: ruby/setup-ruby@v1
+      uses: ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1
       with:
         working-directory: Workspace/Documentation
         bundler-cache: true
@@ -338,7 +338,7 @@ jobs:
         --site-dir Workspace/DocumentationSite
         --json-output Workspace/docs-site-artifact-report.json
     - name: Use pinned Node.js for browser validation
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 24.16.0
         cache: npm
@@ -357,7 +357,7 @@ jobs:
       run: npm run audit
     - name: Upload rendered-site validation report
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: documentation-site-validation-${{ github.sha }}
         path: Workspace/docs-site-artifact-report.json
@@ -365,7 +365,7 @@ jobs:
         retention-days: 14
     - name: Upload browser validation report and screenshots
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: documentation-browser-validation-${{ github.sha }}
         path: |
@@ -375,7 +375,7 @@ jobs:
         retention-days: 14
     - name: Upload rendered site
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: documentation-site-${{ github.sha }}
         path: Workspace/DocumentationSite/
@@ -383,7 +383,7 @@ jobs:
         retention-days: 14
     - name: Upload validated Pages artifact
       if: github.repository == 'cvet/fonline' && github.event_name == 'push' && github.ref == 'refs/heads/master'
-      uses: actions/upload-pages-artifact@v3
+      uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
       with:
         path: Workspace/DocumentationSite/
   documentation-publish:
@@ -403,7 +403,7 @@ jobs:
     steps:
     - name: Deploy validated artifact to GitHub Pages
       id: deployment
-      uses: actions/deploy-pages@v4
+      uses: actions/deploy-pages@decdde0ac072f6dd0fc3e9a93d62e7a959c1a5f2 # v4.0.5
   unit-tests:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run unit tests

@@ -218,7 +218,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_snippets.py --check --external\n"
             "  documentation-site:\n"
             "    steps:\n"
-            "    - uses: ruby/setup-ruby@v1\n"
+            "    - uses: ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1\n"
             "      with:\n"
             "        working-directory: Workspace/Documentation\n"
             "    - run: python3 BuildTools/docs_site_build.py --site-dir Workspace/DocumentationSite\n"
@@ -226,9 +226,13 @@ class DocumentationValidatorTests(unittest.TestCase):
             "--json-output Workspace/docs-site-artifact-report.json\n"
             "    - run: npx playwright install --with-deps chromium\n"
             "    - run: npm run audit\n"
-            "    - uses: actions/upload-artifact@v4\n"
+            "    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n"
             "      with:\n"
-            "        path: Workspace/DocumentationSite/\n",
+            "        path: Workspace/DocumentationSite/\n"
+            "    - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1\n"
+            "  documentation-publish:\n"
+            "    steps:\n"
+            "    - uses: actions/deploy-pages@decdde0ac072f6dd0fc3e9a93d62e7a959c1a5f2 # v4.0.5\n",
             encoding="utf-8",
         )
         return temporary_directory, root
@@ -2344,7 +2348,29 @@ class DocumentationValidatorTests(unittest.TestCase):
         errors, _ = docs_validate.validate_documentation(root)
 
         self.assertIn(
-            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@v1",
+            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_use_full_commit_shas(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1",
+                "ruby/setup-ruby@v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must use a full commit SHA: "
+            "documentation-site: ruby/setup-ruby@v1",
             errors,
         )
 
