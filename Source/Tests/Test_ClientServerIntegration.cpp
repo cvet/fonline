@@ -1202,6 +1202,68 @@ TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
     CHECK(GetServerConnectionCount(server) == 2);
 }
 
+TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    std::atomic<int32_t> report_warnings {};
+    logging::set_callback("unresolvable-hash-budget", [&report_warnings](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("that the server can't resolve either") != string_view::npos) {
+            report_warnings.fetch_add(1);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("unresolvable-hash-budget", {}); })};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    constexpr int32_t UNRESOLVABLE_REPORT_COUNT {16};
+
+    for (int32_t i {0}; i < UNRESOLVABLE_REPORT_COUNT; i++) {
+        hstring::hash_t hash {std::numeric_limits<hstring::hash_t>::max() - numeric_cast<hstring::hash_t>(i)};
+        bool failed {false};
+        (void)server->Hashes.resolve_hash(hash, &failed);
+        REQUIRE(failed);
+
+        client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
+        client->GetConnection()->OutBuf->Write(hash);
+        client->GetConnection()->OutBuf->EndMsg();
+    }
+
+    // A resolvable report after the rejected values proves the whole preceding queue was consumed and recovery remains available
+    hstring reported {server->Hashes.to_hashed_string("integration_test_hash_after_unresolvable_budget")};
+    client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
+    client->GetConnection()->OutBuf->Write(reported.as_hash());
+    client->GetConnection()->OutBuf->EndMsg();
+
+    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_hash_after_unresolvable_budget"));
+    CHECK(report_warnings.load() == 4);
+    CHECK(client->IsConnected());
+    CHECK(GetServerConnectionCount(server) == 1);
+}
+
 TEST_CASE("ClientUpdaterResourcePatchLifecycle")
 {
     using namespace TestClientServerIntegration;

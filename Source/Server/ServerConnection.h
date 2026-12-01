@@ -150,6 +150,7 @@ public:
     void RegisterLoginProgress(nanotime time) noexcept;
     void RegisterPingRequest(nanotime time) noexcept;
     void RegisterPingAnswer(nanotime time) noexcept;
+    auto TryRegisterUnresolvableHashReport() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
@@ -212,6 +213,7 @@ private:
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
+    std::atomic<int32_t> _unresolvableHashReports {};
     shared_ptr<RuntimeState> _runtimeState {};
     size_t _accountedInputBytes FO_TSA_GUARDED_BY(_inBufLocker) {};
 };
