@@ -548,7 +548,7 @@ void ClientEngine::MainLoop()
         manual_scrolling = map->IsManualScrolling();
     }
 
-    SprMngr.GetWindow()->GrabInput(manual_scrolling);
+    SprMngr.GetWindow()->GrabInput(manual_scrolling || MouseGrabRequested);
 
     // Render
     EffectMngr.UpdateEffects(GameTime);

@@ -329,6 +329,7 @@ public:
     ipos32 MousePos {};
     ipos32 ForcedMousePos {};
     bool HasForcedMousePos {};
+    bool MouseGrabRequested {};
 
     bool CanDrawInScripts {};
 

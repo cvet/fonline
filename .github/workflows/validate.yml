@@ -68,6 +68,7 @@ jobs:
         BuildTools/tests/test_native_source_layout.py
         BuildTools/tests/test_native_formatting.py
         BuildTools/tests/test_resource_usage_pipeline_wiring.py
+        BuildTools/tests/test_effekseer_zlib_library_names.py
     - name: Check project tooling regressions
       run: >-
         python3 -m pytest -q

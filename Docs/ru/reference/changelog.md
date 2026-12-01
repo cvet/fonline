@@ -7,12 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8ce9f5ce3f76422a5318e420249b5b951daff5f1c3fbb717876f414ef832077c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b0bfe1d4e6b741e8fe2ebe92efa892f58918e2b9ce6ff8360f5a7128adad51aa"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-11-30
+## Current - 2026-12-01
 
 ### Добавлено
 
@@ -38,6 +38,29 @@ permalink: /Docs/ru/reference/changelog.html
 - Чтобы включить backend, задайте `FO_NATIVE_SCRIPTING=ON` и `FO_NATIVE_SCRIPTS_DIR` — корень нативных модулей проекта — и настройте сборку инструментами, на которых CMake умеет сканировать именованные модули: CMake 3.28 или новее, генератор Ninja или Visual Studio, MSVC с генератором Visual Studio, GCC 14 или новее с Ninja либо Clang с Ninja (clang-cl требует CMake 4.4 или новее); AppleClang отвергается при конфигурации. После этого собираются все пять библиотек ролей, а unit tests линкуют `NativeScriptSynth`.
 - Нативные вызовы `BaseEngine::SetRemoteCallHandler(name, handler, replace)` передают `RemoteCallHandlerMode::OverrideFallback` там, где передавался `replace = true`. `EngineMetadata::RegisterGameSetting` получил необязательный аргумент начального значения; существующие вызовы с двумя аргументами сохраняют смысл.
 - Запекание с включённым backend инициализирует native scripting для сессии, когда запрошен Metadata baker; конвейеры без него (raw copy, конвертация изображений) этого не делают.
+
+## 2026.1.177-dev - 2026-12-01
+
+### Исправлено
+
+- Отсрочка паники потока коммитера базы данных получила код. 2026.1.147-dev объявил это изменение, но оно не попало на master вместе с теми заметками: коммитер по-прежнему паниковал при первом же пробуждении на отказавшем backend с неактивными коммитами, и ложное пробуждение между отказом и запросом остановки заканчивалось `Database panic shutdown timed out`, что дважды завершало весь прогон юнит-тестов в CI. Коммитер теперь ждёт до десяти миллисекунд запрос остановки или начала периода коммитов и только затем паникует; отказ, который никто не останавливает, по-прежнему приводит к панике. Тихое закрытие закреплено тестом `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive`.
+
+- Автономный редактор Effekseer снова линкуется с zlib на MSVC. Обновление zlib переименовало статическую импортную библиотеку из `zs.lib` в `libzs.lib` (`libzsd.lib` в Debug), а `ThirdParty/Effekseer/CMakeLists.txt` по-прежнему передавал старые имена libpng и линковке просмотрщика, редактора материалов и рендерера, поэтому сборка редактора завершалась ошибкой `LNK1181: cannot open input file "zs.lib"`. Имена снова соответствуют CMake zlib, а `BuildTools/tests/test_effekseer_zlib_library_names.py` связывает их в проверочном workflow.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только отсрочка паники потока коммитера базы данных при остановке и имена библиотек для линковки вспомогательной сборки редактора Effekseer.
+
+
+## 2026.1.176-dev - 2026-11-30
+
+### Добавлено
+
+- `Game.SetMouseGrab(bool enable)` позволяет скриптам клиента и Mapper запрашивать ограничение курсора, пока у окна есть фокус. Курсор удерживается в видимой области отрисовки, в том числе при наличии чёрных полос. Клиент также удерживает курсор при ручной прокрутке карты. Запрос применяется сразу, изменения окна и фокуса обновляют границы захвата.
+
+### Миграция
+
+- Миграция проекта, изменение ABI, маркера совместимости или формата ресурсов не требуются. Метод дополняет скриптовый API.
 
 ## 2026.1.175-dev - 2026-11-30
 

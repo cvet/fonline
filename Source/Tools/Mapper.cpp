@@ -297,6 +297,8 @@ void MapperEngine::MapperMainLoop()
         ProcessRightMouseInertia();
     }
 
+    SprMngr.GetWindow()->GrabInput(MouseGrabRequested);
+
     DrawMapperFrame();
 
     if (ResetImGuiSettingsRequested) {
