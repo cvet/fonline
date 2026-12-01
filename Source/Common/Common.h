@@ -667,14 +667,8 @@ struct MethodDesc
     bool Getter {};
     bool Setter {};
     bool PassOwnership {};
-    // The `///@ ExportMethod <Target>` qualifier from codegen
-    // (`Common` / `Server` / `Client` / `Mapper`). Used by
-    // NativeScriptSynth to gate per-target wrapper body emission —
-    // a `Server`-tagged method must not appear in the Common /
-    // Client / Mapper wrapper (where the wrapper's engine class
-    // doesn't expose the method's `_self` member). Empty when
-    // the method wasn't sourced from an `///@ ExportMethod` tag
-    // (e.g. AS-bound only).
+    // The `///@ ExportMethod <Target>` qualifier (`Common` / `Server` / `Client` / `Mapper`); NativeScriptSynth gates per-target wrapper bodies on it, since a `Server`-tagged method
+    // must not appear in the Common / Client / Mapper wrapper, whose engine class does not expose the method's `_self` member. Empty for methods not sourced from such a tag
     string Target {};
     bool ReturnNullable {};
     bool Async {};
@@ -702,14 +696,8 @@ struct StructLayoutDesc
     size_t NativeSize {};
     vector<FieldDesc> Fields {};
     size_t Size {};
-    // C++ alias name from `///@ ExportValueType Name = <meta> Layout = ...`.
-    // Differs from the map key (the meta name) when the engine source
-    // declares the type as a `using` alias — e.g. meta `ident` /
-    // C++ `ident_t`, meta `ipos` / C++ `ipos32`. NativeScriptSynth uses
-    // this to emit `using ::fo::ident_t;` rather than `using ::fo::ident;`
-    // in `NativeApi.<Target>.cppm`. Empty string when codegen registered
-    // the type without a native-type override; callers should fall back
-    // to the meta name in that case.
+    // C++ alias name from `///@ ExportValueType Name = <meta> Layout = ...`; differs from the map key (the meta name) when engine source declares the type as a `using` alias (meta
+    // `ident` / C++ `ident_t`), so NativeScriptSynth emits `using ::fo::ident_t;` rather than `using ::fo::ident;`. Empty without a native-type override: fall back to the meta name
     string NativeType {};
 };
 
@@ -718,10 +706,8 @@ struct RefTypeDesc
     vector<MethodDesc> Methods {};
     nptr<const PropertyRegistrar> FieldsRegistrar {};
     bool IsDynamicLayout {};
-    // Target role from `///@ ExportRefType <Target> <Name>` — Common /
-    // Server / Client / Mapper. NativeScriptSynth uses this to filter
-    // ref-type re-exports per cppm target (Server-only ref types like
-    // `DialogAnswerReq` shouldn't appear in Client/Mapper stubs).
+    // Target role from `///@ ExportRefType <Target> <Name>` (Common / Server / Client / Mapper); NativeScriptSynth uses it to filter ref-type re-exports per cppm target,
+    // so Server-only ref types like `DialogAnswerReq` stay out of the Client/Mapper stubs
     string Target {};
 };
 

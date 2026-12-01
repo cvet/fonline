@@ -181,7 +181,7 @@ endif()
 # Output (to argv[1]): `NativeApi_ContextRpcMethods.h`,
 # `NativeApi.{Common,Server,Client,Mapper,Baker}.cppm`, and the
 # per-role `NativeBindings-<Role>.cpp` dispatchers (built by scanning
-# the user `.cppm` tree passed as argv[2]). See Docs/NativeScripting.md.
+# the user `.cppm` tree passed as argv[2]). See Docs/NativeScripting.md
 if(FO_NATIVE_SCRIPTING AND FO_BUILD_BAKER)
     SetValue(FO_NATIVE_SCRIPT_SYNTH_OUTPUT "${FO_BAKER_OUTPUT}")
 
@@ -189,7 +189,7 @@ if(FO_NATIVE_SCRIPTING AND FO_BUILD_BAKER)
     # FO_GEN_DEPENDENCIES) because that list also contains
     # NativeApiGeneration, which itself depends on this tool — a
     # circular dep. The tool needs the MetadataRegistration stubs
-    # codegen.py emits, which CodeGeneration already produces.
+    # codegen.py emits, which CodeGeneration already produces
     AddExecutableApplication(
         ${FO_DEV_NAME}_NativeScriptSynth
         "${FO_ENGINE_ROOT}/Source/Applications/NativeScriptSynthApp.cpp"

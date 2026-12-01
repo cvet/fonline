@@ -124,7 +124,7 @@ if(FO_NATIVE_SCRIPTING)
     # Lives in its own static lib rather than `BakerLib` so the
     # standalone build-time tool (`LF_NativeScriptSynth`) can link it
     # without dragging `BakerLib` → `NativeScripting`. Depends only on
-    # `CommonLib`'s `EngineMetadata`.
+    # `CommonLib`'s `EngineMetadata`
     SetValue(FO_NATIVE_SCRIPT_SYNTH_SOURCE
         "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptSynth.h"
         "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptSynth.cpp")
@@ -171,7 +171,7 @@ endif()
 # globbed per role in EngineSources stage (Common/Server/Client/Mapper/Baker)
 # so they can be picked up by codegen as metadata sources. Here we wrap each
 # non-empty role into its own static library and link it into the matching
-# engine lib. Each user module imports its generated NativeApi.<Role> module.
+# engine lib. Each user module imports its generated NativeApi.<Role> module
 if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
     StatusMessage("Native scripts dir: ${FO_NATIVE_SCRIPTS_DIR}")
 
@@ -183,7 +183,7 @@ if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
         # no user sources exist — engine startup glue (Server.cpp etc.)
         # references `RegisterNativeScriptModules_<Role>` unconditionally, so
         # the symbol has to be present. The dispatcher body is empty when
-        # there are no user modules in this role.
+        # there are no user modules in this role
         SetValue(FO_NATIVE_SCRIPTS_${role}_SOURCE
             ${FO_NATIVE_SCRIPTS_${role}_FILES}
             "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/NativeBindings-${role}.cpp")
@@ -244,7 +244,7 @@ if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
         # from Server.cpp / Client.cpp / Mapper.cpp) acts as the external
         # symbol that drags `NativeBindings-<Role>.obj` in; that obj in turn
         # imports each user module and calls its exported initializer so every
-        # user TU joins the link too. No WHOLE_ARCHIVE needed.
+        # user TU joins the link too. No WHOLE_ARCHIVE needed
         if(role STREQUAL "Common")
             # `NativeScripts_Common` would naturally go on `CommonLib`,
             # but that propagates transitively to every CommonLib
@@ -257,7 +257,7 @@ if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
             # `RegisterNativeScriptModules_Common(ctx)` is called from
             # Server.cpp / Client.cpp / Mapper.cpp and MasterBaker's
             # session setup. All of these live downstream of one of the
-            # role-specific engine libraries.
+            # role-specific engine libraries
             foreach(targetLib IN ITEMS ServerLib ClientLib MapperLib BakerLib)
                 if(TARGET ${targetLib})
                     TargetLinkLibraries(${targetLib} ${roleLibTarget})

@@ -27,7 +27,7 @@ AppendList(FO_CODEGEN_COMMAND_ARGS -embedded "${FO_EMBEDDED_DATA_CAPACITY}")
 # tags originate from the user native scripts tree (vs engine source) when
 # emitting metadata registration. The native scripting SOURCE files are
 # emitted by LF_NativeScriptSynth, not codegen. No-op when native scripting
-# is off.
+# is off
 if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
     AppendList(FO_CODEGEN_COMMAND_ARGS -nativescriptsdir "${FO_NATIVE_SCRIPTS_DIR}")
 endif()
@@ -107,7 +107,7 @@ AppendList(FO_CODEGEN_OUTPUT
 # All native scripting outputs (NativeApi_ContextRpcMethods.h,
 # NativeApi.<Target>.cppm, and NativeBindings-<Target>.cpp) are emitted by
 # LF_NativeScriptSynth via the NativeApiGeneration custom command below;
-# codegen.py does not emit native scripting sources.
+# codegen.py does not emit native scripting sources
 
 SetValue(codegenArgsPath "${CMAKE_CURRENT_BINARY_DIR}/codegen-args.txt")
 string(JOIN "\n" codegenArgsContent ${FO_CODEGEN_COMMAND_ARGS})
@@ -170,7 +170,7 @@ AddCommandTarget(ForceCodeGeneration
 #
 # The CMake target cycle that previously blocked this wiring was
 # broken in CoreLibs.cmake by moving the Common dispatcher link
-# from CommonLib to the role-specific engine libs.
+# from CommonLib to the role-specific engine libs
 if(FO_NATIVE_SCRIPTING)
     SetValue(FO_NATIVE_API_GEN_OUTPUT
         "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/NativeApi_ContextRpcMethods.h"
@@ -222,7 +222,7 @@ if(FO_NATIVE_SCRIPTING)
     # File-level dep tracking via AddCustomCommand's OUTPUT is
     # enough: any target listing NativeApi.<Role>.cppm or
     # NativeBindings-<Role>.cpp as a source automatically waits
-    # for this command.
+    # for this command
 endif()
 
 # The interop shim table is generated here rather than in ThirdParty because it needs the Python

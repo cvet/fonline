@@ -55,25 +55,16 @@ public:
 
     void Attach(ptr<EngineMetadata> meta);
 
-    // Build a target-neutral module context from the attached engine for handing off to
-    // user-side module init callbacks. The actual call site lives in the
-    // per-target startup glue (Server.cpp / Client.cpp / Mapper.cpp) which
-    // invokes the role-specific `RegisterNativeScriptModules_<Role>(ctx)`
-    // dispatcher emitted by LF_NativeScriptSynth. `isBaker` marks the
-    // MasterBaker-owned context, whose BaseEngine pointer is intentionally null.
+    // Target-neutral module context handed to user module init callbacks: the per-target startup glue (Server.cpp / Client.cpp / Mapper.cpp) passes it to the
+    // `RegisterNativeScriptModules_<Role>(ctx)` dispatcher; `isBaker` marks the MasterBaker-owned context, whose BaseEngine pointer is intentionally null
     [[nodiscard]] auto MakeContext(bool isBaker = false) noexcept -> NativeScripts::ModuleInitContextBase;
 
     [[nodiscard]] auto GetEngine() noexcept -> nptr<BaseEngine> { return _engine; }
     [[nodiscard]] auto GetScriptSys() noexcept -> nptr<ScriptSystem> { return _scriptSys; }
     [[nodiscard]] auto GetMetadata() noexcept -> nptr<EngineMetadata> { return _meta; }
 
-    // Storage for `ScriptFuncDesc` instances minted by
-    // `NativeScripts::MakeScriptFunc`. `ScriptFunc<...>` references the desc
-    // by raw pointer with a no-op deleter, so the desc must outlive every
-    // consumer (TimeEventMngr slots, dynamic-event subscriptions persisting
-    // a ScriptFunc copy, ...). `deque` keeps element addresses stable across
-    // appends; the container drains together with the backend at engine
-    // shutdown — the same lifetime AS function descs get from the AS engine.
+    // Storage for the `ScriptFuncDesc`s minted by `NativeScripts::MakeScriptFunc`; `ScriptFunc<...>` holds the desc by raw pointer with a no-op deleter, so it must outlive every consumer
+    // (`deque` keeps addresses stable across appends) and lives until the backend drains at engine shutdown, like AS function descs in the AS engine
     [[nodiscard]] auto AllocateScriptFunc() -> ScriptFuncDesc& { return _scriptFuncs.emplace_back(); }
 
 private:

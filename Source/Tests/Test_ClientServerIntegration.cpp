@@ -360,7 +360,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
                 scoped_lock locker {logins_locker};
                 logins.emplace_back(LoginIds {.MapId = map->GetId(), .CritterId = cr->GetId()});
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto previous_exception_callback {exceptions::get_callback()};
@@ -1702,7 +1702,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
                 server->SwitchPlayerCritter(logged, cr);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
         server->SetRemoteCallHandler(
             server->Hashes.to_hashed_string("UnitTestWorldStep"),
             [&](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) {
@@ -1713,7 +1713,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 world_sum += step;
                 steps_by_player[player->GetId()]++;
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
@@ -1891,7 +1891,7 @@ static void CheckRpcRuntimeTransport(bool disconnect, bool deferred, bool disabl
 
                 probe->Finished.store(true);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     RawChannelClient client {port};

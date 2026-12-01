@@ -297,16 +297,8 @@ namespace NativeDataProvider
         function<void(ptr<void>, ptr<void>)> _addCallback {};
     };
 
-    // Variants used by `NormalizeArg` / `ConvertArg` to keep temporary
-    // proxy objects alive across a `FuncCallData` round-trip. The nullable
-    // script-function owner carries a moved-in
-    // ScriptFunc descriptor — the native-dispatch path puts the
-    // user's `ScriptFunc<X>` here (via `ReleaseDesc()`) so the engine's
-    // `ConvertArg<ScriptFunc<X>>` can pull it back out through
-    // `accessor->GetCallback(data)`. The `string` alternative materialises
-    // a string view as a `string` for `ConvertArg<string_view>` which
-    // reads the slot as `string*` (matches the AS convention of always
-    // backing string args with a real `string` object).
+    // `NormalizeArg` / `ConvertArg` storage that keeps temporary proxies alive across a `FuncCallData` round-trip: the `unique_del_nptr<ScriptFuncDesc>` alternative holds the
+    // descriptor moved out of a `ScriptFunc<X>` (handed back through `accessor->GetCallback(data)`), the `string` alternative backs a `string_view` arg with a real `string`
     using StorageEntryType = variant<int32_t, ArrayDataProxy, DictDataProxy, nptr<Entity>, unique_del_nptr<ScriptFuncDesc>, string>;
 
     class NativeDataAccessor final : public DataAccessor
@@ -317,11 +309,8 @@ namespace NativeDataProvider
         [[nodiscard]] auto GetArrayElement(ptr<void> data, size_t index) const -> ptr<void> override { return cast_from_void<ArrayDataProxy*>(data.get())->Get(index); }
         [[nodiscard]] auto GetDictSize(ptr<void> data) const -> size_t override { return cast_from_void<DictDataProxy*>(data.get())->Size(); }
         [[nodiscard]] auto GetDictElement(ptr<void> data, size_t index) const -> pair<ptr<void>, ptr<void>> override { return cast_from_void<DictDataProxy*>(data.get())->Get(index); }
-        // `data` points to a `unique_del_nptr<ScriptFuncDesc>` slot
-        // inside a `StorageEntryType` variant — populated by
-        // `NormalizeArg(ScriptFunc<X>)` via `ReleaseDesc()`. Move it
-        // out so the caller's reconstructed `ScriptFunc<X>` owns the
-        // descriptor; the storage slot is left empty.
+        // `data` points to a `unique_del_nptr<ScriptFuncDesc>` slot inside a `StorageEntryType` variant, populated by `NormalizeArg(ScriptFunc<X>)` via `ReleaseDesc()`
+        // The descriptor is moved out so the caller's reconstructed `ScriptFunc<X>` owns it; the storage slot is left empty
         [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<ScriptFuncDesc> override { return std::move(*data.reinterpret_as<unique_del_nptr<ScriptFuncDesc>>()); }
 
         void ClearArray(ptr<void> data) const override { cast_from_void<ArrayDataProxy*>(data.get())->Clear(); }
@@ -330,13 +319,8 @@ namespace NativeDataProvider
         void AddDictElement(ptr<void> data, ptr<void> key, ptr<void> value) const override { cast_from_void<DictDataProxy*>(data.get())->Add(key, value); }
     };
 
-    // `inline` is redundant under C++17 (static constexpr members are
-    // implicitly inline) but MSVC's modules implementation drops the
-    // inline-storage for variables declared in a module unit's global
-    // fragment when their address is taken from an importer TU, so the
-    // linker can't find a definition. Explicit `inline` forces the
-    // single-definition storage regardless of where the address is
-    // referenced from.
+    // `inline` is redundant under C++17 (static constexpr members are implicitly inline), but MSVC's modules implementation drops the inline storage of a variable declared in a
+    // module unit's global module fragment once an importer TU takes its address, leaving the linker without a definition; explicit `inline` forces the single-definition storage
     inline static constexpr NativeDataAccessor NATIVE_DATA_ACCESSOR {};
 
     template<class T>
@@ -364,10 +348,7 @@ namespace NativeDataProvider
             static_assert(always_false_v<T>, "Raw pointer native script ABI arguments are not supported; use ptr/nptr");
         }
         else if constexpr (specialization_of<raw_t, ScriptFunc>) {
-            // Move the descriptor out of the user's ScriptFunc and into
-            // the variant. The engine-side `ConvertArg<ScriptFunc<X>>`
-            // pulls it back via `accessor->GetCallback(data)` to
-            // reconstruct a `ScriptFunc<X>` on the consuming side.
+            // The descriptor moves out of the user's ScriptFunc into the variant; the engine-side `ConvertArg<ScriptFunc<X>>` pulls it back through `accessor->GetCallback(data)`
             return make_ptr(&temp_storage.emplace<unique_del_nptr<ScriptFuncDesc>>(arg.ReleaseDesc())).void_cast();
         }
         else {
@@ -487,13 +468,8 @@ public:
         return _func->AttributeChecker(attribute);
     }
 
-    // Move the underlying descriptor out of this `ScriptFunc`. The
-    // native-dispatch path uses this to forward a `ScriptFunc<X>` arg
-    // through a `void*` slot — `NormalizeArg` puts the moved
-    // `unique_del_nptr<ScriptFuncDesc>` into a `StorageEntryType` variant
-    // and the engine-side `ConvertArg` reads it back with
-    // `accessor->GetCallback(data)`. After release the ScriptFunc is
-    // empty (`bool() == false`).
+    // Moves the underlying descriptor out of this `ScriptFunc`, leaving it empty (`bool() == false`)
+    // The native-dispatch path forwards a `ScriptFunc<X>` arg through a `void*` slot this way: `NormalizeArg` parks the descriptor in a `StorageEntryType`, `ConvertArg` reads it back
     [[nodiscard]] auto ReleaseDesc() noexcept -> unique_del_nptr<ScriptFuncDesc> { return std::move(_func); }
 
     [[nodiscard]] auto GetResult() noexcept -> TRet
@@ -978,17 +954,8 @@ public:
         return ptr<const ScriptSystemBackend> {it->second}.template dyn_cast<T>();
     }
 
-    // Looks up the `ComplexTypeDesc` mapped for the C++ type `T`. Returns
-    // nullptr if `T` isn't a script-visible engine type (i.e. wasn't
-    // registered via `MapEngineType` / `MapEngineDictType` at startup
-    // — see `MapScriptTypes`). The key is the same `typeid(...).hash_code()`
-    // that `ArgMapTypeIndex<T>()` uses internally, so a non-null result
-    // round-trips through `ValidateArgs`.
-    //
-    // Native scripts use this when synthesizing a `ScriptFuncDesc` whose
-    // `Args` / `Ret` need to be populated for `FindFunc<>` validation —
-    // e.g. so AS-side `Game.Invoke(name, ...)` can dispatch into a
-    // native callback registered with `MakeGlobalScriptFunc`.
+    // `ComplexTypeDesc` mapped for the C++ type `T`, or nullptr when `T` is not a script-visible engine type (not registered via `MapEngineType` / `MapEngineDictType`, see `MapScriptTypes`)
+    // Keyed by the `typeid(...).hash_code()` of `ArgMapTypeIndex<T>()`, so a non-null result round-trips through `ValidateArgs`; native scripts fill a synthesized `ScriptFuncDesc`'s `Args` / `Ret`
     template<typename T>
     [[nodiscard]] auto GetEngineType() const noexcept -> nptr<const ComplexTypeDesc>
     {

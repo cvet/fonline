@@ -241,9 +241,10 @@ CI_CA_VAR = 'FO_CI_CA'
 # `TutorialSystem::Point`, funcdef names such as `callback_void`, `hstring[]`).
 # A ternary never ends its true branch at `,`, `)` or `;`; when the candidate is
 # followed by `=` or a call, a lone `:` later in the same statement marks the
-# ternary and the text is left alone
+# ternary and the text is left alone. A literal keyword (`null ? new[] {..} : ..`)
+# never names a type
 _FOS_NULLABLE_GENERIC = r'[A-Za-z][\w:]*<[^<>;?]*(?:<[^<>;?]*>[^<>;?]*)?>'
-_FOS_NULLABLE_TYPE = r'(?:' + _FOS_NULLABLE_GENERIC + r'(?:\[\])?|[A-Za-z_][\w:]*(?:\[\])?)'
+_FOS_NULLABLE_TYPE = r'(?!(?:null|true|false|default)\b)(?:' + _FOS_NULLABLE_GENERIC + r'(?:\[\])?|[A-Za-z_][\w:]*(?:\[\])?)'
 FOS_NULLABLE_SUFFIX_RE = re.compile(
 	r'(?<![.\w])(' + _FOS_NULLABLE_TYPE + r')\s+\?\s+([A-Za-z_]\w*)(\s*(?:[(,)=;]|\[\]))'
 )

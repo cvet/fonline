@@ -43,16 +43,8 @@
 
 FO_BEGIN_NAMESPACE
 
-// Public entry: register the Native scripting backend on the given engine
-// and run the role-specific module dispatcher. Each wired startup site
-// (Server.cpp / Client.cpp / Mapper.cpp) passes its own
-// dispatcher pointer — LF_NativeScriptSynth emits `RegisterNativeScriptModules_<Role>`
-// into every `NativeBindings-<Role>.cpp`. Pass nullptr when no user code is
-// linked in.
-//
-// `isBaker` marks the MasterBaker-owned metadata/script context. Baker has no
-// runtime BaseEngine, so its context exposes Meta and ScriptSys while Engine
-// remains null.
+// Registers the Native scripting backend on the engine and runs `registerModules`, the per-role dispatcher `LF_NativeScriptSynth` emits as `RegisterNativeScriptModules_<Role>`
+// into each `NativeBindings-<Role>.cpp` (nullptr when no user code is linked in); `isBaker` marks the MasterBaker-owned context, which exposes Meta and ScriptSys but a null Engine
 void InitNativeScripting(ptr<EngineMetadata> meta, const FileSystem& resources, NativeScripts::Detail::RegisterModulesFn registerModules, bool isBaker = false);
 
 FO_END_NAMESPACE

@@ -167,7 +167,7 @@ class ExportPropertyTag:
     # True for properties declared via the unified-style `///@ Property` user tag
     # (rather than the engine-side `///@ ExportProperty`). User-origin
     # properties have no `FO_ENTITY_PROPERTY` C++ accessor — wrapper Get/Set
-    # go through the runtime PropertyRegistrator instead.
+    # go through the runtime PropertyRegistrator instead
     user_origin: bool = False
 
 
@@ -234,7 +234,7 @@ class ExportSettingsTag:
     comment: CommentLines
     # True for user-side `///@ Setting <Target> <Type> <Name>` tags (single
     # setting per tag). User-origin settings have no `GlobalSettings::Group::X`
-    # C++ field — accessors round-trip through `GetCustomSetting/SetCustomSetting`.
+    # C++ field — accessors round-trip through `GetCustomSetting/SetCustomSetting`
     user_origin: bool = False
 
 
@@ -544,7 +544,7 @@ assert get_hash('abcdefg') == '-106836237'
 # NativeBindings-<Target>.cpp) are intentionally absent — they're
 # emitted by LF_NativeScriptSynth, not codegen.py. Listing them here
 # would make `flush()` stamp `// Empty file` stubs over the tool's
-# real output.
+# real output
 generated_file_list = ['EmbeddedResources.gen.inc',
         'InternalConfig.gen.inc',
         'EngineConfig.gen.h',
@@ -848,7 +848,7 @@ def parse_meta_file(abs_path: str) -> None:
                 # `///@ Event`, `///@ Setting`, etc.). Refuse to parse
                 # the file rather than silently accepting the wrong
                 # spelling — otherwise codegen would synthesize wrong
-                # bindings or miss the user_origin flag.
+                # bindings or miss the user_origin flag
                 if tag_name.startswith('Export') and is_under_native_scripts_dir(abs_path):
                     show_error('`///@ ' + tag_name + '` is not allowed in native scripts',
                                abs_path + ' (' + str(line_index + 1) + ')',
@@ -1692,7 +1692,7 @@ def postprocess_tags() -> None:
         # Treat auto-synthesized property enums as regular engine
         # enums so the native API generator (LF_NativeScriptSynth)
         # recognizes them as valid method/event arg types via the
-        # registered metadata.
+        # registered metadata
         engine_enums.add(entity + 'Property')
 
     for enum_tag in codegen_tags['ExportEnum']:
@@ -2233,7 +2233,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # subsequent user tags (`///@ Property NativeProbeRefType ...`)
     # must validate their target against the set of known RefType
     # names — that's why this parser runs FIRST in `parse_user_tags`,
-    # before the Property parser checks for RefType-typed targets.
+    # before the Property parser checks for RefType-typed targets
     for tag_meta in user_tag_metas.get('RefType', []):
         tag_info = (tag_meta.tag_info or '').strip()
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
@@ -2258,7 +2258,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
 
         # Split off the optional `= <Value>` suffix first; anything to the
-        # left is the `<GroupName> <Key>` pair.
+        # left is the `<GroupName> <Key>` pair
         if '=' in tag_info:
             left_text, value_text = tag_info.split('=', 1)
             value: str | None = value_text.strip()
@@ -2279,7 +2279,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
         if group_name in valid_types:
             show_error('User ///@ Enum group ' + group_name + ' clashes with an existing type')
             continue
-        # AngelScript baker uses uint32 as the default underlying type.
+        # AngelScript baker uses uint32 as the default underlying type
         key_values = [EnumKeyValue(key, value, tag_meta.comment) for key, value, tag_meta in entries]
         register_export_enum(group_name, 'uint32', key_values, [], [], valid_types, get_tag_source(entries[0][2]), user_origin=True)
         codegen_tags['ExportEnum'][-1].value_docs = {
@@ -2321,13 +2321,13 @@ def parse_user_tags(valid_types: set[str]) -> None:
         # codegen.py must NOT emit a duplicate registration. Detecting a
         # RefType target here makes the tag a parse-only no-op on the
         # codegen side; the same tag, present in the source file, is
-        # picked up by MetadataBaker through the native scan.
+        # picked up by MetadataBaker through the native scan
         if any(rt.name == entity for rt in codegen_tags['UserRefType']):
             continue
 
         # codegen.py only knows entities registered via `///@ ExportEntity`.
         # AngelScript baker handles proto-defined entities (e.g. Modifier)
-        # separately; we don't bridge those on the native side yet.
+        # separately; we don't bridge those on the native side yet
         targets = [entity] if entity in game_entities else []
         if entity == 'Entity':
             targets = list(game_entities)
@@ -2363,7 +2363,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # emits `EntityWrapper::OnXxx()` returning a `DynamicEventProxy` instead
     # of a static EventProxy — the proxy routes Subscribe through
     # Entity::SubscribeEvent("Name", ...) so user code subscribes to AS-fired
-    # dynamic events with the same lambda shape as engine-static events.
+    # dynamic events with the same lambda shape as engine-static events
     for tag_meta in user_tag_metas.get('Event', []):
         tag_info = (tag_meta.tag_info or '').strip()
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
@@ -2400,7 +2400,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
                 # Strip a trailing identifier (arg name); whitespace before
                 # the last token is the type. Handles `int32 delta`,
                 # `Critter cr`, `hstring metric` cleanly. `int32& count` style
-                # works too because `&` sticks to the type.
+                # works too because `&` sticks to the type
                 sep = arg.rfind(' ')
                 if sep == -1:
                     show_error('Invalid ///@ Event arg (expected `<Type> <Name>`)', location, arg)
@@ -2411,7 +2411,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
                 try:
                     # Unified spelling, same rationale as Property /
                     # RemoteCall parsers — skip the engine→unified
-                    # step which only understands C++ engine spellings.
+                    # step which only understands C++ engine spellings
                     arg_type = unified_type_to_meta_type(arg_type_raw, valid_types)
                 except Exception as ex:
                     show_error('Invalid ///@ Event arg type ' + arg_type_raw, location, ex)
@@ -2432,7 +2432,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # `MetadataRegistration-<Target>.cpp` registers it via
     # `meta->RegisterGameSetting(name, type)` so engine + AS see it identically.
     # LF_NativeScriptSynth then emits a `NativeScripts::Settings::<Group_Key>`
-    # getter/setter routed through `engine->Settings.GetCustomSetting(name)`.
+    # getter/setter routed through `engine->Settings.GetCustomSetting(name)`
     for tag_meta in user_tag_metas.get('Setting', []):
         tag_info = (tag_meta.tag_info or '').strip()
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
@@ -2479,7 +2479,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # inbound binding (it filters on `.fos` suffix). Native module init
     # must call the generated `RemoteCalls::Subscribe_<Name>` binder on
     # the target side or `engine->VerifyBindedRemoteCalls()` asserts at
-    # engine startup.
+    # engine startup
     for tag_meta in user_tag_metas.get('RemoteCall', []):
         tag_info = (tag_meta.tag_info or '').strip()
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
@@ -2520,7 +2520,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
                     # `hstring=>int32`) — the internal naming layer codegen
                     # normalizes to. Skip the engine→unified step, which
                     # only understands C++ engine types like
-                    # `vector<int32_t>`, not unified suffixes like `int32[]`.
+                    # `vector<int32_t>`, not unified suffixes like `int32[]`
                     arg_type = unified_type_to_meta_type(arg_type_raw, valid_types)
                 except Exception as ex:
                     show_error('Invalid ///@ RemoteCall arg type ' + arg_type_raw, location, ex)
@@ -2542,7 +2542,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # which scans `.cppm` / `.ixx` modules from the Metadata pack and keeps
     # proto-bin layouts synchronized with runtime metadata. The parse path
     # remains here so authoring errors surface during codegen and other tags
-    # can resolve the declared entity.
+    # can resolve the declared entity
     valid_entity_flags = {'Global', 'HasProtos', 'HasStatics', 'HasAbstract'}
     reserved_entity_prefixes = ('Proto', 'Abstract', 'Static')
     for tag_meta in user_tag_metas.get('Entity', []):
@@ -2583,7 +2583,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     # MetadataBaker.cpp) — `.fos` and native module declarations both flow
     # through the Metadata pack at bake time. Codegen validates and stores
     # the declaration but does not emit a duplicate registration. No body,
-    # no flags.
+    # no flags
     for tag_meta in user_tag_metas.get('FixedType', []):
         tag_info = (tag_meta.tag_info or '').strip()
         location = tag_meta.abs_path + ' (' + str(tag_meta.line_index + 1) + ')'
@@ -2608,7 +2608,7 @@ def parse_user_tags(valid_types: set[str]) -> None:
     #     this entry on engine load.
     # Sync flags require non-Server target; Common target requires a sync
     # flag. Validation here is best-effort; the engine repeats the checks
-    # at metadata-registration time.
+    # at metadata-registration time
     valid_holder_flags = {'NoSync', 'OwnerSync', 'PublicSync', 'Persistent'}
     sync_flags = {'NoSync', 'OwnerSync', 'PublicSync'}
     for tag_meta in user_tag_metas.get('EntityHolder', []):
@@ -3180,7 +3180,7 @@ def append_enum_registration(helper_lines: list[str], register_lines: list[str])
             # re-export can distinguish them from script-declared
             # `///@ Enum` entries — the stub re-exports the latter
             # via `using ::NativeScripts::<EnumName>;` so user code
-            # sees the enum unqualified.
+            # sees the enum unqualified
             body_lines.append('meta->MarkEnumAsExported("' + enum_tag.group_name + '");')
 
         append_static_function(helper_lines, 'static void ' + function_name + '(EngineMetadata* meta)', body_lines)
@@ -3252,7 +3252,7 @@ def append_value_type_registration(helper_lines: list[str], register_lines: list
         # (`using ident_t = ident<int64_t>`, `using ipos32 = ipos<int32_t>`)
         # where the codegen tag has both names. Skip when identical
         # so default-registered ValueTypes (without an override) don't
-        # carry redundant data.
+        # carry redundant data
         if native_type and native_type != value_type_tag.name:
             body_lines.append('meta->SetValueTypeNativeType("' + value_type_tag.name +
                               '", "' + native_type + '");')
@@ -3353,7 +3353,7 @@ def append_entity_type_registration(register_lines: list[str], target: str) -> N
                 cpp_bool(entity_info.has_abstract) + ').get_no_const();')
         # Annotate per-role C++ class names from `///@ ExportEntity` —
         # NativeScriptSynth uses these to emit `using ::fo::<ServerClass>;`
-        # / `using ::fo::<ClientClass>;` in `NativeApi.<Target>.cppm`.
+        # / `using ::fo::<ClientClass>;` in `NativeApi.<Target>.cppm`
         if entity_info.server or entity_info.client:
             register_lines.append('meta->SetEntityClassNames("' + entity + '", "' +
                     (entity_info.server or '') + '", "' +
@@ -3375,7 +3375,7 @@ def append_property_registration(helper_lines: list[str], register_lines: list[s
         # Engine ExportProperty tags first to preserve the C++ static index
         # (`<Name>_RegIndex`) values codegen emits in GenericCode-Common.cpp.
         # User-origin properties register after so they get higher indices
-        # without shifting engine ones.
+        # without shifting engine ones
         body_lines: list[str] = []
         for prop_tag in codegen_tags['ExportProperty']:
             if prop_tag.entity == entity and not prop_tag.user_origin:
@@ -3496,7 +3496,7 @@ def append_event_registration(helper_lines: list[str], register_lines: list[str]
                 resolved_args = ', '.join('{"' + p.name + '", meta->ResolveComplexType("' + meta_type_to_unified_type(p.arg_type, self_entity=entity) + '"), ' + ('true' if p.nullable else 'false') + '}' for p in event_tag.args)
                 # `Exported = true` keeps Fire() hidden from scripts (engine
                 # fires, scripts only Subscribe). User-origin events declared
-                # via `///@ Event` are script-callable — keep Fire() exposed.
+                # via `///@ Event` are script-callable — keep Fire() exposed
                 exported_flag = 'false' if event_tag.user_origin else 'true'
                 body_lines.append('meta->RegisterEntityEvent("' + entity + '", EntityEventDesc { .Name = "' + event_tag.name + '", ' +
                         '.Args = {' + resolved_args + '}, .Exported = ' + exported_flag + ' });')
@@ -3551,7 +3551,7 @@ def append_user_setting_registration(helper_lines: list[str], register_lines: li
                 # the metadata bin (MetadataBaker resolves it from the
                 # applied config), while a native one is declared in a
                 # `.cppm` that the baker does not carry settings for —
-                # its default lives in the applied config only.
+                # its default lives in the applied config only
                 body_lines.append('meta->RegisterGameSetting("' + setting.name +
                                   '", meta->GetBaseType("' + setting.value_type +
                                   '"), "");')
@@ -3561,13 +3561,13 @@ def append_user_setting_registration(helper_lines: list[str], register_lines: li
                 # so `EngineMetadata::IsExportedGameSetting(name)` returns
                 # true; NativeScriptSynth uses that to discriminate
                 # engine vs script settings when synthesizing the
-                # NativeApi.<Role> Settings block.
+                # NativeApi.<Role> Settings block
                 body_lines.append('meta->MarkGameSettingAsExported("' + setting.name + '");')
                 # When the value type is a primitive base, also record
                 # the BaseTypeDesc — NativeScriptSynth reads it to emit
                 # `engine->Settings.<Field>` accessors with the right
                 # return type. Complex types (`arr.*` / `dict.*`) can't
-                # be resolved through GetBaseType.
+                # be resolved through GetBaseType
                 if '.' not in setting.value_type:
                     body_lines.append('meta->SetExportedGameSettingType("' + setting.name +
                                       '", meta->GetBaseType("' + setting.value_type + '"));')
@@ -3575,7 +3575,7 @@ def append_user_setting_registration(helper_lines: list[str], register_lines: li
                 # setting (including complex types). NativeScriptSynth
                 # uses this name to drive `ResolveComplexType` +
                 # `ComplexTypeToCpp` and emit the matching
-                # `vector<X>` / `map<K, V>` accessor.
+                # `vector<X>` / `map<K, V>` accessor
                 body_lines.append('meta->SetExportedGameSettingTypeName("' + setting.name +
                                   '", "' + setting.value_type + '");')
 
@@ -3622,7 +3622,7 @@ def append_user_remote_call_registration(helper_lines: list[str], register_lines
             continue
 
         is_inbound = (rc.target == target)
-        # Cross-side: outbound on the opposite of rc.target.
+        # Cross-side: outbound on the opposite of rc.target
         opposite = 'Client' if rc.target == 'Server' else 'Server'
         is_outbound = (target == opposite)
 
@@ -3630,12 +3630,12 @@ def append_user_remote_call_registration(helper_lines: list[str], register_lines
             continue
 
         # Build the RemoteCallDesc literal. `Args` is a list of `ArgDesc {name, type}`
-        # where `type` is the engine ComplexTypeDesc resolved via `meta->ResolveComplexType`.
+        # where `type` is the engine ComplexTypeDesc resolved via `meta->ResolveComplexType`
         args_init = ', '.join(
             '{"' + arg.name + '", meta->ResolveComplexType("' +
             meta_type_to_unified_type(arg.arg_type) + '")}' for arg in rc.args)
 
-        # Each block emits one Register{In|Out}boundRemoteCall call.
+        # Each block emits one Register{In|Out}boundRemoteCall call
         body_lines.append('{')
         body_lines.append('    RemoteCallDesc desc;')
         body_lines.append('    desc.Name = meta->Hashes.to_hashed_string("' + rc.name + '");')
@@ -3726,7 +3726,7 @@ def generate_metadata_registration(target: str, is_stub: bool) -> None:
     # the user-facing syntax errors out cleanly at codegen time and so
     # other user tags (Property targeting a user Entity, etc.) can
     # validate against the parsed set — but the actual emit is the
-    # baker's job.
+    # baker's job
     append_property_registration(helper_lines, register_lines, target)
     append_method_registration(extern_lines, helper_lines, register_lines, target, is_stub)
     append_event_registration(helper_lines, register_lines, target)
@@ -3829,7 +3829,7 @@ def run_codegen() -> None:
     # contract codegen.py still owns is purely metadata: the
     # per-method `MethodDesc::Target` field + the
     # MetadataRegistration-*.cpp stubs the tool links against to
-    # build its `EngineMetadata` view.
+    # build its `EngineMetadata` view
     parse_meta_files()
     parse_all_tags()
     hash_resolved_value_type_layouts()

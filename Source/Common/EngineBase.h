@@ -70,38 +70,20 @@ public:
     [[nodiscard]] auto GetInboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_inboundRemoteCalls; }
     [[nodiscard]] auto GetGameSetting(string_view name) const -> const BaseTypeDesc&;
     [[nodiscard]] auto GetGameSettings() const noexcept -> const auto& { return _gameSettings; }
-    // Exported = declared via the engine-side `///@ Export*` tag family
-    // (`ExportEnum`, `ExportSettings`, etc.) in engine source. The
-    // complement is script-declared via the unqualified forms
-    // (`///@ Enum`, `///@ Setting`) in `.fos` / `.cppm` files. The
-    // NativeScript bake uses this distinction when synthesizing the
-    // per-target module stub — engine-exported settings emit a
-    // direct-field getter (`engine->Settings.<Field>`), script-declared
-    // ones round-trip through `GetCustomSetting/SetCustomSetting`
-    // and need both the getter and the `Set_<Group_Key>` setter.
+    // Exported = declared in engine source via the `///@ Export*` tag family (`ExportEnum`, `ExportSettings`, ...), as opposed to script-declared via the unqualified `///@ Enum` / `///@ Setting`
+    // NativeScriptSynth emits a direct-field getter (`engine->Settings.<Field>`) for exported settings; script-declared ones use `GetCustomSetting`/`SetCustomSetting` and a `Set_<Group_Key>` setter
     [[nodiscard]] auto IsExportedEnum(string_view name) const noexcept -> bool { return _exportedEnums.contains(string(name)); }
     [[nodiscard]] auto IsExportedGameSetting(string_view name) const noexcept -> bool { return _exportedGameSettings.contains(string(name)); }
     [[nodiscard]] auto GetExportedGameSettings() const noexcept -> const auto& { return _exportedGameSettings; }
-    // Look up the `BaseTypeDesc` recorded for an engine-exported
-    // setting. Codegen emits the type alongside `MarkGameSettingAsExported`
-    // when the setting's value type is a primitive base type — that
-    // covers the bulk of `///@ ExportSettings`. Complex types
-    // (`arr.string`, `dict.string.string`, ...) skip the annotation;
-    // callers should fall through to the generated NativeApi.<Role>
-    // module surface for those.
+    // `BaseTypeDesc` recorded for an engine-exported setting; present only when the value type is a primitive base, since complex types (`arr.string`, `dict.string.string`, ...) skip the annotation
+    // Callers fall through to `FindExportedGameSettingTypeName` for those
     [[nodiscard]] auto FindExportedGameSettingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
     {
         const auto it = _exportedGameSettingsType.find(string(name));
         return it != _exportedGameSettingsType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
     }
-    // Raw value-type string for an engine-exported setting (e.g.
-    // `int32`, `arr.string`, `dict.string.string`). Codegen emits
-    // this alongside `MarkGameSettingAsExported` for every
-    // exported setting — including complex types that
-    // `_exportedGameSettingsType` (BaseTypeDesc-only) can't
-    // represent. NativeScriptSynth uses this to call
-    // `ResolveComplexType` + `ComplexTypeToCpp` and emit the
-    // matching `vector<X>` / `map<K, V>` accessor.
+    // Raw value-type string (`int32`, `arr.string`, `dict.string.string`, ...) recorded for an engine-exported setting, including the complex types `_exportedGameSettingsType` cannot represent
+    // NativeScriptSynth feeds it through `MetaToCpp` to emit the matching `vector<X>` / `map<K, V>` accessor
     [[nodiscard]] auto FindExportedGameSettingTypeName(string_view name) const noexcept -> nptr<const string>
     {
         const auto it = _exportedGameSettingsTypeName.find(string(name));
@@ -129,13 +111,8 @@ public:
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
-    // Annotate the per-role C++ class names for a registered entity type.
-    // Codegen emits this after `RegisterEntityType` for
-    // `///@ ExportEntity <Name> <Server> <Client>` — captures the pair
-    // so NativeScriptSynth can emit `using ::fo::<Server>;` /
-    // `using ::fo::<Client>;` in `NativeApi.<Target>.cppm`. Either name
-    // may be empty for engine-only entities; empty strings tell the
-    // baker to skip that role's re-export.
+    // Per-role C++ class names of a registered entity type (from `///@ ExportEntity <Name> <Server> <Client>`), so NativeScriptSynth can emit `using ::fo::<Server>;` / `using ::fo::<Client>;`
+    // in `NativeApi.<Target>.cppm`; an empty name means no re-export for that role
     void SetEntityClassNames(string_view name, string_view server_class, string_view client_class);
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
     void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
@@ -144,23 +121,15 @@ public:
     void RegisterValueType(string_view name);
     void RegisterValueType(string_view name, size_t native_size);
     void RegisterValueTypeLayout(string_view name, const vector<pair<string_view, string_view>>& layout);
-    // Annotate the C++ alias name for a registered ValueType. Codegen
-    // emits this after `RegisterValueType` for `///@ ExportValueType`
-    // tags whose meta name differs from the C++ source name (e.g. meta
-    // `ident` / C++ `ident_t`, meta `ipos` / C++ `ipos32`).
-    // NativeScriptSynth uses the annotation when emitting `using ::fo::*`
-    // re-exports in `NativeApi.<Target>.cppm` so the cppm references
-    // the actual engine-source alias.
+    // C++ alias name for a registered ValueType whose meta name differs from the source name (meta `ident` / C++ `ident_t`, meta `ipos` / C++ `ipos32`), from `///@ ExportValueType`
+    // NativeScriptSynth emits `using ::fo::*` re-exports in `NativeApi.<Target>.cppm` through it, so the cppm references the actual engine-source alias
     void SetValueTypeNativeType(string_view name, string_view native_type);
     void RegisterRefType(string_view name);
     void RegisterRefTypeLayout(string_view name, const vector<vector<string_view>>& layout);
     void RegisterRefTypeMethods(string_view name, vector<MethodDesc>&& methods);
     void RegisterRefTypeMethod(string_view name, MethodDesc&& method);
-    // Annotate the target role (`Common` / `Server` / `Client` / `Mapper`)
-    // for a registered RefType. Codegen emits this after `RegisterRefType`
-    // from the `///@ ExportRefType <Target> <Name>` first token.
-    // NativeScriptSynth uses it to skip server-only / client-only ref
-    // types when emitting `NativeApi.<Target>.cppm`.
+    // Target role (`Common` / `Server` / `Client` / `Mapper`) of a registered RefType, taken from the first token of `///@ ExportRefType <Target> <Name>`
+    // NativeScriptSynth uses it to skip server-only / client-only ref types when emitting `NativeApi.<Target>.cppm`
     void SetRefTypeTarget(string_view name, string_view target);
     void RegisterEntityMethods(string_view entity_name, vector<MethodDesc>&& methods);
     void RegisterEntityMethod(string_view entity_name, MethodDesc&& method);
@@ -170,17 +139,10 @@ public:
     void RegisterInboundRemoteCall(RemoteCallDesc&& remote_call);
     void RegisterGameSetting(string_view name, const BaseTypeDesc& type, string_view initial_value = {});
     void MarkGameSettingAsExported(string_view name);
-    // Annotate the BaseTypeDesc for an engine-exported setting whose
-    // value type resolves to a primitive base. Codegen emits this
-    // alongside `MarkGameSettingAsExported` so the baker can synthesise
-    // `engine->Settings.<Field>` accessors with the right return type.
-    // Skipped for complex types (`arr.*` / `dict.*`) — codegen.py's
-    // broader type mapper still owns those.
+    // `BaseTypeDesc` for an engine-exported setting whose value type resolves to a primitive base, so the synth can emit `engine->Settings.<Field>` accessors
+    // with the right return type; skipped for complex types (`arr.*` / `dict.*`), which `SetExportedGameSettingTypeName` records instead
     void SetExportedGameSettingType(string_view name, const BaseTypeDesc& type);
-    // Record the raw value-type string (`int32`, `arr.string`,
-    // `dict.string.string`, ...) for an engine-exported setting.
-    // Captures every exported setting, including complex types
-    // that `SetExportedGameSettingType` (BaseTypeDesc-only) skips.
+    // Raw value-type string (`int32`, `arr.string`, `dict.string.string`, ...) of an engine-exported setting; recorded for every exported setting, the complex ones included
     void SetExportedGameSettingTypeName(string_view name, string_view type_name);
     void MarkEnumAsExported(string_view name);
     void RegisterMigrationRules(unordered_map<hstring, unordered_map<hstring, unordered_map<hstring, hstring>>>&& migration_rules);
@@ -246,11 +208,11 @@ public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
     enum class RemoteCallHandlerMode : uint8_t
     {
-        // Reject any existing handler.
+        // Reject any existing handler
         Strict,
-        // Register a handler that a later authoritative backend may replace.
+        // Register a handler that a later authoritative backend may replace
         Fallback,
-        // Replace only a fallback; reject duplicate authoritative handlers.
+        // Replace only a fallback; reject duplicate authoritative handlers
         OverrideFallback,
     };
 
@@ -287,9 +249,7 @@ public:
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
-    // Dispatch a pre-decoded inbound RemoteCall to the registered handler. Derived `ServerEngine` /
-    // `ClientEngine` call this from the network packet handler. Also useful for synthetic in-process tests
-    // of inbound binders (no networking required).
+    // Dispatches a pre-decoded inbound RemoteCall to the registered handler: `ServerEngine` / `ClientEngine` call it from the network packet handler, in-process tests call it directly
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
     virtual void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept;
 

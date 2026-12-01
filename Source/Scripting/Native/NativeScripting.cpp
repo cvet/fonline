@@ -54,10 +54,8 @@ void InitNativeScripting(ptr<EngineMetadata> meta, const FileSystem& resources, 
 
     native_backend_ptr->Attach(meta);
 
-    // `registerModules` is the synth-emitted per-role dispatcher
-    // (`RegisterNativeScriptModules_Server`, etc.). Each
-    // Server/Client/Mapper startup and MasterBaker hand their own dispatcher
-    // in so only the right module set runs.
+    // `registerModules` is the synth-emitted per-role dispatcher (`RegisterNativeScriptModules_Server`, etc.); each Server/Client/Mapper startup and MasterBaker
+    // hand in their own so only the right module set runs
     if (registerModules != nullptr) {
         registerModules(native_backend_ptr->MakeContext(isBaker));
     }

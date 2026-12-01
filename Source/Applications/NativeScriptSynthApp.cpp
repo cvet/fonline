@@ -31,34 +31,8 @@
 // SOFTWARE.
 //
 
-// NativeScriptSynthApp.cpp — standalone build-time tool
-// (`LF_NativeScriptSynth`) that is the SOLE generator of every native
-// scripting source file (codegen.py emits none). It produces:
-//   - `NativeApi_ContextRpcMethods.h` and
-//     `NativeApi.{Common,Server,Client,Mapper,Baker}.cppm` from
-//     `EngineMetadata` populated by `Register{Server,Client,Mapper}StubMetadata`.
-//   - `NativeBindings-{Common,Server,Client,Mapper,Baker}.cpp` — the
-//     per-role dispatchers, built by scanning the user `.cppm` tree
-//     (argv[2]) for `export module NativeScripts.User.<Role>.<Name>;`
-//     plus each module's `void <Init>(const ModuleInitContext&)` entry.
-//
-// The stub registrations are compiled with `STUB_MODE=1` (set by
-// codegen.py in `MetadataRegistration-<Role>Stub.cpp`), which avoids
-// any `Server.h`/`Client.h`/`Mapper.h` includes — letting this tool
-// link against `CommonLib` + `NativeScriptSynth` only, keeping source
-// generation independent from the downstream NativeScripting libraries.
-//
-// Invocation: `LF_NativeScriptSynth <output_dir> [<native_scripts_dir>]`.
-// The CMake `NativeApiGeneration` custom command (Codegen.cmake)
-// drives it after `CodeGeneration`.
-//
-// Cross-side settings: each per-target bin starts with only its own
-// side's settings; we merge the others in (`MergeSettings`) so every
-// target's `.cppm` re-exports the full `NativeScripts::Settings::*`
-// surface. Per-target wrapper bodies pick their own role bin (via
-// the synth's `target_meta_lookup` callback) so server-only types
-// don't leak into Client/Mapper wrappers; the Common target gates
-// members through the Server∩Client intersection allowlist.
+// `LF_NativeScriptSynth` is the sole generator of the native scripting sources: `NativeApi_ContextRpcMethods.h`, `NativeApi.<Target>.cppm` and `NativeBindings-<Role>.cpp`
+// The CMake `NativeApiGeneration` custom command (Codegen.cmake) runs it after `CodeGeneration`; it links `CommonLib` + `NativeScriptSynth`, not the NativeScripting libraries
 
 #include "Common.h"
 
@@ -73,10 +47,7 @@
 
 FO_USING_NAMESPACE();
 
-// Writes `body` to `<output_dir>/<file_name>` in binary mode (so line
-// endings match codegen.py's output regardless of host platform).
-// Mirrors the `write_file` helper used by `ASCompilerApp` /
-// `BakerApp`.
+// Binary mode keeps the line endings host-independent, like codegen.py's output and the `write_file` helpers of `ASCompilerApp` / `BakerApp`
 static void WriteOutput(string_view output_dir, string_view file_name, string_view body)
 {
     FO_TRACE_ZONE(Script);
@@ -97,16 +68,8 @@ static void WriteOutput(string_view output_dir, string_view file_name, string_vi
     logging::write("NativeScriptSynth: emitted {} ({} bytes)", file_name, body.size());
 }
 
-// Per-target `EngineMetadata` populated by the matching stub
-// registration. The `EngineMetadata` constructor takes a
-// `function<void()>` registrator that runs during construction — we
-// need a pointer to the partially-constructed `EngineMetadata` to
-// pass to the stub functions, so we follow the same inheritance
-// trick `BakerServerEngine` uses in `Baker.cpp:770`.
-//
-// Common and Baker share the Server bin — server-side stub
-// registration carries the union of metadata that user code
-// addresses through the Common target.
+// Deriving from `EngineMetadata` lets the stub registrator, which runs inside the constructor, receive the partially-constructed instance; `BakerServerEngine` does the same
+// Common and Baker targets share this Server bin, so the server stub registration carries the metadata union that Common-target user code addresses
 class StandaloneServerMetadata final : public EngineMetadata
 {
 public:
@@ -147,19 +110,8 @@ static auto BuildMetadata(string_view target) -> unique_ptr<EngineMetadata>
     return safe_alloc::make_unique<StandaloneServerMetadata>();
 }
 
-// Build the Common-target allowlist: for each entity registered
-// in `server`, collect the set of member names (methods, events,
-// property setter names `Set<Name>`) that ALSO appear on the same
-// entity in `client`. Members in this intersection are the
-// platform-safe surface — present regardless of which engine
-// binary user code links into. Mirrors codegen.py's
-// `_native_method_visible_in_target(method.target, 'Common')`
-// which lets only `method.target == 'Common'` methods through.
-//
-// The result is consulted by the synth via the
-// `is_member_visible` callback to gate per-target emission of
-// wrapper class bodies for the Common target. Non-Common targets
-// see the unfiltered per-bin metadata.
+// Per entity, the Server∩Client intersection of member names (methods, events, `Set<Name>` setters) is the platform-safe surface Common-target user code may address in any engine binary
+// `is_member_visible` gates the Common wrapper bodies on it; the other targets see the unfiltered per-bin metadata
 static auto BuildCommonAllowlist(const EngineMetadata& server, const EngineMetadata& client) -> unordered_map<string, unordered_set<string>>
 {
     FO_TRACE_ZONE(Script);
@@ -217,15 +169,8 @@ static auto BuildCommonAllowlist(const EngineMetadata& server, const EngineMetad
     return result;
 }
 
-// Merge settings from `donor` into `recipient`, skipping entries
-// already present in `recipient`. `EngineMetadata::FinalizeRegistration`
-// is called only from `BaseEngine`'s constructor — a plain
-// `EngineMetadata` instance leaves `_registrationFinalized` false
-// even after its stub-registration callback runs, so post-hoc
-// `RegisterGameSetting` / `MarkGameSettingAsExported` calls are
-// legal. We use this to build a union-of-sides settings view on
-// the Server bin for the Common cppm re-export, matching codegen.py
-// which emits the union from its Python-side metadata.
+// A bare `EngineMetadata` does not finalize itself: `FinalizeRegistration` is invoked by `BaseEngine`'s constructor, not by the stub registration, so settings can still be registered afterwards
+// The union of all sides' settings lets every target's `.cppm` re-export the same flat `NativeScripts::Settings::*` surface
 static void MergeSettings(EngineMetadata& recipient, const EngineMetadata& donor)
 {
     FO_TRACE_ZONE(Script);
@@ -248,9 +193,7 @@ static void MergeSettings(EngineMetadata& recipient, const EngineMetadata& donor
         if (recipient.IsExportedGameSetting(name)) {
             continue;
         }
-        // Order matters: `SetExportedGameSettingType` /
-        // `SetExportedGameSettingTypeName` assert the setting is
-        // already in `_exportedGameSettings`.
+        // Order matters: `SetExportedGameSettingType` / `SetExportedGameSettingTypeName` assert the setting is already in `_exportedGameSettings`
         recipient.MarkGameSettingAsExported(name);
         if (nptr<const BaseTypeDesc> type_desc = donor.FindExportedGameSettingType(name); type_desc) {
             recipient.SetExportedGameSettingType(name, *type_desc);
@@ -273,11 +216,7 @@ int main(int argc, char** argv)
         CommandLineArgs args {numeric_cast<int32_t>(argc), argv};
         InitApp(args, AppInitFlags::DisableLogTags);
 
-        // argv layout: 0=exe, 1=output_dir, 2=native_scripts_dir
-        // (optional — empty when the project has no user native
-        // scripts; the dispatcher then emits empty bodies so the
-        // `RegisterNativeScriptModules_<Role>` symbols still
-        // resolve at engine link time).
+        // argv: 1=output_dir, 2=native_scripts_dir (optional — empty when the project has no user native scripts)
         if (argc < 2) {
             logging::write("Usage: LF_NativeScriptSynth <output_dir> [<native_scripts_dir>]");
             exit_app(false);
@@ -290,22 +229,13 @@ int main(int argc, char** argv)
             logging::write("NativeScriptSynth: native scripts dir = {}", native_scripts_dir);
         }
 
-        // Build per-target metadata via the matching stub
-        // registration. Each bin carries its side's entity types,
-        // methods, properties, events, and (initially) its own
-        // settings. Settings are then unioned across sides so each
-        // target's `.cppm` re-exports the same flat
-        // `NativeScripts::Settings::*` surface codegen.py emits.
+        // One bin per side, registered by its matching stub; each bin initially carries only its own side's settings
         auto meta_server = BuildMetadata("Server");
         auto meta_client = BuildMetadata("Client");
         auto meta_mapper = BuildMetadata("Mapper");
 
-        // For the `.cppm` Settings re-export codegen.py emits the
-        // UNION of all sides' settings on every target — Common-
-        // target user code is allowed to read `Settings::Client_Foo`
-        // even though `Client_Foo` is client-side. Replicate that
-        // breadth by merging the other sides' settings into each
-        // target bin before synth.
+        // Every target re-exports the union of all sides' settings: Common-target user code may read `Settings::Client_Foo` although `Client_Foo` is client-side
+        // so the other sides' settings are merged into each bin before synthesis
         MergeSettings(*meta_server, *meta_client);
         MergeSettings(*meta_server, *meta_mapper);
         MergeSettings(*meta_client, *meta_server);
@@ -313,16 +243,8 @@ int main(int argc, char** argv)
         MergeSettings(*meta_mapper, *meta_server);
         MergeSettings(*meta_mapper, *meta_client);
 
-        // The in-memory native API union and NativeApi_ContextRpcMethods.h
-        // come off the server bin — it has the union of entity types user
-        // code addresses through the Common / Baker target.
-        // Per-target metadata lookup — wrapper class bodies pick
-        // their methods/properties/events from the matching role's
-        // bin so Server-only types don't leak into Client/Mapper
-        // wrappers (e.g. `OnStaticItemWalk` event referencing
-        // `fo::StaticItem*`). Common target reads the union (server
-        // bin) which carries everything Common-targeted user code
-        // should see.
+        // Wrapper bodies take their members from the matching role's bin so Server-only types (e.g. `OnStaticItemWalk` referencing `fo::StaticItem*`) stay out of Client/Mapper
+        // `nullptr` for Common makes the synth fall back to the passed `meta`, the server bin carrying the union that Common/Baker user code addresses
         const auto target_meta_lookup = [&](string_view target) -> const EngineMetadata* {
             if (target == "Server") {
                 return meta_server.get();
@@ -333,15 +255,10 @@ int main(int argc, char** argv)
             if (target == "Mapper") {
                 return meta_mapper.get();
             }
-            // "Common" → union bin (also the default since the
-            // single-arg synth uses the passed `meta` for missing
-            // lookups).
+            // "Common" falls back to the passed `meta`, the union bin, as does any unknown target
             return nullptr;
         };
-        // Common-target intersection allowlist. Build it from
-        // Server∩Client so the Common wrapper only references
-        // members present on both sides (no server-only types
-        // leak in).
+        // The Common wrapper may reference only the members present on both sides
         const auto common_allowlist = BuildCommonAllowlist(*meta_server, *meta_client);
         const auto is_member_visible = [&](string_view target, string_view entity, string_view member) -> bool {
             if (target != "Common") {
@@ -353,13 +270,11 @@ int main(int argc, char** argv)
             }
             return it->second.contains(string(member));
         };
+        // The RPC methods header comes off the server bin, the metadata union
         WriteOutput(output_dir, "NativeApi_ContextRpcMethods.h", SynthesizeNativeApiContextRpcMethods(*meta_server));
 
-        // Complete per-target module interfaces. Client/Mapper use their
-        // own bin (so `import NativeApi.Client;` resolves to
-        // CritterView etc., not Critter). Common / Server / Baker
-        // share the server bin — Common and Baker live in the
-        // Common-target wrapper space which is server-side-flavored.
+        // Client/Mapper `.cppm` modules come off their own bin so `import NativeApi.Client;` resolves to `CritterView` rather than `Critter`;
+        // Common, Server and Baker share the server bin, the server-side-flavored space their wrappers live in
         for (const auto& target : {"Common", "Server", "Client", "Mapper", "Baker"}) {
             ptr<EngineMetadata> target_meta = meta_server;
             if (string_view {target} == "Client") {
@@ -375,15 +290,8 @@ int main(int argc, char** argv)
             WriteOutput(output_dir, stub_name, SynthesizeNativeApiModule(target, *target_meta, native_api_surface));
         }
 
-        // Per-role dispatcher (`NativeBindings-<Role>.cpp`). Scan
-        // the user `.cppm` tree for `export module
-        // NativeScripts.User.<Role>.<Name>;` + the module's
-        // `void <Init>(const ModuleInitContext&)` entry points,
-        // bucket by role, emit the dispatcher for every role
-        // (empty body when a role has no user modules so the
-        // `RegisterNativeScriptModules_<Role>` symbol still
-        // resolves). This was codegen.py's last native-scripting
-        // output — moving it here completes the codegen retirement.
+        // `NativeBindings-<Role>.cpp` dispatchers come from the user `.cppm` tree bucketed by role; every role gets one, empty when it has no user modules,
+        // so the `RegisterNativeScriptModules_<Role>` symbols resolve at engine link time
         const auto role_modules = ScanNativeScriptModules(std::filesystem::path {fs::make_path(native_scripts_dir)});
 
         for (const auto& role : GetNativeScriptRoles()) {

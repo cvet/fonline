@@ -177,7 +177,7 @@ endif()
 # C++20 named modules need a narrower CMake/compiler/generator matrix than the
 # rest of the engine. Keep the general toolchain support above unchanged, but
 # fail early with an actionable diagnostic when Native scripting is explicitly
-# enabled on a combination CMake cannot scan.
+# enabled on a combination CMake cannot scan
 if(FO_NATIVE_SCRIPTING)
     if(CMAKE_VERSION VERSION_LESS 3.28)
         AbortMessage("Native scripting requires CMake 3.28 or newer for CXX_MODULES file sets (found ${CMAKE_VERSION})")

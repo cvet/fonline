@@ -31,20 +31,8 @@
 // SOFTWARE.
 //
 
-// NativeScriptSynth.cpp — code emitters for the native scripting
-// surface (`NativeApi.<Target>.cppm`,
-// `NativeApi_ContextRpcMethods.h`, `NativeBindings-<Target>.cpp`).
-// Driven by the standalone build-time tool `LF_NativeScriptSynth`
-// (Engine/Source/Applications/NativeScriptSynthApp.cpp), which emits
-// these files at engine codegen time, before `NativeScripting` /
-// `NativeScripts_<Role>` libs compile. codegen.py no longer emits
-// any native scripting files — see Docs/NativeScripting.md.
-//
-// Inputs: `EngineMetadata` reads (entity types / methods /
-// properties / events / settings / value types / ref types / enums /
-// RemoteCalls) plus, for the dispatcher, a pre-scanned user-module
-// list. No `BakingContext`, `FileCollection`, or `Baker.h`
-// dependency — this TU links against `CommonLib` only.
+// Code emitters for the native scripting surface (`NativeApi.<Target>.cppm`, `NativeApi_ContextRpcMethods.h`, `NativeBindings-<Target>.cpp`),
+// run by `LF_NativeScriptSynth` at engine codegen time from `EngineMetadata` and a pre-scanned user-module list; links `CommonLib` only
 
 #include "NativeScriptSynth.h"
 
@@ -282,34 +270,12 @@ static auto DetectRoleFromModuleName(string_view module_name) -> string
     return "";
 }
 
-// Map a codegen meta type to a C++ type usable in the native wrapper
-// surface. Mirrors `_native_meta_to_cpp` in codegen.py — see that
-// function for the contract details. Returns nullopt for unsupported
-// types so callers (wrapper method / property / event emitters) can
-// skip the entry.
-//
-// Args:
-//   `target` — current build target (`Common` / `Server` / `Client` /
-//     `Mapper`). Decides which engine subclass an entity meta type
-//     resolves to (e.g. meta `Critter` on Server → `fo::Critter`, on
-//     Client → `fo::CritterView`).
-//   `as_engine_ptr` — when true, entity meta types collapse to raw
-//     engine pointers (`fo::CritterView*`) instead of the wrapper
-//     class (`NativeScripts::Critter`). Used for extern declarations
-//     and types nested inside containers where the engine signature
-//     must match exactly.
-//   `pass_in` — when true, the type is used as a function INPUT.
-//     Engine convention: `string` / `any` pass-in become `string_view`;
-//     `arr.X` / `dict.K.V` pass-in collapse to `readonly_vector<X>` /
-//     `readonly_map<K, V>` (= `const vector<T>&` / `const map<K, V>&`).
+// Map a codegen meta type to the C++ type of the native wrapper surface; nullopt for unsupported types so callers skip the entry
+// `as_engine_ptr` yields `fo::` pointers instead of `NativeScripts::` wrappers, `pass_in` yields the input forms `string_view`, `readonly_vector` and `readonly_map`
 static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_view target, bool as_engine_ptr, bool pass_in) -> optional<string>;
 
-// Per-target engine class for an entity meta type. Mirrors
-// `_native_entity_engine_class` in codegen.py. `Game` resolves to the
-// matching engine handle (`ServerEngine` / `ClientEngine` /
-// `MapperEngine` / `BaseEngine`); other entities resolve to the
-// `ServerClassName` / `ClientClassName` recorded by
-// `SetEntityClassNames`.
+// Per-target engine class for an entity meta type: `Game` is the role's engine handle (`ServerEngine` / `ClientEngine` / `MapperEngine` / `BaseEngine`),
+// other entities take the `ServerClassName` / `ClientClassName` recorded by `SetEntityClassNames` for the target
 static auto EntityEngineClass(const EngineMetadata& meta, string_view entity, string_view target) -> string
 {
     if (entity == "Game") {
@@ -337,12 +303,8 @@ static auto EntityEngineClass(const EngineMetadata& meta, string_view entity, st
         }
         return "FO_NAMESPACE_NAME::" + type_desc.ClientClassName;
     }
-    // Common (and the Baker shim): use the specific class only
-    // when it's symmetric across server/client (e.g. `ImGui` /
-    // `ScriptImGui`); otherwise the wrapper's engine class
-    // collapses to `fo::Entity` since neither Server.h nor
-    // Client.h is included for the Common target. Mirrors
-    // codegen.py:_native_wrapper_engine_class.
+    // Common (and the Baker shim): the specific class only when server and client agree on it, else `fo::Entity` —
+    // neither `Server.h` nor `Client.h` is included for the Common target
     if (!type_desc.ServerClassName.empty() && type_desc.ServerClassName == type_desc.ClientClassName) {
         return "FO_NAMESPACE_NAME::" + type_desc.ServerClassName;
     }
@@ -350,7 +312,7 @@ static auto EntityEngineClass(const EngineMetadata& meta, string_view entity, st
 }
 
 // Split a meta type into (base, is_ref). Trailing `.ref` segment
-// flags a reference-passing slot.
+// flags a reference-passing slot
 static auto StripRef(string_view meta_type) -> pair<string, bool>
 {
     if (meta_type.ends_with(".ref")) {
@@ -359,7 +321,7 @@ static auto StripRef(string_view meta_type) -> pair<string, bool>
     return {string(meta_type), false};
 }
 
-// Split a string on a single-character delimiter, returning the parts.
+// Split a string on a single-character delimiter, returning the parts
 static auto SplitOn(string_view s, char delim) -> vector<string>
 {
     vector<string> result;
@@ -374,10 +336,7 @@ static auto SplitOn(string_view s, char delim) -> vector<string>
     return result;
 }
 
-// Lookup the `NativeType` annotation for a meta value type. Returns
-// the annotated alias when codegen recorded one (`ident` →
-// `ident_t`), otherwise echoes the meta name. Returns nullopt if
-// the name isn't a registered value type.
+// `NativeType` alias recorded for a meta value type (`ident` → `ident_t`), else the meta name; nullopt when the name isn't a value type
 static auto ResolveValueTypeNative(const EngineMetadata& meta, string_view name) -> optional<string>
 {
     const auto& layouts = meta.GetStructLayouts();
@@ -413,7 +372,7 @@ static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_
     const string& head = parts[0];
 
     // Engine convention: pass-in string / any becomes `string_view`.
-    // Return types and ref parameters stay `string` / `any_t`.
+    // Return types and ref parameters stay `string` / `any_t`
     if ((head == "string" || head == "any") && pass_in && !is_ref) {
         string result = "FO_NAMESPACE_NAME::string_view";
         if (is_ref) {
@@ -438,25 +397,19 @@ static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_
         result = as_engine_ptr ? "FO_NAMESPACE_NAME::Entity*" : "NativeScripts::Entity";
     }
     else if (head == "SELF_ENTITY") {
-        // Inside callback signatures `ScriptSelfEntity*` is the
-        // engine's base `Entity*` typedef. Callbacks always marshal
-        // through the base pointer; user code downcasts in the
-        // lambda body.
+        // Inside callback signatures `ScriptSelfEntity*` is the engine's base `Entity*` typedef;
+        // callbacks marshal through the base pointer and user code downcasts in the lambda body
         result = "FO_NAMESPACE_NAME::Entity*";
     }
     else if (const auto vt = ResolveValueTypeNative(meta, head); vt.has_value()) {
         result = "FO_NAMESPACE_NAME::" + *vt;
     }
     else if (meta.IsEntityRelative(head) || (meta.GetRefTypes().contains(head) && !meta.GetRefTypes().at(head).Target.empty())) {
-        // Heap-allocated engine objects accessed by pointer (engine
-        // ref types like `DialogPack` + auto-synthesized entity
-        // relatives like `ProtoCritter`, `StaticCritter`).
+        // Heap-allocated engine objects accessed by pointer: engine ref types (`DialogPack`) and synthesized entity relatives (`ProtoCritter`)
         result = "FO_NAMESPACE_NAME::" + head + "*";
     }
     else if (head == "arr" && parts.size() >= 2) {
-        // Recurse on the inner type. Always pass as_engine_ptr=true
-        // so the engine instantiation matches — engine functions
-        // return `vector<CritterView*>` etc.
+        // The inner type maps with as_engine_ptr=true so the instantiation matches what engine functions return (`vector<CritterView*>`)
         string inner_meta = parts[1];
         for (size_t i = 2; i < parts.size(); ++i) {
             inner_meta += "." + parts[i];
@@ -490,7 +443,7 @@ static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_
         }
     }
     else if (head == "callback" && parts.size() >= 2) {
-        // callback.<Ret>|<Arg1>|<Arg2>|... — pipe-delimited inner.
+        // callback.<Ret>|<Arg1>|<Arg2>|... — pipe-delimited inner
         string inner_raw = parts[1];
         for (size_t i = 2; i < parts.size(); ++i) {
             inner_raw += "." + parts[i];
@@ -518,10 +471,7 @@ static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_
         result += ">";
     }
     else if (meta.GetAllEnums().contains(head) && meta.IsExportedEnum(head)) {
-        // Engine-exported enums live in `fo::`. Script-declared enums
-        // live in `NativeScripts::` and would need a different
-        // resolution path — codegen currently emits them as bare
-        // names with no namespace prefix from user code.
+        // Engine-exported enums live in `fo::`; script-declared enums are bare names in user code and stay unmapped (nullopt)
         result = "FO_NAMESPACE_NAME::" + head;
     }
     else {
@@ -534,10 +484,8 @@ static auto MetaToCpp(const EngineMetadata& meta, string_view meta_type, string_
     return result;
 }
 
-// Map an engine-resolved `ComplexTypeDesc` (the form `MethodDesc::Args` /
-// `MethodDesc::Ret` carry at runtime) to a C++ type string. Dispatches
-// on `Kind` and chains through `MetaToCpp` for the base/key types.
-// Returns nullopt on unsupported types so callers can skip the method.
+// Map an engine-resolved `ComplexTypeDesc` (the form `MethodDesc::Args` / `MethodDesc::Ret` carry) to a C++ type string,
+// chaining through `MetaToCpp` for the base/key types; nullopt on unsupported types so callers can skip the method
 static auto ComplexTypeToCpp(const EngineMetadata& meta, const ComplexTypeDesc& type, string_view target, bool as_engine_ptr, bool pass_in) -> optional<string>
 {
     if (type.Kind == ComplexTypeKind::None) {
@@ -614,30 +562,8 @@ static auto ComplexTypeToCpp(const EngineMetadata& meta, const ComplexTypeDesc& 
     return std::nullopt;
 }
 
-// Synthesize `NativeApi_ContextRpcMethods.h` — the file
-// `NativeScriptCore.h` `#include`-s inside the `struct ModuleInitContext`
-// body. Each line is an inline member definition of `ModuleInitContext`
-// — no namespace wrapper, no class qualifier, no `static`. Per
-// native-side `///@ RemoteCall` tag we emit two methods on the
-// context:
-//
-//   - `<Name>(caller, args...)` — outbound, forwards to
-//     `SendRemoteCall<Args...>(name, caller, args...)`.
-//   - `Bind_<Name>(handler)` — inbound binder template, forwards
-//     to `BindRemoteCall<Args...>(name, handler)`.
-//
-// Both are sugar over the generic `SendRemoteCall<Args...>` /
-// `BindRemoteCall<Args...>` member templates declared earlier in
-// the struct body — call sites become `ctx.<Name>(caller, args...)` /
-// `ctx.Bind_<Name>(handler)`. Mirrors `_native_render_context_rpc_methods`
-// in codegen.py.
-//
-// User-origin native RemoteCalls are identified by
-// `RemoteCallDesc::SubsystemHint == "native"` — codegen.py emits this
-// tag for `///@ RemoteCall` declarations in `.cppm` files; AS-baked
-// RemoteCalls from `.fos` files carry the matching `.fos` hint
-// instead and are skipped here (AS owns their binding through the
-// `BindAngelScriptRemoteCalls` path).
+// Synthesize `NativeApi_ContextRpcMethods.h`, which `NativeScriptCore.h` includes inside the `struct ModuleInitContext` body: every
+// line is an inline member (`<Name>(caller, args...)` and `Bind_<Name>(handler)` per native `///@ RemoteCall`), no namespace wrapper, class qualifier or `static`
 auto SynthesizeNativeApiContextRpcMethods(const EngineMetadata& meta) -> string
 {
     string body;
@@ -655,10 +581,8 @@ auto SynthesizeNativeApiContextRpcMethods(const EngineMetadata& meta) -> string
     body += "// `ctx.<Name>(caller, args...)` / `ctx.Bind_<Name>(handler)`.\n";
     body += "\n";
 
-    // Collect native-origin RemoteCalls. Outbound and inbound
-    // metadata maps each have one entry per RemoteCall name (on the
-    // appropriate side); we dedupe by name across both maps so the
-    // emit is symmetric.
+    // Native-origin RemoteCalls carry `SubsystemHint == "native"` (from `///@ RemoteCall` in `.cppm`); AS-baked `.fos` ones carry
+    // the `.fos` hint and are skipped (AS binds them itself). Dedupe by name across the outbound and inbound maps for a symmetric emit
     struct RcEntry
     {
         string Name;
@@ -680,9 +604,7 @@ auto SynthesizeNativeApiContextRpcMethods(const EngineMetadata& meta) -> string
     collect(meta.GetOutboundRemoteCalls());
     collect(meta.GetInboundRemoteCalls());
 
-    // Stable emission order — sort by name lexicographically. Codegen
-    // emits in parse-order but the runtime metadata map is
-    // unordered, so we settle for deterministic-by-name.
+    // Sort by name: the runtime metadata map is unordered, so lexicographic order is the only deterministic one
     vector<string> names;
     names.reserve(by_name.size());
     for (const auto& [name, _] : by_name) {
@@ -727,44 +649,35 @@ auto SynthesizeNativeApiContextRpcMethods(const EngineMetadata& meta) -> string
         }
 
         // Outbound member function — compile-time-checked args,
-        // forwards to the generic SendRemoteCall on the same context.
+        // forwards to the generic SendRemoteCall on the same context
         body += "void " + name + "(::FO_NAMESPACE_NAME::ptr<::FO_NAMESPACE_NAME::Entity> caller" + params_suffix + ") const {\n";
         body += "    SendRemoteCall<" + type_list + ">(\"" + name + "\", caller" + args_forward + ");\n";
         body += "}\n";
 
         // Inbound binder template — handler signature enforced by
-        // the generic BindRemoteCall<Args...> instantiation.
+        // the generic BindRemoteCall<Args...> instantiation
         body += "template<typename Handler>\n";
         body += "void Bind_" + name + "(Handler handler) const {\n";
         body += "    BindRemoteCall<" + type_list + ">(\"" + name + "\", std::move(handler));\n";
         body += "}\n";
     }
 
-    // Codegen-emitted version has a blank line separator after the
-    // header comment; mirror it so diff(codegen, baker) only shows
-    // parse-order vs lexicographic-order divergences for the
-    // RemoteCall declarations themselves.
+    // The blank line after the header comment belongs to the emitted layout, not to the header text
     return body;
 }
 
-// Synthesize the declarations owned by each NativeApi.<Role> module.
-// The caller embeds this union surface in a named-module purview with
-// one NATIVE_SCRIPTS_TARGET_<ROLE> selector active.
+// Declarations owned by each NativeApi.<Role> module; the caller embeds this union surface in a named-module purview
+// with one NATIVE_SCRIPTS_TARGET_<ROLE> selector active
 auto SynthesizeNativeApiSurface(const EngineMetadata& meta) -> string
 {
-    // Single-bin call — uses `meta` for every per-target wrapper
-    // body. Suitable when the caller doesn't have separate
-    // role-specific bins (the in-baker-chain path). Stand-alone
-    // builds with proper Server/Client/Mapper bins should call the
-    // multi-bin overload to avoid cross-target type leakage.
+    // Single-bin call: `meta` serves every target's wrapper bodies; callers holding separate role bins must use the multi-bin
+    // overload to avoid cross-target type leakage
     return SynthesizeNativeApiSurface(meta, [](string_view) -> const EngineMetadata* { return nullptr; });
 }
 
 auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const EngineMetadata*(string_view target_name)>& target_meta_lookup) -> string
 {
-    // Two-arg call — accept every member visible in the picked-up
-    // per-target metadata. Equivalent to a member-allowlist that
-    // always returns true.
+    // Two-arg call — every member of the per-target metadata is visible (an allowlist that always returns true)
     return SynthesizeNativeApiSurface(meta, target_meta_lookup, [](string_view, string_view, string_view) { return true; });
 }
 
@@ -784,15 +697,12 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         auto_property_enums.emplace(string {type_name.as_str()} + "Property");
     }
 
-    // Open the NativeScripts namespace and emit the complete union surface.
+    // Open the NativeScripts namespace and emit the complete union surface
     body += "namespace NativeScripts {\n";
     body += "\n";
 
-    // Wrapper class forward decls — every entity in metadata + the
-    // generic `Entity` class so wrapper bodies can refer to each
-    // other in any order regardless of per-target gating. Iterate
-    // `meta.GetEntityTypes()` and sort lexicographically so the
-    // emission is deterministic across bake runs.
+    // Forward-declare every wrapper class plus the generic `Entity` so bodies can refer to each other in any order regardless of
+    // per-target gating; sorted lexicographically for a deterministic emission
     vector<string> wrapper_entity_names;
     for (const auto& [type_name, _type_desc] : meta.GetEntityTypes()) {
         wrapper_entity_names.emplace_back(type_name.as_str());
@@ -815,13 +725,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
     body += "};\n";
     body += "\n";
 
-    // RefType aliases — heap-allocated engine objects accessed by
-    // pointer. The script side spells them as plain pointer aliases
-    // so user code writes `DialogPack dp = ...;` not
-    // `fo::DialogPack* dp = ...;`. Iterate `meta->GetRefTypes()`
-    // (engine-exported only; user-origin `///@ RefType` tags from
-    // `.fos` files have empty `Target` and no `fo::<Name>` alias to
-    // chain through).
+    // RefType aliases hide the pointer (`using DialogPack = fo::DialogPack*;`) so user code writes `DialogPack dp = ...`;
+    // engine-exported only: user-origin `///@ RefType` tags have an empty `Target` and no `fo::<Name>` alias to chain through
     vector<string> ref_alias_names;
     for (const auto& [name, desc] : meta.GetRefTypes()) {
         if (desc.Target.empty()) {
@@ -830,26 +735,35 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         ref_alias_names.emplace_back(name);
     }
     std::ranges::sort(ref_alias_names);
+
+    // An engine ref type declared in a role-only header resolves only in the targets whose module includes that header
+    static const unordered_map<string_view, string_view> kRoleOnlyRefTypes {{"ServerImage", "NATIVE_SCRIPTS_TARGET_SERVER"}};
     for (const auto& name : ref_alias_names) {
+        auto role_it = kRoleOnlyRefTypes.find(name);
+        bool role_only {role_it != kRoleOnlyRefTypes.end()};
+
+        if (role_only) {
+            body += "#if defined(";
+            body += role_it->second;
+            body += ")\n";
+        }
+
         body += "using ";
         body += name;
         body += " = FO_NAMESPACE_NAME::";
         body += name;
         body += "*;\n";
+
+        if (role_only) {
+            body += "#endif\n";
+        }
     }
     if (!ref_alias_names.empty()) {
         body += "\n";
     }
 
-    // User-origin enum bodies — script-declared `///@ Enum` tags in
-    // user `.cppm` files. The role modules emit the full `enum class
-    // Name : underlying { Key = Value, ... };` so user code can
-    // reference values as `Name::Key`. Engine-exported enums
-    // (`///@ ExportEnum`) live in the engine source under their
-    // own headers and are forward-declared earlier in the file.
-    // Skip auto-property enums (`<Entity>Property`) — those are
-    // `using ScriptEnum_uint16` aliases owned by ScriptSystem.h
-    // that would conflict with an `enum class` definition.
+    // Full `enum class Name : underlying { ... }` bodies for script-declared `///@ Enum` tags (exported enums live in engine headers);
+    // auto-property enums (`<Entity>Property`) are `ScriptEnum_*` aliases owned by ScriptSystem.h and would conflict with a definition
     vector<string> user_enum_names;
     for (const auto& [enum_name, _entries] : meta.GetAllEnums()) {
         if (meta.IsExportedEnum(enum_name)) {
@@ -896,9 +810,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         }
 
         const auto& entries = meta.GetAllEnums().at(enum_name);
-        // Stable order — entries come from an unordered_map so sort
-        // by value (matches `///@ Enum` source order when keys are
-        // implicitly numbered 0, 1, 2, ...).
+        // Entries come from an unordered_map: sort by value, then key, which matches `///@ Enum` source order for implicit numbering
         vector<pair<string, int32_t>> ordered_entries;
         ordered_entries.reserve(entries.size());
         for (const auto& [key, value] : entries) {
@@ -922,20 +834,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         body += "\n";
     }
 
-    // Settings accessors — mirror codegen.py's `_native_render_settings_block`.
-    //
-    // Engine-exported settings (`///@ ExportSettings`) resolve to a
-    // C++ field on `GlobalSettings` (`engine->Settings-><Field>`,
-    // where `Field` is the post-dot part of the setting name).
-    // User-origin settings (`///@ Setting` in user `.cppm` files)
-    // have no struct field — they round-trip through
-    // `engine->Settings->GetCustomSetting(name)` /
-    // `SetCustomSetting(name, any_t(...))` with type-specific
-    // parsing helpers from `strvex` / `any_t` / `strex`.
-    // Inside `NativeScripts::Settings` the engine's `float32_t` /
-    // `float64_t` typedefs aren't visible (they live in `fo::`), so
-    // qualify them. Integer types are stdlib globals so plain names
-    // work; string/hstring already qualify themselves.
+    // Settings accessors: exported settings (`///@ ExportSettings`) read a `GlobalSettings` field, user settings (`///@ Setting` in
+    // `.cppm`) round-trip through `GetCustomSetting` / `SetCustomSetting`; engine typedefs are invisible in `NativeScripts::Settings`, hence the qualification
     auto base_type_to_cpp = [](const BaseTypeDesc& bt) -> string {
         if (bt.IsBool) {
             return "bool";
@@ -978,9 +878,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         }
         return "";
     };
-    // Map a BaseTypeDesc to the strvex/any parser snippet for
-    // GetCustomSetting-based user-origin settings. Mirrors
-    // codegen.py:3704-3722. Returns empty for unsupported types.
+    // `GetCustomSetting` parse expression for a user-origin setting's type; empty for unsupported types
     auto user_parse_expr = [](const BaseTypeDesc& bt, const string& setting_name, const string& cpp_type) -> string {
         const string getter = "engine->Settings->GetCustomSetting(\"" + setting_name + "\")";
         if (bt.IsBool) {
@@ -1003,9 +901,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         }
         return "";
     };
-    // Map a BaseTypeDesc to the `any_t(...)` set-expression used in
-    // `engine->Settings->SetCustomSetting(name, ...)`. Mirrors
-    // codegen.py:3731-3737.
+    // `SetCustomSetting` expression: strings wrap directly, every other type round-trips through `strex("{}", value)`
     auto user_set_expr = [](const BaseTypeDesc& bt) -> string {
         if (bt.IsString) {
             return "FO_NAMESPACE_NAME::any_t(FO_NAMESPACE_NAME::string(value))";
@@ -1017,12 +913,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
     vector<pair<string, string>> setting_emit; // (symbol, cpp_type)
     string settings_body;
 
-    // Engine-exported settings (primitive types only — complex
-    // types like `arr.string` aren't tracked in
-    // `_exportedGameSettingsType` because the metadata stub only
-    // records `BaseTypeDesc*`. Complex-typed engine settings stay
-    // out of the cppm re-export until the metadata pipeline tracks
-    // them — see `synth gap` note in Codegen.cmake).
+    // Engine-exported settings (`///@ ExportSettings`) in lexicographic order
     vector<string> exported_setting_names;
     exported_setting_names.reserve(meta.GetExportedGameSettings().size());
     for (const auto& setting_name : meta.GetExportedGameSettings()) {
@@ -1042,17 +933,13 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         std::ranges::replace(symbol, '.', '_');
 
         // Primitive fast path — `_exportedGameSettingsType`
-        // populated for every primitive-typed exported setting.
+        // populated for every primitive-typed exported setting
         string cpp_type;
         if (nptr<const BaseTypeDesc> prim = meta.FindExportedGameSettingType(setting_name); prim) {
             cpp_type = base_type_to_cpp(*prim);
         }
-        // Fall through to the full meta-type mapper for anything
-        // `base_type_to_cpp` doesn't recognize — covers complex
-        // types (`arr.string`, `dict.string.string`) and value-
-        // type bases (`ucolor`, `ipos32`, ...). codegen records
-        // the raw value-type string in dot-syntax which
-        // `MetaToCpp` handles directly.
+        // Fall through to `MetaToCpp` for what `base_type_to_cpp` doesn't know: complex types (`arr.string`, `dict.string.string`)
+        // and value types (`ucolor`, `ipos32`), recorded as raw dot-syntax meta names
         if (cpp_type.empty()) {
             if (nptr<const string> type_name = meta.FindExportedGameSettingTypeName(setting_name); type_name) {
                 if (const auto mapped = MetaToCpp(meta, *type_name, "Common", false, false); mapped.has_value()) {
@@ -1064,7 +951,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
             continue;
         }
 
-        // Inline body: `engine->Settings-><Group>.<Field>`.
+        // Inline body: `engine->Settings-><Group>.<Field>`
         settings_body += "[[nodiscard]] inline auto ";
         settings_body += symbol;
         settings_body += "(::FO_NAMESPACE_NAME::ptr<::FO_NAMESPACE_NAME::BaseEngine> engine) noexcept -> ";
@@ -1077,9 +964,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         setting_emit.emplace_back(std::move(symbol), cpp_type);
     }
 
-    // User-origin settings — emit getter + `Set_<Symbol>` setter via
-    // `GetCustomSetting` / `SetCustomSetting` with type-specific
-    // parsing.
+    // User-origin settings (`///@ Setting` in user `.cppm`) emit a getter plus a `Set_<Symbol>` setter
     vector<string> user_setting_names;
     user_setting_names.reserve(meta.GetGameSettings().size());
     for (const auto& [name, _type_ptr] : meta.GetGameSettings()) {
@@ -1111,7 +996,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         settings_body += " { return ";
         settings_body += parse_expr;
         settings_body += "; }\n";
-        // Setter — write through any_t-stringified value.
+        // Setter — write through any_t-stringified value
         const string set_expr = user_set_expr(type);
         settings_body += "inline void Set_";
         settings_body += symbol;
@@ -1127,39 +1012,29 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
     }
 
     if (!setting_emit.empty()) {
-        // Wrap in `namespace Settings { ... }` so accessors live at
-        // `NativeScripts::Settings::<Group_Field>` — matches
-        // codegen.py's API and the cppm re-exports
-        // (`using ::NativeScripts::Settings::Foo;`).
+        // Accessors live at `NativeScripts::Settings::<Group_Field>`; the role cppm re-exports them by `using`
         body += "namespace Settings {\n";
         body += settings_body;
         body += "} // namespace Settings\n";
         body += "\n";
     }
 
-    // Generic `Entity` wrapper — base for the per-target wrapper
-    // classes. Always available; engine `fo::Entity` is the
-    // common base of every script-visible entity type.
+    // Generic `Entity` wrapper over `fo::Entity`, the common base of every script-visible entity; available in every target
     body += "class Entity : public EntityWrapper<::FO_NAMESPACE_NAME::Entity> {\n";
     body += "public:\n";
     body += "    using EntityWrapper::EntityWrapper;\n";
     body += "};\n";
     body += "\n";
 
-    // Per-target wrapper classes. Each entity gets a body keyed on
-    // `NATIVE_SCRIPTS_TARGET_<Target>` with the matching engine class
-    // (resolved through `EntityEngineClass`) as its EntityWrapper parameter.
-    // Declarations and out-of-class definitions for methods, properties and
-    // events are emitted from the matching role metadata below.
+    // Per-target wrapper classes: each entity gets a body under `NATIVE_SCRIPTS_TARGET_<Target>` with the engine class from
+    // `EntityEngineClass` as its `EntityWrapper` parameter; member declarations and definitions come from the role metadata below
     static const vector<pair<string_view, string_view>> kTargetGuards {
         {"Common", "NATIVE_SCRIPTS_TARGET_COMMON"},
         {"Server", "NATIVE_SCRIPTS_TARGET_SERVER"},
         {"Client", "NATIVE_SCRIPTS_TARGET_CLIENT"},
         {"Mapper", "NATIVE_SCRIPTS_TARGET_MAPPER"},
     };
-    // Helper: build the meta-type string for a `Property` so we can
-    // feed it through `MetaToCpp`. Mirrors the codegen-side shape
-    // (`arr.<inner>` / `dict.<key>.<inner>` / `dict.<key>.arr.<inner>`).
+    // Meta-type string of a `Property` in the codegen dot-shape (`arr.<inner>` / `dict.<key>.<inner>` / `dict.<key>.arr.<inner>`) for `MetaToCpp`
     auto property_meta_type = [](const FO_NAMESPACE Property& prop) -> string {
         const string& base_name = prop.GetBaseType().Name;
         if (prop.IsDictOfArray()) {
@@ -1174,11 +1049,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         return base_name;
     };
 
-    // Helper: get the C++ Get-accessor return type for a Property.
-    // Mirrors `_native_property_get_type` in codegen.py — `string` and
-    // `any_t` properties return `string_view` (aliases the underlying
-    // storage); array/dict/non-string scalar properties return the
-    // regular C++ type from `MetaToCpp`.
+    // Get-accessor return type: scalar `string` / `any` properties return `string_view` (aliases the storage),
+    // everything else takes the regular `MetaToCpp` type
     auto property_get_type = [&](const FO_NAMESPACE Property& prop, string_view target_name) -> optional<string> {
         if (!prop.IsArray() && !prop.IsDict() && !prop.IsDictOfArray()) {
             const string& base_name = prop.GetBaseType().Name;
@@ -1189,13 +1061,10 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         return MetaToCpp(meta, property_meta_type(prop), target_name, false, false);
     };
 
-    // Helper: get the C++ Set-accessor param type for a Property.
+    // Helper: get the C++ Set-accessor param type for a Property
     auto property_set_type = [&](const FO_NAMESPACE Property& prop, string_view target_name) -> optional<string> { return MetaToCpp(meta, property_meta_type(prop), target_name, false, false); };
 
-    // Helper: emit an event accessor declaration / definition pair.
-    // Returns the proxy type (`EventProxy<flag, Args...>` for engine
-    // events, `DynamicEventProxy<flag, Args...>` for user-origin
-    // events) and a body string to splice into the class.
+    // Proxy type for an event accessor: `EventProxy<flag, Args...>` for engine-exported events, `DynamicEventProxy<flag, Args...>` for user-origin ones
     auto build_event_proxy_type = [&](string_view target_name, bool is_global, bool exported, const vector<ArgDesc>& args) -> optional<string> {
         const string flag = is_global ? "true" : "false";
         string args_part = flag;
@@ -1212,12 +1081,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         return "::NativeScripts::DynamicEventProxy<" + args_part + ">";
     };
 
-    // Helper: emit the out-of-class definition for a single method.
-    // Mirrors `_native_render_method_out_of_class` in codegen.py.
-    // Returns nullopt when the method has an arg/return type that
-    // `MetaToCpp` / `ComplexTypeToCpp` can't map (e.g. types not
-    // exposed through metadata yet); the caller emits a `// skipped`
-    // comment instead.
+    // Out-of-class definition of one method; nullopt when an arg or return type has no `ComplexTypeToCpp` mapping,
+    // in which case the caller emits a `// skipped` comment instead
     auto emit_method_definition = [&](string_view entity, string_view target_name, const MethodDesc& method) -> optional<string> {
         const auto ret_cpp = ComplexTypeToCpp(meta, method.Ret, target_name, false, false);
         if (!ret_cpp.has_value()) {
@@ -1233,7 +1098,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         }
 
         // `_self` for `Game` is the engine handle itself; for other
-        // entity wrappers the engine comes through `_self->GetEngine()`.
+        // entity wrappers the engine comes through `_self->GetEngine()`
         const string meta_expr = entity == "Game" ? "_self" : "_self.get_no_const()->GetEngine()";
 
         string params;
@@ -1260,7 +1125,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         }
         else if (ret_cpp->starts_with("NativeScripts::")) {
             // Wrapper-typed return — dispatch yields the engine
-            // pointer, which the wrapper braced-init wraps.
+            // pointer, which the wrapper braced-init wraps
             const auto engine_ret = ComplexTypeToCpp(meta, method.Ret, target_name, true, false);
             if (!engine_ret.has_value()) {
                 return std::nullopt;
@@ -1283,7 +1148,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         body += guard;
         body += ")\n";
 
-        // Phase 1: class declarations with inline method decls.
+        // Phase 1: class declarations with inline method decls
         for (const auto& entity : wrapper_entity_names) {
             const string engine_class = EntityEngineClass(meta, entity, target_name);
             body += "// --- ";
@@ -1306,31 +1171,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                 body += engine_class;
                 body += "*>(engine.get_no_const())} {}\n";
             }
-            // Property accessor declarations: Get / Set / IsNonEmpty
-            // per registered property. The baker emits the unified
-            // runtime-lookup pattern (`FindProperty` + `GetValueFast`
-            // / `SetValue` / `GetRawDataSize`) for both engine-origin
-            // and user-origin properties — that works regardless of
-            // which path registered the Property and matches what
-            // codegen.py emits for user-origin entries. (Engine-origin
-            // properties also get a faster `_self->Get<Name>()` path
-            // from codegen.py; the baker doesn't currently distinguish
-            // them.)
-            //
-            // Pre-pass: collect method names for property dedup —
-            // when a method shares a base name with a property's
-            // setter (e.g. method `SetDir` + property `Dir` →
-            // setter name `SetDir`), we'd emit `SetDir` twice. The
-            // method wins (matches codegen.py's
-            // `_native_render_class_method_decls` dedup at
-            // codegen.py:3547-3570). Also adds `'Set' + name`
-            // so a method named `Dir` shadows property `Dir`'s
-            // setter.
-            // Pick the target-specific bin when available so the
-            // wrapper body's methods/properties/events come from
-            // the matching role's metadata. Avoids cross-target
-            // type leakage (e.g. Server-only `fo::StaticItem`
-            // appearing in the Client wrapper).
+            // Per-target metadata bin, so the wrapper's members come from the matching role and Server-only types never leak into Client
+            // Method names (and their `Set`-prefixed forms) shadow property accessors of the same name: the method wins, the property is skipped
             const EngineMetadata* per_target = target_meta_lookup(target_name);
             const EngineMetadata& body_meta = per_target != nullptr ? *per_target : meta;
             const auto& type_desc = body_meta.GetEntityType(body_meta.Hashes.to_hashed_string(entity));
@@ -1352,11 +1194,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                         body += "    // skipped property (overshadowed by method): " + prop_name + "\n";
                         continue;
                     }
-                    // Per-target allowlist gate (intersection
-                    // filter on Common target). Properties are
-                    // queried under their setter name
-                    // (`Set<Name>`) — matches the convention used
-                    // for method dedup.
+                    // Allowlist gate (intersection on the Common target); properties are queried under their setter name `Set<Name>`
                     if (!is_member_visible(target_name, entity, "Set" + prop_name)) {
                         continue;
                     }
@@ -1381,12 +1219,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                     body += "() const noexcept -> bool;\n";
                 }
             }
-            // Event declarations. Engine-origin events (`Exported`)
-            // expose an `EventProxy<...>` proxy that wraps the
-            // engine-side `EntityEventWrapper<...>` member. User-
-            // origin events use `DynamicEventProxy` which routes
-            // Subscribe/Fire through the runtime event system by
-            // string name.
+            // Event declarations: exported events get an `EventProxy` over the engine-side `EntityEventWrapper` member, user-origin
+            // events a `DynamicEventProxy` that routes Subscribe/Fire through the runtime event system by name
             for (const auto& event_desc : type_desc.Events) {
                 if (!is_member_visible(target_name, entity, event_desc.Name)) {
                     continue;
@@ -1402,19 +1236,10 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                 body += *proxy;
                 body += ";\n";
             }
-            // Method declarations — one inline forward per registered
-            // method. Skip when any arg / return type can't be mapped
-            // through `ComplexTypeToCpp` (e.g. references types not
-            // exposed via metadata yet). The matching out-of-class
-            // definition emits later, after every wrapper class is
-            // declared, so bodies can freely return / accept other
-            // wrapper types by value.
+            // Method declarations; a method with an unmappable arg or return type is skipped with a `// skipped` comment. Definitions
+            // come in phase 2, after every wrapper class is declared, so bodies may return or accept other wrappers by value
             for (const auto& method : type_desc.Methods) {
-                // Per-method target gate — matches codegen.py's
-                // `_native_method_visible_in_target(method.Target,
-                // build_target)`. Common-tagged methods show
-                // everywhere; per-side methods only on matching
-                // build (Client tag visible in Mapper too).
+                // Target gate: `Common`-tagged methods show everywhere, side-tagged ones only on the matching target (Client also in Mapper)
                 if (!method.Target.empty()) {
                     const bool ok = method.Target == "Common" || method.Target == target_name || (method.Target == "Client" && target_name == "Mapper");
                     if (!ok) {
@@ -1443,9 +1268,7 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                     body += "    // skipped method " + method.Name + " (unsupported arg type)\n";
                     continue;
                 }
-                // `[[nodiscard]]` only when the method returns a
-                // value the caller would normally want — void-return
-                // methods don't need the attribute.
+                // `[[nodiscard]]` only on non-void returns
                 if (*ret_cpp != "void") {
                     body += "    [[nodiscard]] auto ";
                 }
@@ -1469,31 +1292,15 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
             body += "};\n";
         }
 
-        // Phase 2: out-of-class method + property definitions. All
-        // wrapper class declarations for this target are emitted by
-        // now, so bodies can freely return / accept other wrappers
-        // by value (each type is complete at this point). Same
-        // per-target meta bin as the decl phase — bodies must come
-        // from the same source the decls did, otherwise we'd emit
-        // a body for a member the class doesn't declare (or vice
-        // versa).
+        // Phase 2: out-of-class definitions, once every wrapper class is complete. Same metadata bin as phase 1, otherwise a body
+        // could land on a member the class never declared
         const EngineMetadata* body_per_target = target_meta_lookup(target_name);
         const EngineMetadata& phase2_meta = body_per_target != nullptr ? *body_per_target : meta;
         for (const auto& entity : wrapper_entity_names) {
             const auto& type_desc = phase2_meta.GetEntityType(phase2_meta.Hashes.to_hashed_string(entity));
 
-            // Property bodies — unified runtime-lookup path for all
-            // properties (engine + user). The Property pointer is
-            // resolved per-call through `FindProperty(name)` because
-            // a process can host multiple engine instances with
-            // their own PropertyRegistrars; a static cache would
-            // hand out a pointer owned by one registrar to a
-            // Properties owned by another.
-            // Match the in-class dedup: if a method shadows the
-            // property's Get/Set name, the in-class block skipped
-            // the decl — the body must also be skipped to avoid an
-            // out-of-class definition for a member that doesn't
-            // exist on the class.
+            // Property bodies resolve `FindProperty(name)` per call: a process may host several engine instances with their own
+            // registrars, so a cached pointer could belong to another instance. Dedup mirrors the decl phase: a shadowed property has no body
             unordered_set<string> body_visible_method_names;
             for (const auto& method : type_desc.Methods) {
                 body_visible_method_names.insert(method.Name);
@@ -1542,14 +1349,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
                 }
             }
 
-            // Event bodies — `EventProxy {&_self->OnX}` for engine-
-            // origin events; `DynamicEventProxy {ptr<Entity>
-            // (_self), "OnX"}` for user-origin. Engine-origin events
-            // only resolve on targets that include the engine class
-            // header (the proxy points at an `EntityEventWrapper`
-            // member that lives on the role-specific engine class);
-            // `Common` target has no such member to address, so skip
-            // those bodies in the Common module.
+            // Event bodies: `EventProxy {&_self->OnX}` for exported events, `DynamicEventProxy {_self, "OnX"}` for user-origin ones.
+            // Exported events need the role's engine class header, so their bodies are skipped on the Common target
             for (const auto& event_desc : type_desc.Events) {
                 if (!is_member_visible(target_name, entity, event_desc.Name)) {
                     continue;
@@ -1593,12 +1394,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
             }
         }
 
-        // `ModuleInitContext::GetGame()` — per-target body so user
-        // code can write `auto game = ctx.GetGame();` without the
-        // manual `Game {ctx.Engine}` cast. The per-target Game
-        // wrapper has the `ptr<BaseEngine>` accepting ctor (added
-        // earlier) so the braced-init works regardless of the
-        // wrapper's underlying engine class.
+        // Per-target `ModuleInitContext::GetGame()` body; the `Game` wrapper's `ptr<BaseEngine>` ctor makes the braced-init valid
+        // whatever the target's engine class
         body += "inline auto ModuleInitContext::GetGame() const noexcept -> Game { return Game {Engine}; }\n";
 
         body += "#endif // ";
@@ -1607,12 +1404,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
         body += "\n";
     }
 
-    // Fallback wrappers for translation units that don't define any
-    // target macro (e.g. unit-test code that just wants typenames to
-    // be visible). Mirrors codegen.py — emits the Common-target
-    // wrapper definitions inside a guard that excludes all four
-    // target macros. Methods/properties/events use the Common-target
-    // emission rules.
+    // Fallback wrappers for translation units that define no target macro (e.g. unit tests needing only the typenames):
+    // bare `EntityWrapper` subclasses over the Common-target engine classes, no members of their own
     body += "#if !defined(NATIVE_SCRIPTS_TARGET_COMMON) && \\\n";
     body += "    !defined(NATIVE_SCRIPTS_TARGET_SERVER) && \\\n";
     body += "    !defined(NATIVE_SCRIPTS_TARGET_CLIENT) && \\\n";
@@ -1641,13 +1434,8 @@ auto SynthesizeNativeApiSurface(const EngineMetadata& meta, const function<const
     return body;
 }
 
-// Synthesize the per-role dispatcher body that imports each user
-// `.cppm` module and calls its `void <Init>(const ModuleInitContext&)`
-// entry point. The `RegisterNativeScriptModules_<Target>` symbol
-// is always emitted (even with empty `modules`) — engine startup
-// glue forward-declares and calls it unconditionally, so the
-// linker needs the symbol regardless of whether any user module
-// exists in the role.
+// Per-role dispatcher importing each user `.cppm` module and calling its `void <Init>(const ModuleInitContext&)` entry point.
+// `RegisterNativeScriptModules_<Target>` is emitted even with no modules: startup glue calls it unconditionally
 auto SynthesizeNativeBindings(string_view target, const vector<NativeScriptModuleInit>& modules) -> string
 {
     string body;
@@ -1664,9 +1452,7 @@ auto SynthesizeNativeBindings(string_view target, const vector<NativeScriptModul
     body += "#if FO_NATIVE_SCRIPTING\n";
     body += "\n";
 
-    // Deduplicate module imports — multiple init functions can
-    // declare in the same `.cppm` file; the dispatcher only needs
-    // one `import` per module.
+    // One `import` per module: several init functions may live in the same `.cppm`
     unordered_set<string> imported_modules;
     for (const auto& entry : modules) {
         if (imported_modules.insert(entry.Module).second) {
@@ -1712,9 +1498,8 @@ auto SynthesizeNativeBindings(string_view target, const vector<NativeScriptModul
     return body;
 }
 
-// Synthesize the complete per-role module from the in-memory union
-// surface. The shared core remains in the global module; wrappers,
-// settings and user enums attach to the named module.
+// Complete per-role module from the union surface: the shared core stays in the global module,
+// wrappers, settings and user enums attach to the named module
 auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, string_view native_api_surface) -> string
 {
     const string target_upper = strex(target).upper().str();
@@ -1792,20 +1577,8 @@ auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, s
     body += "}\n";
     body += "\n";
 
-    // Engine `fo::` namespace re-export. C++20 modules don't propagate
-    // `using namespace` directives across `import`, so each name user
-    // code reaches into has to come through `export using` here. The
-    // base set is hardcoded (engine plumbing types in Common.h that
-    // aren't tagged in metadata); ValueType and RefType names come
-    // from `EngineMetadata` so the surface auto-grows as new
-    // `///@ ExportValueType` / `///@ ExportRefType` registrations
-    // accrete in the engine.
-    //
-    // Per-role engine entity classes (`ServerEngine` etc., plus
-    // `Player`/`PlayerView` flavors) are also baked in here for the
-    // target's role — `EntityTypeDesc` doesn't currently carry the
-    // engine class name, so we keep these hardcoded until metadata
-    // gets extended.
+    // `fo::` re-export: C++20 modules don't carry `using namespace` across `import`, so every name user code reaches needs an `export using`.
+    // The base set and the engine handles are hardcoded; value, ref and entity class names come from `EngineMetadata`
     vector<string> fo_re_exports;
     unordered_set<string> fo_seen;
     auto add_fo = [&](string_view name) {
@@ -1814,17 +1587,12 @@ auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, s
         }
     };
 
-    // Universal base set — these live in Common.h or its direct
-    // dependencies (Essentials/ExtendedTypes.h, Common/Geometry.h,
-    // TimeRelated.h, NetBuffer.h) which every role compiles.
+    // Universal base set: names from Common.h and its direct dependencies, which every role compiles
     const array<string_view, 19> common_re_exports {"vector", "map", "unordered_map", "set", "unordered_set", "string", "string_view", "hstring", "strex", "strvex", "any_t", "timespan", "data_reader", "data_writer", "BaseEngine", "Entity", "GlobalSettings", "EngineMetadata", "numeric_cast"};
     for (const string_view name : common_re_exports) {
         add_fo(name);
     }
-    // Per-role engine handle. ServerEngine and ClientEngine are
-    // forward-declared in the global module fragment but their
-    // full definitions live under the matching role's include — only
-    // re-export the one the target's stub will actually have.
+    // Per-role engine handle: the full definition sits under the role's own include, so re-export only the one the target has
     if (target == "Server") {
         add_fo("ServerEngine");
     }
@@ -1835,14 +1603,8 @@ auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, s
         add_fo("MapperEngine");
     }
 
-    // Per-target game entity classes (Critter / Player / Item / Map /
-    // Location + their View counterparts + ImGui surrogate). Server
-    // target sees `EntityTypeDesc::ServerClassName`; Client / Mapper
-    // see `ClientClassName`. Common / Baker have no per-role wrapper
-    // surface and skip these entirely (the `Server.h`/`Client.h`
-    // includes aren't on their include path either). Empty class
-    // names mean the entity has no native-script wrapper for that
-    // role and the re-export is skipped.
+    // Per-target game entity classes: Server takes `ServerClassName`, Client and Mapper take `ClientClassName`; Common and Baker have
+    // none. An empty class name means the entity has no wrapper for the role and is not re-exported
     if (target == "Server") {
         for (const auto& [_type_name, type_desc] : meta.GetEntityTypes()) {
             if (!type_desc.ServerClassName.empty()) {
@@ -1858,18 +1620,9 @@ auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, s
         }
     }
 
-    // Value types from `///@ ExportValueType` tags — iterate
-    // `meta->GetStructLayouts()` which contains exactly the set
-    // registered through `RegisterValueType`. Use the `NativeType`
-    // annotation (set by codegen via `SetValueTypeNativeType` when
-    // the C++ source declares a using-alias differing from the meta
-    // name — e.g. meta `ident` / C++ `ident_t`, meta `ipos` / C++
-    // `ipos32`). Falls back to the meta name when no override is
-    // recorded. Some types live in role-specific engine headers;
-    // skip those when emitting for targets that don't include the
-    // header (`TextFormat` → Client/FontManager.h, `GamepadState`
-    // → Frontend/Application.h).
-    static const unordered_set<string> kClientOnlyValueTypes {"TextFormat", "GamepadState"};
+    // Value types (`///@ ExportValueType`): the `NativeType` alias when recorded (`ident` → `ident_t`), else the meta name.
+    // `kClientOnlyValueTypes` live in Client/FontManager.h and Frontend/Application.h, so targets without those includes skip them
+    static const unordered_set<string> kClientOnlyValueTypes {"TextFormat", "GamepadState", "FontOptions"};
     vector<string> vt_names;
     for (const auto& [meta_name, layout] : meta.GetStructLayouts()) {
         if (kClientOnlyValueTypes.contains(meta_name) && target != "Client" && target != "Mapper") {
@@ -1882,19 +1635,8 @@ auto SynthesizeNativeApiModule(string_view target, const EngineMetadata& meta, s
         add_fo(name);
     }
 
-    // Ref types from `///@ ExportRefType <Target> <Name>` tags. The
-    // `Target` annotation (set by codegen via `SetRefTypeTarget`) is
-    // populated for engine-exported ref types only — user-origin
-    // `///@ RefType` tags from `.fos` files flow through the AS
-    // baker's metadata bin and land in `_refTypes` with empty
-    // `Target`. User-origin types are AS-baked classes without a
-    // matching `fo::<Name>` C++ alias, so re-exporting them would
-    // emit a `using ::fo::<Name>;` that fails to compile. Skip those
-    // entirely (the user-origin surface reaches native scripts
-    // through `///@ Property` accessors on the ref-type instance,
-    // not through a `fo::` namespace name). For engine ref types,
-    // `Common` re-exports everywhere; role-specific ones only on
-    // the matching cppm.
+    // Ref types (`///@ ExportRefType <Target> <Name>`): an empty `Target` marks a user-origin `.fos` type with no `fo::` alias — skip it,
+    // re-exporting would not compile. `Common` types go everywhere, role-specific ones only to the matching cppm
     vector<string> rt_names;
     for (const auto& [name, desc] : meta.GetRefTypes()) {
         if (desc.Target.empty()) {

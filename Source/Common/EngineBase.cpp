@@ -541,10 +541,7 @@ void EngineMetadata::RegisterGameSetting(string_view name, const BaseTypeDesc& t
     FO_VERIFY_AND_THROW(!_gameSettings.contains(name), "Game setting is already registered", name);
 
     _gameSettings.emplace(name, &type);
-
-    if (!initial_value.empty()) {
-        _gameSettingsInitialValues.emplace(name, string(initial_value));
-    }
+    _gameSettingsInitialValues.emplace(name, initial_value);
 }
 
 void EngineMetadata::MarkGameSettingAsExported(string_view name)
@@ -1287,16 +1284,13 @@ BaseEngine::BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, con
 {
     FO_TRACE_ZONE(Engine);
 
-    // Metadata is the baseline for game settings: it fills only what the applied configuration never set,
-    // so a config, sub-config or command-line override, all applied before the engine exists, still wins.
-    // A native-declared setting carries no baseline (the baker bakes values for script modules only), so
-    // its empty entry is skipped rather than written as an empty value
+    // Metadata is the baseline for game settings: it fills only what the applied configuration never set, so a
+    // config, sub-config or command-line override wins. A native-declared setting carries no baseline and is skipped
     for (const auto& [name, value] : GetGameSettingsInitialValues()) {
         if (!value.empty() && !Settings->FindSettingValue(name)) {
             Settings->SetSettingValue(name, value);
         }
     }
-
 
     RegisterProtos(Resources);
     RegisterAnimationInfo(Resources);

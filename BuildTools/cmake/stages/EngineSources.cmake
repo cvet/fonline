@@ -555,6 +555,30 @@ AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Scripting/CommonImGuiScriptMethods.cpp"
     "${FO_ENGINE_ROOT}/Source/Scripting/CommonGlobalScriptMethods.cpp")
 
+# Glob the user-provided native script tree per role so codegen scans the modules and CoreLibs builds them.
+# Only module interface units are picked up; a plain `.cpp` or `.h` placed there is ignored by the build
+if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTS_DIR)
+    foreach(role IN ITEMS Common Server Client Mapper Baker)
+        SetValue(roleDir "${FO_NATIVE_SCRIPTS_DIR}/${role}")
+        SetValue(FO_NATIVE_SCRIPTS_${role}_FILES "")
+        SetValue(FO_NATIVE_SCRIPTS_${role}_MODULE_FILES "")
+
+        if(EXISTS "${roleDir}")
+            FileGlob(roleModuleFiles
+                "${roleDir}/*.ixx"
+                "${roleDir}/*.cppm"
+                "${roleDir}/**/*.ixx"
+                "${roleDir}/**/*.cppm")
+
+            if(roleModuleFiles)
+                SetValue(FO_NATIVE_SCRIPTS_${role}_MODULE_FILES ${roleModuleFiles})
+                # Every user module unit is also a metadata source: codegen processes its `///@` tags like engine sources
+                AppendList(FO_SOURCE_META_FILES ${roleModuleFiles})
+            endif()
+        endif()
+    endforeach()
+endif()
+
 AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AiControlListener.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AnyData.cpp"
