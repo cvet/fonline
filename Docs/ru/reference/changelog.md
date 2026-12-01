@@ -7,12 +7,25 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8627cf43d173d3de09360521faa092e01afa18501f87976e09299f8b0886fbaf"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8ecd7fb6f201c36f096820a4ced2fc053352cf694e5901f2538ae502bc5b7aa0"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-11-30
+## Current - 2026-12-01
+
+### Исправлено
+
+- Отсрочка паники потока коммитера базы данных получила код. 2026.1.147-dev объявил это изменение, но оно не попало на master вместе с теми заметками: коммитер по-прежнему паниковал при первом же пробуждении на отказавшем backend с неактивными коммитами, и ложное пробуждение между отказом и запросом остановки заканчивалось `Database panic shutdown timed out`, что дважды завершало весь прогон юнит-тестов в CI. Коммитер теперь ждёт до десяти миллисекунд запрос остановки или начала периода коммитов и только затем паникует; отказ, который никто не останавливает, по-прежнему приводит к панике. Тихое закрытие закреплено тестом `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive`.
+
+- Автономный редактор Effekseer снова линкуется с zlib на MSVC. Обновление zlib переименовало статическую импортную библиотеку из `zs.lib` в `libzs.lib` (`libzsd.lib` в Debug), а `ThirdParty/Effekseer/CMakeLists.txt` по-прежнему передавал старые имена libpng и линковке просмотрщика, редактора материалов и рендерера, поэтому сборка редактора завершалась ошибкой `LNK1181: cannot open input file "zs.lib"`. Имена снова соответствуют CMake zlib, а `BuildTools/tests/test_effekseer_zlib_library_names.py` связывает их в проверочном workflow.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только отсрочка паники потока коммитера базы данных при остановке и имена библиотек для линковки вспомогательной сборки редактора Effekseer.
+
+
+## 2026.1.176-dev - 2026-11-30
 
 ### Добавлено
 
