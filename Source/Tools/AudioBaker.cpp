@@ -5,6 +5,7 @@
 
 #include "AudioBaker-Acm.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 #include "ogg/ogg.h"
@@ -41,9 +42,9 @@ static void AppendOggPage(vector<uint8_t>& output, const ogg_page& page);
 AudioBaker::AudioBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource)
 {
-    AddLoader(std::bind(&AudioBaker::LoadWav, this, std::placeholders::_1, std::placeholders::_2), {"wav"});
+    AddLoader(std::bind(&AudioBaker::LoadWav, this, std::placeholders::_1, std::placeholders::_2), {string {ResourceExtensions::Wav}});
 #if FO_AUDIO_ACM
-    AddLoader(AudioBakerAcm::Load, {"acm"});
+    AddLoader(AudioBakerAcm::Load, {string {ResourceExtensions::Acm}});
 #endif
 }
 
@@ -139,12 +140,6 @@ void AudioBaker::BakeFiles(const FileCollection& files, string_view target_path)
 auto AudioBaker::IsBakeableExtension(string_view path) const -> bool
 {
     string ext {static_cast<string&&>(strex(path).get_file_extension())};
-
-#if !FO_AUDIO_ACM
-    if (ext == "acm") {
-        throw AudioBakerException("Audio importer is disabled; enable FO_AUDIO_ACM", path);
-    }
-#endif
 
     return ext == NATIVE_EXTENSION || _fileLoaders.contains(string(ext));
 }

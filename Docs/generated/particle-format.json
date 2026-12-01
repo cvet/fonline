@@ -325,7 +325,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"spark\")",
+            "if (ext == ResourceExtensions::Spark)",
             "loadFromBuffer(\"xml\""
           ]
         }
@@ -350,7 +350,7 @@
         {
           "path": "Source/Client/SparkExtension.cpp",
           "anchors": [
-            "return {\"spk\"};"
+            "return {string {ResourceExtensions::Spk}};"
           ]
         }
       ]
@@ -368,7 +368,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"efkproj\")",
+            "if (ext == ResourceExtensions::Efkproj)",
             "CompileEffekseerProject"
           ]
         },
@@ -400,7 +400,7 @@
         {
           "path": "Source/Client/EffekseerExtension.cpp",
           "anchors": [
-            "return {\"efk\"};"
+            "return {string {ResourceExtensions::Efk}};"
           ]
         }
       ]
@@ -2281,7 +2281,7 @@
           "path": "Source/Tools/SparkParticleEditor.cpp",
           "anchors": [
             "Search .spark sources...",
-            "change_file_extension(\"spk\")",
+            "change_file_extension(ResourceExtensions::Spk)",
             "getSaver(\"xml\")"
           ]
         }
@@ -3133,5 +3133,5 @@
       "stable": 4
     }
   },
-  "contract_digest": "cc5abb6df4890a473f7ae2ac5569094d73d8f98fb066cc574c4a15897a87c5e3"
+  "contract_digest": "ad7dbfff228209be74e860a2b34a87dcdf5fa5f457e48a042c0aa27029c481aa"
 }

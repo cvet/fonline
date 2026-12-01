@@ -13,6 +13,7 @@ from urllib.parse import quote
 import docs_cli
 import docs_description_translations
 import docs_localization
+from docs_source_constants import inline_resource_constants
 
 
 SCHEMA_VERSION = 1
@@ -169,12 +170,13 @@ def _derive_baker_extensions(source_text: str) -> list[str]:
 
 def _derive_runtime_extensions(header_text: str) -> list[str]:
     match = re.search(
-        r"GetExtensions\(\) const -> vector<string> override \{ return \{([^}]*)\}; \}",
+        r"GetExtensions\(\) const -> vector<string> override\s*\{(?P<body>.*?)return extensions;",
         header_text,
+        re.DOTALL,
     )
     if match is None:
         raise ValueError("unable to derive DefaultSpriteFactory extensions")
-    extensions = _quoted_values(match.group(1))
+    extensions = _quoted_values(match.group("body"))
     if not extensions:
         raise ValueError("DefaultSpriteFactory extension list is empty")
     return extensions
@@ -288,9 +290,13 @@ def generate_image_format_model(
     description = _required_string(raw.get("description"), "description")
     scope = _validate_scope(raw.get("scope"))
     sources = _validate_sources(root, raw.get("sources"))
-    baker_source = (root / str(sources["image_baker"])).read_text(encoding="utf-8")
+    baker_source = inline_resource_constants(
+        root, (root / str(sources["image_baker"])).read_text(encoding="utf-8")
+    )
     baker_header = (root / str(sources["image_baker_header"])).read_text(encoding="utf-8")
-    runtime_header = (root / str(sources["default_sprites_header"])).read_text(encoding="utf-8")
+    runtime_header = inline_resource_constants(
+        root, (root / str(sources["default_sprites_header"])).read_text(encoding="utf-8")
+    )
     sprite_resource_header = (root / str(sources["sprite_resource_header"])).read_text(encoding="utf-8")
     baker_extensions = _derive_baker_extensions(baker_source)
     runtime_extensions = _derive_runtime_extensions(runtime_header)

@@ -164,7 +164,7 @@ private:
 
         _editors.emplace_back(safe_alloc::make_unique<SparkParticleEditor>(asset_path, _mapper->Settings, &_mapper->MapsFileSys, &_mapper->Resources, [this](string_view saved_path) {
             (void)_mapper->Resources.ReindexDataSources();
-            _mapper->ResMngr.InvalidateSpriteResource(strex(saved_path).change_file_extension("spk"));
+            _mapper->ResMngr.InvalidateSpriteResource(strex(saved_path).change_file_extension(ResourceExtensions::Spk));
             _mapper->AddMess(strex("SPARK particle source saved: {}", saved_path));
         }));
     }
@@ -174,7 +174,7 @@ private:
         FO_TRACE_ZONE(Editor);
 
         vector<string> resource_paths {};
-        FileCollection particle_files {_mapper->MapsFileSys.FilterFiles("spark")};
+        FileCollection particle_files {_mapper->MapsFileSys.FilterFiles(ResourceExtensions::Spark)};
         resource_paths.reserve(particle_files.GetFilesCount());
 
         for (const auto& particle_file : particle_files) {
@@ -333,7 +333,7 @@ SparkParticleEditor::Impl::Impl(string_view asset_path, ptr<GlobalSettings> sett
     _effectMngr {settings, baked_resources, &GetApp()->Render},
     _gameTime {settings},
     _particleMngr {settings, &_effectMngr, &GetApp()->Render, baked_resources, &_gameTime, CreateSparkParticleEditorTextureLoader(baked_resources, _loadedTextures), [settings]() FO_DEFERRED { return settings->Render.DrawWireframe; }},
-    _particle {_particleMngr.CreateParticle(strex(asset_path).change_file_extension("spk"))}
+    _particle {_particleMngr.CreateParticle(strex(asset_path).change_file_extension(ResourceExtensions::Spk))}
 {
     if (_particle.has_value()) {
         _systemBackup = SPK::SPKObject::copy(GetSparkParticleRuntimeSystem(&_particle.value())->GetEditableBaseSystem());
@@ -359,7 +359,7 @@ SparkParticleEditor::SparkParticleEditor(string_view asset_path, ptr<GlobalSetti
         _impl->_allEffects.emplace_back(string(file_header.GetPath()));
     }
 
-    auto tex_files {raw_resources->FilterFiles("tga", strex(asset_path).extract_dir())};
+    auto tex_files {raw_resources->FilterFiles(ResourceExtensions::Tga, strex(asset_path).extract_dir())};
 
     for (const auto& file_header : tex_files) {
         _impl->_allTextures.emplace_back(string(file_header.GetPath().substr(strex(asset_path).extract_dir().length() + 1)));
@@ -456,7 +456,7 @@ void SparkParticleEditor::DrawContent()
     ParticleSpriteFrame frame {_impl->_particle->ComputeSpriteFrame(*_impl->_settings)};
     int32_t draw_width {frame.DrawSize.width};
     int32_t draw_height {frame.DrawSize.height};
-    bool can_save_source {strex(_assetPath).get_file_extension() == "spark"};
+    bool can_save_source {strex(_assetPath).get_file_extension() == ResourceExtensions::Spark};
 
     if (ImGui::BeginChild("Info", {0.0f, numeric_cast<float32_t>(draw_height + 120)})) {
         ImGui::Checkbox("Adding mode", &_impl->_addingMode);
@@ -575,7 +575,7 @@ auto SparkParticleEditor::SaveChanges() -> bool
 {
     FO_TRACE_ZONE(Editor);
 
-    if (strex(_assetPath).get_file_extension() != "spark") {
+    if (strex(_assetPath).get_file_extension() != ResourceExtensions::Spark) {
         _saveError = "Save is unavailable for this source format";
         return false;
     }

@@ -237,7 +237,7 @@
         {
           "path": "Source/Client/DefaultSprites.h",
           "anchors": [
-            "return {\"fofrm\", \"frm\", \"fr0\", \"rix\", \"art\", \"zar\", \"til\", \"mos\", \"bam\", \"png\", \"tga\"};"
+            "vector<string> extensions {string {ResourceExtensions::Fofrm}};"
           ]
         },
         {
@@ -1705,7 +1705,7 @@
           "path": "Source/Client/DefaultSprites.h",
           "anchors": [
             "auto GetExtensions() const -> vector<string> override",
-            "return {\"fofrm\", \"frm\", \"fr0\", \"rix\", \"art\", \"zar\", \"til\", \"mos\", \"bam\", \"png\", \"tga\"};"
+            "vector<string> extensions {string {ResourceExtensions::Fofrm}};"
           ]
         }
       ]

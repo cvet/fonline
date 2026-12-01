@@ -133,7 +133,38 @@ public:
     auto operator=(DefaultSpriteFactory&&) noexcept -> DefaultSpriteFactory& = delete;
     ~DefaultSpriteFactory() override = default;
 
-    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {string {ResourceExtensions::Fofrm}, "frm", "fr0", "rix", "art", "zar", "til", "mos", "bam", "png", "tga"}; }
+    [[nodiscard]] auto GetExtensions() const -> vector<string> override
+    {
+        vector<string> extensions {string {ResourceExtensions::Fofrm}};
+
+#if FO_IMAGE_FRM
+        extensions.emplace_back(ResourceExtensions::Frm);
+        extensions.emplace_back(ResourceExtensions::Fr0);
+#endif
+#if FO_IMAGE_RIX
+        extensions.emplace_back(ResourceExtensions::Rix);
+#endif
+#if FO_IMAGE_ART
+        extensions.emplace_back(ResourceExtensions::Art);
+#endif
+#if FO_IMAGE_ZAR
+        extensions.emplace_back(ResourceExtensions::Zar);
+#endif
+#if FO_IMAGE_TIL
+        extensions.emplace_back(ResourceExtensions::Til);
+#endif
+#if FO_IMAGE_MOS
+        extensions.emplace_back(ResourceExtensions::Mos);
+#endif
+#if FO_IMAGE_BAM
+        extensions.emplace_back(ResourceExtensions::Bam);
+#endif
+
+        extensions.emplace_back(ResourceExtensions::Png);
+        extensions.emplace_back(ResourceExtensions::Tga);
+
+        return extensions;
+    }
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;
     auto LoadSpriteAsQuad(hstring path, AtlasType atlas_type) -> shared_ptr<AtlasSprite>;

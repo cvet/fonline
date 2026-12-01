@@ -9,6 +9,7 @@
 
 #include "DefaultSprites.h"
 #include "ModelSpriteLayout.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "SpriteManager.h"
 
@@ -113,7 +114,7 @@ public:
     auto operator=(ModelSpriteFactory&&) noexcept -> ModelSpriteFactory& = delete;
     ~ModelSpriteFactory() override;
 
-    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {"fo3d", "fbx", "dae", "obj"}; }
+    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {string {ResourceExtensions::Fo3d}, string {ResourceExtensions::Fbx}, string {ResourceExtensions::Dae}, string {ResourceExtensions::Obj}}; }
     [[nodiscard]] auto GetModelMngr() -> ptr<ModelManager>;
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;

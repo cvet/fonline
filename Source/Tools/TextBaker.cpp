@@ -4,6 +4,7 @@
 #include "TextBaker.h"
 
 #include "ConfigFile.h"
+#include "ResourceDefaults.h"
 #include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
@@ -24,7 +25,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fotxt")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourceExtensions::Fotxt)) {
         return;
     }
 
@@ -38,7 +39,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 
@@ -60,7 +61,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 

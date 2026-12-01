@@ -4670,53 +4670,6 @@ TEST_CASE("FofrmResizing")
     }
 }
 
-TEST_CASE("DisabledImageImportersIdentifyTheirRequiredOptions")
-{
-#if !FO_IMAGE_FRM
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.frm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_FRM"));
-#endif
-#if !FO_IMAGE_RIX
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.rix"), Catch::Matchers::ContainsSubstring("FO_IMAGE_RIX"));
-#endif
-#if !FO_IMAGE_ART
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.art"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ART"));
-
-    BakerTests::TestRig alias;
-    alias.AddSourceFile("gfx/alias.fofrm", "Source=image$r=3.art\n");
-    alias.AddSourceFile("gfx/image.art", "payload");
-    ImageBaker alias_baker {alias.MakeContext()};
-    CHECK_THROWS_WITH(alias_baker.BakeFiles(alias.GetAllSourceFiles(), "gfx/alias.fofrm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ART"));
-    CHECK(alias.Outputs.empty());
-#endif
-#if !FO_IMAGE_SPR
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.spr"), Catch::Matchers::ContainsSubstring("FO_IMAGE_SPR"));
-#endif
-#if !FO_IMAGE_ZAR
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.zar"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ZAR"));
-#endif
-#if !FO_IMAGE_TIL
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.til"), Catch::Matchers::ContainsSubstring("FO_IMAGE_TIL"));
-#endif
-#if !FO_IMAGE_MOS
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.mos"), Catch::Matchers::ContainsSubstring("FO_IMAGE_MOS"));
-#endif
-#if !FO_IMAGE_BAM
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.bam"), Catch::Matchers::ContainsSubstring("FO_IMAGE_BAM"));
-#endif
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.png"));
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.tga"));
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.fofrm"));
-
-#if !FO_IMAGE_FRM
-    BakerTests::TestRig nested;
-    nested.AddSourceFile("gfx/nested.fofrm", "Frame = image.frm\n");
-    nested.AddSourceFile("gfx/image.frm", "payload");
-    ImageBaker baker {nested.MakeContext()};
-    CHECK_THROWS_WITH(baker.BakeFiles(nested.GetAllSourceFiles(), "gfx/nested.fofrm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_FRM"));
-    CHECK(nested.Outputs.empty());
-#endif
-}
-
 TEST_CASE("FofrmSourceCollection")
 {
     BakerTests::TestRig rig {};

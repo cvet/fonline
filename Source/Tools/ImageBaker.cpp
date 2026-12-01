@@ -47,32 +47,32 @@ ImageBaker::ImageBaker(shared_ptr<BakingContext> ctx) :
 {
     AddLoader(ImageBakerFofrm::Load, {string {ResourceExtensions::Fofrm}});
 #if FO_IMAGE_FRM
-    AddLoader(ImageBakerFrm::Load, {"frm"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
-    AddLoader(ImageBakerFrm::LoadFrX, {"fr0"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
+    AddLoader(ImageBakerFrm::Load, {string {ResourceExtensions::Frm}}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
+    AddLoader(ImageBakerFrm::LoadFrX, {string {ResourceExtensions::Fr0}}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
 #endif
 #if FO_IMAGE_RIX
-    AddLoader(ImageBakerRix::Load, {"rix"});
+    AddLoader(ImageBakerRix::Load, {string {ResourceExtensions::Rix}});
 #endif
 #if FO_IMAGE_ART
-    AddLoader(ImageBakerArt::Load, {"art"});
+    AddLoader(ImageBakerArt::Load, {string {ResourceExtensions::Art}});
 #endif
 #if FO_IMAGE_SPR
-    AddLoader(ImageBakerSpr::Load, {"spr"});
+    AddLoader(ImageBakerSpr::Load, {string {ResourceExtensions::Spr}});
 #endif
 #if FO_IMAGE_ZAR
-    AddLoader(ImageBakerZar::Load, {"zar"});
+    AddLoader(ImageBakerZar::Load, {string {ResourceExtensions::Zar}});
 #endif
 #if FO_IMAGE_TIL
-    AddLoader(ImageBakerTil::Load, {"til"});
+    AddLoader(ImageBakerTil::Load, {string {ResourceExtensions::Til}});
 #endif
 #if FO_IMAGE_MOS
-    AddLoader(ImageBakerMos::Load, {"mos"});
+    AddLoader(ImageBakerMos::Load, {string {ResourceExtensions::Mos}});
 #endif
 #if FO_IMAGE_BAM
-    AddLoader(ImageBakerBam::Load, {"bam"});
+    AddLoader(ImageBakerBam::Load, {string {ResourceExtensions::Bam}});
 #endif
-    AddLoader(ImageBakerPng::Load, {"png"});
-    AddLoader(ImageBakerTga::Load, {"tga"});
+    AddLoader(ImageBakerPng::Load, {string {ResourceExtensions::Png}});
+    AddLoader(ImageBakerTga::Load, {string {ResourceExtensions::Tga}});
 }
 
 void ImageBaker::AddLoader(const ImageImport::LoadFunc& loader, const vector<string>& file_extensions, const ImageImport::OutputResolver& output_resolver, const ImageImport::DependencyDiscovery& dependency_discovery)
@@ -135,10 +135,6 @@ void ImageBaker::BakeFiles(const FileCollection& files, string_view target_path)
             .BaseDilation = SPRITE_MESH_DILATION,
             .MaximumPadding = SPRITE_MESH_MAXIMUM_PADDING,
         });
-    }
-
-    for (const FileHeader& file : files) {
-        ImageImport::CheckEnabled(file.GetPath());
     }
 
     map<string, SpriteInfoFileEntry> sprite_info_entries {};
@@ -745,8 +741,6 @@ auto ImageBaker::LoadAny(string_view fname_with_opt, const FileCollection& files
     string_view name {static_cast<string_view>(strvex(fname_with_opt).extract_file_name().erase_file_extension().substring_until('$'))};
     string fname {strex(dir).combine_path(strex("{}.{}", name, ext)).str()};
     string_view opt {static_cast<string_view>(strvex(fname_with_opt).extract_file_name().erase_file_extension().substring_after('$'))};
-
-    ImageImport::CheckEnabled(fname);
 
     auto file {files.FindFileByPath(fname)};
 
