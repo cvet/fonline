@@ -79,6 +79,8 @@ public:
     [[nodiscard]] auto GetProtoEntities(hstring type_name) const noexcept -> const unordered_map<hstring, refcount_ptr<ProtoEntity>>&;
     [[nodiscard]] auto GetAnimationInfo(hstring resource_name) const noexcept -> nptr<const AnimationInfo>;
     [[nodiscard]] auto GetSpriteGeometry(hstring resource_name) const noexcept -> nptr<const SpriteGeometry>;
+    // Every registered geometry with its picture name, sorted by the name text
+    [[nodiscard]] auto GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>;
     [[nodiscard]] auto GetProtoMigrators() const noexcept -> const auto& { return _protoMigrators; }
     [[nodiscard]] auto ResolveDocumentProto(hstring owner, hstring target, const AnyData::Document& document) const -> hstring;
 

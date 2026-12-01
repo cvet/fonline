@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"689dd67729ec246e640ae3d70f7b9af851cb4596ec8036d3ceb1867e182eee5e"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"d8a09195b0731c065e968a205d4bc3200de19f3de9d4de9c4189a6b99dcb6378"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -29,8 +29,8 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/*Baker.cpp`
 - `Source/Tools/Mapper.h`
 - `Source/Tools/Mapper.cpp`
-- `Source/Tools/MapperGeometryOverlay.h`
-- `Source/Tools/MapperGeometryOverlay.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/AnimationViewer.h`
 - `Source/Tools/AnimationViewer.cpp`
 - `Source/Tools/ParticleViewer.h`
@@ -124,7 +124,7 @@ Video также полагается на внешние authoring tools. `RawC
 ### Mapper
 
 `Source/Tools/Mapper.h` и `.cpp` реализуют `MapperEngine`, mapper-specific client-like runtime для редактирования maps и map entities. Он наследуется через client/view side движка, регистрирует mapper metadata, настраивает sprite factories, обрабатывает input, рисует map/editor UI frames, загружает и сохраняет maps, а также предоставляет scripts вспомогательные средства mapper automation.
-`Source/Tools/MapperGeometryOverlay.h` и `.cpp` строят экранные примитивы, подписи, предупреждения и строки Inspector слоёв геометрии спрайтов, ничего не рисуя; рисует их `MapperEngine`.
+`Source/Client/SpriteGeometryOverlay.h` и `.cpp` (клиентская библиотека) строят экранные примитивы, подписи, предупреждения и строки Inspector слоёв геометрии спрайтов, ничего не рисуя; рисует их `MapperEngine`. Построители угла картинки и прототипа не требуют ни предмета, ни карты.
 
 Основные области в `Mapper.cpp`:
 

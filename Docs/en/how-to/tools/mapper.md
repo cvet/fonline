@@ -289,8 +289,8 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 ## Source paths inspected
 
 - `Source/Tools/Mapper.cpp`
-- `Source/Tools/MapperGeometryOverlay.h`
-- `Source/Tools/MapperGeometryOverlay.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`

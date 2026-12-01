@@ -443,7 +443,7 @@ public:
     bool SpritesCanDraw {};
     uint8_t SelectAlpha {100};
     ucolor SelectContourColor {255, 215, 40};
-    // Debug layers of sprite-geometry items, a MapperGeometryLayer bit set
+    // Debug layers of sprite-geometry items, a SpriteGeometryLayer bit set
     uint8_t GeometryLayers {};
 
 private:

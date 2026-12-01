@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"9d56cbbaa54bba3db5f709f5a4402421891cf910283b536a129ec6cd2cee6b03"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"8f96a8627dd409c275f2e3ae6b8fdcc6d7bb6e36aa70567e4f435a1266c142b7"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1345,7 +1345,9 @@ sprite, который сортируется, освещается и учас�
 `MapView::DrawHexItem`, слой геометрии Mapper для размещённого предмета и вид
 разнесённых полос, так что их решения не расходятся. У предпросмотра углов в
 палитре спрайта нет, и он применяет `ItemFootprint::IsCutIntoStrips` к
-прототипу. `ItemFootprint::GetStrips` пуст без геометрии спрайта и для угла,
+прототипу. `ItemFootprint::GetAngleStrips` — то же правило полос для явно заданного угла,
+например пересчитанного инструментом при примерке; `GetStrips` находит выпеченный угол и
+передаёт вызов в него. `ItemFootprint::GetStrips` пуст без геометрии спрайта и для угла,
 который обслуживает `Dir`, с единственной полосой. Иначе он возвращает по одному
 `ItemStrip` на каждый выпеченный элемент `StripHexes`:
 

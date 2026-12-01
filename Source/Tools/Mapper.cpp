@@ -11,10 +11,10 @@
 #include "ItemFootprint.h"
 #include "ManagedScripting.h"
 #include "MapLoader.h"
-#include "MapperGeometryOverlay.h"
 #include "MetadataRegistration.h"
 #include "ModelSprites.h"
 #include "ParticleSprites.h"
+#include "SpriteGeometryOverlay.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -530,17 +530,17 @@ void MapperEngine::DrawGeometryLayers()
         }
     }
 
-    MapperGeometryOverlayData overlay {};
+    SpriteGeometryOverlayData overlay {};
 
     for (const auto& item : items) {
-        MapperGeometryOverlayData item_overlay {MapperGeometryOverlay::Build(*this, *cur_map, *item, GeometryLayers)};
+        SpriteGeometryOverlayData item_overlay {SpriteGeometryOverlay::Build(*this, *cur_map, *item, GeometryLayers)};
         overlay.Lines.insert(overlay.Lines.end(), item_overlay.Lines.begin(), item_overlay.Lines.end());
         overlay.Triangles.insert(overlay.Triangles.end(), item_overlay.Triangles.begin(), item_overlay.Triangles.end());
         overlay.Labels.insert(overlay.Labels.end(), std::make_move_iterator(item_overlay.Labels.begin()), std::make_move_iterator(item_overlay.Labels.end()));
     }
 
     // The exploded copies go first, so the lines and the labels stay readable over them
-    if (MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, MapperGeometryLayer::ExplodedStrips)) {
+    if (SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, SpriteGeometryLayer::ExplodedStrips)) {
         for (auto& entity : SelectedEntities) {
             if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
                 DrawExplodedStrips(cur_map, item.as_ptr());
@@ -602,7 +602,7 @@ void MapperEngine::DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item)
 
 void MapperEngine::ReportGeometryWarnings(ptr<const ItemHexView> item)
 {
-    vector<string> warnings {MapperGeometryOverlay::GetWarnings(*this, *item)};
+    vector<string> warnings {SpriteGeometryOverlay::GetWarnings(*this, *item)};
 
     if (warnings.empty()) {
         return;
@@ -714,7 +714,7 @@ void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
             DrawAtlasSpriteImage(draw_list, atlas_sprite.as_ptr(), {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
         }
 
-        MapperGeometryOverlayData overlay {MapperGeometryOverlay::BuildAngle(*this, *proto, angle_dir, GeometryLayers)};
+        SpriteGeometryOverlayData overlay {SpriteGeometryOverlay::BuildAngle(*this, *proto, angle_dir, GeometryLayers)};
 
         for (size_t triangle {0}; triangle + 2 < overlay.Triangles.size(); triangle += 3) {
             ImVec2 p0 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.y)};
@@ -1790,18 +1790,18 @@ void MapperEngine::DrawMainPanelImGui()
 
             ImGui::Separator();
 
-            auto geometry_menu_item {[this](const string& label, MapperGeometryLayer layer) {
-                bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+            auto geometry_menu_item {[this](const string& label, SpriteGeometryLayer layer) {
+                bool enabled {SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
 
                 if (ImGui::MenuItem(label.c_str(), nullptr, &enabled)) {
-                    GeometryLayers = MapperGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+                    GeometryLayers = SpriteGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
                 }
             }};
 
-            geometry_menu_item("Geometry box", MapperGeometryLayer::Box);
-            geometry_menu_item("Geometry footprint", MapperGeometryLayer::Footprint);
-            geometry_menu_item("Geometry strips", MapperGeometryLayer::Strips);
-            geometry_menu_item("Exploded strips", MapperGeometryLayer::ExplodedStrips);
+            geometry_menu_item("Geometry box", SpriteGeometryLayer::Box);
+            geometry_menu_item("Geometry footprint", SpriteGeometryLayer::Footprint);
+            geometry_menu_item("Geometry strips", SpriteGeometryLayer::Strips);
+            geometry_menu_item("Exploded strips", SpriteGeometryLayer::ExplodedStrips);
 
             ImGui::Separator();
             ImGui::MenuItem("Axial grid selection", nullptr, &SelectAxialGrid);
@@ -2819,18 +2819,18 @@ void MapperEngine::DrawMapWindowImGui()
     }
 
     if (ImGui::CollapsingHeader("Geometry")) {
-        auto draw_geometry_checkbox {[this](const string& label, MapperGeometryLayer layer) {
-            bool enabled {MapperGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+        auto draw_geometry_checkbox {[this](const string& label, SpriteGeometryLayer layer) {
+            bool enabled {SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
 
             if (ImGui::Checkbox(label.c_str(), &enabled)) {
-                GeometryLayers = MapperGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+                GeometryLayers = SpriteGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
             }
         }};
 
-        draw_geometry_checkbox("Geometry box", MapperGeometryLayer::Box);
-        draw_geometry_checkbox("Geometry footprint", MapperGeometryLayer::Footprint);
-        draw_geometry_checkbox("Geometry strips", MapperGeometryLayer::Strips);
-        draw_geometry_checkbox("Exploded strips", MapperGeometryLayer::ExplodedStrips);
+        draw_geometry_checkbox("Geometry box", SpriteGeometryLayer::Box);
+        draw_geometry_checkbox("Geometry footprint", SpriteGeometryLayer::Footprint);
+        draw_geometry_checkbox("Geometry strips", SpriteGeometryLayer::Strips);
+        draw_geometry_checkbox("Exploded strips", SpriteGeometryLayer::ExplodedStrips);
     }
 
     if (ImGui::CollapsingHeader("Selection")) {
@@ -3071,11 +3071,11 @@ void MapperEngine::DrawInspectorImGui()
             draw_summary_row("ProtoId", entity_with_proto->GetProtoId());
 
             if (auto hex_item {item.dyn_cast<ItemHexView>()}) {
-                for (const auto& [row_label, row_value] : MapperGeometryOverlay::GetInfoRows(*this, *hex_item)) {
+                for (const auto& [row_label, row_value] : SpriteGeometryOverlay::GetInfoRows(*this, *hex_item)) {
                     draw_summary_row(row_label, row_value);
                 }
 
-                for (const string& warning : MapperGeometryOverlay::GetWarnings(*this, *hex_item)) {
+                for (const string& warning : SpriteGeometryOverlay::GetWarnings(*this, *hex_item)) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4 {1.0f, 0.55f, 0.25f, 1.0f});
                     draw_summary_row("Warning", warning);
                     ImGui::PopStyleColor();

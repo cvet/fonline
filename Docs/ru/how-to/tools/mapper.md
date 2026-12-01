@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"b37fe9294579d9c029406f444e1b5443bc50ef3e1455fe2a49c126e6bf5d382d"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"d0bbbc0a0812e35121115da31851911051bd50ad37ccbc12e9ae85ac39c7331d"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -384,8 +384,8 @@ Script method непосредственно создаёт PNG. Конвейе�
 ## Проверенные пути исходников
 
 - `Source/Tools/Mapper.cpp`
-- `Source/Tools/MapperGeometryOverlay.h`
-- `Source/Tools/MapperGeometryOverlay.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`

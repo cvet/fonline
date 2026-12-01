@@ -1193,6 +1193,20 @@ auto EngineMetadata::GetSpriteGeometry(hstring resource_name) const noexcept -> 
     return make_nptr(&geometry_it->second);
 }
 
+auto EngineMetadata::GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>
+{
+    vector<pair<hstring, ptr<const SpriteGeometry>>> geometries {};
+    geometries.reserve(_spriteGeometries.size());
+
+    for (const auto& [resource_name, geometry] : _spriteGeometries) {
+        geometries.emplace_back(resource_name, make_ptr(&geometry));
+    }
+
+    std::ranges::sort(geometries, [](const auto& left, const auto& right) { return left.first.as_str() < right.first.as_str(); });
+
+    return geometries;
+}
+
 void EngineMetadata::RegisterProto(hstring type_name, refcount_ptr<ProtoEntity> proto)
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");

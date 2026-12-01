@@ -1205,6 +1205,8 @@ strips. Otherwise it forwards to `ItemFootprint::GetStrips`.
 `MapView::DrawHexItem`, the Mapper geometry overlay of a placed item and the
 exploded-strips view call it, so they cannot disagree. The palette angle preview
 has no sprite and applies `ItemFootprint::IsCutIntoStrips` to the prototype.
+`ItemFootprint::GetAngleStrips` is the same strip rule for an explicit angle, such as
+one a tool recomputed for a try-on; `GetStrips` resolves the baked angle and forwards to it.
 `ItemFootprint::GetStrips` is empty without sprite geometry and for an angle
 that serves `Dir` with a single strip. Otherwise it returns one `ItemStrip` per
 baked `StripHexes` entry:

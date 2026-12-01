@@ -39,6 +39,8 @@ namespace ItemFootprint
     auto IsCutIntoStrips(const ItemProperties& item) -> bool;
     // Empty without sprite geometry or with a single-strip angle; the item MultihexLines override does not change the strips
     auto GetStrips(const EngineMetadata& metadata, hstring pic_map, mpos hex, mdir dir, msize map_size) -> vector<ItemStrip>;
+    // The same strips of an explicit angle, for example one recomputed from an overridden box
+    auto GetAngleStrips(hstring pic_map, const SpriteGeometryAngle& angle, mpos hex, msize map_size) -> vector<ItemStrip>;
     void ForEachHex(const EngineMetadata& metadata, const ItemProperties& item, mpos hex, mdir dir, msize map_size, const function<void(mpos, ItemFootprintSource)>& callback);
     auto GetHexes(const EngineMetadata& metadata, const ItemProperties& item, mpos hex, mdir dir, msize map_size) -> vector<mpos>;
 }

@@ -5,7 +5,7 @@
 
 #include "ItemFootprint.h"
 #include "MapLoader.h"
-#include "MapperGeometryOverlay.h"
+#include "SpriteGeometryOverlay.h"
 #include "Test_ClientEngineHelpers.h"
 #include "Test_MapperHelpers.h"
 
@@ -4690,8 +4690,8 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
     ptr<ItemHexView> flat {map->GetItem(ident_t {15}).as_ptr()};
     ptr<ItemHexView> elevated {map->GetItem(ident_t {16}).as_ptr()};
 
-    auto build {[&](ptr<ItemHexView> item, uint8_t layers) { return MapperGeometryOverlay::Build(*mapper, *map, *item, layers); }};
-    auto layer_bits {[](MapperGeometryLayer layer) { return static_cast<uint8_t>(layer); }};
+    auto build {[&](ptr<ItemHexView> item, uint8_t layers) { return SpriteGeometryOverlay::Build(*mapper, *map, *item, layers); }};
+    auto layer_bits {[](SpriteGeometryLayer layer) { return static_cast<uint8_t>(layer); }};
 
     auto strips {ItemFootprint::GetStrips(*mapper, bench->GetPicMap(), bench->GetHex(), bench->GetDir(), map->GetSize())};
     auto angle {ItemFootprint::GetAngle(*mapper, bench->GetPicMap(), bench->GetDir())};
@@ -4701,10 +4701,10 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
     SECTION("TheBoxLayerDrawsTwelveEdgesAndTheFloor")
     {
-        auto data {build(bench, layer_bits(MapperGeometryLayer::Box))};
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Box))};
 
         // Twelve edges are the box colour, the base centre cross is two more lines of its own colour
-        CHECK(CountColoredVertices(data.Lines, MapperGeometryOverlay::BoxColor) == 24);
+        CHECK(CountColoredVertices(data.Lines, SpriteGeometryOverlay::BoxColor) == 24);
         CHECK(data.Lines.size() == 28);
         CHECK(data.Triangles.size() == 6);
         CHECK(data.Labels.empty());
@@ -4719,7 +4719,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         // The base centre cross sits at the screen shift of the angle
         const PrimitivePoint& cross_left {data.Lines[data.Lines.size() - 4]};
         const PrimitivePoint& cross_right {data.Lines[data.Lines.size() - 3]};
-        CHECK(cross_left.PointColor == MapperGeometryOverlay::BaseCenterColor);
+        CHECK(cross_left.PointColor == SpriteGeometryOverlay::BaseCenterColor);
         CHECK((cross_left.PointPos.x + cross_right.PointPos.x) / 2 == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).x);
         CHECK(cross_left.PointPos.y == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).y);
     }
@@ -4730,8 +4730,8 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         REQUIRE(bench->IsMapSpriteValid());
         REQUIRE(elevated->IsMapSpriteValid());
 
-        auto flat_box {build(bench, layer_bits(MapperGeometryLayer::Box))};
-        auto raised_box {build(elevated, layer_bits(MapperGeometryLayer::Box))};
+        auto flat_box {build(bench, layer_bits(SpriteGeometryLayer::Box))};
+        auto raised_box {build(elevated, layer_bits(SpriteGeometryLayer::Box))};
         REQUIRE(flat_box.Lines.size() == raised_box.Lines.size());
 
         // Positions relative to each own hex centre, so the two hexes can differ
@@ -4749,7 +4749,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
     SECTION("TheFootprintLayerLabelsOccupiedAndTouchedHexes")
     {
-        auto data {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
 
         REQUIRE(data.Labels.size() > 2);
         CHECK(data.Triangles.empty());
@@ -4779,8 +4779,8 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         ipos32 raw_west {west};
         overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, raw_west}, raw_origin));
 
-        auto data {build(overridden, layer_bits(MapperGeometryLayer::Footprint))};
-        auto reference {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
+        auto data {build(overridden, layer_bits(SpriteGeometryLayer::Footprint))};
+        auto reference {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
         int32_t center_x {GetOverlayHexCenter(map, overridden->GetHex()).x};
         int32_t reference_center_x {GetOverlayHexCenter(map, bench->GetHex()).x};
 
@@ -4797,12 +4797,12 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         }};
 
         // The override puts the occupied hex west of the main hex, and the box-claimed east hex is only touched
-        REQUIRE(CountColoredVertices(data.Lines, MapperGeometryOverlay::OccupiedHexColor) > 0);
-        CHECK(max_x_of(data.Lines, MapperGeometryOverlay::OccupiedHexColor) < center_x);
-        CHECK(max_x_of(data.Lines, MapperGeometryOverlay::TouchedHexColor) > center_x);
+        REQUIRE(CountColoredVertices(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(max_x_of(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < center_x);
+        CHECK(max_x_of(data.Lines, SpriteGeometryOverlay::TouchedHexColor) > center_x);
 
         // Without the override the same box claims the east hex
-        CHECK(max_x_of(reference.Lines, MapperGeometryOverlay::OccupiedHexColor) > reference_center_x);
+        CHECK(max_x_of(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > reference_center_x);
 
         // Coverage stays the box coverage
         auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, overridden->GetHex()); })};
@@ -4823,7 +4823,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
         overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(chain, chain.front()));
 
-        auto data {build(overridden, layer_bits(MapperGeometryLayer::Footprint))};
+        auto data {build(overridden, layer_bits(SpriteGeometryLayer::Footprint))};
         mpos far_west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West, 3)};
         auto far_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, far_west); })};
 
@@ -4837,8 +4837,8 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
     SECTION("AHexOutsideTheMapHasItsOwnColour")
     {
-        auto inside {build(bench, layer_bits(MapperGeometryLayer::Footprint))};
-        auto outside {build(corner, layer_bits(MapperGeometryLayer::Footprint))};
+        auto inside {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
+        auto outside {build(corner, layer_bits(SpriteGeometryLayer::Footprint))};
 
         set<uint32_t> inside_colors {};
         set<uint32_t> outside_colors {};
@@ -4858,7 +4858,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
     SECTION("TheStripLayerDrawsCutsAndHexLinks")
     {
-        auto data {build(bench, layer_bits(MapperGeometryLayer::Strips))};
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Strips))};
 
         // One vertical line per cut and one link per strip, two vertices each
         CHECK(data.Lines.size() == 2 * ((strips.size() - 1) + strips.size()));
@@ -4888,7 +4888,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         // Angle 60 spans the origin and its south-east neighbour, which is drawn later
         bench->SetDir(mdir {60});
 
-        auto data {build(bench, layer_bits(MapperGeometryLayer::Strips))};
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Strips))};
 
         REQUIRE(data.Labels.size() == 2);
         set<string> texts {};
@@ -4925,14 +4925,14 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         for (ptr<ItemHexView> whole_item : {tile, flat}) {
             CHECK(whole_item->GetStrips(whole_item->GetHex()).empty());
 
-            auto data {build(whole_item, layer_bits(MapperGeometryLayer::Strips))};
+            auto data {build(whole_item, layer_bits(SpriteGeometryLayer::Strips))};
 
             CHECK(data.Lines.empty());
             CHECK(data.Labels.empty());
 
             // The other layers still describe the box and the footprint
-            CHECK(build(whole_item, layer_bits(MapperGeometryLayer::Box)).Lines.size() == 28);
-            CHECK_FALSE(build(whole_item, layer_bits(MapperGeometryLayer::Footprint)).Labels.empty());
+            CHECK(build(whole_item, layer_bits(SpriteGeometryLayer::Box)).Lines.size() == 28);
+            CHECK_FALSE(build(whole_item, layer_bits(SpriteGeometryLayer::Footprint)).Labels.empty());
         }
     }
 
@@ -4945,7 +4945,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         auto standing_proto {mapper->GetProtoItem(bench->GetProtoId())};
         REQUIRE(standing_proto);
 
-        auto standing_data {MapperGeometryOverlay::BuildAngle(*mapper, *standing_proto, mdir {0}, layer_bits(MapperGeometryLayer::Strips))};
+        auto standing_data {SpriteGeometryOverlay::BuildAngle(*mapper, *standing_proto, mdir {0}, layer_bits(SpriteGeometryLayer::Strips))};
         CHECK_FALSE(standing_data.Lines.empty());
         CHECK(standing_data.Labels.size() == strips.size());
 
@@ -4954,7 +4954,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
             REQUIRE(proto);
             REQUIRE(proto->GetPicMap() == bench->GetPicMap());
 
-            auto data {MapperGeometryOverlay::BuildAngle(*mapper, *proto, mdir {0}, layer_bits(MapperGeometryLayer::Strips))};
+            auto data {SpriteGeometryOverlay::BuildAngle(*mapper, *proto, mdir {0}, layer_bits(SpriteGeometryLayer::Strips))};
 
             CHECK(data.Lines.empty());
             CHECK(data.Labels.empty());
@@ -4963,7 +4963,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
 
     SECTION("NoLayersBuildNothing")
     {
-        for (uint8_t layers : {uint8_t {0}, layer_bits(MapperGeometryLayer::ExplodedStrips)}) {
+        for (uint8_t layers : {uint8_t {0}, layer_bits(SpriteGeometryLayer::ExplodedStrips)}) {
             auto data {build(bench, layers)};
 
             CHECK(data.Lines.empty());
@@ -5003,13 +5003,13 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
         REQUIRE(bench_proto);
         REQUIRE(plain_proto);
 
-        auto data {MapperGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0xFF)};
+        auto data {SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0xFF)};
 
         CHECK(data.Lines.size() >= 24);
         CHECK(data.Triangles.size() == 6);
         CHECK(data.Labels.size() > 2);
-        CHECK(MapperGeometryOverlay::BuildAngle(*mapper, *plain_proto, mdir {0}, 0xFF).Lines.empty());
-        CHECK(MapperGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0).Lines.empty());
+        CHECK(SpriteGeometryOverlay::BuildAngle(*mapper, *plain_proto, mdir {0}, 0xFF).Lines.empty());
+        CHECK(SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0).Lines.empty());
     }
 }
 
@@ -5079,7 +5079,7 @@ TEST_CASE("MapperExplodedStripsAreDrawnShiftedByTheirIndex")
     REQUIRE(bench->IsMapSpriteValid());
     REQUIRE_FALSE(plain_quads.empty());
 
-    auto exploded_quads {draw_quads(static_cast<uint8_t>(MapperGeometryLayer::ExplodedStrips))};
+    auto exploded_quads {draw_quads(static_cast<uint8_t>(SpriteGeometryLayer::ExplodedStrips))};
 
     // One extra quad per strip, each cut from the sprite rectangle and shifted right by eight pixels per index
     CHECK(exploded_quads.size() == plain_quads.size() + strips.size());
@@ -5136,7 +5136,7 @@ TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
 
     SECTION("TheBoxLayerDrawsTheBaseTurnedByTheYaw")
     {
-        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Box))};
+        auto data {SpriteGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(SpriteGeometryLayer::Box))};
         REQUIRE(data.Lines.size() >= 2);
 
         vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, angle->GroundShift)};
@@ -5179,7 +5179,7 @@ TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
         REQUIRE(probe_hex != yawed->GetHex());
         REQUIRE(std::abs(probe_turned - probe_unturned) > 1);
 
-        auto data {MapperGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(MapperGeometryLayer::Footprint))};
+        auto data {SpriteGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(SpriteGeometryLayer::Footprint))};
         auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, yawed->GetHex()); })};
         auto probe_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, probe_hex); })};
         int32_t main_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, origin_raw) * 100.0f)};
@@ -5198,7 +5198,7 @@ TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
         float32_t unturned_limit {std::abs(unturned.front().x) * 1.5f};
         REQUIRE(49.0f > unturned_limit);
 
-        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *yawed)};
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *yawed)};
         CHECK(std::ranges::none_of(warnings, [](const string& warning) { return warning.contains("horizontally"); }));
     }
 }
@@ -5207,18 +5207,18 @@ TEST_CASE("MapperGeometryLayerFlagsToggleIndependently")
 {
     uint8_t layers {};
 
-    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Footprint, true);
-    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Strips, true);
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Footprint, true);
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Strips, true);
 
-    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Footprint));
-    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Strips));
-    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Box));
-    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::ExplodedStrips));
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Footprint));
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Strips));
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Box));
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::ExplodedStrips));
 
-    layers = MapperGeometryOverlay::SetLayerEnabled(layers, MapperGeometryLayer::Footprint, false);
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Footprint, false);
 
-    CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Footprint));
-    CHECK(MapperGeometryOverlay::IsLayerEnabled(layers, MapperGeometryLayer::Strips));
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Footprint));
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Strips));
 }
 
 TEST_CASE("MapperGeometryWarnings")
@@ -5242,7 +5242,7 @@ TEST_CASE("MapperGeometryWarnings")
 
     SECTION("ANormalItemHasNoWarnings")
     {
-        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *bench).empty());
     }
 
     SECTION("AnElevatedItemRaisesItsSpriteAndBoxTogether")
@@ -5252,9 +5252,9 @@ TEST_CASE("MapperGeometryWarnings")
         REQUIRE(elevated->IsMapSpriteValid());
 
         // The premise: against the item standing on the ground, both the sprite and the box really moved up, by the same amount
-        uint8_t box_layer {static_cast<uint8_t>(MapperGeometryLayer::Box)};
-        auto flat_box {MapperGeometryOverlay::Build(*mapper, *map, *bench, box_layer)};
-        auto raised_box {MapperGeometryOverlay::Build(*mapper, *map, *elevated, box_layer)};
+        uint8_t box_layer {static_cast<uint8_t>(SpriteGeometryLayer::Box)};
+        auto flat_box {SpriteGeometryOverlay::Build(*mapper, *map, *bench, box_layer)};
+        auto raised_box {SpriteGeometryOverlay::Build(*mapper, *map, *elevated, box_layer)};
         REQUIRE(flat_box.Lines.size() == raised_box.Lines.size());
 
         auto lowest_y {[](const vector<PrimitivePoint>& lines) {
@@ -5274,12 +5274,12 @@ TEST_CASE("MapperGeometryWarnings")
         CHECK(sprite_shift < -50);
         CHECK(std::abs(box_shift - sprite_shift) <= 1);
 
-        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *elevated).empty());
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *elevated).empty());
     }
 
     SECTION("AnItemWithoutGeometryHasNoWarnings")
     {
-        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *plain).empty());
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *plain).empty());
     }
 
     SECTION("AMultihexLinesOverrideWarns")
@@ -5289,16 +5289,16 @@ TEST_CASE("MapperGeometryWarnings")
         GeometryHelper::MoveHexByDirUnsafe(east, hdir::East);
         overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, east}, raw_origin));
 
-        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *overridden)};
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *overridden)};
 
         REQUIRE(warnings.size() == 1);
         CHECK(warnings.front().find("MultihexLines") != string::npos);
-        CHECK(MapperGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *bench).empty());
     }
 
     SECTION("ASpriteFarWiderThanTheBoxProjectionWarns")
     {
-        auto warnings {MapperGeometryOverlay::GetWarnings(*mapper, *oversized)};
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *oversized)};
 
         REQUIRE_FALSE(warnings.empty());
         CHECK(std::ranges::any_of(warnings, [](const string& warning) { return warning.find("horizontally") != string::npos; }));
@@ -5332,7 +5332,7 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
         return "<missing>";
     }};
 
-    auto rows {MapperGeometryOverlay::GetInfoRows(*mapper, *item)};
+    auto rows {SpriteGeometryOverlay::GetInfoRows(*mapper, *item)};
 
     CHECK(find_row(rows, "Angles") == "30, 90, 150");
     CHECK(find_row(rows, "Set angle") == "100");
@@ -5340,11 +5340,11 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
     CHECK(find_row(rows, "Footprint source") == "Box");
     CHECK(find_row(rows, "Shift").find("ground") != string::npos);
     CHECK(find_row(rows, "Shift").find("screen (5, 3)") != string::npos);
-    CHECK(MapperGeometryOverlay::GetInfoRows(*mapper, *plain).empty());
+    CHECK(SpriteGeometryOverlay::GetInfoRows(*mapper, *plain).empty());
 
     item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
 
-    CHECK(find_row(MapperGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "MultihexLines override");
+    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "MultihexLines override");
 
     // Only a turned box reports its yaw
     CHECK(find_row(rows, "Box yaw") == "<missing>");
@@ -5356,7 +5356,374 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
 
     ptr<ItemHexView> yawed {yawed_map->GetItem(ident_t {10}).as_ptr()};
 
-    CHECK(find_row(MapperGeometryOverlay::GetInfoRows(*mapper, *yawed), "Box yaw") == "40.0");
+    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *yawed), "Box yaw") == "40.0");
+}
+
+static auto IsSameOverlay(const SpriteGeometryOverlayData& left, const SpriteGeometryOverlayData& right) -> bool
+{
+    auto same_points {[](const vector<PrimitivePoint>& points_a, const vector<PrimitivePoint>& points_b) {
+        return std::ranges::equal(points_a, points_b, [](const PrimitivePoint& a, const PrimitivePoint& b) { return a.PointPos == b.PointPos && a.PointColor == b.PointColor; });
+    }};
+
+    return same_points(left.Lines, right.Lines) && same_points(left.Triangles, right.Triangles) && left.Labels == right.Labels;
+}
+
+static auto IsSameAngle(const SpriteGeometryAngle& left, const SpriteGeometryAngle& right) -> bool
+{
+    return left.Angle == right.Angle && left.GroundShift == right.GroundShift && left.ScreenShift == right.ScreenShift && left.MultihexLines == right.MultihexLines && left.StripCuts == right.StripCuts && left.StripHexes == right.StripHexes;
+}
+
+static auto GetOverlayMinX(const vector<PrimitivePoint>& points, ucolor color) -> int32_t
+{
+    int32_t result {std::numeric_limits<int32_t>::max()};
+
+    for (const auto& point : points) {
+        if (point.PointColor == color) {
+            result = std::min(result, point.PointPos.x);
+        }
+    }
+
+    return result;
+}
+
+static auto GetOverlayMaxX(const vector<PrimitivePoint>& points, ucolor color) -> int32_t
+{
+    int32_t result {std::numeric_limits<int32_t>::min()};
+
+    for (const auto& point : points) {
+        if (point.PointColor == color) {
+            result = std::max(result, point.PointPos.x);
+        }
+    }
+
+    return result;
+}
+
+static auto FindInfoRow(const vector<pair<string, string>>& rows, string_view label) -> string
+{
+    for (const auto& [row_label, row_value] : rows) {
+        if (row_label == label) {
+            return row_value;
+        }
+    }
+
+    return "<missing>";
+}
+
+TEST_CASE("SpriteGeometryOverlayBuildPictureRecomputesLikeTheBaker")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    hstring bench_pic {mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+    hstring wide_pic {mapper->Hashes.to_hashed_string(BakerTests::WIDE_STRIP_SPRITE_PATH)};
+    auto bench_geometry {mapper->GetSpriteGeometry(bench_pic)};
+    auto wide_geometry {mapper->GetSpriteGeometry(wide_pic)};
+    REQUIRE(bench_geometry);
+    REQUIRE(wide_geometry);
+    REQUIRE(bench_geometry->Angles.size() == 2);
+
+    uint8_t all_layers {0xFF};
+
+    SECTION("WithoutOverridesTheBakedAngleIsBuilt")
+    {
+        auto bench_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH))};
+        REQUIRE(bench_proto);
+
+        for (size_t index {0}; index < bench_geometry->Angles.size(); index++) {
+            auto picture_data {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, std::nullopt, all_layers)};
+            auto angle_data {SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {numeric_cast<int32_t>(bench_geometry->Angles[index].Angle)}, all_layers)};
+
+            REQUIRE_FALSE(picture_data.Lines.empty());
+            CHECK(IsSameOverlay(picture_data, angle_data));
+        }
+    }
+
+    SECTION("TheBakedBoxAndCoverageRecomputeTheBakedAngles")
+    {
+        for (size_t index {0}; index < bench_geometry->Angles.size(); index++) {
+            auto baked {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, std::nullopt, all_layers)};
+
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, bench_geometry->Box, std::nullopt, all_layers)));
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, bench_geometry->FootprintCoverage, all_layers)));
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, bench_geometry->Box, bench_geometry->FootprintCoverage, all_layers)));
+        }
+
+        auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, bench_geometry->Box, bench_geometry->FootprintCoverage)};
+        REQUIRE(resolved.has_value());
+        REQUIRE(resolved->Angles.size() == bench_geometry->Angles.size());
+        CHECK(resolved->FootprintCoverage == bench_geometry->FootprintCoverage);
+
+        for (size_t index {0}; index < resolved->Angles.size(); index++) {
+            CHECK(IsSameAngle(resolved->Angles[index], bench_geometry->Angles[index]));
+        }
+    }
+
+    SECTION("ABoxOverrideBuildsTheGeometryTheBakerWouldBakeForIt")
+    {
+        // The two-hex picture under the box of the three-hex picture is the three-hex picture
+        auto widened {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, wide_geometry->Box, std::nullopt, all_layers)};
+        auto reference {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, std::nullopt, all_layers)};
+        auto baked {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, std::nullopt, all_layers)};
+
+        CHECK(IsSameOverlay(widened, reference));
+        CHECK_FALSE(IsSameOverlay(widened, baked));
+
+        uint8_t strips_layer {static_cast<uint8_t>(SpriteGeometryLayer::Strips)};
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, std::nullopt, strips_layer).Labels.size() == 2);
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, wide_geometry->Box, std::nullopt, strips_layer).Labels.size() == 3);
+
+        auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, wide_geometry->Box, std::nullopt)};
+        REQUIRE(resolved.has_value());
+        CHECK(resolved->Box.Width == wide_geometry->Box.Width);
+        CHECK(IsSameAngle(resolved->Angles[0], wide_geometry->Angles[0]));
+        CHECK(resolved->Angles[0].Angle == bench_geometry->Angles[0].Angle);
+        CHECK(resolved->Angles[1].Angle == bench_geometry->Angles[1].Angle);
+    }
+
+    SECTION("TheCoverageThresholdMovesTheClaimedHexes")
+    {
+        auto claimed_hexes {[&](int32_t coverage) {
+            auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, wide_pic, std::nullopt, coverage)};
+            REQUIRE(resolved.has_value());
+            CHECK(resolved->FootprintCoverage == coverage);
+
+            return SpriteGeometryHelper::GetWalkOrder(resolved->Angles[0].MultihexLines, ipos32 {}).size();
+        }};
+
+        size_t strict {claimed_hexes(95)};
+        size_t baked {claimed_hexes(wide_geometry->FootprintCoverage)};
+        size_t loose {claimed_hexes(5)};
+
+        CHECK(strict < baked);
+        CHECK(baked <= loose);
+        CHECK(strict < loose);
+
+        // The footprint layer outlines every hex the lower threshold claims
+        uint8_t footprint_layer {static_cast<uint8_t>(SpriteGeometryLayer::Footprint)};
+        auto strict_data {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, 95, footprint_layer)};
+        auto loose_data {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, 5, footprint_layer)};
+
+        CHECK(CountColoredVertices(strict_data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < CountColoredVertices(loose_data.Lines, SpriteGeometryOverlay::OccupiedHexColor));
+    }
+
+    SECTION("AMissingPictureAndInvalidArgumentsAreHandledAtTheirOwner")
+    {
+        hstring missing {mapper->Hashes.to_hashed_string("gfx/missing.fofrm")};
+
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, missing, 0, std::nullopt, std::nullopt, all_layers).Lines.empty());
+        CHECK_FALSE(SpriteGeometryOverlay::ResolvePicture(*mapper, missing, std::nullopt, std::nullopt).has_value());
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, bench_geometry->Angles.size(), std::nullopt, std::nullopt, all_layers));
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, SpriteGeometryBox {.Width = 0.0f, .Depth = 10.0f, .Height = 10.0f}, std::nullopt, all_layers));
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, 0, all_layers));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayBuildProtoAppliesThePrototypeRules")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20)};
+    auto map {mapper->LoadMapFromText("ProtoOverlayMap", "ProtoOverlayMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto bench_proto {mapper->GetProtoItem(bench->GetProtoId())};
+    auto tile_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_TILE))};
+    auto flat_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_FLAT))};
+    REQUIRE(bench_proto);
+    REQUIRE(tile_proto);
+    REQUIRE(flat_proto);
+
+    uint8_t all_layers {0xFF};
+    uint8_t footprint_layer {static_cast<uint8_t>(SpriteGeometryLayer::Footprint)};
+    uint8_t strips_layer {static_cast<uint8_t>(SpriteGeometryLayer::Strips)};
+
+    SECTION("APrototypeWithoutAnOverrideShowsTheBakedAngle")
+    {
+        auto proto_data {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, all_layers)};
+
+        REQUIRE_FALSE(proto_data.Lines.empty());
+        CHECK(IsSameOverlay(proto_data, SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, all_layers)));
+        CHECK(IsSameOverlay(proto_data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 0, std::nullopt, std::nullopt, all_layers)));
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *plain, mdir {0}, all_layers).Lines.empty());
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, 0).Lines.empty());
+    }
+
+    SECTION("TheMultihexLinesOverrideReplacesTheBoxFootprint")
+    {
+        mpos west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West)};
+        ipos32 raw_origin {overridden->GetHex()};
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, ipos32 {west}}, raw_origin));
+
+        auto data {SpriteGeometryOverlay::BuildProto(*mapper, *overridden, mdir {0}, footprint_layer)};
+        auto reference {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, footprint_layer)};
+
+        // The local origin is the main hex centre: the override occupies the west hex, the box alone the east one
+        REQUIRE(CountColoredVertices(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(GetOverlayMaxX(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < 0);
+        CHECK(GetOverlayMaxX(data.Lines, SpriteGeometryOverlay::TouchedHexColor) > 0);
+        REQUIRE(CountColoredVertices(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(GetOverlayMinX(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK_FALSE(IsSameOverlay(data, reference));
+
+        // The override does not change the strips, which follow the baked angle
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildProto(*mapper, *overridden, mdir {0}, strips_layer), SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, strips_layer)));
+
+        // The angle preview of a prototype keeps showing the baked footprint
+        CHECK(IsSameOverlay(reference, SpriteGeometryOverlay::BuildAngle(*mapper, *overridden, mdir {0}, footprint_layer)));
+    }
+
+    SECTION("OnlyAStandingPrototypeIsCutIntoStrips")
+    {
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, strips_layer).Labels.size() == 2);
+
+        for (auto proto : {tile_proto, flat_proto}) {
+            REQUIRE(proto->GetPicMap() == bench_proto->GetPicMap());
+
+            CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, strips_layer).Lines.empty());
+            CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, strips_layer).Labels.empty());
+            CHECK_FALSE(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, static_cast<uint8_t>(SpriteGeometryLayer::Box)).Lines.empty());
+            CHECK_FALSE(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, footprint_layer).Labels.empty());
+        }
+    }
+
+    SECTION("TheDirectionPicksTheNearestAuthoredAngle")
+    {
+        auto data {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {70}, all_layers)};
+
+        CHECK(IsSameOverlay(data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 1, std::nullopt, std::nullopt, all_layers)));
+        CHECK_FALSE(IsSameOverlay(data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 0, std::nullopt, std::nullopt, all_layers)));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayDescribesAPrototype")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 20)};
+    auto map {mapper->LoadMapFromText("ProtoInfoMap", "ProtoInfoMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> bench {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {13}).as_ptr()};
+
+    SECTION("TheInfoRowsExtendTheItemRowsWithThePrototypeRules")
+    {
+        auto item_rows {SpriteGeometryOverlay::GetInfoRows(*mapper, *item)};
+        auto rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *item, mdir {100})};
+
+        REQUIRE(rows.size() > item_rows.size());
+
+        for (size_t i {0}; i < item_rows.size(); i++) {
+            CHECK(rows[i] == item_rows[i]);
+        }
+
+        CHECK(FindInfoRow(rows, "Angles") == "30, 90, 150");
+        CHECK(FindInfoRow(rows, "Set angle") == "100");
+        CHECK(FindInfoRow(rows, "Effective angle") == "90");
+        CHECK(FindInfoRow(rows, "Offset") == "0, 0");
+        CHECK(FindInfoRow(rows, "Strips") == "Whole (single strip)");
+        CHECK(SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *plain, mdir {0}).empty());
+
+        item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+        item->SetOffset(ipos16 {7, -2});
+
+        auto changed_rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *item, mdir {100})};
+
+        CHECK(FindInfoRow(changed_rows, "Footprint source") == "MultihexLines override");
+        CHECK(FindInfoRow(changed_rows, "Offset") == "7, -2");
+    }
+
+    SECTION("TheStripRuleNamesTheKindOfPrototype")
+    {
+        auto strips_of {[&](string_view proto_name) {
+            auto proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(proto_name))};
+            REQUIRE(proto);
+
+            return FindInfoRow(SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *proto, mdir {0}), "Strips");
+        }};
+
+        CHECK(strips_of(GEOMETRY_BENCH) == "Cut into 2 strips");
+        CHECK(strips_of(GEOMETRY_BENCH_TILE) == "Whole (tile)");
+        CHECK(strips_of(GEOMETRY_BENCH_FLAT) == "Whole (flattened)");
+    }
+
+    SECTION("TheSpriteOffsetAddsTheAngleShiftToThePrototypeOffset")
+    {
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *item, mdir {100}) == ipos32 {5, 3});
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *plain, mdir {0}) == ipos32 {});
+
+        item->SetOffset(ipos16 {7, -2});
+
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *item, mdir {100}) == ipos32 {12, 1});
+    }
+
+    SECTION("TheWarningsMatchTheItemWarningsAndFollowTheOffset")
+    {
+        REQUIRE(bench->GetSprite());
+        REQUIRE(oversized->GetSprite());
+
+        CHECK(SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, bench->GetSprite()).empty());
+        CHECK(SpriteGeometryOverlay::GetProtoWarnings(*mapper, *plain, mdir {0}, bench->GetSprite()).empty());
+
+        auto oversized_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *oversized, mdir {30}, oversized->GetSprite())};
+
+        REQUIRE_FALSE(oversized_warnings.empty());
+        CHECK(oversized_warnings == SpriteGeometryOverlay::GetWarnings(*mapper, *oversized));
+        CHECK(std::ranges::any_of(oversized_warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+
+        // A prototype Offset pushes the sprite off the box, so the same picture starts to warn
+        bench->SetOffset(ipos16 {200, 0});
+
+        auto shifted_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, bench->GetSprite())};
+
+        REQUIRE_FALSE(shifted_warnings.empty());
+        CHECK(std::ranges::any_of(shifted_warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+
+        // Without a sprite only the override warning remains
+        bench->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+
+        auto override_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, nullptr)};
+
+        REQUIRE(override_warnings.size() == 1);
+        CHECK(override_warnings.front().contains("MultihexLines"));
+    }
+}
+
+TEST_CASE("EngineMetadataEnumeratesTheSpriteGeometriesByPictureName")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    vector<string_view> expected {BakerTests::ANGLE_SPRITE_PATH, BENT_SPRITE_PATH, OVERSIZED_SPRITE_PATH, YAWED_SPRITE_PATH, BakerTests::STRIP_SPRITE_PATH, BakerTests::WIDE_STRIP_SPRITE_PATH};
+    std::ranges::sort(expected);
+
+    auto geometries {mapper->GetSpriteGeometries()};
+
+    REQUIRE(geometries.size() == expected.size());
+
+    for (size_t i {0}; i < expected.size(); i++) {
+        CHECK(geometries[i].first.as_str() == expected[i]);
+        CHECK(geometries[i].second == mapper->GetSpriteGeometry(geometries[i].first));
+    }
 }
 
 TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
@@ -5403,7 +5770,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
     {
         auto draw_menu {[&] { mapper->DrawMainPanelImGui(); }};
 
-        for (auto [label, layer] : {pair<string_view, MapperGeometryLayer> {"Geometry box", MapperGeometryLayer::Box}, {"Geometry footprint", MapperGeometryLayer::Footprint}, {"Geometry strips", MapperGeometryLayer::Strips}, {"Exploded strips", MapperGeometryLayer::ExplodedStrips}}) {
+        for (auto [label, layer] : {pair<string_view, SpriteGeometryLayer> {"Geometry box", SpriteGeometryLayer::Box}, {"Geometry footprint", SpriteGeometryLayer::Footprint}, {"Geometry strips", SpriteGeometryLayer::Strips}, {"Exploded strips", SpriteGeometryLayer::ExplodedStrips}}) {
             INFO(label);
 
             draw_text(draw_menu);
@@ -5424,7 +5791,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
             ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window.as_ptr(), label));
             draw_text(draw_menu);
 
-            CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+            CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
         }
 
         CHECK(mapper->GeometryLayers == 0x0F);
@@ -5434,14 +5801,14 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
     {
         auto draw_controls {[&] { mapper->DrawMapWindowImGui(); }};
 
-        for (auto [label, layer] : {pair<string_view, MapperGeometryLayer> {"Geometry box", MapperGeometryLayer::Box}, {"Geometry footprint", MapperGeometryLayer::Footprint}, {"Geometry strips", MapperGeometryLayer::Strips}, {"Exploded strips", MapperGeometryLayer::ExplodedStrips}}) {
+        for (auto [label, layer] : {pair<string_view, SpriteGeometryLayer> {"Geometry box", SpriteGeometryLayer::Box}, {"Geometry footprint", SpriteGeometryLayer::Footprint}, {"Geometry strips", SpriteGeometryLayer::Strips}, {"Exploded strips", SpriteGeometryLayer::ExplodedStrips}}) {
             INFO(label);
 
             draw_text(draw_controls);
             REQUIRE(ImGuiTestHarness::ActivateItem("Controls", label));
             draw_text(draw_controls);
 
-            CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+            CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
         }
 
         // A second press switches the layer off again
@@ -5449,8 +5816,8 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         REQUIRE(ImGuiTestHarness::ActivateItem("Controls", "Geometry box"));
         draw_text(draw_controls);
 
-        CHECK_FALSE(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, MapperGeometryLayer::Box));
-        CHECK(MapperGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, MapperGeometryLayer::Strips));
+        CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, SpriteGeometryLayer::Box));
+        CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, SpriteGeometryLayer::Strips));
     }
 
     SECTION("TheInspectorShowsTheGeometryOfTheSelectedItem")
@@ -5594,7 +5961,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size == 0);
         ImGui::Render();
 
-        mapper->GeometryLayers = static_cast<uint8_t>(MapperGeometryLayer::Footprint);
+        mapper->GeometryLayers = static_cast<uint8_t>(SpriteGeometryLayer::Footprint);
         ImGui::NewFrame();
         REQUIRE_NOTHROW(mapper->DrawMapperFrame());
         CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size > 0);
