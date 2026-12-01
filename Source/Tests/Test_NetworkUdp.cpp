@@ -88,6 +88,31 @@ TEST_CASE("NetworkUdp::Packets")
         CHECK(accept_info.Payload.empty());
     }
 
+    SECTION("ChallengeAndCookieResponseRoundTrip")
+    {
+        array<uint8_t, UDP_CONNECT_COOKIE_SIZE> cookie {};
+
+        for (size_t i {0}; i < cookie.size(); ++i) {
+            cookie[i] = numeric_cast<uint8_t>(i + 1);
+        }
+
+        auto challenge {MakeUdpChallengePacket(0xDEADBEEFU, cookie)};
+        UdpPacketInfo challenge_info {};
+        REQUIRE(TryParseUdpPacket(challenge, challenge_info));
+        CHECK(challenge_info.Type == UdpPacketType::Challenge);
+        CHECK(challenge_info.SessionId == 0U);
+        CHECK(challenge_info.Value == 0xDEADBEEFU);
+        CHECK(std::equal(challenge_info.Payload.begin(), challenge_info.Payload.end(), cookie.begin(), cookie.end()));
+
+        auto connect {MakeUdpConnectPacket(0xDEADBEEFU, challenge_info.Payload)};
+        UdpPacketInfo connect_info {};
+        REQUIRE(TryParseUdpPacket(connect, connect_info));
+        CHECK(connect_info.Type == UdpPacketType::Connect);
+        CHECK(connect_info.SessionId == 0U);
+        CHECK(connect_info.Value == 0xDEADBEEFU);
+        CHECK(std::equal(connect_info.Payload.begin(), connect_info.Payload.end(), cookie.begin(), cookie.end()));
+    }
+
     SECTION("RejectsMalformedPackets")
     {
         UdpPacketInfo info {};
