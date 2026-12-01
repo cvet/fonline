@@ -317,6 +317,52 @@ TEST_CASE("ServerConnectionRecordsWhyItWasDisconnected")
     }
 }
 
+TEST_CASE("ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime initial_time {timespan {std::chrono::milliseconds {1000}}};
+    nanotime first_progress {timespan {std::chrono::milliseconds {1050}}};
+    nanotime replay_time {timespan {std::chrono::milliseconds {1075}}};
+    nanotime overlap_progress {timespan {std::chrono::milliseconds {1100}}};
+    nanotime late_replay_time {timespan {std::chrono::milliseconds {1125}}};
+    nanotime disjoint_progress {timespan {std::chrono::milliseconds {1150}}};
+    nanotime next_file_progress {timespan {std::chrono::milliseconds {1200}}};
+    nanotime timeout_time {timespan {std::chrono::milliseconds {1300}}};
+
+    connection->EnsureActivityTime(initial_time);
+    connection->RegisterUpdateFileProgress(1, 10, 0, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == initial_time);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, first_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, replay_time);
+    connection->RegisterUpdateFileProgress(1, 12, 3, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 15, 10, overlap_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 15, late_replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 30, 5, disjoint_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == disjoint_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, next_file_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, timeout_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+    CHECK(connection->IsLoginTimedOut(timeout_time));
+}
+
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
 {
     auto settings {MakeServerNetworkSettings()};

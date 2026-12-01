@@ -260,6 +260,7 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
     }
 
     player->Send_UpdateFileData(update_data);
+    connection->RegisterUpdateFileProgress(file_index, start_offset, update_portion, nanotime::now());
 }
 
 FO_END_NAMESPACE

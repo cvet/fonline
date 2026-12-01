@@ -594,6 +594,64 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
     _activity.PingRequestTime = {};
 }
 
+void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time)
+{
+    if (size == 0) {
+        return;
+    }
+    if (_settings->ServerNetwork.LoginTimeout == 0) {
+        RegisterLoginProgress(time);
+        return;
+    }
+
+    uint64_t end {checked_add(offset, size)};
+    auto ranges_it {_updateFileTransfer.ServedRanges.find(file_index)};
+
+    if (ranges_it == _updateFileTransfer.ServedRanges.end()) {
+        _updateFileTransfer.ServedRanges.emplace(file_index, vector<UpdateFileTransferState::ServedRange> {{offset, end}});
+        RegisterLoginProgress(time);
+        return;
+    }
+
+    const auto& ranges {ranges_it->second};
+
+    for (const auto& range : ranges) {
+        if (range.Begin <= offset && range.End >= end) {
+            return;
+        }
+    }
+
+    vector<UpdateFileTransferState::ServedRange> merged_ranges {};
+    merged_ranges.reserve(checked_add(ranges.size(), size_t {1}));
+    UpdateFileTransferState::ServedRange merged {offset, end};
+    bool inserted {};
+
+    for (const auto& range : ranges) {
+        if (range.End < merged.Begin) {
+            merged_ranges.emplace_back(range);
+        }
+        else if (merged.End < range.Begin) {
+            if (!inserted) {
+                merged_ranges.emplace_back(merged);
+                inserted = true;
+            }
+
+            merged_ranges.emplace_back(range);
+        }
+        else {
+            merged.Begin = std::min(merged.Begin, range.Begin);
+            merged.End = std::max(merged.End, range.End);
+        }
+    }
+
+    if (!inserted) {
+        merged_ranges.emplace_back(merged);
+    }
+
+    ranges_it->second = std::move(merged_ranges);
+    RegisterLoginProgress(time);
+}
+
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept
 {
     _updateFileTransfer.PendingFileIndex = file_index;
