@@ -127,6 +127,23 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
     map->ClearTransparentEgg(TransparentEggSlot::Secondary);
     CHECK(map->GetEntityAtScreen(pixel, 0, true).first == wall);
 
+    SECTION("TransparentItemRemainsAvailableToEffectsButNotHitTesting")
+    {
+        BakerTests::OverrideSetting(settings.View.FadingDuration, 0);
+        wall->SetTargetAlpha(0);
+        wall->RefreshSprite();
+
+        CHECK_FALSE(wall->GetMapSprite()->IsHidden());
+        CHECK_FALSE(wall->IsMapSpriteVisible());
+        CHECK_FALSE(wall->IsMapSpriteVisibleAtHex(wall_sprite->GetHex()));
+        CHECK(map->GetEntityAtScreen(pixel, 0, true).first == floor);
+
+        wall->SetTargetAlpha(255);
+        CHECK(wall->IsMapSpriteVisible());
+        CHECK(wall->IsMapSpriteVisibleAtHex(wall_sprite->GetHex()));
+        CHECK(map->GetEntityAtScreen(pixel, 0, true).first == wall);
+    }
+
     SECTION("BoundedViewFiltersStaticItemsAndScreenQueries")
     {
         ipos32 edge {8, 8};

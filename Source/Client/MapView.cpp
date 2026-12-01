@@ -4123,7 +4123,7 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
             ptr<const MapSprite> mspr {mspr_owner.as_ptr()};
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
-            if (!item || (mspr->IsHidden() && !mspr->IsItemHitTestWhenHidden())) {
+            if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {
                 continue;
             }
 

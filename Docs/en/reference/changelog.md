@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- A zero-alpha map sprite stays eligible for explicit drawing through `Map.DrawEntitySprite` with its independent effect and color. Ordinary drawing and visibility queries keep the sprite invisible. Explicitly hidden sprites stay hidden in both paths, and items configured for hidden-sprite hit testing remain selectable.
+
+### Migration
+
+- Projects require no data, API, or configuration migration. Scripts using an independent effect may now draw an otherwise visible entity at zero map alpha.
+
+## 2026.1.177-dev - 2026-12-01
+
+### Fixed
+
 - Give the database committer its stop-request grace in code. 2026.1.147-dev announced this change, but it did not reach master with those notes: the committer still panicked as soon as it woke on a failed backend with inactive commits, and a spurious wake between the failure and the owner's stop request ended in `Database panic shutdown timed out`, which terminated the whole unit-test run in CI twice. The committer now waits up to ten milliseconds for the stop request, or for a commit period to begin, before it panics; a failure nobody stops still panics. `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive` pins the quiet shutdown.
 
 - The standalone Effekseer editor links zlib again on MSVC. The zlib update renamed the static import library from `zs.lib` to `libzs.lib`, `libzsd.lib` in Debug, while `ThirdParty/Effekseer/CMakeLists.txt` still passed the old names to libpng and to the link of the viewer, the material editor and the renderer, so the editor failed with `LNK1181: cannot open input file "zs.lib"`. The names follow zlib's CMake, and `BuildTools/tests/test_effekseer_zlib_library_names.py` keeps them tied to it in the validation workflow.

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"bf4a0b7c3c815d24ba91808f5ab491ee4a26dd97881edf326fdb628c057da99d"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"337b483f0653a8fc8cbcf54c683828e99f61d7f59fcc1cf2d1083d9af0781b20"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1097,6 +1097,8 @@ depth attachment (UI, light, final screen flush) state является no-op.
 - `OnRenderMap_AfterSpritesAndFog` вызывается после sprite/fog pass до flush map target. Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
 - **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
 
+Обычный проход карты пропускает спрайт с текущей alpha, равной нулю, но `Map.DrawEntitySprite` может нарисовать его с независимыми эффектом и цветом. Явно скрытые спрайты остаются скрытыми в обоих проходах. Изменение alpha не оставляет пересозданный спрайт навсегда скрытым.
+
 ## Спрайты direct-to-scene
 
 `Sprite` может переопределить `IsDirectDraw()` и рисовать geometry прямо в
@@ -1212,6 +1214,8 @@ camera tilt пропускается, а `DrawToAtlas` остаётся для p
 весь automatic logical frame. Attached SPARK/Effekseer используют active direct
 proj; distortion получает snapshot on demand. Старый shadow pass выключен,
 поскольку его math atlas-space.
+Частичная альфа карты применяется при рисовании из атласа. Прямой проход
+использует альфу материалов модели.
 
 `ModelInstance::GetBonePos` возвращает смещение в логических пикселях относительно
 начала спрайта модели после атласной и прямой позы. Прямая поза сохраняет своё

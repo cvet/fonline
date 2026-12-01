@@ -52,7 +52,7 @@ auto HexView::AddExtraSprite(MapSpriteList& list, DrawOrderType draw_order, mpos
 void HexView::SetupSprite(ptr<MapSprite> mspr)
 {
     mspr->SetSpriteOffsetOverride(&_sprOffsetOverride);
-    mspr->SetHidden(_mapSprHidden || IsFullyTransparent());
+    mspr->SetHidden(_mapSprHidden);
 }
 
 void HexView::Finish()
@@ -173,6 +173,10 @@ auto HexView::IsMapSpriteVisibleAtHex(mpos hex) const noexcept -> bool
 
 auto HexView::GetVisibleMapSpriteAtHex(mpos hex) const noexcept -> nptr<const MapSprite>
 {
+    if (IsFullyTransparent()) {
+        return nullptr;
+    }
+
     if (_mapSprValid && _mapSpr && _mapSpr->GetHex() == hex && !_mapSpr->IsHidden()) {
         return _mapSpr;
     }

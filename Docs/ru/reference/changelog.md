@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8ecd7fb6f201c36f096820a4ced2fc053352cf694e5901f2538ae502bc5b7aa0"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"17d0502f8e6c7ccd95ee3190417cf432f9a43a007c90cf8472b3d44eb2f08a4c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-01
+
+### Исправлено
+
+- Спрайт карты с нулевой альфой доступен для явного вызова `Map.DrawEntitySprite` с независимым эффектом и цветом. Обычная отрисовка и запросы видимости считают его невидимым. Явно скрытые спрайты скрыты в обоих проходах, а предметы с выбором скрытого спрайта остаются доступны курсору.
+
+### Миграция
+
+- Миграция данных, API и настроек не требуется. Скрипты с независимым эффектом могут рисовать сущность с нулевой альфой карты, если её спрайт явно не скрыт.
+
+## 2026.1.177-dev - 2026-12-01
 
 ### Исправлено
 
