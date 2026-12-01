@@ -2577,6 +2577,33 @@ TEST_CASE("MemoryDataBaseBatchReadMatchesSingleReads")
     CheckBatchReadMatchesSingleReads(db, int_collection, string_collection, 1100);
 }
 
+TEST_CASE("DataBaseConnectionDiagnosticsDoNotExposeCredentials")
+{
+    GlobalSettings settings {false};
+    DataBaseCollectionSchemas schemas {};
+    string captured {};
+    logging::set_callback("database_connection_redaction_test", [&captured](logging::type, string_view message, nptr<const stack_trace::catched_data>) { captured += message; });
+    auto remove_callback {scope_exit([]() noexcept { logging::set_callback("database_connection_redaction_test", nullptr); })};
+    string_view secret {"database-password-canary"};
+    string connection_info {strex("mongodb://user:{}@database.invalid/test", secret).str()};
+
+    try {
+        (void)ConnectToDataBase(&settings, connection_info, schemas, {});
+        FAIL("Malformed database connection info must be rejected");
+    }
+    catch (const DataBaseException& ex) {
+        string_view message {ex.what()};
+        CHECK(message.find("Wrong storage options") != string_view::npos);
+        CHECK(message.find(secret) == string_view::npos);
+    }
+
+    CHECK(captured.find(secret) == string::npos);
+
+    auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+    CHECK(db.InValidState());
+    CHECK(captured.find("Connect to Memory data base") != string::npos);
+}
+
 #if FO_DATABASE_JSON
 TEST_CASE("JsonDataBaseBatchReadMatchesSingleReads")
 {
@@ -2906,6 +2933,24 @@ TEST_CASE("MongoDataBaseCanBeCreatedAgainAfterAFailedStart")
 
     for (int32_t attempt {0}; attempt < 3; attempt++) {
         CHECK_THROWS_AS(DataBaseMongo::Create(db_settings, unreachable_uri, "lf_unit_tests", [] { }), DataBaseException);
+    }
+}
+
+TEST_CASE("MongoDataBaseParseErrorsDoNotExposeCredentials")
+{
+    GlobalSettings settings {false};
+    ptr<DataBaseSettings> db_settings {&settings};
+    string_view invalid_uri {"mongodb://user:mongo-userinfo-canary@localhost:not-a-port/test?authMechanismProperties=AWS_SESSION_TOKEN:mongo-query-canary"};
+
+    try {
+        (void)DataBaseMongo::Create(db_settings, invalid_uri, "lf_unit_tests", [] { });
+        FAIL("Malformed Mongo URI must be rejected");
+    }
+    catch (const DataBaseException& ex) {
+        string_view message {ex.what()};
+        CHECK(message.find("DbMongo Failed to parse URI") != string_view::npos);
+        CHECK(message.find("mongo-userinfo-canary") == string_view::npos);
+        CHECK(message.find("mongo-query-canary") == string_view::npos);
     }
 }
 #endif
