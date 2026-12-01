@@ -16,6 +16,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Run the remaining build-tool regression tests in the validate workflow. 86 of the 205 files under `BuildTools/tests/` (the managed, runtime and platform, packaging and build, and documentation tooling; 954 tests) were named by no workflow step, so a change to them reached master without running there. The new `buildtools-regressions` job runs them in four `python3 -m pytest -q` groups on `ubuntu-24.04`; a test whose tool is absent still skips itself.
+
+- The AiControl listener unit tests take the next port again when another process holds one. The retry compared `what()`, which carries the exception name and its context lines, with the bare message, so it never matched and an occupied test port failed the suite with `Address already in use` instead of being skipped.
+
+### Migration
+
+- Projects require no migration: only the validate workflow, its description in the testing guide and the retry of one engine unit-test helper changed.
+
+## 2026.1.178-dev - 2026-12-01
+
+### Fixed
+
 - A zero-alpha map sprite stays eligible for explicit drawing through `Map.DrawEntitySprite` with its independent effect and color. Ordinary drawing and visibility queries keep the sprite invisible. Explicitly hidden sprites stay hidden in both paths, and items configured for hidden-sprite hit testing remain selectable.
 
 ### Migration
