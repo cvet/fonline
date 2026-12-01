@@ -35,6 +35,7 @@ public:
     [[nodiscard]] auto GetAtlasRect() const noexcept -> frect32 { return _atlasRect; }
     [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return true; }
     [[nodiscard]] auto ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>;
+
     // The atlas frame of a sprite, looking through a sprite sheet to its current frame
     static auto FindAtlasFrame(nptr<const Sprite> spr) -> nptr<const AtlasSprite>;
     // The atlas frame of a sprite when it can be cut into regions

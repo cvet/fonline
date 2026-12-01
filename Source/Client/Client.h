@@ -111,12 +111,10 @@ public:
     auto GetOffscreenEffect(int32_t effectSubtype) -> ptr<RenderEffect>;
 
     auto AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t;
-    // Loads the angle of a sprite-geometry picture that serves the direction; other pictures ignore it
     auto AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t;
     auto AnimAdd(shared_ptr<Sprite> sprite) -> uint32_t;
     void AnimFree(uint32_t anim_id);
     auto AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>;
-    // The screen shift of the angle that a directed load resolved, as ItemHexView applies it to a placed item
     auto AnimGetScreenShift(uint32_t anim_id) const -> ipos32;
 
     void Connect();
