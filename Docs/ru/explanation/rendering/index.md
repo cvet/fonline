@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a6878bd3da62f5b5e6a5fc5394e1ad12df04b3837741c14f5d98cb349df91047"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"bf4a0b7c3c815d24ba91808f5ab491ee4a26dd97881edf326fdb628c057da99d"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -868,6 +868,8 @@ aspect ratio**, центрируя и добавляя bars только при 
 размерах это 1:1. `_rtMain` изменяется по `GetScreenSize()` на
 screen-size-changed event. Events семантически разделены:
 `OnScreenSizeChanged` — logical size, `OnWindowSizeChanged` — physical/host size.
+
+При запросе захвата мыши в главном окне SDL удерживает курсор в видимой области отрисовки в обоих режимах окна. Приложение выполняет запросы захвата сразу. Смена размера окна, логической области или масштаба дисплея и возврат фокуса планируют обновление при следующей обработке ввода. Обновление пересчитывает границы из пикселей буфера вывода в координаты окна SDL и сбрасывает прямоугольник, когда область отрисовки заполняет окно или захват снимается.
 
 Script offscreen surfaces (`Game.ActivateOffscreenSurface` /
 `Game.PresentOffscreenSurface`) также работают в logical coordinates, потому

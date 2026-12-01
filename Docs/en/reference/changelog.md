@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-11-30
 
+### Added
+
+- `Game.SetMouseGrab(bool enable)` lets client and Mapper scripts request mouse confinement while the window has focus. Confinement follows the rendered viewport, including letterboxed windows. The client also confines the cursor during manual map scrolling. Requests take effect immediately, while window and focus changes refresh the viewport bounds.
+
+### Migration
+
+- No project migration, ABI, compatibility marker, or resource format change is required. The script method is additive.
+
+## 2026.1.175-dev - 2026-11-30
+
 ### Fixed
 
 - The Russian model format guide links its model shadow flag to the Russian rendering page section again. The link carried the English anchor `sprite-and-model-atlas-geometry`, which the Russian page does not have, and `Build documentation site` failed in `docs_site_artifact.py` with `model-format-guide:ru: local fragment is missing`.
