@@ -14,6 +14,25 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-01
 
+### Added
+
+- `Map.ManualScroll` (`ScrollDirection`) and `Map.ManualScrollSpeed` (`int32`) are client and Mapper map properties (`Client Mutable`) holding the manual-scroll directions a map view follows each frame and the speed, in pixels per second, it follows them at. A new map view starts with `ManualScroll = None` and `ManualScrollSpeed` equal to the `Hex.ScrollSpeed` setting, so a script that never writes either property scrolls exactly as before. Zero stops manual scrolling and the speed must be zero or greater. Settings stay read-only, so writing the property is how a project offers a player-adjustable scroll speed. Neither property is saved or sent over the network, and both take the last two Map property indices, so the numbers of all existing Map properties are unchanged.
+
+### Removed
+
+- `Map.GetManualScroll()` and `Map.SetManualScroll(ScrollDirection dirs)` are replaced by the `Map.ManualScroll` property. The `ScrollDirection` flags, their per-frame consumption by the map view and the default `None` keep their meaning; only the access changed from two script methods to one property. The native `MapView::GetManualScroll()` and `MapView::SetManualScroll(ScrollDirection)` keep their names as the property accessors, but `SetManualScroll` is no longer `noexcept`.
+
+### Migration
+
+- Affected: client and Mapper scripts that call `Map.GetManualScroll()` or `Map.SetManualScroll(...)`, which exist through 2026.1.179-dev and are removed in 2026.1.180-dev. Server scripts never had them.
+- Detection: search managed scripts for `GetManualScroll(` and `SetManualScroll(`. An unmigrated call fails compilation in the client and Mapper roles with `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); a project without such calls needs no change.
+- Before and after: `map.SetManualScroll(directions);` becomes `map.ManualScroll = directions;` and `ScrollDirection current = map.GetManualScroll();` becomes `ScrollDirection current = map.ManualScroll;`. To change the speed, assign `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Steps: update the scripts, regenerate the managed API, then rebuild and rebake the client and Mapper from the same build.
+- No persisted-data conversion, `MigrationRule` or network marker change is needed: both properties have `Client` scope and are neither saved nor sent, and the existing Map property indices do not change. Use client and Mapper binaries, generated bindings and bakes from the same build.
+- Acceptance: an unmigrated `GetManualScroll` or `SetManualScroll` call fails at compile time, and scripts that do not touch manual scrolling keep their results.
+
+## 2026.1.179-dev - 2026-12-01
+
 ### Fixed
 
 - Run the remaining build-tool regression tests in the validate workflow. 86 of the 205 files under `BuildTools/tests/` (the managed, runtime and platform, packaging and build, and documentation tooling; 954 tests) were named by no workflow step, so a change to them reached master without running there. The new `buildtools-regressions` job runs them in four `python3 -m pytest -q` groups on `ubuntu-24.04`; a test whose tool is absent still skips itself.

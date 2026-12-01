@@ -247,6 +247,20 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         }
 
         CHECK(camera_position() == scrolled_position);
+        CHECK(map->GetManualScrollSpeed() == client->Settings->Hex.ScrollSpeed);
+
+        map->SetManualScrollSpeed(0);
+        map->SetManualScroll(ScrollDirection::Right);
+
+        for (int32_t frame {0}; frame < 10; frame++) {
+            coarse_sleep(std::chrono::milliseconds {10});
+            client->GameTime.FrameAdvance(false);
+            map->Process();
+        }
+
+        CHECK(camera_position() == scrolled_position);
+        map->SetManualScroll(ScrollDirection::None);
+        map->SetManualScrollSpeed(client->Settings->Hex.ScrollSpeed);
         map->SetScreenSize(isize32 {480, 220});
         CHECK(camera_position() == scrolled_position);
         CHECK(map->IsHexInViewArea(mpos {8, 8}));

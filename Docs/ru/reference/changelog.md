@@ -7,12 +7,31 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b164c1167d91247677dc6a1db674757e5983948daa2dd88935c7494789218b0"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9a503bc9a5bb796c1ac00e57994bef6b694b4b0d654560dba1cf800b0ca815d3"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-01
+
+### Добавлено
+
+- `Map.ManualScroll` (`ScrollDirection`) и `Map.ManualScrollSpeed` (`int32`) — свойства карты клиента и Mapper (`Client Mutable`): направления ручной прокрутки, которым представление карты следует каждый кадр, и скорость в пикселях в секунду, с которой оно им следует. Новое представление карты начинает с `ManualScroll = None` и `ManualScrollSpeed`, равной настройке `Hex.ScrollSpeed`, поэтому скрипт, не записывающий ни одно из свойств, прокручивает карту как раньше. Ноль останавливает ручную прокрутку, скорость должна быть нулём или больше. Настройки остаются только для чтения, поэтому проект даёт игроку регулируемую скорость прокрутки записью свойства. Ни одно из свойств не сохраняется и не передаётся по сети, оба занимают два последних индекса свойств Map, поэтому номера всех существующих свойств Map не меняются.
+
+### Удалено
+
+- `Map.GetManualScroll()` и `Map.SetManualScroll(ScrollDirection dirs)` заменены свойством `Map.ManualScroll`. Флаги `ScrollDirection`, их покадровое потребление представлением карты и значение по умолчанию `None` сохраняют смысл; доступ изменился только с двух скриптовых методов на одно свойство. Нативные `MapView::GetManualScroll()` и `MapView::SetManualScroll(ScrollDirection)` сохранили имена как методы доступа к свойству, но `SetManualScroll` больше не `noexcept`.
+
+### Миграция
+
+- Затронуты скрипты клиента и Mapper, вызывающие `Map.GetManualScroll()` или `Map.SetManualScroll(...)`: они есть по 2026.1.179-dev включительно и удалены в 2026.1.180-dev. Серверных скриптов это не касается: этих методов у них не было.
+- Обнаружение: найдите в управляемых скриптах `GetManualScroll(` и `SetManualScroll(`. Непереведённый вызов не компилируется в ролях клиента и Mapper с ошибкой `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); проекту без таких вызовов ничего менять не нужно.
+- До и после: `map.SetManualScroll(directions);` становится `map.ManualScroll = directions;`, а `ScrollDirection current = map.GetManualScroll();` — `ScrollDirection current = map.ManualScroll;`. Чтобы изменить скорость, присвойте `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Порядок: обновите скрипты, пересоздайте управляемый API, затем пересоберите и перевыпеките клиент и Mapper из одной сборки.
+- Конвертация сохранённых данных, `MigrationRule` и смена сетевого маркера не нужны: оба свойства имеют область `Client`, не сохраняются и не передаются, индексы существующих свойств Map не меняются. Используйте бинарные файлы клиента и Mapper, сгенерированные привязки и выпечку из одной сборки.
+- Приёмка: непереведённый вызов `GetManualScroll` или `SetManualScroll` падает при компиляции, а скрипты, не трогающие ручную прокрутку, сохраняют результаты.
+
+## 2026.1.179-dev - 2026-12-01
 
 ### Исправлено
 

@@ -2551,6 +2551,12 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8"></a>
 - [`symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8)
 
+<a id="symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413"></a>
+- [`symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413)
+
+<a id="symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09"></a>
+- [`symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09)
+
 <a id="symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8"></a>
 - [`symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8)
 

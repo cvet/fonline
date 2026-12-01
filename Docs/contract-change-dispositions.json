@@ -18120,6 +18120,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.176-dev, Added and Migration.",
       "compatibility": "Existing API signatures, the runtime migration marker, ABI and resource formats are preserved. The generated API inventory is pinned to the updated revision.",
       "owner": "frontend-input"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.7b0d3c5b07b9fdaa",
+      "baseline_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "current_contract_sha256": "dfba92dec2652c5e5b2e46da201a783b6ce234a2d9c5c80522a004ab79379857",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory changes from 2637 to 2639 symbols. The comparator classifies the inventory change as breaking. It gains the client and Mapper Map properties ManualScroll and ManualScrollSpeed with their MapProperty enum values and loses the methods Map.GetManualScroll and Map.SetManualScroll, which the ManualScroll property replaces.",
+      "migration": "Replace map.SetManualScroll(directions) with map.ManualScroll = directions and map.GetManualScroll() with map.ManualScroll in client and Mapper scripts; an unmigrated call fails to compile with CS1061. Exact detection, before/after and steps: Docs/en/reference/changelog.md 2026.1.180-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.180-dev, Added, Removed and Migration.",
+      "compatibility": "Existing property indices, the Managed ABI, the runtime migration marker, persisted data and resource formats keep their meaning: both new properties have Client scope, are neither saved nor sent, and take the last two Map property indices. The native MapView::GetManualScroll and SetManualScroll keep their names as property accessors. A new map view keeps the Hex.ScrollSpeed speed until a script changes it.",
+      "owner": "frontend-input"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.bc4583960a1d8167",
+      "baseline_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "current_contract_sha256": "dfba92dec2652c5e5b2e46da201a783b6ce234a2d9c5c80522a004ab79379857",
+      "classification": "breaking",
+      "rationale": "script.method.client.Map.GetManualScroll is removed. Reading the manual-scroll directions of a map view is now the ordinary Map.ManualScroll property, with the same ScrollDirection flags and default None.",
+      "migration": "Replace map.SetManualScroll(directions) with map.ManualScroll = directions and map.GetManualScroll() with map.ManualScroll in client and Mapper scripts; an unmigrated call fails to compile with CS1061. Exact detection, before/after and steps: Docs/en/reference/changelog.md 2026.1.180-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.180-dev, Added, Removed and Migration.",
+      "compatibility": "Existing property indices, the Managed ABI, the runtime migration marker, persisted data and resource formats keep their meaning: both new properties have Client scope, are neither saved nor sent, and take the last two Map property indices. The native MapView::GetManualScroll and SetManualScroll keep their names as property accessors. A new map view keeps the Hex.ScrollSpeed speed until a script changes it.",
+      "owner": "frontend-input"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.139d9b76ef40889e",
+      "baseline_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "current_contract_sha256": "dfba92dec2652c5e5b2e46da201a783b6ce234a2d9c5c80522a004ab79379857",
+      "classification": "breaking",
+      "rationale": "script.method.client.Map.SetManualScroll is removed. Replacing the manual-scroll directions of a map view is now an assignment to the Map.ManualScroll property, with the same ScrollDirection flags and per-frame consumption.",
+      "migration": "Replace map.SetManualScroll(directions) with map.ManualScroll = directions and map.GetManualScroll() with map.ManualScroll in client and Mapper scripts; an unmigrated call fails to compile with CS1061. Exact detection, before/after and steps: Docs/en/reference/changelog.md 2026.1.180-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.180-dev, Added, Removed and Migration.",
+      "compatibility": "Existing property indices, the Managed ABI, the runtime migration marker, persisted data and resource formats keep their meaning: both new properties have Client scope, are neither saved nor sent, and take the last two Map property indices. The native MapView::GetManualScroll and SetManualScroll keep their names as property accessors. A new map view keeps the Hex.ScrollSpeed speed until a script changes it.",
+      "owner": "frontend-input"
     }
   ]
 }
