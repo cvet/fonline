@@ -52,7 +52,7 @@ public:
         auto mongo_uri {make_nptr(mongoc_uri_new_with_error(uri_ptr.get(), &error))};
 
         if (!mongo_uri) {
-            throw DataBaseException("DbMongo Failed to parse URI", uri, error.message);
+            throw DataBaseException("DbMongo Failed to parse URI");
         }
 
         auto client {make_nptr(mongoc_client_new_from_uri(mongo_uri.get()))};

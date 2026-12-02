@@ -108657,7 +108657,7 @@
         "mapper"
       ],
       "receiver": null,
-      "signature": "string[] Common.SecretSettingTokens = secret, token, password, apikey",
+      "signature": "string[] Common.SecretSettingTokens = secret, token, password, apikey, dbstorage",
       "description": "Case-insensitive substrings that mark a setting name as a credential whose value is masked as \"***\" in command-line override logs",
       "flags": [],
       "stability": "experimental",
@@ -108686,7 +108686,8 @@
         "secret",
         "token",
         "password",
-        "apikey"
+        "apikey",
+        "dbstorage"
       ],
       "command_line_redacted_by_default": true,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
@@ -114692,7 +114693,7 @@
       "default_values": [
         "Memory"
       ],
-      "command_line_redacted_by_default": false,
+      "command_line_redacted_by_default": true,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
