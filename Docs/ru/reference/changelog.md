@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b164c1167d91247677dc6a1db674757e5983948daa2dd88935c7494789218b0"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b5e43a09beb46565e97027b18a4aba02015ef27d2ef5f83fb118504ef0d51220"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-01
+## Current - 2026-12-02
+
+### Исправлено
+
+- Пустое значение `AngelScript.DebuggerBindHost` привязывает endpoint отладчика AngelScript к loopback, а не ко всем интерфейсам. Протокол отладчика не аутентифицирует клиентов, поэтому пустое переопределение больше не открывает TCP endpoint и UDP discovery в сеть. Стандартное значение Engine по-прежнему `127.0.0.1`; все интерфейсы слушает только явное `0.0.0.0` или `*`.
+
+### Миграция
+
+- Проектам со стандартным или явно заданным адресом миграция не требуется. Конфигурация, которая принимала удалённые подключения отладчика через пустой `AngelScript.DebuggerBindHost`, должна явно задать `0.0.0.0` в пределах доверенной сети из руководства по отладке.
+
+## 2026.1.179-dev - 2026-12-01
 
 ### Исправлено
 

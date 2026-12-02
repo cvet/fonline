@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"d13ef55277b6fe2dff8f700678573c8c766419376a5aeeb04ba0c29fce17714f"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"89acaccae28b5a9b9762c0e7a26fda065ad9683ae39834fc91ebcba0e3d0d6bc"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript и ошибок compile/load/callback Managed C#. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -331,7 +331,7 @@ Server-to-client movement содержит `offset_time`, поэтому кли�
 
 Runtime:
 
-- привязывает TCP к `AngelScript.DebuggerBindHost`, стандартное значение Engine равно `127.0.0.1`;
+- привязывает TCP к `AngelScript.DebuggerBindHost`, стандартное значение Engine равно `127.0.0.1`; пустое значение тоже означает loopback, поэтому прослушивание всех интерфейсов требует явного `0.0.0.0`;
 - выбирает порт из `43000..44999`, начиная с `process_id % 2000`;
 - объявляет newline-delimited JSON protocol версии `1`;
 - отвечает на UDP probe `fos-debug-discover-v1` на порту `43001`;
