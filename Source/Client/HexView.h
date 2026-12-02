@@ -28,7 +28,7 @@ public:
     [[nodiscard]] auto GetMap() noexcept -> ptr<MapView> { return _map; }
     [[nodiscard]] auto GetMap() const noexcept -> ptr<const MapView> { return _map; }
     [[nodiscard]] auto IsMapSpriteValid() const noexcept -> bool { return _mapSprValid; }
-    [[nodiscard]] auto IsMapSpriteVisible() const noexcept -> bool { return _mapSprValid && !_mapSpr->IsHidden(); }
+    [[nodiscard]] auto IsMapSpriteVisible() const noexcept -> bool { return _mapSprValid && !_mapSpr->IsHidden() && !IsFullyTransparent(); }
     [[nodiscard]] auto IsMapSpriteVisibleAtHex(mpos hex) const noexcept -> bool;
     [[nodiscard]] auto GetVisibleMapSpriteAtHex(mpos hex) const noexcept -> nptr<const MapSprite>;
     [[nodiscard]] auto GetMapSprite() const -> ptr<const MapSprite>;

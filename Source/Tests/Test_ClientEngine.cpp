@@ -378,6 +378,7 @@ void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effec
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, ipos32 pos, isize32 size, float32_t scriptValue0, float32_t scriptValue1, float32_t scriptValue2, float32_t scriptValue3);
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, int32_t fromX, int32_t fromY, int32_t fromW, int32_t fromH, int32_t toX, int32_t toY, int32_t toW, int32_t toH);
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
+void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable);
 
 TEST_CASE("ClientScriptTextRejectsArithmeticOverflow")
 {
@@ -2839,6 +2840,27 @@ TEST_CASE("ClientEngineStartsAndRegistersEntities")
 
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1002})));
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1001})));
+}
+
+TEST_CASE("ClientScriptMouseGrabRequestPersistsUntilWithdrawn")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings)};
+
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    CHECK_FALSE(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, true);
+    CHECK(client->MouseGrabRequested);
+
+    // Unlike the grab during manual scrolling, the request is not recomputed per frame
+    client->MainLoop();
+    client->MainLoop();
+    CHECK(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, false);
+    CHECK_FALSE(client->MouseGrabRequested);
 }
 
 TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListChanges")

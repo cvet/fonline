@@ -68,6 +68,7 @@ jobs:
         BuildTools/tests/test_native_source_layout.py
         BuildTools/tests/test_native_formatting.py
         BuildTools/tests/test_resource_usage_pipeline_wiring.py
+        BuildTools/tests/test_effekseer_zlib_library_names.py
     - name: Check project tooling regressions
       run: >-
         python3 -m pytest -q
@@ -128,6 +129,120 @@ jobs:
             count = 1
         print(f'Engine update contract passed: {count} publication step(s) on {branch}')
         PY
+  buildtools-regressions:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
+    name: Run build-tool regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+    - name: Install build-tool test dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y python3-pytest cmake ninja-build
+    - name: Check managed tooling regressions
+      run: >-
+        python3 -m pytest -q
+        BuildTools/tests/test_managed_apple_link.py
+        BuildTools/tests/test_managed_apple_validation.py
+        BuildTools/tests/test_managed_async_callbacks.py
+        BuildTools/tests/test_managed_browser_shutdown.py
+        BuildTools/tests/test_managed_callback_context.py
+        BuildTools/tests/test_managed_callback_gc_roots.py
+        BuildTools/tests/test_managed_document_migrations.py
+        BuildTools/tests/test_managed_dynamic_assemblies.py
+        BuildTools/tests/test_managed_event_collections.py
+        BuildTools/tests/test_managed_multi_entry_teardown.py
+        BuildTools/tests/test_managed_patch_points.py
+        BuildTools/tests/test_managed_ref_type_lifetime.py
+        BuildTools/tests/test_managed_runtime_bootstrap.py
+        BuildTools/tests/test_managed_runtime_directory.py
+        BuildTools/tests/test_managed_runtime_packaging.py
+        BuildTools/tests/test_managed_runtime_payload.py
+        BuildTools/tests/test_managed_script_compiler.py
+        BuildTools/tests/test_managed_setup_python.py
+        BuildTools/tests/test_managed_stack_traces.py
+    - name: Check runtime and platform tooling regressions
+      run: >-
+        python3 -m pytest -q
+        BuildTools/tests/test_android_sdk_retry.py
+        BuildTools/tests/test_android_sdl_java_glue.py
+        BuildTools/tests/test_apple_archive_diagnostics.py
+        BuildTools/tests/test_apple_managed_architecture.py
+        BuildTools/tests/test_codecoverage_llvm_objects.py
+        BuildTools/tests/test_console_interrupt.py
+        BuildTools/tests/test_essentials_layering.py
+        BuildTools/tests/test_fs_exception_boundaries.py
+        BuildTools/tests/test_linux_elf.py
+        BuildTools/tests/test_linux_executable_identity.py
+        BuildTools/tests/test_linux_portable.py
+        BuildTools/tests/test_linux_portable_packaging.py
+        BuildTools/tests/test_native_unit_validation.py
+        BuildTools/tests/test_process_identity.py
+        BuildTools/tests/test_process_termination.py
+        BuildTools/tests/test_run_test_executable.py
+        BuildTools/tests/test_runtime_android_offsets_tool.py
+        BuildTools/tests/test_runtime_android_shim_warnings.py
+        BuildTools/tests/test_runtime_android_sources.py
+        BuildTools/tests/test_runtime_android_x86_atomics.py
+        BuildTools/tests/test_runtime_apple_sources.py
+        BuildTools/tests/test_runtime_browser_zlib_dispatch.py
+        BuildTools/tests/test_runtime_build_budget.py
+        BuildTools/tests/test_runtime_build_environment.py
+        BuildTools/tests/test_runtime_compiler_isolation.py
+        BuildTools/tests/test_runtime_ios_sources.py
+        BuildTools/tests/test_runtime_powershell_properties.py
+        BuildTools/tests/test_secure_channel_key.py
+        BuildTools/tests/test_web_persistent_data.py
+        BuildTools/tests/test_windows_file_io_probe.py
+        BuildTools/tests/test_windows_managed_crt.py
+    - name: Check packaging and build tooling regressions
+      run: >-
+        python3 -m pytest -q
+        BuildTools/tests/test_application_config_search.py
+        BuildTools/tests/test_baker_process_lock.py
+        BuildTools/tests/test_baking_hash_owner.py
+        BuildTools/tests/test_buildtools_android_sdk.py
+        BuildTools/tests/test_buildtools_debug_packaging.py
+        BuildTools/tests/test_buildtools_emsdk.py
+        BuildTools/tests/test_buildtools_toolset.py
+        BuildTools/tests/test_buildtools_windows7.py
+        BuildTools/tests/test_buildtools_wix.py
+        BuildTools/tests/test_check_windows7_imports.py
+        BuildTools/tests/test_cmake_baking_config.py
+        BuildTools/tests/test_cmake_build_hash.py
+        BuildTools/tests/test_codegen_cmake_dependencies.py
+        BuildTools/tests/test_codegen_migration_actions.py
+        BuildTools/tests/test_codegen_view_map_hooks.py
+        BuildTools/tests/test_contributed_header_classification.py
+        BuildTools/tests/test_mongoc_archive_inputs.py
+        BuildTools/tests/test_package_android_icon.py
+        BuildTools/tests/test_package_file_modes.py
+        BuildTools/tests/test_package_include.py
+        BuildTools/tests/test_package_internal_config.py
+        BuildTools/tests/test_package_web_resources.py
+        BuildTools/tests/test_package_windows_arch_variants.py
+        BuildTools/tests/test_package_wix_installer.py
+        BuildTools/tests/test_package_zip_helpers.py
+        BuildTools/tests/test_packaging_matrix.py
+        BuildTools/tests/test_vendor_archive_inputs.py
+    - name: Check documentation tooling regressions
+      run: >-
+        python3 -m pytest -q
+        BuildTools/tests/test_docs_baking_pipeline.py
+        BuildTools/tests/test_docs_client_updater.py
+        BuildTools/tests/test_docs_frontend_rendering.py
+        BuildTools/tests/test_docs_native_coding_contracts.py
+        BuildTools/tests/test_docs_runtime_foundations.py
+        BuildTools/tests/test_docs_scripting_foundations.py
+        BuildTools/tests/test_example_config_settings.py
+        BuildTools/tests/test_resource_measurements.py
+        BuildTools/tests/test_resource_pack_hash.py
   check-formatting:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Check formatting
@@ -348,9 +463,9 @@ jobs:
     - name: Install pinned Chromium and host dependencies
       working-directory: BuildTools/docs-browser
       run: npx playwright install --with-deps chromium
-    - name: Check lazy and missing diagrams in every browser profile
+    - name: Check diagrams and evidence captures in every browser profile
       working-directory: BuildTools/docs-browser
-      run: npm run test:diagram
+      run: npm test
     - name: Validate rendered site in desktop and mobile Chromium
       working-directory: BuildTools/docs-browser
       run: npm run audit

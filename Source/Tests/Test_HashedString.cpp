@@ -68,7 +68,7 @@ TEST_CASE("HashedString")
         hash_storage storage {};
 
         bool failed {false};
-        auto unresolved_hash {hashing_ex::hash("missing", 7)};
+        auto unresolved_hash {hashing::detail::hash_bytes("missing", 7)};
         hstring unresolved {storage.resolve_hash(unresolved_hash, &failed)};
 
         CHECK(failed);
@@ -94,7 +94,7 @@ TEST_CASE("HashedString")
 
         hstring hs {storage.to_hashed_string("known")};
         CHECK_NOTHROW(storage.resolve_hash(hs.as_hash()));
-        CHECK_THROWS_AS(storage.resolve_hash(hashing_ex::hash("unknown", 7)), HashResolveException);
+        CHECK_THROWS_AS(storage.resolve_hash(hashing::detail::hash_bytes("unknown", 7)), HashResolveException);
     }
 
     SECTION("ResolveHashFailureHandler")
@@ -109,7 +109,7 @@ TEST_CASE("HashedString")
             reports++;
         });
 
-        auto no_throw_unresolved_hash {hashing_ex::hash("unknown", 7)};
+        auto no_throw_unresolved_hash {hashing::detail::hash_bytes("unknown", 7)};
         bool failed {false};
         CHECK_FALSE(static_cast<bool>(storage.resolve_hash(no_throw_unresolved_hash, &failed)));
         CHECK(failed);
@@ -120,13 +120,13 @@ TEST_CASE("HashedString")
         CHECK_NOTHROW(storage.resolve_hash(hs.as_hash()));
         CHECK(reports == 1);
 
-        auto throwing_unresolved_hash {hashing_ex::hash("unknown_throwing", 16)};
+        auto throwing_unresolved_hash {hashing::detail::hash_bytes("unknown_throwing", 16)};
         CHECK_THROWS_AS(storage.resolve_hash(throwing_unresolved_hash), HashResolveException);
         CHECK(reported_hash == throwing_unresolved_hash);
         CHECK(reports == 2);
 
         storage.set_resolve_hash_failure_handler({});
-        CHECK_THROWS_AS(storage.resolve_hash(hashing_ex::hash("missing", 7)), HashResolveException);
+        CHECK_THROWS_AS(storage.resolve_hash(hashing::detail::hash_bytes("missing", 7)), HashResolveException);
         CHECK(reports == 2);
     }
 
@@ -134,7 +134,7 @@ TEST_CASE("HashedString")
     {
         hash_storage storage {};
 
-        hstring unresolved {storage.resolve_hash(hashing_ex::hash("missing", 7), nullptr)};
+        hstring unresolved {storage.resolve_hash(hashing::detail::hash_bytes("missing", 7), nullptr)};
         CHECK_FALSE(static_cast<bool>(unresolved));
     }
 
@@ -156,7 +156,7 @@ TEST_CASE("HashedString")
         hstring hs {storage.to_hashed_string("known_flow")};
         bool failed {false};
 
-        CHECK_FALSE(static_cast<bool>(storage.resolve_hash(hashing_ex::hash("missing", 7), &failed)));
+        CHECK_FALSE(static_cast<bool>(storage.resolve_hash(hashing::detail::hash_bytes("missing", 7), &failed)));
         CHECK(failed);
 
         hstring resolved {storage.resolve_hash(hs.as_hash(), &failed)};
@@ -189,7 +189,7 @@ TEST_CASE("HashedString")
         CHECK_FALSE(storage.check_hashed_string("never_registered_value"));
 
         bool still_failed {false};
-        (void)storage.resolve_hash(hashing_ex::hash("never_registered_value", 22), &still_failed);
+        (void)storage.resolve_hash(hashing::detail::hash_bytes("never_registered_value", 22), &still_failed);
         CHECK(still_failed);
 
         // Empty string is the zero hash, never a registered entry

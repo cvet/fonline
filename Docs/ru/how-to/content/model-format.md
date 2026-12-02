@@ -395,7 +395,7 @@ source transforms, animation reach, attachments и `Render.ModelProjFactor`, а
 ### Прочие флаги
 
 - `DisableShadow` отключает тень модели. Насколько далеко растворяется край нарисованной тени,
-  задаёт настройка `Render.ModelShadowBlur`; см. [Frontend and Rendering](../../explanation/rendering/#sprite-and-model-atlas-geometry).
+  задаёт настройка `Render.ModelShadowBlur`; см. [Frontend и рендеринг](../../explanation/rendering/#геометрия-atlas-спрайтов-и-моделей).
 - `DisableAnimationInterpolation` выбирает nearest-key sampling.
 - `DisableBackwardAnim` выбирает forward walk/run вместо `WalkBack` / `RunBack` и совмещает look direction с движением.
 - `RotationBone <bone>` включает movement overlay controller и directional rotation torso/head.
