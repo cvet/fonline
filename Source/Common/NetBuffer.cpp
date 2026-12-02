@@ -97,6 +97,49 @@ void NetOutBuffer::DiscardWriteBuf(size_t len)
     _bufEndPos -= len;
 }
 
+NetHashDelivery::NetHashDelivery(shared_ptr<const unordered_set<hstring::hash_t>> known_hashes) :
+    _knownHashes {std::move(known_hashes)}
+{
+    FO_VERIFY_AND_THROW(_knownHashes, "Hash delivery requires the set of hashes the peer resolves by itself");
+}
+
+auto NetHashDelivery::IsKnownByPeer(hstring::hash_t hash) const noexcept -> bool
+{
+    return _knownHashes->contains(hash) || _deliveredHashes.contains(hash);
+}
+
+void NetHashDelivery::Note(hstring value)
+{
+    hstring::hash_t hash {value.as_hash()};
+
+    if (IsKnownByPeer(hash) || !_pendingHashes.emplace(hash).second) {
+        return;
+    }
+
+    _pendingStrings.emplace_back(value);
+}
+
+auto NetHashDelivery::TakePending() -> vector<string>
+{
+    vector<string> hash_strings {};
+    hash_strings.reserve(_pendingStrings.size());
+
+    for (hstring value : _pendingStrings) {
+        hash_strings.emplace_back(value.as_str());
+        _deliveredHashes.emplace(value.as_hash());
+    }
+
+    _pendingHashes.clear();
+    _pendingStrings.clear();
+    return hash_strings;
+}
+
+void NetHashDelivery::DiscardPending() noexcept
+{
+    _pendingHashes.clear();
+    _pendingStrings.clear();
+}
+
 void NetOutBuffer::WritePropsData(const vector<nptr<const uint8_t>>& props_data, const vector<uint32_t>& props_data_sizes)
 {
     FO_VERIFY_AND_THROW(props_data.size() == props_data_sizes.size(), "Property payload pointer list and size list have different lengths", props_data.size(), props_data_sizes.size());
@@ -128,6 +171,19 @@ void NetOutBuffer::StartMsg(NetMessage msg)
 
 void NetOutBuffer::EndMsg()
 {
+    FinishMsgLength();
+
+    if (_hashDelivery) {
+        vector<string> hash_strings {_hashDelivery->TakePending()};
+
+        if (!hash_strings.empty()) {
+            PrependHashList(hash_strings);
+        }
+    }
+}
+
+void NetOutBuffer::FinishMsgLength()
+{
     FO_VERIFY_AND_THROW(_msgStarted, "Network message stream is not started");
     FO_VERIFY_AND_THROW(_bufEndPos > _startedBufPos, "Network message ended without any payload after its start marker", _startedBufPos, _bufEndPos);
 
@@ -144,10 +200,32 @@ void NetOutBuffer::EndMsg()
     _msgStarted = false;
 }
 
+// The finished message moves behind a HashList carrying the strings it needs, so the peer learns them first
+void NetOutBuffer::PrependHashList(const vector<string>& hash_strings)
+{
+    size_t msg_start {_startedBufPos};
+    vector<uint8_t> msg_data {_bufData.begin() + numeric_cast<ptrdiff_t>(msg_start), _bufData.begin() + numeric_cast<ptrdiff_t>(_bufEndPos)};
+    _bufEndPos = msg_start;
+
+    StartMsg(NetMessage::HashList);
+    Write(numeric_cast<uint32_t>(hash_strings.size()));
+
+    for (const string& hash_string : hash_strings) {
+        Write(hash_string);
+    }
+
+    FinishMsgLength();
+    Push(msg_data);
+}
+
 void NetOutBuffer::AbortMsg() noexcept
 {
     if (!_msgStarted) {
         return;
+    }
+
+    if (_hashDelivery) {
+        _hashDelivery->DiscardPending();
     }
 
     FO_STRONG_ASSERT(_startedBufPos <= _bufEndPos, "Outgoing message starts beyond the buffered output", _startedBufPos, _bufEndPos);
@@ -156,8 +234,21 @@ void NetOutBuffer::AbortMsg() noexcept
     _msgStarted = false;
 }
 
+void NetOutBuffer::NoteHash(hstring value)
+{
+    FO_VERIFY_AND_THROW(_msgStarted, "Hash noted outside of a network message", value);
+
+    if (_hashDelivery && value) {
+        _hashDelivery->Note(value);
+    }
+}
+
 void NetOutBuffer::WriteHashedString(hstring value)
 {
+    if (_msgStarted) {
+        NoteHash(value);
+    }
+
     auto hash {value.as_hash()};
     auto hash_bytes {make_ptr(&hash).reinterpret_as<uint8_t>()};
     Push(hash_bytes, sizeof(hash));

@@ -34,6 +34,31 @@ protected:
     size_t _bufEndPos {};
 };
 
+// Strings a peer holds for the hashes it receives. A sender notes each hash it writes, and the hashes the peer can
+// not resolve yet travel as a HashList message ahead of the message that carries them
+class NetHashDelivery final
+{
+public:
+    explicit NetHashDelivery(shared_ptr<const unordered_set<hstring::hash_t>> known_hashes);
+    NetHashDelivery(const NetHashDelivery&) = delete;
+    NetHashDelivery(NetHashDelivery&&) noexcept = delete;
+    auto operator=(const NetHashDelivery&) = delete;
+    auto operator=(NetHashDelivery&&) noexcept = delete;
+    ~NetHashDelivery() = default;
+
+    [[nodiscard]] auto IsKnownByPeer(hstring::hash_t hash) const noexcept -> bool;
+
+    void Note(hstring value);
+    auto TakePending() -> vector<string>;
+    void DiscardPending() noexcept;
+
+private:
+    shared_ptr<const unordered_set<hstring::hash_t>> _knownHashes;
+    unordered_set<hstring::hash_t> _deliveredHashes {};
+    unordered_set<hstring::hash_t> _pendingHashes {};
+    vector<hstring> _pendingStrings {};
+};
+
 class NetOutBuffer final : public NetBuffer
 {
 public:
@@ -49,6 +74,10 @@ public:
 
     [[nodiscard]] auto IsEmpty() const noexcept -> bool { return _bufEndPos == 0; }
     [[nodiscard]] auto IsMsgStarted() const noexcept -> bool { return _msgStarted; }
+    [[nodiscard]] auto GetHashDelivery() const noexcept -> nptr<const NetHashDelivery> { return _hashDelivery.get(); }
+
+    void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery) noexcept { _hashDelivery = std::move(hash_delivery); }
+    void NoteHash(hstring value);
 
     void Push(const_span<uint8_t> buf);
     void Push(nptr<const void> buf, size_t len);
@@ -86,9 +115,12 @@ public:
 
 private:
     void WriteHashedString(hstring value);
+    void FinishMsgLength();
+    void PrependHashList(const vector<string>& hash_strings);
 
     bool _msgStarted {};
     size_t _startedBufPos {};
+    unique_nptr<NetHashDelivery> _hashDelivery {};
 };
 
 class NetInBuffer final : public NetBuffer

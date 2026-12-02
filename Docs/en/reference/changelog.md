@@ -12,6 +12,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- `Baking.ExcludeContent` selects a profile's content at file granularity. Each entry is a resource glob matched against an input file's path relative to the config declaring its pack; a matched file reaches no baker, so no side receives an output of it. An entry that matches no input fails the bake, and after the bakers finish `MasterBaker` fails with `Included content references content the profile excludes` when a string of a baked server proto or map pack names an excluded prototype or file. A shipping sub-config can now leave test and authoring content out without moving it into a separate input directory. A bake records the effective pack inputs and exclusions in `Resources.content-selection` and rebuilds everything, with the `content_selection_changed` reason, when the next run selects differently.
+- `ManagedScript.ClientDebugSymbols` (default `True`). `False` builds the Client script assembly without debug symbols, so a shipped client carries no source paths, local names or line numbers; Server and Mapper keep their embedded PDB.
+
+### Changed
+
+- A `FixedType` declared for one side keeps its rows on that side. `ProtoBaker` skips its sections in the other sides' packs and `ProtoTextBaker` skips them when the server does not declare the type; a section whose type no side declares still fails with `Invalid proto section name`. `MetadataBaker` stores a property or `RefType` field of the declaring side that references such a type as `hstring` in the other sides' metadata, so the type name does not reach them; a `Common` property typed by a side-only `FixedType` fails with `property type is not declared for the property side`.
+- The Client script assembly no longer carries SourceLink repository links, embedded untracked sources or the source revision in its informational version.
+- A Managed C# remote call records `cs` instead of its source file name as the subsystem hint, so client metadata no longer lists the script file of each call. AngelScript declarations keep the file name their binder needs.
+- Client packs no longer carry server strings. `ProtoBaker` writes a client pack with the strings of client-side property values only, and `MapBaker` leaves the strings of critters, dynamic items, server-only values and hidden static items out of `fomap-bin-client`. The server delivers every other string instead: `OutboundHashCollector` finds the hashes in synced entity properties, property updates and outbound remote-call arguments, and `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings the connection has not received yet ahead of the message that needs them. Each string reaches a connection once.
+- `NetMessage::UnresolvedHash` is answered only for a hash the reporting connection was sent or resolves by itself, with that one string sent to the reporter alone. A hash the server never sent is logged and left unanswered, so a client can no longer read server strings by reporting arbitrary hashes. The `HashReports` collection, its broadcast to connected clients and the handshake-time push of reported strings are removed.
+
+### Fixed
+
+- An observer no longer receives an item it cannot see on a critter. `Player::Send_MoveItem` and `Player::Send_Action` send the moved or context item only when `Item::CanSendItem(true)` holds for it, so quick slots, gadgets and items turning hidden are not disclosed through slot changes and actions. The message layout is unchanged; the item flag is simply false.
+
+### Migration
+
+- Add `Baking.ExcludeContent =` and `ManagedScript.ClientDebugSymbols = True` to the main config: the config baker reports a setting the main config does not initialize. Rebake resources. A project may now declare side-only `FixedType` catalogs that its side-only properties reference. The compatibility marker, ABI and resource formats are unchanged.
+- The compatibility marker is bumped: server and clients must come from the same bake, because a client pack without server strings relies on the server delivering them. Rebake resources. The `HashReports` database collection is no longer read and can be dropped. A project that declared server-sent script literals on the client only so that the client could resolve their hashes may keep or remove those declarations.
+
 ## Current - 2026-12-01
 
 ### Fixed

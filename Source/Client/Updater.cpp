@@ -1182,12 +1182,7 @@ void Updater::Net_OnHashList()
 
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
-
         (void)_hashStorage.to_hashed_string(str);
-    }
-
-    if (count != 0) {
-        logging::write("Client updater: learned {} previously unresolved hash(es) from server", count);
     }
 }
 

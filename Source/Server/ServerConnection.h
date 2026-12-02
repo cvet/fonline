@@ -136,6 +136,7 @@ public:
     [[nodiscard]] auto HasPendingPing() const noexcept -> bool;
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
+    [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
     static auto GetRuntimeDisconnectReason(ptr<const RuntimeState> state) -> DisconnectReason;
@@ -144,6 +145,7 @@ public:
     static void CheckRuntimeState(ptr<RuntimeState> state, nanotime now);
 
     void SetDataArrivedCallback(DataArrivedCallback callback);
+    void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
     void MarkHandshakeComplete() noexcept;
     void EnsureActivityTime(nanotime time) noexcept;
     void RegisterActivity(nanotime time) noexcept;

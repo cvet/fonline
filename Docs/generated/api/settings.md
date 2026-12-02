@@ -357,6 +357,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7"></a>
 - [`symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7)
 
+<a id="symbol-setting-common-baking-excludecontent-2f944dd709"></a>
+- [`symbol-setting-common-baking-excludecontent-2f944dd709`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-excludecontent-2f944dd709)
+
 <a id="symbol-setting-common-baking-filterresources-cc409dd914"></a>
 - [`symbol-setting-common-baking-filterresources-cc409dd914`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-filterresources-cc409dd914)
 
@@ -525,6 +528,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-managedscript-bakerdryrun-4deada73d4"></a>
 - [`symbol-setting-common-managedscript-bakerdryrun-4deada73d4`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-bakerdryrun-4deada73d4)
+
+<a id="symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b"></a>
+- [`symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b)
 
 <a id="symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8"></a>
 - [`symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8)

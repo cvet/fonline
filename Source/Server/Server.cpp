@@ -453,7 +453,6 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
 
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
-    register_collection(HashReportsCollectionName, DataBaseKeyType::String);
 
     for (const auto& type_desc : entity_types | std::views::values) {
         register_collection(type_desc.PropRegistrar->GetTypeNamePlural(), DataBaseKeyType::IntId);
@@ -699,7 +698,8 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             throw ServerInitException("Initialization script failed");
         }
 
-        LoadReportedHashes();
+        // Prototypes and metadata are final here and no connection is accepted before the server starts
+        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this);
 
         // Init world
         if (globals_doc.Empty()) {
@@ -2596,6 +2596,12 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
     CreateNotLoggedInPlayer(std::move(net_connection));
 }
 
+auto ServerEngine::GetOutboundHashes() const -> const OutboundHashCollector&
+{
+    FO_VERIFY_AND_THROW(_outboundHashes, "Outbound hash collector is used before server initialization");
+    return *_outboundHashes;
+}
+
 auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>
 {
     ptr<Player> not_logged_in_player {[&]() -> ptr<Player> {
@@ -2603,6 +2609,7 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
 
         FO_VERIFY_AND_THROW(_channelIdentity.has_value(), "Connection accepted before the secure channel identity was loaded");
         auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
+        connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
 
         {
             scoped_lock state_locker {_rpcStatesLocker};
@@ -3444,40 +3451,6 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
     }
     else {
         logging::write("Connected client {} for binary target {}", connection->GetHost(), requested_binary_target);
-        SendAllReportedHashes(player);
-    }
-}
-
-void ServerEngine::LoadReportedHashes()
-{
-    FO_TRACE_ZONE(Engine);
-
-    size_t resolved_count {0};
-    vector<string> loaded {};
-
-    for (const auto& reported_string : DbStorage.GetAllStringIds(HashReportsCollectionName)) {
-        // Now resolvable - developers added the missing string after the report, so stop tracking and broadcasting it
-        if (Hashes.check_hashed_string(reported_string)) {
-            DbStorage.Delete(HashReportsCollectionName, reported_string);
-            resolved_count++;
-            continue;
-        }
-
-        logging::write(logging::type::warning, "Client-reported hash is still unresolvable on the server: '{}'", reported_string);
-        loaded.emplace_back(reported_string);
-    }
-
-    size_t total {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        _reportedStrings.insert(loaded.begin(), loaded.end());
-        total = _reportedStrings.size();
-    }
-
-    if (total != 0 || resolved_count != 0) {
-        logging::write("Loaded {} unresolved client-reported hash(es), {} now resolved", total, resolved_count);
     }
 }
 
@@ -3513,88 +3486,43 @@ void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection
     RegisterClientReportedHash(connection, hash);
 }
 
+// A client reports a hash it could not resolve. Only a hash this connection was sent is answered, so a peer cannot
+// probe the server's strings; every report means a delivery missed its message and is logged
 void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash)
 {
     FO_TRACE_ZONE(Network);
 
-    if (hash == 0) {
+    if (hash == hstring::hash_t {}) {
         return;
     }
 
-    bool failed {false};
-    hstring hstr {Hashes.resolve_hash(hash, &failed)};
+    if (!connection->IsHashKnownByPeer(hash)) {
+        constexpr size_t max_logged_hashes {1000};
+        bool log_report {};
 
-    if (failed) {
-        // The server can't resolve it either - a deeper content/version mismatch. Log each one once per session
-        bool first_report {};
         {
             scoped_lock locker {_reportedHashesLocker};
 
-            first_report = _unresolvableReportedHashes.emplace(hash).second;
+            log_report = _loggedUnsentHashes.size() < max_logged_hashes && _loggedUnsentHashes.emplace(hash).second;
         }
 
-        if (first_report) {
-            logging::write(logging::type::warning, "Client {} reported hash {} that the server can't resolve either", connection->GetHost(), hash);
+        if (log_report) {
+            logging::write(logging::type::warning, "Client {} reported hash {} that the server never sent to it", connection->GetHost(), hash);
         }
 
         return;
     }
 
-    string reported_string {hstr.as_str()};
+    hstring hstr {Hashes.resolve_hash(hash)};
+    logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
 
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        // emplace is the atomic check-and-insert; already-known strings (already broadcast and persisted)
-        // return false and are skipped, so only the first reporter persists and broadcasts it
-        if (!_reportedStrings.emplace(reported_string).second) {
-            return;
-        }
-    }
-
-    logging::write(logging::type::warning, "Client {} couldn't resolve hash {}: '{}'", connection->GetHost(), hash, reported_string);
-
-    // Persist so the list survives a server restart and preloads new clients immediately
-    AnyData::Document doc {};
-    doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, reported_string);
-    DbStorage.Insert(HashReportsCollectionName, reported_string, doc);
-
-    // Teach the freshly learned string to clients that are already connected
-    BroadcastReportedString(reported_string);
-}
-
-void ServerEngine::SendAllReportedHashes(ptr<Player> player)
-{
-    vector<string> snapshot {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        snapshot.assign(_reportedStrings.begin(), _reportedStrings.end());
-    }
-
-    if (snapshot.empty()) {
+    if (connection->IsHardDisconnected()) {
         return;
     }
 
-    player->Send_HashList(snapshot);
-}
-
-void ServerEngine::BroadcastReportedString(string_view reported_string)
-{
-    vector<string> hash_strings {string(reported_string)};
-
-    for (auto player : copy_hold_ref(EntityMngr.GetPlayers())) {
-        player->Send_HashList(hash_strings);
-    }
-
-    {
-        scoped_lock locker {_notLoggedInPlayersLocker};
-
-        for (auto& player : _notLoggedInPlayers) {
-            player->Send_HashList(hash_strings);
-        }
-    }
+    auto out_buf {connection->WriteMsg(NetMessage::HashList)};
+    out_buf->Write(numeric_cast<uint32_t>(1));
+    out_buf->Write(string(hstr.as_str()));
 }
 
 void ServerEngine::Process_Ping(ptr<Player> player)

@@ -1275,8 +1275,19 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
     }
 
     for (string_view target : MANAGED_TARGETS) {
+        bool is_client_target {target == "Client"};
+        bool with_debug_symbols {!is_client_target || analysis.ClientDebugSymbols};
+
         file << "  <PropertyGroup Condition=\" '$(Configuration)|$(Platform)' == '" << EscapeXml(target) << "|AnyCPU' \">\n";
-        file << "    <DebugType>embedded</DebugType>\n";
+        file << "    <DebugType>" << (with_debug_symbols ? "embedded" : "none") << "</DebugType>\n";
+
+        // A shipped client hands its assembly to players: no repository links, embedded sources or source revision
+        if (is_client_target) {
+            file << "    <EnableSourceLink>false</EnableSourceLink>\n";
+            file << "    <EmbedUntrackedSources>false</EmbedUntrackedSources>\n";
+            file << "    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>\n";
+        }
+
         file << "    <Optimize>true</Optimize>\n";
         file << "    <AssemblyName>" << EscapeXml(pack_name) << "." << EscapeXml(target) << "</AssemblyName>\n";
         file << "    <OutputPath>" << EscapeXml(assemblies_output_dir) << "/" << EscapeXml(target) << "Assemblies/</OutputPath>\n";
@@ -2126,6 +2137,7 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
         .Level = TrimString(settings.ManagedScript.AnalysisLevel),
         .Mode = TrimString(settings.ManagedScript.AnalysisMode),
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
+        .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),
         .AdditionalFiles = ResolveManagedPaths(config_dir, settings.ManagedScript.AdditionalFiles),

@@ -979,15 +979,10 @@ void ClientEngine::Net_OnHashList()
 
     auto count {_conn.InBuf->Read<uint32_t>()};
 
+    // The server sends the strings this client lacks ahead of the message that carries their hashes
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
-
-        // Learn the string locally so the matching hash now resolves; same hash function as the server
         (void)Hashes.to_hashed_string(str);
-    }
-
-    if (count != 0) {
-        logging::write("Learned {} previously unresolved hash(es) from server", count);
     }
 }
 

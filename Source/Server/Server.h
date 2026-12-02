@@ -18,6 +18,7 @@
 #include "Map.h"
 #include "MapManager.h"
 #include "NetworkServer.h"
+#include "OutboundHashes.h"
 #include "Player.h"
 #include "ProtoManager.h"
 #include "ScriptSystem.h"
@@ -154,6 +155,7 @@ public:
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
     [[nodiscard]] auto GetHealthInfo() const -> string;
     [[nodiscard]] auto GetLangPack() const -> const TextPack& { return _defaultLang; }
+    [[nodiscard]] auto GetOutboundHashes() const -> const OutboundHashCollector&;
     [[nodiscard]] auto GetCurrentSyncContext() const noexcept -> nptr<SyncContext> { return SyncContext::GetCurrentOnThisThread(); }
     [[nodiscard]] auto RequireCurrentSyncContext() const -> ptr<SyncContext>;
     [[nodiscard]] auto GetEntityLock() const noexcept -> ptr<EntityLock> { return _entityLock; }
@@ -334,7 +336,6 @@ public:
     const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
-    const hstring HashReportsCollectionName {Hashes.to_hashed_string("HashReports")};
 
     EventObserver<> OnWillFinish {};
     EventObserver<> OnDidFinish {};
@@ -403,11 +404,8 @@ private:
     void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) override;
     void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept override;
 
-    void LoadReportedHashes();
     void RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash);
     void ProcessPendingUnresolvedHash(ptr<ServerConnection> connection);
-    void SendAllReportedHashes(ptr<Player> player);
-    void BroadcastReportedString(string_view reported_string);
 
     auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult override;
 
@@ -527,9 +525,9 @@ private:
     mutable mutex _connRateLocker {};
     unordered_map<string, ConnRateState> _connRates FO_TSA_GUARDED_BY(_connRateLocker) {};
 
+    unique_nptr<OutboundHashCollector> _outboundHashes {};
     mutable mutex _reportedHashesLocker {};
-    unordered_set<string> _reportedStrings FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
-    unordered_set<hstring::hash_t> _unresolvableReportedHashes FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
+    unordered_set<hstring::hash_t> _loggedUnsentHashes FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
 
     EventDispatcher<> _willFinishDispatcher {&OnWillFinish};
     EventDispatcher<> _didFinishDispatcher {&OnDidFinish};

@@ -464,7 +464,7 @@
       "name": "Side-specific bake",
       "requirement": "Treat server and client map binaries as a coupled output and regenerate both after source or referenced prototype changes.",
       "stability": "experimental",
-      "description": "The server receives critters and all items; the client receives visible static items and all authored server-map strings, without server entity or property records.",
+      "description": "The server receives critters and all items; the client receives visible static items and only their strings, without server entities, property records or server strings.",
       "source": {
         "path": "Source/Tools/MapBaker.cpp",
         "anchors": [
@@ -479,11 +479,11 @@
       "name": "Hidden static items",
       "requirement": "Do not expect a Hidden static item entity in the client map payload.",
       "stability": "experimental",
-      "description": "Its client-side property strings are still hashed, but the item record is omitted.",
+      "description": "Neither the item record nor its property strings reach the client map payload.",
       "source": {
         "path": "Source/Tools/MapBaker.cpp",
         "anchors": [
-          "For hidden items keep only string hashes for client",
+          "A hidden static item never reaches the client, so neither do its strings",
           "if (!is_hidden)"
         ]
       }
@@ -3648,5 +3648,5 @@
       "Map": 15
     }
   },
-  "contract_digest": "cf814195d3858bf86febc069bce307e548946c4eec0c2eb65f74af61f80aad31"
+  "contract_digest": "a0ffe59d703cbf497b085a5e3c74818f90135afd20e33890b22995eb13899b9d"
 }

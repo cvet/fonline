@@ -18120,6 +18120,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.176-dev, Added and Migration.",
       "compatibility": "Existing API signatures, the runtime migration marker, ABI and resource formats are preserved. The generated API inventory is pinned to the updated revision.",
       "owner": "frontend-input"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.985ef2e697157585",
+      "baseline_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "current_contract_sha256": "8ff785c9d8169bde7438108ca9c76a33ba8c5abee8192b8a2dcba376a7c02d04",
+      "classification": "breaking",
+      "rationale": "The native-codegen API contract adds Baking.ExcludeContent and ManagedScript.ClientDebugSymbols and moves the central MigrationRule Version marker, increasing the strict symbol inventory from 2637 to 2639. A shipping profile selects its content and strips client debug symbols, and the marker separates builds whose client packs no longer carry server strings.",
+      "migration": "Regenerate script and API artifacts. Add Baking.ExcludeContent and ManagedScript.ClientDebugSymbols to the main config, as the changelog migration notes describe, and rebake resources.",
+      "release_note": "Recorded in the Unreleased section of the Engine changelog (Added, Changed and Migration).",
+      "compatibility": "Both settings are additive at runtime; strict API-model consumers must adopt the regenerated inventory. Server and clients must come from one bake because the compatibility marker changed.",
+      "owner": "build-content"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.0783e296c3ecee6c",
+      "baseline_contract_sha256": "7f986d7b159551d9eae5b588f283b4121881fe8e05d52f9d34705e157effda2c",
+      "current_contract_sha256": "8ff785c9d8169bde7438108ca9c76a33ba8c5abee8192b8a2dcba376a7c02d04",
+      "classification": "breaking",
+      "rationale": "The central MigrationRule Version marker moves from 90 to 91: client prototype and map packs no longer carry server strings and the server delivers each hash ahead of the message that carries it, so a client and a server from different bakes cannot interoperate.",
+      "migration": "Rebake resources and deploy server and clients from the same bake; no persisted data changes.",
+      "release_note": "Recorded in the Unreleased section of the Engine changelog (Changed and Migration).",
+      "compatibility": "Mixed server/client builds are refused by the compatibility check; deploy both together.",
+      "owner": "networking"
     }
   ]
 }

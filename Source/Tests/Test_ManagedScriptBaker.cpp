@@ -2005,6 +2005,65 @@ TEST_CASE("ManagedScriptBaker switches script analysis off only on request")
 #endif
 }
 
+TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only on request")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitClientSymbols");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    // Whatever the symbols choice, the client carries no repository links, embedded sources or source revision
+    auto check_client_provenance {[](const string& project) {
+        size_t client_group_pos {project.find("== 'Client|AnyCPU' \">")};
+        size_t mapper_group_pos {project.find("== 'Mapper|AnyCPU' \">")};
+        REQUIRE(client_group_pos != string::npos);
+        REQUIRE(mapper_group_pos != string::npos);
+        string client_group {project.substr(client_group_pos, mapper_group_pos - client_group_pos)};
+        CHECK(client_group.find("<EnableSourceLink>false</EnableSourceLink>") != string::npos);
+        CHECK(client_group.find("<EmbedUntrackedSources>false</EmbedUntrackedSources>") != string::npos);
+        CHECK(client_group.find("<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>") != string::npos);
+        CHECK(project.find("<EnableSourceLink>") == client_group_pos + client_group.find("<EnableSourceLink>"));
+    }};
+
+    ManagedScriptBaker default_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string default_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
+    CHECK(default_project.find("== 'Client|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    check_client_provenance(default_project);
+
+    OverrideSetting(rig.Settings.ManagedScript.ClientDebugSymbols, false);
+    ManagedScriptBaker stripping_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(stripping_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string stripping_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
+    CHECK(stripping_project.find("== 'Client|AnyCPU' \">\n    <DebugType>none</DebugType>") != string::npos);
+    CHECK(stripping_project.find("== 'Server|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    CHECK(stripping_project.find("== 'Mapper|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    check_client_provenance(stripping_project);
+#endif
+}
+
 TEST_CASE("ManagedScriptBaker packs helper assemblies")
 {
 #if FO_MANAGED_SCRIPTING

@@ -270,6 +270,23 @@ auto GetDisconnectReasonName(DisconnectReason reason) noexcept -> string_view
     return "unknown";
 }
 
+// Hashes the peer can resolve: baked into its packs or already sent to it ahead of a message
+auto ServerConnection::IsHashKnownByPeer(hstring::hash_t hash) -> bool
+{
+    scoped_lock locker {_outBufLocker};
+
+    nptr<const NetHashDelivery> hash_delivery {_outBuf.GetHashDelivery()};
+    return hash_delivery && hash_delivery->IsKnownByPeer(hash);
+}
+
+void ServerConnection::SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery)
+{
+    scoped_lock locker {_outBufLocker};
+
+    FO_VERIFY_AND_THROW(_outBuf.IsEmpty() && !_outBuf.IsMsgStarted(), "Hash delivery must be installed before the connection sends anything");
+    _outBuf.SetHashDelivery(std::move(hash_delivery));
+}
+
 ServerConnection::OutBufAccessor::OutBufAccessor(ptr<ServerConnection> owner, optional<NetMessage> msg) :
     _owner {owner},
     _outBuf {&_owner->_outBuf},

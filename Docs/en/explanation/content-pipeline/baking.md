@@ -389,7 +389,10 @@ The top-level lifecycle fields are:
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, and total `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, and
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
-  `build_hash_changed`, `baking_config_changed`, or `missing_build_hash`.
+  `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
+  `missing_build_hash`. A successful bake records the effective pack inputs and `Baking.ExcludeContent` in
+  `Resources.content-selection`; a different selection on the next run, such as another profile, forces a
+  full rebuild, because restored inputs older than the outputs would otherwise look current.
 
 `measurementScope` prevents incremental samples from being mistaken for corpus
 statistics. Input counts always describe the complete configured input
@@ -544,6 +547,8 @@ Mature projects and the independent TLA codebase converge on a few useful practi
 - run a force bake after an Engine revision, baker contract, global metadata, or dependency-graph change that invalidates more than timestamp-based incremental detection can prove.
 
 `Baking.IgnoreInputDirs` (`string[]`, empty by default) removes input directories from baking. `Settings.inc` defines it as "Resource pack input directories left out of every pack, relative to the config declaring the pack; each must be an input of some pack". Each entry resolves against every pack's `ConfigDir` and removes an identical `InputDirs` entry; it does not filter a subdirectory of another listed input, because input directories are mounted recursively. Set it in a shipping sub-config to keep a separate directory, for example test scripts, out of shipping packs. An entry that is no pack's input fails settings application with a `SettingsException`, so a misspelled entry cannot ship the directory silently. `Source/Tests/Test_Settings.cpp` pins both behaviors; [Project Tests](../../how-to/project/project-tests.md#keep-test-sources-out-of-shipping-packs) shows the setup.
+
+`Baking.ExcludeContent` (`string[]`, empty by default) selects content per profile at file granularity. Each entry is a resource glob (`*`, `**`, `?`) matched against an input file's path relative to the declaring pack's `ConfigDir`, such as `Maps/Dev/**` or `Quests/Test_*.foinfo`. A matched file is left out of every pack and every side before any baker runs, so neither server nor client receives an output of it, and `Baking.FilterResources` drops the resources only it referenced. An entry that matches no input file fails the bake with `Excluded content pattern matches no resource pack input file`. After the bakers finish, `MasterBaker` checks that the remaining content does not depend on what was excluded: it names every excluded file by its stem and every prototype section of an excluded prototype file by its `$Name`, splits each string of the baked server proto and map packs at characters other than letters, digits, `_`, `.`, `-` and `/`, and fails with `Included content references content the profile excludes`, logging each referencing pack and the excluded source, when a token equals such a name. The server packs carry every authored string of the bake, server-only values included, so typed references and composite ids alike are seen. Strings composed by scripts are not, and stay the responsibility of the profile's gameplay tests. `BakerMasterExcludedContent` in `Source/Tests/Test_BakerSetup.cpp` pins exclusion, the unmatched-pattern failure and the closure failure.
 
 For the exact project-configuration grammar and precedence rules, see [Configure a Game Project](../../how-to/build/project-configuration.md). For generated-source ownership and recovery order, see [Generated Content Workflow](../../how-to/build/generated-content.md).
 
@@ -934,9 +939,9 @@ After this format changes, or when `SpriteMesh.*` values change without a new
 build hash, run `ForceBakeResources`; source-file timestamps alone cannot prove
 that an existing image output was baked with the same mesh settings.
 
-`MapBaker` writes separate server and client map blobs. The client blob serializes visible static items; its hash dictionary includes their client properties, hidden static-item client properties, and every string collected for the server blob. Thus authored `Server` values and critter/dynamic-item overrides can resolve after that map loads without putting those entities or server property records in the client blob.
+`MapBaker` writes separate server and client map blobs. The client blob serializes visible static items, and its hash dictionary holds only their client property strings. Hidden static items, critters, dynamic items and `Server` values stay in the server blob with their strings; a value that reaches a client in synced data brings its string along ([hashed string delivery](../authority-and-networking/index.md#hashed-string-delivery)).
 
-`ProtoBaker` similarly carries the server prototype pack's strings in `fopro-bin-client`, while `Server` property data and applicability remain server-only. When only the client pack is stale, it still parses the server side to collect strings, without rerunning script validation or writing the current server pack. A shared future orders client writing after server-string collection; errors remain fatal. The native `ClientPackCarriesStringsOfServerOnlyProperties` section and `MapBaker`'s `BakesCrittersAndStaticItems` checks bind these boundaries to real output tables. Regenerate affected prototype/map outputs after updating the baker; unchanged source timestamps do not establish that old outputs carry the enlarged dictionaries.
+`ProtoBaker` bakes each side from its own metadata: `fopro-bin-client` holds the strings of client-side property values only, and a stale client pack is rebaked without parsing the server side. The native `ClientPackLeavesOutStringsOfServerOnlyProperties` section and `MapBaker`'s `BakesCrittersAndStaticItems` checks bind these boundaries to real output tables. Regenerate affected prototype/map outputs after updating the baker; unchanged source timestamps do not establish that old outputs drop the server strings.
 
 Both blobs start with `BAKED_MAP_FILE_MAGIC` and
 `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`.

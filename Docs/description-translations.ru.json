@@ -10290,6 +10290,10 @@
           "source_sha256": "4db6ccbe94bccb8b5aaada22144eec3f24de082096ddf1fad3825ff7c38c1883",
           "translation": "Если true, принудительно запекаются все пакеты"
         },
+        "/symbols/@id=setting.common.Baking.ExcludeContent/description": {
+          "source_sha256": "85e72826fc2f6261e33555ad03d99838abdbd378bbf92b0df2cfd34d830fac7d",
+          "translation": "Шаблоны glob входных файлов ресурсных пакетов, исключаемых из всех пакетов и сторон, относительно конфигурации, объявившей пакет; каждый должен совпасть с входным файлом, а включённый контент не должен ссылаться на исключённый."
+        },
         "/symbols/@id=setting.common.Baking.IgnoreInputDirs/description": {
           "source_sha256": "69e78a580d1cc450cf72ed45169ce82c5ab36fc3e4fee8688df61d0b336b5450",
           "translation": "Каталоги входов ресурсных пакетов, исключаемые из всех пакетов относительно конфигурации, объявившей пакет; каждый должен быть входом какого-либо пакета."
@@ -10481,6 +10485,10 @@
         "/symbols/@id=setting.common.ManagedScript.Dirs/description": {
           "source_sha256": "6671ace21111298582b86636c049bb7437a0c1c1ea13d835c53701f08f06b3ba",
           "translation": "Каталоги исходников managed-скриптов; файлы .cs верхнего уровня каждого каталога компилируются на месте."
+        },
+        "/symbols/@id=setting.common.ManagedScript.ClientDebugSymbols/description": {
+          "source_sha256": "87355cdd1489d247922e81dbdfd5c4cc18f20dda0a17c5c4a6a2de5afb91ef72",
+          "translation": "Если false, клиентская сборка скриптов собирается без отладочных символов, и поставляемый клиент не несёт путей к исходникам, имён локальных переменных и номеров строк."
         },
         "/symbols/@id=setting.common.ManagedScript.DisableAnalyzers/description": {
           "source_sha256": "d5cd11b6a3698600c68791ec7cc8640a99caef43d4c637d92d50e7d1125d3acc",
@@ -16911,8 +16919,8 @@
           "translation": "Считайте любую накопленную ошибку загрузки сущности или проверки свойства или ресурса ошибкой запекания карты."
         },
         "/rules/@id=map-format.rule.hidden-static-items/description": {
-          "source_sha256": "0bac9922946055b4f9b2231ac50e92f018e2129135a4afe3b0408102f7f86884",
-          "translation": "Строки его клиентских свойств всё равно хешируются, но запись предмета не создаётся."
+          "source_sha256": "34ca4b86ddf5f145d44b4b98e2db42372fb9dd95d60270811a3daae192d47c52",
+          "translation": "Ни запись предмета, ни строки его свойств не попадают в клиентские данные карты."
         },
         "/rules/@id=map-format.rule.hidden-static-items/name": {
           "source_sha256": "310ee1c291a83e22bf72a490f0a0bff9c37dbf816c4dffb8a4a0ca950870da61",
@@ -17043,8 +17051,8 @@
           "translation": "Используйте явные положительные ID, уникальные для всех секций Critter и Item одной карты."
         },
         "/rules/@id=map-format.rule.side-specific-bake/description": {
-          "source_sha256": "3c2e242bafc2f6a462e6ba110323e5b8ec4ae9ffe7bfd610f8c62232632454b9",
-          "translation": "Сервер получает существ и все предметы; клиент получает видимые статические предметы и все авторские строки серверной карты, без записей server entities или properties."
+          "source_sha256": "9d9d6a9a69db43488806a69bedb24548a4f86cca157bd0d2c9a4399ce9a103fd",
+          "translation": "Сервер получает существ и все предметы; клиент получает видимые статические предметы и только их строки, без server entities, записей properties и серверных строк."
         },
         "/rules/@id=map-format.rule.side-specific-bake/name": {
           "source_sha256": "8e528fa22cb6f1e762b5289f2b11ee8a514606ffab20f96a1a6cb3cdb295e42c",
@@ -20546,8 +20554,8 @@
           "translation": "Грамматика документируется для закреплённой ревизии движка. Конкретные типы сущностей, свойства, расширения файлов, ID и игровая семантика принадлежат проекту."
         },
         "/section_forms/@id=prototype-format.section.fixed-type/description": {
-          "source_sha256": "29c9e17a770c9a7a9ff99e70332683767a9201f3cdeadec53ed79537504ff005",
-          "translation": "Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта."
+          "source_sha256": "9c4e64e2c57bc9f9ae61dd06925de58406c922567256e64c8fab073e658742fc",
+          "translation": "Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта. Секция типа, объявленного только для других сторон, пропускается в pack этой стороны; тип, который не объявляет ни одна сторона, отклоняется."
         },
         "/section_forms/@id=prototype-format.section.fixed-type/resolves_to": {
           "source_sha256": "5dd8ca76c3e4b7d74b46e3e6411639bb3a722451740ffb16c7976f67a63e65eb",

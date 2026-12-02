@@ -80,7 +80,6 @@ public:
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
     void Send_TimeSync();
     void Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text = "");
-    void Send_HashList(const_span<string> hash_strings);
     void Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data);
     void Send_Ping(bool answer);
     void Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version);
@@ -103,11 +102,13 @@ public:
     FO_ENTITY_EVENT(OnCritterSwitched, ptr<Critter> /*cr*/, ptr<Critter> /*prevCr*/);
 
 private:
-    auto CaptureGlobalVars() -> NetOutBuffer;
+    auto CaptureGlobalVars(vector<hstring>& hashes) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
     void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
     void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
+    void NoteEntityHashes(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
+    static void NoteHashes(NetOutBuffer& out_buf, const vector<hstring>& hashes);
 
     mutex _connectionLock {};
     shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);

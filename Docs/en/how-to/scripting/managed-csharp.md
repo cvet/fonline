@@ -105,6 +105,8 @@ produce NaN or infinity; validate finiteness at the relevant invariant boundary.
 
 `<Pack>.Server.dll`, `<Pack>.Client.dll` and `<Pack>.Mapper.dll` are role-specific. MSBuild intermediates live in `Assemblies/<Target>Assemblies/`; published entries and sibling dependencies are pack resources under `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging read those resources; outdated-output cleanup removes intermediates.
 
+Every target embeds its portable PDB, so script frames carry file and line. The client assembly is handed to players, so its target never carries SourceLink repository links, embedded untracked sources or the source revision in its informational version. `ManagedScript.ClientDebugSymbols = False` additionally builds it without symbols, leaving no source paths, local names or line numbers in a shipped client; server and mapper keep theirs.
+
 `ManagedScript.PatchPointWeaver` runs the Engine Mono.Cecil tool on intermediate server/client assemblies after compilation and before copy/packaging. Weaver sources and inputs trigger recompilation and reweaving; already woven assemblies are skipped. The tool is not shipped as a script dependency.
 
 Property components also generate Has/qualified-field accessors for entities and their prototypes; see the [component authoring and migration contract](../content/prototype-format.md#property-components). They are not restricted to items.

@@ -221,11 +221,13 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
                 bool is_static {item_props.GetStatic()};
                 bool is_hidden {item_props.GetHidden()};
 
+                // A hidden static item never reaches the client, so neither do its strings
                 if (is_static) {
-                    // For hidden items keep only string hashes for client
-                    client_props.StoreAllData(props_data, client_str_hashes);
+                    set<hstring> item_str_hashes {};
+                    client_props.StoreAllData(props_data, item_str_hashes);
 
                     if (!is_hidden) {
+                        client_str_hashes.insert(item_str_hashes.begin(), item_str_hashes.end());
                         map_client_item_count++;
                         map_client_item_data_writer.write<ident_t::underlying_type>(id.underlying_value());
                         map_client_item_data_writer.write<hstring::hash_t>(client_proto->GetProtoId().as_hash());
@@ -264,13 +266,10 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
 
         // Client side
         {
-            // Synced script data can contain any authored map value: carry server strings without exposing server objects
+            // Strings of server critters and dynamic items reach a client with the synced data that carries them
             set<string> client_hash_strings {};
 
             for (const auto& hstr : client_str_hashes) {
-                client_hash_strings.emplace(hstr.as_str());
-            }
-            for (const auto& hstr : str_hashes) {
                 client_hash_strings.emplace(hstr.as_str());
             }
 

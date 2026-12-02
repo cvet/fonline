@@ -1304,6 +1304,80 @@ namespace TestValueTypePropertyOwner
 #endif
 }
 
+TEST_CASE("MetadataBakerKeepsSideOnlyFixedTypesOffOtherSides")
+{
+    using namespace BakerTests;
+
+    SECTION("StoresOtherSideReferencesAsHashes")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Scripts/TestSideFixedType.cs", R"(
+namespace TestSideFixedType
+{
+///@ FixedType Server LootTable
+///@ Property LootTable Server int32[] Chances
+///@ Property Critter Server LootTable[] DropTables
+///@ Property Critter Server LootTable LastTable Nullable
+///@ RefType Server LootRoll
+///@ Property LootRoll Server LootTable Table
+}
+)");
+
+        MetadataBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        auto server_tags {ReadMetadataTags(rig.Outputs.at("TestPack.fometa-server"))};
+        auto client_tags {ReadMetadataTags(rig.Outputs.at("TestPack.fometa-client"))};
+
+        // The server keeps the typed reference; the client holds the same slot as a plain hash and never names the type
+        CHECK(std::ranges::count(server_tags.at("Property"), vector<string> {"Critter", "Server", "LootTable[]", "DropTables"}) == 1);
+        CHECK(std::ranges::count(client_tags.at("Property"), vector<string> {"Critter", "Server", "hstring[]", "DropTables"}) == 1);
+        CHECK(std::ranges::count(client_tags.at("Property"), vector<string> {"Critter", "Server", "hstring", "LastTable"}) == 1);
+
+        for (const auto& entry : client_tags.at("Property")) {
+            CHECK(std::ranges::find(entry, "LootTable") == entry.end());
+            CHECK(std::ranges::find(entry, "LootTable[]") == entry.end());
+        }
+    }
+
+    SECTION("NamesOnlyTheBackendOfAManagedRemoteCall")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Scripts/Admin/SecretPanel.cs", R"(
+namespace TestManagedRemoteCall
+{
+///@ RemoteCall Client RefreshPanel(int32 value)
+}
+)");
+
+        MetadataBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        auto client_tags {ReadMetadataTags(rig.Outputs.at("TestPack.fometa-client"))};
+        auto server_tags {ReadMetadataTags(rig.Outputs.at("TestPack.fometa-server"))};
+
+        // The handler is resolved by name, so its source file never reaches either side
+        CHECK(std::ranges::count(client_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "In", "int32", "", "value", "Limits", "0", "0"}) == 1);
+        CHECK(std::ranges::count(server_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "Out", "int32", "", "value", "Limits", "0", "0"}) == 1);
+    }
+
+    SECTION("RejectsASharedPropertyTypedBySideOnlyFixedType")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Scripts/TestSharedSideFixedType.cs", R"(
+namespace TestSharedSideFixedType
+{
+///@ FixedType Server LootTable
+///@ Property LootTable Server int32[] Chances
+///@ Property Critter Common LootTable SharedTable
+}
+)");
+
+        MetadataBaker baker {rig.MakeContext()};
+        CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("property type is not declared for the property side"));
+    }
+}
+
 TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
 {
     using namespace BakerTests;

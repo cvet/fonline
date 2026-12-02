@@ -75,6 +75,8 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     }
 
     auto engine {BakerServerEngine(*_context->GetBakedFiles())};
+    // Texts of a type the server does not declare belong to the sides that do; read only when such a section appears
+    optional<unordered_set<string>> all_side_sections {};
     hstring proto_rule_name {engine.Hashes.to_hashed_string("Proto")};
     hstring item_type_name {engine.Hashes.to_hashed_string("Item")};
     hstring critter_type_name {engine.Hashes.to_hashed_string("Critter")};
@@ -103,6 +105,14 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
                 type_name = section_type;
             }
             else {
+                if (!all_side_sections.has_value()) {
+                    all_side_sections = GetAllSidesProtoSectionNames();
+                }
+
+                if (all_side_sections->contains(section_name)) {
+                    continue;
+                }
+
                 throw ProtoTextBakerException("Invalid proto section name", section_name, file.GetPath());
             }
 

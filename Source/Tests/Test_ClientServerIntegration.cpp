@@ -1152,7 +1152,7 @@ TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
     CHECK(received_post_handshake_packet);
 }
 
-TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
+TEST_CASE("ServerAnswersUnresolvedHashOnlyForHashesItSent")
 {
     using namespace TestClientServerIntegration;
 
@@ -1181,25 +1181,24 @@ TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
     client->Connect();
     REQUIRE(WaitForConnected(client, server));
 
-    // A string the server knows but the client doesn't РІР‚вЂќ mimics a runtime hstring the client can't resolve
-    hstring reported {server->Hashes.to_hashed_string("integration_test_only_hash")};
+    // A string the server holds but never sent to this client: answering would let a peer probe server strings
+    hstring probed {server->Hashes.to_hashed_string("integration_test_only_hash")};
 
     // Send the exact wire message ClientEngine emits when it hits an unresolved hash
     client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
+    client->GetConnection()->OutBuf->Write<hstring::hash_t>(probed.as_hash());
     client->GetConnection()->OutBuf->EndMsg();
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_only_hash"));
+    for (int32_t i {0}; i < 500; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    bool failed {false};
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK(failed);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
-
-    auto second_client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-    auto shutdown_second_client {scope_exit([&second_client]() noexcept { safe_call([&second_client] { second_client->Shutdown(); }); })};
-
-    second_client->Connect();
-    REQUIRE(WaitForConnected(second_client, server, 2));
-    REQUIRE(WaitForLearnedHash(second_client, reported.as_hash(), "integration_test_only_hash"));
-    CHECK(GetServerConnectionCount(server) == 2);
 }
 
 TEST_CASE("ClientUpdaterResourcePatchLifecycle")
@@ -1566,57 +1565,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
             CHECK_FALSE(fs::exists(staged_path));
         }
     }
-}
-
-TEST_CASE("ClientUpdaterConsumesReportedHashListDuringHandshake")
-{
-    using namespace TestClientServerIntegration;
-
-    auto port {IntegrationTestPort.fetch_add(1)};
-
-    auto server_settings {MakeServerTestSettings(port)};
-    auto client_settings {MakeClientTestSettings(port)};
-    string updater_bake_output {PrepareClientUpdaterBakeOutput()};
-    auto cleanup_updater_bake_output {scope_exit([&updater_bake_output]() noexcept { (void)fs::remove_dir_tree(updater_bake_output); })};
-    BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, updater_bake_output);
-
-    // The rig has no resource packs to read a version back from, and this case is about the hash list rather
-    // than about pack reading, so the client reports the version the test metadata carries
-    BakerTests::OverrideSetting(client_settings.Network.ForceMetadataVersion, string(BakerTests::TEST_METADATA_VERSION));
-
-    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
-    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-
-    auto shutdown {scope_exit([&server, &client]() noexcept {
-        safe_call([&client] { client->Shutdown(); });
-
-        safe_call([&server] {
-            if (server->IsStarted()) {
-                server->Shutdown();
-            }
-        });
-    })};
-
-    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
-    INFO(startup_error);
-    REQUIRE(startup_error.empty());
-
-    client->Connect();
-    REQUIRE(WaitForConnected(client, server));
-
-    hstring reported {server->Hashes.to_hashed_string("integration_test_updater_hash")};
-
-    client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
-    client->GetConnection()->OutBuf->EndMsg();
-
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_updater_hash"));
-    client->Disconnect();
-
-    Updater updater {&client_settings, &GetApp()->MainWindow};
-    REQUIRE(WaitForUpdaterResult(updater));
-    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK_FALSE(updater.IsAborted());
 }
 
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")
