@@ -2692,12 +2692,10 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
 
                 auto updater_backend {make_ptr(&*_updaterBackend)};
                 updater_backend->ProcessUpdateFile(not_logged_in_player, Settings->Network.UpdateFileMaxPortionSize);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             }
             case NetMessage::RemoteCall:
                 Process_RemoteCall(not_logged_in_player);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);

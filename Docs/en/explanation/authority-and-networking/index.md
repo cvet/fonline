@@ -236,9 +236,10 @@ The server runtime applies two independent limits to connections that have not l
 
 - `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
 - `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). Handshake,
-  authentication remote calls, and update-file requests refresh progress; transport pings do not. This lets a
-  legitimate updater continue while preventing a peer from keeping an unauthenticated slot forever by only
-  answering pings.
+  and newly served update-file bytes count as progress, while successful authentication ends pre-login tracking;
+  repeated ranges, empty updater requests, RPC syntax, and transport pings do not count. This lets a legitimate
+  updater continue while preventing messages that do not advance authentication or transfer state from retaining
+  an unauthenticated slot.
 
 A logged-in connection is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy.
 
