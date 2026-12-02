@@ -7419,7 +7419,7 @@
           "translation": "Возвращает ревизию движения, которую имел последний остановленный план существа, либо ноль, если ни один план ещё не останавливался"
         },
         "/symbols/@id=script.method.server.Critter.GetMap/description": {
-          "source_sha256": "16a61d0098a2b759df7289ae057f665e39f91c8e9f26557f618bbc30f0000ea3",
+          "source_sha256": "6d198de4b393d8884e599cca15d73132db1e963d8c160efef4e5ba16e33760e8",
           "translation": "Возвращает родительскую карту существа"
         },
         "/symbols/@id=script.method.server.Critter.GetMovingContext/description": {
@@ -7915,15 +7915,15 @@
           "translation": "Возвращает зарегистрированные предметы, соответствующие необязательному идентификатору прототипа"
         },
         "/symbols/@id=script.method.server.Game.GetAllNpc%23568d2e4962ad093b/description": {
-          "source_sha256": "7c13dea3b81b083398f1103d42a029631faabc3c0c21244d1bb33ddcfa0d8a47",
+          "source_sha256": "cfd81ba71aa88f07580b4d672d4e8a14508678281bcaa9b34b63a12a394fcd08",
           "translation": "Возвращает неигровых существ, соответствующих необязательному идентификатору прототипа"
         },
         "/symbols/@id=script.method.server.Game.GetAllNpc%23d318af6f5c78cd43/description": {
-          "source_sha256": "7c13dea3b81b083398f1103d42a029631faabc3c0c21244d1bb33ddcfa0d8a47",
+          "source_sha256": "617bc9e79e0df425ca7cb84032baea793bff067d1937e68b41c50b505c2d3138",
           "translation": "Возвращает неигровых существ, соответствующих указанному дескриптору прототипа"
         },
         "/symbols/@id=script.method.server.Game.GetAllNpc%23e7c595cfaf4c11a4/description": {
-          "source_sha256": "7c13dea3b81b083398f1103d42a029631faabc3c0c21244d1bb33ddcfa0d8a47",
+          "source_sha256": "8821b26d5e812f904522761f7baae388eee60536102238dac371925663710478",
           "translation": "Возвращает всех неигровых существ"
         },
         "/symbols/@id=script.method.server.Game.GetAllocatorMemoryUsage/description": {
@@ -7939,7 +7939,7 @@
           "translation": "Возвращает число существ в реестре"
         },
         "/symbols/@id=script.method.server.Game.GetCritters/description": {
-          "source_sha256": "00d139f0d98d82b76477c5e69dfd1b4b4a8330953cd3c76e643f0f94e1a333fa",
+          "source_sha256": "f045eb2bda3e5bb2356130f3d3e5a395a4f0e13d2af3036a6b3500045c7e71c2",
           "translation": "Возвращает зарегистрированных существ, соответствующих типу поиска,"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%231be05ad1508d9bdf/description": {
@@ -11127,8 +11127,8 @@
           "translation": "Закрытый ключ защищенного WebSocket"
         },
         "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
-          "source_sha256": "86901770ef0fc6c7f18e190f0601af43e7ff536643be9ba4ee3e04229d51336e",
-          "translation": "SyncScope: требует self, его фактическую текущую карту и дерево persistent-потомков; проверяет без приобретения cover\nСнимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
+          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
+          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
         },
         "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
           "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",

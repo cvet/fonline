@@ -678,7 +678,7 @@ FO_SCRIPT_API nptr<ServerEntity> Server_Game_GetEntity(ptr<ServerEngine> server,
     return entity ? entity.take_not_null().release_ownership() : nullptr;
 }
 
-// SyncScope: Any scans registry only; other filters require all candidate critters; never acquires cover
+// Return registered critters matching the find type
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Game_GetCritters(ptr<ServerEngine> server, CritterFindType findType)
 {
@@ -1479,7 +1479,7 @@ FO_SCRIPT_API void Server_Game_DbRemoveRecord(ptr<ServerEngine> server, hstring 
     }
 }
 
-// SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover
+// Return all non-player critters
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server)
 {
@@ -1487,7 +1487,7 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> serve
     return MakeScriptRefHandleVectorAs<Critter, Critter>(npcs);
 }
 
-// SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover
+// Return non-player critters matching the optional prototype id
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, hstring pid)
 {
@@ -1506,7 +1506,7 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> serve
     return result;
 }
 
-// SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover
+// Return non-player critters matching the given prototype descriptor
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, ptr<ProtoCritter> proto)
 {

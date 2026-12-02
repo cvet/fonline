@@ -73,7 +73,6 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Critte
     return player;
 }
 
-// SyncScope: requires self, its actual current map and the persistent-child tree; validates without acquiring cover
 // Releases only self's explicit request; normal return includes an already-released no-op
 ///@ ApiContract script.method.server.Critter.ReleaseExplicitPersistence experimental Since=2026.1.64-dev
 // Releases this critter's explicit persistence request while preserving inherited persistence
@@ -83,7 +82,7 @@ FO_SCRIPT_API void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, 
     self->GetEngine()->EntityMngr.ReleaseCritterExplicitPersistence(self, map);
 }
 
-// SyncScope: requires self; returns the current parent map handle, but does not cover it for later reads
+// Return the parent map of this critter
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API FO_RETURNS_PARENT nptr<Map> Server_Critter_GetMap(ptr<Critter> self)
 {

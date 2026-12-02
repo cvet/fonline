@@ -74213,7 +74213,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 682
+        "line": 681
       },
       "contract": {
         "explicit": true,
@@ -74274,7 +74274,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 450
+        "line": 449
       },
       "contract": {
         "explicit": true,
@@ -74321,7 +74321,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 432
+        "line": 431
       },
       "contract": {
         "explicit": true,
@@ -74368,7 +74368,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 899
+        "line": 898
       },
       "contract": {
         "explicit": true,
@@ -74415,7 +74415,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 566
+        "line": 565
       },
       "contract": {
         "explicit": true,
@@ -74469,7 +74469,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 888
+        "line": 887
       },
       "contract": {
         "explicit": true,
@@ -74516,7 +74516,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 951
+        "line": 950
       },
       "contract": {
         "explicit": true,
@@ -74555,7 +74555,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 939
+        "line": 938
       },
       "contract": {
         "explicit": true,
@@ -74594,7 +74594,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 709
+        "line": 708
       },
       "contract": {
         "explicit": true,
@@ -74633,7 +74633,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 962
+        "line": 961
       },
       "contract": {
         "explicit": true,
@@ -74672,7 +74672,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 353
+        "line": 352
       },
       "contract": {
         "explicit": true,
@@ -74726,7 +74726,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 361
+        "line": 360
       },
       "contract": {
         "explicit": true,
@@ -74780,7 +74780,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 96
+        "line": 95
       },
       "contract": {
         "explicit": true,
@@ -74827,7 +74827,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 488
+        "line": 487
       },
       "contract": {
         "explicit": true,
@@ -74881,7 +74881,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 462
+        "line": 461
       },
       "contract": {
         "explicit": true,
@@ -74928,7 +74928,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 474
+        "line": 473
       },
       "contract": {
         "explicit": true,
@@ -74975,7 +74975,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 481
+        "line": 480
       },
       "contract": {
         "explicit": true,
@@ -75022,7 +75022,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 511
+        "line": 510
       },
       "contract": {
         "explicit": true,
@@ -75076,7 +75076,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 530
+        "line": 529
       },
       "contract": {
         "explicit": true,
@@ -75123,7 +75123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 503
+        "line": 502
       },
       "contract": {
         "explicit": true,
@@ -75162,7 +75162,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 548
+        "line": 547
       },
       "contract": {
         "explicit": true,
@@ -75240,7 +75240,7 @@
       ],
       "receiver": "Critter",
       "signature": "Map? Critter.GetMap()",
-      "description": "SyncScope: requires self; returns the current parent map handle, but does not cover it for later reads",
+      "description": "Return the parent map of this critter",
       "flags": [
         "PassOwnership"
       ],
@@ -75250,7 +75250,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 87
+        "line": 86
       },
       "contract": {
         "explicit": true,
@@ -75367,7 +75367,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 874
+        "line": 873
       },
       "contract": {
         "explicit": true,
@@ -75445,7 +75445,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 970
+        "line": 969
       },
       "contract": {
         "explicit": true,
@@ -75484,7 +75484,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 410
+        "line": 409
       },
       "contract": {
         "explicit": true,
@@ -75531,7 +75531,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 311
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -75570,7 +75570,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 325
+        "line": 324
       },
       "contract": {
         "explicit": true,
@@ -75609,7 +75609,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 318
+        "line": 317
       },
       "contract": {
         "explicit": true,
@@ -75687,7 +75687,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 755
+        "line": 754
       },
       "contract": {
         "explicit": true,
@@ -75726,7 +75726,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 384
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -75773,7 +75773,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 423
+        "line": 422
       },
       "contract": {
         "explicit": true,
@@ -75820,7 +75820,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 397
+        "line": 396
       },
       "contract": {
         "explicit": true,
@@ -75867,7 +75867,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 722
+        "line": 721
       },
       "contract": {
         "explicit": true,
@@ -75916,7 +75916,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 131
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -75957,7 +75957,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 846
+        "line": 845
       },
       "contract": {
         "explicit": true,
@@ -76027,7 +76027,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 855
+        "line": 854
       },
       "contract": {
         "explicit": true,
@@ -76104,7 +76104,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 865
+        "line": 864
       },
       "contract": {
         "explicit": true,
@@ -76186,7 +76186,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 332
+        "line": 331
       },
       "contract": {
         "explicit": true,
@@ -76225,7 +76225,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 977
+        "line": 976
       },
       "contract": {
         "explicit": true,
@@ -76264,16 +76264,16 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 80
+        "line": 79
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.server.Critter.ReleaseExplicitPersistence",
         "source": {
           "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-          "line": 78
+          "line": 77
         },
-        "notes": "SyncScope: requires self, its actual current map and the persistent-child tree; validates without acquiring cover\nReleases only self's explicit request; normal return includes an already-released no-op"
+        "notes": "Releases only self's explicit request; normal return includes an already-released no-op"
       },
       "declared_target": "server",
       "receivers": [
@@ -76311,7 +76311,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 103
+        "line": 102
       },
       "contract": {
         "explicit": true,
@@ -76350,7 +76350,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 691
+        "line": 690
       },
       "contract": {
         "explicit": true,
@@ -76418,7 +76418,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 636
+        "line": 635
       },
       "contract": {
         "explicit": true,
@@ -76479,7 +76479,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 340
+        "line": 339
       },
       "contract": {
         "explicit": true,
@@ -76620,7 +76620,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 881
+        "line": 880
       },
       "contract": {
         "explicit": true,
@@ -76659,7 +76659,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 232
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -76698,7 +76698,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 274
+        "line": 273
       },
       "contract": {
         "explicit": true,
@@ -76745,7 +76745,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 249
+        "line": 248
       },
       "contract": {
         "explicit": true,
@@ -76792,7 +76792,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 160
+        "line": 159
       },
       "contract": {
         "explicit": true,
@@ -76846,7 +76846,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 138
+        "line": 137
       },
       "contract": {
         "explicit": true,
@@ -76893,7 +76893,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 191
+        "line": 190
       },
       "contract": {
         "explicit": true,
@@ -76947,7 +76947,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 209
+        "line": 208
       },
       "contract": {
         "explicit": true,
@@ -82067,7 +82067,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter[] Game.GetAllNpc(hstring pid)",
-      "description": "SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover",
+      "description": "Return non-player critters matching the optional prototype id",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -82114,7 +82114,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter[] Game.GetAllNpc(ProtoCritter proto)",
-      "description": "SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover",
+      "description": "Return non-player critters matching the given prototype descriptor",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -82161,7 +82161,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter[] Game.GetAllNpc()",
-      "description": "SyncScope: requires all registry candidate critters before NPC filtering; never acquires cover",
+      "description": "Return all non-player critters",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -82327,7 +82327,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter[] Game.GetCritters(CritterFindType findType)",
-      "description": "SyncScope: Any scans registry only; other filters require all candidate critters; never acquires cover",
+      "description": "Return registered critters matching the find type",
       "flags": [
         "PassOwnership"
       ],
