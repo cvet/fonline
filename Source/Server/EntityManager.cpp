@@ -409,6 +409,92 @@ void EntityManager::PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_err
     prune_ids();
 }
 
+void EntityManager::UpdateRestoredHolderIds(ptr<ServerEntity> holder, ptr<const Property> prop, const vector<ident_t>& actual_ids, bool is_error, nptr<vector<RestoredHolderIds>> deferred)
+{
+    auto props {holder->GetPropertiesForEdit()};
+
+    if (!deferred) {
+        PruneRestoredEntityIds(holder, is_error, [&] { props->SetValue(prop, actual_ids); });
+        return;
+    }
+
+    auto stored_ids {props->GetValueFast<vector<ident_t>>(prop)};
+    unordered_set<ident_t> removed_ids {stored_ids.begin(), stored_ids.end()};
+
+    for (ident_t id : actual_ids) {
+        removed_ids.erase(id);
+    }
+
+    if (!removed_ids.empty()) {
+        deferred->emplace_back(RestoredHolderIds {holder.hold_ref(), prop, std::move(removed_ids)});
+    }
+}
+
+auto EntityManager::FinishRestoredHolderIds(vector<RestoredHolderIds>& deferred, bool& is_error) noexcept -> bool
+{
+    struct PreparedIndex
+    {
+        refcount_ptr<ServerEntity> Holder;
+        ptr<const Property> Index;
+        vector<ident_t> Ids;
+    };
+
+    try {
+        vector<PreparedIndex> prepared {};
+        vector<DataBaseFieldUpdate> updates {};
+
+        for (auto& prune : deferred) {
+            if (prune.Holder->IsDestroying() || prune.Holder->IsDestroyed()) {
+                continue;
+            }
+
+            // Pre-load handlers may have added or removed siblings since the stored graph was read
+            auto props {prune.Holder->GetPropertiesForEdit()};
+            auto ids {props->GetValueFast<vector<ident_t>>(prune.Index)};
+
+            if (std::erase_if(ids, [&](ident_t id) { return prune.RemovedIds.contains(id); }) == 0) {
+                continue;
+            }
+
+            if (is_error) {
+                PruneRestoredEntityIds(prune.Holder, true, [&] { props->SetValue(prune.Index, ids); });
+                continue;
+            }
+
+            FO_VERIFY_AND_THROW(prune.Index->IsCoreProperty() && !prune.Index->IsHistorical(), "Invalid restored holder index", prune.Index->GetName());
+            auto raw {make_const_span(ids)};
+            props->VerifyRestoredPropertyData(prune.Index, raw.size());
+
+            if (prune.Holder->IsPersistent() && prune.Index->IsPersistent()) {
+                auto value {PropertiesSerializer::SavePropertyToValue(prune.Index, raw, _engine->Hashes, *_engine)};
+                updates.emplace_back(DataBaseFieldUpdate {prune.Holder->GetTypeNamePlural(), prune.Holder->GetId(), string {prune.Index->GetName()}, std::move(value)});
+            }
+
+            prepared.emplace_back(PreparedIndex {prune.Holder, prune.Index, std::move(ids)});
+        }
+
+        if (!updates.empty()) {
+            _engine->DbStorage.UpdateFields(std::move(updates));
+        }
+
+        // All mandatory writes have been admitted. Commit every live index before notifying scripts
+        for (auto& entry : prepared) {
+            entry.Holder->GetPropertiesForEdit()->SetRawData(entry.Index, make_const_span(entry.Ids));
+        }
+        for (auto& entry : prepared) {
+            entry.Index->NotifyAfterPersistence(entry.Holder);
+        }
+
+        return !prepared.empty();
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Failed to update restored holder indices");
+        exceptions::report_and_continue(ex);
+        is_error = true;
+        return false;
+    }
+}
+
 auto EntityManager::LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>
 {
     FO_TRACE_ZONE(Entity);
@@ -594,6 +680,23 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
 
 auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>
 {
+    vector<RestoredHolderIds> deferred {};
+    auto cr {LoadCritter(cr_id, for_player, stored_map_id, is_error, deferred)};
+
+    if (cr && !deferred.empty()) {
+        FinishRestoredHolderIds(deferred, is_error);
+
+        // A map loader reconciles its stored list with actual membership after a notification takes ownership
+        if (cr->IsDestroying() || cr->IsDestroyed() || cr->GetParent<Map>() || cr->GetRawGlobalMapGroup()) {
+            return nullptr;
+        }
+    }
+
+    return cr;
+}
+
+auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error, vector<RestoredHolderIds>& deferred) noexcept -> refcount_nptr<Critter>
+{
     FO_TRACE_ZONE(Entity);
 
     auto&& [cr_doc, cr_pid] {LoadEntityDoc(_critterTypeName, _critterCollectionName, cr_id, true, is_error)};
@@ -639,7 +742,7 @@ auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> st
         // Inventory
         auto item_ids {cr->GetItemIds()};
         bool item_ids_changed {false};
-        auto items {LoadItems(item_ids, is_error)};
+        auto items {LoadItems(item_ids, is_error, &deferred)};
 
         for (auto& item : items) {
             if (item) {
@@ -655,11 +758,11 @@ auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> st
 
         if (item_ids_changed) {
             vector<ident_t> actual_item_ids {vec_transform(cr->GetInvItems(), [](ptr<Item> item) -> ident_t { return item->GetId(); })};
-            PruneRestoredEntityIds(cr, is_error, [&] { cr->SetItemIds(actual_item_ids); });
+            UpdateRestoredHolderIds(cr, cr->GetPropertyItemIds(), actual_item_ids, is_error, &deferred);
         }
 
         // Inner entities
-        LoadInnerEntities(cr, is_error);
+        LoadInnerEntities(cr, is_error, &deferred);
 
         // The persistence-migration boundary: scripts see a fully restored critter before any map attachment or
         // world-entry event, with player binding already marked so handlers see the real state
@@ -702,9 +805,14 @@ auto EntityManager::LoadItem(ident_t item_id, bool& is_error) noexcept -> refcou
     return std::move(items.front());
 }
 
+auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>
+{
+    return LoadItems(item_ids, is_error, nullptr);
+}
+
 // Each nesting level of the item tree is read with one database request, so restoring an inventory costs as many
 // requests as its deepest container is deep rather than one per item
-auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>
+auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error, nptr<vector<RestoredHolderIds>> deferred) noexcept -> vector<refcount_nptr<Item>>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -717,10 +825,10 @@ auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) n
     auto item_docs {LoadEntityDocs(_itemTypeName, _itemCollectionName, item_ids, true, is_error)};
 
     for (size_t i {0}; i < item_ids.size(); i++) {
-        auto& [item_doc, item_pid] {item_docs[i]};
+        auto& loaded {item_docs[i]};
 
-        if (item_pid) {
-            items[i] = RestoreItem(item_ids[i], item_doc, item_pid, is_error);
+        if (loaded.Proto) {
+            items[i] = RestoreItem(item_ids[i], loaded.Doc, loaded.Proto, is_error);
         }
     }
 
@@ -746,7 +854,7 @@ auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) n
         }
     }
 
-    auto inner_items {LoadItems(inner_item_ids, is_error)};
+    auto inner_items {LoadItems(inner_item_ids, is_error, deferred)};
     size_t inner_item_pos {0};
 
     for (size_t i {0}; i < items.size(); i++) {
@@ -776,18 +884,16 @@ auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) n
             }
 
             if (inner_item_ids_changed) {
-                PruneRestoredEntityIds(item, is_error, [&] {
-                    if (item->HasInnerItems()) {
-                        auto actual_inner_item_ids {vec_transform(item->GetAllInnerItems(), [](auto&& inner_item) -> ident_t { return inner_item->GetId(); })};
-                        item->SetInnerItemIds(actual_inner_item_ids);
-                    }
-                    else {
-                        item->SetInnerItemIds({});
-                    }
-                });
+                vector<ident_t> actual_inner_item_ids {};
+
+                if (item->HasInnerItems()) {
+                    actual_inner_item_ids = vec_transform(item->GetAllInnerItems(), [](auto&& inner_item) -> ident_t { return inner_item->GetId(); });
+                }
+
+                UpdateRestoredHolderIds(item, item->GetPropertyInnerItemIds(), actual_inner_item_ids, is_error, deferred);
             }
 
-            LoadInnerEntities(item, is_error);
+            LoadInnerEntities(item, is_error, deferred);
         }
         catch (const std::exception& ex) {
             logging::write(logging::type::warning, "Failed during restore item content {} {}", item->GetProtoId(), item->GetId());
@@ -834,13 +940,13 @@ auto EntityManager::RestoreItem(ident_t item_id, const AnyData::Document& item_d
     return std::move(item);
 }
 
-void EntityManager::LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept
+void EntityManager::LoadInnerEntities(ptr<Entity> holder, bool& is_error, nptr<vector<RestoredHolderIds>> deferred) noexcept
 {
     try {
         const auto& holder_type {_engine->GetEntityType(holder->GetTypeName())};
 
         for (const auto& entry : holder_type.HolderEntries | std::views::keys) {
-            LoadInnerEntitiesEntry(holder, entry, is_error);
+            LoadInnerEntitiesEntry(holder, entry, is_error, deferred);
         }
     }
     catch (const std::exception& ex) {
@@ -850,7 +956,7 @@ void EntityManager::LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexce
     }
 }
 
-void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error) noexcept
+void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error, nptr<vector<RestoredHolderIds>> deferred) noexcept
 {
     try {
         auto holder_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
@@ -879,7 +985,7 @@ void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bo
                 holder->AddInnerEntity(custom_entity->GetCustomHolderEntry(), custom_entity);
 
                 // Inner entities
-                LoadInnerEntities(custom_entity, is_error);
+                LoadInnerEntities(custom_entity, is_error, deferred);
             }
             else {
                 inner_entity_ids_changed = true;
@@ -898,7 +1004,7 @@ void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bo
             }
 
             if (auto server_holder {holder.dyn_cast<ServerEntity>()}) {
-                PruneRestoredEntityIds(server_holder, is_error, [&] { holder_props->SetValue(holder_prop, actual_inner_entity_ids); });
+                UpdateRestoredHolderIds(server_holder, holder_prop, actual_inner_entity_ids, is_error, deferred);
             }
             else {
                 holder_props->SetValue(holder_prop, actual_inner_entity_ids);
@@ -915,14 +1021,14 @@ void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bo
 auto EntityManager::LoadEntityDoc(hstring type_name, hstring collection_name, ident_t id, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>
 {
     auto docs {LoadEntityDocs(type_name, collection_name, {id}, expect_proto, is_error)};
-    return std::move(docs.front());
+    return {std::move(docs.front().Doc), docs.front().Proto};
 }
 
-auto EntityManager::LoadEntityDocs(hstring type_name, hstring collection_name, const vector<ident_t>& ids, bool expect_proto, bool& is_error) noexcept -> vector<tuple<AnyData::Document, hstring>>
+auto EntityManager::LoadEntityDocs(hstring type_name, hstring collection_name, const vector<ident_t>& ids, bool expect_proto, bool& is_error) noexcept -> vector<LoadedEntityDoc>
 {
     FO_TRACE_ZONE(Entity);
 
-    vector<tuple<AnyData::Document, hstring>> result {vector<tuple<AnyData::Document, hstring>>(ids.size())};
+    vector<LoadedEntityDoc> result {vector<LoadedEntityDoc>(ids.size())};
     vector<DataBaseKey> request_ids {};
     vector<size_t> request_positions {};
 
@@ -961,7 +1067,7 @@ auto EntityManager::LoadEntityDocs(hstring type_name, hstring collection_name, c
     return result;
 }
 
-auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, ident_t id, AnyData::Document doc, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>
+auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, ident_t id, AnyData::Document doc, bool expect_proto, bool& is_error) noexcept -> LoadedEntityDoc
 {
     try {
         if (doc.Empty()) {
@@ -1018,7 +1124,7 @@ auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, i
 
         if (!migrated_proto_id) {
             logging::write(logging::type::info, "{} {} dropped: proto {} removed by migration rule", collection_name, id, proto_id);
-            return {};
+            return {.RemovedByMigration = true};
         }
 
         FO_VERIFY_AND_THROW(migrated_proto_id == proto_id || _engine->GetProtoEntity(type_name, migrated_proto_id), "Document Proto migration destination does not exist", type_name, proto_id, migrated_proto_id);
@@ -1951,7 +2057,7 @@ auto EntityManager::LoadCustomEntities(ptr<Entity> holder, hstring type_name, co
         return entities;
     }
 
-    vector<tuple<AnyData::Document, hstring>> docs {};
+    vector<LoadedEntityDoc> docs {};
 
     try {
         if (!_engine->IsValidEntityType(type_name)) {
@@ -1971,8 +2077,11 @@ auto EntityManager::LoadCustomEntities(ptr<Entity> holder, hstring type_name, co
     }
 
     for (size_t i {0}; i < ids.size(); i++) {
-        auto& [doc, pid] {docs[i]};
-        entities[i] = RestoreCustomEntity(holder, type_name, ids[i], doc, pid, is_error);
+        auto& loaded {docs[i]};
+
+        if (!loaded.RemovedByMigration) {
+            entities[i] = RestoreCustomEntity(holder, type_name, ids[i], loaded.Doc, loaded.Proto, is_error);
+        }
     }
 
     return entities;

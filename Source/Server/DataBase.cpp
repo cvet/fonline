@@ -152,6 +152,12 @@ void DataBase::Update(hstring collection_name, const DataBaseKey& id, string_vie
     _impl->Update(collection_name, id, key, value);
 }
 
+void DataBase::UpdateFields(vector<DataBaseFieldUpdate> updates)
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->UpdateFields(std::move(updates));
+}
+
 auto DataBase::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -835,6 +841,41 @@ void DataBaseImpl::Update(hstring collection_name, const DataBaseKey& id, string
     scoped_lock mutation_locker {_mutationLocker};
 
     UpdateInner(collection_name, id, key, value);
+}
+
+void DataBaseImpl::UpdateFields(vector<DataBaseFieldUpdate> updates)
+{
+    vector<shared_ptr<CommitOperationData>> prepared {};
+    prepared.reserve(updates.size());
+
+    for (auto& update : updates) {
+        ValidateFiniteAnyValue(update.Value);
+        ValidateCollectionKey(update.Collection, update.Id);
+
+        auto op {safe_alloc::make_shared<CommitOperationData>()};
+        op->Type = CommitOperationType::Update;
+        op->CollectionName = update.Collection;
+        op->RecordId = std::move(update.Id);
+        op->Doc.Assign(std::move(update.Key), std::move(update.Value));
+        prepared.emplace_back(std::move(op));
+    }
+
+    scoped_lock mutation_locker {_mutationLocker};
+
+    {
+        unique_lock locker {_stateLocker};
+
+        while (_snapshotInProgress) {
+            _snapshotDoneSignal.wait(locker);
+        }
+
+        // Validation is complete. Moving owned operations into the Engine deque cannot fail recoverably
+        for (auto& op : prepared) {
+            _pendingCommitOperations.emplace_back(std::move(op));
+        }
+    }
+
+    _commitThreadSignal.notify_one();
 }
 
 void DataBaseImpl::UpdateInner(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value)
