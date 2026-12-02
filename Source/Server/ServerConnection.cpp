@@ -282,6 +282,7 @@ ServerConnection::OutBufAccessor::OutBufAccessor(ptr<ServerConnection> owner, op
             _outBuf->StartMsg(_msg.value());
         }
         catch (...) {
+            _outBuf->AbortMsg();
             _owner->_outBufLocker.unlock();
             throw;
         }
@@ -620,6 +621,62 @@ auto ServerConnection::PullUpdateFilePortion(size_t file_size, size_t max_portio
     }
 
     return {offset, portion_size};
+}
+
+auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool
+{
+    constexpr size_t message_overhead {sizeof(NetBuffer::NETMSG_SIGNATURE) + sizeof(uint32_t) + sizeof(NetMessage) + sizeof(int32_t)};
+
+    FO_VERIFY_AND_THROW(update_data.size() <= max_portion_size, "Updater response exceeds its configured portion limit", update_data.size(), max_portion_size);
+    FO_VERIFY_AND_THROW(update_data.size() <= numeric_cast<size_t>(std::numeric_limits<int32_t>::max()), "Updater response exceeds its wire size", update_data.size());
+
+    size_t max_message_size {checked_add(max_portion_size, message_overhead)};
+    size_t message_size {checked_add(update_data.size(), message_overhead)};
+
+    {
+        scoped_lock locker {_outBufLocker};
+
+        // Freeze on the first response: one transport batch may stall, but later requests cannot ratchet the plaintext queue
+        if (!_updateOutputLimit) {
+            size_t queued_size {_outBuf.GetDataSize()};
+
+            if (max_message_size > std::numeric_limits<size_t>::max() - queued_size) {
+                return false;
+            }
+
+            _updateOutputLimit = checked_add(queued_size, max_message_size);
+            _outBuf.SetMaxBufLen(*_updateOutputLimit);
+        }
+
+        size_t queued_size {_outBuf.GetDataSize()};
+
+        if (queued_size > *_updateOutputLimit || message_size > *_updateOutputLimit - queued_size) {
+            return false;
+        }
+
+        _outBuf.StartMsg(NetMessage::UpdateFileData);
+        auto abort_message {scope_fail([this]() noexcept { _outBuf.AbortMsg(); })};
+
+        _outBuf.Write(numeric_cast<int32_t>(update_data.size()));
+
+        if (!update_data.empty()) {
+            _outBuf.Push(update_data);
+        }
+
+        _outBuf.EndMsg();
+        abort_message.release();
+    }
+
+    StartAsyncSend();
+    return true;
+}
+
+void ServerConnection::ClearUpdateOutputLimit()
+{
+    scoped_lock locker {_outBufLocker};
+
+    _outBuf.SetMaxBufLen(0);
+    _updateOutputLimit.reset();
 }
 
 void ServerConnection::StartAsyncSend()

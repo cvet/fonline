@@ -56,6 +56,7 @@ void NetOutBuffer::Push(nptr<const void> buf, size_t len)
 
     FO_VERIFY_AND_THROW(buf, "Network buffer push received a null source for a non-empty write");
 
+    ValidateWriteSize(len);
     GrowBuf(len);
     auto target {make_ptr(_bufData.data()).offset(_bufEndPos)};
     memory::copy(target, buf, len);
@@ -68,10 +69,18 @@ void NetOutBuffer::Push(const_span<uint8_t> buf)
         return;
     }
 
+    ValidateWriteSize(buf.size());
     GrowBuf(buf.size());
     auto target {make_ptr(_bufData.data()).offset(_bufEndPos)};
     memory::copy(target, buf.data(), buf.size());
     _bufEndPos += buf.size();
+}
+
+void NetOutBuffer::ValidateWriteSize(size_t len) const
+{
+    if (_maxBufLen != 0 && (len > _maxBufLen || _bufEndPos > _maxBufLen - len)) {
+        throw NetBufferException("Network send buffer exceeds maximum", _bufEndPos, len, _maxBufLen);
+    }
 }
 
 void NetOutBuffer::DiscardWriteBuf(size_t len)
