@@ -22,7 +22,7 @@ enum class DisconnectReason : uint8_t
     ClientClosed = 1, // Indicates that the transport reported the peer disappearing; voluntary quit and network loss are indistinguishable
     InactivityTimeout = 2, // Indicates that no inbound message arrived before the configured inactivity deadline
     PingTimeout = 3, // Indicates that the peer did not answer the previous server ping
-    LoginTimeout = 4, // Indicates that a pre-login connection made no progress before the configured login deadline
+    LoginTimeout = 4, // Indicates that a pre-login connection exceeded its handshake or login deadline
     ProtocolError = 5, // Indicates malformed or unexpected protocol data or failed connection publication
     UpdaterError = 6, // Indicates that the client requested an invalid updater file or range
     ServerShutdown = 7, // Indicates an orderly server shutdown
@@ -129,6 +129,7 @@ public:
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
     [[nodiscard]] auto GetRuntimeState() const -> shared_ptr<RuntimeState>;
     [[nodiscard]] auto IsHandshakeComplete() const noexcept -> bool;
+    [[nodiscard]] auto IsHandshakeTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsInactive(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsLoginTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto NeedPing(nanotime time) const noexcept -> bool;
@@ -168,6 +169,7 @@ private:
     struct ActivityState
     {
         bool HandshakeComplete {};
+        nanotime ConnectionStartTime {};
         nanotime NextPingTime {};
         bool PingAnswerReceived {true};
         nanotime PingRequestTime {};

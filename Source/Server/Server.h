@@ -345,7 +345,7 @@ public:
         int32_t Count {};
     };
 
-    static auto ShouldAcceptConnection(size_t cur_connections, size_t cur_players, int32_t max_connections, int32_t max_players) noexcept -> bool;
+    static auto ShouldAcceptConnection(size_t cur_connections, size_t cur_players, size_t cur_pre_login, int32_t max_connections, int32_t max_players, int32_t max_pre_login) noexcept -> bool;
     static auto EvaluateConnectionRate(ConnRateState& state, int64_t now_sec, int32_t rate_per_sec) noexcept -> bool;
 
 private:

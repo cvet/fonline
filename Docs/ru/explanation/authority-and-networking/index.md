@@ -230,10 +230,15 @@ send/receive, вложенное закрытие, ожидание полной
 
 `NetworkServer` хранит слабые ссылки на каждое принятое соединение. `Shutdown()` сначала закрывает регистрацию относительно конкурентных accept, делает снимок всех ещё живых соединений и отключает их, затем выполняет зависящую от транспорта остановку listener/io-context и присоединение потока. Соединение, принятое одновременно с остановкой, либо входит в снимок, либо отклоняется и отключается `TrackConnection()`; оно не может потеряться между accept callback и завершением io-thread. Повторный `Shutdown()` ничего не делает.
 
-К неавторизованным соединениям сервер применяет два независимых ограничения:
+До входа server runtime ограничивает допуск и время жизни:
 
+- `ServerNetwork.HandshakeTimeout` задаёт абсолютный срок от создания transport до завершения handshake защищённого канала и приложения. Входящий progress не обновляет его;
+- `ServerNetwork.LoginTimeout` ограничивает время без значимого прогресса до входа, а `0` отключает лимит. Рукопожатие, authentication remote call и запросы update-файлов обновляют прогресс; транспортные ping не обновляют. Законный updater может продолжать работу, но peer не удерживает неавторизованный slot одними ответами ping;
 - `ServerNetwork.InactivityDisconnectTime` ограничивает тишину между любыми входящими сообщениями;
-- `ServerNetwork.LoginTimeout` ограничивает время без значимого прогресса до входа, а `0` отключает лимит. Рукопожатие, authentication remote call и запросы update-файлов обновляют прогресс; транспортные ping не обновляют. Законный updater может продолжать работу, но peer не удерживает неавторизованный slot одними ответами ping.
+- `ServerNetwork.MaxPreLoginConnections` ограничивает sessions до выделения `ServerConnection`, RPC state, `Player` и worker job. `MaxConnections` и `MaxPlayers` независимо ограничивают суммарные соединения и вошедших игроков;
+- `ServerNetwork.NewConnectionRatePerSec` ограничивает accept от одного источника в каждом односекундном окне. Таблица состояний источников также отклоняет новые identities при достижении фиксированной ёмкости.
+
+Значения по умолчанию: 15000 миллисекунд на абсолютный handshake, 300000 миллисекунд между progress входа, 60000 миллисекунд входящей тишины, 100 sessions до входа, 900 вошедших игроков, 1000 соединений суммарно и 20 новых соединений от одного источника в секунду. Отдельный предел до входа сохраняет оставшуюся суммарную ёмкость для вошедших игроков. Ноль сохраняет явно заданную политику без ограничения для каждой настройки.
 
 Авторизованное соединение также отключается, если перестаёт отвечать на ping. `ServerNetwork.ClientPingTime` задаёт interval; если предыдущий ping остаётся без ответа к моменту следующего, сервер записывает `PingTimeout` и выполняет hard disconnect. Внутрипроцессный interthread transport исключён из watchdog: lifetime peer явно управляется callback channel, а занятый общий процесс может задержать обе стороны одновременно; закрытие любого interthread endpoint всё равно немедленно отключает peer. Ping всё же измеряет задержку, но поздний ответ лишь откладывает следующий запрос. `NeedPing()` планирует обмен для обоих транспортов, а `NeedsPingWatchdog()` выбирает правило отключения.
 
@@ -336,7 +341,7 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 | `ClientClosed` | transport сообщил об исчезновении peer; добровольный выход и потеря сети здесь неразличимы |
 | `InactivityTimeout` | до `InactivityDisconnectTime` не пришло входящее сообщение |
 | `PingTimeout` | предыдущий ping остался без ответа |
-| `LoginTimeout` | до `LoginTimeout` не было pre-login progress |
+| `LoginTimeout` | истёк абсолютный срок handshake или progress-based срок до входа |
 | `ProtocolError` | malformed/unexpected data или failed connection publication |
 | `UpdaterError` | неверный запрос update file |
 | `ServerShutdown` | штатная остановка сервера |
@@ -347,7 +352,7 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 
 Побеждает первая записанная причина: поздний generic callback `ClientClosed` от transport не перезаписывает конкретное основание. Причина входит в log закрытого соединения и доступна handlers `OnPlayerLogout` через `Player.GetDisconnectReason()`. Контракт закреплён `ServerConnectionRecordsWhyItWasDisconnected`.
 
-`ServerDisconnectsPreLoginConnectionAfterLoginTimeout` проверяет runtime deadline, а `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `NetworkServerInterthreadOptsOutOfPingWatchdog` и тесты остановки транспортов — владение принятыми соединениями, отказ конкурентному accept и исключение interthread из watchdog.
+`ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout` и `ServerEngineConnectionAcceptPredicates` проверяют сроки допуска и границы population, а `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `NetworkServerInterthreadOptsOutOfPingWatchdog` и тесты остановки transport — владение принятыми соединениями, отказ конкурентному accept и исключение interthread из watchdog.
 
 `NetworkServer` запускает реализации через фабрики:
 
