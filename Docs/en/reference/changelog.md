@@ -12,17 +12,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-### Added
+## Current - 2026-12-01
 
-- Animation Viewer draws the local X (red), Y (green) and Z (blue) arrows of every ticked bone and attachment, so the direction an attached effect emits along (its local Y) and the tilt of a bone are visible, and lists the bones that only an attached model has (a stove outfit's smoke bone) under `Bones of attached models`, with their attachments, instead of leaving them out of the tree. `ModelInstance::GetBoneSpriteAxes` and `ModelAttachPoint::SpriteAxes` return the joint frame as sprite pixels (`ModelAxisTips`).
-
-### Migration
-
-- `ModelAttachPoint` has a new `SpriteAxes` member before `ParentIndex`; native code that builds it with positional or ordered designated initializers adds the member. Scripts, content formats, the runtime API and the compatibility marker are unchanged.
-
-## Current - 2026-11-27
-
-Merge the preserved local engine history with the upstream 2026.1.140-dev update.
+Merge the preserved local engine history with the upstream 2026.1.177-dev update.
 
 ### Added
 
@@ -68,7 +60,484 @@ Merge the preserved local engine history with the upstream 2026.1.140-dev update
 - Global critter enumeration callers must distinguish the unfiltered registry snapshot from property-based filtering. Use `Any` to obtain handles before explicit acquisition; filtered scans require every snapshot candidate covered. No stored data, API signature, numeric identifier, filter value or compatibility marker changes for this correction.
 - Treat explicit persistence changes in either direction as callback-bearing lifecycle boundaries. Before continuing or retrying, recheck the surviving entity, its current parent graph and the complete caller cover. Do not interpret a failure as rollback or retry a destroyed handle; valid callback effects remain, and missing cover must be acquired explicitly by the caller.
 - From published `9e478b22495dcd43b2be361e5b9a970dd35556bd` (`2026.1.122-dev`), regenerate both script backends, rebuild native roles and rebake matching assemblies and resources. The combined runtime marker advances from `0.0.90` to `0.0.91`; Managed ABI `9` is unchanged by this integration. Preserve matching binaries, bindings, metadata and resources together for rollback.
-- From the previous local integration, apply the published 2026.1.128-dev through 2026.1.140-dev records in order. None of them requires a project migration; rebuild native roles, regenerate bindings and rebake resources together with this integration.
+- From the previous local integration (the local `2026.1.141-dev`, distinct from the published `2026.1.141-dev` record), apply the published 2026.1.141-dev through 2026.1.177-dev records in order. None of them requires a project migration beyond their own notes; rebuild native roles, regenerate bindings and rebake resources together with this integration.
+- The database committer keeps the local deferred panic delivery (the panic callback runs after the state lock is released) and gains the published stop-request grace: it waits up to the poll interval for a stop request or an active commit period before claiming the panic. No API, persisted data or compatibility marker changes.
+
+## 2026.1.177-dev - 2026-12-01
+
+### Fixed
+
+- Give the database committer its stop-request grace in code. 2026.1.147-dev announced this change, but it did not reach master with those notes: the committer still panicked as soon as it woke on a failed backend with inactive commits, and a spurious wake between the failure and the owner's stop request ended in `Database panic shutdown timed out`, which terminated the whole unit-test run in CI twice. The committer now waits up to ten milliseconds for the stop request, or for a commit period to begin, before it panics; a failure nobody stops still panics. `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive` pins the quiet shutdown.
+
+- The standalone Effekseer editor links zlib again on MSVC. The zlib update renamed the static import library from `zs.lib` to `libzs.lib`, `libzsd.lib` in Debug, while `ThirdParty/Effekseer/CMakeLists.txt` still passed the old names to libpng and to the link of the viewer, the material editor and the renderer, so the editor failed with `LNK1181: cannot open input file "zs.lib"`. The names follow zlib's CMake, and `BuildTools/tests/test_effekseer_zlib_library_names.py` keeps them tied to it in the validation workflow.
+
+### Migration
+
+- Projects require no migration: only the shutdown grace of the database committer and the link names of the auxiliary Effekseer editor build changed.
+
+
+## 2026.1.176-dev - 2026-11-30
+
+### Added
+
+- `Game.SetMouseGrab(bool enable)` lets client and Mapper scripts request mouse confinement while the window has focus. Confinement follows the rendered viewport, including letterboxed windows. The client also confines the cursor during manual map scrolling. Requests take effect immediately, while window and focus changes refresh the viewport bounds.
+
+### Migration
+
+- No project migration, ABI, compatibility marker, or resource format change is required. The script method is additive.
+
+## 2026.1.175-dev - 2026-11-30
+
+### Fixed
+
+- The Russian model format guide links its model shadow flag to the Russian rendering page section again. The link carried the English anchor `sprite-and-model-atlas-geometry`, which the Russian page does not have, and `Build documentation site` failed in `docs_site_artifact.py` with `model-format-guide:ru: local fragment is missing`.
+
+### Migration
+
+- No project migration or compatibility change is required. Only the anchor of one link in the Russian page changed.
+
+## 2026.1.174-dev - 2026-11-30
+
+### Changed
+
+- The documentation browser audit clips its full-page evidence screenshots to the first 134217728 device pixels when a page is taller, so a long changelog no longer fails `Build documentation site` with `Unable to capture screenshot`. Every layout assertion still covers the whole page, and the report lists each clipped image under `clipped_screenshots`. `npm test` under `BuildTools/docs-browser` now also exercises the capture budget.
+
+### Migration
+
+- No project migration or compatibility change is required. The browser report gains `clipped_screenshots`, and the evidence image of a page taller than the budget shows its first rows only.
+
+## 2026.1.173-dev - 2026-11-30
+
+### Changed
+
+- Whitespace normalization of a vendored file no longer carries an `(FOnline Patch)` marker. Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit; the marker stays reserved for differences that change what the upstream code does. The SDL, Dear ImGui and glslang files that carried such a marker lose it, and the third-party guide states the rule.
+
+### Migration
+
+- No project migration or compatibility change is required. No upstream line changes, only marker comments are removed. An audit of a vendored tree against upstream accepts a difference in trailing whitespace without a marker.
+
+## 2026.1.172-dev - 2026-11-30
+
+### Changed
+
+- Update FreeType from 2.14.3 to 2.15.0, the latest release. The engine's module list keeps its meaning, and its twelve option lines are re-applied to the new upstream `ftoption.h`. The release adds support for the Open Font Format Edition 5 tables (`VARC` variable composites, fonts with more than 65536 glyphs), uses heap memory instead of a fixed pool for large anti-aliased glyphs and improves the TrueType version 40 interpreter. Variable composite glyphs stay enabled as upstream ships them; variable font axes stay disabled. The release's experimental HVF driver is pruned together with `mkfile`, and the pruning manifest now also lists `.clang-format`, which the copy always dropped. The release contains the fixes for CVE-2026-50811 and CVE-2026-95512; neither code path is built by the engine.
+
+### Migration
+
+- No project migration is required. Glyphs rasterize through the engine's allocator as before; a large anti-aliased glyph now takes its raster buffer from the heap instead of a fixed pool.
+
+## 2026.1.171-dev - 2026-11-30
+
+### Changed
+
+- Update xwin from 0.9.0 to 0.10.0, the latest release. With 0.9.0 the preparation of the Windows SDK tree fails against the current Microsoft manifests: the `x86` splat stopped with `unable to find SDK libs for 'x86'` and the `x86_64` splat with `unable to find x86_64 headers for Win11SDK_10.0.26100`. 0.10.0 reads the corrected manifest paths and completes both splats; it also installs the OneCoreUAP headers for each architecture and adds symlinks for more debug libraries.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace xwin` once to replace the tree: the preparer removes the previous `xwin`, `xwin-tool` and `xwin-extra` directories and downloads the pinned release.
+
+## 2026.1.170-dev - 2026-11-30
+
+### Fixed
+
+- The `win32` cross build with clang-cl failed in `StackTrace.cpp`. `stack_trace::save_resume_point` is a naked function on x86, and clang-cl rejects the C++ statement in front of its assembly block (`non-ASM statement in naked function is not supported`). The statement is now left out of clang builds; the MSVC build does not change.
+
+### Migration
+
+- No migration is required.
+
+## 2026.1.169-dev - 2026-11-30
+
+### Changed
+
+- Update Emscripten from 6.0.8 to 7.0.1, the latest stable release. The toolchain moves from LLVM 22 to LLVM 23 (libc++ 22.1.8 to 23.1.3), and the default minimum browser versions rise from Chrome 85, Firefox 79 and Safari 15.0 to Chrome 93, Firefox 92 and Safari 15.4. The engine sets no minimum of its own, so a Web client built with default settings now requires these browsers; the minimum Node.js version stays 18.3.
+
+### Fixed
+
+- Two vendored sources failed under the new toolchain. Effekseer's aligned allocation selected its Emscripten fallback for 4.0 and later, because upstream tests `__EMSCRIPTEN_minor__ < 38` alone and versions since 4.0 report minor version 0; the fallback is now limited to Emscripten before 3.38 and declares the `malloc` it calls. GLM's half-float `overflow()` squared a `volatile float` in one statement, an unsequenced access that Clang now reports in every translation unit that includes the header; it reads the value once per statement.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace emscripten` once to replace a 6.0.8 workspace. The browser runtime marker does not name the SDK, so an already prepared Web lane keeps the managed runtime built by the previous SDK; remove its build directory `Workspace/build-web-client-Release`, or the markers `CLONED_*`, `BUILT_*` and `READY_*` under its `dotnet` directory, to rebuild the runtime with 7.0.1.
+
+## 2026.1.168-dev - 2026-11-30
+
+### Changed
+
+- Update the Android NDK from r29 (29.0.14206865) to r30 (30.0.16248370), the latest LTS release. r30 moves LLVM from clang-r563880c to clang-r574158c, raises the maximum API level of the NDK sysroots to 37 and brings compiler fixes, among them a runtime segfault with LTO and nested exception handlers, a compiler hang with `-O3` on ARM and a miscompilation involving references and pointers. The compiler still reports clang 21.0.0, and the engine's native API level stays 23.
+
+### Fixed
+
+- The managed runtime could not be built for Android with r30. dotnet/runtime's Mono offsets tool parses headers with unversioned Android target triples such as `aarch64---android`, and r30 headers fail such a target with `Unversioned target triples are not supported!`. The runtime build now patches the tool to use the NDK wrapper targets with an API level (`aarch64-linux-android21`, `armv7a-linux-androideabi21`, `i686-linux-android21`, `x86_64-linux-android21`) and to search the NDK sysroot explicitly, because an Android target adds no include roots of its own. The runtime's native shims also drew 126 C++-compatibility warnings from r30's Clang; they stay C and are exempted through checked options in upstream's own warning list. The Android runtime marker names these patches, so every Android lane rebuilds its runtime on the next build.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-ndk` once to replace an r29 workspace; the managed runtime of each Android lane is rebuilt by its next build. `setup-mono` now also removes markers of its own runtime version that were written for a retired source patch set, so such a marker no longer makes a later build skip the runtime.
+
+## 2026.1.167-dev - 2026-11-30
+
+### Changed
+
+- Update the Android SDK command-line tools from build 15859902 (22.0) to 16111833 (23.0), the newest stable package of the official repository. SDK preparation downloads `commandlinetools-<host>-16111833_latest.zip` and installs the same `platform-tools`, build-tools 36.0.0 and platform android-35 as before.
+
+### Fixed
+
+- SDK preparation could not download the command-line tools on macOS. Since build 15859902 the archives are published once per architecture, `commandlinetools-mac_arm64-<build>_latest.zip` and `commandlinetools-mac_x86_64-<build>_latest.zip`, while the archive name was built with the host tag `mac`; the tag now follows the host architecture.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-sdk` once; it replaces a workspace prepared with the previous build.
+
+## 2026.1.166-dev - 2026-11-30
+
+### Changed
+
+- Update dotnet/runtime from v10.0.12 to v10.0.15, the source of the managed (Mono) runtime that applications with managed scripting link and of the class libraries they ship. The pin covers the 10.0.13, 10.0.14 and 10.0.15 servicing releases with their .NET security and non-security fixes. Upstream changes that reach this engine's subset are a fix for building with the latest MSVC, unsigned handling of the browser runtime's 4 GB pointers, a Mono interpreter fix for a miscompiled `newobj` whose target assigns through aliased byref arguments, OpenSSL 4 support in the cryptography shim and a fix for silent `fsync` errors on Unix. The engine's thirteen source patches apply to the new tag unchanged; the runtime subset, the CMake arguments and the published layout stay the same. The tag still declares patch version 13, so assemblies built from source report `10.0.13` in their version strings.
+
+### Migration
+
+- No project migration or compatibility change is required; managed sources compile without changes. The runtime markers carry the tag, so the next build of every host and target lane clones and builds v10.0.15 instead of reusing a tree prepared from the previous tag.
+
+## 2026.1.165-dev - 2026-11-30
+
+### Fixed
+
+- `buildtools.py setup-mono` left the marker files of another runtime version in the workspace. After a runtime pin change a stale ready marker of the previous version stayed beside the tree published from the new tag, so a later build of the previous version reported the runtime ready and linked the new tree. The command now removes the clone, build and ready markers of every other version before it checks whether the runtime is ready; files that are not markers are not touched.
+
+### Migration
+
+- No project migration is required. A workspace that still carries markers of another runtime version loses them on its next `setup-mono` run, without rebuilding anything.
+
+## 2026.1.164-dev - 2026-11-30
+
+### Security
+
+- Update zlib from 1.3.2 to 1.4, including the `gzwrite` buffer overflow fix (CVE-2026-85091), the minizip vulnerabilities and the Zip64 extra-field overflow fix, and memory-safety fixes after `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` and `gzseek`. The `contrib/infback9` fix (CVE-2026-4738) is outside the vendored payload. The engine keeps its no-tests, static-only and no-install CMake defaults. The API, defaults and compressed output are unchanged, the default build keeps its C89 language level and needs no C11 atomics flag on MSVC, and `z_off_t` defaults to `long` again, which no engine or project call site uses.
+
+### Migration
+
+- No project migration or compatibility change is required. Streams, archives and resource packs produced by earlier versions decode unchanged, because deflate output for the same input and settings is byte-identical. Native extensions that need 64-bit `gzseek` and `gztell` offsets on native Windows must define `_FILE_OFFSET_BITS=64`; the engine has no such code.
+
+## 2026.1.163-dev - 2026-11-30
+
+### Changed
+
+- Update unordered_dense from 4.9.2 to 5.3.3. The library moves to a grouped index with SSE2/NEON probing and bounded probing for adversarial keys, and renames its internal hash entry points: `detail::wyhash::hash` becomes `detail::hash_bytes` for byte ranges and `detail::hash_int` for integers. Engine hashing calls these directly; the internal `hashing_ex` alias is gone. The `segmented_map` and `segmented_set` aliases gained a non-type template parameter, so they can no longer be template template arguments; the `map_collection` concept matches unordered_dense maps through its structural requirement. A set and a map share one class template, so an overload for the map alias can deduce a void mapped type from a set; the `copy_hold_ref` overloads read the holder type from the container, which discards such a deduction. The vendored header keeps the 4.8.1-compatible byte hash because the engine persists and transmits string hashes, and keeps the two MSVC warning fixes, so hash values do not change.
+
+### Fixed
+
+- The hashers of the engine pointer types (`ptr`, `nptr`, `unique_ptr`, `refcount_ptr`, `shared_ptr` and their nullable and deleting variants) called `ptr_hash` by an unqualified name from outside the engine namespace. The call resolved only through argument-dependent lookup, so hashing a pointer to a type declared outside that namespace, for example in an anonymous or project namespace, failed to compile; the call is now qualified.
+
+### Migration
+
+- No project data migration is required: hash values, persisted `hstring` hashes and network hash values are unchanged. An old/new probe over byte lengths 0 to 1000, integer inputs and the library's string funnels gives identical results, and the `HashedString` tests lock the persisted values. Specializations through `FO_DECLARE_TYPE_HASHER` and `FO_DECLARE_TYPE_HASHER_EXT` need no change. Native extensions that called `hashing_ex::hash` directly must use `ankerl::unordered_dense::detail::hash_bytes` for byte ranges and `ankerl::unordered_dense::detail::hash_int` for integers. Upstream removed `bucket_type::standard`/`big` and the seventh `BucketContainer` template parameter of `map` and `set`; the engine uses neither.
+
+## 2026.1.162-dev - 2026-11-30
+
+### Changed
+
+- Update vkd3d from 2.1 to 2.2. libvkd3d-shader adds integral expressions in HLSL attributes, a dot-product vectorisation pass, initial namespace support, `isfinite()`, `GetDimensions()` and `.mips[][]`, parsing of `this` operands in the tokenized program format, the legacy `texm3x2*` and `texm3x3*` instructions, and the global-flag, IEEE 754 and `packoffset` compile options of shader API 2.2. The effect baker keeps requesting shader API 2.1. The static-library import/export fix, the MSVC `<unistd.h>` guard and the constant-buffer dynamic-indexing fix are preserved; the HLSL lexer and parser are regenerated, the grammar and IDL headers now come from the official 2.2 release tarball, and the engine source list follows the upstream `utf8.c` to `string.c` rename.
+
+### Migration
+
+- No project migration or compatibility change is required. The engine still requests shader API 2.1 and the same Direct3D targets; effect sources, settings, persisted data and network formats are unchanged. Compiled effect payloads are produced by the resource bake, so run a full bake after updating to refresh the Direct3D outputs; the `EffectBaker*` tests and a full bake revalidate bytecode and level-9 code generation.
+
+## 2026.1.161-dev - 2026-11-30
+
+### Changed
+
+- Update glslang and SPIRV-Cross as one Vulkan SDK boundary from 1.4.357.0 to 1.4.363.0. glslang brings the 16.5.0 and 16.6.0 releases: `GL_EXT_split_barrier`, `GL_QCOM_multiple_wait_queues`, `GL_QCOM_image_processing3`, `GL_EXT_function_control_attributes`, `GL_EXT_cooperative_matrix_maintenance1` and `GL_EXT_optional_input_attachment_index`, stricter `abortEXT` and `printf` argument checks, constant folding of bit casts and hyperbolic functions, and fixes for undefined shifts, macro recursion, several out-of-bounds reads and the iomapper. SPIRV-Cross brings GLSL long-vector support and conservative depth, fixes the `row_major` push-constant order, HLSL undef-block declarations and loop zero-initializers, and adds Metal depth-clip emulation, reserved type names and struct-array stride fixes. The MSVC `/W4` shadow fix and the no-tests/no-install CMake defaults are preserved.
+
+### Migration
+
+- No project migration or compatibility change is required. Effect sources, the effect format, settings, persisted data and network formats are unchanged. Compiled effect payloads are produced by the resource bake, so run a full bake after updating to refresh the SPIR-V and Direct3D outputs; the `EffectBaker*` tests revalidate Direct3D bytecode and level-9 code generation.
+
+## 2026.1.160-dev - 2026-11-30
+
+### Security
+
+- Update LibreSSL from 4.3.2 to 4.4.1, including the TLSv1.2 renegotiation out-of-bounds read fix and interoperability with peers sending more than 32 signature algorithms. Preserve all ten existing build/platform and const-correctness patches.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing TLS and Noise settings, certificates and persisted data keep their meanings; secure-channel and real network reconnect paths are revalidated.
+
+## 2026.1.159-dev - 2026-11-30
+
+### Changed
+
+- Update Tracy from 0.13.1 to 0.15.0, including the lock-event rewrite, deadlock detection and profiling UI improvements. Upstream now disables profiling by default, so the former default-off patch is retired.
+
+### Migration
+
+- No project migration or compatibility change is required. Profiling remains opt-in under existing presets and disabled by default. Validate enabled and disabled profiler configurations separately.
+
+## 2026.1.158-dev - 2026-11-30
+
+### Changed
+
+- Update Dear ImGui from 1.92.9b to 1.93.0, including the revised ImDrawList stroke rendering, font/backend fixes and table regressions. Preserve the fresh-table NaN-weight guard.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing GUI declarations and settings keep their meanings. `ImDrawListFlags` is merged into `ImDrawFlags`; the obsolete names are unavailable under `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`, which the Engine configuration defines, so custom `ImDrawList` consumers read `Flags` as `ImDrawFlags` and replace `ImDrawListFlags_AntiAliasedLines` with `ImDrawFlags_AALines`. The overlay lines of the Animation Viewer are adapted in this step. Custom `ImDrawList` consumers should also expect the documented half-pixel rendering differences rather than legacy offsets; native GUI and embedded-client checks are revalidated.
+
+## 2026.1.157-dev - 2026-11-30
+
+### Changed
+
+- Update SDL from 3.4.14 to 3.4.20, including Windows relative-mouse, Vulkan binding, Android audio/input and controller fixes. Preserve the Android Java glue boundary; the revision header and its template carry the revision of the official release archive.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing input, windowing, audio and renderer settings keep their meanings; native client interaction and all client platform builds are revalidated.
+
+## 2026.1.156-dev - 2026-11-30
+
+### Changed
+
+- Update Effekseer from 1.80.6 to 1.80.8. Preserve the source-first Editor, shared zlib/libpng/Ogg/Vorbis wiring, English-only resources and Latin font subset; upstream's `size_t` draw-index offset conversion supersedes the previous local formatting/cast delta.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing `.efk` and `.efkproj` content keep their formats and meanings; embedded-client effects and the standalone Editor are revalidated.
+
+## 2026.1.155-dev - 2026-11-30
+
+### Security
+
+- Update mongo-c-driver from 2.4.0 to 2.5.9, including CVE-2026-129939 redaction of URI values in errors and logs. Cross-build, pruned-test, packaging and protocol consistency patches are preserved; upstream's handshake grouping supersedes the former MSVC preprocessor-memory patch.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing MongoDB connection settings and persisted records keep their meanings. Review logs for previously unredacted credentials only as part of normal security hygiene, not as a data migration.
+
+## 2026.1.154-dev - 2026-11-30
+
+### Changed
+
+- Update SQLite from 3.53.4 to the official 3.54.1 amalgamation. The published SHA3-256 and source ID are verified, and the retained sources remain byte-identical to upstream with the engine allocator configuration kept in CMake.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing database files, schemas and persisted records keep their meanings; database reconnect, snapshot and persistence tests are revalidated.
+
+## 2026.1.153-dev - 2026-11-30
+
+### Changed
+
+- Update meshoptimizer from 1.2 to 1.3, including stable permissive simplification, geometry-border fixes and codec optimizations while retaining the complete upstream core, including the new experimental remesher and normal generation.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing model assets and baked mesh formats keep their meanings; deterministic model baking and mesh tests are revalidated before adoption.
+
+## 2026.1.152-dev - 2026-11-30
+
+### Changed
+
+- Advance the `llvm-libunwind` pin from 23.1.1 to 23.1.6. The retained `libunwind/` payload is byte-identical between those releases, so no vendored source or local patch changes are required.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing stack walking and crash-reporting behavior is unchanged; native consumers are rebuilt and tested to confirm the dependency boundary.
+
+## 2026.1.151-dev - 2026-11-30
+
+### Security
+
+- Update ufbx from 0.23.0 to 0.23.1, fixing buffer and integer overflows, out-of-bounds access, truncated DEFLATE handling and XML geometry-cache external-file loading on malformed inputs.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing FBX/model source assets and baked model formats remain unchanged; rebuilding and rebaking model consumers is sufficient.
+
+## 2026.1.150-dev - 2026-11-30
+
+### Security
+
+- Update libpng from 1.6.58 to 1.6.59, fixing CVE-2026-46675 use-after-free after incomplete zTXt, iTXt or iCCP decompression and upstream allocation/CMake regressions.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing PNG assets and baked formats remain unchanged; rebuilding and rebaking consumers is sufficient.
+
+## 2026.1.149-dev - 2026-11-30
+
+### Changed
+
+- Update `earcut.hpp` from 3.2.3 to 3.2.4. Upstream's scoped `bMinX` and `diagMinX` names supersede the two former `(FOnline Patch)` bbox shadow fixes, so the vendored header now matches upstream exactly.
+
+### Migration
+
+- No project migration or compatibility change is required. Sprite mesh geometry and deterministic output are preserved, and the retired local patches have no remaining semantic delta to reapply.
+
+## 2026.1.148-dev - 2026-11-30
+
+### Changed
+
+- Add `--allow-unpublished-baseline` to the Engine version writer for exact local `HEAD` baselines when `origin/master` is an ancestor, preserving validation and published-history checks without publishing local work.
+
+### Migration
+
+- The local-baseline mode requires no project migration or compatibility change. Ordinary publication keeps using the fetched `origin/master` baseline; local dependency commits may advance through the explicit mode without changing remote refs.
+
+## 2026.1.147-dev - 2026-11-30
+
+### Changed
+
+- Update the bundled Catch2 test framework from 3.15.3 to the official 3.16.1 release assets.
+
+### Migration
+
+- Catch2 3.16.1 requires no project migration. Test names, filters, reporter integration, native APIs, persisted data, the compatibility marker and resource formats remain unchanged.
+
+## 2026.1.146-dev - 2026-11-30
+
+### Fixed
+
+- Guard the Animation Viewer's joint axis arrows and their constants with `FO_ENABLE_3D`. The arrows read `ModelAxisTips`, a 3D model type, so a configuration without 3D models could not compile the viewer.
+- End the shutdown collection of managed entity wrappers after a pass that finalizes none. A wrapper that a root still holds kept every pass of the collection running until the five-second budget was spent, and a backend with a large heap then reported `Managed finalizer queue did not drain within the shutdown budget` although its finalizer queue had drained on every pass. Each wait for the finalizer queue now has the budget to itself, no pass starts once the budget is spent, and the timeout remains for a finalizer queue that does not drain.
+- Run `BuildTools/tests/test_managed_shutdown.py` in the validate workflow. The regression tests of the managed wrapper collection and the static cleanup had no workflow step, so the published loop reached master without running there.
+- Reconcile the exception-safety baseline after #242. Seven functions kept a row for a body that no longer exists next to the row of the current one, and the hash of two changed bodies was missing, so `native_safety_audit.py exception-safety --require-classified` reported nine errors on master and the `Check formatting` job failed. The stale rows are pruned; the hashes of the `EndRendering` callbacks of `EffekseerExtension.cpp` and of `AnimationViewer::DrawOverlays` are refreshed with their levels and reasons unchanged.
+- Regenerate the example config, the API model and the generated reference pages. The soft shadow setting arrived without `Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain`, so both example validators stopped at `stale generated config`; the line anchors of the API reference and the anchors and contract digest of the map-format pages follow `Common.h`.
+
+### Migration
+
+- Projects require no migration: only the shutdown collection of managed entity wrappers and the Animation Viewer's build guard changed. A log that reported the timeout together with `still reachable` wrappers reports those wrappers alone after the update. The core scripts are compiled into every managed role at bake, so bake the managed roles again; the Animation Viewer guard matters only to a build without 3D models, which has to be rebuilt. The baseline rows, the example config and the generated pages change no API.
+
+## 2026.1.145-dev - 2026-11-30
+
+### Added
+
+- Add `Render.ModelShadowBlur`, the blur radius of the projected 3D model shadow in logical sprite pixels; the default `0` keeps the hard-edged shadow. With a radius set, the model sprite factory draws the shadow passes alone into a mask target and composites the mask into the scratch frame through the new engine-internal `ModelShadow_Blur` effect, which blurs it in the same draw with a fixed 9x9 Gaussian read by 25 bilinear fetches, before the body passes. A radius above `4` renders the mask `ceil(radius / 4)` times coarser instead of widening the kernel, so every radius costs one extra target switch and the same fetches per frame pixel. `RenderEffect::ShadowPassesOnly` keeps the marked shadow passes alone, and `RenderEffect::IsPassDrawn` is the single pass rule for every backend, and a build without 3D support draws every pass; sprite frame and crop bounds reserve `1.25` times the radius around the projected shadow. A negative or non-finite radius is the hard edge, and the radius is clamped to `16`.
+
+### Fixed
+
+- Model and particle sprites left the one-pixel border of their atlas place unwritten, so a linearly filtered magnified sprite blended in whatever an earlier occupant of the place had left there; at zoom this shows as a fringe or a line along the sprite edge. Both sprite factories now copy the frame into its place as one batch (`SpriteManager::DrawRenderTargetCopies` with `MakeAtlasPlaceCopies`) that also replicates the frame's edge texels into the border.
+- The Animation Viewer's sprite mode drew the baked frame into a render target that ImGui blended a second time, which showed translucent pixels — the blurred shadow among them — with squared alpha. The frame now replaces the target's pixels (`SpriteManager::DrawSpriteSizeUnblended`) and is blended once; the root crosshair and the diagnostic overlays are ImGui lines around the image.
+- Fix the on-demand `BakerDataSource` of the Animation Viewer, the Particle Viewer and the Mapper throwing `Baked output file write time is not available` while indexing a project whose `Image`-baker pack holds no image. The shipped `Embedded` pack lost its only image when the default font became a TrueType face, so every project with the documented `Bakers = Image Effect RawCopy` layout hit it as soon as a model description asked for the sprite info of all packs. The sprite info of an image pack is now current by its pack fingerprint even when the pack has no image, which also stops a pack that lost its last image from serving its stale entries. An output that is current by fingerprint and has no input time reports its own write time; an output whose currency depends on timestamps still requires an input time, and the failure message names the path.
+- The Vulkan backend drew every pass of a model effect even when a draw disabled its shadow passes. It now asks `RenderEffect::IsPassDrawn` like the Direct3D, OpenGL and SDL GPU backends do.
+
+### Migration
+
+- The atlas border and the single-pass shadow blur change rendering only: no setting, format, protocol or ABI changes. `Effects/ModelShadow_Blur.fofx` changed again, so rebake the `Core` pack together with the binaries. `SpriteManager::DrawTexture` and `SpriteManager::DrawRenderTarget` keep their behavior; native code that writes a rendered sprite into an atlas page submits `MakeAtlasPlaceCopies` through `DrawRenderTargetCopies` so the border is filled.
+- No project migration is required. The setting defaults to `0`, so existing configurations keep the hard-edged shadow; set `Render.ModelShadowBlur` in the project configuration and rebake so the `Core` pack carries `Effects/ModelShadow_Blur.fofx`. Model effects keep their `ShadowPass` contract. In native code `ModelInstance::DrawSpriteFrame` takes an optional `ModelSpritePasses` selection and `CalculateModelSpriteLayout` takes a trailing shadow blur radius; existing callers keep their behavior through the default arguments. Test fixtures that stub the default effects by name must include `ModelShadow_Blur`. Network protocol, the `MigrationRule Version` marker, Managed ABI and the resource schema are unchanged; the generated settings surface gains the setting, so regenerate bindings and roll back configuration, binaries and bakes together.
+
+## 2026.1.144-dev - 2026-11-29
+
+### Fixed
+
+- Carry the notes of 2026.1.143-dev under their own version and UTC commit date, 2026-11-29. The squash merge of #241 appended them to the dated notes that were current before it, so the publication check could not match the version to its notes.
+
+### Migration
+
+- Projects require no migration: only the English and Russian changelogs changed. The TrueType and Animation Viewer notes that the same merge placed a second time above the 2026.1.141-dev notes are removed there; each of them stays once, in 2026.1.141-dev.
+
+## 2026.1.143-dev - 2026-11-29
+
+### Fixed
+
+- Return the native references owned by managed entity wrappers when each script backend shuts down. The engine can release these references even while a shared Mono heap still holds the managed objects. The backend counts the wrappers of each entity on the entity and holds one native reference for all of them, so building or finalizing a wrapper of an entity that other wrappers already hold costs one atomic update and leaves the entity's shared reference count alone; only its first wrapper and last finalization take the backend's lock.
+- Restore the Engine native gates: shorten two comments to two lines, replace a range-for over raw pointers and a direct `.get()` cast in the map trigger code and its test, shorten the glyph rasterizer comment to two lines, and refresh the exception-safety baseline for the changed map trigger, spectator, model-axes, Animation Viewer, script-project and managed teardown functions and for the new and changed FreeType font functions.
+
+### Migration
+
+- Regenerate and compile all managed roles with the matching baker. Bake resources again and replace the native runtime and managed assemblies together. The loader rejects stale entry assemblies with `Managed core method not found in entry assembly` when a required lifecycle method is absent. Roll back the native runtime and its matching bake together. Save data, network compatibility and baked resource formats keep their existing contracts.
+- Generated non-global event handles now hold their owner and are managed structs. Obtain the handle from the entity at the point of subscription or removal. If C# raises `CS8377` for a handle used with an `unmanaged` generic constraint, keep the entity in managed code and get the event handle when needed instead of copying the handle into unmanaged storage. Global event handles keep their previous layout.
+- The native gate fixes change comments, a test and the audit baseline only, so they need no project migration.
+
+## 2026.1.142-dev - 2026-11-28
+
+### Fixed
+
+- Render the validation checklists of the data representation, script backend, AI-assisted maintenance and repository creation guides as plain lists. Their task-list checkboxes reached the documentation site as disabled form controls without a label and failed the browser accessibility audit of every profile in both locales.
+
+### Migration
+
+- Projects require no migration: only the list markup of eight documentation pages changed. The documentation site is rebuilt from the same sources; no API, configuration, resource format or saved data is affected.
+
+## 2026.1.141-dev - 2026-11-28
+
+### Added
+
+- Add FreeType-backed TrueType faces. `Game.BindFont` accepts an ordered fallback-face list (it replaces the path signature, see Removed), pixel size, `FontOptions`, and preload ranges; remaining letters rasterize on demand. TrueType layout is one glyph per codepoint with simple kerning, without complex shaping.
+- Built-in default font. `FontManager::BindDefaultFont(bool skip_if_loaded)` binds `FontDefaults::Default` (`Fonts/FOnline-Regular.ttf`) at `FontDefaults::DefaultPixelSize` (`10`) to `FontType::Default` with normal hinting, a one-pixel outline for `FontFlag::Bordered`, the preload ranges `32-126`, `160-255` and `1024-1279`, and `AtlasType::IfaceSprites`. The `ClientEngine` and `MapperEngine` constructors call it right after `LoadDefaultSprites`, and the `Updater` calls it in place of its former `.fofnt` bind, so a bare executable draws text before any script runs. A slot that is already bound is left alone, and a script that binds `FontType::Default` replaces the font. The face lives in the Embedded pack (`Resources/Embedded/Fonts/FOnline-Regular.ttf`, 726636 bytes, about 290 KB compressed, 2922 glyphs including the ruble sign); a project overrides it by shipping its own `Fonts/FOnline-Regular.ttf` in a resource pack that provides that path, or by binding other faces through `Game.BindFont`. `ResourceUsage` lists the face as the referenced resource `Engine default font`.
+- Colored TrueType faces. FreeType is built with `TT_CONFIG_OPTION_COLOR_LAYERS`, so a face with `COLR` version 0 layers over a `CPAL` palette (`FontFace::IsColored()`) renders with `FT_LOAD_COLOR | FT_LOAD_NO_HINTING`, always antialiased; the `Monochrome`, `Hinting`, `ForceAutoHint` and `Embolden` options do not apply to it. `RasterizedGlyph::Colors` carries straight-alpha colors, the glyph sheet keeps them (ordinary glyphs stay neutral grey 128, which the font shader doubles into the text color), and the bordered variant keeps the glyph colors under the outline.
+- `BuildTools/bitmap_font_to_ttf.py` converts a `.fofnt` descriptor with its image, or a binary BMFont v3 `.fnt`, into a TrueType face. One bitmap pixel is 100 font units and the native size is `LineHeight + YAdvance` (rejected outside 1..255). A single-color font embeds an 8-bit `EBDT`/`EBLC` strike at the native size, drawn pixel for pixel by FreeType, plus outlines traced from the glyph coverage for every other size, with a no-op `prep` program so FreeType never auto-hints it; a multi-color font becomes `COLR` v0 layers over `CPAL`, one layer per distinct pixel color. The output is byte-identical between runs. `--check` converts in memory and fails when the output file is missing or differs from a fresh conversion. It needs `fontTools`, Pillow, `numpy` and `potracer` (committed faces were produced with fontTools 4.68.0, Pillow 12.3.0, numpy 2.5.1, potracer 0.0.4); `BuildTools/tests/test_bitmap_font_to_ttf.py` covers synthetic single-color and two-color fonts, determinism, `--check` and `--style`, and the `validate` workflow installs those versions and runs it.
+- The original bitmap sources of the shipped faces (`Default`, `Big`, `Fat`, `Thin`, `Special`, `OldDefault`, `Numbers`, `BigNumbers`, `SandNumbers` as `.fofnt` plus `.png`) are kept outside the Engine, in the `fonline-historical-stuff` repository (folder `FontSources`); that is a provenance pointer, not a build dependency, and no Engine path refers to them. `.gitattributes` marks `*.ttf` binary and `*.fofnt` as LF text.
+- Generated faces: `Resources/Embedded/Fonts/FOnline-Regular.ttf` and `Resources/Core/Fonts/FOnline-Big.ttf`, `FOnline-Fat.ttf`, `FOnline-Thin.ttf`, `FOnline-Special.ttf`, `FOnline-Old.ttf`, `FOnline-Numbers.ttf`, `FOnline-BigNumbers.ttf` and `FOnline-SandNumbers.ttf`; the three number faces are colored.
+- The font-format contract (`BuildTools/FontFormatInterface.json`, `BuildTools/docs_font_format.py`) gains authoring rules for the converter and its `--check`, a derived default-font binding, Embedded capacity default, colored-face load flags and shipped-face inventory, and `font-format.binding.default-font`, `.default-font-override`, `.embedded-capacity`, `.truetype-only`, `.format.truetype-colored`, `.format.bitmap-source`, `.rendering.colored-glyphs` and `.validation.converter-current` entries. The generated model has 45 entries over seven pages, with Russian translations of every new description.
+- Animation Viewer draws the local X (red), Y (green) and Z (blue) arrows of every ticked bone and attachment, so the direction an attached effect emits along (its local Y) and the tilt of a bone are visible, and lists the bones that only an attached model has (a stove outfit's smoke bone) under `Bones of attached models`, with their attachments, instead of leaving them out of the tree. `ModelInstance::GetBoneSpriteAxes` and `ModelAttachPoint::SpriteAxes` return the joint frame as sprite pixels (`ModelAxisTips`).
+
+### Changed
+
+- The native-codegen metadata parser (`BuildTools/codegen.py`, `docs_api.py`) reads the description of an `ExportValueType` struct field from the trailing comment on the member or the comment lines right above it, in addition to the `// fieldName: description` lines before the tag, which stay the only form for aliases and strong types. Describing one field in both forms is an error. `FontOptions` uses the member form. Documentation only: the compatibility hash does not change.
+- The Engine draws text only from TrueType faces. `FontManager` keeps no bitmap-font loader, bind-time downscale or grayscale conversion, and the per-font `BakeScale`/`MakeGray` fields are gone.
+- `Baking.RawCopyFileExtensions` defaults to `ttf ogv json ini` (was `fofnt bmfc fnt ttf ogv json ini`). The five example `.fomain` files and the three example `generate_config.py` files use `ttf acm ogg wav ogv json ini`. `RawCopyBaker` no longer resolves the image a font descriptor names as a resource dependency.
+- `FO_EMBEDDED_DATA_CAPACITY` defaults to `400000` (was `200000`) in `BuildTools/cmake/stages/Init.cmake` and `BuildTools/cmake/ProjectInterface.json`, so the Embedded pack holds the default font. The generated CMake reference and the BuildTools README follow.
+- `Game.BindFont` keeps its single exported overload and its generated symbol ID `script.method.client.Game.BindFont`, but the signature changes from `(FontType font, string fontFname, float32 defaultScale = 1.0f)` to `(FontType font, string[] faceFnames, int32 pixelSize, FontOptions options, int32[] preloadRanges)`. The new `FontHinting` enum and `FontOptions` value type join the API, so the native-codegen `ApiContract` inventory goes from `SymbolCount=2622` to `2634` with a new `InventorySha256`.
+- The `ContentShowcase` and `MinimalMultiplayer` example scripts no longer bind the default font themselves.
+- The font guide, reference, rendering, client, baking, testing and tools pages, both locales, describe the TrueType-only pipeline.
+- Native test rigs that build a client, Mapper or updater add the default font through `AddDefaultFont()`, and the script fixture font is a TrueType face.
+
+### Removed
+
+- The `.fofnt` text-descriptor loader (`FontManager::BindFoFont`), the binary BMFont v3 `.fnt` loader (`FontManager::BindBmfFont`), `FontManager::BuildFont`, and the bind-time scaling and grayscale helpers (`BakeFontScale`, `ResolveFontScale`).
+- The script overload `Game.BindFont(FontType font, string fontFname, float defaultScale = 1.0)`; only `Game.BindFont(FontType font, string[] faceFnames, int pixelSize, FontOptions options, int[] preloadRanges)` remains.
+- `FontDefaults::Updater` (`Fonts/Default.fofnt`), replaced by `FontDefaults::Default` and `FontDefaults::DefaultPixelSize`.
+- `RawCopyBaker::CollectResourceDependencies` and its font-image dependency collection; the `fofnt`, `bmfc` and `fnt` entries of the default `Baking.RawCopyFileExtensions`.
+- Shipped `Resources/Core/Fonts/` files: `Default.fofnt`, `Default.png`, `Big.fofnt`, `Big.png`, `BigNumbers.fofnt`, `BigNumbers.png`, `Fat.fofnt`, `Fat.png`, `Numbers.fofnt`, `Numbers.png`, `OldDefault.fofnt`, `OldDefault.png`, `SandNumbers.fofnt`, `SandNumbers.png`, `Special.fofnt`, `Special.png`, `Thin.fofnt`, `Thin.png` (moved out of the Engine, with the `Embedded` copies of `Default.fofnt` and `Default.png`, to the `fonline-historical-stuff` repository, folder `FontSources`, as converter sources), and `CourierNewSmall.fnt`, `CourierNewSmall_0.png`, `CourierNewSmall.bmfc`, `DefaultExt.fnt`, `DefaultExt_0.png`, `Settings.bmfc` (deleted without conversion: Courier New is a commercial face and `DefaultExt` duplicated `Default`).
+- The `fofnt_fields` and `bmfont_rules` collections of the font-format model and the generated `fofnt.md` and `bmfont.md` pages in `Docs/en/reference/font-format/`, `Docs/ru/reference/font-format/` and `Docs/generated/font-format/`.
+
+### Fixed
+
+- Restore the Engine unit tests after the trigger and TrueType changes: the trigger map fixtures compile their own script bytecode again, and the client engine script passes the face-list signature to `Game.BindFont` in its rejection probe.
+- Count `--require-yaml-front-matter` in the helper CLI inventory test, which pinned the argument total of the previous revision and stopped the documentation job.
+- Refresh the exception-safety baseline for the map trigger, Animation Viewer, analyzer switch and TrueType font changes: removed and re-signed functions are pruned or derived again, and every new function carries its level.
+- Format the map trigger and movement reconciliation sources with `format-source`.
+- Keep the formatting job green: three comments fit two lines, the trigger group search picks its two lists by index instead of ranging over raw pointers, and a movement test tags its subscription with the trigger id instead of casting a wrapper to a raw pointer.
+- Copy TrueType fonts into the MechanicsSandbox embedded pack: its generator still listed the removed bitmap font formats, so the example client could not bind the default font.
+
+### Migration
+
+- Regenerate bindings and metadata: `Game.BindFont` takes the face-list signature only (the path overload is removed below) under the same stable ID. Add `ttf` to resource coverage and rebake packs because the default `Baking.RawCopyFileExtensions` now includes it. No saved-data or network conversion is required.
+- Baseline master `2026.1.140-dev` to the next master version. The removed contracts have been available since `2022.1.0.wip`. Apply this record once per project, in the order below. Affected roles: Client, Mapper and updater native code and scripts (AngelScript and Managed C#), the Baker configuration, native extensions and native test rigs, resource packs and `.fomain` files. Server-only and persisted-data code is unaffected.
+- Detection. Search the project scripts, native sources, `.fomain` files and generators, authored content and resource lists: `rg -n "BindFont\s*\(" Scripts SourceExt`; `rg -n -i "\.fofnt|\.fnt\b|\.bmfc|BindFoFont|BindBmfFont|FontDefaults::Updater|Fonts/Default" .`; `rg -n "RawCopyFileExtensions" -g "*.fomain" -g "generate_config.py" .`; `rg -n "FO_EMBEDDED_DATA_CAPACITY" .`; `git ls-files | rg "\.(fofnt|fnt|bmfc)$"`. A project that matches none of them, and ships no `Resources/Core/Fonts` path by name, does not use a removed contract. Dynamic font paths (a `.foinfo` `ResourceSet.Files` entry, a configuration string) are found by the same `Fonts/` search.
+- `Game.BindFont(font, path, defaultScale)` removed. The regenerated API has no such overload, so every call with a path (two or three arguments) fails at script compile or bake: AngelScript reports that no signature of `Game::BindFont` matches the call, and Managed C# fails with no `BindFont` overload accepting the arguments (CS1501 or CS1503). Nothing compiles to the old behavior. Before and after (a `Big` slot drawn at 0.8 of its 26 px native size, and the default slot):
+
+  ```angelscript
+  // Before
+  Game.BindFont(FontType::Default, "Fonts/Default.fofnt");
+  Game.BindFont(FontType::Big, "Fonts/Big.fofnt", 0.8f);
+
+  // After: the Default line is deleted (the Engine binds it); the face path is a TrueType face from the table below,
+  // the pixel size is the native size times the old scale (26 * 0.8 = 20.8, rounded to 21), the other arguments are neutral
+  int[] ranges = {32, 126, 160, 255, 1024, 1279};
+  string[] big = {"Fonts/FOnline-Big.ttf"};
+  Game.BindFont(FontType::Big, big, 21, FontOptions(), ranges);
+  ```
+
+  ```csharp
+  // After (Managed C#; the regenerated project API is authoritative for the exact parameter types)
+  Game.BindFont(FontType.Big, new[] { "Fonts/FOnline-Big.ttf" }, 21, new FontOptions(), new[] { 32, 126, 160, 255, 1024, 1279 });
+  ```
+
+  Valid inputs keep their meanings: the slot value, the atlas (`AtlasType::IfaceSprites`) and the rebind semantics (replaces the slot, clears cached layouts) are unchanged. The scale parameter has no equivalent: bind at the pixel size you want. A face converted from a bitmap is exact at its native size and scales through traced outlines at other sizes (a colored face scales its pixel grid), so the old area-average downscale and the new rendering differ and each rescaled slot needs a visual check. Pass preload ranges for every codepoint the slot must not rasterize lazily, and `FontOptions()` unless you need hinting, outline width (`FontFlag::Bordered` now needs `OutlineWidth` above zero) or kerning.
+- `.fofnt`, `.fnt` and `.bmfc` runtime support removed; shipped faces replaced. Native code that called `FontManager::BindFoFont` or `BindBmfFont` fails to compile: bind a TrueType face through `FontManager::BindTrueTypeFont`. A `.fofnt` or `.fnt` path passed to the face list throws at bind: `Font file not found` when the file is not delivered (it is no longer raw-copied by default), and `FreeType could not open the font` when it is. Replacement faces, with their native pixel sizes (bind at this size to reproduce the old layout):
+
+  - `Fonts/Default.fofnt` (Core and Embedded copies) becomes `Fonts/FOnline-Regular.ttf`, native 10, in the Embedded pack and bound by the Engine;
+  - `Fonts/Big.fofnt` becomes `Fonts/FOnline-Big.ttf`, 26; `Fonts/Fat.fofnt` becomes `Fonts/FOnline-Fat.ttf`, 20 (a project scale of `0.8` is pixel size 16); `Fonts/Thin.fofnt` becomes `Fonts/FOnline-Thin.ttf`, 28; `Fonts/Special.fofnt` becomes `Fonts/FOnline-Special.ttf`, 12; `Fonts/OldDefault.fofnt` becomes `Fonts/FOnline-Old.ttf`, 12;
+  - `Fonts/Numbers.fofnt`, `Fonts/BigNumbers.fofnt` and `Fonts/SandNumbers.fofnt` become the colored `Fonts/FOnline-Numbers.ttf` (17), `Fonts/FOnline-BigNumbers.ttf` (24) and `Fonts/FOnline-SandNumbers.ttf` (13); a colored face is drawn in its own colors multiplied by the text color, and a neutral grey text color (128, 128, 128) shows them as authored;
+  - `CourierNewSmall.fnt`, `DefaultExt.fnt` and both `.bmfc` files have no replacement. Ship a licensed TrueType face of your choice for a monospace or extended-glyph slot, or convert your own bitmap font. A project that owns its bitmap fonts runs `python BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name"` (a binary BMFont `.fnt` is also accepted) and runs the same command with `--check` against the source in its validation, keeping the sources outside every resource pack. The Engine's own bitmap sources are not in the Engine tree (see Added).
+- `FontDefaults::Updater` removed. Native code that named it fails to compile; use `FontDefaults::Default` (`Fonts/FOnline-Regular.ttf`) and `FontDefaults::DefaultPixelSize`, whose meaning is the Engine default font in the Embedded pack. Native test rigs, and any code that builds a `ClientEngine`, `MapperEngine` or `Updater` over its own resource source, must provide `FontDefaults::Default`: the constructors bind it, and a missing face throws `Font file not found`.
+- `Baking.RawCopyFileExtensions` default changed. A `.fomain` or generator that sets the value explicitly keeps it, so delete `fofnt`, `bmfc` and `fnt` from it only when no such file is shipped; keep `ttf`. A project that relied on the default to deliver `.fofnt`, `.bmfc` or `.fnt` no longer gets them, which is intended. With `Baking.FilterResources`, a font image is no longer retained by naming its descriptor; the descriptor is not parsed.
+- `FO_EMBEDDED_DATA_CAPACITY` default raised to `400000`. A project that sets `FO_EMBEDDED_DATA_CAPACITY` explicitly, or has it cached, keeps its value and must make sure the compressed Embedded pack (about 290 KB with the default font) still fits it; use a multiple of `10000` at least `400000` when the default font is kept. Reconfigure after changing it.
+- Ordered steps: update scripts, native code, `.fomain` files and generators as above; convert or replace the project's own bitmap fonts and run the converter `--check`; reconfigure (the capacity default and the changed settings default are configure and codegen inputs); regenerate the script API, managed bindings and metadata; rebuild Client, Mapper, Baker, native extensions and unit tests; force-rebake and deploy server and client resources from one bake (`ForceBakeResources`); repackage. Roll back binaries and resources together.
+- Persisted data: none. No entity property, `MigrationRule` operation, stored document or save conversion is introduced.
+- Compatibility: the manual `MigrationRule Version` marker is not advanced by this change and stays `0.0.90`. No network message, serialization, resource schema (`SpriteResource` v3 and the raw-copy resource container are unchanged), updater format, Managed ABI (`9`) or client runtime host ABI (`3`) changes. The removed script export and the changed `Baking.RawCopyFileExtensions` default are hashed by codegen into `FO_COMPATIBILITY_VERSION`, so a client, server and resource set built before and after this change reject each other without a manual bump. Deploy matching binaries and resources together.
+- Acceptance: a script that still calls the removed overload fails to compile or bake before gameplay; a project without font usage keeps its results and gains a default font; migrated slots bind, measure and draw at the chosen pixel sizes. Run the font and documentation checks (`python BuildTools/docs_font_format.py --check`, `python BuildTools/tests/test_docs_font_format.py`, `python BuildTools/tests/test_bitmap_font_to_ttf.py`), the native unit tests and a visible client check of regular, bordered, colored and localized text for each bound slot. The native build and visible checks are separate gates from this documentation record.
+- `ModelAttachPoint` has a new `SpriteAxes` member before `ParentIndex`; native code that builds it with positional or ordered designated initializers adds the member. Scripts, content formats, the runtime API and the compatibility marker are unchanged.
 
 ## 2026.1.140-dev - 2026-11-27
 

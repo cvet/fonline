@@ -7087,6 +7087,32 @@ TEST_CASE("DataBaseReconnectRestoresHexStringKeysFromOplog")
     CheckRecoveryLogsCleared(recovery_logs);
 }
 
+TEST_CASE("DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = 1;
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t record_id {ident_t {1001}};
+
+    {
+        TestDataBase db {settings};
+
+        // A failed read leaves the backend failed while no commit period is running
+        db.SetOnGetRecord([] { throw DataBaseException("Test read failure"); });
+        REQUIRE_THROWS_AS(db.GetDocument(collection, record_id), DataBaseException);
+        CHECK_FALSE(db.InValidState());
+
+        // Any queued change wakes the committer, which finds the failed backend before the owner asks it to stop
+        db.Insert(collection, record_id, MakeDoc({{"value", 1}}));
+        coarse_sleep(std::chrono::milliseconds {1});
+    }
+
+    // A panic would have terminated the process by now: the stop request must win within one poll interval
+    coarse_sleep(std::chrono::milliseconds {20});
+    SUCCEED("Database shutdown after a failed read with inactive commits does not panic");
+}
+
 #if FO_DATABASE_JSON
 TEST_CASE("JsonDataBaseStorageFollowsTheWritableRoot")
 {

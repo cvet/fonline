@@ -156,6 +156,63 @@ class DocumentationApiModelTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, "Unknown layout field SamplePair.z"):
                 docs_api.generate_api_model(root)
 
+    def test_member_comments_describe_layout_fields_without_changing_the_runtime_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_path = root / "Source/Common/TestValueType.h"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(
+                "// Script-visible sample pair.\n"
+                "///@ ExportValueType Layout = int32-x+int32-y+int32-z\n"
+                "struct SamplePair\n"
+                "{\n"
+                "    int32_t x {}; // Horizontal sample component.\n"
+                "    // Vertical sample component,\n"
+                "    // grows downwards.\n"
+                "    int32_t y {};\n"
+                "    int32_t z {};\n"
+                "};\n",
+                encoding="utf-8",
+            )
+
+            model = docs_api.generate_api_model(root)
+            hash_with_members = docs_api.codegen.compatibility_hasher.hexdigest()
+            descriptions = {symbol["id"]: symbol["description"] for symbol in model["symbols"]}
+            self.assertEqual(descriptions["script.value-field.SamplePair.x"], "Horizontal sample component.")
+            self.assertEqual(descriptions["script.value-field.SamplePair.y"], "Vertical sample component, grows downwards.")
+            self.assertEqual(descriptions["script.value-field.SamplePair.z"], "")
+            sources = {symbol["id"]: symbol["source"]["line"] for symbol in model["symbols"]}
+            self.assertEqual(sources["script.value-field.SamplePair.x"], 5)
+            self.assertEqual(sources["script.value-field.SamplePair.y"], 6)
+
+            source_path.write_text(
+                "// Script-visible sample pair.\n"
+                "///@ ExportValueType Layout = int32-x+int32-y+int32-z\n"
+                "struct SamplePair\n"
+                "{\n"
+                "    int32_t x {};\n"
+                "    int32_t y {};\n"
+                "    int32_t z {};\n"
+                "};\n",
+                encoding="utf-8",
+            )
+            docs_api.generate_api_model(root)
+            self.assertEqual(docs_api.codegen.compatibility_hasher.hexdigest(), hash_with_members)
+
+            source_path.write_text(
+                "// x: Horizontal sample component.\n"
+                "///@ ExportValueType Layout = int32-x+int32-y+int32-z\n"
+                "struct SamplePair\n"
+                "{\n"
+                "    int32_t x {}; // Described twice.\n"
+                "    int32_t y {};\n"
+                "    int32_t z {};\n"
+                "};\n",
+                encoding="utf-8",
+            )
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, "Duplicate value field documentation for SamplePair.x"):
+                docs_api.generate_api_model(root)
+
     def test_inline_enum_comments_describe_values_without_changing_the_runtime_hash(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -376,12 +433,12 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 6)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2624)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 7)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2638)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2623, "internal": 1},
+            {"experimental": 2637, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -408,15 +465,21 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(persistence_symbol["since"], "2026.1.64-dev")
         self.assertEqual(persistence_symbol["contract"]["selector"], persistence_id)
         self.assertIn("preserving inherited persistence", persistence_symbol["description"])
+        attachment_id = "script.method.client.Critter.GetAttachedCritterIds"
+        mouse_grab_id = "script.method.client.Game.SetMouseGrab"
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
-                            for symbol in experimental_symbols if symbol["id"] not in view_refresh_ids and symbol["id"] not in {persistence_id, "script.method.client.Critter.GetAttachedCritterIds"}))
+                            for symbol in experimental_symbols if symbol["id"] not in view_refresh_ids | {persistence_id, attachment_id, mouse_grab_id}))
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
                             for symbol in experimental_symbols if symbol["id"] in view_refresh_ids))
-        attachment_id = "script.method.client.Critter.GetAttachedCritterIds"
         attachment_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == attachment_id)
         self.assertEqual(attachment_symbol["since"], "2026.1.120-dev")
         self.assertEqual(attachment_symbol["signature"], "ident[] Critter.GetAttachedCritterIds()")
         self.assertEqual(attachment_symbol["contract"]["selector"], attachment_id)
+        mouse_grab_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == mouse_grab_id)
+        self.assertEqual(mouse_grab_symbol["since"], "2026.1.176-dev")
+        self.assertEqual(mouse_grab_symbol["signature"], "void Game.SetMouseGrab(bool enable)")
+        self.assertEqual(mouse_grab_symbol["runtime_sides"], ["client", "mapper"])
+        self.assertEqual(mouse_grab_symbol["contract"]["selector"], mouse_grab_id)
         allocator_id = "script.method.common.Game.GetAllocatorStatistics"
         allocator_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == allocator_id)
         self.assertEqual(allocator_symbol["contract"]["selector"], allocator_id)
@@ -424,7 +487,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertIn("whole-process memory contract", allocator_symbol["contract"]["notes"])
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
-                            if symbol["id"] not in {allocator_id, attachment_id, persistence_id} and symbol["id"] not in view_refresh_ids))
+                            if symbol["id"] not in view_refresh_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

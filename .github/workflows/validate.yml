@@ -70,6 +70,7 @@ jobs:
         BuildTools/tests/test_resource_usage_pipeline_wiring.py
         BuildTools/tests/test_run_test_executable.py
         BuildTools/tests/test_recovery_log_io_faults.py
+        BuildTools/tests/test_effekseer_zlib_library_names.py
     - name: Check project tooling regressions
       run: >-
         python3 -m pytest -q
@@ -92,6 +93,7 @@ jobs:
         BuildTools/tests/test_check_text_packs.py
         BuildTools/tests/test_move_sync_analysis.py
         BuildTools/tests/test_buildtools_managed_project.py
+        BuildTools/tests/test_managed_shutdown.py
         BuildTools/tests/test_buildtools_host_workspace.py
         BuildTools/tests/test_ai_control_mcp.py
         BuildTools/tests/test_script_test_harness_example.py
@@ -216,6 +218,9 @@ jobs:
     - run: python3 BuildTools/tests/test_docs_image_format.py
     - run: python3 BuildTools/tests/test_docs_particle_format.py
     - run: python3 BuildTools/tests/test_docs_font_format.py
+    - name: Install bitmap-font converter dependencies
+      run: python3 -m pip install fonttools==4.68.0 pillow==12.3.0 numpy==2.5.1 potracer==0.0.4
+    - run: python3 BuildTools/tests/test_bitmap_font_to_ttf.py
     - run: python3 BuildTools/tests/test_docs_audio.py
     - run: python3 BuildTools/tests/test_docs_video.py
     - run: python3 BuildTools/tests/test_ai_control_protocol.py
@@ -346,9 +351,9 @@ jobs:
     - name: Install pinned Chromium and host dependencies
       working-directory: BuildTools/docs-browser
       run: npx playwright install --with-deps chromium
-    - name: Check lazy and missing diagrams in every browser profile
+    - name: Check diagrams and evidence captures in every browser profile
       working-directory: BuildTools/docs-browser
-      run: npm run test:diagram
+      run: npm test
     - name: Validate rendered site in desktop and mobile Chromium
       working-directory: BuildTools/docs-browser
       run: npm run audit

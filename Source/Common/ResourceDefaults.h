@@ -20,6 +20,7 @@ namespace EffectDefaults
     inline constexpr string_view FlushLight {"Effects/Flush_Light.fofx"};
     inline constexpr string_view FlushFog {"Effects/Flush_Fog.fofx"};
     inline constexpr string_view SkinnedModel {"Effects/3D_Skinned.fofx"};
+    inline constexpr string_view ModelShadowBlur {"Effects/ModelShadow_Blur.fofx"};
 
     inline constexpr string_view ViewAreaFog {"Effects/Primitive_ViewAreaFog.fofx"};
     inline constexpr string_view ParticleColorMul {"Effects/Particles_ColorMulAtlas.fofx"};
@@ -42,6 +43,7 @@ namespace EffectDefaults
         ViewAreaFog,
 #if FO_ENABLE_3D
         SkinnedModel,
+        ModelShadowBlur,
 #endif
 #if FO_EFFEKSEER_PARTICLES
         ParticleColorMul,
@@ -57,7 +59,10 @@ namespace EffectDefaults
 
 namespace FontDefaults
 {
-    inline constexpr string_view Updater {"Fonts/Default.fofnt"};
+    // The engine's default font lives in the Embedded pack, so even a bare executable can draw its first texts
+    inline constexpr string_view Default {"Fonts/FOnline-Regular.ttf"};
+    // The size the font's pixel design is drawn for: its embedded bitmap strike renders exactly at it
+    inline constexpr int32_t DefaultPixelSize {10};
 }
 
 FO_END_NAMESPACE

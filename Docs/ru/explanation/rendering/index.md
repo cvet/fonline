@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"c0fbfff57718dd13db29f706705da4ffcc9d44846b9c8bb9d34aedb8c810d729"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"b0da3e91b30fdd83f0aa0b76238a18d5bfff36b8cfef4d8dd113c64de953b828"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -56,7 +56,7 @@ backend. Клиентский runtime использует этот слой ч�
 
 - [Клиентский runtime](../runtime/client.md) описывает, как эти сервисы используют `ClientEngine`, `SpriteManager`, `MapView` и runtime managers.
 - [Форматы изображений и спрайтов](../../how-to/content/image-format.md) описывают загрузку baked sprites, размещение в atlas, filter borders, hit masks и identity cache изображений.
-- [Форматы шрифтов и layout текста](../../how-to/content/font-format.md) описывают bitmap fonts, размещение glyphs в atlas, масштаб при bind, layout текста и rendering flags.
+- [Форматы шрифтов и layout текста](../../how-to/content/font-format.md) описывают привязку TrueType-лиц, шрифт по умолчанию, цветные лица, размещение листов glyphs в atlas, layout текста и rendering flags.
 - [Build Workflow](../../how-to/build/) и [BuildTools Pipeline](../../reference/cmake-and-buildtools/pipeline.md) описывают configure/build composition.
 - [Сборка, упаковка и отладка в браузере](../../how-to/platforms/web-debugging.md) и [сборка, упаковка и отладка на Android](../../how-to/platforms/android-debugging.md) описывают package/debug flows платформ.
 - [Нативная отладка и отладка AngelScript](../../troubleshooting/debugging.md) описывает native debugging и stack traces.
@@ -129,11 +129,10 @@ atlas, `TextureAtlasManager` выделяет место по `AtlasType`, а re
 [форматах изображений и спрайтов](../../how-to/content/image-format.md), а
 движение отдельных кадров через offsets - в [Sprite Root Motion](../../how-to/content/sprite-root-motion.md).
 
-Дескрипторы bitmap fonts являются raw runtime resources; связанные PNG/TGA всё
-равно проходят обычный image baking. `FontManager` разбирает descriptor,
-загружает обычные и bordered glyph regions в font atlas и отправляет текст через
-`SpriteManager`. Backend renderers не интерпретируют FOFNT/BMFont syntax или
-wrapping flags. Этой границей и точным поведением измерения/отрисовки владеет
+TrueType-лица являются raw runtime resources. `FontManager` растеризует лица
+через FreeType, загружает обычные и bordered листы glyphs (цветные лица сохраняют
+собственные цвета glyphs) в font atlas и отправляет текст через `SpriteManager`.
+Backend renderers не интерпретируют файлы шрифтов или wrapping flags. Этой границей и точным поведением измерения/отрисовки владеет
 [справочник шрифтов](../../how-to/content/font-format.md).
 
 ## Соглашение о матрицах
@@ -484,6 +483,27 @@ Dynamic draw envelope задаётся `ModelSpriteBounds::Rect`: baked geometry
 projected shadow, live particles и full frame, принудительно выбранный effect.
 Это внутренний renderer contract, который определяет frame и atlas crop.
 
+Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
+тень стоит одного дополнительного переключения target. Factory model sprite рисует
+только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
+scratch frame через engine-внутренний эффект `ModelShadow_Blur`, который размывает её
+при наложении, и поверх результата рисуются body passes. Ядро наложения — фиксированная
+separable гауссиана по текселям mask -4..4, читаемая 5x5 билинейными выборками, поэтому
+её sigma не превышает двух текселей mask. Больший радиус вместо этого рисует более
+грубую mask: до радиуса `4` mask имеет один тексель на логический пиксель, а дальше
+целочисленное уменьшение `ceil(radius / 4)` удерживает sigma ядра в досягаемости, так что
+любой радиус стоит тех же 25 выборок на пиксель frame. Mask занимает всю свою target, а
+sampler с clamp повторяет её край. `RenderEffect::ShadowPassesOnly` оставляет в mask только
+shadow passes, а `RenderEffect::DisableShadow` убирает их из frame. `DrawRect` и
+`ModelSpriteBounds::Rect` резервируют вокруг projected shadow по `1.25` радиуса, чтобы fade
+заканчивался внутри frame и atlas crop; `ViewRect` и lighting frame не сдвигаются.
+Отрицательный или не конечный радиус означает жёсткий край, радиус ограничен значением
+`16`. Frame target арендуется, пока mask ещё предстоит прочитать, поэтому эта аренда
+никогда не вытесняет mask; пара может превысить бюджет cache для одного слишком большого
+frame, как уже может один такой frame. Direct scene draws по-прежнему отключают shadow
+pass, а полутень — обычная альфа спрайта: picking следует `Render.SpriteHitValue`.
+
 `Game.GetDrawCritter3dBounds` предоставляет два стабильных layout rectangles.
 `DrawRect` является conservative envelope baked active clip и selected links
 вместе с projected shadow и предназначен для diagnostics renderer layout.
@@ -568,6 +588,13 @@ wasted area без rotation. Manager сравнивает fit во всех су
 данного type и только затем создаёт page; при equal score выбирается старый
 atlas. Packed rectangle уже включает one-pixel texture border, поэтому padding,
 sprite pixels и UV не меняются.
+
+Каждый спрайт сохраняет эту one-pixel рамку: линейно фильтруемая выборка на краю
+увеличенного спрайта читает её. Запечённые изображения загружают в рамку свои краевые
+пиксели. Спрайты моделей и частиц сначала рисуются в scratch target, поэтому их
+копирование в atlas — один batch из девяти quad, собранный `MakeAtlasPlaceCopies`:
+спрайт, затем его краевые тексели, повторённые в рамку. Рамка, оставленная прежним
+occupant этого места, на увеличенном спрайте видна как кайма или линия.
 
 Страницы текстур моделей начинают с 1024 x 2048 и растут под изображение с рамкой
 в пределах backend. Текстуре шириной 1024 нужны 1026 пикселей с учётом рамки.
@@ -844,6 +871,8 @@ aspect ratio**, центрируя и добавляя bars только при 
 screen-size-changed event. Events семантически разделены:
 `OnScreenSizeChanged` — logical size, `OnWindowSizeChanged` — physical/host size.
 
+При запросе захвата мыши в главном окне SDL удерживает курсор в видимой области отрисовки в обоих режимах окна. Приложение выполняет запросы захвата сразу. Смена размера окна, логической области или масштаба дисплея и возврат фокуса планируют обновление при следующей обработке ввода. Обновление пересчитывает границы из пикселей буфера вывода в координаты окна SDL и сбрасывает прямоугольник, когда область отрисовки заполняет окно или захват снимается.
+
 Script offscreen surfaces (`Game.ActivateOffscreenSurface` /
 `Game.PresentOffscreenSurface`) также работают в logical coordinates, потому
 что scripts рисуют их при active `_rtMain`. Pooled targets создаются по
@@ -965,7 +994,8 @@ Default mapping: `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`;
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
 `ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
 `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `Particles_*`
-выбираются per draw/mesh/particle system.
+выбираются per draw/mesh/particle system. У `ModelShadow_Blur` нет script slot: его
+рисует только factory model sprite для размытой тени модели.
 
 `FlushMap` соединяет intermediate map target с готовым viewport layer. Его RGB
 уже alpha-composited, поэтому `Flush_Map` и `Flush_Map_BlackWhite` пишут output

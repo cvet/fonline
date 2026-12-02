@@ -235,8 +235,8 @@ macro(_FoEngineHandleZlibFindPackage _fo_zlib_pkg)
     set(ZLIB_LIBRARIES ZLIB::ZLIB)
     set(ZLIB_INCLUDE_DIR "${FO_ZLIB_INCLUDE_DIR_ABS}")
     set(ZLIB_INCLUDE_DIRS "${FO_ZLIB_INCLUDE_DIR_ABS}")
-    set(ZLIB_VERSION_STRING "1.3.2")
-    set(ZLIB_VERSION "1.3.2")
+    set(ZLIB_VERSION_STRING "1.4")
+    set(ZLIB_VERSION "1.4")
 endmacro()
 RegisterFindPackageHandler(ZLIB _FoEngineHandleZlibFindPackage)
 
@@ -384,6 +384,16 @@ AddStaticThirdPartyLibrary(Theora
     SOURCE_LIST FO_THEORA_SOURCE
     APPEND_TO FO_CLIENT_LIBS
     INCLUDE_DIRS "${FO_THEORA_DIR}/include")
+
+# FreeType
+# The engine's include/ comes first, so its ftoption.h and ftmodule.h replace the upstream configuration headers
+SetValue(FO_FREETYPE_DIR "${FO_ENGINE_ROOT}/ThirdParty/freetype")
+include("${FO_FREETYPE_DIR}/freetype.cmake")
+AddStaticThirdPartyLibrary(FreeType
+    SOURCE_LIST FO_FREETYPE_SOURCE
+    APPEND_TO FO_CLIENT_LIBS
+    INCLUDE_DIRS "${FO_FREETYPE_DIR}/include" "${FO_FREETYPE_DIR}/freetype/include")
+TargetCompileDefinitions(FreeType PRIVATE FT2_BUILD_LIBRARY)
 
 # GLM
 StatusMessage("+ GLM")
@@ -901,7 +911,7 @@ if(FO_MANAGED_SCRIPTING)
         TemporaryCompat(BrowserMonoZlibPicDispatch "2027-01-20")
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_wasmglue_asm_id_host_flags_zlib_dispatch_o0)
     elseif(FO_ANDROID)
-        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_android_sources_isa_fallback)
+        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings)
     elseif(FO_MAC OR FO_IOS)
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_apple_sources_v2)
     elseif(FO_LINUX)

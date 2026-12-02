@@ -618,6 +618,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7"></a>
 - [`symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7)
 
+<a id="symbol-script-method-client-game-setmousegrab-89071f0e10"></a>
+- [`symbol-script-method-client-game-setmousegrab-89071f0e10`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousegrab-89071f0e10)
+
 <a id="symbol-script-method-client-game-setmousepos-5a79d57ce3"></a>
 - [`symbol-script-method-client-game-setmousepos-5a79d57ce3`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousepos-5a79d57ce3)
 

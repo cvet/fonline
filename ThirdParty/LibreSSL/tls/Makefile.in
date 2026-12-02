@@ -122,8 +122,10 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 @OPENSSLDIR_DEFINED_TRUE@am__append_1 = -DTLS_DEFAULT_CA_FILE=\"@OPENSSLDIR@/cert.pem\"
-@OPENSSLDIR_DEFINED_FALSE@am__append_2 = -DTLS_DEFAULT_CA_FILE=\"$(sysconfdir)/ssl/cert.pem\"
-@HOST_WIN_TRUE@am__append_3 = compat/pread.c compat/pwrite.c
+# See crypto/Makefile.am: keep the default CA file out of a drive-relative path.
+@HOST_WIN_TRUE@@OPENSSLDIR_DEFINED_FALSE@am__append_2 = -DTLS_DEFAULT_CA_FILE=\"C:/Windows/libressl/ssl/cert.pem\"
+@HOST_WIN_FALSE@@OPENSSLDIR_DEFINED_FALSE@am__append_3 = -DTLS_DEFAULT_CA_FILE=\"$(sysconfdir)/ssl/cert.pem\"
+@HOST_WIN_TRUE@am__append_4 = compat/pread.c compat/pwrite.c
 subdir = tls
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/ax_add_fortify_source.m4 \
@@ -338,6 +340,7 @@ PACKAGE_TARNAME = @PACKAGE_TARNAME@
 PACKAGE_URL = @PACKAGE_URL@
 PACKAGE_VERSION = @PACKAGE_VERSION@
 PATH_SEPARATOR = @PATH_SEPARATOR@
+PERL = @PERL@
 PLATFORM_LDADD = @PLATFORM_LDADD@
 PROG_LDADD = @PROG_LDADD@
 RANLIB = @RANLIB@
@@ -420,10 +423,11 @@ libtls_la_LDFLAGS = -version-info @LIBTLS_VERSION@ -no-undefined -export-symbols
 @ENABLE_LIBTLS_ONLY_TRUE@	$(libcompat_la_objects) \
 @ENABLE_LIBTLS_ONLY_TRUE@	$(libcompatnoopt_la_objects) \
 @ENABLE_LIBTLS_ONLY_TRUE@	$(PLATFORM_LDADD)
-libtls_la_CPPFLAGS = $(AM_CPPFLAGS) $(am__append_1) $(am__append_2)
+libtls_la_CPPFLAGS = $(AM_CPPFLAGS) $(am__append_1) $(am__append_2) \
+	$(am__append_3)
 libtls_la_SOURCES = tls.c tls_client.c tls_bio_cb.c tls_config.c \
 	tls_conninfo.c tls_keypair.c tls_server.c tls_signer.c \
-	tls_ocsp.c tls_peer.c tls_util.c tls_verify.c $(am__append_3)
+	tls_ocsp.c tls_peer.c tls_util.c tls_verify.c $(am__append_4)
 noinst_HEADERS = tls_internal.h
 all: all-am
 

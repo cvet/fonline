@@ -424,8 +424,9 @@ def resolve_workspace_android_sdk_root(workspace: Path) -> str:
 def resolve_android_sdk_host_tag() -> str:
 	if os.name == 'nt':
 		return 'win'
+	# The command-line tools archive is published once per macOS architecture
 	if sys.platform == 'darwin':
-		return 'mac'
+		return 'mac_arm64' if platform.machine() == 'arm64' else 'mac_x86_64'
 	return 'linux'
 
 
@@ -2577,11 +2578,14 @@ def run_validation(name: str, env: Mapping[str, str]) -> None:
 # for the target from CoreLib's revision: the SDK's own shared framework matches the build host and another release
 MONO_RUNTIME_SUBSET = 'mono.runtime+mono.corelib+libs.native+libs.sfx'
 
+# Marker files of a workspace root name the version, and for a built or ready marker the dotted triplet and the subset
+MONO_MARKER_NAME = re.compile(r'CLONED_.+|(?:BUILT|READY)_.+\.[^.]+\.[^.]+_.+')
+
 # Keep in sync with FO_MONO_READY_MARKER in cmake/stages/ThirdParty.cmake, and change both whenever the
 # subset, cmake args, or source patches change: an unchanged marker leaves a prepared host on the old runtime
 MONO_SUBSET_MARKER_SUFFIX = '_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators'
 MONO_BROWSER_SUBSET_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_wasmglue_asm_id_host_flags_zlib_dispatch_o0'
-MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback'
+MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings'
 MONO_APPLE_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_apple_sources_v2'
 MONO_LINUX_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_linux_signal_actions'
 MONO_WINDOWS_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds'
@@ -2601,6 +2605,7 @@ MONO_TARGET_TOOLCHAIN_PINS = {
 
 class MonoLayout(NamedTuple):
 	dotnet_runtime_arch: str
+	runtime_version: str
 	runtime_triplet: str
 	publish_triplet: str
 	workspace: Path
@@ -3427,6 +3432,83 @@ static inline gint64 mono_atomic_load_i64(volatile gint64 *src)
 	log('Patched Android x86 runtime atomics:', path)
 
 
+# The targets the NDK's own compiler wrappers name; r30 rejects the unversioned ones Mono's offsets tool uses
+MONO_ANDROID_OFFSETS_TOOL_TARGETS = {
+	'--target=i386---android': '--target=i686-linux-android21',
+	'--target=x86_64---android': '--target=x86_64-linux-android21',
+	'--target=arm---androideabi': '--target=armv7a-linux-androideabi21',
+	'--target=aarch64---android': '--target=aarch64-linux-android21',
+}
+
+# An Android target adds no include roots of its own, so the sysroot is named where the unversioned triple had
+# the sysroot's headers added for it. The API level argument precedes the sysroot only in the Android block
+MONO_ANDROID_OFFSETS_TOOL_INCLUDE_ROOTS = (
+	'\t\t\tself.target_args += [android_api_level]\n\t\t\tself.target_args += ["-isysroot", args.sysroot]\n',
+	'\t\t\tself.target_args += [android_api_level]\n\t\t\tself.target_args += ["-isysroot", args.sysroot]\n'
+	'\t\t\t# (FOnline Patch) Android targets carry the API level the NDK headers require\n'
+	'\t\t\tself.target_args += ["-nostdinc", "-isystem", args.sysroot + "/usr/include"]\n',
+)
+
+
+def patch_runtime_android_offsets_tool(runtime_root: Path) -> None:
+	# Only a triple with an API level defines the minimum SDK version the NDK headers require, and they fail
+	# the target outright without it
+	path = runtime_root / 'src' / 'mono' / 'mono' / 'offsets' / 'offsets-tool.py'
+	text = path.read_text(encoding='utf-8')
+	anchor, include_roots = MONO_ANDROID_OFFSETS_TOOL_INCLUDE_ROOTS
+
+	if include_roots in text:
+		return
+
+	for needle in (*MONO_ANDROID_OFFSETS_TOOL_TARGETS, anchor):
+		if text.count(needle) != 1:
+			raise SystemExit(f'Cannot patch the Android runtime offsets tool, unique anchor not found in {path}: {needle.splitlines()[0]}')
+
+	patched = text.replace(anchor, include_roots, 1)
+	for needle, replacement in MONO_ANDROID_OFFSETS_TOOL_TARGETS.items():
+		patched = patched.replace(needle, replacement, 1)
+
+	path.write_text(patched, encoding='utf-8')
+	log('Patched Android runtime offsets tool:', path, '- targets with an API level and the sysroot include root')
+
+
+# Clang's C++-compatibility advice that the runtime's native shims draw; the shims stay C
+MONO_ANDROID_SHIM_WARNINGS = ('implicit-void-ptr-cast', 'implicit-int-enum-cast', 'jump-bypasses-init')
+MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR = (
+	'        check_c_compiler_flag(-Wpre-c11-compat COMPILER_SUPPORTS_W_PRE_C11_COMPAT)\n'
+	'        if (COMPILER_SUPPORTS_W_PRE_C11_COMPAT)\n'
+	'            add_compile_options(-Wno-pre-c11-compat)\n'
+	'        endif()\n'
+)
+MONO_ANDROID_SHIM_WARNING_LIST_MARKER = '        # (FOnline Patch) Newer Clang reports C++-compatibility advice for these C shims\n'
+
+
+def patch_runtime_android_shim_warnings(runtime_root: Path) -> None:
+	# Upstream compiles the shims with -Weverything and exempts what it does not act on through checked options;
+	# a newer NDK Clang reports three more kinds than the pinned list knows
+	path = runtime_root / 'src' / 'native' / 'libs' / 'CMakeLists.txt'
+	text = path.read_text(encoding='utf-8')
+
+	if MONO_ANDROID_SHIM_WARNING_LIST_MARKER in text:
+		return
+
+	if text.count(MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR) != 1:
+		raise SystemExit(f'Cannot patch the Android runtime shim warning list, unique anchor not found in {path}')
+
+	patch = '\n' + MONO_ANDROID_SHIM_WARNING_LIST_MARKER
+	for warning in MONO_ANDROID_SHIM_WARNINGS:
+		variable = f'COMPILER_SUPPORTS_WNO_{warning.upper().replace("-", "_")}'
+		patch += (
+			f'        check_c_compiler_flag(-Wno-{warning} {variable})\n'
+			f'        if ({variable})\n'
+			f'            add_compile_options(-Wno-{warning})\n'
+			'        endif()\n'
+		)
+
+	path.write_text(text.replace(MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR, MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR + patch, 1), encoding='utf-8')
+	log('Patched Android runtime shim warnings:', path, '- C++-compatibility advice exempted like the upstream list')
+
+
 def resolve_interop_shim_dir(runtime_root: Path, os_name: str, arch: str, config: str) -> Path:
 	native_root = runtime_root / 'artifacts' / 'bin' / 'native'
 	candidates = sorted(native_root.glob(f'*-{os_name}-{config}-{arch}'))
@@ -3508,6 +3590,7 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 			'Build it on Windows and point FO_MANAGED_RUNTIME_PREBUILT at the published output/mono/<triplet> tree')
 
 	layout = resolve_mono_layout(os_name, arch, config, env)
+	remove_other_runtime_markers(layout.workspace, layout.runtime_version)
 
 	if prebuilt_root:
 		adopt_prebuilt_mono(Path(prebuilt_root), layout.workspace, layout.publish_triplet, layout.ready_marker)
@@ -3555,6 +3638,30 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 	log(f'Runtime {layout.publish_triplet} is ready!')
 
 
+def remove_other_runtime_markers(workspace: Path, runtime_version: str) -> None:
+	# One workspace holds one runtime source tree and one published tree per triplet, so a marker of another
+	# version or source patch set describes files that no longer exist; kept, it makes a later build skip the runtime
+	if not workspace.is_dir():
+		return
+
+	for path in workspace.iterdir():
+		if path.is_file() and MONO_MARKER_NAME.fullmatch(path.name) and not is_current_runtime_marker(path.name, runtime_version):
+			remove_path_if_exists(path)
+			log('Removed runtime marker of another version:', path)
+
+
+def is_current_runtime_marker(name: str, runtime_version: str) -> bool:
+	# A marker of the current version ends with the suffix a target resolves to, which a marker written before
+	# one of its source patches changed does not
+	if name == f'CLONED_{runtime_version}':
+		return True
+
+	if not name.startswith((f'BUILT_{runtime_version}_', f'READY_{runtime_version}_')):
+		return False
+
+	return any(name.endswith(resolve_mono_marker_suffix(target)) for target in ('', 'browser', 'android', 'osx', 'linux', 'windows'))
+
+
 def remove_incomplete_runtime_bootstrap(runtime_root: Path) -> None:
 	# Arcade installs its bootstrap SDK only while .dotnet/sdk/<version> is absent, so an install a cancelled job cut
 	# short - the SDK directory there, the shared runtime it needs missing - would fail every build on this tree
@@ -3585,6 +3692,7 @@ def resolve_mono_layout(os_name: str, arch: str, config: str, env: Mapping[str, 
 
 	return MonoLayout(
 		dotnet_runtime_arch=dotnet_runtime_arch,
+		runtime_version=runtime_version,
 		runtime_triplet=runtime_triplet,
 		publish_triplet=publish_triplet,
 		workspace=workspace,
@@ -3638,6 +3746,8 @@ def build_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 		if os_name == 'android':
 			patch_runtime_android_sources(runtime_root)
 			patch_runtime_android_x86_atomics(runtime_root)
+			patch_runtime_android_offsets_tool(runtime_root)
+			patch_runtime_android_shim_warnings(runtime_root)
 
 		if os_name == 'windows':
 			patch_runtime_windows_embedded_debug_info(runtime_root)
