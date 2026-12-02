@@ -16,105 +16,6 @@ using namespace MapperTests;
 
 namespace GeometryViewerTests
 {
-    // The viewer persists into the per-user store, so a test saves what a developer has there and restores it
-    class ViewerSettingsGuard final
-    {
-    public:
-        ViewerSettingsGuard()
-        {
-            SettingsStorage store {"GeometryViewer"};
-
-            for (string_view key : STRING_KEYS) {
-                if (store.HasKey(key)) {
-                    _strings.emplace_back(string {key}, store.GetString(key));
-                }
-            }
-
-            for (string_view key : INT_KEYS) {
-                if (store.HasKey(key)) {
-                    _ints.emplace_back(string {key}, store.GetInt(key));
-                }
-            }
-
-            for (string_view key : FLOAT_KEYS) {
-                if (store.HasKey(key)) {
-                    _floats.emplace_back(string {key}, store.GetFloat(key));
-                }
-            }
-
-            for (string_view key : BOOL_KEYS) {
-                if (store.HasKey(key)) {
-                    _bools.emplace_back(string {key}, store.GetBool(key));
-                }
-            }
-
-            Clear();
-        }
-
-        ViewerSettingsGuard(const ViewerSettingsGuard&) = delete;
-        ViewerSettingsGuard(ViewerSettingsGuard&&) noexcept = delete;
-        auto operator=(const ViewerSettingsGuard&) = delete;
-        auto operator=(ViewerSettingsGuard&&) noexcept = delete;
-
-        ~ViewerSettingsGuard()
-        {
-            safe_call([this] {
-                Clear();
-
-                SettingsStorage store {"GeometryViewer"};
-
-                for (const auto& [key, value] : _strings) {
-                    store.SetString(key, value);
-                }
-
-                for (const auto& [key, value] : _ints) {
-                    store.SetInt(key, value);
-                }
-
-                for (const auto& [key, value] : _floats) {
-                    store.SetFloat(key, value);
-                }
-
-                for (const auto& [key, value] : _bools) {
-                    store.SetBool(key, value);
-                }
-            });
-        }
-
-        // A fresh store, so the layers, zoom and last selection of a developer never leak into a test
-        static void Clear()
-        {
-            SettingsStorage store {"GeometryViewer"};
-
-            for (string_view key : STRING_KEYS) {
-                store.Remove(key);
-            }
-
-            for (string_view key : INT_KEYS) {
-                store.Remove(key);
-            }
-
-            for (string_view key : FLOAT_KEYS) {
-                store.Remove(key);
-            }
-
-            for (string_view key : BOOL_KEYS) {
-                store.Remove(key);
-            }
-        }
-
-    private:
-        static constexpr array<string_view, 3> STRING_KEYS {"ImGuiLayout", "SelectedPicture", "SelectedProto"};
-        static constexpr array<string_view, 3> INT_KEYS {"Layers", "Tab", "SelectedDir"};
-        static constexpr array<string_view, 1> FLOAT_KEYS {"Zoom"};
-        static constexpr array<string_view, 1> BOOL_KEYS {"Grid"};
-
-        vector<pair<string, string>> _strings {};
-        vector<pair<string, int64_t>> _ints {};
-        vector<pair<string, float64_t>> _floats {};
-        vector<pair<string, bool>> _bools {};
-    };
-
     // A headless mapper engine with an ImGui context, the services a standalone host gives the viewer
     class ViewerHarness final
     {
@@ -1178,6 +1079,225 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
         CHECK(fresh.IsGridVisible());
         CHECK(SpriteGeometryOverlay::IsLayerEnabled(fresh.GetLayers(), SpriteGeometryLayer::Footprint));
         CHECK_FALSE(fresh.IsVisible());
+    }
+}
+
+TEST_CASE("GeometryViewerNamesTheDirectoryOfTheListOnce")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+    MapperEngine& mapper {harness.Mapper()};
+
+    auto names = [&](std::initializer_list<string_view> list) {
+        vector<hstring> result {};
+
+        for (string_view name : list) {
+            result.emplace_back(mapper.Hashes.to_hashed_string(name));
+        }
+
+        return result;
+    };
+
+    SECTION("TheCommonDirectoryIsWholeDirectoriesOnly")
+    {
+        CHECK(GeometryViewer::GetCommonDirectory(names({})).empty());
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/b/c.fofrm", "a/b/d/e.fofrm"})) == "a/b/");
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/b/c.fofrm", "a/x/d.fofrm"})) == "a/");
+
+        // Two names that begin alike share no directory beyond the last slash they both have
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/bc.fofrm", "a/bd.fofrm"})) == "a/");
+        CHECK(GeometryViewer::GetCommonDirectory(names({"ab/c.fofrm", "ad/c.fofrm"})).empty());
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/b", "a/b/c"})) == "a/");
+
+        // One name has its own directory, a name without a slash has none
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/b/c.fofrm"})) == "a/b/");
+        CHECK(GeometryViewer::GetCommonDirectory(names({"MapperGeometryA"})).empty());
+        CHECK(GeometryViewer::GetCommonDirectory(names({"a/b.fofrm", "c"})).empty());
+    }
+
+    SECTION("TheListsFollowTheFilter")
+    {
+        CHECK(viewer.GetPicturesDirectory() == "gfx/");
+
+        // Prototype names carry no directory
+        CHECK(viewer.GetProtosDirectory().empty());
+
+        viewer.SetFilter("strips");
+
+        CHECK(viewer.GetPicturesDirectory() == "gfx/");
+
+        viewer.SetFilter("nothing matches this");
+
+        CHECK(viewer.GetFilteredPictures().empty());
+        CHECK(viewer.GetPicturesDirectory().empty());
+    }
+
+    SECTION("AFrameDrawsTheRelativeNamesOnBothTabs")
+    {
+        for (GeometryViewerTab tab : {GeometryViewerTab::Pictures, GeometryViewerTab::Prototypes}) {
+            viewer.SetTab(tab);
+
+            string text {};
+
+            for (int32_t frame {0}; frame < 3; frame++) {
+                ImGui::NewFrame();
+                ImGui::LogToBuffer(12);
+                viewer.Draw();
+                text = ImGui::GetCurrentContext()->LogBuffer.c_str();
+                ImGui::LogFinish();
+                ImGui::Render();
+            }
+
+            INFO(text);
+
+            if (tab == GeometryViewerTab::Pictures) {
+                // The directory is a header line once, and each name below it starts after it
+                CHECK(text.find("gfx/") != string::npos);
+                CHECK(text.find("strips.fofrm") != string::npos);
+                CHECK(text.find("gfx/strips.fofrm") == string::npos);
+            }
+            else {
+                CHECK(text.find(GEOMETRY_BENCH) != string::npos);
+            }
+        }
+    }
+}
+
+TEST_CASE("GeometryViewerKeepsTheWidthOfItsList")
+{
+    ViewerSettingsGuard guard {};
+
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+    mapper->InitIface();
+
+    SECTION("TheWidthIsKeptWithinItsLimits")
+    {
+        GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        float32_t default_width {viewer.GetListWidth()};
+
+        CHECK(default_width == 260.0f);
+
+        viewer.SetListWidth(333.0f);
+        CHECK(viewer.GetListWidth() == 333.0f);
+
+        viewer.SetListWidth(5.0f);
+        CHECK(viewer.GetListWidth() == 160.0f);
+
+        viewer.SetListWidth(5000.0f);
+        CHECK(viewer.GetListWidth() == 720.0f);
+    }
+
+    SECTION("TheWidthComesBackFromTheSettings")
+    {
+        {
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+            viewer.SetListWidth(410.0f);
+            viewer.SaveSettings();
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+
+        CHECK(restored.GetListWidth() == 410.0f);
+    }
+
+    SECTION("ASavedWidthOutsideTheLimitsIsClamped")
+    {
+        {
+            SettingsStorage store {"GeometryViewer"};
+            store.SetFloat("ListWidth", 99999.0);
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+
+        CHECK(restored.GetListWidth() == 720.0f);
+    }
+}
+
+TEST_CASE("GeometryViewerShowsAPrototypeWithAPictureOfItsOwn")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+    MapperEngine& mapper {harness.Mapper()};
+
+    // The picture of three angles with one strip each, shown with prototypes made for the two-strip bench picture
+    hstring angle_pic {harness.Picture(BakerTests::ANGLE_SPRITE_PATH)};
+    hstring bench_pic {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+    auto angle_geometry {mapper.GetSpriteGeometry(angle_pic)};
+    REQUIRE(angle_geometry);
+    REQUIRE(angle_geometry->Angles.size() == 3);
+    viewer.SetLayers(0x0F);
+
+    // The footprint of the picture alone, to tell what the prototype rules change
+    viewer.Select(angle_pic);
+    vector<size_t> picture_hex_counts {viewer.GetAngleHexCounts()};
+    REQUIRE(picture_hex_counts.size() == 3);
+
+    SECTION("TheMultihexLinesOverrideOfThePrototypeApplies")
+    {
+        hstring override_proto {harness.Picture(GEOMETRY_BENCH_OVERRIDE)};
+
+        viewer.Select(angle_pic, override_proto, mdir {90});
+        harness.Frame(2);
+
+        CHECK(viewer.GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(viewer.GetSelectedPicture() == angle_pic);
+        CHECK(viewer.GetSelectedProto() == override_proto);
+        CHECK(viewer.GetSelectedDir() == mdir {90});
+        CHECK(viewer.GetAngleIndex() == 1);
+        CHECK(viewer.GetBakedGeometry() == angle_geometry);
+        CHECK(viewer.IsFootprintOverridden());
+        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "MultihexLines override");
+
+        // The override claims two hexes at every angle, where the picture claims one at its first angle
+        REQUIRE(viewer.GetAngleHexCounts().size() == 3);
+
+        for (size_t count : viewer.GetAngleHexCounts()) {
+            CHECK(count == 2);
+        }
+
+        CHECK(viewer.GetAngleHexCounts() != picture_hex_counts);
+    }
+
+    SECTION("TheStripRuleOfThePrototypeApplies")
+    {
+        hstring flat_proto {harness.Picture(GEOMETRY_BENCH_FLAT)};
+
+        viewer.Select(angle_pic, flat_proto, mdir {30});
+        harness.Frame(2);
+
+        CHECK(viewer.GetSelectedPicture() == angle_pic);
+        CHECK(viewer.GetSelectedProto() == flat_proto);
+        CHECK(viewer.GetTab() == GeometryViewerTab::Prototypes);
+        CHECK_FALSE(viewer.IsFootprintOverridden());
+        CHECK(FindRow(viewer.GetInfoRows(), "Strips") == "Whole (flattened)");
+        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "Box");
+
+        // The picture and the strip rule come from different sides, and the overlay follows both
+        auto flat_item {mapper.GetProtoItem(flat_proto)};
+        REQUIRE(flat_item);
+        CHECK(flat_item->GetPicMap() == bench_pic);
+        CHECK(viewer.GetSelectedPicture() != flat_item->GetPicMap());
+    }
+
+    SECTION("ThePrototypeOwnPictureIsWhatTheShortFormSelects")
+    {
+        hstring override_proto {harness.Picture(GEOMETRY_BENCH_OVERRIDE)};
+        auto proto {mapper.GetProtoItem(override_proto)};
+        REQUIRE(proto);
+
+        viewer.Select(override_proto, mdir {0});
+        CHECK(viewer.GetSelectedPicture() == proto->GetPicMap());
+
+        viewer.Select(proto->GetPicMap(), override_proto, mdir {0});
+        CHECK(viewer.GetSelectedPicture() == proto->GetPicMap());
+    }
+
+    SECTION("AnUnknownPrototypeOrAPictureWithoutGeometryIsRejected")
+    {
+        CHECK_THROWS(viewer.Select(angle_pic, mapper.Hashes.to_hashed_string("NoSuchPrototype"), mdir {0}));
+        CHECK_THROWS(viewer.Select(mapper.Hashes.to_hashed_string("gfx/no_geometry.fofrm"), harness.Picture(GEOMETRY_BENCH), mdir {0}));
     }
 }
 

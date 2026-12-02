@@ -5900,13 +5900,16 @@ TEST_CASE("EngineMetadataEnumeratesTheSpriteGeometriesByPictureName")
 
 TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
 {
+    // The mapper owns a Geometry Viewer that keeps its selection in the per-user store
+    ViewerSettingsGuard viewer_settings_guard {};
+
     auto settings {MakeMapperTestSettings()};
     auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
 
     mapper->InitIface();
 
-    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 60") + MakeItemBlock(11, GEOMETRY_A, 16, 16, "Dir = 90") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 20, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 24, 24)};
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 60") + MakeItemBlock(11, GEOMETRY_A, 16, 16, "Dir = 90") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 20, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 24, 24) + MakeItemBlock(14, GEOMETRY_BENCH_FLAT, 8, 20, "Dir = 60") + MakeItemBlock(15, GEOMETRY_BENCH_OVERRIDE, 12, 12, "Dir = 90")};
     auto map {mapper->LoadMapFromText("PanelsMap", "PanelsMap.fomap", MakeMapText(body))};
     REQUIRE(map);
     mapper->ShowMap(map.as_ptr());
@@ -6100,6 +6103,215 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
 
         text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
         CHECK(text.find("Angle 30") == string::npos);
+    }
+
+    // A control inside a table lives in the id scope of the table instance, which the window id alone does not give
+    auto activate_table_item {[](nptr<ImGuiWindow> window, string_view table_label, string_view item_label) {
+        REQUIRE(window);
+
+        string table {table_label};
+        string item {item_label};
+        ImGui::ClearActiveID();
+        ImGui::ActivateItemByID(ImHashStr(item.c_str(), 0, window->GetID(table.c_str())));
+    }};
+
+    SECTION("TheWindowsMenuOpensTheGeometryViewer")
+    {
+        auto draw_menu {[&] { mapper->DrawMainPanelImGui(); }};
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+
+        draw_text(draw_menu);
+
+        auto menu_bar {ImGuiTestHarness::FindWindow("##MainMenuBar")};
+        REQUIRE(menu_bar);
+
+        ImGui::NewFrame();
+        ImGui::OpenPopupEx(ImHashStr("Windows", 0, ImHashStr("##MenuBar", 0, menu_bar->ID)), ImGuiPopupFlags_None);
+        REQUIRE_NOTHROW(draw_menu());
+        ImGui::Render();
+        draw_text(draw_menu);
+
+        auto menu_window {ImGuiTestHarness::FindWindow("Windows###Menu_00")};
+        REQUIRE(menu_window);
+        ImGui::ClearActiveID();
+        ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window.as_ptr(), "Geometry viewer"));
+        draw_text(draw_menu);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+    }
+
+    SECTION("ThePaletteButtonOpensTheViewerAtTheActivePrototype")
+    {
+        mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+        REQUIRE(mapper->ActiveItemProtos);
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+
+        auto select_proto {[&](string_view proto_name) {
+            hstring proto_id {mapper->Hashes.to_hashed_string(proto_name)};
+
+            for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+                if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                    mapper->SetActiveProtoIndex(i);
+                    return true;
+                }
+            }
+
+            return false;
+        }};
+
+        auto press_open_button {[&] {
+            for (int32_t frame {0}; frame < 2; frame++) {
+                draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+            }
+
+            activate_table_item(ImGuiTestHarness::FindWindow("Workspace"), "##WorkspaceTable", "Open in Geometry Viewer");
+            draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }};
+
+        // A prototype is shown at the direction it would be placed at
+        REQUIRE(select_proto(GEOMETRY_A));
+        mapper->PlaceItemDir = mdir {150};
+        press_open_button();
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == mapper->Hashes.to_hashed_string(GEOMETRY_A));
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {150});
+
+        // The palette and the map are not touched by the hand-over
+        CHECK(mapper->PlaceItemDir == mdir {150});
+        CHECK(map->GetItems().size() == 6);
+        CHECK_FALSE(mapper->CanUndo());
+
+        // The viewer draws the handed-over selection
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+
+        // A tile is placed at its own direction, not at the palette direction
+        mapper->GeoViewer->SetVisible(false);
+        REQUIRE(select_proto(GEOMETRY_BENCH_TILE));
+        mapper->PlaceItemDir = mdir {150};
+        press_open_button();
+
+        auto tile_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_TILE))};
+        REQUIRE(tile_proto);
+        REQUIRE(tile_proto->GetIsTile());
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetSelectedProto() == tile_proto->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == tile_proto->GetDir());
+
+        // A prototype without geometry offers no button
+        mapper->GeoViewer->SetVisible(false);
+        REQUIRE(select_proto(TILE_A));
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }
+
+        CHECK(text.find("Open in Geometry Viewer") == string::npos);
+        CHECK_FALSE(mapper->GeoViewer->IsVisible());
+    }
+
+    SECTION("TheInspectorButtonOpensTheViewerForTheSelectedItem")
+    {
+        auto press_open_button = [&](ptr<ItemHexView> item) {
+            mapper->SelectAdd(item);
+            REQUIRE(mapper->GetInspectorEntity() == item.as_ptr());
+
+            for (int32_t frame {0}; frame < 2; frame++) {
+                draw_text([&] { mapper->DrawInspectorImGui(); });
+            }
+
+            activate_table_item(ImGuiTestHarness::FindChildWindow("Inspector", {"##InspectorProps"}), "##InspectorGrid", "Open in Geometry Viewer");
+            draw_text([&] { mapper->DrawInspectorImGui(); });
+        };
+
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+        press_open_button(bench);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == bench->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == bench->GetPicMap());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == bench->GetDir());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {60});
+
+        // Another selected item replaces the selection of the viewer
+        mapper->SelectClear();
+        ptr<ItemHexView> other {map->GetItem(ident_t {11}).as_ptr()};
+        press_open_button(other);
+
+        CHECK(mapper->GeoViewer->GetSelectedProto() == other->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {90});
+    }
+
+    SECTION("AnItemWithItsOwnPictureKeepsTheRulesOfItsPrototype")
+    {
+        hstring angle_picture {mapper->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+
+        // The override prototype claims two hexes through its MultihexLines, whatever picture an item of it carries
+        ptr<ItemHexView> override_item {map->GetItem(ident_t {15}).as_ptr()};
+        auto override_proto {mapper->GetProtoItem(override_item->GetProtoId())};
+        REQUIRE(override_proto);
+        REQUIRE(override_proto->GetPicMap() != angle_picture);
+        override_item->SetPicMap(angle_picture);
+
+        mapper->OpenInGeometryViewer(override_item);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == override_item->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == angle_picture);
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {90});
+        CHECK(mapper->GeoViewer->IsFootprintOverridden());
+
+        for (size_t count : mapper->GeoViewer->GetAngleHexCounts()) {
+            CHECK(count == 2);
+        }
+
+        // A flattened prototype is not cut into strips, whatever picture an item of it carries
+        mapper->GeoViewer->SetVisible(false);
+
+        ptr<ItemHexView> flat_item {map->GetItem(ident_t {14}).as_ptr()};
+        flat_item->SetPicMap(angle_picture);
+
+        mapper->OpenInGeometryViewer(flat_item);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetSelectedProto() == flat_item->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == angle_picture);
+        CHECK_FALSE(mapper->GeoViewer->IsFootprintOverridden());
+
+        bool has_flat_rule {false};
+
+        for (const auto& [row_label, row_value] : mapper->GeoViewer->GetInfoRows()) {
+            has_flat_rule = has_flat_rule || (row_label == "Strips" && row_value == "Whole (flattened)");
+        }
+
+        CHECK(has_flat_rule);
+
+        // The nearest angle of the picture to the item Dir is the one in view
+        CHECK(mapper->GeoViewer->GetAngleIndex() == SpriteGeometryHelper::ResolveAngleIndex(*mapper->GetSpriteGeometry(angle_picture), flat_item->GetDir()));
+    }
+
+    SECTION("TheInspectorOffersNoViewerButtonForAnItemWithoutGeometry")
+    {
+        ptr<ItemHexView> tile {map->GetItem(ident_t {13}).as_ptr()};
+        mapper->SelectAdd(tile);
+        REQUIRE(mapper->GetInspectorEntity() == tile.as_ptr());
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        CHECK(text.find("Open in Geometry Viewer") == string::npos);
     }
 
     SECTION("AFrameWithEveryLayerDrawsForTheSelectionAndForTheWholeMap")

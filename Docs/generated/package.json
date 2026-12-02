@@ -139,6 +139,15 @@
       ],
       "description": "Standalone particle preview tool without packaged game resources.",
       "id": "package.target.ParticleViewer"
+    },
+    {
+      "name": "GeometryViewer",
+      "resource_mode": "none",
+      "required_packs": [
+        "NoRes"
+      ],
+      "description": "Standalone sprite geometry preview tool without packaged game resources.",
+      "id": "package.target.GeometryViewer"
     }
   ],
   "platforms": [
@@ -158,7 +167,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Native PE payloads with optional runtime DLLs, symbols, archives, and MSI. The -win7 keys resolve to canonical win32/win64 binary architectures and require a matching explicit POSTFIX when the build output is postfixed. arm64 is accepted as an existing package input, but the standard BuildTools platform registry does not provide a Windows arm64 build lane.",
       "id": "package.platform.Windows"
@@ -178,7 +188,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Native ELF payloads with optional runtime libraries and archives.",
       "id": "package.platform.Linux"
@@ -254,7 +265,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Retain the staged target directory after finalization.",
       "output": "<target-output>",
@@ -277,7 +289,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Create a deterministic ZIP beside the staged target directory.",
       "output": "<target-output>.zip",
@@ -300,7 +313,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Append the staged target directory to one package-wide ZIP; identical same-name members are stored once, while conflicting contents fail packaging.",
       "output": "<output>/<output-name>.zip",
@@ -320,7 +334,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Create an uncompressed tar archive.",
       "output": "<target-output>.tar",
@@ -340,7 +355,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Create a gzip-compressed tar archive.",
       "output": "<target-output>.tar.gz",
@@ -363,7 +379,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Merge the staged target directory into the package output root.",
       "output": "<output>",
@@ -416,7 +433,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Select debug binary inputs; Android uses assembleDebug.",
       "id": "package.pack.Debug"
@@ -436,7 +454,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Skip resource staging and embedded/config/build-name patching.",
       "id": "package.pack.NoRes"
@@ -560,7 +579,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Prepare one relocatable AppDir per architecture, role and profiling variant with a private ELF loader, GLIBC and dependency closure. Combine with an artifact token such as Raw or TarGz.",
       "id": "package.pack.Portable"
@@ -579,7 +599,8 @@
         "Mapper",
         "Baker",
         "AnimationViewer",
-        "ParticleViewer"
+        "ParticleViewer",
+        "GeometryViewer"
       ],
       "description": "Prepare a portable AppDir and emit a type-2 AppImage per architecture and binary variant using SHA256-pinned tools. Writable data lives outside the read-only image.",
       "output": "<target-output>-<binary-variant>-<arch>.AppImage",
@@ -627,8 +648,8 @@
   "cli": {
     "program": "package.py",
     "description": "FOnline packager",
-    "usage": "usage: package.py [-h] -maincfg MAINCFG -buildhash BUILDHASH -devname DEVNAME -nicename NICENAME -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer} -platform {Windows,Linux,Android,macOS,iOS,Web} -arch ARCH\n                  [-expect-client-runtime EXPECT_CLIENT_RUNTIME] -pack PACK -config CONFIG -input INPUT [-binary-output-postfix BINARY_OUTPUT_POSTFIX] -output OUTPUT [-resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}]\n                  [-resource-pack-jobs RESOURCE_PACK_JOBS] [-resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY] [-bundle-compress-level {0,1,2,3,4,5,6,7,8,9}] [-linux-portable-tools LINUX_PORTABLE_TOOLS]\n                  [-linux-extra-library LINUX_EXTRA_LIBRARY] [-linux-ca-setting LINUX_CA_SETTING] [-linux-ca-bundle LINUX_CA_BUNDLE]",
-    "help_output": "usage: package.py [-h] -maincfg MAINCFG -buildhash BUILDHASH -devname DEVNAME -nicename NICENAME -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer} -platform {Windows,Linux,Android,macOS,iOS,Web} -arch ARCH\n                  [-expect-client-runtime EXPECT_CLIENT_RUNTIME] -pack PACK -config CONFIG -input INPUT [-binary-output-postfix BINARY_OUTPUT_POSTFIX] -output OUTPUT [-resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}]\n                  [-resource-pack-jobs RESOURCE_PACK_JOBS] [-resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY] [-bundle-compress-level {0,1,2,3,4,5,6,7,8,9}] [-linux-portable-tools LINUX_PORTABLE_TOOLS]\n                  [-linux-extra-library LINUX_EXTRA_LIBRARY] [-linux-ca-setting LINUX_CA_SETTING] [-linux-ca-bundle LINUX_CA_BUNDLE]\n\nFOnline packager\n\noptions:\n  -h, --help            show this help message and exit\n  -maincfg MAINCFG      Main config path\n  -buildhash BUILDHASH  build hash\n  -devname DEVNAME      Dev game name\n  -nicename NICENAME    Representable game name\n  -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer}\n                        package target type\n  -platform {Windows,Linux,Android,macOS,iOS,Web}\n                        platform type\n  -arch ARCH            architectures to include (divided by +)\n  -expect-client-runtime EXPECT_CLIENT_RUNTIME\n                        Client variant whose runtime payload this server package must distribute, as Platform:arch[:postfix]. Repeatable\n  -pack PACK            package type\n  -config CONFIG        config name\n  -input INPUT          input dir (from FO_OUTPUT_PATH)\n  -binary-output-postfix BINARY_OUTPUT_POSTFIX\n                        suffix appended to binary output dir names\n  -output OUTPUT        output dir\n  -resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}\n                        override the resource pack compression level (zlib scale: 0 stores, 9 is the strongest)\n  -resource-pack-jobs RESOURCE_PACK_JOBS\n                        maximum concurrent resource archives (default: FO_RESOURCE_PACK_JOBS or 1)\n  -resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY\n                        explicit host FNV-1a library; otherwise discover it under input Binaries/BuildTools-*\n  -bundle-compress-level {0,1,2,3,4,5,6,7,8,9}\n                        override the bundle compression level (zlib scale: 0 stores, 9 is the strongest)\n  -linux-portable-tools LINUX_PORTABLE_TOOLS\n                        SHA256-verified Portable/AppImage tool cache (default: user cache directory)\n  -linux-extra-library LINUX_EXTRA_LIBRARY\n                        Explicit Linux dlopen library path or SONAME to bundle; repeatable\n  -linux-ca-setting LINUX_CA_SETTING\n                        Optional application setting that receives the bundled CA path, for native TLS consumers\n  -linux-ca-bundle LINUX_CA_BUNDLE\n                        CA certificate bundle to include (default: packaging environment system trust bundle)\n",
+    "usage": "usage: package.py [-h] -maincfg MAINCFG -buildhash BUILDHASH -devname DEVNAME -nicename NICENAME -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer,GeometryViewer} -platform {Windows,Linux,Android,macOS,iOS,Web} -arch ARCH\n                  [-expect-client-runtime EXPECT_CLIENT_RUNTIME] -pack PACK -config CONFIG -input INPUT [-binary-output-postfix BINARY_OUTPUT_POSTFIX] -output OUTPUT [-resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}]\n                  [-resource-pack-jobs RESOURCE_PACK_JOBS] [-resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY] [-bundle-compress-level {0,1,2,3,4,5,6,7,8,9}] [-linux-portable-tools LINUX_PORTABLE_TOOLS]\n                  [-linux-extra-library LINUX_EXTRA_LIBRARY] [-linux-ca-setting LINUX_CA_SETTING] [-linux-ca-bundle LINUX_CA_BUNDLE]",
+    "help_output": "usage: package.py [-h] -maincfg MAINCFG -buildhash BUILDHASH -devname DEVNAME -nicename NICENAME -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer,GeometryViewer} -platform {Windows,Linux,Android,macOS,iOS,Web} -arch ARCH\n                  [-expect-client-runtime EXPECT_CLIENT_RUNTIME] -pack PACK -config CONFIG -input INPUT [-binary-output-postfix BINARY_OUTPUT_POSTFIX] -output OUTPUT [-resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}]\n                  [-resource-pack-jobs RESOURCE_PACK_JOBS] [-resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY] [-bundle-compress-level {0,1,2,3,4,5,6,7,8,9}] [-linux-portable-tools LINUX_PORTABLE_TOOLS]\n                  [-linux-extra-library LINUX_EXTRA_LIBRARY] [-linux-ca-setting LINUX_CA_SETTING] [-linux-ca-bundle LINUX_CA_BUNDLE]\n\nFOnline packager\n\noptions:\n  -h, --help            show this help message and exit\n  -maincfg MAINCFG      Main config path\n  -buildhash BUILDHASH  build hash\n  -devname DEVNAME      Dev game name\n  -nicename NICENAME    Representable game name\n  -target {Server,Client,Mapper,Baker,AnimationViewer,ParticleViewer,GeometryViewer}\n                        package target type\n  -platform {Windows,Linux,Android,macOS,iOS,Web}\n                        platform type\n  -arch ARCH            architectures to include (divided by +)\n  -expect-client-runtime EXPECT_CLIENT_RUNTIME\n                        Client variant whose runtime payload this server package must distribute, as Platform:arch[:postfix]. Repeatable\n  -pack PACK            package type\n  -config CONFIG        config name\n  -input INPUT          input dir (from FO_OUTPUT_PATH)\n  -binary-output-postfix BINARY_OUTPUT_POSTFIX\n                        suffix appended to binary output dir names\n  -output OUTPUT        output dir\n  -resource-pack-compress-level {0,1,2,3,4,5,6,7,8,9}\n                        override the resource pack compression level (zlib scale: 0 stores, 9 is the strongest)\n  -resource-pack-jobs RESOURCE_PACK_JOBS\n                        maximum concurrent resource archives (default: FO_RESOURCE_PACK_JOBS or 1)\n  -resource-pack-hash-library RESOURCE_PACK_HASH_LIBRARY\n                        explicit host FNV-1a library; otherwise discover it under input Binaries/BuildTools-*\n  -bundle-compress-level {0,1,2,3,4,5,6,7,8,9}\n                        override the bundle compression level (zlib scale: 0 stores, 9 is the strongest)\n  -linux-portable-tools LINUX_PORTABLE_TOOLS\n                        SHA256-verified Portable/AppImage tool cache (default: user cache directory)\n  -linux-extra-library LINUX_EXTRA_LIBRARY\n                        Explicit Linux dlopen library path or SONAME to bundle; repeatable\n  -linux-ca-setting LINUX_CA_SETTING\n                        Optional application setting that receives the bundled CA path, for native TLS consumers\n  -linux-ca-bundle LINUX_CA_BUNDLE\n                        CA certificate bundle to include (default: packaging environment system trust bundle)\n",
     "arguments": [
       {
         "id": "package.cli.argument.maincfg",
@@ -701,7 +722,8 @@
           "Mapper",
           "Baker",
           "AnimationViewer",
-          "ParticleViewer"
+          "ParticleViewer",
+          "GeometryViewer"
         ],
         "default": null,
         "type": null,
@@ -965,7 +987,7 @@
   "summary": {
     "clause_count": 2,
     "option_count": 1,
-    "target_count": 6,
+    "target_count": 7,
     "platform_count": 6,
     "implemented_platform_count": 4,
     "pack_count": 19,
@@ -973,5 +995,5 @@
     "artifact_pack_count": 9,
     "cli_argument_count": 21
   },
-  "contract_digest": "29d98129772bfb19f5887816c1f5328cd4504db3d28ad377c3035bd1ae4e2934"
+  "contract_digest": "90f7c8382f43ab087f3970652380b0d3e54931d6c5052ad22a94d1f089cbbdb4"
 }

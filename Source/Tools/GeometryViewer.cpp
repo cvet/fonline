@@ -12,7 +12,10 @@ FO_BEGIN_NAMESPACE
 // Render target of the view; the main hex centre is pinned a little below its middle
 static constexpr isize32 VIEW_SIZE {640, 520};
 static constexpr ipos32 VIEW_ANCHOR {VIEW_SIZE.width / 2, VIEW_SIZE.height * 3 / 5};
-static constexpr float32_t LIST_WIDTH {260.0f};
+static constexpr float32_t DEFAULT_LIST_WIDTH {260.0f};
+static constexpr float32_t MIN_LIST_WIDTH {160.0f};
+static constexpr float32_t MAX_LIST_WIDTH {720.0f};
+static constexpr float32_t SPLITTER_WIDTH {6.0f};
 static constexpr float32_t INPUT_WIDTH {120.0f};
 static constexpr float32_t MIN_ZOOM {0.25f};
 static constexpr float32_t MAX_ZOOM {8.0f};
@@ -43,6 +46,7 @@ static constexpr ImVec4 REMOVED_TEXT_COLOR {1.0f, 0.27f, 0.78f, 1.0f};
 
 static constexpr string_view SETTING_LAYOUT {"ImGuiLayout"};
 static constexpr string_view SETTING_ZOOM {"Zoom"};
+static constexpr string_view SETTING_LIST_WIDTH {"ListWidth"};
 static constexpr string_view SETTING_LAYERS {"Layers"};
 static constexpr string_view SETTING_GRID {"Grid"};
 static constexpr string_view SETTING_TAB {"Tab"};
@@ -137,6 +141,33 @@ static void AddOutline(vector<PrimitivePoint>& lines, const vector<ipos32>& outl
     }
 }
 
+auto GeometryViewer::GetCommonDirectory(const vector<hstring>& names) -> string
+{
+    if (names.empty()) {
+        return {};
+    }
+
+    string_view first {names.front().as_str()};
+    size_t common {first.size()};
+
+    for (hstring name : names) {
+        string_view current {name.as_str()};
+        size_t limit {std::min(common, current.size())};
+        size_t same {0};
+
+        while (same < limit && first[same] == current[same]) {
+            same++;
+        }
+
+        common = same;
+    }
+
+    // Only a whole directory is shared, never the start of a file name
+    size_t slash {first.substr(0, common).rfind('/')};
+
+    return slash == string_view::npos ? string {} : string {first.substr(0, slash + 1)};
+}
+
 GeometryViewer::GeometryViewer(ptr<BaseEngine> engine, ptr<SpriteManager> spr_mngr, ptr<ResourceManager> res_mngr) :
     _engine {engine},
     _sprMngr {spr_mngr},
@@ -183,6 +214,7 @@ void GeometryViewer::LoadSettings()
     _zoom = std::clamp(numeric_cast<float32_t>(_settings.GetFloat(SETTING_ZOOM, numeric_cast<float64_t>(_zoom))), MIN_ZOOM, MAX_ZOOM);
     _layers = numeric_cast<uint8_t>(_settings.GetInt(SETTING_LAYERS, numeric_cast<int64_t>(_layers)) & numeric_cast<int64_t>(LAYER_MASK));
     _drawGrid = _settings.GetBool(SETTING_GRID, _drawGrid);
+    SetListWidth(numeric_cast<float32_t>(_settings.GetFloat(SETTING_LIST_WIDTH, numeric_cast<float64_t>(DEFAULT_LIST_WIDTH))));
 
     // The last selection is restored only while it still exists, because content may have changed since the last run
     string last_proto {_settings.GetString(SETTING_PROTO)};
@@ -221,6 +253,7 @@ void GeometryViewer::SaveSettings()
     }
 
     _settings.SetFloat(SETTING_ZOOM, numeric_cast<float64_t>(_zoom));
+    _settings.SetFloat(SETTING_LIST_WIDTH, numeric_cast<float64_t>(_listWidth));
     _settings.SetInt(SETTING_LAYERS, numeric_cast<int64_t>(_layers));
     _settings.SetBool(SETTING_GRID, _drawGrid);
     _settings.SetInt(SETTING_TAB, _tab == GeometryViewerTab::Prototypes ? 1 : 0);
@@ -303,6 +336,14 @@ void GeometryViewer::ApplyFilter()
             _filteredProtos.emplace_back(proto_id);
         }
     }
+
+    _picturesDirectory = GetCommonDirectory(_filteredPictures);
+    _protosDirectory = GetCommonDirectory(_filteredProtos);
+}
+
+void GeometryViewer::SetListWidth(float32_t width) noexcept
+{
+    _listWidth = std::clamp(width, MIN_LIST_WIDTH, MAX_LIST_WIDTH);
 }
 
 void GeometryViewer::SetTab(GeometryViewerTab tab) noexcept
@@ -338,8 +379,16 @@ void GeometryViewer::Select(hstring proto, mdir dir)
     auto proto_item {_engine->GetProtoItem(proto)};
     FO_VERIFY_AND_THROW(proto_item, "Item prototype is unknown", proto);
 
-    hstring picture {proto_item->GetPicMap()};
-    FO_VERIFY_AND_THROW(_engine->GetSpriteGeometry(picture), "Item prototype picture has no sprite geometry", proto, picture);
+    Select(proto_item->GetPicMap(), proto, dir);
+}
+
+void GeometryViewer::Select(hstring picture, hstring proto, mdir dir)
+{
+    FO_VERIFY_AND_THROW(_engine->GetProtoItem(proto), "Item prototype is unknown", proto);
+
+    auto baked {_engine->GetSpriteGeometry(picture)};
+    FO_VERIFY_AND_THROW(baked, "Item prototype picture has no sprite geometry", proto, picture);
+    FO_VERIFY_AND_THROW(!baked->Angles.empty(), "Picture sprite geometry has no angles", picture);
 
     SelectPicture(picture, proto, numeric_cast<int32_t>(dir.angle()));
 
@@ -771,13 +820,29 @@ void GeometryViewer::Draw()
         _visible = keep_open;
     }
 
-    if (ImGui::BeginChild("List", {LIST_WIDTH, 0.0f}, ImGuiChildFlags_Borders)) {
+    if (ImGui::BeginChild("List", {_listWidth, 0.0f}, ImGuiChildFlags_Borders)) {
         DrawList();
     }
 
     ImGui::EndChild();
 
-    ImGui::SameLine();
+    // The splitter between the list and the view moves with the mouse and keeps its width in the settings
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::InvisibleButton("##ListSplitter", {SPLITTER_WIDTH, ImGui::GetContentRegionAvail().y});
+
+    bool splitter_hot {ImGui::IsItemHovered() || ImGui::IsItemActive()};
+
+    if (splitter_hot) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    }
+
+    if (ImGui::IsItemActive()) {
+        SetListWidth(_listWidth + ImGui::GetIO().MouseDelta.x);
+    }
+
+    ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(splitter_hot ? ImGuiCol_SeparatorActive : ImGuiCol_Separator));
+
+    ImGui::SameLine(0.0f, 0.0f);
 
     if (ImGui::BeginChild("View", {numeric_cast<float32_t>(VIEW_SIZE.width) + 16.0f, 0.0f}, ImGuiChildFlags_Borders)) {
         DrawView();
@@ -827,6 +892,14 @@ void GeometryViewer::DrawList()
         }
 
         const vector<hstring>& entries {is_pictures ? _filteredPictures : _filteredProtos};
+        const string& directory {is_pictures ? _picturesDirectory : _protosDirectory};
+
+        // The directory every listed name shares is told once, and the names below are relative to it
+        if (!directory.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", directory.c_str());
+            ImGui::PopTextWrapPos();
+        }
 
         if (ImGui::BeginChild("Entries", {0.0f, 0.0f}, ImGuiChildFlags_None)) {
             ImGuiListClipper clipper {};
@@ -835,7 +908,7 @@ void GeometryViewer::DrawList()
             while (clipper.Step()) {
                 for (int32_t row {clipper.DisplayStart}; row < clipper.DisplayEnd; row++) {
                     hstring entry {entries[numeric_cast<size_t>(row)]};
-                    string label {entry.as_str()};
+                    string label {entry.as_str().substr(directory.size())};
                     bool selected {is_pictures ? (!_proto && entry == _picture) : entry == _proto};
 
                     if (ImGui::Selectable(label.c_str(), selected)) {
@@ -847,9 +920,13 @@ void GeometryViewer::DrawList()
                         }
                     }
 
-                    // A prototype is told apart from its siblings by the picture it shows
-                    if (!is_pictures && ImGui::IsItemHovered()) {
-                        if (auto proto {_engine->GetProtoItem(entry)}) {
+                    // A picture shows its full path, and a prototype is told apart from its siblings by the picture it shows
+                    if (ImGui::IsItemHovered()) {
+                        if (is_pictures) {
+                            string path {entry.as_str()};
+                            ImGui::SetTooltip("%s", path.c_str());
+                        }
+                        else if (auto proto {_engine->GetProtoItem(entry)}) {
                             string picture {proto->GetPicMap().as_str()};
                             ImGui::SetTooltip("%s", picture.c_str());
                         }

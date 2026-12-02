@@ -10,7 +10,8 @@ FO_BEGIN_NAMESPACE
 class SettingsStorageImpl;
 
 // Per-user tool and editor settings, scoped by application name so tools never collide. Persistence is
-// best-effort: a backend failure is logged rather than thrown, so no tool dies over unsaved settings
+// best-effort: a backend failure is logged rather than thrown, so no tool dies over unsaved settings. A unit test
+// run reads and writes separate "<name>.Tests" stores, so it leaves the settings of a developer alone
 class SettingsStorage
 {
 public:

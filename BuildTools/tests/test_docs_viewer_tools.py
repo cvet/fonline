@@ -26,7 +26,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             flags=re.MULTILINE | re.DOTALL,
         )
 
-    def test_cmake_creates_both_viewers_with_mapper(self) -> None:
+    def test_cmake_creates_every_viewer_with_mapper(self) -> None:
         applications = (
             ENGINE_ROOT / "BuildTools/cmake/stages/Applications.cmake"
         ).read_text(encoding="utf-8")
@@ -41,7 +41,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("if(FO_BUILD_MAPPER)", applications)
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             self.assertIn(
                 f"AddExecutableApplication(${{FO_DEV_NAME}}_{viewer}",
                 applications,
@@ -61,7 +61,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             )
 
     def test_standalone_hosts_use_viewer_only_client_services(self) -> None:
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             source = (
                 ENGINE_ROOT / f"Source/Applications/{viewer}App.cpp"
             ).read_text(encoding="utf-8")
@@ -140,6 +140,26 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('SettingsStorage _settings {"ParticleViewer"}', header)
 
+    def test_geometry_viewer_controls_match_source(self) -> None:
+        source = (
+            ENGINE_ROOT / "Source/Tools/GeometryViewer.cpp"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "GetSpriteGeometries()",
+            "SpriteGeometryOverlay::ResolvePicture(",
+            "SpriteGeometryOverlay::GetOverrideError(",
+            "GetBoxLine()",
+            "void GeometryViewer::Select(hstring picture)",
+            "void GeometryViewer::Select(hstring proto, mdir dir)",
+        ):
+            self.assertIn(marker, source)
+
+        header = (
+            ENGINE_ROOT / "Source/Tools/GeometryViewer.h"
+        ).read_text(encoding="utf-8")
+        self.assertIn('SettingsStorage _settings {"GeometryViewer"}', header)
+
     def test_settings_and_package_boundaries_are_current(self) -> None:
         settings = (
             ENGINE_ROOT / "Source/Common/SettingsStorage.cpp"
@@ -156,7 +176,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         targets = {
             target["name"]: target for target in package["targets"]
         }
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             self.assertEqual(targets[viewer]["resource_mode"], "none")
             self.assertEqual(targets[viewer]["required_packs"], ["NoRes"])
 
@@ -164,12 +184,16 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             if platform["name"] in ("Windows", "Linux"):
                 self.assertIn("AnimationViewer", platform["targets"])
                 self.assertIn("ParticleViewer", platform["targets"])
+                self.assertIn("GeometryViewer", platform["targets"])
             else:
                 self.assertNotIn(
                     "AnimationViewer", platform.get("targets", [])
                 )
                 self.assertNotIn(
                     "ParticleViewer", platform.get("targets", [])
+                )
+                self.assertNotIn(
+                    "GeometryViewer", platform.get("targets", [])
                 )
 
     def test_guides_cover_build_review_evidence_and_locale_parity(self) -> None:

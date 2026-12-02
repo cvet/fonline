@@ -15,6 +15,7 @@
 #include "EffectManager.h"
 #include "Entity.h"
 #include "Geometry.h"
+#include "GeometryViewer.h"
 #include "ImGuiStuff.h"
 #include "ItemHexView.h"
 #include "ItemView.h"
@@ -171,6 +172,8 @@ public:
     void ProcessMapperInputEvent(const InputEvent& ev);
     void DrawMapperFrame();
     void DrawGeometryLayers();
+    void OpenInGeometryViewer(hstring proto_id, mdir dir);
+    void OpenInGeometryViewer(ptr<const ItemHexView> item);
     void HandleMapperKeyboardEvent(const InputEvent& ev);
     void HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
     void HandleShiftMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
@@ -363,6 +366,7 @@ public:
     bool CritterAnimationsWindowVisible {};
     unique_nptr<AnimationViewer> AnimViewer {};
     unique_nptr<ParticleViewer> PartViewer {};
+    unique_nptr<GeometryViewer> GeoViewer {};
     bool ScriptCallWindowVisible {};
     bool MapListWindowVisible {};
     bool MapWindowVisible {};

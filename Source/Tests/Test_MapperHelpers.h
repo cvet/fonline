@@ -69,6 +69,105 @@ namespace MapperTests
         return settings;
     }
 
+    // The viewer persists into the per-user store, so a test saves what a developer has there and restores it
+    class ViewerSettingsGuard final
+    {
+    public:
+        ViewerSettingsGuard()
+        {
+            SettingsStorage store {"GeometryViewer"};
+
+            for (string_view key : STRING_KEYS) {
+                if (store.HasKey(key)) {
+                    _strings.emplace_back(string {key}, store.GetString(key));
+                }
+            }
+
+            for (string_view key : INT_KEYS) {
+                if (store.HasKey(key)) {
+                    _ints.emplace_back(string {key}, store.GetInt(key));
+                }
+            }
+
+            for (string_view key : FLOAT_KEYS) {
+                if (store.HasKey(key)) {
+                    _floats.emplace_back(string {key}, store.GetFloat(key));
+                }
+            }
+
+            for (string_view key : BOOL_KEYS) {
+                if (store.HasKey(key)) {
+                    _bools.emplace_back(string {key}, store.GetBool(key));
+                }
+            }
+
+            Clear();
+        }
+
+        ViewerSettingsGuard(const ViewerSettingsGuard&) = delete;
+        ViewerSettingsGuard(ViewerSettingsGuard&&) noexcept = delete;
+        auto operator=(const ViewerSettingsGuard&) = delete;
+        auto operator=(ViewerSettingsGuard&&) noexcept = delete;
+
+        ~ViewerSettingsGuard()
+        {
+            safe_call([this] {
+                Clear();
+
+                SettingsStorage store {"GeometryViewer"};
+
+                for (const auto& [key, value] : _strings) {
+                    store.SetString(key, value);
+                }
+
+                for (const auto& [key, value] : _ints) {
+                    store.SetInt(key, value);
+                }
+
+                for (const auto& [key, value] : _floats) {
+                    store.SetFloat(key, value);
+                }
+
+                for (const auto& [key, value] : _bools) {
+                    store.SetBool(key, value);
+                }
+            });
+        }
+
+        // A fresh store, so the layers, zoom and last selection of a developer never leak into a test
+        static void Clear()
+        {
+            SettingsStorage store {"GeometryViewer"};
+
+            for (string_view key : STRING_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : INT_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : FLOAT_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : BOOL_KEYS) {
+                store.Remove(key);
+            }
+        }
+
+    private:
+        static constexpr array<string_view, 3> STRING_KEYS {"ImGuiLayout", "SelectedPicture", "SelectedProto"};
+        static constexpr array<string_view, 3> INT_KEYS {"Layers", "Tab", "SelectedDir"};
+        static constexpr array<string_view, 1> FLOAT_KEYS {"Zoom"};
+        static constexpr array<string_view, 1> BOOL_KEYS {"Grid"};
+
+        vector<pair<string, string>> _strings {};
+        vector<pair<string, int64_t>> _ints {};
+        vector<pair<string, float64_t>> _floats {};
+        vector<pair<string, bool>> _bools {};
+    };
+
 #if FO_ANGELSCRIPT_SCRIPTING
     inline auto MakeMapperScriptBinary(const FileSystem& metadata_resources) -> vector<uint8_t>
     {

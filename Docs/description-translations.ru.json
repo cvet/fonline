@@ -18377,6 +18377,10 @@
           "source_sha256": "44ce3ac7d69598d5da2dff7dcdbf54c588134a57fd778c9d6024077b4263143b",
           "translation": "Бинарный файл хоста/runtime клиента и ресурсы клиента."
         },
+        "/targets/@id=package.target.GeometryViewer/description": {
+          "source_sha256": "3b7f1a94f913bbcd80cea4e6f20de3031c970d210302ec2b7db3b99fe981f925",
+          "translation": "Автономный инструмент предварительного просмотра геометрии спрайтов без упакованных игровых ресурсов."
+        },
         "/targets/@id=package.target.Mapper/description": {
           "source_sha256": "feaaba6d783cfa9efd74b77143f6e30c4b4fc1078fda4d1ae22f51a34b4983b0",
           "translation": "Бинарный файл Mapper без упакованных игровых ресурсов."

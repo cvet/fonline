@@ -88,6 +88,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
     AnimViewer = safe_alloc::make_unique<AnimationViewer>(this, &SprMngr, &ResMngr, &CritterFrames, &GameTime);
     PartViewer = safe_alloc::make_unique<ParticleViewer>(this, &SprMngr, &ResMngr);
+    GeoViewer = safe_alloc::make_unique<GeometryViewer>(this, &SprMngr, &ResMngr);
 
     SprMngr.BeginScene();
     SprMngr.EndScene();
@@ -189,6 +190,7 @@ void MapperEngine::Shutdown()
 
     AnimViewer->SaveSettings();
     PartViewer->SaveSettings();
+    GeoViewer->SaveSettings();
     ParticleEditors.Shutdown();
 
     while (!LoadedMaps.empty()) {
@@ -680,6 +682,10 @@ void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
         return;
     }
 
+    if (ImGui::SmallButton("Open in Geometry Viewer")) {
+        OpenInGeometryViewer(proto->GetProtoId(), proto->GetIsTile() ? proto->GetDir() : PlaceItemDir);
+    }
+
     if (!ImGui::BeginChild("##GeometryAnglePreview", {0.0f, GEOMETRY_PREVIEW_CELL_HEIGHT + GEOMETRY_PREVIEW_CAPTION_HEIGHT}, true, ImGuiWindowFlags_HorizontalScrollbar)) {
         ImGui::EndChild();
         return;
@@ -742,6 +748,20 @@ void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
     }
 
     ImGui::EndChild();
+}
+
+// Hands a prototype and the direction it is placed or shown at to the viewer and brings the viewer up
+void MapperEngine::OpenInGeometryViewer(hstring proto_id, mdir dir)
+{
+    GeoViewer->Select(proto_id, dir);
+    GeoViewer->SetVisible(true);
+}
+
+// An item may carry a picture of its own, which the viewer shows with the rules of the item prototype
+void MapperEngine::OpenInGeometryViewer(ptr<const ItemHexView> item)
+{
+    GeoViewer->Select(item->GetPicMap(), item->GetProtoId(), item->GetDir());
+    GeoViewer->SetVisible(true);
 }
 
 void MapperEngine::ProcessRightMouseInertia()
@@ -1725,6 +1745,11 @@ void MapperEngine::DrawMainPanelImGui()
                 PartViewer->SetVisible(particle_viewer_visible);
             }
 
+            bool geometry_viewer_visible {GeoViewer->IsVisible()};
+            if (ImGui::MenuItem("Geometry viewer", nullptr, &geometry_viewer_visible)) {
+                GeoViewer->SetVisible(geometry_viewer_visible);
+            }
+
             ImGui::MenuItem("Script call", nullptr, &ScriptCallWindowVisible);
             ImGui::MenuItem("Map browser", nullptr, &MapListWindowVisible);
             ImGui::MenuItem("Controls", nullptr, &MapWindowVisible, !!_curMap);
@@ -1895,6 +1920,7 @@ void MapperEngine::DrawMainPanelImGui()
 
     AnimViewer->Draw();
     PartViewer->Draw();
+    GeoViewer->Draw();
     DrawScriptCallWindowImGui();
     DrawMapListWindowImGui();
     DrawMapWindowImGui();
@@ -3079,6 +3105,20 @@ void MapperEngine::DrawInspectorImGui()
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4 {1.0f, 0.55f, 0.25f, 1.0f});
                     draw_summary_row("Warning", warning);
                     ImGui::PopStyleColor();
+                }
+
+                if (GetSpriteGeometry(hex_item->GetPicMap())) {
+                    ImGui::TableNextRow(ImGuiTableRowFlags_None, ImGui::GetFrameHeightWithSpacing() + 2.0f);
+                    ImGui::TableNextColumn();
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, left_column_bg);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted("Geometry viewer");
+                    ImGui::TableNextColumn();
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, readonly_value_bg);
+
+                    if (ImGui::SmallButton("Open in Geometry Viewer")) {
+                        OpenInGeometryViewer(hex_item.as_ptr());
+                    }
                 }
             }
 

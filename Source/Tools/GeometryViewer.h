@@ -49,6 +49,9 @@ public:
     static constexpr ucolor InspectedHexColor {255, 255, 90};
     static constexpr string_view FootprintOverrideNote {"The footprint of this prototype comes from its MultihexLines override, so a box try-on changes only the picture-level geometry"};
 
+    // The longest directory (with its trailing slash) that every name starts with, or empty when they share none
+    static auto GetCommonDirectory(const vector<hstring>& names) -> string;
+
     GeometryViewer() = delete;
     GeometryViewer(ptr<BaseEngine> engine, ptr<SpriteManager> spr_mngr, ptr<ResourceManager> res_mngr);
     GeometryViewer(const GeometryViewer&) = delete;
@@ -72,6 +75,10 @@ public:
     [[nodiscard]] auto GetLayers() const noexcept -> uint8_t { return _layers; }
     [[nodiscard]] auto IsGridVisible() const noexcept -> bool { return _drawGrid; }
     [[nodiscard]] auto GetZoom() const noexcept -> float32_t { return _zoom; }
+    [[nodiscard]] auto GetListWidth() const noexcept -> float32_t { return _listWidth; }
+    // The directory shown once above each list; the names below it are relative to it
+    [[nodiscard]] auto GetPicturesDirectory() const noexcept -> const string& { return _picturesDirectory; }
+    [[nodiscard]] auto GetProtosDirectory() const noexcept -> const string& { return _protosDirectory; }
 
     [[nodiscard]] auto GetBakedGeometry() const noexcept -> nptr<const SpriteGeometry> { return _baked; }
     // The baked angles, or the angles recomputed by an applied try-on
@@ -113,11 +120,14 @@ public:
     // The geometry of a picture, or of the picture of an item prototype shown at a direction
     void Select(hstring picture);
     void Select(hstring proto, mdir dir);
+    // A prototype shown with a picture of its own, as an item that overrides the picture of its prototype
+    void Select(hstring picture, hstring proto, mdir dir);
     void SelectAngle(size_t index);
     void StepAngle(int32_t step);
     void SetLayers(uint8_t layers);
     void SetGridVisible(bool visible) noexcept { _drawGrid = visible; }
     void SetZoom(float32_t zoom) noexcept;
+    void SetListWidth(float32_t width) noexcept;
     void SetTryOnEnabled(bool enabled);
     void SetTryOnBox(const SpriteGeometryBox& box);
     void SetTryOnCoverage(int32_t coverage);
@@ -173,6 +183,9 @@ private:
     bool _forceTab {};
     array<char, 128> _filterBuf {};
     string _filter {};
+    string _picturesDirectory {};
+    string _protosDirectory {};
+    float32_t _listWidth {};
 
     // Selection: a picture, optionally through a prototype, at a direction in degrees
     hstring _picture {};

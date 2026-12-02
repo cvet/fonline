@@ -34048,7 +34048,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 307
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -34088,7 +34088,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 310
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -34128,7 +34128,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 313
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -34175,7 +34175,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 304
+        "line": 307
       },
       "contract": {
         "explicit": true,

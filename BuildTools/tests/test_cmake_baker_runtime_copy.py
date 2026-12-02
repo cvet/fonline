@@ -145,7 +145,7 @@ def test_stage_copies_baker_next_to_exactly_the_prebaking_executables(tmp_path: 
     assert {'Probe_Client', 'Probe_ClientHeadless', 'Probe_Server', 'Probe_ServerHeadless'} <= expected
     assert ('Probe_ServerService' in expected) == (platform == 'windows')
     assert ('Probe_ServerDaemon' in expected) == (platform == 'linux')
-    for tool in ('Mapper', 'AnimationViewer', 'ParticleViewer', 'ASCompiler', 'ManagedScriptBaker', 'Baker', 'BakerLib'):
+    for tool in ('Mapper', 'AnimationViewer', 'ParticleViewer', 'GeometryViewer', 'ASCompiler', 'ManagedScriptBaker', 'Baker', 'BakerLib'):
         assert f'Probe_{tool}' in targets
         assert f'Probe_{tool}' not in consumers
 
