@@ -100,18 +100,21 @@ static void BuildBoxLayer(SpriteGeometryOverlayData& data, const SpriteGeometryB
     AddLine(data.Lines, ipos32 {base_center.x, base_center.y - BASE_CENTER_CROSS_HALF_SIZE}, ipos32 {base_center.x, base_center.y + BASE_CENTER_CROSS_HALF_SIZE}, SpriteGeometryOverlay::BaseCenterColor);
 }
 
+// The base of the box on the ground of a map whose main hex is origin_raw
+static auto GetBoxBaseAtHex(const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, ipos32 origin_raw) -> vector<fpos32>
+{
+    fpos32 origin_ground {SpriteGeometryHelper::GetHexGroundPos(origin_raw)};
+
+    return SpriteGeometryHelper::GetBoxBasePolygon(box, angle.Angle, fpos32 {angle.GroundShift.x + origin_ground.x, angle.GroundShift.y + origin_ground.y});
+}
+
 // Coverage is always the box coverage, while the occupied hexes follow the effective footprint lines
 static void BuildFootprintLayer(SpriteGeometryOverlayData& data, const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, const vector<uint8_t>& footprint_lines, mpos hex, msize map_size)
 {
     ipos32 origin_raw {ipos32(hex)};
-    fpos32 origin_ground {SpriteGeometryHelper::GetHexGroundPos(origin_raw)};
-    vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, angle.Angle, fpos32 {angle.GroundShift.x + origin_ground.x, angle.GroundShift.y + origin_ground.y})};
+    vector<fpos32> base {GetBoxBaseAtHex(box, angle, origin_raw)};
     vector<fpos32> cell {SpriteGeometryHelper::GetCellPolygon()};
-    vector<ipos32> cell_outline {};
-
-    for (const fpos32& point : cell) {
-        cell_outline.emplace_back(ProjectGroundPoint(point, 0.0f));
-    }
+    vector<ipos32> cell_outline {SpriteGeometryOverlay::GetHexOutline()};
 
     AddPolygonOutline(data.Lines, cell_outline, ipos32 {}, SpriteGeometryOverlay::MainHexColor);
 
@@ -221,16 +224,6 @@ static auto BuildLocal(const SpriteGeometryBox& box, const SpriteGeometryAngle& 
     return data;
 }
 
-// A virtual hex far from every border keeps the whole footprint inside the virtual map
-static auto BuildVirtual(hstring pic_map, const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, const vector<uint8_t>& footprint_lines, bool is_cut_into_strips, uint8_t layers) -> SpriteGeometryOverlayData
-{
-    mpos hex {50, 50};
-    msize map_size {100, 100};
-    vector<ItemStrip> strips {is_cut_into_strips ? ItemFootprint::GetAngleStrips(pic_map, angle, hex, map_size) : vector<ItemStrip> {}};
-
-    return BuildLocal(box, angle, hex, map_size, layers, footprint_lines, strips, 0.0f);
-}
-
 static auto BuildPrototype(const EngineMetadata& metadata, const ItemProperties& proto, mdir dir, bool is_override_applied, uint8_t layers) -> SpriteGeometryOverlayData
 {
     hstring pic_map {proto.GetPicMap()};
@@ -243,10 +236,27 @@ static auto BuildPrototype(const EngineMetadata& metadata, const ItemProperties&
 
     vector<uint8_t> footprint_lines {is_override_applied ? ItemFootprint::GetLines(metadata, proto, dir) : angle->MultihexLines};
 
-    return BuildVirtual(pic_map, geometry->Box, *angle, footprint_lines, ItemFootprint::IsCutIntoStrips(proto), layers);
+    return SpriteGeometryOverlay::BuildResolved(pic_map, geometry->Box, *angle, footprint_lines, ItemFootprint::IsCutIntoStrips(proto), layers);
 }
 
-// An override recomputes the angle by the baker algorithm, otherwise the baked angle is kept
+// An override is validated as the baker validates a fofrm Box and its yaw is folded the same way, so no invalid input
+// reaches ComputeAngle
+static auto NormalizeBoxOverride(const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> optional<SpriteGeometryBox>
+{
+    string error {SpriteGeometryOverlay::GetOverrideError(box_override, coverage_override)};
+    FO_VERIFY_AND_THROW(error.empty(), "Sprite geometry override is invalid", error);
+
+    if (!box_override.has_value()) {
+        return std::nullopt;
+    }
+
+    SpriteGeometryBox box {box_override.value()};
+    box.Yaw = SpriteGeometryHelper::NormalizeBoxYaw(box.Yaw);
+
+    return box;
+}
+
+// An override recomputes the angle by the baker algorithm, otherwise the baked angle is kept; the override is normalized
 static auto ResolveAngle(const SpriteGeometry& geometry, size_t angle_index, const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> SpriteGeometryAngle
 {
     const SpriteGeometryAngle& baked {geometry.Angles[angle_index]};
@@ -256,23 +266,6 @@ static auto ResolveAngle(const SpriteGeometry& geometry, size_t angle_index, con
     }
 
     return SpriteGeometryHelper::ComputeAngle(box_override.value_or(geometry.Box), baked.Angle, coverage_override.value_or(geometry.FootprintCoverage));
-}
-
-static auto CollectWarnings(const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, bool is_footprint_override, nptr<const Sprite> sprite, ipos32 sprite_offset, float32_t elevation) -> vector<string>
-{
-    vector<string> warnings {};
-
-    if (is_footprint_override) {
-        warnings.emplace_back("MultihexLines override the sprite-geometry footprint, so the mechanics ignore the box");
-    }
-
-    if (sprite) {
-        for (string& warning : SpriteGeometryOverlay::GetSpriteWarnings(box, angle, *sprite, sprite_offset, elevation)) {
-            warnings.emplace_back(std::move(warning));
-        }
-    }
-
-    return warnings;
 }
 
 auto SpriteGeometryOverlay::IsLayerEnabled(uint8_t layers, SpriteGeometryLayer layer) -> bool
@@ -334,9 +327,36 @@ auto SpriteGeometryOverlay::BuildPicture(const EngineMetadata& metadata, hstring
 
     FO_VERIFY_AND_THROW(angle_index < geometry->Angles.size(), "Sprite geometry angle index is outside the picture angles", picture, angle_index, geometry->Angles.size());
 
-    SpriteGeometryAngle angle {ResolveAngle(*geometry, angle_index, box_override, coverage_override)};
+    optional<SpriteGeometryBox> box {NormalizeBoxOverride(box_override, coverage_override)};
+    SpriteGeometryAngle angle {ResolveAngle(*geometry, angle_index, box, coverage_override)};
 
-    return BuildVirtual(picture, box_override.value_or(geometry->Box), angle, angle.MultihexLines, true, layers);
+    return BuildResolved(picture, box.value_or(geometry->Box), angle, angle.MultihexLines, true, layers);
+}
+
+auto SpriteGeometryOverlay::BuildResolved(hstring pic_map, const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, const vector<uint8_t>& footprint_lines, bool is_cut_into_strips, uint8_t layers) -> SpriteGeometryOverlayData
+{
+    mpos hex {numeric_cast<mcoord_t>(VirtualHex.x), numeric_cast<mcoord_t>(VirtualHex.y)};
+    msize map_size {numeric_cast<mcoord_t>(VirtualMapSize.width), numeric_cast<mcoord_t>(VirtualMapSize.height)};
+    vector<ItemStrip> strips {is_cut_into_strips ? ItemFootprint::GetAngleStrips(pic_map, angle, hex, map_size) : vector<ItemStrip> {}};
+
+    return BuildLocal(box, angle, hex, map_size, layers, footprint_lines, strips, 0.0f);
+}
+
+auto SpriteGeometryOverlay::GetOverrideError(const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> string
+{
+    if (box_override.has_value()) {
+        string_view box_error {SpriteGeometryHelper::GetBoxError(box_override.value())};
+
+        if (!box_error.empty()) {
+            return string {box_error};
+        }
+    }
+
+    if (coverage_override.has_value() && (coverage_override.value() < 1 || coverage_override.value() > 100)) {
+        return "Footprint coverage must be from 1 to 100 percent";
+    }
+
+    return {};
 }
 
 auto SpriteGeometryOverlay::ResolvePicture(const EngineMetadata& metadata, hstring picture, const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> optional<SpriteGeometry>
@@ -347,15 +367,33 @@ auto SpriteGeometryOverlay::ResolvePicture(const EngineMetadata& metadata, hstri
         return std::nullopt;
     }
 
+    optional<SpriteGeometryBox> box {NormalizeBoxOverride(box_override, coverage_override)};
+
     SpriteGeometry resolved {};
-    resolved.Box = box_override.value_or(geometry->Box);
+    resolved.Box = box.value_or(geometry->Box);
     resolved.FootprintCoverage = coverage_override.value_or(geometry->FootprintCoverage);
 
     for (size_t i {0}; i < geometry->Angles.size(); i++) {
-        resolved.Angles.emplace_back(ResolveAngle(*geometry, i, box_override, coverage_override));
+        resolved.Angles.emplace_back(ResolveAngle(*geometry, i, box, coverage_override));
     }
 
     return resolved;
+}
+
+auto SpriteGeometryOverlay::GetHexCoverage(const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, ipos32 main_hex, ipos32 raw_hex) -> float32_t
+{
+    return SpriteGeometryHelper::GetCellCoverage(GetBoxBaseAtHex(box, angle, main_hex), raw_hex);
+}
+
+auto SpriteGeometryOverlay::GetHexOutline() -> vector<ipos32>
+{
+    vector<ipos32> outline {};
+
+    for (const fpos32& point : SpriteGeometryHelper::GetCellPolygon()) {
+        outline.emplace_back(ProjectGroundPoint(point, 0.0f));
+    }
+
+    return outline;
 }
 
 auto SpriteGeometryOverlay::GetWarnings(const EngineMetadata& metadata, const ItemHexView& item) -> vector<string>
@@ -367,7 +405,7 @@ auto SpriteGeometryOverlay::GetWarnings(const EngineMetadata& metadata, const It
         return {};
     }
 
-    return CollectWarnings(geometry->Box, *angle, !item.GetMultihexLines().empty(), item.GetSprite(), item.GetSpriteOffset(), numeric_cast<float32_t>(item.GetDrawElevation()));
+    return SpriteGeometryOverlay::GetAngleWarnings(geometry->Box, *angle, !item.GetMultihexLines().empty(), item.GetSprite(), item.GetSpriteOffset(), numeric_cast<float32_t>(item.GetDrawElevation()));
 }
 
 auto SpriteGeometryOverlay::GetProtoWarnings(const EngineMetadata& metadata, const ItemProperties& proto, mdir dir, nptr<const Sprite> sprite) -> vector<string>
@@ -379,7 +417,24 @@ auto SpriteGeometryOverlay::GetProtoWarnings(const EngineMetadata& metadata, con
         return {};
     }
 
-    return CollectWarnings(geometry->Box, *angle, !proto.GetMultihexLines().empty(), sprite, GetProtoSpriteOffset(metadata, proto, dir), 0.0f);
+    return SpriteGeometryOverlay::GetAngleWarnings(geometry->Box, *angle, !proto.GetMultihexLines().empty(), sprite, GetProtoSpriteOffset(metadata, proto, dir), 0.0f);
+}
+
+auto SpriteGeometryOverlay::GetAngleWarnings(const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, bool is_footprint_override, nptr<const Sprite> sprite, ipos32 sprite_offset, float32_t elevation) -> vector<string>
+{
+    vector<string> warnings {};
+
+    if (is_footprint_override) {
+        warnings.emplace_back("MultihexLines override the sprite-geometry footprint, so the mechanics ignore the box");
+    }
+
+    if (sprite) {
+        for (string& warning : GetSpriteWarnings(box, angle, *sprite, sprite_offset, elevation)) {
+            warnings.emplace_back(std::move(warning));
+        }
+    }
+
+    return warnings;
 }
 
 auto SpriteGeometryOverlay::GetSpriteWarnings(const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, const Sprite& sprite, ipos32 sprite_offset, float32_t elevation) -> vector<string>
@@ -439,6 +494,16 @@ auto SpriteGeometryOverlay::GetProtoInfoRows(const EngineMetadata& metadata, con
     }
 
     vector<pair<string, string>> rows {GetGeometryInfoRows(*geometry, *angle, dir, !proto.GetMultihexLines().empty())};
+
+    for (auto& row : GetProtoRuleRows(proto, *angle)) {
+        rows.emplace_back(std::move(row));
+    }
+
+    return rows;
+}
+
+auto SpriteGeometryOverlay::GetProtoRuleRows(const ItemProperties& proto, const SpriteGeometryAngle& angle) -> vector<pair<string, string>>
+{
     ipos16 offset {proto.GetOffset()};
     string strips {};
 
@@ -448,13 +513,14 @@ auto SpriteGeometryOverlay::GetProtoInfoRows(const EngineMetadata& metadata, con
     else if (proto.GetDrawFlatten()) {
         strips = "Whole (flattened)";
     }
-    else if (angle->StripHexes.size() >= 2) {
-        strips = strex("Cut into {} strips", angle->StripHexes.size()).str();
+    else if (angle.StripHexes.size() >= 2) {
+        strips = strex("Cut into {} strips", angle.StripHexes.size()).str();
     }
     else {
         strips = "Whole (single strip)";
     }
 
+    vector<pair<string, string>> rows {};
     rows.emplace_back("Offset", strex("{}, {}", offset.x, offset.y).str());
     rows.emplace_back("Strips", std::move(strips));
 

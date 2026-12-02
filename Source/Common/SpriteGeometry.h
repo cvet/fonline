@@ -75,6 +75,8 @@ namespace SpriteGeometryHelper
     auto GetPolygonArea(const_span<fpos32> polygon) -> float32_t;
     // Folds a finite yaw into 0..360, where 360 itself is 0
     auto NormalizeBoxYaw(float32_t yaw) -> float32_t;
+    // Empty when the baker accepts the box: positive finite sizes and a finite yaw that NormalizeBoxYaw can fold
+    auto GetBoxError(const SpriteGeometryBox& box) -> string_view;
     // The base is turned by the angle plus the box yaw
     auto GetBoxBasePolygon(const SpriteGeometryBox& box, int16_t angle, fpos32 shift) -> vector<fpos32>;
     auto GetCellCoverage(const_span<fpos32> base, ipos32 raw_hex) -> float32_t;

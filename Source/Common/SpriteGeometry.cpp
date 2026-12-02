@@ -509,6 +509,27 @@ auto SpriteGeometryHelper::NormalizeBoxYaw(float32_t yaw) -> float32_t
     return result;
 }
 
+auto SpriteGeometryHelper::GetBoxError(const SpriteGeometryBox& box) -> string_view
+{
+    if (!std::isfinite(box.Width) || box.Width <= 0.0f) {
+        return "Box width must be a positive finite number";
+    }
+
+    if (!std::isfinite(box.Depth) || box.Depth <= 0.0f) {
+        return "Box depth must be a positive finite number";
+    }
+
+    if (!std::isfinite(box.Height) || box.Height <= 0.0f) {
+        return "Box height must be a positive finite number";
+    }
+
+    if (!std::isfinite(box.Yaw)) {
+        return "Box yaw must be a finite number";
+    }
+
+    return {};
+}
+
 auto SpriteGeometryHelper::GetBoxBasePolygon(const SpriteGeometryBox& box, int16_t angle, fpos32 shift) -> vector<fpos32>
 {
     float32_t half_width {box.Width * 0.5f};

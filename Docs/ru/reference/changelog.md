@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ad7e9fccb2bf86c9d2c66bfbe27632438557c571ed7df04c024535744a3305d5"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"08288e4c456f44ff656834c3ff0b7a8e8269c85cacc3fd0f879237e2a734cc72"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -83,7 +83,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Приёмка: скрипт, по-прежнему вызывающий удалённую перегрузку, не компилируется и не запекается до начала игры; проект без использования шрифтов сохраняет результаты и получает шрифт по умолчанию; перенесённые слоты привязываются, измеряют и рисуют в выбранных размерах в пикселях. Запустите проверки шрифтов и документации (`python BuildTools/docs_font_format.py --check`, `python BuildTools/tests/test_docs_font_format.py`, `python BuildTools/tests/test_bitmap_font_to_ttf.py`), нативные модульные тесты и визуальную проверку клиента: обычный, обведённый, цветной и локализованный текст для каждого привязанного слота. Нативная сборка и визуальные проверки — отдельные gate, а не эта документационная запись.
 - У `ModelAttachPoint` появился член `SpriteAxes` перед `ParentIndex`; нативный код, который собирает структуру позиционной или упорядоченной designated-инициализацией, добавляет член. Скрипты, форматы контента, API среды выполнения и маркер совместимости не меняются.
 
-## Current - 2026-12-01
+## Current - 2026-12-02
 
 ### Добавлено
 

@@ -539,6 +539,32 @@ TEST_CASE("SpriteGeometryBoxYaw")
         CHECK(tiny >= 0.0f);
         CHECK(tiny < 360.0f);
     }
+
+    SECTION("GetBoxErrorFollowsTheBakerBoxRules")
+    {
+        constexpr float32_t nan {std::numeric_limits<float32_t>::quiet_NaN()};
+        constexpr float32_t inf {std::numeric_limits<float32_t>::infinity()};
+
+        CHECK(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, 0.0f}).empty());
+        CHECK(SpriteGeometryHelper::GetBoxError({0.5f, 0.5f, 0.5f, 725.0f}).empty());
+        CHECK(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, -30.0f}).empty());
+
+        // Sizes are positive and finite, as ReadBox requires of a fofrm Box
+        for (float32_t bad : {0.0f, -1.0f, nan, inf, -inf}) {
+            CAPTURE(bad);
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({bad, 28.0f, 20.0f, 0.0f}).empty());
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, bad, 20.0f, 0.0f}).empty());
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, bad, 0.0f}).empty());
+        }
+
+        // Only a finite yaw can be folded into the canonical range
+        CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, nan}).empty());
+        CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, inf}).empty());
+        CHECK(string {SpriteGeometryHelper::GetBoxError({0.0f, 28.0f, 20.0f, 0.0f})}.contains("width"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 0.0f, 20.0f, 0.0f})}.contains("depth"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 0.0f, 0.0f})}.contains("height"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, nan})}.contains("yaw"));
+    }
 }
 
 TEST_CASE("SpriteGeometrySelectPlacement")

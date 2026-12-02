@@ -45,6 +45,7 @@ namespace MapperTests
     constexpr auto GEOMETRY_BENCH {"MapperGeometryBench"}; // Static two-hex bench whose angles 0 and 60 are cut into two strips
     constexpr auto GEOMETRY_BENCH_TILE {"MapperGeometryBenchTile"}; // Tile that uses the two-strip bench picture
     constexpr auto GEOMETRY_BENCH_FLAT {"MapperGeometryBenchFlat"}; // Flattened static item that uses the two-strip bench picture
+    constexpr auto GEOMETRY_BENCH_OVERRIDE {"MapperGeometryBenchOverride"}; // Static bench prototype whose MultihexLines claim the origin and its west hex
     constexpr auto GEOMETRY_OVERSIZED {"MapperGeometryOversized"}; // Static item whose sprite is far wider than its box projection
     constexpr auto GEOMETRY_YAWED {"MapperGeometryYawed"}; // Static item whose box stands crooked by a yaw of 40 degrees
     constexpr string_view BENT_SPRITE_PATH {"gfx/mapper_bent.fofrm"};
@@ -938,6 +939,16 @@ namespace MapperMergeTest
             proto.SetPicMap(bench_pic);
         }};
 
+        auto configure_bench_override {[bench_pic](ProtoItem& proto) {
+            ipos32 west {};
+            GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
+
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bench_pic);
+            proto.SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {ipos32 {}, west}, ipos32 {}));
+        }};
+
         hstring oversized_pic {proto_engine.Hashes.to_hashed_string(OVERSIZED_SPRITE_PATH)};
 
         auto configure_oversized {[oversized_pic](ProtoItem& proto) {
@@ -971,6 +982,7 @@ namespace MapperMergeTest
         tile_protos.emplace_back(string(GEOMETRY_BENCH), configure_bench);
         tile_protos.emplace_back(string(GEOMETRY_BENCH_TILE), configure_bench_tile);
         tile_protos.emplace_back(string(GEOMETRY_BENCH_FLAT), configure_bench_flat);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_OVERRIDE), configure_bench_override);
         tile_protos.emplace_back(string(GEOMETRY_OVERSIZED), configure_oversized);
         tile_protos.emplace_back(string(GEOMETRY_YAWED), configure_yawed);
 

@@ -398,6 +398,10 @@ AppendList(FO_PARTICLE_VIEWER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.cpp")
 
+AppendList(FO_GEOMETRY_VIEWER_SOURCE
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.cpp")
+
 AppendList(FO_MAPPER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.cpp"
@@ -709,6 +713,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_LocationAndEntityMgmt.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptRuntime.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptBaker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_GeometryViewer.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Mapper.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"

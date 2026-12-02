@@ -39,13 +39,18 @@ static auto ReadBox(string_view value, string_view fname) -> SpriteGeometryBox
     for (size_t index {0}; index < tokens.Size(); index++) {
         strvex token {tokens[index].AsString()};
         bool numeric {token.is_number()};
-        float32_t number {numeric ? token.to_float32() : 0.0f};
-        bool is_yaw {index == 3};
-        FO_VERIFY_AND_THROW(numeric && std::isfinite(number) && (is_yaw || number > 0.0f), "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
-        numbers[index] = number;
+        FO_VERIFY_AND_THROW(numeric, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+        numbers[index] = token.to_float32();
     }
 
-    return {numbers[0], numbers[1], numbers[2], SpriteGeometryHelper::NormalizeBoxYaw(numbers[3])};
+    // The box rules are shared with the viewer try-on, so both accept and fold the same values
+    SpriteGeometryBox box {numbers[0], numbers[1], numbers[2], numbers[3]};
+    bool valid {SpriteGeometryHelper::GetBoxError(box).empty()};
+    FO_VERIFY_AND_THROW(valid, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+
+    box.Yaw = SpriteGeometryHelper::NormalizeBoxYaw(box.Yaw);
+
+    return box;
 }
 
 auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
