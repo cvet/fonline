@@ -3,6 +3,7 @@
 
 #include "Properties.h"
 
+#include "Entity.h"
 #include "PropertiesSerializer.h"
 
 FO_BEGIN_NAMESPACE
@@ -302,7 +303,40 @@ void Property::AddSetter(PropertySetCallback setter) const
 
 void Property::AddPostSetter(PropertyPostSetCallback setter) const
 {
+    if (IsCoreProperty() && IsArray()) {
+        // Restoring an index dispatches the same observers after its required storage write has committed
+        auto observer {safe_alloc::make_shared<PropertyPostSetCallback>(std::move(setter))};
+        _postSetters.emplace(_postSetters.begin(), [observer](nptr<Entity> entity, ptr<const Property> prop) { (*observer)(entity, prop); });
+        _coreArrayObservers.emplace(_coreArrayObservers.begin(), std::move(observer));
+    }
+    else {
+        _postSetters.emplace(_postSetters.begin(), std::move(setter));
+    }
+}
+
+void Property::AddPersistencePostSetter(PropertyPostSetCallback setter) const
+{
     _postSetters.emplace(_postSetters.begin(), std::move(setter));
+}
+
+void Property::NotifyAfterPersistence(ptr<Entity> entity) const noexcept
+{
+    // A reentrant observer can change registrations or end the lifetime of a later notification target
+    auto observers {_coreArrayObservers};
+
+    for (const auto& observer : observers) {
+        if (entity->IsDestroying() || entity->IsDestroyed()) {
+            return;
+        }
+
+        try {
+            (*observer)(entity, this);
+        }
+        catch (const std::exception& ex) {
+            logging::write(logging::type::warning, "Restored property {} notification failed", GetName());
+            exceptions::report_and_continue(ex);
+        }
+    }
 }
 
 Properties::Properties(ptr<const PropertyRegistrar> registrar, nptr<const Properties> base) noexcept :

@@ -190,6 +190,8 @@ public:
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
     void AddPostSetter(PropertyPostSetCallback setter) const;
+    void AddPersistencePostSetter(PropertyPostSetCallback setter) const;
+    void NotifyAfterPersistence(ptr<Entity> entity) const noexcept;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
@@ -201,6 +203,7 @@ private:
     mutable PropertyGetCallback _getter {};
     mutable vector<PropertySetCallback> _setters {};
     mutable vector<PropertyPostSetCallback> _postSetters {};
+    mutable vector<shared_ptr<PropertyPostSetCallback>> _coreArrayObservers {};
     mutable string _migratorName {};
     mutable PropertyMigratorCallback _migrator {};
 

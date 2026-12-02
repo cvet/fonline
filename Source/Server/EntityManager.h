@@ -82,12 +82,21 @@ public:
         return it->second.template dyn_cast<const T>();
     }
 
+    struct RestoredHolderIds
+    {
+        refcount_ptr<ServerEntity> Holder;
+        ptr<const Property> Index;
+        unordered_set<ident_t> RemovedIds {};
+    };
+
     void InitEntityIdBoundary();
     void LoadEntities();
     void InitLoadedEntities();
     auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
     auto LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>;
     auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>;
+    auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error, vector<RestoredHolderIds>& deferred) noexcept -> refcount_nptr<Critter>;
+    auto FinishRestoredHolderIds(vector<RestoredHolderIds>& deferred, bool& is_error) noexcept -> bool;
     auto LoadItem(ident_t item_id, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>;
 
@@ -130,14 +139,23 @@ private:
     auto GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>;
     void ForEachPersistentChildEntity(ptr<ServerEntity> entity, const function<void(ptr<ServerEntity> child)>& callback) const;
 
-    void LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept;
-    void LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error) noexcept;
+    struct LoadedEntityDoc
+    {
+        AnyData::Document Doc {};
+        hstring Proto {};
+        bool RemovedByMigration {};
+    };
+
+    auto LoadItems(const vector<ident_t>& item_ids, bool& is_error, nptr<vector<RestoredHolderIds>> deferred) noexcept -> vector<refcount_nptr<Item>>;
+    void LoadInnerEntities(ptr<Entity> holder, bool& is_error, nptr<vector<RestoredHolderIds>> deferred = nullptr) noexcept;
+    void LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error, nptr<vector<RestoredHolderIds>> deferred) noexcept;
+    void UpdateRestoredHolderIds(ptr<ServerEntity> holder, ptr<const Property> prop, const vector<ident_t>& actual_ids, bool is_error, nptr<vector<RestoredHolderIds>> deferred);
     void PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, const function<void()>& prune_ids);
     auto RestoreItem(ident_t item_id, const AnyData::Document& item_doc, hstring item_pid, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto RestoreCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, const AnyData::Document& doc, hstring pid, bool& is_error) noexcept -> refcount_nptr<CustomEntity>;
     auto LoadEntityDoc(hstring type_name, hstring collection_name, ident_t id, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>;
-    auto LoadEntityDocs(hstring type_name, hstring collection_name, const vector<ident_t>& ids, bool expect_proto, bool& is_error) noexcept -> vector<tuple<AnyData::Document, hstring>>;
-    auto ParseEntityDoc(hstring type_name, hstring collection_name, ident_t id, AnyData::Document doc, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>;
+    auto LoadEntityDocs(hstring type_name, hstring collection_name, const vector<ident_t>& ids, bool expect_proto, bool& is_error) noexcept -> vector<LoadedEntityDoc>;
+    auto ParseEntityDoc(hstring type_name, hstring collection_name, ident_t id, AnyData::Document doc, bool expect_proto, bool& is_error) noexcept -> LoadedEntityDoc;
     auto StoreEntityDoc(ptr<ServerEntity> entity) -> AnyData::Document;
 
     auto ConstructCustomEntity(hstring type_name, hstring pid) -> refcount_ptr<CustomEntity>;

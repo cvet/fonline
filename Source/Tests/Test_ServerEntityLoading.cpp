@@ -8,6 +8,7 @@
 #include "EntitySync.h"
 #include "Server.h"
 #include "Test_BakerHelpers.h"
+#include "Test_ServerEngineHelpers.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -29,10 +30,13 @@ static auto MakeEntityLoadingResources() -> FileSystem
 {
     // Exercise critter, singleton and nested holder persistence with the same custom entity types
     vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({
-        {"Entity", {{"LoadingRecord"}, {"LoadingChild"}}},
+        {"Entity", {{"LoadingRecord"}, {"LoadingChild"}, {"LoadingEffect", "HasProtos"}}},
+        {"MigrationRule", {{"Proto", "LoadingEffect", "Remove", "RetiredEffect"}}},
         {"EntityHolder",
             {
                 {"Server", "Critter", "LoadingRecord", "HeldRecords", "Persistent"},
+                {"Server", "Critter", "LoadingEffect", "HeldEffects", "Persistent"},
+                {"Server", "LoadingRecord", "LoadingEffect", "HeldEffects", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "PersistentRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "TemporaryRecords"},
                 {"Server", "LoadingRecord", "LoadingChild", "NestedRecords", "Persistent"},
@@ -52,6 +56,11 @@ static auto MakeEntityLoadingResources() -> FileSystem
 #endif
     source->AddFile("LoadingCritter.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, proto_engine.Hashes.to_hashed_string("Critter"), "LoadingCritter"));
     source->AddFile("LoadingItem.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), "LoadingItem"));
+
+    source->AddFile("LoadingEffect.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoCustomEntity>(proto_engine, proto_engine.Hashes.to_hashed_string("LoadingEffect"), "CurrentEffect"));
+
+    source->AddFile("LoadingMap.fopro-bin-server", ServerEngineTests::MakeMapProtoBlob(proto_engine, proto_engine.Hashes.to_hashed_string("Map"), "LoadingMap", msize {16, 16}));
+    source->AddFile("LoadingMap.fomap-bin-server", ServerEngineTests::MakeEmptyMapBlob());
 
     FileSystem resources {};
     resources.AddCustomSource(std::move(source));
@@ -580,6 +589,404 @@ TEST_CASE("ServerLoadCritterPrunesMissingCustomInnerEntityAndKeepsItsSiblings", 
     CHECK(CollectCustomEntityIds(loaded, record_entry) == vector<ident_t> {kept_first_id, kept_last_id});
 
     DiscardLoadedCritter(server, loaded);
+}
+
+TEST_CASE("ServerRetiredCustomChildIsPrunedOnlyAfterSuccessfulRestore", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, false)};
+    hstring entry {server->Hashes.to_hashed_string("HeldEffects")};
+    hstring type {server->Hashes.to_hashed_string("LoadingEffect")};
+    hstring proto {server->Hashes.to_hashed_string("CurrentEffect")};
+    hstring effects {server->Hashes.to_hashed_string("LoadingEffects")};
+    hstring critters {server->Hashes.to_hashed_string("Critters")};
+    ident_t first {server->EntityMngr.CreateCustomInnerEntity(cr, entry, proto)->GetId()};
+    ident_t retired {server->EntityMngr.CreateCustomInnerEntity(cr, entry, proto)->GetId()};
+    ident_t last {server->EntityMngr.CreateCustomInnerEntity(cr, entry, proto)->GetId()};
+    ident_t cr_id {cr->GetId()};
+
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+    auto original_holder {server->DbStorage.Get(critters, cr_id)};
+    server->UnloadCritter(cr);
+    server->DbStorage.Update(effects, retired, "_Proto", AnyData::Value {string {"RetiredEffect"}});
+    server->DbStorage.WaitCommitChanges();
+
+    SECTION("All surviving siblings load on the first attempt")
+    {
+        CHECK(server->DbStorage.Valid(effects, last));
+    }
+
+    SECTION("A malformed sibling keeps the entire durable holder list for retry")
+    {
+        server->DbStorage.Update(effects, last, "_Proto", AnyData::Value {int64_t {17}});
+        server->DbStorage.WaitCommitChanges();
+
+        CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+        server->DbStorage.WaitCommitChanges();
+        CHECK(server->DbStorage.Get(critters, cr_id) == original_holder);
+        CHECK_FALSE(server->EntityMngr.GetCustomEntity(type, first));
+        CHECK_FALSE(server->EntityMngr.GetCustomEntity(type, retired));
+        CHECK_FALSE(server->EntityMngr.GetCustomEntity(type, last));
+
+        server->DbStorage.Update(effects, last, "_Proto", AnyData::Value {string {"CurrentEffect"}});
+        server->DbStorage.WaitCommitChanges();
+    }
+
+    auto loaded {server->LoadCritter(cr_id, false)};
+    auto holder_prop {server->GetEntityHolderIdsProp(loaded, entry)};
+    CHECK(CollectCustomEntityIds(loaded, entry) == vector<ident_t> {first, last});
+    CHECK(loaded->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {first, last});
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(type, retired));
+
+    server->DbStorage.WaitCommitChanges();
+    auto stored_holder {server->DbStorage.Get(critters, cr_id)};
+    const auto& ids {stored_holder[string {holder_prop->GetName()}].AsArray()};
+    REQUIRE(ids.Size() == 2);
+    CHECK(ids[0].AsInt64() == numeric_cast<int64_t>(first.underlying_value()));
+    CHECK(ids[1].AsInt64() == numeric_cast<int64_t>(last.underlying_value()));
+    DiscardLoadedCritter(server, loaded);
+
+    auto reloaded {server->LoadCritter(cr_id, false)};
+    CHECK(CollectCustomEntityIds(reloaded, entry) == vector<ident_t> {first, last});
+    CHECK(reloaded->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {first, last});
+    DiscardLoadedCritter(server, reloaded);
+}
+
+TEST_CASE("ServerLaterRestoreFailurePreservesEarlierRetiredChildReferences", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, false)};
+    auto first {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})};
+    auto second {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})};
+    hstring effect_entry {server->Hashes.to_hashed_string("HeldEffects")};
+    hstring effect_type {server->Hashes.to_hashed_string("LoadingEffect")};
+    hstring proto {server->Hashes.to_hashed_string("CurrentEffect")};
+    hstring effects {server->Hashes.to_hashed_string("LoadingEffects")};
+    hstring records {server->Hashes.to_hashed_string("LoadingRecords")};
+    ident_t retired {server->EntityMngr.CreateCustomInnerEntity(first, effect_entry, proto)->GetId()};
+    ident_t kept {server->EntityMngr.CreateCustomInnerEntity(first, effect_entry, proto)->GetId()};
+    ident_t later {server->EntityMngr.CreateCustomInnerEntity(second, effect_entry, proto)->GetId()};
+    auto first_effect_prop {server->GetEntityHolderIdsProp(first, effect_entry)};
+    ident_t first_id {first->GetId()};
+    ident_t cr_id {cr->GetId()};
+
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+    auto original_holder {server->DbStorage.Get(records, first_id)};
+    server->UnloadCritter(cr);
+    server->DbStorage.Update(effects, retired, "_Proto", AnyData::Value {string {"RetiredEffect"}});
+    server->DbStorage.WaitCommitChanges();
+
+    vector<ident_t> expected_ids {kept};
+
+    SECTION("The next sibling's nested document is malformed")
+    {
+        server->DbStorage.Update(effects, later, "_Proto", AnyData::Value {int64_t {17}});
+        server->DbStorage.WaitCommitChanges();
+
+        CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+        server->DbStorage.WaitCommitChanges();
+        CHECK(server->DbStorage.Get(records, first_id) == original_holder);
+
+        server->DbStorage.Update(effects, later, "_Proto", AnyData::Value {string {"CurrentEffect"}});
+        server->DbStorage.WaitCommitChanges();
+    }
+
+    SECTION("The pre-load handler rejects the complete graph")
+    {
+        Entity::EventCallbackData reject {};
+        reject.SubscriptionPtr = reinterpret_cast<uintptr_t>(&original_holder);
+        reject.Callback = [](FuncCallData&) { return Entity::EventResult::StopChain; };
+        server->OnCritterPreLoad.Subscribe(std::move(reject));
+        auto unsubscribe {scope_exit([&server, &original_holder]() noexcept { server->OnCritterPreLoad.Unsubscribe(reinterpret_cast<uintptr_t>(&original_holder)); })};
+
+        CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+        server->DbStorage.WaitCommitChanges();
+        CHECK(server->DbStorage.Get(records, first_id) == original_holder);
+    }
+
+    SECTION("Rejected pre-load keeps its own membership changes without committing a deferred removal")
+    {
+        ident_t added_before_rejection {};
+        Entity::EventCallbackData reject {};
+        reject.SubscriptionPtr = reinterpret_cast<uintptr_t>(&added_before_rejection);
+        reject.Callback = [&](FuncCallData&) {
+            auto parent {require_refcount_ptr(server->EntityMngr.GetCustomEntity(record_type, first_id))};
+            added_before_rejection = server->EntityMngr.CreateCustomInnerEntity(parent, effect_entry, proto)->GetId();
+            return Entity::EventResult::StopChain;
+        };
+        server->OnCritterPreLoad.Subscribe(std::move(reject));
+        auto unsubscribe {scope_exit([&server, &added_before_rejection]() noexcept { server->OnCritterPreLoad.Unsubscribe(reinterpret_cast<uintptr_t>(&added_before_rejection)); })};
+
+        CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+        server->DbStorage.WaitCommitChanges();
+        auto stored {server->DbStorage.Get(records, first_id)};
+        const auto& ids {stored[string {first_effect_prop->GetName()}].AsArray()};
+        REQUIRE(ids.Size() == 3);
+        CHECK(ids[0].AsInt64() == numeric_cast<int64_t>(retired.underlying_value()));
+        CHECK(ids[1].AsInt64() == numeric_cast<int64_t>(kept.underlying_value()));
+        CHECK(ids[2].AsInt64() == numeric_cast<int64_t>(added_before_rejection.underlying_value()));
+        expected_ids.emplace_back(added_before_rejection);
+    }
+
+    SECTION("Accepted pre-load removes a surviving child from the earlier holder")
+    {
+        Entity::EventCallbackData remove {};
+        remove.SubscriptionPtr = reinterpret_cast<uintptr_t>(&kept);
+        remove.Callback = [&](FuncCallData&) {
+            auto child {require_refcount_ptr(server->EntityMngr.GetCustomEntity(effect_type, kept))};
+            server->EntityMngr.DestroyCustomEntity(child);
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnCritterPreLoad.Subscribe(std::move(remove));
+        auto unsubscribe {scope_exit([&server, &kept]() noexcept { server->OnCritterPreLoad.Unsubscribe(reinterpret_cast<uintptr_t>(&kept)); })};
+
+        auto loaded {server->LoadCritter(cr_id, false)};
+        auto holder {server->EntityMngr.GetCustomEntity(record_type, first_id)};
+        REQUIRE(holder);
+        CHECK(CollectCustomEntityIds(holder, effect_entry).empty());
+        CHECK(holder->GetProperties()->GetValueFast<vector<ident_t>>(first_effect_prop).empty());
+        server->DbStorage.WaitCommitChanges();
+        auto stored {server->DbStorage.Get(records, first_id)};
+        CHECK(stored[string {first_effect_prop->GetName()}].AsArray().Size() == 0);
+        CHECK_FALSE(server->DbStorage.Valid(effects, kept));
+        DiscardLoadedCritter(server, loaded);
+        return;
+    }
+
+    ident_t added {};
+    Entity::EventCallbackData extend {};
+    extend.SubscriptionPtr = reinterpret_cast<uintptr_t>(&added);
+    extend.Callback = [&](FuncCallData&) {
+        auto parent {require_refcount_ptr(server->EntityMngr.GetCustomEntity(record_type, first_id))};
+        added = server->EntityMngr.CreateCustomInnerEntity(parent, effect_entry, proto)->GetId();
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnCritterPreLoad.Subscribe(std::move(extend));
+    auto unsubscribe {scope_exit([&server, &added]() noexcept { server->OnCritterPreLoad.Unsubscribe(reinterpret_cast<uintptr_t>(&added)); })};
+
+    auto loaded {server->LoadCritter(cr_id, false)};
+    auto restored_first {server->EntityMngr.GetCustomEntity(record_type, first_id)};
+    REQUIRE(restored_first);
+    expected_ids.emplace_back(added);
+    CHECK(CollectCustomEntityIds(restored_first, effect_entry) == expected_ids);
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(effect_type, retired));
+    server->DbStorage.WaitCommitChanges();
+    auto stored {server->DbStorage.Get(records, first_id)};
+    auto prop {server->GetEntityHolderIdsProp(restored_first, effect_entry)};
+    const auto& ids {stored[string {prop->GetName()}].AsArray()};
+    REQUIRE(ids.Size() == expected_ids.size());
+
+    for (size_t i {0}; i < expected_ids.size(); i++) {
+        CHECK(ids[i].AsInt64() == numeric_cast<int64_t>(expected_ids[i].underlying_value()));
+    }
+
+    DiscardLoadedCritter(server, loaded);
+}
+
+TEST_CASE("ServerRestoreKeepsHolderIndicesConsistentWhenALaterPostSetterThrows", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, false)};
+    ident_t cr_id {cr->GetId()};
+    hstring entry {server->Hashes.to_hashed_string("HeldEffects")};
+    hstring proto {server->Hashes.to_hashed_string("CurrentEffect")};
+    hstring effects {server->Hashes.to_hashed_string("LoadingEffects")};
+    hstring records {server->Hashes.to_hashed_string("LoadingRecords")};
+    vector<ident_t> holders {};
+    vector<ident_t> kept {};
+    vector<ident_t> retired {};
+
+    for (size_t i {0}; i < 3; i++) {
+        auto holder {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})};
+        holders.emplace_back(holder->GetId());
+        retired.emplace_back(server->EntityMngr.CreateCustomInnerEntity(holder, entry, proto)->GetId());
+        kept.emplace_back(server->EntityMngr.CreateCustomInnerEntity(holder, entry, proto)->GetId());
+    }
+
+    auto first {require_refcount_ptr(server->EntityMngr.GetCustomEntity(record_type, holders.front()))};
+    auto index {server->GetEntityHolderIdsProp(first, entry)};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->UnloadCritter(cr);
+
+    for (ident_t id : retired) {
+        server->DbStorage.Update(effects, id, "_Proto", AnyData::Value {string {"RetiredEffect"}});
+    }
+
+    server->DbStorage.WaitCommitChanges();
+    auto calls {safe_alloc::make_shared<vector<ident_t>>()};
+    auto accepted_before_notification {safe_alloc::make_shared<bool>(false)};
+    nptr<ServerEngine> engine {server.get()};
+
+    index->AddPostSetter([accepted_before_notification, engine, holders, kept, records, entry, record_type](nptr<Entity> entity, ptr<const Property> prop) mutable {
+        if (entity && entity->GetId() == holders.front()) {
+            auto last {require_refcount_ptr(engine->EntityMngr.GetCustomEntity(record_type, holders.back()))};
+            auto stored {engine->DbStorage.Get(records, holders.back())};
+            const auto& ids {stored[string {prop->GetName()}].AsArray()};
+            *accepted_before_notification = CollectCustomEntityIds(last, entry) == vector<ident_t> {kept.back()} && last->GetProperties()->GetValueFast<vector<ident_t>>(prop) == vector<ident_t> {kept.back()} && ids.Size() == 1 && ids[0].AsInt64() == numeric_cast<int64_t>(kept.back().underlying_value());
+        }
+    });
+    index->AddPostSetter([calls, second = holders[1]](nptr<Entity> entity, ptr<const Property>) mutable {
+        if (entity) {
+            calls->emplace_back(entity->GetId());
+
+            if (entity->GetId() == second) {
+                throw GenericException("Fixture rejected a restored index notification");
+            }
+        }
+    });
+
+    auto loaded {server->LoadCritter(cr_id, false)};
+    CHECK(*accepted_before_notification);
+    CHECK(*calls == holders);
+    server->DbStorage.WaitCommitChanges();
+
+    for (size_t i {0}; i < holders.size(); i++) {
+        auto holder {server->EntityMngr.GetCustomEntity(record_type, holders[i])};
+        REQUIRE(holder);
+        CHECK(CollectCustomEntityIds(holder, entry) == vector<ident_t> {kept[i]});
+        CHECK(holder->GetProperties()->GetValueFast<vector<ident_t>>(index) == vector<ident_t> {kept[i]});
+        auto stored {server->DbStorage.Get(records, holders[i])};
+        const auto& ids {stored[string {index->GetName()}].AsArray()};
+        REQUIRE(ids.Size() == 1);
+        CHECK(ids[0].AsInt64() == numeric_cast<int64_t>(kept[i].underlying_value()));
+    }
+
+    DiscardLoadedCritter(server, loaded);
+}
+
+TEST_CASE("ServerMapRestoreHonorsCritterLifecycleFromIndexNotifications", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, false)};
+    ident_t id {cr->GetId()};
+    auto holder {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})};
+    hstring entry {server->Hashes.to_hashed_string("HeldEffects")};
+    hstring proto {server->Hashes.to_hashed_string("CurrentEffect")};
+    hstring effects {server->Hashes.to_hashed_string("LoadingEffects")};
+    hstring maps {server->Hashes.to_hashed_string("Maps")};
+    auto index {server->GetEntityHolderIdsProp(holder, entry)};
+    ident_t retired {server->EntityMngr.CreateCustomInnerEntity(holder, entry, proto)->GetId()};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->UnloadCritter(cr);
+    server->DbStorage.Update(effects, retired, "_Proto", AnyData::Value {string {"RetiredEffect"}});
+
+    ident_t map_id {700001};
+    AnyData::Array children {};
+    children.EmplaceBack(AnyData::Value {numeric_cast<int64_t>(id.underlying_value())});
+    AnyData::Document document {};
+    document.Emplace("_Proto", AnyData::Value {string {"LoadingMap"}});
+    document.Emplace("CritterIds", AnyData::Value {std::move(children)});
+    server->DbStorage.Insert(maps, map_id, document);
+    server->DbStorage.WaitCommitChanges();
+
+    enum class Action
+    {
+        Destroy,
+        EnterGlobal,
+        EnterSourceMap,
+    };
+    auto action {GENERATE(Action::Destroy, Action::EnterGlobal, Action::EnterSourceMap)};
+    auto calls {safe_alloc::make_shared<size_t>(0)};
+    nptr<ServerEngine> engine {server.get()};
+    index->AddPostSetter([calls, engine, id, action, map_id](nptr<Entity>, ptr<const Property>) mutable {
+        if (*calls != 0) {
+            return;
+        }
+
+        ++*calls;
+        auto target {require_refcount_ptr(engine->EntityMngr.GetCritter(id))};
+
+        if (action == Action::Destroy) {
+            engine->CrMngr.DestroyCritter(target);
+        }
+        else if (action == Action::EnterGlobal) {
+            engine->MapMngr.AddCritterToMap(target, nullptr, {}, mdir {}, {});
+        }
+        else {
+            auto owner {require_refcount_ptr(engine->EntityMngr.GetMap(map_id))};
+            engine->MapMngr.AddCritterToMap(target, owner, mpos {5, 5}, mdir {}, {});
+        }
+    });
+
+    bool error {false};
+
+    SECTION("Direct loader yields an empty result for a destroyed critter")
+    {
+        if (action != Action::Destroy) {
+            return;
+        }
+
+        auto restored {server->EntityMngr.LoadCritter(id, false, nullptr, error)};
+        CHECK_FALSE(error);
+        CHECK_FALSE(restored);
+        CHECK_FALSE(server->EntityMngr.GetCritter(id));
+        CHECK(*calls == 1);
+    }
+
+    SECTION("The map keeps only actual membership after the callback")
+    {
+        auto map {server->EntityMngr.LoadMap(map_id, error)};
+        REQUIRE(map);
+        CHECK_FALSE(error);
+        CHECK(*calls == 1);
+        auto current {server->EntityMngr.GetCritter(id)};
+        CHECK(static_cast<bool>(current) == (action != Action::Destroy));
+        bool on_source {action == Action::EnterSourceMap};
+        CHECK(static_cast<bool>(map->GetCritter(id)) == on_source);
+        vector<ident_t> expected_ids {};
+
+        if (on_source) {
+            expected_ids.emplace_back(id);
+            REQUIRE(current);
+            CHECK(current->GetParent<Map>() == map);
+        }
+        if (action == Action::EnterGlobal) {
+            REQUIRE(current);
+            CHECK(current->GetRawGlobalMapGroup());
+        }
+
+        server->DbStorage.WaitCommitChanges();
+        CHECK(map->GetCritterIds() == expected_ids);
+        auto stored {server->DbStorage.Get(maps, map_id)};
+        const auto& ids {stored["CritterIds"].AsArray()};
+        CHECK(ids.Size() == expected_ids.size());
+
+        if (current) {
+            server->CrMngr.DestroyCritter(current);
+        }
+
+        map->MarkAsDestroying();
+        map->MarkAsDestroyed();
+        server->EntityMngr.UnregisterMap(map);
+    }
+}
+
+TEST_CASE("ServerRejectsInvalidLastDatabaseFieldWithoutPublishingTheFirst", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, false)};
+    ident_t id {cr->GetId()};
+    hstring critters {server->Hashes.to_hashed_string("Critters")};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.Update(critters, id, "UnrelatedField", AnyData::Value {int64_t {11}});
+
+    vector<DataBaseFieldUpdate> updates {};
+    updates.emplace_back(DataBaseFieldUpdate {critters, id, "RejectedField", AnyData::Value {int64_t {7}}});
+    updates.emplace_back(DataBaseFieldUpdate {critters, string {"invalid-key-type"}, "RejectedField", AnyData::Value {int64_t {9}}});
+    CHECK_THROWS_AS(server->DbStorage.UpdateFields(std::move(updates)), DataBaseException);
+    server->DbStorage.WaitCommitChanges();
+
+    auto stored {server->DbStorage.Get(critters, id)};
+    CHECK_FALSE(stored.Contains("RejectedField"));
+    CHECK(stored["UnrelatedField"].AsInt64() == 11);
+    server->CrMngr.DestroyCritter(cr);
 }
 
 TEST_CASE("ServerFailedCritterLoadKeepsCustomEntityReferencesForRetry", "[server][entity][database]")

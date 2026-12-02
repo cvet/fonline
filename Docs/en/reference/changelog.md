@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-01
+## Current - 2026-12-02
+
+### Fixed
+
+- A successful critter restore removes references to custom entities explicitly retired by a prototype migration from the persisted holder lists. Surviving references keep their order and runtime changes made during loading are preserved. Cleanup starts after the graph, pre-load event and requested map placement have been accepted. An absent or malformed document still fails restoration and leaves the saved list intact for retry. Retired entity documents are kept.
+
+### Migration
+
+- Projects keep their existing prototype removal rules and persisted document format. The server repairs affected holder lists during ordinary successful restoration, so no additional migration rule or manual database update is required. No network compatibility marker changes.
+
+## 2026.1.180-dev - 2026-12-01
 
 ### Added
 

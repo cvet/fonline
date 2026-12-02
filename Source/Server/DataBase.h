@@ -27,6 +27,14 @@ enum class DataBaseStringKeyEscaping
 
 using DataBasePanicCallback = function<void()>;
 using DataBaseKey = variant<ident_t, string>;
+struct DataBaseFieldUpdate
+{
+    hstring Collection {};
+    DataBaseKey Id {};
+    string Key {};
+    AnyData::Value Value;
+};
+
 using DataBaseCollection = unordered_map<DataBaseKey, AnyData::Document>;
 using DataBaseCollections = unordered_map<hstring, DataBaseCollection>;
 using DataBaseCollectionSchema = pair<hstring, DataBaseKeyType>;
@@ -78,6 +86,7 @@ public:
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
+    void UpdateFields(vector<DataBaseFieldUpdate> updates);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
     void WaitCommitChanges();
@@ -150,6 +159,7 @@ public:
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
+    void UpdateFields(vector<DataBaseFieldUpdate> updates);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
     void WaitCommitChanges();

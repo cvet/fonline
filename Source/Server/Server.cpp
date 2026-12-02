@@ -513,7 +513,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                 continue;
             }
 
-            prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
+            prop->AddPersistencePostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
         }
     }
 
@@ -2971,8 +2971,11 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
 
     bool is_error {false};
     ident_t stored_map_id {};
-    auto cr {EntityMngr.LoadCritter(cr_id, for_player, map ? &stored_map_id : nullptr, is_error)};
+    vector<EntityManager::RestoredHolderIds> deferred {};
+    auto cr {EntityMngr.LoadCritter(cr_id, for_player, map ? &stored_map_id : nullptr, is_error, deferred)};
     bool invalid_map {!is_error && cr && map && (stored_map_id != target_map_id || !map->GetSize().is_valid_pos(cr->GetHex()))};
+
+    bool notified {cr && !is_error && !invalid_map && EntityMngr.FinishRestoredHolderIds(deferred, is_error)};
 
     if (is_error || invalid_map) {
         mpos loaded_hex {cr ? cr->GetHex() : mpos {}};
@@ -2994,6 +2997,23 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
 
     if (!cr) {
         throw GenericException("Critter removed during loading", cr_id);
+    }
+
+    if (notified) {
+        // A restoration notification can re-enter entity or map lifecycle after the indices are committed
+        if (cr->IsDestroyed() || cr->IsDestroying()) {
+            throw GenericException("Critter destroyed during restoration notification", cr_id);
+        }
+        if (cr->GetParent<Map>() || cr->GetRawGlobalMapGroup()) {
+            throw GenericException("Critter moved during restoration notification", cr_id);
+        }
+        if (map && (map->IsDestroyed() || map->IsDestroying() || !map->GetSize().is_valid_pos(cr->GetHex()))) {
+            cr->MarkAsDestroying();
+            UnloadCritterInnerEntities(cr);
+            cr->MarkAsDestroyed();
+            EntityMngr.UnregisterCritter(cr, false);
+            throw GenericException("Target map unavailable after restoration notification", cr_id, target_map_id);
+        }
     }
 
     mpos target_hex {cr->GetHex()};
