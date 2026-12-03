@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"410cf5dc637c02e177cc8b61ee16d6306a4cc4178a068333229d4f12f9304f79"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"7eb060e88e4c564f240cf4a3648318cb91487ede74d64733ff511a73e36f42fa"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -98,9 +98,9 @@ ImGui располагаются поверх неё и не сериализу�
 ### Windows
 
 Меню открывает Workspace, Content, Console, Critter animations, Animation
-viewer, Particle viewer, Script call, Map browser, Controls, History,
-инструменты поддерживаемых подсистем частиц и Settings. Записи подсистем
-условны:
+viewer, Particle viewer, Geometry viewer, Script call, Map browser, Controls,
+History, инструменты поддерживаемых подсистем частиц и Settings. Записи
+подсистем условны:
 
 - **Particle preview** доступен, когда включена хотя бы одна подсистема частиц
   времени выполнения.
@@ -109,7 +109,9 @@ viewer, Particle viewer, Script call, Map browser, Controls, History,
   Effekseer; Mapper показывает его запечённый результат `.efk`.
 
 Специализированные автономные просмотрщики описаны в
-[руководстве по AnimationViewer и ParticleViewer](animation-particle-viewers.md).
+[руководстве по AnimationViewer и ParticleViewer](animation-particle-viewers.md);
+окно Geometry viewer описывает его
+[процесс проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
 
 ### Edit
 
@@ -291,7 +293,9 @@ Inspector выбранного предмета с геометрией доба
 `Angles` (выпеченные углы), `Set angle` (`Dir`), `Effective angle` (выпеченный
 угол, который его обслуживает), `Footprint source` (`Box` либо `MultihexLines
 override`), `Shift` (наземный и экранный сдвиг угла) и, только для бокса с ненулевым
-yaw, `Box yaw` (yaw в градусах).
+yaw, `Box yaw` (yaw в градусах). Строка `Geometry viewer` под ними содержит
+кнопку **Open in Geometry Viewer** из раздела
+[Geometry viewer](#geometry-viewer).
 
 Предупреждение вызывают две ситуации; оно показывается оранжевой строкой
 `Warning` и сообщается при выборе предмета:
@@ -316,6 +320,26 @@ yaw, `Box yaw` (yaw в градусах).
 прототипов показывает каждый угол его картинки в ячейке фиксированного размера
 128 на 112 пикселей с включёнными слоями, ничего не размещая. Большие картинки
 могут обрезаться ячейкой, а полоса прокручивается по горизонтали.
+
+### Geometry viewer
+
+Окно Geometry viewer (**Windows -> Geometry viewer**) перечисляет все картинки и
+прототипы предметов с геометрией и позволяет примерить бокс или порог покрытия,
+ничего не записывая. Mapper передаёт выбор кнопкой **Open in Geometry Viewer**,
+которая показывает окно:
+
+- В Workspace кнопка стоит над предпросмотром углов активного прототипа
+  предмета с геометрией и открывает прототип с направлением, с которым он был бы
+  размещён: направление размещения либо собственный `Dir` прототипа для тайла.
+- В Inspector строка `Geometry viewer` выбранного предмета с геометрией
+  открывает прототип предмета с `Dir` предмета. Предмет со своим `PicMap`
+  показывается с этой картинкой и по правилам своего прототипа.
+
+Передача только выбирает запись во viewer: карту, палитру и историю она не
+меняет. Viewer работает по прототипу, поэтому собственные переопределения
+`MultihexLines` и `Offset` предмета в нём не показываются; предмет описывают
+строки Inspector выше. Управление, примерка и строка Box описаны в
+[процессе проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
 
 ### Ограничения
 
@@ -423,7 +447,9 @@ Particle Preview предназначен для размещения в кон�
 Particle Viewer предназначен для изолированного воспроизведения и диагностики
 области просмотра. Редактор SPARK следует применять только к исходникам
 `.spark`. Полный выбор инструмента и процесс проверки описаны в
-[инструментах создания частиц](particle-authoring.md).
+[инструментах создания частиц](particle-authoring.md). Geometry viewer
+предназначен для бокса, углов, футпринта и полос картинки или прототипа
+предмета и для примерки другого бокса (см. [Geometry viewer](#geometry-viewer)).
 
 ## Контракт снимков и автоматизации
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"d0bbbc0a0812e35121115da31851911051bd50ad37ccbc12e9ae85ac39c7331d"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"9bd6836103b8faa1c86b429477371ef352c80281c179265689030b2808b75786"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -253,6 +253,16 @@ root, draw-frame и wireframe. Частицы прямой сцены показ
 размещением в Mapper и игровой проверкой описывает
 [руководство по AnimationViewer и ParticleViewer](animation-particle-viewers.md).
 
+### Просмотрщик геометрии
+
+Откройте **Windows -> Geometry viewer** в Mapper, нажмите кнопку **Open in
+Geometry Viewer** в палитре или в Inspector либо запустите автономную цель
+`<DevName>_GeometryViewer`. Он перечисляет картинки с запечённой геометрией
+спрайтов и использующие их прототипы предметов, рисует бокс, футпринт, полосы и
+предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с
+Mapper, и предлагает примерку другого бокса и порога покрытия без записи файлов.
+См. [процесс проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
+
 ## API вида и захвата
 
 | Метод | Назначение |
@@ -428,7 +438,7 @@ Script method непосредственно создаёт PNG. Конвейе�
   рабочего процесса человека.
 - [Инструменты создания частиц](particle-authoring.md) для работы Particle
   Preview и редактора исходников.
-- [AnimationViewer и ParticleViewer](animation-particle-viewers.md) для
+- [AnimationViewer, ParticleViewer и GeometryViewer](animation-particle-viewers.md) для
   специализированных просмотрщиков.
 - [Формат карт](../content/map-format.md) для синтаксиса контейнеров,
   размещения, владения, round-trip Mapper и запекания карт.

@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"3119b373b1d6c0b47549cba50bbbb65e1bac8af96929e6551cb8e3afc8c77851"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"38593d35d07ae1f88c3c9f610dbc56571054ac8bbe9bb4ce43481b647574fd49"} -->
 
 # Форматы изображений и спрайтов
 
@@ -274,6 +274,15 @@ Box в именованной секции, неположительный ра�
 выводит футпринт каждого угла из бокса, а
 [карты и движение](../../explanation/maps-and-movement.md#направление-и-футпринт-предмета)
 описывают его использование.
+
+Чтобы увидеть, что даёт бокс, откройте картинку в Geometry Viewer: он рисует
+бокс, гексы футпринта с их покрытием, полосы и предупреждения каждого угла. Его
+режим примерки пересчитывает углы для другого `Width`, `Depth`, `Height`, `Yaw`
+и порога покрытия алгоритмом baker, показывает, какие гексы футпринта новый бокс
+добавляет или убирает, и печатает строку `Box =`, которую можно скопировать в
+дескриптор. Файлы он не пишет; порог покрытия — глобальная настройка
+`Baking.FootprintCoverage`, и в строку `Box` он не входит. См.
+[процесс проверки геометрии](../tools/animation-particle-viewers.md#процесс-проверки-геометрии).
 
 ### Вложенные ссылки и разворачивание
 

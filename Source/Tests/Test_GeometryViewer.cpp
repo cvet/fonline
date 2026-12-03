@@ -1018,8 +1018,10 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
             GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
             viewer.SetLayers(static_cast<uint8_t>(SpriteGeometryLayer::Box) | static_cast<uint8_t>(SpriteGeometryLayer::Strips));
             viewer.SetGridVisible(false);
-            viewer.SetZoom(2.5f);
             viewer.Select(bench_proto, mdir {70});
+
+            // A selection fits the view, and the zoom set by hand after it is what the store keeps
+            viewer.SetZoom(2.5f);
 
             ImGui::NewFrame();
             viewer.SetVisible(true);
@@ -1038,6 +1040,14 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
         CHECK(restored.GetLayers() == (static_cast<uint8_t>(SpriteGeometryLayer::Box) | static_cast<uint8_t>(SpriteGeometryLayer::Strips)));
         CHECK_FALSE(restored.IsGridVisible());
         CHECK(restored.GetZoom() == 2.5f);
+
+        // The restored view is centred for that zoom, so the picture is not lost off to a side
+        irect32 bounds {restored.GetShownBounds()};
+        ipos32 top_left {restored.ToView(ipos32 {bounds.x, bounds.y})};
+        ipos32 bottom_right {restored.ToView(ipos32 {bounds.x + bounds.width, bounds.y + bounds.height})};
+
+        CHECK(std::abs((top_left.x + bottom_right.x) / 2 - GeometryViewer::ViewSize.width / 2) <= 2);
+        CHECK(std::abs((top_left.y + bottom_right.y) / 2 - GeometryViewer::ViewSize.height / 2) <= 2);
     }
 
     SECTION("APictureSelectionComesBack")
@@ -1079,6 +1089,105 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
         CHECK(fresh.IsGridVisible());
         CHECK(SpriteGeometryOverlay::IsLayerEnabled(fresh.GetLayers(), SpriteGeometryLayer::Footprint));
         CHECK_FALSE(fresh.IsVisible());
+    }
+}
+
+TEST_CASE("GeometryViewerFitsTheSelectedGeometryToTheView")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    constexpr int32_t margin {16};
+
+    // The shown geometry is inside the view with a margin, centred, and as large as the zoom limits allow
+    auto check_fitted {[&](string_view label) {
+        INFO(label);
+
+        irect32 bounds {viewer.GetShownBounds()};
+        ipos32 top_left {viewer.ToView(ipos32 {bounds.x, bounds.y})};
+        ipos32 bottom_right {viewer.ToView(ipos32 {bounds.x + bounds.width, bounds.y + bounds.height})};
+
+        CHECK(top_left.x >= margin);
+        CHECK(top_left.y >= margin);
+        CHECK(bottom_right.x <= GeometryViewer::ViewSize.width - margin);
+        CHECK(bottom_right.y <= GeometryViewer::ViewSize.height - margin);
+
+        CHECK(std::abs((top_left.x + bottom_right.x) / 2 - GeometryViewer::ViewSize.width / 2) <= 2);
+        CHECK(std::abs((top_left.y + bottom_right.y) / 2 - GeometryViewer::ViewSize.height / 2) <= 2);
+
+        bool fills_width {(bottom_right.x - top_left.x) * 10 >= (GeometryViewer::ViewSize.width - margin * 2) * 8};
+        bool fills_height {(bottom_right.y - top_left.y) * 10 >= (GeometryViewer::ViewSize.height - margin * 2) * 8};
+
+        CHECK((fills_width || fills_height || viewer.GetZoom() == GeometryViewer::MaxZoom));
+        CHECK(viewer.GetZoom() >= GeometryViewer::MinZoom);
+        CHECK(viewer.GetZoom() <= GeometryViewer::MaxZoom);
+    }};
+
+    SECTION("EveryPictureAndPrototypeIsFittedOnSelection")
+    {
+        vector<hstring> pictures {viewer.GetPictures()};
+        vector<hstring> protos {viewer.GetProtos()};
+
+        for (hstring picture : pictures) {
+            viewer.Select(picture);
+            check_fitted(picture.as_str());
+        }
+
+        for (hstring proto : protos) {
+            viewer.Select(proto, mdir {0});
+            check_fitted(proto.as_str());
+        }
+    }
+
+    SECTION("ABiggerPictureGetsASmallerZoom")
+    {
+        float32_t min_zoom {GeometryViewer::MaxZoom};
+        float32_t max_zoom {GeometryViewer::MinZoom};
+
+        for (hstring picture : vector<hstring> {viewer.GetPictures()}) {
+            viewer.Select(picture);
+            min_zoom = std::min(min_zoom, viewer.GetZoom());
+            max_zoom = std::max(max_zoom, viewer.GetZoom());
+        }
+
+        // The fixture pictures differ in size, so a fit that ignored the geometry would give one zoom for all
+        CHECK(min_zoom < max_zoom);
+    }
+
+    SECTION("AManualZoomStaysUntilTheNextSelection")
+    {
+        hstring picture {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+
+        viewer.Select(picture);
+
+        float32_t fitted_zoom {viewer.GetZoom()};
+        fpos32 fitted_pan {viewer.GetPan()};
+        float32_t manual_zoom {fitted_zoom > 2.0f ? 1.0f : 4.0f};
+
+        viewer.SetZoom(manual_zoom);
+        harness.Frame(2);
+        viewer.StepAngle(1);
+        viewer.SetLayers(0x0F);
+        harness.Frame(2);
+
+        CHECK(viewer.GetZoom() == manual_zoom);
+
+        // The reset fits the shown angle again
+        viewer.StepAngle(-1);
+        viewer.ResetView();
+
+        CHECK(viewer.GetZoom() == fitted_zoom);
+        CHECK(viewer.GetPan().x == fitted_pan.x);
+        CHECK(viewer.GetPan().y == fitted_pan.y);
+
+        viewer.SetZoom(manual_zoom);
+        viewer.Select(harness.Picture(BakerTests::WIDE_STRIP_SPRITE_PATH));
+        check_fitted("the next selection");
+    }
+
+    SECTION("AResetNeedsASelection")
+    {
+        CHECK_THROWS(viewer.ResetView());
     }
 }
 

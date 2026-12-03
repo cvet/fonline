@@ -44,6 +44,11 @@ struct GeometryViewerHexInfo
 class GeometryViewer final
 {
 public:
+    // The render target of the view in pixels, and the zoom limits
+    static constexpr isize32 ViewSize {640, 520};
+    static constexpr float32_t MinZoom {0.25f};
+    static constexpr float32_t MaxZoom {8.0f};
+
     static constexpr ucolor AddedHexColor {80, 200, 255};
     static constexpr ucolor RemovedHexColor {255, 70, 200};
     static constexpr ucolor InspectedHexColor {255, 255, 90};
@@ -75,6 +80,11 @@ public:
     [[nodiscard]] auto GetLayers() const noexcept -> uint8_t { return _layers; }
     [[nodiscard]] auto IsGridVisible() const noexcept -> bool { return _drawGrid; }
     [[nodiscard]] auto GetZoom() const noexcept -> float32_t { return _zoom; }
+    [[nodiscard]] auto GetPan() const noexcept -> fpos32 { return _pan; }
+    // Local pixels (from the main hex centre at zoom 1) to a position in the view
+    [[nodiscard]] auto ToView(ipos32 local_pos) const -> ipos32;
+    // The box, footprint, strips and sprite of the shown angle, as a rectangle in local pixels
+    [[nodiscard]] auto GetShownBounds() const -> irect32;
     [[nodiscard]] auto GetListWidth() const noexcept -> float32_t { return _listWidth; }
     // The directory shown once above each list; the names below it are relative to it
     [[nodiscard]] auto GetPicturesDirectory() const noexcept -> const string& { return _picturesDirectory; }
@@ -127,6 +137,8 @@ public:
     void SetLayers(uint8_t layers);
     void SetGridVisible(bool visible) noexcept { _drawGrid = visible; }
     void SetZoom(float32_t zoom) noexcept;
+    // Fits the shown geometry to the view, as a selection does
+    void ResetView();
     void SetListWidth(float32_t width) noexcept;
     void SetTryOnEnabled(bool enabled);
     void SetTryOnBox(const SpriteGeometryBox& box);
@@ -162,7 +174,8 @@ private:
     void RefreshInspectedHex();
     auto GetCurrentAngle() const -> const SpriteGeometryAngle&;
     auto GetProto() const -> nptr<const ProtoItem>;
-    auto ToView(ipos32 local_pos) const -> ipos32;
+    auto GetSpriteRect() const -> irect32;
+    void CenterView(const irect32& bounds);
     auto ToLocal(fpos32 view_pos) const -> ipos32;
 
     ptr<BaseEngine> _engine;

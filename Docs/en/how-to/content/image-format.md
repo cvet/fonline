@@ -265,6 +265,15 @@ derives the footprint of every angle from the box, and
 [maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
 describes how the footprint is used.
 
+To see what a box produces, open the picture in the Geometry Viewer: it draws
+the box, the footprint hexes with their coverage, the strips, and the warnings
+of every angle. Its try-on mode recomputes the angles for another `Width`,
+`Depth`, `Height`, `Yaw`, and coverage threshold with the baker algorithm,
+shows which footprint hexes the new box adds or removes, and prints the `Box =`
+line to copy into the descriptor. It writes no file; the coverage threshold is
+the global `Baking.FootprintCoverage` setting and is not part of the `Box` line.
+See the [geometry review workflow](../tools/animation-particle-viewers.md#geometry-review-workflow).
+
 ### Nested references and flattening
 
 Frame/Frames append child Main frames with registered extensions/`$` options,

@@ -190,6 +190,17 @@ Use [Animation and Particle Viewers](animation-particle-viewers.md) for the comp
 workflow and the exact boundary between baked-resource inspection, Mapper
 placement, and gameplay validation.
 
+### Geometry viewer
+
+Open **Windows -> Geometry viewer** in Mapper, use the **Open in Geometry
+Viewer** button of the palette or the Inspector, or run the standalone
+`<DevName>_GeometryViewer` target. It lists the pictures with baked sprite
+geometry and the item prototypes that use them, draws the box, footprint, strips,
+and warnings of every angle through the `SpriteGeometryOverlay` builders that
+Mapper shares, and offers a try-on of another box and coverage threshold that
+writes no file. See the
+[geometry review workflow](animation-particle-viewers.md#geometry-review-workflow).
+
 ## View and capture API
 
 | Method | Purpose |
@@ -324,7 +335,7 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 - [Mapper Interactive Manual](mapper-interactive.md) for the stock human workflow.
 - [Particle Authoring Tools](particle-authoring.md) for Particle Preview
   and source-editor operation.
-- [Animation and Particle Viewers](animation-particle-viewers.md) for AnimationViewer and ParticleViewer.
+- [Animation and Particle Viewers](animation-particle-viewers.md) for AnimationViewer, ParticleViewer, and GeometryViewer.
 - [Map Format](../content/map-format.md) for map-container syntax, placement ownership, mapper round-trip behavior, and map baking.
 - [Particle Format And Runtime](../content/particle-format.md) for particle source, baking, and runtime behavior.
 - [Maps and Movement](../../explanation/maps-and-movement.md) for map coordinates and playable-area geometry.

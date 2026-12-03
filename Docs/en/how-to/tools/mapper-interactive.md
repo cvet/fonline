@@ -96,8 +96,8 @@ do not assume process exit commits it.
 ### Windows
 
 The menu opens Workspace, Content, Console, Critter animations, Animation
-viewer, Particle viewer, Script call, Map browser, Controls, History, particle
-backend tools, and Settings. Backend entries are conditional:
+viewer, Particle viewer, Geometry viewer, Script call, Map browser, Controls,
+History, particle backend tools, and Settings. Backend entries are conditional:
 
 - **Particle preview** appears when at least one particle runtime backend is
   enabled.
@@ -106,7 +106,9 @@ backend tools, and Settings. Backend entries are conditional:
   previews its baked `.efk` output.
 
 The focused standalone viewers are documented in
-[Animation and Particle Viewers](animation-particle-viewers.md).
+[Animation and Particle Viewers](animation-particle-viewers.md); its
+[geometry review workflow](animation-particle-viewers.md#geometry-review-workflow)
+covers the Geometry viewer window.
 
 ### Edit
 
@@ -285,7 +287,9 @@ The Inspector of a selected item with geometry adds rows after `ProtoId`:
 `Angles` (the baked angles), `Set angle` (the `Dir`), `Effective angle` (the
 baked angle that serves it), `Footprint source` (`Box`, or `MultihexLines
 override`), `Shift` (the ground and screen shift of the angle) and, only for a
-box turned by a non-zero yaw, `Box yaw` (the yaw in degrees).
+box turned by a non-zero yaw, `Box yaw` (the yaw in degrees). A `Geometry
+viewer` row below them has the **Open in Geometry Viewer** button of the
+[Geometry viewer](#geometry-viewer) section.
 
 Two situations raise a warning, shown as an orange `Warning` row and reported
 when the item is selected:
@@ -310,6 +314,26 @@ With an item prototype that has geometry active in Workspace, a strip above the
 prototype list shows every angle of its picture in a fixed 128 by 112 pixel
 cell with the enabled layers, without placing anything. Large pictures can be
 clipped by the cell, and the strip scrolls horizontally.
+
+### Geometry viewer
+
+The Geometry viewer window (**Windows -> Geometry viewer**) lists every picture
+and item prototype with geometry and lets a box or coverage threshold be tried
+on without writing anything. The Mapper hands a selection over with the
+**Open in Geometry Viewer** button, which shows the window:
+
+- In Workspace, the button sits above the angle preview of the active item
+  prototype with geometry and opens the prototype at the direction it would be
+  placed at: the placement direction, or the prototype's own `Dir` for a tile.
+- In the Inspector, the `Geometry viewer` row of a selected item with geometry
+  opens the item's prototype at the item's `Dir`. An item with a `PicMap` of its
+  own is shown with that picture and the rules of its prototype.
+
+The hand-over only selects in the viewer; it edits no map, palette, or history.
+The viewer works per prototype, so an item's own `MultihexLines` and `Offset`
+overrides are not shown there; the Inspector rows above describe the item.
+Controls, try-on, and the Box line are in the
+[geometry review workflow](animation-particle-viewers.md#geometry-review-workflow).
 
 ### Limits
 
@@ -409,7 +433,9 @@ Use Particle Preview for map-context placement, deterministic seed/prewarm,
 scale, offsets, restart, and removal. Use Particle Viewer for isolated
 playback and viewport diagnostics. Use the SPARK editor only on authored
 `.spark` sources. The complete choice and validation workflow is in
-[Particle Authoring Tools](particle-authoring.md).
+[Particle Authoring Tools](particle-authoring.md). Use Geometry viewer for the
+box, angles, footprint, and strips of a picture or an item prototype, and for
+trying another box on (see [Geometry viewer](#geometry-viewer)).
 
 ## Screenshot and automation contract
 

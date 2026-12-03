@@ -10,16 +10,19 @@
 FO_BEGIN_NAMESPACE
 
 // Render target of the view; the main hex centre is pinned a little below its middle
-static constexpr isize32 VIEW_SIZE {640, 520};
+static constexpr isize32 VIEW_SIZE {GeometryViewer::ViewSize};
 static constexpr ipos32 VIEW_ANCHOR {VIEW_SIZE.width / 2, VIEW_SIZE.height * 3 / 5};
 static constexpr float32_t DEFAULT_LIST_WIDTH {260.0f};
 static constexpr float32_t MIN_LIST_WIDTH {160.0f};
 static constexpr float32_t MAX_LIST_WIDTH {720.0f};
 static constexpr float32_t SPLITTER_WIDTH {6.0f};
 static constexpr float32_t INPUT_WIDTH {120.0f};
-static constexpr float32_t MIN_ZOOM {0.25f};
-static constexpr float32_t MAX_ZOOM {8.0f};
+static constexpr float32_t MIN_ZOOM {GeometryViewer::MinZoom};
+static constexpr float32_t MAX_ZOOM {GeometryViewer::MaxZoom};
 static constexpr float32_t ZOOM_WHEEL_STEP {1.15f};
+
+// Free space around the geometry that a fit leaves, in view pixels; it also holds the labels that hang over the edges
+static constexpr float32_t FIT_MARGIN {48.0f};
 
 // Held-LMB drag over the view steps through the authored angles; a press that moves less than the limit is a click
 static constexpr float32_t ANGLE_DRAG_STEP {48.0f};
@@ -211,7 +214,9 @@ void GeometryViewer::LoadSettings()
     FO_TRACE_ZONE(Editor);
 
     _pendingImguiLayout = _settings.GetString(SETTING_LAYOUT);
-    _zoom = std::clamp(numeric_cast<float32_t>(_settings.GetFloat(SETTING_ZOOM, numeric_cast<float64_t>(_zoom))), MIN_ZOOM, MAX_ZOOM);
+    float32_t saved_zoom {std::clamp(numeric_cast<float32_t>(_settings.GetFloat(SETTING_ZOOM, numeric_cast<float64_t>(_zoom))), MIN_ZOOM, MAX_ZOOM)};
+
+    _zoom = saved_zoom;
     _layers = numeric_cast<uint8_t>(_settings.GetInt(SETTING_LAYERS, numeric_cast<int64_t>(_layers)) & numeric_cast<int64_t>(LAYER_MASK));
     _drawGrid = _settings.GetBool(SETTING_GRID, _drawGrid);
     SetListWidth(numeric_cast<float32_t>(_settings.GetFloat(SETTING_LIST_WIDTH, numeric_cast<float64_t>(DEFAULT_LIST_WIDTH))));
@@ -233,6 +238,12 @@ void GeometryViewer::LoadSettings()
         if (picture_it != _pictures.end()) {
             Select(*picture_it);
         }
+    }
+
+    // The saved zoom is the last one set by hand, so it wins over the fit that the restored selection made
+    if (_resolved.has_value()) {
+        SetZoom(saved_zoom);
+        CenterView(GetShownBounds());
     }
 
     // A tab can be browsed without selecting anything, so it is restored after the selection moved it
@@ -411,6 +422,7 @@ void GeometryViewer::SelectPicture(hstring picture, hstring proto, int32_t dir)
     _angleIndex = SpriteGeometryHelper::ResolveAngleIndex(*_baked, mdir {_dir});
 
     RefreshResolved();
+    ResetView();
 }
 
 void GeometryViewer::SelectAngle(size_t index)
@@ -447,6 +459,77 @@ void GeometryViewer::SetLayers(uint8_t layers)
 void GeometryViewer::SetZoom(float32_t zoom) noexcept
 {
     _zoom = std::clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+}
+
+void GeometryViewer::ResetView()
+{
+    FO_VERIFY_AND_THROW(_resolved.has_value(), "No sprite geometry is selected");
+
+    irect32 bounds {GetShownBounds()};
+    float32_t fit_width {(numeric_cast<float32_t>(VIEW_SIZE.width) - FIT_MARGIN * 2.0f) / numeric_cast<float32_t>(bounds.width)};
+    float32_t fit_height {(numeric_cast<float32_t>(VIEW_SIZE.height) - FIT_MARGIN * 2.0f) / numeric_cast<float32_t>(bounds.height)};
+
+    SetZoom(std::min(fit_width, fit_height));
+    CenterView(bounds);
+}
+
+void GeometryViewer::CenterView(const irect32& bounds)
+{
+    float32_t center_x {numeric_cast<float32_t>(bounds.x) + numeric_cast<float32_t>(bounds.width) * 0.5f};
+    float32_t center_y {numeric_cast<float32_t>(bounds.y) + numeric_cast<float32_t>(bounds.height) * 0.5f};
+
+    // The pan that puts the middle of the geometry on the middle of the view
+    _pan = fpos32 {numeric_cast<float32_t>(VIEW_SIZE.width) * 0.5f - numeric_cast<float32_t>(VIEW_ANCHOR.x) - center_x * _zoom, numeric_cast<float32_t>(VIEW_SIZE.height) * 0.5f - numeric_cast<float32_t>(VIEW_ANCHOR.y) - center_y * _zoom};
+}
+
+auto GeometryViewer::GetShownBounds() const -> irect32
+{
+    FO_VERIFY_AND_THROW(_resolved.has_value(), "No sprite geometry is selected");
+
+    // The main hex is always part of what is shown, and the rest extends it
+    int32_t min_x {std::numeric_limits<int32_t>::max()};
+    int32_t min_y {std::numeric_limits<int32_t>::max()};
+    int32_t max_x {std::numeric_limits<int32_t>::min()};
+    int32_t max_y {std::numeric_limits<int32_t>::min()};
+
+    auto extend {[&](ipos32 pos) {
+        min_x = std::min(min_x, pos.x);
+        min_y = std::min(min_y, pos.y);
+        max_x = std::max(max_x, pos.x);
+        max_y = std::max(max_y, pos.y);
+    }};
+
+    for (const ipos32& point : _hexOutline) {
+        extend(point);
+    }
+
+    for (const PrimitivePoint& point : _overlay.Lines) {
+        extend(point.PointPos);
+    }
+
+    for (const PrimitivePoint& point : _overlay.Triangles) {
+        extend(point.PointPos);
+    }
+
+    if (_sprite) {
+        irect32 rect {GetSpriteRect()};
+
+        extend(ipos32 {rect.x, rect.y});
+        extend(ipos32 {rect.x + rect.width, rect.y + rect.height});
+    }
+
+    return irect32 {min_x, min_y, std::max(max_x - min_x, 1), std::max(max_y - min_y, 1)};
+}
+
+auto GeometryViewer::GetSpriteRect() const -> irect32
+{
+    FO_VERIFY_AND_THROW(_sprite, "Sprite geometry has no sprite");
+
+    isize32 sprite_size {_sprite->GetSize()};
+    ipos32 sprite_offset {_sprite->GetOffset()};
+
+    // The sprite stands where the game puts it: bottom middle on the main hex centre, shifted by the offset of the angle
+    return irect32 {_spriteOffset.x + sprite_offset.x - sprite_size.width / 2, _spriteOffset.y + sprite_offset.y - sprite_size.height, sprite_size.width, sprite_size.height};
 }
 
 void GeometryViewer::SetTryOnEnabled(bool enabled)
@@ -966,8 +1049,7 @@ void GeometryViewer::DrawView()
     ImGui::SameLine();
 
     if (ImGui::Button("Reset view")) {
-        _pan = {};
-        SetZoom(1.0f);
+        ResetView();
     }
 
     RenderView();
@@ -1140,11 +1222,8 @@ void GeometryViewer::RenderView()
         draw_primitives(_gridLines, RenderPrimitiveType::LineList);
     }
 
-    // The sprite stands where the game puts it: on the main hex centre, shifted by the offset of the angle
     if (_sprite) {
-        isize32 sprite_size {_sprite->GetSize()};
-        ipos32 sprite_offset {_sprite->GetOffset()};
-        irect32 rect {_spriteOffset.x + sprite_offset.x - sprite_size.width / 2, _spriteOffset.y + sprite_offset.y - sprite_size.height, sprite_size.width, sprite_size.height};
+        irect32 rect {GetSpriteRect()};
         ipos32 view_pos {ToView(ipos32 {rect.x, rect.y})};
         isize32 view_size {iround<int32_t>(numeric_cast<float32_t>(rect.width) * _zoom), iround<int32_t>(numeric_cast<float32_t>(rect.height) * _zoom)};
 

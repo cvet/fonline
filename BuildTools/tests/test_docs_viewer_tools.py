@@ -152,6 +152,19 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             "GetBoxLine()",
             "void GeometryViewer::Select(hstring picture)",
             "void GeometryViewer::Select(hstring proto, mdir dir)",
+            'ImGui::Checkbox("Enable try-on"',
+            'ImGui::InputFloat("Width"',
+            'ImGui::InputFloat("Depth"',
+            'ImGui::InputFloat("Height"',
+            'ImGui::InputFloat("Yaw"',
+            'ImGui::InputInt("Coverage %"',
+            'ImGui::Button("Reset to baked")',
+            'ImGui::Button("Copy Box line")',
+            'ImGui::Button("Reset view")',
+            'ImGui::SliderFloat("Zoom"',
+            'toggle("Exploded strips"',
+            'ImGui::Checkbox("Grid"',
+            "Baking.FootprintCoverage",
         ):
             self.assertIn(marker, source)
 
@@ -159,6 +172,96 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             ENGINE_ROOT / "Source/Tools/GeometryViewer.h"
         ).read_text(encoding="utf-8")
         self.assertIn('SettingsStorage _settings {"GeometryViewer"}', header)
+
+        mapper = (ENGINE_ROOT / "Source/Tools/Mapper.cpp").read_text(
+            encoding="utf-8"
+        )
+        for marker in (
+            'ImGui::SmallButton("Open in Geometry Viewer")',
+            'ImGui::MenuItem("Geometry viewer"',
+        ):
+            self.assertIn(marker, mapper)
+
+        settings = (
+            ENGINE_ROOT / "Source/Common/SettingsStorage.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn('strex("{}.Tests", app_name)', settings)
+
+    def test_geometry_guide_sections_match_the_controls(self) -> None:
+        guide = self._read(EN_GUIDE)
+        russian = self._read(RU_GUIDE)
+        normalized = " ".join(guide.split())
+
+        for heading in (
+            "## Geometry review workflow",
+            "### Prototype view",
+            "### View, layers, and hexes",
+            "### Try-on",
+            "### Opening from the Mapper",
+            "### Standalone program and first launch",
+        ):
+            self.assertIn(heading, guide)
+
+        for heading in (
+            "## Процесс проверки геометрии",
+            "### Вид прототипа",
+            "### Вид, слои и гексы",
+            "### Примерка",
+            "### Открытие из Mapper",
+            "### Отдельная программа и первый запуск",
+        ):
+            self.assertIn(heading, russian)
+
+        for marker in (
+            "FOMM_GeometryViewer",
+            "GeometryViewer-Windows-win64",
+            "`Enable try-on`",
+            "`Copy Box line`",
+            "`Reset to baked`",
+            "`Reset view`",
+            "**Open in Geometry Viewer**",
+            "`Windows -> Geometry viewer`",
+            "`Baking.FootprintCoverage`",
+            "`<name>.Tests`",
+            "`MultihexLines` override",
+            "instance `MultihexLines` or `Offset`",
+            "`SpriteGeometry` baker",
+        ):
+            self.assertIn(marker, normalized)
+
+        for marker in (
+            "`Enable try-on`",
+            "`Copy Box line`",
+            "`Reset to baked`",
+            "`Reset view`",
+            "**Open in Geometry Viewer**",
+            "`Windows -> Geometry viewer`",
+            "`Baking.FootprintCoverage`",
+            "`<name>.Tests`",
+            "`MultihexLines`",
+            "FOMM_GeometryViewer",
+        ):
+            self.assertIn(marker, russian)
+
+        for path, marker in (
+            (
+                "Docs/en/how-to/tools/mapper-interactive.md",
+                "### Geometry viewer",
+            ),
+            (
+                "Docs/ru/how-to/tools/mapper-interactive.md",
+                "### Geometry viewer",
+            ),
+            (
+                "Docs/en/how-to/content/image-format.md",
+                "animation-particle-viewers.md#geometry-review-workflow",
+            ),
+            (
+                "Docs/ru/how-to/content/image-format.md",
+                "animation-particle-viewers.md#процесс-проверки-геометрии",
+            ),
+        ):
+            self.assertIn(marker, self._read(path), path)
 
     def test_settings_and_package_boundaries_are_current(self) -> None:
         settings = (
