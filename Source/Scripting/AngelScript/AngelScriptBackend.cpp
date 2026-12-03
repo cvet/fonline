@@ -20,6 +20,7 @@
 #include "AngelScriptRemoteCalls.h"
 #include "AngelScriptString.h"
 #include "AngelScriptTypes.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 #include <angelscript.h>
@@ -285,11 +286,11 @@ void AngelScriptBackend::LoadBinaryScripts(const FileSystem& resources)
     FileCollection script_bin_files {[&]() -> FileCollection {
         switch (_meta->GetSide()) {
         case EngineSideKind::ServerSide:
-            return resources.FilterFiles("fos-bin-server");
+            return resources.FilterFiles(ResourceExtensions::FosBinServer);
         case EngineSideKind::ClientSide:
-            return resources.FilterFiles("fos-bin-client");
+            return resources.FilterFiles(ResourceExtensions::FosBinClient);
         case EngineSideKind::MapperSide:
-            return resources.FilterFiles("fos-bin-mapper");
+            return resources.FilterFiles(ResourceExtensions::FosBinMapper);
         }
 
         FO_UNREACHABLE_PLACE();

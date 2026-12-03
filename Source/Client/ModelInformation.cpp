@@ -14,6 +14,7 @@
 #include "ModelInstance.h"
 #include "ModelManager.h"
 #include "ModelMeshData.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -43,7 +44,7 @@ auto ModelInformation::Load(string_view name) -> bool
     }
 
     // Load fonline 3d file
-    if (ext == "fo3d") {
+    if (ext == ResourceExtensions::Fo3d) {
         // Load main fo3d file
         auto fo3d {_modelMngr->_resources->ReadFile(name)};
 

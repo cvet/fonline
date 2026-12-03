@@ -287,7 +287,7 @@ void MapView::LoadStaticData()
     // Static items the map instance dropped are skipped outright: no view, no field entry, no sprite
     unordered_set<ident_t> removed_ids {CollectRemovedStaticItemIds()};
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", GetProtoId()))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", GetProtoId(), ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", GetProtoId());
@@ -391,7 +391,7 @@ auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, mpos source
         throw MapViewLoadException("Source area is outside the source map", map_pid, source_hex, source_size, source_map_size);
     }
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", map_pid))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", map_pid, ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", map_pid);

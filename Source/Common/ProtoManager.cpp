@@ -6,6 +6,7 @@
 #include "ConfigFile.h"
 #include "EngineBase.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -80,13 +81,13 @@ void ProtoManager::LoadFromResources(const FileSystem& resources)
 
     switch (_meta->GetSide()) {
     case EngineSideKind::ServerSide:
-        protos_ext = "fopro-bin-server";
+        protos_ext = ResourceExtensions::FoproBinServer;
         break;
     case EngineSideKind::ClientSide:
-        protos_ext = "fopro-bin-client";
+        protos_ext = ResourceExtensions::FoproBinClient;
         break;
     case EngineSideKind::MapperSide:
-        protos_ext = "fopro-bin-mapper";
+        protos_ext = ResourceExtensions::FoproBinMapper;
         break;
     }
 

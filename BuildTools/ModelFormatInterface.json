@@ -176,7 +176,7 @@
         {
           "path": "Source/Tools/ModelMeshBaker.cpp",
           "anchors": [
-            "ext != \"fbx\" && ext != \"obj\"",
+            "ext != ResourceExtensions::Fbx && ext != ResourceExtensions::Obj",
             "BakeFbxFile"
           ]
         },

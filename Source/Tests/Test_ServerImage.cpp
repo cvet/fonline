@@ -14,7 +14,7 @@ FO_BEGIN_NAMESPACE
 static auto MakeServerImageTestSprite(uint16_t width, uint16_t height, const vector<ucolor>& pixels) -> vector<uint8_t>
 {
     vector<uint8_t> sprite_data {BakerTests::MakeMinimalBakedSprite(width, height)};
-    size_t pixels_offset {30};
+    size_t pixels_offset {32};
 
     REQUIRE(pixels.size() == numeric_cast<size_t>(width) * height);
 

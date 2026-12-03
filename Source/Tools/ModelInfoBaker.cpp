@@ -10,6 +10,7 @@
 #include "ModelAnimationConverter.h"
 #include "ModelBoundsCalculator.h"
 #include "ModelMeshData.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -300,7 +301,7 @@ auto ModelInfoBaker::CollectResourceDependencies(const FileCollection& files, st
     ignore_unused(files);
     vector<string> result {};
 
-    if (strex(path).get_file_extension() != "fo3d") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Fo3d) {
         return result;
     }
 
@@ -336,7 +337,7 @@ auto ModelInfoBaker::CollectResourceDependencies(const FileCollection& files, st
         }
 
         set<string> mesh_paths {};
-        bool child_description {!link.ChildName.empty() && strex(link.ChildName).get_file_extension() == "fo3d"};
+        bool child_description {!link.ChildName.empty() && strex(link.ChildName).get_file_extension() == ResourceExtensions::Fo3d};
 
         if (child_description) {
             for (auto provider : resolve(link.ChildName)) {
@@ -415,7 +416,7 @@ void ModelInfoBaker::BakeFiles(const FileCollection& files, string_view target_p
         for (const FileHeader& file_header : files) {
             string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-            if (ext != "fo3d") {
+            if (ext != ResourceExtensions::Fo3d) {
                 continue;
             }
             if (IsModelDescriptionTemplateFile(file_header.GetPath())) {
@@ -428,7 +429,7 @@ void ModelInfoBaker::BakeFiles(const FileCollection& files, string_view target_p
     else {
         string ext {static_cast<string&&>(strex(target_path).get_file_extension())};
 
-        if (ext != "fo3d") {
+        if (ext != ResourceExtensions::Fo3d) {
             return;
         }
         if (IsModelDescriptionTemplateFile(target_path)) {
@@ -451,7 +452,7 @@ void ModelInfoBaker::BakeFiles(const FileCollection& files, string_view target_p
     ModelTextureInfoMap texture_infos {[this] {
         ModelTextureInfoMap result {};
 
-        for (const auto& header : _context->GetBakedFiles()->FilterFiles("foinfo", SPRITE_INFO_DIRECTORY)) {
+        for (const auto& header : _context->GetBakedFiles()->FilterFiles(ResourceExtensions::Foinfo, SPRITE_INFO_DIRECTORY)) {
             auto file {File::Load(header)};
 
             for (auto& entry : ReadSpriteInfoFile(file.GetPath(), file.GetStr())) {
@@ -599,7 +600,7 @@ static auto GetModelDescriptionMaxWriteTime(const FileCollection& files, const N
 static void CollectModelDescriptionLinkDependencies(const BakerModelDescriptionLink& link, unordered_set<string>& required_dependencies, unordered_set<string>& optional_dependencies)
 {
     if (!link.IsParticles && !link.ChildName.empty()) {
-        if (strex(link.ChildName).get_file_extension() == "fo3d") {
+        if (strex(link.ChildName).get_file_extension() == ResourceExtensions::Fo3d) {
             optional_dependencies.emplace(link.ChildName);
         }
         else {
@@ -1228,7 +1229,7 @@ static void ValidateModelDescriptionAttachment(const ModelTextureInfoMap& textur
 
     string child_ext {static_cast<string&&>(strex(link.ChildName).get_file_extension())};
 
-    if (child_ext == "fo3d") {
+    if (child_ext == ResourceExtensions::Fo3d) {
         if (!baked_files.IsFileExists(link.ChildName) && !source_files.FindFileByPath(link.ChildName)) {
             throw ModelInfoBakerException("Attached model description referenced by file not found", link.ChildName, fname);
         }
@@ -1713,7 +1714,7 @@ static auto CalculateModelDescriptionLinkBoundsEntry(const FileCollection& sourc
     FO_TRACE_ZONE(Baking);
 
     BakerModelDescription child_description {};
-    bool child_is_description {strex(link.ChildName).get_file_extension() == "fo3d"};
+    bool child_is_description {strex(link.ChildName).get_file_extension() == ResourceExtensions::Fo3d};
 
     if (child_is_description) {
         if (source_files.FindFileByPath(link.ChildName)) {
@@ -2043,14 +2044,14 @@ static void ValidateCachedModelTextures(const ModelTextureInfoMap& texture_infos
         if (!link.ChildName.empty()) {
             string mesh_path {link.ChildName};
 
-            if (strex(mesh_path).get_file_extension() == "fo3d") {
+            if (strex(mesh_path).get_file_extension() == ResourceExtensions::Fo3d) {
                 ValidateCachedModelTextures(texture_infos, baked_files, mesh_path, mesh_cache, visited);
                 mesh_path = ReadBakedModelDescriptionForBounds(baked_files, mesh_path).Model;
             }
 
             target = make_ptr(&GetBakedModelMeshInfo(baked_files, mesh_cache, mesh_path));
 
-            if (strex(link.ChildName).get_file_extension() != "fo3d") {
+            if (strex(link.ChildName).get_file_extension() != ResourceExtensions::Fo3d) {
                 ValidateImportedModelTextures(texture_infos, baked_files, *target, link, fname);
             }
         }
@@ -2253,7 +2254,7 @@ static void BakeModelAnimationInfo(const BakingContext& ctx, const FileCollectio
     BakerClientEngine client_engine {*ctx.GetBakedFiles()};
 
     for (const FileHeader& file_header : files) {
-        if (strex(file_header.GetPath()).get_file_extension() != "fo3d") {
+        if (strex(file_header.GetPath()).get_file_extension() != ResourceExtensions::Fo3d) {
             continue;
         }
         if (IsModelDescriptionTemplateFile(file_header.GetPath())) {

@@ -192,7 +192,7 @@
         {
           "path": "Source/Tools/ModelMeshBaker.cpp",
           "anchors": [
-            "ext != \"fbx\" && ext != \"obj\"",
+            "ext != ResourceExtensions::Fbx && ext != ResourceExtensions::Obj",
             "BakeFbxFile"
           ]
         },
@@ -1629,5 +1629,5 @@
       "experimental": 31
     }
   },
-  "contract_digest": "339b6d4bc85951323fa16d81875bde81eab0a1dccce8cd9ca26c6a491a2bf41c"
+  "contract_digest": "cfcb21609927ab5a935c0dc0f8f79d17fcc84e53f2e1b4be29b78963549bbbfa"
 }

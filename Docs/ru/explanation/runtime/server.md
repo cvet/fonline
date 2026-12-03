@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "030b0414e69cc06984ed655093eaa6d71e15f309c4e39acaef7731e86cf483ff"} -->
+<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "64f61e2e7d29f1b46e728fdcb4c5a4b966949af37f056d6e068204b2f57538c4"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться на глобальной карте. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
