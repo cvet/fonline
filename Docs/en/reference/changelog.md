@@ -12,7 +12,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-01
+## Current - 2026-12-02
+
+### Changed
+
+- An unattended process (`Common.NonInteractive`, or any headless application) no longer ends on every reported error. The new `Common.FatalOnReportedError` (`bool`, default `false`) decides: with `false` a non-fatal report that code continues past, such as a script handler exception passed to `exceptions::report_and_continue`, is logged with its stack and ends only the action that raised it, so one failed action no longer disconnects every player. A fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) and any error before the application exists still end the process. With `true` any reported error requests a failed exit, the previous rule for automated test and AI-control runs; the generic AiControl launcher sets it together with `Common.NonInteractive`. Direct `Application::ShowErrorMessage` calls are unchanged.
+
+### Fixed
+
+- A character whose stored holder list contains a custom entity with a prototype retired by a `///@ MigrationRule Proto <Type> Remove <Name>` rule loads again. `EntityManager::RestoreCustomEntity` treated the empty document that signals a deliberate drop as an unreadable record, so the whole critter load failed with `Critter data base loading error` and `Game.LoadCritter` threw at login. The retired entry is now skipped silently like a retired critter, item, map or location: the holder list loses only that id, siblings and the holder load normally, and the pruned list is stored. A genuinely missing or unreadable record still fails the load and leaves the stored holder lists unchanged.
+
+### Migration
+
+- Projects require no data or API migration. A save that previously failed to load because of a retired custom-entity prototype now loads without that entry; keep the `Proto <Type> Remove` rule as a permanent tombstone. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.FatalOnReportedError` after `Common.NonInteractive`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.FatalOnReportedError`. Behavior changes for every unattended process that does not set it: a reported non-fatal error no longer ends it. A project whose automated test, AI-control or CI launches relied on that exit must set `Common.FatalOnReportedError = True` for them (the Engine AiControl launcher does); `Common.NonInteractive` is unchanged. No network compatibility marker changes.
+
+## 2026.1.180-dev - 2026-12-01
 
 ### Added
 

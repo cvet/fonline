@@ -10350,6 +10350,10 @@
           "source_sha256": "1143f80ae15a2e775c416766d73a40ac6bde20c9950de5065a48a61efcd08fc4",
           "translation": "Каталог кэша"
         },
+        "/symbols/@id=setting.common.Common.FatalOnReportedError/description": {
+          "source_sha256": "45dc276eed2c973fbfcdb69232be3ccc63d99c2abf2d70fdc2f6ca72279c7e18",
+          "translation": "При True неинтерактивный процесс запрашивает завершение с ошибкой на любую записанную ошибку, как нужно автоматическим тестам и запускам AI-control; при False он лишь пишет в лог записанную нефатальную ошибку и продолжает обслуживать остальных клиентов, а фатальная ошибка всегда запрашивает завершение с ошибкой."
+        },
         "/symbols/@id=setting.common.Common.GameName/description": {
           "source_sha256": "75a486c1d1e7dba9804fc9503a233d738fd39a69d7db1a239d4d6b3b78b1c0f0",
           "translation": "Имя игры, используемое в логах и заголовке окна"
