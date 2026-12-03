@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-02
+## Current - 2026-12-03
 
 ### Fixed
 
@@ -21,6 +21,39 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Migration
 
 - Projects keeping the default or an explicit bind host require no migration. A configuration that relied on an empty `AngelScript.DebuggerBindHost` to accept remote debugger connections must set `0.0.0.0` explicitly, within the trusted-network boundary of the debugging guide.
+
+## 2026.1.181-dev - 2026-12-02
+
+### Changed
+
+- An unattended process (`Common.NonInteractive`, or any headless application) no longer ends on every reported error. The new `Common.FatalOnReportedError` (`bool`, default `false`) decides: with `false` a non-fatal report that code continues past, such as a script handler exception passed to `exceptions::report_and_continue`, is logged with its stack and ends only the action that raised it, so one failed action no longer disconnects every player. A fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) and any error before the application exists still end the process. With `true` any reported error requests a failed exit, the previous rule for automated test and AI-control runs; the generic AiControl launcher sets it together with `Common.NonInteractive`. Direct `Application::ShowErrorMessage` calls are unchanged.
+
+### Fixed
+
+- A character whose stored holder list contains a custom entity with a prototype retired by a `///@ MigrationRule Proto <Type> Remove <Name>` rule loads again. `EntityManager::RestoreCustomEntity` treated the empty document that signals a deliberate drop as an unreadable record, so the whole critter load failed with `Critter data base loading error` and `Game.LoadCritter` threw at login. The retired entry is now skipped silently like a retired critter, item, map or location: the holder list loses only that id, siblings and the holder load normally, and the pruned list is stored. A genuinely missing or unreadable record still fails the load and leaves the stored holder lists unchanged.
+
+### Migration
+
+- Projects require no data or API migration. A save that previously failed to load because of a retired custom-entity prototype now loads without that entry; keep the `Proto <Type> Remove` rule as a permanent tombstone. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.FatalOnReportedError` after `Common.NonInteractive`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.FatalOnReportedError`. Behavior changes for every unattended process that does not set it: a reported non-fatal error no longer ends it. A project whose automated test, AI-control or CI launches relied on that exit must set `Common.FatalOnReportedError = True` for them (the Engine AiControl launcher does); `Common.NonInteractive` is unchanged. No network compatibility marker changes.
+
+## 2026.1.180-dev - 2026-12-01
+
+### Added
+
+- `Map.ManualScroll` (`ScrollDirection`) and `Map.ManualScrollSpeed` (`int32`) are client and Mapper map properties (`Client Mutable`) holding the manual-scroll directions a map view follows each frame and the speed, in pixels per second, it follows them at. A new map view starts with `ManualScroll = None` and `ManualScrollSpeed` equal to the `Hex.ScrollSpeed` setting, so a script that never writes either property scrolls exactly as before. Zero stops manual scrolling and the speed must be zero or greater. Settings stay read-only, so writing the property is how a project offers a player-adjustable scroll speed. Neither property is saved or sent over the network, and both take the last two Map property indices, so the numbers of all existing Map properties are unchanged.
+
+### Removed
+
+- `Map.GetManualScroll()` and `Map.SetManualScroll(ScrollDirection dirs)` are replaced by the `Map.ManualScroll` property. The `ScrollDirection` flags, their per-frame consumption by the map view and the default `None` keep their meaning; only the access changed from two script methods to one property. The native `MapView::GetManualScroll()` and `MapView::SetManualScroll(ScrollDirection)` keep their names as the property accessors, but `SetManualScroll` is no longer `noexcept`.
+
+### Migration
+
+- Affected: client and Mapper scripts that call `Map.GetManualScroll()` or `Map.SetManualScroll(...)`, which exist through 2026.1.179-dev and are removed in 2026.1.180-dev. Server scripts never had them.
+- Detection: search managed scripts for `GetManualScroll(` and `SetManualScroll(`. An unmigrated call fails compilation in the client and Mapper roles with `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); a project without such calls needs no change.
+- Before and after: `map.SetManualScroll(directions);` becomes `map.ManualScroll = directions;` and `ScrollDirection current = map.GetManualScroll();` becomes `ScrollDirection current = map.ManualScroll;`. To change the speed, assign `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Steps: update the scripts, regenerate the managed API, then rebuild and rebake the client and Mapper from the same build.
+- No persisted-data conversion, `MigrationRule` or network marker change is needed: both properties have `Client` scope and are neither saved nor sent, and the existing Map property indices do not change. Use client and Mapper binaries, generated bindings and bakes from the same build.
+- Acceptance: an unmigrated `GetManualScroll` or `SetManualScroll` call fails at compile time, and scripts that do not touch manual scrolling keep their results.
 
 ## 2026.1.179-dev - 2026-12-01
 

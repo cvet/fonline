@@ -405,6 +405,12 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-map-locmapindex-4c3171be44"></a>
 - [`symbol-script-property-map-locmapindex-4c3171be44`](../../en/reference/script-api/properties.md#symbol-script-property-map-locmapindex-4c3171be44)
 
+<a id="symbol-script-property-map-manualscroll-18addb8d6b"></a>
+- [`symbol-script-property-map-manualscroll-18addb8d6b`](../../en/reference/script-api/properties.md#symbol-script-property-map-manualscroll-18addb8d6b)
+
+<a id="symbol-script-property-map-manualscrollspeed-967761bf3c"></a>
+- [`symbol-script-property-map-manualscrollspeed-967761bf3c`](../../en/reference/script-api/properties.md#symbol-script-property-map-manualscrollspeed-967761bf3c)
+
 <a id="symbol-script-property-map-mapdaycolor-fa3d08ae91"></a>
 - [`symbol-script-property-map-mapdaycolor-fa3d08ae91`](../../en/reference/script-api/properties.md#symbol-script-property-map-mapdaycolor-fa3d08ae91)
 

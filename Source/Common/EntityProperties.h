@@ -451,6 +451,14 @@ public:
     // Current daylight capacity percentage for light sources flagged as global, clamped to 0 through 100
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(int32_t, GlobalDayLightCapacity);
+    ///@ ApiContract script.property.Map.ManualScroll experimental Since=2026.1.180-dev
+    // Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(ScrollDirection, ManualScroll);
+    ///@ ApiContract script.property.Map.ManualScrollSpeed experimental Since=2026.1.180-dev
+    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(int32_t, ManualScrollSpeed);
 };
 
 class LocationProperties : public EntityProperties

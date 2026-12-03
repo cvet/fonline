@@ -70,6 +70,7 @@ TEST_CASE("ApplicationNonInteractiveException", "[.][ApplicationNonInteractiveEr
     ptr<Application> app {GetApp()};
     REQUIRE_FALSE(app->IsQuitRequested());
     BakerTests::OverrideSetting(app->Settings.Common.NonInteractive, true);
+    BakerTests::OverrideSetting(app->Settings.Common.FatalOnReportedError, true);
 
     exceptions::report_and_continue(std::runtime_error("Non-interactive exception probe"));
 
@@ -97,8 +98,37 @@ TEST_CASE("ApplicationHeadlessException", "[.][ApplicationNonInteractiveErrors]"
     ptr<Application> app {GetApp()};
     REQUIRE_FALSE(app->IsQuitRequested());
     REQUIRE_FALSE(app->Settings.Common.NonInteractive);
+    BakerTests::OverrideSetting(app->Settings.Common.FatalOnReportedError, true);
 
     exceptions::report_and_continue(std::runtime_error("Headless exception probe"));
+
+    CHECK(app->IsQuitRequested());
+    CHECK_FALSE(app->GetRequestedQuitSuccess());
+}
+
+TEST_CASE("ApplicationReportedErrorKeepsRunningByDefault", "[.][ApplicationNonInteractiveErrors]")
+{
+    ptr<Application> app {GetApp()};
+    REQUIRE_FALSE(app->IsQuitRequested());
+    REQUIRE_FALSE(app->Settings.Common.FatalOnReportedError);
+
+    exceptions::report_and_continue(std::runtime_error("Continuing exception probe"));
+    exceptions::report_and_continue(std::runtime_error("Repeated continuing exception probe"));
+
+    // A reported non-fatal error is only logged, so the process keeps serving after any number of them
+    CHECK_FALSE(app->IsQuitRequested());
+    CHECK(app->GetRequestedQuitSuccess());
+}
+
+TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][ApplicationNonInteractiveErrors]")
+{
+    ptr<Application> app {GetApp()};
+    REQUIRE_FALSE(app->IsQuitRequested());
+    REQUIRE_FALSE(app->Settings.Common.FatalOnReportedError);
+
+    auto callback {exceptions::get_callback()};
+    REQUIRE(callback);
+    callback("Fatal error probe", stack_trace::catched_data {std::nullopt, stack_trace::get()}, true);
 
     CHECK(app->IsQuitRequested());
     CHECK_FALSE(app->GetRequestedQuitSuccess());
