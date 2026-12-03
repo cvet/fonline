@@ -15,15 +15,24 @@ FO_BEGIN_NAMESPACE
 
 using ModelTextureInfoMap = unordered_map<string, SpriteInfo>;
 
-struct BakerModelDescriptionCut
+struct BakerModelDescriptionCutShape
 {
-    string FileName {};
+    ModelCutShapeKind Kind {};
+    mat44 ModelToUnit {};
+};
+
+struct BakerModelDescriptionCutVolume
+{
+    string FileName {}; // Bake-time source only; the baked description carries the resolved shapes
     vector<int32_t> Layers {};
-    vector<string> Shapes {};
-    string UnskinBone1 {};
-    string UnskinBone2 {};
-    string UnskinShape {};
-    bool RevertUnskinShape {};
+    vector<string> Shapes {}; // An empty name selects every drawable shape of the file
+    vector<BakerModelDescriptionCutShape> ResolvedShapes {};
+};
+
+struct BakerModelDescriptionSever
+{
+    string Bone {};
+    vector<int32_t> Layers {};
 };
 
 struct BakerModelDescriptionLink
@@ -47,7 +56,8 @@ struct BakerModelDescriptionLink
     vector<string> DisabledMesh {};
     vector<tuple<string, string, int32_t>> TextureInfo {};
     vector<pair<string, string>> EffectInfo {};
-    vector<BakerModelDescriptionCut> CutInfo {};
+    vector<BakerModelDescriptionCutVolume> CutVolumes {};
+    vector<BakerModelDescriptionSever> Severs {};
     optional<ModelBounds3D> Bounds {};
     vector<tuple<int32_t, int32_t, ModelBounds3D>> AnimationBounds {}; // State anim, action anim, box of that clip
 };
@@ -119,6 +129,7 @@ private:
     void ParseContent(string_view fname, const string& content, BakerModelDescription& description, ModelDescriptionParseState& state);
     void ParseToken(string_view fname, size_t line, string_view token, const vector<string>& tokens, size_t& index, BakerModelDescription& description, ModelDescriptionParseState& state);
     static void ApplyFloatValue(BakerModelDescriptionLink& link, string_view field, float32_t value, AssignMode mode);
+    auto ParseCutLayers(string_view layers, const ModelDescriptionParseState& state, string_view token, string_view fname, size_t line) const -> vector<int32_t>;
 
     ptr<const FileCollection> _files;
     ptr<const NameResolver> _nameResolver;
@@ -219,7 +230,8 @@ private:
 static auto IsModelDescriptionTemplateFile(string_view path) -> bool;
 static void SaveModelDescription(data_writer& writer, const BakerModelDescription& description);
 static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionLink& description);
-static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionCut& description);
+static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionCutVolume& description);
+static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionSever& description);
 static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionAnimationEntry& description);
 static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionAnimLayerValue& description);
 static auto GetModelDescriptionMaxWriteTime(const FileCollection& files, const NameResolver& name_resolver, string_view fname) -> uint64_t;
@@ -252,7 +264,11 @@ struct ModelDescriptionLinkBounds
 static auto CalculateModelDescriptionLinkBoundsEntry(const FileCollection& source_files, const FileSystem& baked_files, const ModelSourceAssetCache& model_sources, ModelBoundsMeasurement measurement, const vector<ModelDescriptionClip>& clips, const unordered_map<string, vector<optional<vector<mat44>>>>& link_bone_tracks, nptr<const ModelBoundsSampler> parent_sampler, const BakerModelDescriptionLink& link, string_view fname) -> optional<ModelDescriptionLinkBounds>;
 static auto GetModelBoundsMeasurement(const BakingSettings& settings) -> ModelBoundsMeasurement;
 static void ValidateModelDescriptionLinkData(const ModelTextureInfoMap& texture_infos, const FileCollection& source_files, const FileSystem& baked_files, unordered_map<string, BakedModelMeshInfo>& mesh_cache, const BakedModelMeshInfo& target_info, nptr<const BakedModelMeshInfo> parent_info, const BakerModelDescriptionLink& link, string_view fname);
-static void ValidateModelDescriptionCut(const FileCollection& source_files, const FileSystem& baked_files, unordered_map<string, BakedModelMeshInfo>& mesh_cache, const BakedModelMeshInfo& target_info, const BakerModelDescriptionCut& cut, string_view fname);
+static void ValidateModelDescriptionCutVolume(const FileCollection& source_files, const FileSystem& baked_files, unordered_map<string, BakedModelMeshInfo>& mesh_cache, const BakerModelDescriptionCutVolume& volume, string_view fname);
+static void ValidateModelDescriptionSever(const BakedModelMeshInfo& skeleton_info, const BakerModelDescriptionSever& sever, string_view fname);
+static void ResolveModelDescriptionCutVolumes(const FileSystem& baked_files, BakerModelDescription& description, string_view fname);
+static void CollectModelCutShapeBones(const ModelMeshBoneData& bone, vector<ptr<const ModelMeshBoneData>>& shape_bones);
+static auto ResolveModelCutShape(const ModelMeshBoneData& bone, string_view cut_file, string_view fname) -> BakerModelDescriptionCutShape;
 static void ValidateModelDescriptionTexture(const ModelTextureInfoMap& texture_infos, const FileSystem& baked_files, const BakedModelMeshInfo& model_info, string_view texture_name, string_view token, string_view fname);
 static void ValidateImportedModelTextures(const ModelTextureInfoMap& texture_infos, const FileSystem& baked_files, const BakedModelMeshInfo& model_info, const BakerModelDescriptionLink& overrides, string_view fname);
 static void ValidateModelDescriptionEffect(const FileSystem& baked_files, string_view effect_name, string_view token, string_view fname);
@@ -381,10 +397,6 @@ auto ModelInfoBaker::CollectResourceDependencies(const FileCollection& files, st
                 result.emplace_back(effect);
             }
         }
-
-        for (const BakerModelDescriptionCut& cut : link.CutInfo) {
-            result.emplace_back(cut.FileName);
-        }
     }};
 
     collect_link(description.DefaultLink);
@@ -507,6 +519,7 @@ void ModelInfoBaker::BakeFiles(const FileCollection& files, string_view target_p
             ignore_unused(max_write_time);
 
             ValidatedModelDescription validated {ValidateModelDescription(texture_infos, *_context->GetSettings(), files, *_context->GetBakedFiles(), client_engine, model_sources, description, file.GetPath())};
+            ResolveModelDescriptionCutVolumes(*_context->GetBakedFiles(), description, file.GetPath());
 
             ModelMeshData model_mesh {ReadBakedModelMeshForBounds(*_context->GetBakedFiles(), description, file.GetPath())};
             CalculateModelDescriptionLinkBounds(files, *_context->GetBakedFiles(), model_sources, GetModelBoundsMeasurement(*_context->GetSettings()), GetAsyncMode(), model_mesh, description, file.GetPath());
@@ -607,8 +620,8 @@ static void CollectModelDescriptionLinkDependencies(const BakerModelDescriptionL
         }
     }
 
-    for (const BakerModelDescriptionCut& cut : link.CutInfo) {
-        optional_dependencies.emplace(cut.FileName);
+    for (const BakerModelDescriptionCutVolume& volume : link.CutVolumes) {
+        optional_dependencies.emplace(volume.FileName);
     }
 }
 
@@ -777,40 +790,26 @@ void ModelDescriptionParser::ParseToken(string_view fname, size_t line, string_v
             state.Link->LinkBone = value;
         }
     }
-    else if (token == "Cut") {
+    else if (token == "CutVolume") {
         string file_name {TakeModelDescriptionToken(tokens, index, token, fname, line)};
         string layers {TakeModelDescriptionToken(tokens, index, token, fname, line)};
         string shapes {TakeModelDescriptionToken(tokens, index, token, fname, line)};
-        string unskin_bone1 {TakeModelDescriptionToken(tokens, index, token, fname, line)};
-        string unskin_bone2 {TakeModelDescriptionToken(tokens, index, token, fname, line)};
-        string unskin_shape {TakeModelDescriptionToken(tokens, index, token, fname, line)};
 
-        BakerModelDescriptionCut& cut {state.Link->CutInfo.emplace_back()};
-        cut.FileName = strex(fname).extract_dir().combine_path(file_name);
-
-        for (const string& cut_layer_name : strex(layers).split('-')) {
-            if (cut_layer_name != "All") {
-                int32_t cut_layer {ParseModelDescriptionInt(cut_layer_name, *_nameResolver, token, fname, line)};
-                ValidateModelDescriptionLayer(cut_layer, token, fname, line);
-                cut.Layers.emplace_back(cut_layer);
-            }
-            else {
-                for (int32_t i {0}; i < numeric_cast<int32_t>(MODEL_LAYERS_COUNT); i++) {
-                    if (i != state.Layer) {
-                        cut.Layers.emplace_back(i);
-                    }
-                }
-            }
-        }
+        BakerModelDescriptionCutVolume& volume {state.Link->CutVolumes.emplace_back()};
+        volume.FileName = strex(fname).extract_dir().combine_path(file_name);
+        volume.Layers = ParseCutLayers(layers, state, token, fname, line);
 
         for (const string& shape_name : strex(shapes).split('-')) {
-            cut.Shapes.emplace_back(shape_name != "All" ? shape_name : string {});
+            volume.Shapes.emplace_back(shape_name != "All" ? shape_name : string {});
         }
+    }
+    else if (token == "Sever") {
+        string bone {TakeModelDescriptionToken(tokens, index, token, fname, line)};
+        string layers {TakeModelDescriptionToken(tokens, index, token, fname, line)};
 
-        cut.UnskinBone1 = unskin_bone1 != "-" ? unskin_bone1 : string {};
-        cut.UnskinBone2 = unskin_bone2 != "-" ? unskin_bone2 : string {};
-        cut.RevertUnskinShape = !unskin_shape.empty() && unskin_shape[0] == '~';
-        cut.UnskinShape = unskin_shape != "-" ? (cut.RevertUnskinShape ? unskin_shape.substr(1) : unskin_shape) : string {};
+        BakerModelDescriptionSever& sever {state.Link->Severs.emplace_back()};
+        sever.Bone = bone;
+        sever.Layers = ParseCutLayers(layers, state, token, fname, line);
     }
     else if (token == "RotX" || token == "RotY" || token == "RotZ" || token == "MoveX" || token == "MoveY" || token == "MoveZ" || token == "ScaleX" || token == "ScaleY" || token == "ScaleZ" || token == "Speed") {
         string value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
@@ -944,6 +943,34 @@ void ModelDescriptionParser::ParseToken(string_view fname, size_t line, string_v
     else {
         throw ModelInfoBakerException("Unknown token in file", token, fname, line);
     }
+}
+
+// All expands to every layer except the one the declaring link selects, so a cut never opens its own attachments; a ~ prefix
+// removes a layer from the list whatever its position, which keeps rigid accessories such as a backpack out of a cut
+auto ModelDescriptionParser::ParseCutLayers(string_view layers, const ModelDescriptionParseState& state, string_view token, string_view fname, size_t line) const -> vector<int32_t>
+{
+    vector<int32_t> result {};
+    vector<int32_t> excluded {};
+
+    for (const string& layer_name : strex(layers).split('-')) {
+        if (layer_name == "All") {
+            for (int32_t i {0}; i < numeric_cast<int32_t>(MODEL_LAYERS_COUNT); i++) {
+                if (i != state.Layer) {
+                    result.emplace_back(i);
+                }
+            }
+
+            continue;
+        }
+
+        bool exclusion {layer_name.starts_with('~')};
+        int32_t layer {ParseModelDescriptionInt(exclusion ? layer_name.substr(1) : layer_name, *_nameResolver, token, fname, line)};
+        ValidateModelDescriptionLayer(layer, token, fname, line);
+        (exclusion ? excluded : result).emplace_back(layer);
+    }
+
+    std::erase_if(result, [&excluded](int32_t layer) { return std::ranges::find(excluded, layer) != excluded.end(); });
+    return result;
 }
 
 void ModelDescriptionParser::ApplyFloatValue(BakerModelDescriptionLink& link, string_view field, float32_t value, AssignMode mode)
@@ -1348,17 +1375,29 @@ auto DescriptionBoundsSampler::CalculateStaticBounds(string_view fname) const ->
     return *model_bounds;
 }
 
-static auto ReadBakedModelDescriptionCutForBounds(data_reader& reader) -> BakerModelDescriptionCut
+static auto ReadBakedModelDescriptionCutVolumeForBounds(data_reader& reader) -> BakerModelDescriptionCutVolume
 {
-    BakerModelDescriptionCut cut {};
-    cut.FileName = reader.read_string();
-    cut.Layers = reader.read_sized_object_vector<int32_t>();
-    cut.Shapes = reader.read_string_vector();
-    cut.UnskinBone1 = reader.read_string();
-    cut.UnskinBone2 = reader.read_string();
-    cut.UnskinShape = reader.read_string();
-    cut.RevertUnskinShape = reader.read<uint8_t>() != 0;
-    return cut;
+    BakerModelDescriptionCutVolume volume {};
+    volume.Layers = reader.read_sized_object_vector<int32_t>();
+
+    uint32_t shape_count {reader.read<uint32_t>()};
+
+    for (uint32_t i {0}; i < shape_count; i++) {
+        uint8_t kind {reader.read<uint8_t>()};
+        FO_VERIFY_AND_THROW(kind <= static_cast<uint8_t>(ModelCutShapeKind::Box), "Baked cut shape kind is unknown", kind);
+        mat44 model_to_unit {reader.read<mat44>()};
+        volume.ResolvedShapes.emplace_back(BakerModelDescriptionCutShape {.Kind = static_cast<ModelCutShapeKind>(kind), .ModelToUnit = model_to_unit});
+    }
+
+    return volume;
+}
+
+static auto ReadBakedModelDescriptionSeverForBounds(data_reader& reader) -> BakerModelDescriptionSever
+{
+    BakerModelDescriptionSever sever {};
+    sever.Bone = reader.read_string();
+    sever.Layers = reader.read_sized_object_vector<int32_t>();
+    return sever;
 }
 
 static auto ReadBakedModelDescriptionLinkForBounds(data_reader& reader) -> BakerModelDescriptionLink
@@ -1399,10 +1438,16 @@ static auto ReadBakedModelDescriptionLinkForBounds(data_reader& reader) -> Baker
         link.EffectInfo.emplace_back(std::move(effect_name), std::move(mesh_name));
     }
 
-    uint32_t cut_count {reader.read<uint32_t>()};
+    uint32_t cut_volume_count {reader.read<uint32_t>()};
 
-    for (uint32_t i {0}; i < cut_count; i++) {
-        link.CutInfo.emplace_back(ReadBakedModelDescriptionCutForBounds(reader));
+    for (uint32_t i {0}; i < cut_volume_count; i++) {
+        link.CutVolumes.emplace_back(ReadBakedModelDescriptionCutVolumeForBounds(reader));
+    }
+
+    uint32_t sever_count {reader.read<uint32_t>()};
+
+    for (uint32_t i {0}; i < sever_count; i++) {
+        link.Severs.emplace_back(ReadBakedModelDescriptionSeverForBounds(reader));
     }
 
     uint8_t has_geometry_value {reader.read<uint8_t>()};
@@ -1956,47 +2001,201 @@ static void ValidateModelDescriptionLinkData(const ModelTextureInfoMap& texture_
         }
     }
 
-    for (const BakerModelDescriptionCut& cut : link.CutInfo) {
-        ValidateModelDescriptionCut(source_files, baked_files, mesh_cache, target_info, cut, fname);
+    for (const BakerModelDescriptionCutVolume& volume : link.CutVolumes) {
+        ValidateModelDescriptionCutVolume(source_files, baked_files, mesh_cache, volume, fname);
+    }
+
+    // The runtime resolves a sever against the skeleton of the declaring description, not of an attachment
+    for (const BakerModelDescriptionSever& sever : link.Severs) {
+        ValidateModelDescriptionSever(parent_info ? *parent_info : target_info, sever, fname);
     }
 }
 
-static void ValidateModelDescriptionCut(const FileCollection& source_files, const FileSystem& baked_files, unordered_map<string, BakedModelMeshInfo>& mesh_cache, const BakedModelMeshInfo& target_info, const BakerModelDescriptionCut& cut, string_view fname)
+static void ValidateModelDescriptionCutVolume(const FileCollection& source_files, const FileSystem& baked_files, unordered_map<string, BakedModelMeshInfo>& mesh_cache, const BakerModelDescriptionCutVolume& volume, string_view fname)
 {
-    const BakedModelMeshInfo& cut_info {GetBakedModelMeshInfo(baked_files, mesh_cache, cut.FileName)};
+    const BakedModelMeshInfo& volume_info {GetBakedModelMeshInfo(baked_files, mesh_cache, volume.FileName)};
 
-    if (source_files.FindFileByPath(cut.FileName)) {
-        ValidateBakedModelMeshFreshness(source_files, cut_info, fname);
+    if (source_files.FindFileByPath(volume.FileName)) {
+        ValidateBakedModelMeshFreshness(source_files, volume_info, fname);
     }
 
-    if (cut.Shapes.empty()) {
-        throw ModelInfoBakerException("Cut has no shapes", cut.FileName, fname);
+    if (volume.Shapes.empty()) {
+        throw ModelInfoBakerException("CutVolume has no shapes", volume.FileName, fname);
+    }
+    if (volume.Layers.empty()) {
+        throw ModelInfoBakerException("CutVolume has no layers", volume.FileName, fname);
     }
 
-    if (cut.Layers.empty()) {
-        throw ModelInfoBakerException("Cut has no layers", cut.FileName, fname);
-    }
-
-    for (int32_t layer : cut.Layers) {
+    for (int32_t layer : volume.Layers) {
         if (layer < 0 || layer >= numeric_cast<int32_t>(MODEL_LAYERS_COUNT)) {
-            throw ModelInfoBakerException("Cut has out of range layer", cut.FileName, fname, layer);
+            throw ModelInfoBakerException("CutVolume has out of range layer", volume.FileName, fname, layer);
         }
     }
 
-    for (const string& shape : cut.Shapes) {
-        ValidateModelDescriptionDrawBoneReference(cut_info, shape, "Cut", fname);
+    for (const string& shape : volume.Shapes) {
+        ValidateModelDescriptionDrawBoneReference(volume_info, shape, "CutVolume", fname);
+    }
+}
+
+static void ValidateModelDescriptionSever(const BakedModelMeshInfo& skeleton_info, const BakerModelDescriptionSever& sever, string_view fname)
+{
+    if (sever.Bone.empty()) {
+        throw ModelInfoBakerException("Sever has no bone", fname);
+    }
+    if (sever.Layers.empty()) {
+        throw ModelInfoBakerException("Sever has no layers", sever.Bone, fname);
     }
 
-    if (cut.UnskinBone1.empty() != cut.UnskinBone2.empty()) {
-        throw ModelInfoBakerException("Cut must specify both unskin bones or none", cut.FileName, fname);
-    }
-    if (!cut.UnskinShape.empty() && (cut.UnskinBone1.empty() || cut.UnskinBone2.empty())) {
-        throw ModelInfoBakerException("Cut specifies unskin shape without both unskin bones", cut.FileName, fname);
+    for (int32_t layer : sever.Layers) {
+        if (layer < 0 || layer >= numeric_cast<int32_t>(MODEL_LAYERS_COUNT)) {
+            throw ModelInfoBakerException("Sever has out of range layer", sever.Bone, fname, layer);
+        }
     }
 
-    ValidateModelDescriptionBoneReference(target_info, cut.UnskinBone1, "Cut", fname);
-    ValidateModelDescriptionBoneReference(target_info, cut.UnskinBone2, "Cut", fname);
-    ValidateModelDescriptionDrawBoneReference(cut_info, cut.UnskinShape, "Cut", fname);
+    ValidateModelDescriptionBoneReference(skeleton_info, sever.Bone, "Sever", fname);
+}
+
+static void ResolveModelDescriptionCutVolumes(const FileSystem& baked_files, BakerModelDescription& description, string_view fname)
+{
+    FO_TRACE_ZONE(Baking);
+
+    unordered_map<string, ModelMeshData> volume_meshes {};
+
+    auto resolve_link {[&](BakerModelDescriptionLink& link) {
+        for (BakerModelDescriptionCutVolume& volume : link.CutVolumes) {
+            auto mesh_it {volume_meshes.find(volume.FileName)};
+
+            if (mesh_it == volume_meshes.end()) {
+                File volume_file {baked_files.ReadFile(volume.FileName)};
+
+                if (!volume_file) {
+                    throw ModelInfoBakerException("Baked cut volume is not readable", volume.FileName, fname);
+                }
+
+                data_reader volume_reader {volume_file.GetDataSpan()};
+                mesh_it = volume_meshes.emplace(volume.FileName, ReadModelMeshData(volume_reader, volume.FileName)).first;
+            }
+
+            FO_VERIFY_AND_THROW(mesh_it->second.RootBone, "Decoded cut volume has no root bone", volume.FileName, fname);
+            vector<ptr<const ModelMeshBoneData>> shape_bones {};
+            CollectModelCutShapeBones(*mesh_it->second.RootBone, shape_bones);
+
+            for (const string& shape_name : volume.Shapes) {
+                bool shape_found {false};
+
+                for (ptr<const ModelMeshBoneData> shape_bone : shape_bones) {
+                    if (shape_name.empty() || shape_bone->Name == shape_name) {
+                        volume.ResolvedShapes.emplace_back(ResolveModelCutShape(*shape_bone, volume.FileName, fname));
+                        shape_found = true;
+                    }
+                }
+
+                if (!shape_found) {
+                    throw ModelInfoBakerException("CutVolume shape was not found in its file", shape_name.empty() ? string {"All"} : shape_name, volume.FileName, fname);
+                }
+            }
+        }
+    }};
+
+    resolve_link(description.DefaultLink);
+
+    for (BakerModelDescriptionLink& link : description.Links) {
+        resolve_link(link);
+    }
+}
+
+static void CollectModelCutShapeBones(const ModelMeshBoneData& bone, vector<ptr<const ModelMeshBoneData>>& shape_bones)
+{
+    if (bone.AttachedMesh) {
+        shape_bones.emplace_back(&bone);
+    }
+
+    for (const auto& child : bone.Children) {
+        CollectModelCutShapeBones(*child, shape_bones);
+    }
+}
+
+// A shape is a box when every vertex sits on a corner of its local bounds, otherwise it must fit an axis-aligned
+// ellipsoid around the bounds center; the primitive is then placed in the bind space of the cut file
+static auto ResolveModelCutShape(const ModelMeshBoneData& bone, string_view cut_file, string_view fname) -> BakerModelDescriptionCutShape
+{
+    const ModelMeshGeometryData& mesh {*bone.AttachedMesh};
+
+    if (mesh.Vertices.empty()) {
+        throw ModelInfoBakerException("Cut shape has no vertices", bone.Name, cut_file, fname);
+    }
+    if (std::ranges::any_of(mesh.SkinBoneNames, [](const string& name) { return !name.empty(); })) {
+        throw ModelInfoBakerException("Cut shape must be a static mesh", bone.Name, cut_file, fname);
+    }
+
+    dvec3 bounds_min {mesh.Vertices.front().Position};
+    dvec3 bounds_max {bounds_min};
+
+    for (const ModelMeshVertexData& vertex : mesh.Vertices) {
+        bounds_min = glm::min(bounds_min, dvec3 {vertex.Position});
+        bounds_max = glm::max(bounds_max, dvec3 {vertex.Position});
+    }
+
+    dvec3 center {(bounds_min + bounds_max) * 0.5};
+    dvec3 half_extent {(bounds_max - bounds_min) * 0.5};
+    float64_t max_extent {std::max({half_extent.x, half_extent.y, half_extent.z})};
+
+    if (!(half_extent.x > 0.0 && half_extent.y > 0.0 && half_extent.z > 0.0)) {
+        throw ModelInfoBakerException("Cut shape is flat along an axis", bone.Name, cut_file, fname, half_extent.x, half_extent.y, half_extent.z);
+    }
+
+    constexpr float64_t box_corner_tolerance {1.0e-4};
+    constexpr float64_t ellipsoid_fit_tolerance {1.0e-3};
+    bool is_box {std::ranges::all_of(mesh.Vertices, [&](const ModelMeshVertexData& vertex) {
+        dvec3 offset {glm::abs(dvec3 {vertex.Position} - center) - half_extent};
+        return std::abs(offset.x) <= box_corner_tolerance * max_extent && std::abs(offset.y) <= box_corner_tolerance * max_extent && std::abs(offset.z) <= box_corner_tolerance * max_extent;
+    })};
+
+    ModelCutShapeKind kind {ModelCutShapeKind::Box};
+    dvec3 semi_axes {half_extent};
+
+    if (!is_box) {
+        // Least-squares fit of x²/a² + y²/b² + z²/c² = 1, which also covers spheres whose bounds miss their poles
+        glm::dmat3 normal_matrix {0.0};
+        dvec3 normal_rhs {0.0};
+
+        for (const ModelMeshVertexData& vertex : mesh.Vertices) {
+            dvec3 offset {(dvec3 {vertex.Position} - center) / max_extent};
+            dvec3 squared {offset * offset};
+            normal_matrix += glm::outerProduct(squared, squared);
+            normal_rhs += squared;
+        }
+
+        float64_t determinant {glm::determinant(normal_matrix)};
+
+        if (!(std::abs(determinant) > 1.0e-12)) {
+            throw ModelInfoBakerException("Cut shape is neither a box nor an ellipsoid", bone.Name, cut_file, fname);
+        }
+
+        dvec3 coefficients {glm::inverse(normal_matrix) * normal_rhs};
+        float64_t fit_error {0.0};
+
+        for (const ModelMeshVertexData& vertex : mesh.Vertices) {
+            dvec3 offset {(dvec3 {vertex.Position} - center) / max_extent};
+            fit_error = std::max(fit_error, std::abs(glm::dot(coefficients, offset * offset) - 1.0));
+        }
+
+        if (!(coefficients.x > 0.0 && coefficients.y > 0.0 && coefficients.z > 0.0) || !(fit_error <= ellipsoid_fit_tolerance)) {
+            throw ModelInfoBakerException("Cut shape is neither a box nor an ellipsoid", bone.Name, cut_file, fname, fit_error);
+        }
+
+        kind = ModelCutShapeKind::Ellipsoid;
+        semi_axes = dvec3 {max_extent / std::sqrt(coefficients.x), max_extent / std::sqrt(coefficients.y), max_extent / std::sqrt(coefficients.z)};
+    }
+
+    dmat44 unit_to_model {dmat44 {bone.GlobalTransformationMatrix} * glm::translate(dmat44 {1.0}, center) * glm::scale(dmat44 {1.0}, semi_axes)};
+    float64_t unit_determinant {glm::determinant(unit_to_model)};
+
+    if (!std::isfinite(unit_determinant) || !(std::abs(unit_determinant) > 1.0e-18)) {
+        throw ModelInfoBakerException("Cut shape transform is not invertible", bone.Name, cut_file, fname);
+    }
+
+    return BakerModelDescriptionCutShape {.Kind = kind, .ModelToUnit = mat44 {glm::inverse(unit_to_model)}};
 }
 
 static void ValidateModelDescriptionTexture(const ModelTextureInfoMap& texture_infos, const FileSystem& baked_files, const BakedModelMeshInfo& model_info, string_view texture_name, string_view token, string_view fname)
@@ -2812,10 +3011,16 @@ static void SaveModelDescription(data_writer& writer, const BakerModelDescriptio
         writer.write_string(mesh_name);
     }
 
-    writer.write<uint32_t>(numeric_cast<uint32_t>(description.CutInfo.size()));
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.CutVolumes.size()));
 
-    for (const BakerModelDescriptionCut& cut : description.CutInfo) {
-        SaveModelDescription(writer, cut);
+    for (const BakerModelDescriptionCutVolume& volume : description.CutVolumes) {
+        SaveModelDescription(writer, volume);
+    }
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.Severs.size()));
+
+    for (const BakerModelDescriptionSever& sever : description.Severs) {
+        SaveModelDescription(writer, sever);
     }
 
     bool has_geometry {!description.ChildName.empty() && !description.IsParticles};
@@ -2838,17 +3043,23 @@ static void SaveModelDescription(data_writer& writer, const BakerModelDescriptio
     }
 }
 
-static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionCut& description)
+static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionCutVolume& description)
 {
-    writer.write_string(description.FileName);
+    FO_VERIFY_AND_THROW(!description.ResolvedShapes.empty(), "Cut volume shapes were not resolved before saving", description.FileName);
 
     writer.write_sized_object_vector(description.Layers);
-    writer.write_string_vector(description.Shapes);
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.ResolvedShapes.size()));
 
-    writer.write_string(description.UnskinBone1);
-    writer.write_string(description.UnskinBone2);
-    writer.write_string(description.UnskinShape);
-    writer.write<uint8_t>(description.RevertUnskinShape ? uint8_t {1} : uint8_t {0});
+    for (const BakerModelDescriptionCutShape& shape : description.ResolvedShapes) {
+        writer.write<uint8_t>(static_cast<uint8_t>(shape.Kind));
+        writer.write<mat44>(shape.ModelToUnit);
+    }
+}
+
+static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionSever& description)
+{
+    writer.write_string(description.Bone);
+    writer.write_sized_object_vector(description.Layers);
 }
 
 static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionAnimationEntry& description)

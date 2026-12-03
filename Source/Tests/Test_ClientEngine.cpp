@@ -872,7 +872,7 @@ f 1 2 3
 #if (FO_ENABLE_3D)
 TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
 {
-    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 5);
+    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 6);
 
     vector<pair<string, vector<uint8_t>>> malformed_resources {};
 
@@ -1008,6 +1008,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint8_t>(uint8_t {1});
         malformed_resources.emplace_back("Models/DescriptionGeometryFlagMismatch.fo3d", std::move(data));
     }
@@ -1017,6 +1018,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         data_writer writer {data};
         WriteRuntimeModelDescriptionPrefix(writer);
         WriteRuntimeModelDescriptionLinkPrefix(writer);
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});

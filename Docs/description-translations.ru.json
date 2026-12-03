@@ -17244,8 +17244,8 @@
           "translation": "Максимальное число skin-bone matrices в одном combined draw batch."
         },
         "/compile_limits/@id=model-format.limit.layers/description": {
-          "source_sha256": "37491d57e93508ce5a0cf05d5f07ed1d13304dca25a937ec87d3747b7dec08ea",
-          "translation": "Число slots в каждом model-layer array и исключительная верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у Cut."
+          "source_sha256": "6eb8aeb61050d6420db4665bc4eca5da8a3023a420e2458e64388c58757897e7",
+          "translation": "Число slots в каждом model-layer array и исключающая верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у CutVolume и Sever."
         },
         "/compile_limits/@id=model-format.limit.textures/description": {
           "source_sha256": "fde26a77e4da1d0c6773a5d2f67d81ec66d494d72249e9cc20d9f92055f7227c",
@@ -17262,6 +17262,10 @@
         "/removed_legacy/@name=CalculateTangentSpace/description": {
           "source_sha256": "621b83c502a9201496b3abe2a4f15de2fda0cca7e4334cd8310bf536c28af6e6",
           "translation": "Mesh import настраивает ufbx для generation/normalization отсутствующих normals и tangents; directive .fo3d нет."
+        },
+        "/removed_legacy/@name=Cut/description": {
+          "source_sha256": "0dd53b7c89cd6623c1171ccb14446c1fa5ba22ddd85d5da05dcc3c58a5eeb512",
+          "translation": "Cut определял тип shape по числу вершин и связывал удаление геометрии с unskin-костями, управляемыми сферой; теперь объёмы классифицируются при выпечке, а разделение skin следует весам костей."
         },
         "/removed_legacy/@name=DrawSize/description": {
           "source_sha256": "56ff01715db1dd810a3a3d4fca0318e87d4f92553a9846541b8809a9c478334d",
@@ -17396,8 +17400,8 @@
           "translation": "Перемещение template или description может изменить contributed asset paths."
         },
         "/rules/@id=model-format.rule.relative-paths/requirement": {
-          "source_sha256": "34b7a9995c043e4c5992b5beb6b5424296d565387a4f6d67b5353d793e24bfa1",
-          "translation": "Model, Include, Attach, Cut разрешаются относительно declaring .fo3d; animation files — относительно concrete description, кроме ModelFile; particles/effects глобальны."
+          "source_sha256": "7e979dfaa34e0f1497794402507e9e85071f030ffef8a17e00436f3b35045fd6",
+          "translation": "Model, Include, Attach, CutVolume разрешаются относительно declaring .fo3d; animation files — относительно concrete description, кроме ModelFile; particles/effects глобальны."
         },
         "/rules/@id=model-format.rule.runtime-composition/name": {
           "source_sha256": "90226555fe900521224a6a4a31d59f71f842771294e8e95e218eb44e1c9e1bd8",
@@ -17456,8 +17460,8 @@
           "translation": "Текстуры моделей статические; многокадровые изображения и директива TextureAnimation отвергаются вместо неявного выбора первого кадра."
         },
         "/rules/@id=model-format.rule.texture-wire/requirement": {
-          "source_sha256": "ed0e44c52fe5573f08b30a95281a21d2a96026877e531ba18dbc8c70e2b88d9b",
-          "translation": "LFMODINF schema 5 хранит имя текстуры, меш и слот без флага анимации. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
+          "source_sha256": "d09aa5bb01dcd94ebb8a9a8390f0b1ca8cf03f26cb52de97cfbecf29f46a4bcd",
+          "translation": "LFMODINF schema 6 хранит имя текстуры, меш и слот без флага анимации, а каждый link хранит cut-объёмы как запечённые примитивы и sever. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
         },
         "/rules/@id=model-format.rule.validation-boundary/name": {
           "source_sha256": "a85b39052525b1a4847f90f005ab12ab8268bce08e53d07077416c73e12e0852",
@@ -17561,13 +17565,13 @@
           "source_sha256": "6e46b905a45732fd657d978c7ba980bc125ccad3724ffe9210070cb74e23267d",
           "translation": "С Link child присоединяется к одной parent bone; без него одноимённые child/parent bones образуют shared-skeleton attachment. У direct FBX/OBJ child нет description-level коррекции scale, поэтому static extent должен находиться между Baking.ModelAttachmentMinExtent и Baking.ModelAttachmentMaxExtent."
         },
-        "/tokens/@id=model-format.token.cut/description": {
-          "source_sha256": "b5d6b2a4001f54533fdd5c5474265f26a395f7e2a8313dbca715f2d5d7529fba",
-          "translation": "Добавляет baked cut volumes в выбранные composed-mesh layers. Дефис разделяет lists, - пропускает unskin fields, ~ обращает unskin shape."
+        "/tokens/@id=model-format.token.cut-volume/description": {
+          "source_sha256": "a7986a31b8a78b568a39e3dacb19d939c38eea4bfe79d2dee9a9d2a721b4c8be",
+          "translation": "Удаляет геометрию внутри baked cut primitives из мешей выбранных layers. Дефис разделяет списки layers и shapes; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка. Каждый выбранный drawable shape должен быть статическим box (все вершины в углах его локальных bounds) или осевым ellipsoid вокруг центра bounds."
         },
-        "/tokens/@id=model-format.token.cut/runtime_effect": {
-          "source_sha256": "d37fd8bcbca8ea21794541a43c38e95fdca1b38ac5909b5dd77f6a39379867f2",
-          "translation": "Combined geometry внутри или снаружи shapes удаляется; optional paired bones управляют unskin."
+        "/tokens/@id=model-format.token.cut-volume/runtime_effect": {
+          "source_sha256": "ded6d1cd2ba747c8f653fa5b8c9a5100f159514f71bdb85f75c85fc41f677d52",
+          "translation": "Каждый меш выбранного layer теряет часть внутри примитивов; треугольник, пересечённый без вершин внутри, сначала делится до шести раз, разрезанное ребро получает одну общую интерполированную вершину, меш остаётся индексированным и рисуется с обеих сторон, чтобы была видна его внутренняя сторона."
         },
         "/tokens/@id=model-format.token.disable-backward/description": {
           "source_sha256": "5d94d32c7e2e649f0b2b05197f89d503c6488575b1a04f692a26fb9709e4f08d",
@@ -17704,6 +17708,14 @@
         "/tokens/@id=model-format.token.scale-set/runtime_effect": {
           "source_sha256": "7e85364e191c9376df5ca5cf046c59f0295c2aede4eb03704441711fdd8c113b",
           "translation": "Ненулевое value создаёт uniform scale transform."
+        },
+        "/tokens/@id=model-format.token.sever/description": {
+          "source_sha256": "5be3f9f3265822ba1565ab1aaeca1f3ff53b0fba374ce8b58550b7e57e7b8c67",
+          "translation": "Отделяет skin поддерева кости от остального скелета в мешах выбранных layers. Кость должна существовать в модели объявляющего description; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка."
+        },
+        "/tokens/@id=model-format.token.sever/runtime_effect": {
+          "source_sha256": "caa05f31108e3edaaa8ee2ecca4fdf34aeac65df4d05fffb3df36c253aa4aff8",
+          "translation": "Вершина принадлежит поддереву, если ему принадлежит не меньше половины её skin weight; треугольники на этой границе разрезаются по ней на совпадающие вершины обеих сторон, и каждая вершина сохраняет влияния только своей стороны, поэтому части расходятся без растяжения на любом attachment с общим скелетом."
         },
         "/tokens/@id=model-format.token.state-alias/description": {
           "source_sha256": "81b16b6fded61b59012501f07cc965932b663890d4dad5b850a8f2097569aa6e",
