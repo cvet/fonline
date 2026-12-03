@@ -12,6 +12,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-03
+
 ### Added
 
 - Add the FOFRM root key `Effect = <path>.fofx`: the image carries its own render effect. The baker serializes the path into the sprite resource, and the client binds the loaded effect to the sprite and every frame of a sheet, so the picture draws with it on the map, in the Mapper and in the GUI. Only the descriptor's own key applies; `Frame`, `Frames` and `Source` references contribute pixels, not their effect. The key is root-only and must name a `.fofx` path; a missing effect file fails the sprite load in the client.
@@ -24,14 +26,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Sprite resources advance to version 4: the header carries a uint16 effect path length and its bytes after the direction count. `MigrationRule Version` advances 91→92, which also rebuilds every effect so its info artifact gains `[EffectVertexInputs]`.
 - The bake now validates render effects named by resources. After every pack has baked, each authored FOFRM root `Effect` must exist in the baked output and read only `Vertex2D` vertex inputs, and `Item.SpriteEffect` values are checked the same way while prototypes and maps are validated. A mismatch fails the bake with the descriptor or prototype, the effect and the first offending input. `EffectBaker` records the live vertex inputs of every pass in a new `[EffectVertexInputs]` section of the `.fofx-N-info` artifact, and an image's `Effect` is now a declared resource dependency, so `Baking.FilterResources` keeps the effect in the shipped packs.
 
+### Fixed
+
+- The build-tool regressions job skips the Android format probe on a Clang without `-Wformat-signedness`. Its first hosted run stopped in the runtime group: `test_android_curve_diagnostic_matches_variadic_argument` fell back from the pinned `clang-20` to the runner's Clang 18, which rejects the option itself, so all three Android targets failed and the packaging and documentation groups never ran. The probe now compiles a one-line snippet with the option and skips the test when the compiler rejects the option itself.
+- The native audits and the documentation gates accept the sprite effect change. The exception-safety baseline carries 88 re-derived bodies, nine new rows and one level change, and drops the removed `ImageImport::CheckEnabled`; `AudioBaker::IsBakeableExtension` is `NoThrow` now that the disabled-importer refusal is gone. The SPARK saver name is a literal again, because the allocator audit rejects the explicit `std::string` built for it, and the screenshot test and the description inventory counts follow the renamed constant and the regenerated references.
+
 ### Migration
 
 - Rebuild the baker, clients and tools together and force-rebake every image: version 3 sprite resources are rejected with an explicit version error.
 - FOFRM `Effect` is no longer refused with `FofrmRetiredEffect`. A descriptor that still carries an old `Effect` line now applies that effect; remove the line if the image should keep the consumer's effect.
 - Replace `Game.SetEffect(EffectType.GenericSprite, itemId, path)` with a write of `Item.SpriteEffect` (an empty value restores the image or pass effect), and drop per-critter calls: critters have no per-entity effect property. The shared slot call with subtype `0` is unchanged.
 - No data migration is required for `Item.SpriteEffect`: it is new and defaults to empty. Regenerate the managed API and rebake so the property reaches scripts and baked prototypes.
+- The audit baselines, the build-tool test and the documentation counts need no project migration.
 
-## Current - 2026-12-02
+## 2026.1.181-dev - 2026-12-02
 
 ### Changed
 

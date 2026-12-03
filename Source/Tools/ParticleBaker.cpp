@@ -598,7 +598,8 @@ void ParticleBaker::BakeSparkFile(const File& file) const
     // Save to SPARK binary format
     ostringstream oss {std::ios::binary};
 
-    if (!_sparkContext->getIOManager().save(std::string {ResourceExtensions::Spk}, oss, system)) {
+    // SPARK's IO manager is specified on std::string; the constant converts through its character pointer
+    if (!_sparkContext->getIOManager().save(ResourceExtensions::Spk.c_str(), oss, system)) {
         throw ParticleBakerException("Failed to save SPARK particle binary", source_path);
     }
 
