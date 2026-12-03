@@ -3412,6 +3412,62 @@
       }
     },
     {
+      "id": "map-format.property.Map.ManualScroll",
+      "receiver": "Map",
+      "name": "ManualScroll",
+      "type": "ScrollDirection",
+      "nullable": false,
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "skipped_sides": [
+        "server"
+      ],
+      "authorable": false,
+      "excluded_reason": "temporary",
+      "mutability": "mutable",
+      "persistent": false,
+      "flags": [
+        "Mutable",
+        "CoreProperty"
+      ],
+      "stability": "internal",
+      "description": "Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them",
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 459
+      }
+    },
+    {
+      "id": "map-format.property.Map.ManualScrollSpeed",
+      "receiver": "Map",
+      "name": "ManualScrollSpeed",
+      "type": "int32",
+      "nullable": false,
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "skipped_sides": [
+        "server"
+      ],
+      "authorable": false,
+      "excluded_reason": "temporary",
+      "mutability": "mutable",
+      "persistent": false,
+      "flags": [
+        "Mutable",
+        "CoreProperty"
+      ],
+      "stability": "internal",
+      "description": "Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling",
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 463
+      }
+    },
+    {
       "id": "map-format.property.Map.MapDayColor",
       "receiver": "Map",
       "name": "MapDayColor",
@@ -3662,13 +3718,13 @@
     "ownership_count": 4,
     "supported_ownership_count": 3,
     "rule_count": 19,
-    "property_count": 110,
+    "property_count": 112,
     "authorable_property_count": 88,
-    "excluded_property_count": 22,
+    "excluded_property_count": 24,
     "properties_by_receiver": {
       "Critter": 37,
       "Item": 51,
-      "Map": 22
+      "Map": 24
     },
     "authorable_properties_by_receiver": {
       "Critter": 22,
@@ -3676,5 +3732,5 @@
       "Map": 15
     }
   },
-  "contract_digest": "923c854283cf73fc35d4564d0ba4ecca9e93f0b97cbd9f896f026894a9785e45"
+  "contract_digest": "f0cf24cd1039b739f3c8f271245c46d68ea7e5c1b304671cc53bb3b822c8edcc"
 }

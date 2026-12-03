@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-methods","locale":"ru","source_path":"Docs/en/reference/script-api/methods.md","source_sha256":"e1e4dfa0f9d3620ac645c88e2d16270882737db1aaeeb70e7d450a956a03e4bc"} -->
+<!-- docs-translation: {"document_id":"generated-api-methods","locale":"ru","source_path":"Docs/en/reference/script-api/methods.md","source_sha256":"ed6e64391bf3d52f641a0d074eda1d0eb252aef779e184b859a9f20d44d3e54e"} -->
 
 # Нативные методы скриптов
 

@@ -356,6 +356,12 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-map-locmapindex-f7e1bf34b3"></a>
 - [`entry-prototype-format-property-map-locmapindex-f7e1bf34b3`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-locmapindex-f7e1bf34b3)
 
+<a id="entry-prototype-format-property-map-manualscroll-c4798952e4"></a>
+- [`entry-prototype-format-property-map-manualscroll-c4798952e4`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-manualscroll-c4798952e4)
+
+<a id="entry-prototype-format-property-map-manualscrollspeed-58fb3e7ef3"></a>
+- [`entry-prototype-format-property-map-manualscrollspeed-58fb3e7ef3`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-manualscrollspeed-58fb3e7ef3)
+
 <a id="entry-prototype-format-property-map-mapdaycolor-9405c19300"></a>
 - [`entry-prototype-format-property-map-mapdaycolor-9405c19300`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-mapdaycolor-9405c19300)
 

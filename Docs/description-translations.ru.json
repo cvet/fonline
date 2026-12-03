@@ -16837,6 +16837,14 @@
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
         },
+        "/properties/@id=map-format.property.Map.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/properties/@id=map-format.property.Map.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
+        },
         "/properties/@id=map-format.property.Map.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",
           "translation": "Текущий клиентский оттенок карты, переданный через SetDayColors и используемый отрисовкой карты."
@@ -20332,6 +20340,14 @@
         "/properties/@id=prototype-format.property.Map.LocMapIndex/description": {
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
+        },
+        "/properties/@id=prototype-format.property.Map.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/properties/@id=prototype-format.property.Map.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
         },
         "/properties/@id=prototype-format.property.Map.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",

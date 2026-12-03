@@ -49,6 +49,12 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-map-locmapindex-bbe298f595"></a>
 - [`entry-map-format-property-map-locmapindex-bbe298f595`](../../en/reference/map-format/properties.md#entry-map-format-property-map-locmapindex-bbe298f595)
 
+<a id="entry-map-format-property-map-manualscroll-6e9795b9a9"></a>
+- [`entry-map-format-property-map-manualscroll-6e9795b9a9`](../../en/reference/map-format/properties.md#entry-map-format-property-map-manualscroll-6e9795b9a9)
+
+<a id="entry-map-format-property-map-manualscrollspeed-5592e0f69e"></a>
+- [`entry-map-format-property-map-manualscrollspeed-5592e0f69e`](../../en/reference/map-format/properties.md#entry-map-format-property-map-manualscrollspeed-5592e0f69e)
+
 <a id="entry-map-format-property-map-mapdaycolor-fc4a1b80e3"></a>
 - [`entry-map-format-property-map-mapdaycolor-fc4a1b80e3`](../../en/reference/map-format/properties.md#entry-map-format-property-map-mapdaycolor-fc4a1b80e3)
 

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-prototype-format-properties","locale":"ru","source_path":"Docs/en/reference/prototype-format/properties.md","source_sha256":"b6a0ae17a8114c2861cd7a440661b5ca2e9b0c10bafec94478b3a256772211ba"} -->
+<!-- docs-translation: {"document_id":"generated-prototype-format-properties","locale":"ru","source_path":"Docs/en/reference/prototype-format/properties.md","source_sha256":"2b6e43b58b1a1a938b423447dcc8ca7528d9d2283bd701aeea0954482458d8f7"} -->
 
 # Встроенные свойства прототипов
 
@@ -13,7 +13,7 @@ generated: true
 
 [Индекс](index.md) | [Синтаксис](syntax.md) | [Свойства](properties.md) | [Валидация](validation.md) | [Каноническая JSON-модель](../../../generated/prototype-format.json) | [Руководство](../../how-to/content/prototype-format.md)
 
-Движок объявляет 4 встроенных типа сущностей `HasProtos` и 115 их свойств. На этой ревизии из текста прототипов можно загрузить 93 свойства.
+Движок объявляет 4 встроенных типа сущностей `HasProtos` и 117 их свойств. На этой ревизии из текста прототипов можно загрузить 93 свойства.
 
 Свойство с отметкой `нет` является virtual или temporary и приводит к ошибке при авторинге на стороне, где оно существует. Server-only ключ пропускается в client/mapper output, а client-only ключ - в server output.
 
@@ -131,8 +131,8 @@ generated: true
 | <a id="entry-prototype-format-property-location-customholderentry-a07d53de81"></a><code>CustomHolderEntry</code> | <code>hstring</code> | да | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>Persistent</code>, <code>CoreProperty</code>, <code>SharedProperty</code> | [Source/Common/Entity.h](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L61) |
 | <a id="entry-prototype-format-property-location-customholderid-49e67993e4"></a><code>CustomHolderId</code> | <code>ident</code> | да | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>Persistent</code>, <code>CoreProperty</code>, <code>SharedProperty</code> | [Source/Common/Entity.h](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L58) |
 | <a id="entry-prototype-format-property-location-explicitlypersistent-a558aed5c5"></a><code>ExplicitlyPersistent</code> | <code>bool</code> | да | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>Persistent</code>, <code>CoreProperty</code>, <code>SharedProperty</code> | [Source/Common/Entity.h](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L64) |
-| <a id="entry-prototype-format-property-location-initscript-7112a1f36f"></a><code>InitScript</code> | <code>hstring</code> | да | <code>server</code> | <code>Mutable</code>, <code>Persistent</code>, <code>ScriptFuncType</code>, <code>=</code>, <code>LocationInit</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L472) |
-| <a id="entry-prototype-format-property-location-mapids-2b7e103526"></a><code>MapIds</code> | <code>ident[]</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L475) |
+| <a id="entry-prototype-format-property-location-initscript-7112a1f36f"></a><code>InitScript</code> | <code>hstring</code> | да | <code>server</code> | <code>Mutable</code>, <code>Persistent</code>, <code>ScriptFuncType</code>, <code>=</code>, <code>LocationInit</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L480) |
+| <a id="entry-prototype-format-property-location-mapids-2b7e103526"></a><code>MapIds</code> | <code>ident[]</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L483) |
 
 ## Свойства `Map`
 
@@ -151,6 +151,8 @@ generated: true
 | <a id="entry-prototype-format-property-map-itemids-c945947d7a"></a><code>ItemIds</code> | <code>ident[]</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L409) |
 | <a id="entry-prototype-format-property-map-locid-0ccbddb6df"></a><code>LocId</code> | <code>ident</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L400) |
 | <a id="entry-prototype-format-property-map-locmapindex-f7e1bf34b3"></a><code>LocMapIndex</code> | <code>int32</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L403) |
+| <a id="entry-prototype-format-property-map-manualscroll-c4798952e4"></a><code>ManualScroll</code> | <code>ScrollDirection</code> | нет (temporary) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L459) |
+| <a id="entry-prototype-format-property-map-manualscrollspeed-58fb3e7ef3"></a><code>ManualScrollSpeed</code> | <code>int32</code> | нет (temporary) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L463) |
 | <a id="entry-prototype-format-property-map-mapdaycolor-9405c19300"></a><code>MapDayColor</code> | <code>ucolor</code> | нет (temporary) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L446) |
 | <a id="entry-prototype-format-property-map-mapdaylightcapacity-cf047a301d"></a><code>MapDayLightCapacity</code> | <code>int32</code> | нет (temporary) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L452) |
 | <a id="entry-prototype-format-property-map-removedstaticitemids-9706943141"></a><code>RemovedStaticItemIds</code> | <code>ident[]</code> | да | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>PublicSync</code>, <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L412) |

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-map-format-properties","locale":"ru","source_path":"Docs/en/reference/map-format/properties.md","source_sha256":"00d367f99958870057e49c86f549a817fee6dbd8e52a7291f5e3a1aa8aad83b1"} -->
+<!-- docs-translation: {"document_id":"generated-map-format-properties","locale":"ru","source_path":"Docs/en/reference/map-format/properties.md","source_sha256":"dd5273f5fd246283598bd1056418299e7077490c4376ee22f7a1d0cae7fc6b0b"} -->
 
 # Свойства размещений карты
 
@@ -13,13 +13,13 @@ generated: true
 
 [Индекс](index.md) | [Синтаксис](syntax.md) | [Свойства](properties.md) | [Запекание](baking.md) | [Валидация](validation.md) | [Каноническая JSON-модель](../../../generated/map-format.json) | [Руководство по авторингу](../../how-to/content/map-format.md)
 
-Текущие метаданные движка предоставляют 110 свойств для `Map`, `Critter` и `Item`; в этой ревизии 88 из них можно загрузить из авторского текста карты.
+Текущие метаданные движка предоставляют 112 свойств для `Map`, `Critter` и `Item`; в этой ревизии 88 из них можно загрузить из авторского текста карты.
 
 Значение `нет` означает virtual или temporary свойство. Свойства конкретной стороны сериализуются только там, где это разрешают их метаданные. Определённые проектом свойства дополняют этот сгенерированный каталог.
 
 ## Свойства `Map`
 
-15 из 22 свойств доступны для авторинга в тексте карты в этой ревизии.
+15 из 24 свойств доступны для авторинга в тексте карты в этой ревизии.
 
 | Свойство | Тип | Доступно для авторинга | Стороны | Флаги | Источник |
 | --- | --- | --- | --- | --- | --- |
@@ -36,6 +36,8 @@ generated: true
 | <a id="entry-map-format-property-map-itemids-1e48ca5011"></a><code>ItemIds</code> | <code>ident[]</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L409) |
 | <a id="entry-map-format-property-map-locid-1661eaa020"></a><code>LocId</code> | <code>ident</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L400) |
 | <a id="entry-map-format-property-map-locmapindex-bbe298f595"></a><code>LocMapIndex</code> | <code>int32</code> | да | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L403) |
+| <a id="entry-map-format-property-map-manualscroll-6e9795b9a9"></a><code>ManualScroll</code> | <code>ScrollDirection</code> | нет (временное) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L459) |
+| <a id="entry-map-format-property-map-manualscrollspeed-5592e0f69e"></a><code>ManualScrollSpeed</code> | <code>int32</code> | нет (временное) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L463) |
 | <a id="entry-map-format-property-map-mapdaycolor-fc4a1b80e3"></a><code>MapDayColor</code> | <code>ucolor</code> | нет (временное) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L446) |
 | <a id="entry-map-format-property-map-mapdaylightcapacity-ff67981cf7"></a><code>MapDayLightCapacity</code> | <code>int32</code> | нет (временное) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L452) |
 | <a id="entry-map-format-property-map-removedstaticitemids-d786e0caf9"></a><code>RemovedStaticItemIds</code> | <code>ident[]</code> | да | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>PublicSync</code>, <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L412) |

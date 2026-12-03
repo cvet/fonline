@@ -11,13 +11,13 @@ generated: true
 
 [Index](index.md) | [Syntax](syntax.md) | [Properties](properties.md) | [Baking](baking.md) | [Validation](validation.md) | [Canonical JSON](../../../generated/map-format.json) | [Authoring guide](../../how-to/content/map-format.md)
 
-The current engine metadata exposes 110 properties across `Map`, `Critter`, and `Item`; 88 can be loaded from authored map text at this revision.
+The current engine metadata exposes 112 properties across `Map`, `Critter`, and `Item`; 88 can be loaded from authored map text at this revision.
 
 A `no` entry is virtual or temporary. Side-specific properties are serialized only where their metadata permits them. Project-defined properties are additional to this generated catalog.
 
 ## `Map` properties
 
-15 of 22 properties are authorable in map text at this revision.
+15 of 24 properties are authorable in map text at this revision.
 
 | Property | Type | Authorable | Sides | Flags | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -34,6 +34,8 @@ A `no` entry is virtual or temporary. Side-specific properties are serialized on
 | <a id="entry-map-format-property-map-itemids-1e48ca5011"></a><code>ItemIds</code> | <code>ident[]</code> | yes | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L409) |
 | <a id="entry-map-format-property-map-locid-1661eaa020"></a><code>LocId</code> | <code>ident</code> | yes | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L400) |
 | <a id="entry-map-format-property-map-locmapindex-bbe298f595"></a><code>LocMapIndex</code> | <code>int32</code> | yes | <code>server</code> | <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L403) |
+| <a id="entry-map-format-property-map-manualscroll-6e9795b9a9"></a><code>ManualScroll</code> | <code>ScrollDirection</code> | no (temporary) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L459) |
+| <a id="entry-map-format-property-map-manualscrollspeed-5592e0f69e"></a><code>ManualScrollSpeed</code> | <code>int32</code> | no (temporary) | <code>client</code>, <code>mapper</code> | <code>Mutable</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L463) |
 | <a id="entry-map-format-property-map-mapdaycolor-fc4a1b80e3"></a><code>MapDayColor</code> | <code>ucolor</code> | no (temporary) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L446) |
 | <a id="entry-map-format-property-map-mapdaylightcapacity-ff67981cf7"></a><code>MapDayLightCapacity</code> | <code>int32</code> | no (temporary) | <code>client</code>, <code>mapper</code> | <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L452) |
 | <a id="entry-map-format-property-map-removedstaticitemids-d786e0caf9"></a><code>RemovedStaticItemIds</code> | <code>ident[]</code> | yes | <code>server</code>, <code>client</code>, <code>mapper</code> | <code>PublicSync</code>, <code>Persistent</code>, <code>CoreProperty</code> | [Source/Common/EntityProperties.h](https://github.com/cvet/fonline/blob/master/Source/Common/EntityProperties.h#L412) |

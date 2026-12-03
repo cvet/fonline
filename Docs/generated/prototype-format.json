@@ -3053,7 +3053,7 @@
       "description": "Server initialization function called after the location-init event for a newly created or restored location",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 472
+        "line": 480
       }
     },
     {
@@ -3081,7 +3081,7 @@
       "description": "Persistent identifiers of the maps owned by this location, in location-map order",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 475
+        "line": 483
       }
     },
     {
@@ -3454,6 +3454,62 @@
       }
     },
     {
+      "id": "prototype-format.property.Map.ManualScroll",
+      "entity": "Map",
+      "name": "ManualScroll",
+      "type": "ScrollDirection",
+      "nullable": false,
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "skipped_sides": [
+        "server"
+      ],
+      "authorable": false,
+      "excluded_reason": "temporary",
+      "mutability": "mutable",
+      "persistent": false,
+      "flags": [
+        "Mutable",
+        "CoreProperty"
+      ],
+      "stability": "internal",
+      "description": "Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them",
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 459
+      }
+    },
+    {
+      "id": "prototype-format.property.Map.ManualScrollSpeed",
+      "entity": "Map",
+      "name": "ManualScrollSpeed",
+      "type": "int32",
+      "nullable": false,
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "skipped_sides": [
+        "server"
+      ],
+      "authorable": false,
+      "excluded_reason": "temporary",
+      "mutability": "mutable",
+      "persistent": false,
+      "flags": [
+        "Mutable",
+        "CoreProperty"
+      ],
+      "stability": "internal",
+      "description": "Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling",
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 463
+      }
+    },
+    {
       "id": "prototype-format.property.Map.MapDayColor",
       "entity": "Map",
       "name": "MapDayColor",
@@ -3703,14 +3759,14 @@
     "directive_count": 2,
     "rule_count": 15,
     "entity_type_count": 4,
-    "property_count": 115,
+    "property_count": 117,
     "authorable_property_count": 93,
-    "excluded_property_count": 22,
+    "excluded_property_count": 24,
     "properties_by_entity": {
       "Critter": 37,
       "Item": 51,
       "Location": 5,
-      "Map": 22
+      "Map": 24
     },
     "authorable_properties_by_entity": {
       "Critter": 22,
@@ -3719,5 +3775,5 @@
       "Map": 15
     }
   },
-  "contract_digest": "fce667efd097f64cd5a45c2a45747516285018602437b8303e404d8d1a1a467a"
+  "contract_digest": "0e21c70e07aaf1e795371516db2517e24a82faa27a9df4ca0732b1cbde2a1350"
 }
