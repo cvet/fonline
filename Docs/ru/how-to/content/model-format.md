@@ -5,7 +5,7 @@ document_id: model-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/model-format.html
 ---
-<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"4f40905f4611c1e93b85af5dff0afe5b78eebafe3d32167c675e3c1d8ff69b75"} -->
+<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"a0932f369ba6ccd40ee6d32e2387bdd03d86c1ee37f2b6f8247c5be24ef14e74"} -->
 # Формат моделей и 3D-композиция
 
 FOnline использует описания моделей `.fo3d`, чтобы собрать на клиенте запечённые 3D-меши, преобразованные исходные анимации, выбираемую слоями экипировку, дочерние модели, частицы, переопределения материалов и объёмы отсечения.
@@ -245,6 +245,42 @@ Attach ArmorTorso.fbx
 Используйте `Attach child.fo3d`, когда child нужны собственные base mesh, layers/attachments, default material/effect policy, cuts, animations или rendering flags. Для простой запечённой иерархии достаточно прямого `.fbx` / `.obj`. Дочерний `.fo3d` запекается самостоятельно; parent проверяет существование descriptor и bone из `Link`.
 
 У direct attachment нет description-level коррекции scale. Maximum-axis extent его static bounds должен оставаться в диапазоне `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; иначе bake завершается ошибкой с измеренным extent и limit. Используйте child `.fo3d`, если composition требует явного scale. Mesh nodes с отрицательным transform determinant раньше отклоняет `ModelMeshBaker`: reset/freeze mirrored geometry к положительному transform до export, не рассчитывая на переворот normals и winding в baker-е.
+
+## Посадка, IK и руление
+
+Описание машины или верхового животного объявляет, где может сидеть живая модель другого криттера и какие конечности
+седока она тянет; описание седока объявляет его конечности. Движок рисует обе модели в одном кадре атласа с одной
+тенью, поэтому седок перекрывает и перекрывается попиксельно, а не сортируется отдельным спрайтом.
+
+```text
+# Vehicle
+Seat Seat
+SeatIk Seat HandL Grip_L
+SeatIk Seat HandR Grip_R
+SteerBone Steer Z 30
+
+# Rider body
+IkChain HandL L_UpperArm L_Forearm L_Hand
+IkChain HandR R_UpperArm R_Forearm R_Hand
+```
+
+- `Seat <bone>` объявляет место. Корень модели седока ставится на кость места, поэтому кость несёт ту ориентацию
+  корня, которую ждёт седок (исходник Z-up с корнем Y-up компенсирует этот поворот на кости места).
+- `SeatIk <seat> <chain> <target>` тянет цепочку седока с этим именем к целевой кости после оценки позы седока.
+  Начало конечной кости приходит в цель; плоскость сгиба и сторона локтя берутся из оценённой позы; недосягаемая
+  цель вытягивает конечность в её сторону. Седок без такой цепочки сохраняет анимированную конечность.
+- `IkChain <name> <start> <mid> <end>` называет конечность из двух костей; кости спускаются от start к mid и к end.
+- `SteerBone <bone> <axis> <max-degrees>` поворачивает кость вокруг собственной оси на угол руления модели,
+  ограниченный пределом кости. Угол руления следует за курсом, который модели ещё нужно довернуть до направления
+  движения: растёт за несколько сотых секунды, пока поворот нарастает, и успокаивается примерно за треть секунды.
+  Не больше шести костей руления на модель; кость руления не может быть `RotationBone`.
+
+Клиентские скрипты сажают и снимают седоков вызовами `Critter.MountCritter(rider, seatBone)` и
+`Critter.UnmountCritter(rider)`. Посадить можно только криттера, прикреплённого к этому криттеру; посадка снимается
+сама, когда кончается прикрепление или любой из двух уходит с карты. Пока седок сидит, его собственный спрайт карты
+скрыт, анимация, слои и колбэки анимации работают на посаженной модели, а `Critter.GetBonePos` у обоих криттеров
+находит кости в кадре машины. `Critter.IsMounted()` и `Critter.GetSteerAngle()` показывают состояние. Посадка —
+только представление: позиции, прикрепление и все правила сервера остаются за системой прикреплений.
 
 ## Присоединение частиц
 

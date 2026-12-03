@@ -13,6 +13,10 @@
 #include "Movement.h"
 #include "SpriteManager.h"
 
+#if FO_ENABLE_3D
+#include "ModelAnimation.h"
+#endif
+
 FO_BEGIN_NAMESPACE
 
 class ItemView;
@@ -44,6 +48,9 @@ public:
     [[nodiscard]] auto IsModel() const noexcept -> bool { return !!_model; }
     [[nodiscard]] auto GetModel() noexcept -> nptr<ModelInstance> { return _model; }
     [[nodiscard]] auto GetModel() const noexcept -> nptr<const ModelInstance> { return _model; }
+    [[nodiscard]] auto IsMounted() const noexcept -> bool { return !!_mountMaster; }
+    [[nodiscard]] auto GetMountMaster() const noexcept -> ident_t { return _mountMaster; }
+    [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
 #endif
     [[nodiscard]] auto GetNameTextPos(ipos32& pos) const -> bool;
 
@@ -68,6 +75,9 @@ public:
     void MoveAttachedCritters();
 #if FO_ENABLE_3D
     void RefreshModel();
+    // Draws an attached critter's own model on a seat bone of this critter's model until the attachment ends
+    void MountCritter(ptr<CritterHexView> rider, hstring seat_bone);
+    void UnmountCritter(ptr<CritterHexView> rider);
 #endif
 
 private:
@@ -86,6 +96,10 @@ private:
 
 #if FO_ENABLE_3D
     auto GetModelLayersData() const -> ptr<const int32_t>;
+    void ReleaseMountedModel();
+    void DetachMountedRiders();
+    void RestoreMountedRiders();
+    void RefreshMountedSpriteVisibility();
 #endif
     void OnDestroySelf() override;
     void SetupSprite(ptr<MapSprite> mspr) override;
@@ -130,6 +144,12 @@ private:
 #if FO_ENABLE_3D
     shared_ptr<ModelSprite> _modelSpr {};
     nptr<ModelInstance> _model {};
+    vector<ModelAnimationCallback> _releasedAnimCallbacks {};
+
+    // A mounted rider's model is owned by its master's model; both sides keep ids, never pointers
+    ident_t _mountMaster {};
+    hstring _mountSeat {};
+    vector<ident_t> _mountedCritters {};
 #endif
 };
 

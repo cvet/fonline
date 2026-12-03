@@ -68,6 +68,28 @@ struct BakerModelDescriptionAnimLayerValue
     int32_t LayerValue {};
 };
 
+struct BakerModelDescriptionIkChain
+{
+    string Name {};
+    string StartBone {};
+    string MidBone {};
+    string EndBone {};
+};
+
+struct BakerModelDescriptionSeatIk
+{
+    string SeatBone {};
+    string ChainName {};
+    string TargetBone {};
+};
+
+struct BakerModelDescriptionSteerBone
+{
+    string Bone {};
+    vec3 Axis {};
+    float32_t MaxAngle {};
+};
+
 struct BakerModelDescription
 {
     string Model {};
@@ -84,6 +106,10 @@ struct BakerModelDescription
     vector<string> FastTransitionBones {};
     vector<pair<int32_t, int32_t>> StateAnimEquals {};
     vector<pair<int32_t, int32_t>> ActionAnimEquals {};
+    vector<BakerModelDescriptionIkChain> IkChains {};
+    vector<string> Seats {};
+    vector<BakerModelDescriptionSeatIk> SeatIks {};
+    vector<BakerModelDescriptionSteerBone> SteerBones {};
 };
 
 struct ModelDescriptionParseState
@@ -284,6 +310,8 @@ static auto ParseModelDescriptionFloat(string_view value, string_view token, str
 static auto ParseModelDescriptionInt(string_view value, const NameResolver& name_resolver, string_view token, string_view fname, size_t line) -> int32_t;
 static void ApplyModelDescriptionAdd(float32_t& value, float32_t operand);
 static void ApplyModelDescriptionMul(float32_t& value, float32_t operand);
+static auto ParseModelDescriptionAxis(string_view value, string_view token, string_view fname, size_t line) -> vec3;
+static void ValidateModelDescriptionMounting(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname);
 
 ModelInfoBaker::ModelInfoBaker(shared_ptr<BakingContext> ctx, ModelSourceAssetCache::LoadCallback model_source_loader) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource),
@@ -941,6 +969,38 @@ void ModelDescriptionParser::ParseToken(string_view fname, size_t line, string_v
     else if (token == "RotationBone") {
         description.RotationBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
     }
+    else if (token == "IkChain") {
+        BakerModelDescriptionIkChain chain {};
+        chain.Name = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        chain.StartBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        chain.MidBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        chain.EndBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        description.IkChains.emplace_back(std::move(chain));
+    }
+    else if (token == "Seat") {
+        description.Seats.emplace_back(TakeModelDescriptionToken(tokens, index, token, fname, line));
+    }
+    else if (token == "SeatIk") {
+        BakerModelDescriptionSeatIk seat_ik {};
+        seat_ik.SeatBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        seat_ik.ChainName = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        seat_ik.TargetBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        description.SeatIks.emplace_back(std::move(seat_ik));
+    }
+    else if (token == "SteerBone") {
+        BakerModelDescriptionSteerBone steer_bone {};
+        steer_bone.Bone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        string axis_value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
+        steer_bone.Axis = ParseModelDescriptionAxis(axis_value, token, fname, line);
+        string max_angle_value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
+        steer_bone.MaxAngle = ParseModelDescriptionFloat(max_angle_value, token, fname, line);
+
+        if (steer_bone.MaxAngle <= 0.0f || steer_bone.MaxAngle > 90.0f) {
+            throw ModelInfoBakerException("Steer bone maximum angle must be in (0, 90] degrees", steer_bone.Bone, max_angle_value, fname, line);
+        }
+
+        description.SteerBones.emplace_back(std::move(steer_bone));
+    }
     else {
         throw ModelInfoBakerException("Unknown token in file", token, fname, line);
     }
@@ -1022,6 +1082,8 @@ static auto ValidateModelDescription(const ModelTextureInfoMap& texture_infos, c
     for (const string& bone_name : description.FastTransitionBones) {
         ValidateModelDescriptionBoneReference(main_info, bone_name, "FastTransitionBone", fname);
     }
+
+    ValidateModelDescriptionMounting(main_info, description, fname);
 
     ValidateImportedModelTextures(texture_infos, baked_files, main_info, description.DefaultLink, fname);
 
@@ -2100,6 +2162,64 @@ static void ValidateModelDescriptionBoneReference(const BakedModelMeshInfo& info
     }
 }
 
+static void ValidateModelDescriptionMounting(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname)
+{
+    unordered_set<string> chain_names {};
+
+    for (const BakerModelDescriptionIkChain& chain : description.IkChains) {
+        if (!chain_names.emplace(chain.Name).second) {
+            throw ModelInfoBakerException("IK chain is declared twice", chain.Name, fname);
+        }
+        if (chain.StartBone == chain.MidBone || chain.MidBone == chain.EndBone || chain.StartBone == chain.EndBone) {
+            throw ModelInfoBakerException("IK chain needs three distinct bones", chain.Name, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, chain.StartBone, "IkChain", fname);
+        ValidateModelDescriptionBoneReference(info, chain.MidBone, "IkChain", fname);
+        ValidateModelDescriptionBoneReference(info, chain.EndBone, "IkChain", fname);
+    }
+
+    unordered_set<string> seats {};
+
+    for (const string& seat : description.Seats) {
+        if (!seats.emplace(seat).second) {
+            throw ModelInfoBakerException("Seat is declared twice", seat, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, seat, "Seat", fname);
+    }
+
+    unordered_set<string> seat_chains {};
+
+    for (const BakerModelDescriptionSeatIk& seat_ik : description.SeatIks) {
+        if (seats.count(seat_ik.SeatBone) == 0) {
+            throw ModelInfoBakerException("SeatIk refers to an undeclared seat", seat_ik.SeatBone, seat_ik.ChainName, fname);
+        }
+        if (!seat_chains.emplace(static_cast<string&&>(strex("{}/{}", seat_ik.SeatBone, seat_ik.ChainName))).second) {
+            throw ModelInfoBakerException("SeatIk target is declared twice for one chain", seat_ik.SeatBone, seat_ik.ChainName, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, seat_ik.TargetBone, "SeatIk", fname);
+    }
+
+    unordered_set<string> steer_bones {};
+
+    for (const BakerModelDescriptionSteerBone& steer_bone : description.SteerBones) {
+        if (!steer_bones.emplace(steer_bone.Bone).second) {
+            throw ModelInfoBakerException("Steer bone is declared twice", steer_bone.Bone, fname);
+        }
+        if (steer_bone.Bone == description.RotationBone) {
+            throw ModelInfoBakerException("Steer bone cannot also be the rotation bone", steer_bone.Bone, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, steer_bone.Bone, "SteerBone", fname);
+    }
+
+    if (description.SteerBones.size() > MODEL_MAX_STEER_BONES) {
+        throw ModelInfoBakerException("Model declares more steer bones than supported", description.SteerBones.size(), MODEL_MAX_STEER_BONES, fname);
+    }
+}
+
 static void ValidateModelDescriptionMeshReference(const BakedModelMeshInfo& info, string_view mesh_name, string_view token, string_view fname)
 {
     if (!mesh_name.empty() && info.DrawBones.count(string(mesh_name)) == 0) {
@@ -2774,6 +2894,35 @@ static void SaveModelDescription(data_writer& writer, const BakerModelDescriptio
         writer.write<int32_t>(from);
         writer.write<int32_t>(to);
     }
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.IkChains.size()));
+
+    for (const BakerModelDescriptionIkChain& chain : description.IkChains) {
+        writer.write_string(chain.Name);
+        writer.write_string(chain.StartBone);
+        writer.write_string(chain.MidBone);
+        writer.write_string(chain.EndBone);
+    }
+
+    writer.write_string_vector(description.Seats);
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.SeatIks.size()));
+
+    for (const BakerModelDescriptionSeatIk& seat_ik : description.SeatIks) {
+        writer.write_string(seat_ik.SeatBone);
+        writer.write_string(seat_ik.ChainName);
+        writer.write_string(seat_ik.TargetBone);
+    }
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.SteerBones.size()));
+
+    for (const BakerModelDescriptionSteerBone& steer_bone : description.SteerBones) {
+        writer.write_string(steer_bone.Bone);
+        writer.write<float32_t>(steer_bone.Axis.x);
+        writer.write<float32_t>(steer_bone.Axis.y);
+        writer.write<float32_t>(steer_bone.Axis.z);
+        writer.write<float32_t>(steer_bone.MaxAngle);
+    }
 }
 
 static void SaveModelDescription(data_writer& writer, const BakerModelDescriptionLink& description)
@@ -2906,6 +3055,30 @@ static auto TakeModelDescriptionToken(const vector<string>& tokens, size_t& inde
     }
 
     return tokens[index++];
+}
+
+static auto ParseModelDescriptionAxis(string_view value, string_view token, string_view fname, size_t line) -> vec3
+{
+    if (value == "X") {
+        return {1.0f, 0.0f, 0.0f};
+    }
+    if (value == "-X") {
+        return {-1.0f, 0.0f, 0.0f};
+    }
+    if (value == "Y") {
+        return {0.0f, 1.0f, 0.0f};
+    }
+    if (value == "-Y") {
+        return {0.0f, -1.0f, 0.0f};
+    }
+    if (value == "Z") {
+        return {0.0f, 0.0f, 1.0f};
+    }
+    if (value == "-Z") {
+        return {0.0f, 0.0f, -1.0f};
+    }
+
+    throw ModelInfoBakerException("Invalid axis for token, expected X, Y, Z, -X, -Y or -Z", value, token, fname, line);
 }
 
 static auto ParseModelDescriptionFloat(string_view value, string_view token, string_view fname, size_t line) -> float32_t

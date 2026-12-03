@@ -20,6 +20,11 @@ static constexpr timespan ANIMATION_END_EXCLUSION {std::chrono::nanoseconds {1}}
 static constexpr timespan MOVE_TRACK_TRANSITION_TIME {std::chrono::milliseconds {1}};
 static constexpr float32_t JOINT_AXIS_TIP_LENGTH {0.3f};
 
+// The body reaches a new heading within a few hundredths of a second, so steering follows that turn quickly and
+// lets the wheel come back slowly; seconds of the exponential approach
+static constexpr float32_t STEER_ATTACK_TIME {0.06f};
+static constexpr float32_t STEER_RELEASE_TIME {0.35f};
+
 ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation> info) :
     _modelMngr {model_mngr},
     _modelInfo {info}
@@ -85,6 +90,11 @@ auto ModelInstance::GetRoot() const -> ptr<const ModelInstance>
 
 void ModelInstance::StartMeshGeneration()
 {
+    if (_parent) {
+        GetRoot()->StartMeshGeneration();
+        return;
+    }
+
     if (!_allowMeshGeneration) {
         _allowMeshGeneration = true;
 
@@ -99,6 +109,11 @@ void ModelInstance::StartMeshGeneration()
 
 void ModelInstance::PrewarmParticles()
 {
+    if (_parent) {
+        GetRoot()->PrewarmParticles();
+        return;
+    }
+
     auto has_particles {[](ptr<const ModelInstance> model, const auto& recurse) -> bool { //
         return !model->_modelParticles.empty() || std::ranges::any_of(model->_children, [&recurse](const auto& child) { return recurse(child.as_ptr(), recurse); });
     }};
@@ -533,7 +548,9 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
             RequestRedraw();
 
             for (auto& child : _children) {
-                (void)child->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed);
+                if (!child->_mounted) {
+                    (void)child->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed);
+                }
             }
         }
 
@@ -570,7 +587,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
         // Mark animations as unused
         for (size_t i {0}; i != _children.size(); ++i) {
-            _children[i]->_childChecker = false;
+            _children[i]->_childChecker = _children[i]->_mounted;
         }
 
         // Get unused layers and meshes
@@ -825,7 +842,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
     // Set animation for children
     for (size_t i {0}; i != _children.size(); ++i) {
-        if (_children[i]->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed)) {
+        if (!_children[i]->_mounted && _children[i]->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed)) {
             mesh_changed = true;
         }
     }
@@ -833,6 +850,18 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
     // Regenerate mesh for drawing
     if (!_parent && mesh_changed) {
         GenerateCombinedMeshes();
+    }
+
+    // Nothing above a mounted model plays it, so it brings its own mesh and frame changes to the drawing root
+    if (_mounted && !is_enum_set(flags, ModelAnimFlags::Init)) {
+        ptr<ModelInstance> root {GetRoot()};
+
+        if (mesh_changed) {
+            root->GenerateCombinedMeshes();
+        }
+
+        root->RefreshFrameLayout();
+        root->RequestRedraw();
     }
 
     // The Init pass runs before the caller assigns _parent, so an attachment would be laid out as a root: its
@@ -1585,7 +1614,119 @@ auto ModelInstance::FillAnimationProceduralRotations(array<ModelAnimationRuntime
         append_rotation(*_modelInfo->_headRotationJointIndex);
     }
 
+    for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
+        FO_VERIFY_AND_THROW(procedural_rotation_count < procedural_rotations.size(), "Model pose resolves more procedural joints than the animation runtime supports", _modelInfo->_fileName, procedural_rotation_count + 1, procedural_rotations.size());
+        procedural_rotations[procedural_rotation_count] = ModelAnimationRuntimePose::ProceduralLocalRotation {
+            .JointIndex = steer_joint.JointIndex,
+            .Rotation = GetSteerJointRotation(steer_joint),
+            .JointSpace = true,
+        };
+        procedural_rotation_count++;
+    }
+
     return procedural_rotation_count;
+}
+
+auto ModelInstance::GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion
+{
+    float32_t angle {std::clamp(_steerAngle, -steer_joint.MaxAngle, steer_joint.MaxAngle)};
+    return glm::angleAxis(angle * DEG_TO_RAD_FLOAT, steer_joint.Axis);
+}
+
+void ModelInstance::UpdateSteering(timespan elapsed)
+{
+    if (_modelInfo->_steerJoints.empty() || elapsed <= timespan::zero) {
+        return;
+    }
+
+    // The heading still to turn stands for the wheel angle: a sharp corner of the path saturates every steer joint
+    float32_t turn {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
+    bool attack {std::abs(turn) > std::abs(_steerAngle) || turn * _steerAngle < 0.0f};
+    float32_t time_constant {attack ? STEER_ATTACK_TIME : STEER_RELEASE_TIME};
+    float32_t blend {1.0f - std::exp(-elapsed.to_sec<float32_t>() / time_constant)};
+
+    _steerAngle += (turn - _steerAngle) * blend;
+}
+
+void ModelInstance::ApplyMountIk()
+{
+    FO_VERIFY_AND_THROW(_parent, "Mounted model has no seat owner", _modelInfo->_fileName);
+    nptr<const ModelSeatInfo> seat {_parent->_modelInfo->FindSeat(_mountSeat)};
+    FO_VERIFY_AND_THROW(seat, "Mounted model seat is no longer declared by its owner", _modelInfo->_fileName, _mountSeat, _parent->_modelInfo->_fileName);
+
+    // A limb the rider does not declare stays where its own animation puts it
+    for (const ModelSeatIkTarget& target : seat->IkTargets) {
+        nptr<const ModelIkChainInfo> chain {_modelInfo->FindIkChain(target.ChainName)};
+
+        if (!chain) {
+            continue;
+        }
+
+        vec3 target_pos {_parent->GetWorldMatrix(target.TargetJoint)[3]};
+        (void)_animationRuntimePose->SolveTwoBoneIk({.StartJoint = chain->StartJoint, .MidJoint = chain->MidJoint, .EndJoint = chain->EndJoint}, target_pos);
+    }
+}
+
+auto ModelInstance::GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44
+{
+    // Before its first pose a mounted model stands where the seat stood in this model's latest pose
+    if (root_inverse && mounted->_worldPoseReady) {
+        return *root_inverse * mounted->_parentMatrix;
+    }
+    if (root_inverse && _worldPoseReady) {
+        return *root_inverse * GetWorldMatrix(mounted->_parentJointIndex) * mounted->_matScale;
+    }
+
+    return mounted->_matScale;
+}
+
+auto ModelInstance::MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>
+{
+    FO_TRACE_ZONE(Model);
+
+    nptr<const ModelSeatInfo> seat {_modelInfo->FindSeat(seat_bone)};
+
+    if (!seat) {
+        throw GenericException("Model does not declare the requested seat", _modelInfo->_fileName, seat_bone);
+    }
+
+    auto model {_modelMngr->CreateModel(model_name)};
+
+    if (!model) {
+        throw GenericException("Mounted model was not found", model_name);
+    }
+
+    ptr<ModelInstance> mounted {model.get()};
+    mounted->_parent = this;
+    mounted->_parentJointIndex = seat->SeatJoint;
+    mounted->_mounted = true;
+    mounted->_mountSeat = seat_bone;
+    mounted->_childChecker = true;
+    _children.emplace_back(model.take_not_null());
+
+    ptr<ModelInstance> root {GetRoot()};
+    root->GenerateCombinedMeshes();
+    root->_frameLayoutDirty = true;
+    root->RequestRedraw();
+
+    return mounted;
+}
+
+void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
+{
+    FO_TRACE_ZONE(Model);
+
+    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.get() == mounted.get(); })};
+    FO_VERIFY_AND_THROW(it != _children.end() && mounted->_mounted, "Model is not mounted on this model", _modelInfo->_fileName, mounted->_modelInfo->_fileName);
+
+    InvalidateCombinedMeshes();
+    std::erase_if(_modelParticles, [mounted](const ModelParticleSystem& particle) { return particle.Owner == mounted; });
+    _children.erase(it);
+
+    ptr<ModelInstance> root {GetRoot()};
+    root->GenerateCombinedMeshes();
+    root->_frameLayoutDirty = true;
+    root->RequestRedraw();
 }
 
 void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
@@ -1631,6 +1772,8 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         _poseToSpriteFrame = _directSceneDraw ? MakeRootTransformation(pos, const_numeric_cast<float32_t>(FRAME_SCALE), false) * glm::inverse(_parentMatrix) : mat44 {1.0f};
         _groundPos = vec3 {_parentMatrix[3][0], _parentMatrix[3][1], _parentMatrix[3][2]};
     }
+
+    UpdateSteering(elapsed);
 
     // Rotate body
     if (!is_float_equal(_moveDirAngle, _targetMoveDirAngle)) {
@@ -1690,6 +1833,11 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS> procedural_rotations {};
         size_t procedural_rotation_count {FillAnimationProceduralRotations(procedural_rotations)};
         _animationRuntimePose->Evaluate(body_tracks, movement_tracks, _parentMatrix, const_span<ModelAnimationRuntimePose::ProceduralLocalRotation> {procedural_rotations.data(), procedural_rotation_count});
+
+        if (_mounted) {
+            ApplyMountIk();
+        }
+
         SnapshotAnimationWorldMatrices();
     }
     else {
@@ -1745,6 +1893,11 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
 
         child->_groundPos = _groundPos;
         child->_parentMatrix = GetWorldMatrix(child->_parentJointIndex) * child->_matTransBase * child->_matRotBase * child->_matScaleBase;
+
+        // A mounted model keeps the scale its own critter gives it
+        if (child->_mounted) {
+            child->_parentMatrix = child->_parentMatrix * child->_matScale;
+        }
     }
 
     // Move child animations
@@ -1841,23 +1994,31 @@ void ModelInstance::BuildRestWorldMatrices()
     FO_STRONG_ASSERT(!_animationRuntimePose, "Runtime-animated model entered the direct-model rest-pose path", _modelInfo->_fileName);
     BuildModelRestWorldMatrices(const_span<ModelPoseJoint> {_modelInfo->_restPoseJoints}, _parentMatrix, span<mat44> {_worldMatrices});
 
-    if (!_modelInfo->_rotationBone || is_float_equal(_lookDirAngle, _moveDirAngle)) {
+    bool body_rotation {_modelInfo->_rotationBone && !is_float_equal(_lookDirAngle, _moveDirAngle)};
+    bool steering {!_modelInfo->_steerJoints.empty() && !is_float_equal(_steerAngle, 0.0f)};
+
+    if (!body_rotation && !steering) {
         return;
     }
 
-    // The validated helper establishes the base rest pose, and this parent-ordered pass adapts the two optional
+    // The validated helper establishes the base rest pose, and this parent-ordered pass adapts the optional
     // procedural joints that static models still rotate
     for (size_t joint_index {0}; joint_index < _worldMatrices.size(); joint_index++) {
         const ModelPoseJoint& joint {_modelInfo->_restPoseJoints[joint_index]};
         const mat44& parent_matrix {joint.ParentIndex >= 0 ? _worldMatrices[numeric_cast<size_t>(joint.ParentIndex)] : _parentMatrix};
+        mat44 local_matrix {joint.RestLocalTransform};
 
         if (auto procedural_rotation_angle {GetProceduralJointRotationAngle(numeric_cast<uint32_t>(joint_index))}; procedural_rotation_angle) {
-            mat44 procedural_rotation {glm::rotate(mat44 {1.0f}, *procedural_rotation_angle, vec3 {1.0f, 0.0f, 0.0f})};
-            _worldMatrices[joint_index] = parent_matrix * procedural_rotation * joint.RestLocalTransform;
+            local_matrix = glm::rotate(mat44 {1.0f}, *procedural_rotation_angle, vec3 {1.0f, 0.0f, 0.0f}) * local_matrix;
         }
-        else {
-            _worldMatrices[joint_index] = parent_matrix * joint.RestLocalTransform;
+
+        for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
+            if (steer_joint.JointIndex == joint_index) {
+                local_matrix = local_matrix * glm::mat4_cast(GetSteerJointRotation(steer_joint));
+            }
         }
+
+        _worldMatrices[joint_index] = parent_matrix * local_matrix;
     }
 }
 
@@ -2552,6 +2713,10 @@ void ModelInstance::RequestRedraw() noexcept
 
     for (nptr<ModelInstance> current {this}; current; current = current->_parent) {
         current->_scenePoseReady = false;
+
+        if (_mounted && !current->_parent) {
+            current->_forceDraw = true;
+        }
     }
 }
 
@@ -3008,24 +3173,26 @@ auto ModelInstance::GetBonePos(hstring bone_name, vec3 local_offset, nptr<float3
 
     FO_VERIFY_AND_THROW(binding->Owner, "Resolved model pose joint has no owner", bone_name);
 
-    auto frame_pos {_poseToSpriteFrame * binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
+    // A mounted model is drawn into its owner's frame
+    ptr<const ModelInstance> root {GetRoot()};
+    auto frame_pos {root->_poseToSpriteFrame * binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
     vec3 pos {frame_pos.x, frame_pos.y, frame_pos.z};
 
     if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) {
         return std::nullopt;
     }
 
-    const int32_t viewport[4] {0, 0, _frameSize.width, _frameSize.height};
+    const int32_t viewport[4] {0, 0, root->_frameSize.width, root->_frameSize.height};
     vec3 screen_pos {};
 
-    if (!ProjectPoint(pos, mat44 {1.0f}, _frameProj, viewport, screen_pos) || !std::isfinite(screen_pos.x) || !std::isfinite(screen_pos.y)) {
+    if (!ProjectPoint(pos, mat44 {1.0f}, root->_frameProj, viewport, screen_pos) || !std::isfinite(screen_pos.x) || !std::isfinite(screen_pos.y)) {
         return std::nullopt;
     }
 
     // Match Convert3dTo2d's rounding before applying the integer pivot, while rejecting unrepresentable points
-    int32_t frame_height {_frameSize.height / FRAME_SCALE};
-    float64_t x {std::round(numeric_cast<float64_t>(screen_pos.x / const_numeric_cast<float32_t>(FRAME_SCALE))) - _framePivot.x};
-    float64_t y {frame_height - _framePivot.y - std::round(numeric_cast<float64_t>(screen_pos.y / const_numeric_cast<float32_t>(FRAME_SCALE)))};
+    int32_t frame_height {root->_frameSize.height / FRAME_SCALE};
+    float64_t x {std::round(numeric_cast<float64_t>(screen_pos.x / const_numeric_cast<float32_t>(FRAME_SCALE))) - root->_framePivot.x};
+    float64_t y {frame_height - root->_framePivot.y - std::round(numeric_cast<float64_t>(screen_pos.y / const_numeric_cast<float32_t>(FRAME_SCALE)))};
 
     if (x < std::numeric_limits<int32_t>::min() || x > std::numeric_limits<int32_t>::max() || y < std::numeric_limits<int32_t>::min() || y > std::numeric_limits<int32_t>::max()) {
         return std::nullopt;
@@ -3246,6 +3413,14 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
 
     bool links_included {include_active_links(this, include_active_links)};
     FO_STRONG_ASSERT(links_included, "Active model link bounds are invalid", _modelInfo->_fileName);
+
+    // A mounted model has no baked link box: it brings the box of its own playing clips and links
+    for (const auto& child : _children) {
+        if (child->_mounted) {
+            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
+            FO_STRONG_ASSERT(mounted_included, "Mounted model bounds are invalid", _modelInfo->_fileName, child->_modelInfo->_fileName);
+        }
+    }
 
     return *active_bounds;
 }

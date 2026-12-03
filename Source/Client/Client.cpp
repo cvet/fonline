@@ -2709,7 +2709,11 @@ void ClientEngine::OnSetCritterHideSprite(ptr<Entity> entity, ptr<const Property
     ignore_unused(prop);
 
     if (auto cr {entity.dyn_cast<CritterHexView>()}) {
+#if FO_ENABLE_3D
+        cr->SetSpriteVisiblity(!cr->GetHideSprite() && !cr->IsMounted());
+#else
         cr->SetSpriteVisiblity(!cr->GetHideSprite());
+#endif
     }
 }
 

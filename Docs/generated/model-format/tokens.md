@@ -101,3 +101,15 @@ The canonical generated reference moved to locale-specific paths.
 
 <a id="entry-model-format-token-rotation-bone-446edca436"></a>
 - [`entry-model-format-token-rotation-bone-446edca436`](../../en/reference/model-format/tokens.md#entry-model-format-token-rotation-bone-446edca436)
+
+<a id="entry-model-format-token-ik-chain-08cde2b69b"></a>
+- [`entry-model-format-token-ik-chain-08cde2b69b`](../../en/reference/model-format/tokens.md#entry-model-format-token-ik-chain-08cde2b69b)
+
+<a id="entry-model-format-token-seat-35418d2b26"></a>
+- [`entry-model-format-token-seat-35418d2b26`](../../en/reference/model-format/tokens.md#entry-model-format-token-seat-35418d2b26)
+
+<a id="entry-model-format-token-seat-ik-9e443bd181"></a>
+- [`entry-model-format-token-seat-ik-9e443bd181`](../../en/reference/model-format/tokens.md#entry-model-format-token-seat-ik-9e443bd181)
+
+<a id="entry-model-format-token-steer-bone-4b872757c8"></a>
+- [`entry-model-format-token-steer-bone-4b872757c8`](../../en/reference/model-format/tokens.md#entry-model-format-token-steer-bone-4b872757c8)

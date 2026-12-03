@@ -1155,6 +1155,118 @@
           ]
         }
       ]
+    },
+    {
+      "id": "model-format.token.ik-chain",
+      "names": [
+        "IkChain"
+      ],
+      "category": "animation",
+      "syntax": "IkChain <name> <start-bone> <mid-bone> <end-bone>",
+      "context": "description",
+      "repeatable": true,
+      "stability": "experimental",
+      "description": "Declares a named two-bone limb of this model: the end bone descends from the mid bone, which descends from the start bone.",
+      "runtime_effect": "When the model is mounted on a seat whose owner declares a SeatIk target for this chain name, the limb is bent by two-bone IK so the end bone origin reaches the target bone; the bend plane follows the evaluated pose. Unmounted models ignore the declaration.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "else if (token == \"IkChain\")",
+            "IK chain needs three distinct bones"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelInformation.cpp",
+          "anchors": [
+            "IK chain bones must descend from start to mid to end"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model-format.token.seat",
+      "names": [
+        "Seat"
+      ],
+      "category": "composition",
+      "syntax": "Seat <bone>",
+      "context": "description",
+      "repeatable": true,
+      "stability": "experimental",
+      "description": "Declares a bone on which a client script may mount the live model of an attached critter.",
+      "runtime_effect": "Client Critter.MountCritter draws the rider's own model as a child of this model with its root on the seat bone, in the same atlas frame and shadow; the rider keeps its own animation and layers.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "else if (token == \"Seat\")",
+            "Seat is declared twice"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelInstance.cpp",
+          "anchors": [
+            "Model does not declare the requested seat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model-format.token.seat-ik",
+      "names": [
+        "SeatIk"
+      ],
+      "category": "composition",
+      "syntax": "SeatIk <seat-bone> <chain-name> <target-bone>",
+      "context": "description",
+      "repeatable": true,
+      "stability": "experimental",
+      "description": "Pulls the rider's IkChain of the given name to a bone of this model while the rider sits on the declared seat.",
+      "runtime_effect": "After the mounted model evaluates its pose, its chain is solved toward the target bone's current world position; a rider without that chain keeps its animated limb.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "else if (token == \"SeatIk\")",
+            "SeatIk refers to an undeclared seat"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelInstance.cpp",
+          "anchors": [
+            "void ModelInstance::ApplyMountIk()"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model-format.token.steer-bone",
+      "names": [
+        "SteerBone"
+      ],
+      "category": "animation",
+      "syntax": "SteerBone <bone> <X|Y|Z|-X|-Y|-Z> <max-degrees>",
+      "context": "description",
+      "repeatable": true,
+      "stability": "experimental",
+      "description": "Turns a bone about its own axis by the model's steering angle, limited to (0, 90] degrees; at most six bones per model, never the rotation bone.",
+      "runtime_effect": "The steering angle follows the heading the model still has to turn toward its movement direction, quickly while the turn grows and slowly while it settles; it is applied on top of the playing clip in joint space.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "else if (token == \"SteerBone\")",
+            "Steer bone maximum angle must be in (0, 90] degrees"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelInstance.cpp",
+          "anchors": [
+            "void ModelInstance::UpdateSteering(timespan elapsed)"
+          ]
+        }
+      ]
     }
   ],
   "rules": [
@@ -1463,13 +1575,13 @@
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
-      "requirement": "LFMODINF description schema 5 stores texture name, mesh and slot without an animation flag. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.76. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
+      "requirement": "LFMODINF description schema 6 stores texture name, mesh and slot without an animation flag and appends IK chains, seats, seat IK targets and steer bones after the animation aliases. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.91. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
       "rationale": "Model textures are static; multi-frame images and the TextureAnimation directive are rejected instead of selecting an implicit first frame.",
       "source": [
         {
           "path": "Source/Common/ModelAnimationData.h",
           "anchors": [
-            "MODEL_DESCRIPTION_SCHEMA_VERSION {5};"
+            "MODEL_DESCRIPTION_SCHEMA_VERSION {6};"
           ]
         },
         {

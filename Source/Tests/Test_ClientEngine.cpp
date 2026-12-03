@@ -872,7 +872,7 @@ f 1 2 3
 #if (FO_ENABLE_3D)
 TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
 {
-    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 5);
+    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 6);
 
     vector<pair<string, vector<uint8_t>>> malformed_resources {};
 
@@ -966,7 +966,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         vector<uint8_t> data {};
         data_writer writer {data};
         writer.write_bytes({MODEL_DESCRIPTION_MAGIC.data(), MODEL_DESCRIPTION_MAGIC.size()});
-        writer.write<uint16_t>(uint16_t {4});
+        writer.write<uint16_t>(uint16_t {5});
         writer.write<uint16_t>(MODEL_DESCRIPTION_SUPPORTED_FLAGS);
         malformed_resources.emplace_back("Models/DescriptionOldSchema.fo3d", std::move(data));
     }

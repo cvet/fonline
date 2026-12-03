@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2637,
-      "inventory_sha256": "d3dc929823bf77f99ec88bb7758b676ac7fb4489e9ccf63c801fb030c3b0a0bf",
+      "symbol_count": 2641,
+      "inventory_sha256": "42980f34491752eb9180cc115ffbd1026c9e0d69bf8145b57b0b560c60b6a953",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2637,
+    "symbol_count": 2641,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 773,
       "event": 117,
-      "method": 1046,
+      "method": 1050,
       "migration-rule": 27,
       "property": 134,
       "ref-field": 43,
@@ -89,17 +89,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2636,
+      "experimental": 2640,
       "internal": 1
     },
     "explicit_contract_declaration_count": 6,
-    "explicit_contract_symbol_count": 2637,
+    "explicit_contract_symbol_count": 2641,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2636,
+      "experimental": 2640,
       "internal": 1
     },
-    "described_symbol_count": 2637,
+    "described_symbol_count": 2641,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -1099,7 +1099,7 @@
         "mapper"
       ],
       "receiver": null,
-      "signature": "Version 0 0 90",
+      "signature": "Version 0 0 91",
       "description": "Force change of compatability version",
       "flags": [],
       "stability": "experimental",
@@ -1121,7 +1121,7 @@
       },
       "rule_kind": "Version",
       "scope": "0",
-      "replacement": "90"
+      "replacement": "91"
     },
     {
       "id": "script.entity.Critter",
@@ -36569,7 +36569,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 631
+        "line": 698
       },
       "contract": {
         "explicit": true,
@@ -36617,7 +36617,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 640
+        "line": 707
       },
       "contract": {
         "explicit": true,
@@ -36697,7 +36697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 605
+        "line": 672
       },
       "contract": {
         "explicit": true,
@@ -36737,7 +36737,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 456
+        "line": 523
       },
       "contract": {
         "explicit": true,
@@ -36951,7 +36951,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 466
+        "line": 533
       },
       "contract": {
         "explicit": true,
@@ -37445,6 +37445,46 @@
       "arguments": []
     },
     {
+      "id": "script.method.client.Critter.GetSteerAngle",
+      "family_id": "script.method.client.Critter.GetSteerAngle",
+      "kind": "method",
+      "name": "GetSteerAngle",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Critter",
+      "signature": "float32 Critter.GetSteerAngle()",
+      "description": "Returns the current procedural steering angle of this critter's model in degrees; zero for a 2D critter or a model without steer bones",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
+        "line": 503
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "float32",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
       "id": "script.method.client.Critter.GetTextPos",
       "family_id": "script.method.client.Critter.GetTextPos",
       "kind": "method",
@@ -37748,6 +37788,46 @@
       "arguments": []
     },
     {
+      "id": "script.method.client.Critter.IsMounted",
+      "family_id": "script.method.client.Critter.IsMounted",
+      "kind": "method",
+      "name": "IsMounted",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Critter",
+      "signature": "bool Critter.IsMounted()",
+      "description": "Reports whether this critter's model is drawn on a seat of another critter's model",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
+        "line": 489
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
       "id": "script.method.client.Critter.IsMoving",
       "family_id": "script.method.client.Critter.IsMoving",
       "kind": "method",
@@ -37908,6 +37988,61 @@
       "arguments": []
     },
     {
+      "id": "script.method.client.Critter.MountCritter",
+      "family_id": "script.method.client.Critter.MountCritter",
+      "kind": "method",
+      "name": "MountCritter",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Critter",
+      "signature": "void Critter.MountCritter(Critter rider, hstring seatBone)",
+      "description": "Draws an attached critter's own model on a declared seat bone of this critter's model until the attachment ends.\nThrows for a critter off map, without a 3D model, not attached to this critter, or for an undeclared seat",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
+        "line": 456
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "rider",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "seatBone",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.client.Critter.MoveItemLocally",
       "family_id": "script.method.client.Critter.MoveItemLocally",
       "kind": "method",
@@ -37926,7 +38061,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 664
+        "line": 731
       },
       "contract": {
         "explicit": true,
@@ -37988,7 +38123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 587
+        "line": 654
       },
       "contract": {
         "explicit": true,
@@ -38043,7 +38178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 558
+        "line": 625
       },
       "contract": {
         "explicit": true,
@@ -38105,7 +38240,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 573
+        "line": 640
       },
       "contract": {
         "explicit": true,
@@ -38290,7 +38425,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 653
+        "line": 720
       },
       "contract": {
         "explicit": true,
@@ -38426,7 +38561,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 596
+        "line": 663
       },
       "contract": {
         "explicit": true,
@@ -38446,6 +38581,54 @@
         "nullable": false
       },
       "arguments": []
+    },
+    {
+      "id": "script.method.client.Critter.UnmountCritter",
+      "family_id": "script.method.client.Critter.UnmountCritter",
+      "kind": "method",
+      "name": "UnmountCritter",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Critter",
+      "signature": "void Critter.UnmountCritter(Critter rider)",
+      "description": "Returns a critter mounted on this critter to its own model; does nothing when it is not mounted here",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
+        "line": 474
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "rider",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
     },
     {
       "id": "script.method.client.Entity.CountTimeEvent#3032339c32e34b9d",

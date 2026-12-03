@@ -57,8 +57,10 @@ void InitializeModelAnimationMemory() noexcept;
 FO_DECLARE_EXCEPTION(ModelAnimationRigDataException);
 
 inline constexpr array<uint8_t, 8> MODEL_DESCRIPTION_MAGIC {'L', 'F', 'M', 'O', 'D', 'I', 'N', 'F'};
-inline constexpr uint16_t MODEL_DESCRIPTION_SCHEMA_VERSION {5};
+inline constexpr uint16_t MODEL_DESCRIPTION_SCHEMA_VERSION {6};
 inline constexpr uint16_t MODEL_DESCRIPTION_SUPPORTED_FLAGS {0};
+// Steer bones share the runtime pose's procedural rotations with the body and head rotation bones
+inline constexpr size_t MODEL_MAX_STEER_BONES {6};
 
 // Stable schema-1 wire identifiers; preserve their bytes for baked-resource compatibility
 inline constexpr array<uint8_t, 8> MODEL_ANIMATION_RIG_DATA_MAGIC {'L', 'F', 'O', 'Z', 'Z', 'R', 'I', 'G'};

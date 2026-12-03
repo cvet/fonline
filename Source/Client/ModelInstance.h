@@ -115,6 +115,9 @@ public:
     [[nodiscard]] auto GetAnimDuration(CritterStateAnim state_anim, CritterActionAnim action_anim) -> timespan;
     [[nodiscard]] auto HasBodyRotation() const { return !!_moveAnimController; }
     [[nodiscard]] auto GetMoveDirAngle() const noexcept -> float32_t { return _moveDirAngle; }
+    [[nodiscard]] auto IsMounted() const noexcept -> bool { return _mounted; }
+    [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
+    [[nodiscard]] auto GetSteerAngle() const noexcept -> float32_t { return _steerAngle; }
     [[nodiscard]] auto GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>;
 
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
@@ -139,6 +142,9 @@ public:
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
     void SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init);
     void RunParticle(string_view particle_name, hstring bone_name, vec3 move);
+    // A mounted model is posed and drawn by this model on its seat bone but animated by its own caller
+    auto MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>;
+    void UnmountModel(ptr<ModelInstance> mounted);
 
     void AddAnimationCallback(ModelAnimationCallback callback);
     void SetAnimationCallbacks(vector<ModelAnimationCallback> callbacks);
@@ -193,6 +199,10 @@ private:
     auto GetWorldMatrix(uint32_t joint_index) const -> const mat44&;
     auto GetProceduralJointRotationAngle(uint32_t joint_index) const noexcept -> optional<float32_t>;
     auto FillAnimationProceduralRotations(array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS>& procedural_rotations) const -> size_t;
+    auto GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion;
+    void UpdateSteering(timespan elapsed);
+    void ApplyMountIk();
+    auto GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44;
     auto MakeRootTransformation(ipos32 pos, float32_t scale, bool direct_scene) const -> mat44;
     void GenerateCombinedMeshes();
     void InvalidateCombinedMeshes() noexcept;
@@ -264,6 +274,7 @@ private:
     float32_t _lookDirAngle {};
     float32_t _moveDirAngle {};
     float32_t _targetMoveDirAngle {};
+    float32_t _steerAngle {};
     vec3 _groundPos {};
     float32_t _animPosProc {};
     timespan _animPosTime {};
@@ -309,6 +320,8 @@ private:
     vector<ModelPoseJointLink> _linkJoints {};
     ModelAnimationData _animLink {};
     bool _childChecker {};
+    bool _mounted {};
+    hstring _mountSeat {};
 };
 
 FO_END_NAMESPACE

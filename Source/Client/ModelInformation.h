@@ -58,6 +58,33 @@ struct ModelAnimationData
     vector<optional<ModelBounds3D>> ClipBounds {}; // Indexed by animation clip, empty entries fall back to Bounds
 };
 
+// Two-bone limb of a mounted model that a seat may pull to its targets
+struct ModelIkChainInfo
+{
+    uint32_t StartJoint {};
+    uint32_t MidJoint {};
+    uint32_t EndJoint {};
+};
+
+struct ModelSeatIkTarget
+{
+    hstring ChainName {};
+    uint32_t TargetJoint {};
+};
+
+struct ModelSeatInfo
+{
+    uint32_t SeatJoint {};
+    vector<ModelSeatIkTarget> IkTargets {};
+};
+
+struct ModelSteerJoint
+{
+    uint32_t JointIndex {};
+    vec3 Axis {};
+    float32_t MaxAngle {};
+};
+
 struct MeshData;
 struct ModelBone;
 class ModelHierarchy;
@@ -81,6 +108,9 @@ public:
 
     [[nodiscard]] auto GetAvailableAnimations() const -> vector<pair<CritterStateAnim, CritterActionAnim>>;
     [[nodiscard]] auto GetRootBone() const -> ptr<const ModelBone>;
+    [[nodiscard]] auto FindSeat(hstring seat_bone) const noexcept -> nptr<const ModelSeatInfo>;
+    [[nodiscard]] auto FindIkChain(hstring chain_name) const noexcept -> nptr<const ModelIkChainInfo>;
+    [[nodiscard]] auto GetSteerJoints() const noexcept -> const_span<ModelSteerJoint> { return _steerJoints; }
 
 private:
     struct BakedModelDescriptionCutInfo
@@ -117,12 +147,22 @@ private:
         int32_t LayerValue {};
     };
 
+    struct BakedModelDescriptionMounting
+    {
+        vector<array<string, 4>> IkChains {}; // Name, start, mid, end
+        vector<string> Seats {};
+        vector<array<string, 3>> SeatIks {}; // Seat, chain, target
+        vector<tuple<string, vec3, float32_t>> SteerBones {}; // Bone, axis, max angle
+    };
+
     auto Load(string_view name) -> bool;
     auto LoadBaked(string_view name, data_reader& reader) -> bool;
     auto ReadBakedModelDescriptionLink(data_reader& reader, string_view context) const -> BakedModelDescriptionLink;
     auto ReadBakedModelDescriptionCutInfo(data_reader& reader) const -> BakedModelDescriptionCutInfo;
     auto ReadBakedModelDescriptionAnimationEntry(data_reader& reader) const -> BakedModelDescriptionAnimationEntry;
     auto ReadBakedModelDescriptionAnimLayerValue(data_reader& reader) const -> BakedModelDescriptionAnimLayerValue;
+    auto ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> BakedModelDescriptionMounting;
+    void ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig);
 
     void IndexDirectPoseJoints();
     void IndexAnimationPoseJoints(const ModelAnimationRuntimeRig& rig);
@@ -162,6 +202,9 @@ private:
     bool _shadowDisabled {};
     bool _disableBackwardAnim {};
     hstring _rotationBone {};
+    unordered_map<hstring, ModelIkChainInfo> _ikChains {};
+    unordered_map<hstring, ModelSeatInfo> _seats {};
+    vector<ModelSteerJoint> _steerJoints {};
 };
 
 FO_END_NAMESPACE
