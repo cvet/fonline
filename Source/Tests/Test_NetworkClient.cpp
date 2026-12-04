@@ -561,23 +561,23 @@ TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
     std::atomic<size_t> accepted_connections {0};
     uint16_t port {0};
     string startup_error {};
-    unique_ptr<NetworkServer> server {};
+    auto start_server {[&]() -> unique_ptr<NetworkServer> {
+        for (int32_t attempt {0}; attempt != 64; ++attempt) {
+            port = TestClientPort.fetch_add(1);
+            BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
 
-    for (int32_t attempt {0}; attempt != 64; ++attempt) {
-        port = TestClientPort.fetch_add(1);
-        BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
-
-        try {
-            server = NetworkServer::StartUdpSocketsServer(&server_settings, [&](shared_ptr<NetworkServerConnection>) { accepted_connections++; });
-            break;
+            try {
+                return NetworkServer::StartUdpSocketsServer(&server_settings, [&](shared_ptr<NetworkServerConnection>) { accepted_connections++; });
+            }
+            catch (const std::exception& ex) {
+                startup_error = ex.what();
+            }
         }
-        catch (const std::exception& ex) {
-            startup_error = ex.what();
-        }
-    }
 
-    INFO(startup_error);
-    REQUIRE(server);
+        throw std::runtime_error(startup_error.empty() ? "NetworkServer UDP start failed" : startup_error.c_str());
+    }};
+
+    unique_ptr<NetworkServer> server {start_server()};
     auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
     udp_socket client_socket {};
@@ -617,6 +617,9 @@ TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
     REQUIRE(renewed_challenge.Type == UdpPacketType::Challenge);
     CHECK(accepted_connections.load() == 0);
 
+    // The parsed payload views the shared receive buffer, which the next receive overwrites
+    vector<uint8_t> renewed_cookie {renewed_challenge.Payload.begin(), renewed_challenge.Payload.end()};
+
     // A cookie is bound to the endpoint it was issued to, so another source cannot replay it
     udp_socket other_socket {};
     REQUIRE(other_socket.bind("127.0.0.1", 0, false));
@@ -634,8 +637,7 @@ TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
     CHECK(replay_reply.Type == UdpPacketType::Challenge);
     CHECK(accepted_connections.load() == 0);
 
-    valid_cookie.assign(renewed_challenge.Payload.begin(), renewed_challenge.Payload.end());
-    auto validated_connect {MakeUdpConnectPacket(client_salt, valid_cookie)};
+    auto validated_connect {MakeUdpConnectPacket(client_salt, renewed_cookie)};
     REQUIRE(client_socket.send_to("127.0.0.1", port, validated_connect) == numeric_cast<int32_t>(validated_connect.size()));
 
     UdpPacketInfo accept {};
