@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c32f3896de1ccd6790f3723add5a1f32ff2506e20e12bb6da13facd22d22e67a"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9a4b512c1e2a2a4574ccdfd62c0fb9339b3970d4ea7fdf9a363b57a8009ca2b9"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-03
+## Current - 2026-12-04
+
+### Исправлено
+
+- Шлюзы документации приведены к изменению отсечения моделей, после слияния которого остались позади два тестовых модуля инструментов сборки. `test_docs_model_format.py` закреплял счётчики парсера до появления `CutVolume` и `Sever` (32 группы токенов и 59 токенов парсера вместо 33 и 60), не включал снятую директиву `Cut` в удалённые устаревшие директивы и цитировал заголовок `## Cut volumes` и правило о 36 вершинах, которых переписанное руководство больше не содержит. `test_docs_description_translations.py` закреплял опись описаний в 5393 записях с 147 в домене model-format вместо 5396 и 150. На первом из этих тестов остановилось задание `Validate documentation` проверки push.
+
+### Миграция
+
+- API, форматы и ресурсы Engine не меняются: меняются только ожидаемые значения тестов инструментов сборки, поэтому проекту миграция не нужна.
+
+## 2026.1.183-dev - 2026-12-03
 
 ### Изменено
 
