@@ -65,7 +65,7 @@ private:
     auto MakeEndpointKey(string_view host, uint16_t port) const -> string;
     auto MakeConnectCookie(string_view host, uint16_t port, uint32_t client_salt, int64_t time_bucket) const -> array<uint8_t, UDP_CONNECT_COOKIE_SIZE>;
     auto IsConnectCookieValid(string_view host, uint16_t port, uint32_t client_salt, const_span<uint8_t> cookie, nanotime now) const -> bool;
-    auto CanCreateSession(string_view host) -> bool FO_TSA_REQUIRES(_connectionsLocker);
+    bool CanCreateSession(string_view host) FO_TSA_REQUIRES(_connectionsLocker);
     void Run();
     void ProcessIncomingPackets();
     void HandleConnectPacket(string host, uint16_t port, const UdpPacketInfo& packet);

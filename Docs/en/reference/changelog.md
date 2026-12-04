@@ -16,6 +16,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The Linux server did not compile after the UDP reachability check: `NetworkServer_UdpSockets::CanCreateSession` carried its `FO_TSA_REQUIRES(_connectionsLocker)` after a trailing return type, where Clang resolves the attribute argument before the class members are visible and reports `use of undeclared identifier '_connectionsLocker'`. Every validate job that builds the server, the unit tests and the sanitizers stopped there. The declaration now returns `bool` in the leading position that `GenerateSessionId` already uses, and the definition keeps its trailing return type.
+- The exception-safety baseline follows the changes that moved function bodies without refreshing their classification: the loopback binding merge (8583efc091), the animation viewer commit (eeb5746707), the UDP reachability check (9a543c9d17) and the Ogg stream bound (574006fa18). The first two were published by c7065a60bd without a version step, and this step records them. The debugger constructor keeps `Basic` with its reason, because only the fallback literal moved to the loopback. The five changed animation viewer functions keep their levels and reasons, and the new `MakeAnimationListOrder` is `Strong`: it builds a local result from const inputs, and its index `numeric_cast`s are the only throw points. In the UDP code the seven changed bodies keep their levels, and the new or re-signed `MakeUdpConnectPacket`, `MakeUdpChallengePacket`, `MakeConnectCookie`, `IsConnectCookieValid`, `CanCreateSession` and the server constructor are `Strong`: each validates its inputs or builds a local result before it mutates anything. The two changed `VideoClip` bodies keep their levels: `DecodePacket` stays `Basic` and the constructor stays `Strong`.
+- The contract disposition for the UDP compatibility marker (`MigrationRule Version` 92 to 93) was missing, so the `Classify generated contract changes` step of the documentation job blocked. `Docs/contract-change-dispositions.json` now records it.
+- `ServerAttachedMasterMovementAuthority` no longer reads the facing and the hex of a moving master after an event. The moving pass of the server turns a critter that no player controls back along its route on every pass and advances it along the route, so under load the test read the master after the next pass: 78 of 2000 runs of the unmodified test failed on these two checks. The turn is now requested at rest, at a value that is neither the default facing nor the route, and a refused arrival report is witnessed by the unchanged moving revision.
+
+### Migration
+
+- The audit baseline, the contract dispositions, one declaration attribute position and one unit test change; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.189-dev - 2026-12-04
+
+### Fixed
+
 - A video clip with more than ten Ogg logical streams fails construction with `VideoClipException` instead of initializing a stream state past the decoder's fixed ten-entry table. The table is now a fixed array whose stream states are released with the clip, so a clip no longer leaks the buffers of its logical streams. `Test_VideoClip.cpp`, the first native video test, pins the rejection of an eleventh logical stream and of a file without Theora headers.
 
 ### Migration
