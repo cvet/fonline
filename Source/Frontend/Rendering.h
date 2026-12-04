@@ -375,7 +375,8 @@ public:
 #if FO_ENABLE_3D
     // GLSL: uniform ModelBuf { vec4 LightColor; vec4 GroundPosition; mat4 WorldMatrices[MAX_BONES]; };
     //   LightColor       = RGBA tint of the current map light.
-    //   GroundPosition.xyz = world-space ground position; .w reserved (0).
+    //   GroundPosition.xyz = world-space ground position; .w = 0, or a model whose cut parts must not show below the
+    //                        ground plane: the tolerance under it, in the same units as the position.
     //   WorldMatrices    = per-bone skinning matrices, count == effect->MatrixCount.
     // (ModelInstance::DrawCombinedMesh in ModelInstance.cpp.)
     struct ModelBuffer

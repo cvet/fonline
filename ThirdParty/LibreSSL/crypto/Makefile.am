@@ -95,7 +95,13 @@ libcrypto_la_CPPFLAGS += -DOPENSSL_NO_HW_PADLOCK
 if OPENSSLDIR_DEFINED
 libcrypto_la_CPPFLAGS += -DOPENSSLDIR=\"@OPENSSLDIR@\"
 else
+if HOST_WIN
+# A Unix-style $(sysconfdir) is drive-relative on Windows, where any local
+# user can create it. Use the same default as the CMake build.
+libcrypto_la_CPPFLAGS += -DOPENSSLDIR=\"C:/Windows/libressl/ssl\"
+else
 libcrypto_la_CPPFLAGS += -DOPENSSLDIR=\"$(sysconfdir)/ssl\"
+endif
 endif
 
 # compatibility functions that need to be built without optimizations
@@ -146,10 +152,6 @@ endif
 
 if !HAVE_FREEZERO
 libcompat_la_SOURCES += compat/freezero.c
-endif
-
-if !HAVE_FTRUNCATE
-libcompat_la_SOURCES += compat/ftruncate.c
 endif
 
 if !HAVE_GETDELIM
@@ -216,11 +218,13 @@ include Makefile.am.mingw64-x86_64
 if !HOST_ASM_ELF_AARCH64
 if !HOST_ASM_ELF_MIPS
 if !HOST_ASM_ELF_MIPS64
+if !HOST_ASM_ELF_RISCV64
 if !HOST_ASM_ELF_X86_64
 if !HOST_ASM_MACOSX_X86_64
 if !HOST_ASM_MASM_X86_64
 if !HOST_ASM_MINGW64_X86_64
 libcrypto_la_CPPFLAGS += -DOPENSSL_NO_ASM
+endif
 endif
 endif
 endif

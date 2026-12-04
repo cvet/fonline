@@ -4,6 +4,7 @@
 #include "TextPack.h"
 
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -282,7 +283,7 @@ void TextPack::LoadFromResources(FileSystem& resources, string_view language)
 {
     FO_TRACE_ZONE(Core);
 
-    auto text_files {resources.FilterFiles("fotxt-bin")};
+    auto text_files {resources.FilterFiles(ResourceExtensions::FotxtBin)};
 
     for (const auto& text_file_header : text_files) {
         auto text_file {File::Load(text_file_header)};

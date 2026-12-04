@@ -87,8 +87,8 @@ static auto InputBufferView(const array<char, Size>& buffer) -> string_view
 static void DrawOverlayLines(fpos32 origin, const_span<PrimitivePoint> lines)
 {
     auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
-    ImDrawListFlags flags {draw_list->Flags};
-    draw_list->Flags &= ~ImDrawListFlags_AntiAliasedLines;
+    ImDrawFlags flags {draw_list->Flags};
+    draw_list->Flags &= ~ImDrawFlags_AALines;
 
     for (size_t i {0}; i + 1 < lines.size(); i += 2) {
         ImVec2 from {origin.x + numeric_cast<float32_t>(lines[i].PointPos.x), origin.y + numeric_cast<float32_t>(lines[i].PointPos.y)};

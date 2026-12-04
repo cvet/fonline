@@ -52,7 +52,8 @@ auto HexView::AddExtraSprite(MapSpriteList& list, DrawOrderType draw_order, mpos
 void HexView::SetupSprite(ptr<MapSprite> mspr)
 {
     mspr->SetSpriteOffsetOverride(&_sprOffsetOverride);
-    mspr->SetHidden(_mapSprHidden || IsFullyTransparent());
+    mspr->SetDrawEffectOverride(_drawEffectOverride.get_pp());
+    mspr->SetHidden(_mapSprHidden);
 }
 
 void HexView::Finish()
@@ -166,6 +167,16 @@ void HexView::RefreshSprite()
     }
 }
 
+auto HexView::GetResolvedDrawEffect() -> nptr<RenderEffect>
+{
+    if (_drawEffectOverride) {
+        return _drawEffectOverride;
+    }
+
+    nptr<RenderEffect> sprite_effect {_spr ? _spr->GetDrawEffect() : nullptr};
+    return sprite_effect ? sprite_effect : _drawEffect;
+}
+
 auto HexView::IsMapSpriteVisibleAtHex(mpos hex) const noexcept -> bool
 {
     return !!GetVisibleMapSpriteAtHex(hex);
@@ -173,6 +184,10 @@ auto HexView::IsMapSpriteVisibleAtHex(mpos hex) const noexcept -> bool
 
 auto HexView::GetVisibleMapSpriteAtHex(mpos hex) const noexcept -> nptr<const MapSprite>
 {
+    if (IsFullyTransparent()) {
+        return nullptr;
+    }
+
     if (_mapSprValid && _mapSpr && _mapSpr->GetHex() == hex && !_mapSpr->IsHidden()) {
         return _mapSpr;
     }

@@ -40,7 +40,7 @@ static auto StartAiControlTestListener(AiControlListener& listener, AiControlLis
         }
         catch (const AiControlException& ex) {
             // Only an occupied port is retried; every other refusal is a test failure
-            if (!string_view {ex.what()}.starts_with("AiControl listener cannot listen")) {
+            if (ex.message() != "AiControl listener cannot listen") {
                 throw;
             }
         }

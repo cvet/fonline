@@ -12,7 +12,463 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-11-30
+## Current - 2026-12-04
+
+### Fixed
+
+- An empty `AngelScript.DebuggerBindHost` binds the AngelScript debugger endpoint to loopback instead of all interfaces. The debugger protocol has no authentication, so a blank override no longer exposes the TCP endpoint and UDP discovery to the network. The Engine default remains `127.0.0.1`; only an explicit `0.0.0.0` or `*` listens on every interface.
+
+### Migration
+
+- Projects keeping the default or an explicit bind host require no migration. A configuration that relied on an empty `AngelScript.DebuggerBindHost` to accept remote debugger connections must set `0.0.0.0` explicitly, within the trusted-network boundary of the debugging guide.
+
+## 2026.1.184-dev - 2026-12-04
+
+### Fixed
+
+- The documentation gates follow the model cutting change, whose merge left two build-tool test modules behind. `test_docs_model_format.py` pinned the parser counts from before `CutVolume` and `Sever` (32 token groups and 59 parser tokens instead of 33 and 60), omitted the retired `Cut` from the removed legacy directives and quoted the `## Cut volumes` heading and the 36-vertex rule that the rewritten guide no longer contains. `test_docs_description_translations.py` pinned the description inventory at 5393 entries with 147 in the model-format domain instead of 5396 and 150. The `Validate documentation` job of the push validation stopped on the first of these tests.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: only the expected values of build-tool tests change, so the project needs no migration.
+
+## 2026.1.183-dev - 2026-12-03
+
+### Changed
+
+- Model cuts are rebuilt around two new `.fo3d` directives. `CutVolume <volume> <layer-list|All> <shape-list|All>` (a `~` layer prefix removes a layer from the list, as in `All-~Layers::Backpack`) removes geometry inside baked primitives: `ModelInfoBaker` classifies every selected shape as a box (all vertices on the corners of its local bounds) or an axis-aligned ellipsoid and writes the primitive into the baked description, so the client no longer loads cut files. `Sever <bone> <layer-list|All>` separates the skin of a bone subtree: a vertex belongs to the subtree when at least half of its skin weight does, crossing triangles are split along that boundary into coincident vertices of both sides, and every vertex keeps only the influences of its own side. A cut mesh stays indexed, gains one interpolated vertex per cut edge, is cached per composition in `ModelManager`, and only an opened batch is drawn without back-face culling. The default `3D_Skinned` and `3D_NormalMapping` effects shade back faces as the inner side and discard body and shadow fragments that lie below the ground plane of a model with an active cut or sever (`GroundPosition.w` carries the tolerance, `0.04` model units).
+- `MODEL_DESCRIPTION_SCHEMA_VERSION` is 6: a link stores cut-volume primitives and severs instead of cut entries.
+
+### Fixed
+
+- Box cut shapes never removed anything: the bounds were computed with minimum and maximum swapped, one vertex test compared `z > BBoxMax.z`, and the shape transform was ignored. A box exported with 24 vertices was treated as a sphere of half its X extent.
+- Unskin left a vertex whose every influence lay on the other side bound to that side, because the reassignment branch was unreachable; the vertex stretched after the parts separated. It also skipped a whole batch that lacked one of the bone pair.
+- A volume that crosses only the middle of a triangle cut nothing because the test looked at triangle vertices alone; such a triangle is now subdivided until a vertex falls inside.
+- A cut no longer de-indexes every batched mesh and no longer multiplies the vertex count by three to four.
+
+### Migration
+
+1. Introduced in 2026.1.183-dev; the previous revision range is 2026.1.182-dev and earlier. Affects every `.fo3d` that uses `Cut`, the baked model description format, and client resources baked by an older Engine.
+2. Removed: `Cut <file> <layers> <shapes> <unskin-bone-1|-> <unskin-bone-2|-> <unskin-shape|~shape|->`. Its shape kind came from the baked vertex count (36 vertices meant a box, anything else a sphere of half the X extent), and two bones with a sphere moved influences across a boundary. Replacements: `CutVolume <file> <layers> <shapes>` for geometry removal and `Sever <bone> <layers>` for skin separation. File paths, `All` layer expansion (every layer except the declaring one), hyphen lists and shape names keep their meaning.
+3. Detection: `rg -n "^\s*(Root\s+)?Cut\s" --glob "*.fo3d"`; an unmigrated description fails `BakeResources` in `ModelInfoBaker` as an unknown token. Shapes that are neither a box nor an ellipsoid fail with `Cut shape is neither a box nor an ellipsoid`, flat ones with `Cut shape is flat along an axis`, skinned ones with `Cut shape must be a static mesh`, an unknown sever bone with `Bone for token not found in model`.
+4. Transformation: `Cut F L S - - -` becomes `CutVolume F L S`. `Cut F L S B1 B2 U` becomes `CutVolume F L S` plus `Sever <subtree bone> L`, where the subtree bone is the root of the part that the unskin shape moved away; remove the unskin shape from the volume file or list the cut shapes explicitly, because `All` now includes every drawable shape. Re-check box shapes that were authored for the old box path: they now remove geometry.
+5. Rebake resources (`BakeResources`); the `MODEL_DESCRIPTION_SCHEMA_VERSION` change rejects older baked descriptions with `Unsupported baked model description schema`. Rebuild the client.
+6. No persisted data migration is needed.
+7. No network compatibility marker change: server and client already require resources from one bake. Mixed old-client and new-resource sets are rejected by the schema check.
+8. Acceptance: `RunUnitTests` (`[cut]` and the model baker cases), a clean `BakeResources`, and a visible check of every cut animation with and without attachments.
+
+## 2026.1.182-dev - 2026-12-03
+
+### Added
+
+- Add the FOFRM root key `Effect = <path>.fofx`: the image carries its own render effect. The baker serializes the path into the sprite resource, and the client binds the loaded effect to the sprite and every frame of a sheet, so the picture draws with it on the map, in the Mapper and in the GUI. Only the descriptor's own key applies; `Frame`, `Frames` and `Source` references contribute pixels, not their effect. The key is root-only and must name a `.fofx` path; a missing effect file fails the sprite load in the client.
+- Add the `Item.SpriteEffect` resource property: an explicit effect override for one item's map sprite. It wins over the image's FOFRM `Effect` and over the default effect of the item's draw pass (tile, roof, flat or generic); an empty value keeps them. The client resolves it when the item view is created and again whenever the property changes, so it survives item re-creation, map reloads and runtime static items and a script can set or clear it live. A missing effect resource fails the bake like any other `Resource` property.
+
+### Changed
+
+- Map sprites choose their effect as the item's `SpriteEffect`, then the sprite resource effect, then the entity's pass effect. Effect script values addressed to an entity target the effect the entity actually draws with.
+- `Game.SetEffect` no longer rebinds the draw effect of one item or critter: `GenericSprite` and `CritterSprite` accept only the shared slot (subtype `0`), and any other subtype throws instead of silently doing nothing for a missing entity. An item picks its own effect through the `SpriteEffect` property.
+- Sprite resources advance to version 4: the header carries a uint16 effect path length and its bytes after the direction count. `MigrationRule Version` advances 91→92, which also rebuilds every effect so its info artifact gains `[EffectVertexInputs]`.
+- The bake now validates render effects named by resources. After every pack has baked, each authored FOFRM root `Effect` must exist in the baked output and read only `Vertex2D` vertex inputs, and `Item.SpriteEffect` values are checked the same way while prototypes and maps are validated. A mismatch fails the bake with the descriptor or prototype, the effect and the first offending input. `EffectBaker` records the live vertex inputs of every pass in a new `[EffectVertexInputs]` section of the `.fofx-N-info` artifact, and an image's `Effect` is now a declared resource dependency, so `Baking.FilterResources` keeps the effect in the shipped packs.
+
+### Fixed
+
+- The build-tool regressions job skips the Android format probe on a Clang without `-Wformat-signedness`. Its first hosted run stopped in the runtime group: `test_android_curve_diagnostic_matches_variadic_argument` fell back from the pinned `clang-20` to the runner's Clang 18, which rejects the option itself, so all three Android targets failed and the packaging and documentation groups never ran. The probe now compiles a one-line snippet with the option and skips the test when the compiler rejects the option itself.
+- The native audits and the documentation gates accept the sprite effect change. The exception-safety baseline carries 88 re-derived bodies, nine new rows and one level change, and drops the removed `ImageImport::CheckEnabled`; `AudioBaker::IsBakeableExtension` is `NoThrow` now that the disabled-importer refusal is gone. The SPARK saver name is a literal again, because the allocator audit rejects the explicit `std::string` built for it, and the screenshot test and the description inventory counts follow the renamed constant and the regenerated references.
+
+### Migration
+
+- Rebuild the baker, clients and tools together and force-rebake every image: version 3 sprite resources are rejected with an explicit version error.
+- FOFRM `Effect` is no longer refused with `FofrmRetiredEffect`. A descriptor that still carries an old `Effect` line now applies that effect; remove the line if the image should keep the consumer's effect.
+- Replace `Game.SetEffect(EffectType.GenericSprite, itemId, path)` with a write of `Item.SpriteEffect` (an empty value restores the image or pass effect), and drop per-critter calls: critters have no per-entity effect property. The shared slot call with subtype `0` is unchanged.
+- No data migration is required for `Item.SpriteEffect`: it is new and defaults to empty. Regenerate the managed API and rebake so the property reaches scripts and baked prototypes.
+- The audit baselines, the build-tool test and the documentation counts need no project migration.
+
+## 2026.1.181-dev - 2026-12-02
+
+### Changed
+
+- An unattended process (`Common.NonInteractive`, or any headless application) no longer ends on every reported error. The new `Common.FatalOnReportedError` (`bool`, default `false`) decides: with `false` a non-fatal report that code continues past, such as a script handler exception passed to `exceptions::report_and_continue`, is logged with its stack and ends only the action that raised it, so one failed action no longer disconnects every player. A fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) and any error before the application exists still end the process. With `true` any reported error requests a failed exit, the previous rule for automated test and AI-control runs; the generic AiControl launcher sets it together with `Common.NonInteractive`. Direct `Application::ShowErrorMessage` calls are unchanged.
+
+### Fixed
+
+- A character whose stored holder list contains a custom entity with a prototype retired by a `///@ MigrationRule Proto <Type> Remove <Name>` rule loads again. `EntityManager::RestoreCustomEntity` treated the empty document that signals a deliberate drop as an unreadable record, so the whole critter load failed with `Critter data base loading error` and `Game.LoadCritter` threw at login. The retired entry is now skipped silently like a retired critter, item, map or location: the holder list loses only that id, siblings and the holder load normally, and the pruned list is stored. A genuinely missing or unreadable record still fails the load and leaves the stored holder lists unchanged.
+
+### Migration
+
+- Projects require no data or API migration. A save that previously failed to load because of a retired custom-entity prototype now loads without that entry; keep the `Proto <Type> Remove` rule as a permanent tombstone. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.FatalOnReportedError` after `Common.NonInteractive`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.FatalOnReportedError`. Behavior changes for every unattended process that does not set it: a reported non-fatal error no longer ends it. A project whose automated test, AI-control or CI launches relied on that exit must set `Common.FatalOnReportedError = True` for them (the Engine AiControl launcher does); `Common.NonInteractive` is unchanged. No network compatibility marker changes.
+
+## 2026.1.180-dev - 2026-12-01
+
+### Added
+
+- `Map.ManualScroll` (`ScrollDirection`) and `Map.ManualScrollSpeed` (`int32`) are client and Mapper map properties (`Client Mutable`) holding the manual-scroll directions a map view follows each frame and the speed, in pixels per second, it follows them at. A new map view starts with `ManualScroll = None` and `ManualScrollSpeed` equal to the `Hex.ScrollSpeed` setting, so a script that never writes either property scrolls exactly as before. Zero stops manual scrolling and the speed must be zero or greater. Settings stay read-only, so writing the property is how a project offers a player-adjustable scroll speed. Neither property is saved or sent over the network, and both take the last two Map property indices, so the numbers of all existing Map properties are unchanged.
+
+### Removed
+
+- `Map.GetManualScroll()` and `Map.SetManualScroll(ScrollDirection dirs)` are replaced by the `Map.ManualScroll` property. The `ScrollDirection` flags, their per-frame consumption by the map view and the default `None` keep their meaning; only the access changed from two script methods to one property. The native `MapView::GetManualScroll()` and `MapView::SetManualScroll(ScrollDirection)` keep their names as the property accessors, but `SetManualScroll` is no longer `noexcept`.
+
+### Migration
+
+- Affected: client and Mapper scripts that call `Map.GetManualScroll()` or `Map.SetManualScroll(...)`, which exist through 2026.1.179-dev and are removed in 2026.1.180-dev. Server scripts never had them.
+- Detection: search managed scripts for `GetManualScroll(` and `SetManualScroll(`. An unmigrated call fails compilation in the client and Mapper roles with `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); a project without such calls needs no change.
+- Before and after: `map.SetManualScroll(directions);` becomes `map.ManualScroll = directions;` and `ScrollDirection current = map.GetManualScroll();` becomes `ScrollDirection current = map.ManualScroll;`. To change the speed, assign `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Steps: update the scripts, regenerate the managed API, then rebuild and rebake the client and Mapper from the same build.
+- No persisted-data conversion, `MigrationRule` or network marker change is needed: both properties have `Client` scope and are neither saved nor sent, and the existing Map property indices do not change. Use client and Mapper binaries, generated bindings and bakes from the same build.
+- Acceptance: an unmigrated `GetManualScroll` or `SetManualScroll` call fails at compile time, and scripts that do not touch manual scrolling keep their results.
+
+## 2026.1.179-dev - 2026-12-01
+
+### Fixed
+
+- Run the remaining build-tool regression tests in the validate workflow. 86 of the 205 files under `BuildTools/tests/` (the managed, runtime and platform, packaging and build, and documentation tooling; 954 tests) were named by no workflow step, so a change to them reached master without running there. The new `buildtools-regressions` job runs them in four `python3 -m pytest -q` groups on `ubuntu-24.04`; a test whose tool is absent still skips itself.
+
+- The AiControl listener unit tests take the next port again when another process holds one. The retry compared `what()`, which carries the exception name and its context lines, with the bare message, so it never matched and an occupied test port failed the suite with `Address already in use` instead of being skipped.
+
+### Migration
+
+- Projects require no migration: only the validate workflow, its description in the testing guide and the retry of one engine unit-test helper changed.
+
+## 2026.1.178-dev - 2026-12-01
+
+### Fixed
+
+- A zero-alpha map sprite stays eligible for explicit drawing through `Map.DrawEntitySprite` with its independent effect and color. Ordinary drawing and visibility queries keep the sprite invisible. Explicitly hidden sprites stay hidden in both paths, and items configured for hidden-sprite hit testing remain selectable.
+
+### Migration
+
+- Projects require no data, API, or configuration migration. Scripts using an independent effect may now draw an otherwise visible entity at zero map alpha.
+
+## 2026.1.177-dev - 2026-12-01
+
+### Fixed
+
+- Give the database committer its stop-request grace in code. 2026.1.147-dev announced this change, but it did not reach master with those notes: the committer still panicked as soon as it woke on a failed backend with inactive commits, and a spurious wake between the failure and the owner's stop request ended in `Database panic shutdown timed out`, which terminated the whole unit-test run in CI twice. The committer now waits up to ten milliseconds for the stop request, or for a commit period to begin, before it panics; a failure nobody stops still panics. `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive` pins the quiet shutdown.
+
+- The standalone Effekseer editor links zlib again on MSVC. The zlib update renamed the static import library from `zs.lib` to `libzs.lib`, `libzsd.lib` in Debug, while `ThirdParty/Effekseer/CMakeLists.txt` still passed the old names to libpng and to the link of the viewer, the material editor and the renderer, so the editor failed with `LNK1181: cannot open input file "zs.lib"`. The names follow zlib's CMake, and `BuildTools/tests/test_effekseer_zlib_library_names.py` keeps them tied to it in the validation workflow.
+
+### Migration
+
+- Projects require no migration: only the shutdown grace of the database committer and the link names of the auxiliary Effekseer editor build changed.
+
+
+## 2026.1.176-dev - 2026-11-30
+
+### Added
+
+- `Game.SetMouseGrab(bool enable)` lets client and Mapper scripts request mouse confinement while the window has focus. Confinement follows the rendered viewport, including letterboxed windows. The client also confines the cursor during manual map scrolling. Requests take effect immediately, while window and focus changes refresh the viewport bounds.
+
+### Migration
+
+- No project migration, ABI, compatibility marker, or resource format change is required. The script method is additive.
+
+## 2026.1.175-dev - 2026-11-30
+
+### Fixed
+
+- The Russian model format guide links its model shadow flag to the Russian rendering page section again. The link carried the English anchor `sprite-and-model-atlas-geometry`, which the Russian page does not have, and `Build documentation site` failed in `docs_site_artifact.py` with `model-format-guide:ru: local fragment is missing`.
+
+### Migration
+
+- No project migration or compatibility change is required. Only the anchor of one link in the Russian page changed.
+
+## 2026.1.174-dev - 2026-11-30
+
+### Changed
+
+- The documentation browser audit clips its full-page evidence screenshots to the first 134217728 device pixels when a page is taller, so a long changelog no longer fails `Build documentation site` with `Unable to capture screenshot`. Every layout assertion still covers the whole page, and the report lists each clipped image under `clipped_screenshots`. `npm test` under `BuildTools/docs-browser` now also exercises the capture budget.
+
+### Migration
+
+- No project migration or compatibility change is required. The browser report gains `clipped_screenshots`, and the evidence image of a page taller than the budget shows its first rows only.
+
+## 2026.1.173-dev - 2026-11-30
+
+### Changed
+
+- Whitespace normalization of a vendored file no longer carries an `(FOnline Patch)` marker. Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit; the marker stays reserved for differences that change what the upstream code does. The SDL, Dear ImGui and glslang files that carried such a marker lose it, and the third-party guide states the rule.
+
+### Migration
+
+- No project migration or compatibility change is required. No upstream line changes, only marker comments are removed. An audit of a vendored tree against upstream accepts a difference in trailing whitespace without a marker.
+
+## 2026.1.172-dev - 2026-11-30
+
+### Changed
+
+- Update FreeType from 2.14.3 to 2.15.0, the latest release. The engine's module list keeps its meaning, and its twelve option lines are re-applied to the new upstream `ftoption.h`. The release adds support for the Open Font Format Edition 5 tables (`VARC` variable composites, fonts with more than 65536 glyphs), uses heap memory instead of a fixed pool for large anti-aliased glyphs and improves the TrueType version 40 interpreter. Variable composite glyphs stay enabled as upstream ships them; variable font axes stay disabled. The release's experimental HVF driver is pruned together with `mkfile`, and the pruning manifest now also lists `.clang-format`, which the copy always dropped. The release contains the fixes for CVE-2026-50811 and CVE-2026-95512; neither code path is built by the engine.
+
+### Migration
+
+- No project migration is required. Glyphs rasterize through the engine's allocator as before; a large anti-aliased glyph now takes its raster buffer from the heap instead of a fixed pool.
+
+## 2026.1.171-dev - 2026-11-30
+
+### Changed
+
+- Update xwin from 0.9.0 to 0.10.0, the latest release. With 0.9.0 the preparation of the Windows SDK tree fails against the current Microsoft manifests: the `x86` splat stopped with `unable to find SDK libs for 'x86'` and the `x86_64` splat with `unable to find x86_64 headers for Win11SDK_10.0.26100`. 0.10.0 reads the corrected manifest paths and completes both splats; it also installs the OneCoreUAP headers for each architecture and adds symlinks for more debug libraries.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace xwin` once to replace the tree: the preparer removes the previous `xwin`, `xwin-tool` and `xwin-extra` directories and downloads the pinned release.
+
+## 2026.1.170-dev - 2026-11-30
+
+### Fixed
+
+- The `win32` cross build with clang-cl failed in `StackTrace.cpp`. `stack_trace::save_resume_point` is a naked function on x86, and clang-cl rejects the C++ statement in front of its assembly block (`non-ASM statement in naked function is not supported`). The statement is now left out of clang builds; the MSVC build does not change.
+
+### Migration
+
+- No migration is required.
+
+## 2026.1.169-dev - 2026-11-30
+
+### Changed
+
+- Update Emscripten from 6.0.8 to 7.0.1, the latest stable release. The toolchain moves from LLVM 22 to LLVM 23 (libc++ 22.1.8 to 23.1.3), and the default minimum browser versions rise from Chrome 85, Firefox 79 and Safari 15.0 to Chrome 93, Firefox 92 and Safari 15.4. The engine sets no minimum of its own, so a Web client built with default settings now requires these browsers; the minimum Node.js version stays 18.3.
+
+### Fixed
+
+- Two vendored sources failed under the new toolchain. Effekseer's aligned allocation selected its Emscripten fallback for 4.0 and later, because upstream tests `__EMSCRIPTEN_minor__ < 38` alone and versions since 4.0 report minor version 0; the fallback is now limited to Emscripten before 3.38 and declares the `malloc` it calls. GLM's half-float `overflow()` squared a `volatile float` in one statement, an unsequenced access that Clang now reports in every translation unit that includes the header; it reads the value once per statement.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace emscripten` once to replace a 6.0.8 workspace. The browser runtime marker does not name the SDK, so an already prepared Web lane keeps the managed runtime built by the previous SDK; remove its build directory `Workspace/build-web-client-Release`, or the markers `CLONED_*`, `BUILT_*` and `READY_*` under its `dotnet` directory, to rebuild the runtime with 7.0.1.
+
+## 2026.1.168-dev - 2026-11-30
+
+### Changed
+
+- Update the Android NDK from r29 (29.0.14206865) to r30 (30.0.16248370), the latest LTS release. r30 moves LLVM from clang-r563880c to clang-r574158c, raises the maximum API level of the NDK sysroots to 37 and brings compiler fixes, among them a runtime segfault with LTO and nested exception handlers, a compiler hang with `-O3` on ARM and a miscompilation involving references and pointers. The compiler still reports clang 21.0.0, and the engine's native API level stays 23.
+
+### Fixed
+
+- The managed runtime could not be built for Android with r30. dotnet/runtime's Mono offsets tool parses headers with unversioned Android target triples such as `aarch64---android`, and r30 headers fail such a target with `Unversioned target triples are not supported!`. The runtime build now patches the tool to use the NDK wrapper targets with an API level (`aarch64-linux-android21`, `armv7a-linux-androideabi21`, `i686-linux-android21`, `x86_64-linux-android21`) and to search the NDK sysroot explicitly, because an Android target adds no include roots of its own. The runtime's native shims also drew 126 C++-compatibility warnings from r30's Clang; they stay C and are exempted through checked options in upstream's own warning list. The Android runtime marker names these patches, so every Android lane rebuilds its runtime on the next build.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-ndk` once to replace an r29 workspace; the managed runtime of each Android lane is rebuilt by its next build. `setup-mono` now also removes markers of its own runtime version that were written for a retired source patch set, so such a marker no longer makes a later build skip the runtime.
+
+## 2026.1.167-dev - 2026-11-30
+
+### Changed
+
+- Update the Android SDK command-line tools from build 15859902 (22.0) to 16111833 (23.0), the newest stable package of the official repository. SDK preparation downloads `commandlinetools-<host>-16111833_latest.zip` and installs the same `platform-tools`, build-tools 36.0.0 and platform android-35 as before.
+
+### Fixed
+
+- SDK preparation could not download the command-line tools on macOS. Since build 15859902 the archives are published once per architecture, `commandlinetools-mac_arm64-<build>_latest.zip` and `commandlinetools-mac_x86_64-<build>_latest.zip`, while the archive name was built with the host tag `mac`; the tag now follows the host architecture.
+
+### Migration
+
+- No project migration is required. Run `prepare-workspace android-sdk` once; it replaces a workspace prepared with the previous build.
+
+## 2026.1.166-dev - 2026-11-30
+
+### Changed
+
+- Update dotnet/runtime from v10.0.12 to v10.0.15, the source of the managed (Mono) runtime that applications with managed scripting link and of the class libraries they ship. The pin covers the 10.0.13, 10.0.14 and 10.0.15 servicing releases with their .NET security and non-security fixes. Upstream changes that reach this engine's subset are a fix for building with the latest MSVC, unsigned handling of the browser runtime's 4 GB pointers, a Mono interpreter fix for a miscompiled `newobj` whose target assigns through aliased byref arguments, OpenSSL 4 support in the cryptography shim and a fix for silent `fsync` errors on Unix. The engine's thirteen source patches apply to the new tag unchanged; the runtime subset, the CMake arguments and the published layout stay the same. The tag still declares patch version 13, so assemblies built from source report `10.0.13` in their version strings.
+
+### Migration
+
+- No project migration or compatibility change is required; managed sources compile without changes. The runtime markers carry the tag, so the next build of every host and target lane clones and builds v10.0.15 instead of reusing a tree prepared from the previous tag.
+
+## 2026.1.165-dev - 2026-11-30
+
+### Fixed
+
+- `buildtools.py setup-mono` left the marker files of another runtime version in the workspace. After a runtime pin change a stale ready marker of the previous version stayed beside the tree published from the new tag, so a later build of the previous version reported the runtime ready and linked the new tree. The command now removes the clone, build and ready markers of every other version before it checks whether the runtime is ready; files that are not markers are not touched.
+
+### Migration
+
+- No project migration is required. A workspace that still carries markers of another runtime version loses them on its next `setup-mono` run, without rebuilding anything.
+
+## 2026.1.164-dev - 2026-11-30
+
+### Security
+
+- Update zlib from 1.3.2 to 1.4, including the `gzwrite` buffer overflow fix (CVE-2026-85091), the minizip vulnerabilities and the Zip64 extra-field overflow fix, and memory-safety fixes after `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` and `gzseek`. The `contrib/infback9` fix (CVE-2026-4738) is outside the vendored payload. The engine keeps its no-tests, static-only and no-install CMake defaults. The API, defaults and compressed output are unchanged, the default build keeps its C89 language level and needs no C11 atomics flag on MSVC, and `z_off_t` defaults to `long` again, which no engine or project call site uses.
+
+### Migration
+
+- No project migration or compatibility change is required. Streams, archives and resource packs produced by earlier versions decode unchanged, because deflate output for the same input and settings is byte-identical. Native extensions that need 64-bit `gzseek` and `gztell` offsets on native Windows must define `_FILE_OFFSET_BITS=64`; the engine has no such code.
+
+## 2026.1.163-dev - 2026-11-30
+
+### Changed
+
+- Update unordered_dense from 4.9.2 to 5.3.3. The library moves to a grouped index with SSE2/NEON probing and bounded probing for adversarial keys, and renames its internal hash entry points: `detail::wyhash::hash` becomes `detail::hash_bytes` for byte ranges and `detail::hash_int` for integers. Engine hashing calls these directly; the internal `hashing_ex` alias is gone. The `segmented_map` and `segmented_set` aliases gained a non-type template parameter, so they can no longer be template template arguments; the `map_collection` concept matches unordered_dense maps through its structural requirement. A set and a map share one class template, so an overload for the map alias can deduce a void mapped type from a set; the `copy_hold_ref` overloads read the holder type from the container, which discards such a deduction. The vendored header keeps the 4.8.1-compatible byte hash because the engine persists and transmits string hashes, and keeps the two MSVC warning fixes, so hash values do not change.
+
+### Fixed
+
+- The hashers of the engine pointer types (`ptr`, `nptr`, `unique_ptr`, `refcount_ptr`, `shared_ptr` and their nullable and deleting variants) called `ptr_hash` by an unqualified name from outside the engine namespace. The call resolved only through argument-dependent lookup, so hashing a pointer to a type declared outside that namespace, for example in an anonymous or project namespace, failed to compile; the call is now qualified.
+
+### Migration
+
+- No project data migration is required: hash values, persisted `hstring` hashes and network hash values are unchanged. An old/new probe over byte lengths 0 to 1000, integer inputs and the library's string funnels gives identical results, and the `HashedString` tests lock the persisted values. Specializations through `FO_DECLARE_TYPE_HASHER` and `FO_DECLARE_TYPE_HASHER_EXT` need no change. Native extensions that called `hashing_ex::hash` directly must use `ankerl::unordered_dense::detail::hash_bytes` for byte ranges and `ankerl::unordered_dense::detail::hash_int` for integers. Upstream removed `bucket_type::standard`/`big` and the seventh `BucketContainer` template parameter of `map` and `set`; the engine uses neither.
+
+## 2026.1.162-dev - 2026-11-30
+
+### Changed
+
+- Update vkd3d from 2.1 to 2.2. libvkd3d-shader adds integral expressions in HLSL attributes, a dot-product vectorisation pass, initial namespace support, `isfinite()`, `GetDimensions()` and `.mips[][]`, parsing of `this` operands in the tokenized program format, the legacy `texm3x2*` and `texm3x3*` instructions, and the global-flag, IEEE 754 and `packoffset` compile options of shader API 2.2. The effect baker keeps requesting shader API 2.1. The static-library import/export fix, the MSVC `<unistd.h>` guard and the constant-buffer dynamic-indexing fix are preserved; the HLSL lexer and parser are regenerated, the grammar and IDL headers now come from the official 2.2 release tarball, and the engine source list follows the upstream `utf8.c` to `string.c` rename.
+
+### Migration
+
+- No project migration or compatibility change is required. The engine still requests shader API 2.1 and the same Direct3D targets; effect sources, settings, persisted data and network formats are unchanged. Compiled effect payloads are produced by the resource bake, so run a full bake after updating to refresh the Direct3D outputs; the `EffectBaker*` tests and a full bake revalidate bytecode and level-9 code generation.
+
+## 2026.1.161-dev - 2026-11-30
+
+### Changed
+
+- Update glslang and SPIRV-Cross as one Vulkan SDK boundary from 1.4.357.0 to 1.4.363.0. glslang brings the 16.5.0 and 16.6.0 releases: `GL_EXT_split_barrier`, `GL_QCOM_multiple_wait_queues`, `GL_QCOM_image_processing3`, `GL_EXT_function_control_attributes`, `GL_EXT_cooperative_matrix_maintenance1` and `GL_EXT_optional_input_attachment_index`, stricter `abortEXT` and `printf` argument checks, constant folding of bit casts and hyperbolic functions, and fixes for undefined shifts, macro recursion, several out-of-bounds reads and the iomapper. SPIRV-Cross brings GLSL long-vector support and conservative depth, fixes the `row_major` push-constant order, HLSL undef-block declarations and loop zero-initializers, and adds Metal depth-clip emulation, reserved type names and struct-array stride fixes. The MSVC `/W4` shadow fix and the no-tests/no-install CMake defaults are preserved.
+
+### Migration
+
+- No project migration or compatibility change is required. Effect sources, the effect format, settings, persisted data and network formats are unchanged. Compiled effect payloads are produced by the resource bake, so run a full bake after updating to refresh the SPIR-V and Direct3D outputs; the `EffectBaker*` tests revalidate Direct3D bytecode and level-9 code generation.
+
+## 2026.1.160-dev - 2026-11-30
+
+### Security
+
+- Update LibreSSL from 4.3.2 to 4.4.1, including the TLSv1.2 renegotiation out-of-bounds read fix and interoperability with peers sending more than 32 signature algorithms. Preserve all ten existing build/platform and const-correctness patches.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing TLS and Noise settings, certificates and persisted data keep their meanings; secure-channel and real network reconnect paths are revalidated.
+
+## 2026.1.159-dev - 2026-11-30
+
+### Changed
+
+- Update Tracy from 0.13.1 to 0.15.0, including the lock-event rewrite, deadlock detection and profiling UI improvements. Upstream now disables profiling by default, so the former default-off patch is retired.
+
+### Migration
+
+- No project migration or compatibility change is required. Profiling remains opt-in under existing presets and disabled by default. Validate enabled and disabled profiler configurations separately.
+
+## 2026.1.158-dev - 2026-11-30
+
+### Changed
+
+- Update Dear ImGui from 1.92.9b to 1.93.0, including the revised ImDrawList stroke rendering, font/backend fixes and table regressions. Preserve the fresh-table NaN-weight guard.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing GUI declarations and settings keep their meanings. `ImDrawListFlags` is merged into `ImDrawFlags`; the obsolete names are unavailable under `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`, which the Engine configuration defines, so custom `ImDrawList` consumers read `Flags` as `ImDrawFlags` and replace `ImDrawListFlags_AntiAliasedLines` with `ImDrawFlags_AALines`. The overlay lines of the Animation Viewer are adapted in this step. Custom `ImDrawList` consumers should also expect the documented half-pixel rendering differences rather than legacy offsets; native GUI and embedded-client checks are revalidated.
+
+## 2026.1.157-dev - 2026-11-30
+
+### Changed
+
+- Update SDL from 3.4.14 to 3.4.20, including Windows relative-mouse, Vulkan binding, Android audio/input and controller fixes. Preserve the Android Java glue boundary; the revision header and its template carry the revision of the official release archive.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing input, windowing, audio and renderer settings keep their meanings; native client interaction and all client platform builds are revalidated.
+
+## 2026.1.156-dev - 2026-11-30
+
+### Changed
+
+- Update Effekseer from 1.80.6 to 1.80.8. Preserve the source-first Editor, shared zlib/libpng/Ogg/Vorbis wiring, English-only resources and Latin font subset; upstream's `size_t` draw-index offset conversion supersedes the previous local formatting/cast delta.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing `.efk` and `.efkproj` content keep their formats and meanings; embedded-client effects and the standalone Editor are revalidated.
+
+## 2026.1.155-dev - 2026-11-30
+
+### Security
+
+- Update mongo-c-driver from 2.4.0 to 2.5.9, including CVE-2026-129939 redaction of URI values in errors and logs. Cross-build, pruned-test, packaging and protocol consistency patches are preserved; upstream's handshake grouping supersedes the former MSVC preprocessor-memory patch.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing MongoDB connection settings and persisted records keep their meanings. Review logs for previously unredacted credentials only as part of normal security hygiene, not as a data migration.
+
+## 2026.1.154-dev - 2026-11-30
+
+### Changed
+
+- Update SQLite from 3.53.4 to the official 3.54.1 amalgamation. The published SHA3-256 and source ID are verified, and the retained sources remain byte-identical to upstream with the engine allocator configuration kept in CMake.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing database files, schemas and persisted records keep their meanings; database reconnect, snapshot and persistence tests are revalidated.
+
+## 2026.1.153-dev - 2026-11-30
+
+### Changed
+
+- Update meshoptimizer from 1.2 to 1.3, including stable permissive simplification, geometry-border fixes and codec optimizations while retaining the complete upstream core, including the new experimental remesher and normal generation.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing model assets and baked mesh formats keep their meanings; deterministic model baking and mesh tests are revalidated before adoption.
+
+## 2026.1.152-dev - 2026-11-30
+
+### Changed
+
+- Advance the `llvm-libunwind` pin from 23.1.1 to 23.1.6. The retained `libunwind/` payload is byte-identical between those releases, so no vendored source or local patch changes are required.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing stack walking and crash-reporting behavior is unchanged; native consumers are rebuilt and tested to confirm the dependency boundary.
+
+## 2026.1.151-dev - 2026-11-30
+
+### Security
+
+- Update ufbx from 0.23.0 to 0.23.1, fixing buffer and integer overflows, out-of-bounds access, truncated DEFLATE handling and XML geometry-cache external-file loading on malformed inputs.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing FBX/model source assets and baked model formats remain unchanged; rebuilding and rebaking model consumers is sufficient.
+
+## 2026.1.150-dev - 2026-11-30
+
+### Security
+
+- Update libpng from 1.6.58 to 1.6.59, fixing CVE-2026-46675 use-after-free after incomplete zTXt, iTXt or iCCP decompression and upstream allocation/CMake regressions.
+
+### Migration
+
+- No project migration or compatibility change is required. Existing PNG assets and baked formats remain unchanged; rebuilding and rebaking consumers is sufficient.
+
+## 2026.1.149-dev - 2026-11-30
+
+### Changed
+
+- Update `earcut.hpp` from 3.2.3 to 3.2.4. Upstream's scoped `bMinX` and `diagMinX` names supersede the two former `(FOnline Patch)` bbox shadow fixes, so the vendored header now matches upstream exactly.
+
+### Migration
+
+- No project migration or compatibility change is required. Sprite mesh geometry and deterministic output are preserved, and the retired local patches have no remaining semantic delta to reapply.
+
+## 2026.1.148-dev - 2026-11-30
+
+### Changed
+
+- Add `--allow-unpublished-baseline` to the Engine version writer for exact local `HEAD` baselines when `origin/master` is an ancestor, preserving validation and published-history checks without publishing local work.
+
+### Migration
+
+- The local-baseline mode requires no project migration or compatibility change. Ordinary publication keeps using the fetched `origin/master` baseline; local dependency commits may advance through the explicit mode without changing remote refs.
+
+## 2026.1.147-dev - 2026-11-30
+
+### Changed
+
+- Update the bundled Catch2 test framework from 3.15.3 to the official 3.16.1 release assets.
+
+### Migration
+
+- Catch2 3.16.1 requires no project migration. Test names, filters, reporter integration, native APIs, persisted data, the compatibility marker and resource formats remain unchanged.
+
+## 2026.1.146-dev - 2026-11-30
 
 ### Fixed
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"238fa05d551b4a88c5ed3412427004f44c24bcca882b157e7f51dad3d478fd22"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"6fb1f1a319ef4b70f30c0ebf2edb6b3a80a37f08170f98b35d91ab934cd2cf15"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -44,7 +44,7 @@ Web-доставка имеет четыре отдельных слоя evidenc
 
 | Слой | Текущие evidence Engine | Что доказано | Что остаётся проекту |
 |---|---|---|---|
-| Toolchain | pin Emscripten `6.0.8` и workspace preparer | Воспроизводимый выбранный SDK input | Host image, cache, mirrors и восстановление после сбоев |
+| Toolchain | pin Emscripten `7.0.1` и workspace preparer | Воспроизводимый выбранный SDK input | Host image, cache, mirrors и восстановление после сбоев |
 | Build | обязательный CI lane `web-client` на Ubuntu 24.04 | Браузерный клиент компилируется и линкуется в `Web-wasm` | Game bake, пакет, сервер и поведение браузера |
 | Renderer | строго WebGL 2; Vulkan и SDL_GPU исключены | Скомпилированный графический контракт | Матрица браузер/GPU/driver и видимая корректность |
 | Package | Web `Client` + `wasm`, ресурсы обязательны | Можно выпустить штатный shell, patched wasm и preloaded resources | Публичный хостинг и неизменяемый release artifact |
@@ -60,7 +60,7 @@ JavaScript внутри `EM_JS` и `EM_ASM` должен состоять так
 недопустимым пустым символьным литералом для препроцессора C++ и вызывает
 `-Winvalid-pp-token`, хотя JavaScript принимает такую запись.
 
-`ThirdParty/emscripten` закрепляет `6.0.8`. Preparer удаляет и заново клонирует `Workspace/emsdk`, устанавливает и активирует именно эту версию с `--build=Release --shallow`, а BuildTools запускает configure/build внутри её `emsdk_env`. Произвольный системный `emcc` не используется.
+`ThirdParty/emscripten` закрепляет `7.0.1`. Preparer удаляет и заново клонирует `Workspace/emsdk`, устанавливает и активирует именно эту версию с `--build=Release --shallow`, а BuildTools запускает configure/build внутри её `emsdk_env`. Произвольный системный `emcc` не используется.
 
 На свежем Linux host установите Node.js, Java, общие build packages и SDK:
 
@@ -97,6 +97,7 @@ python3 Engine/BuildTools/buildtools.py build web client RelWithDebInfo
 - target tuple `Web-wasm`, browser OS, wasm architecture и executable suffix `.js`;
 - stack 16 MiB, initial memory 256 MiB, maximum 4 GiB, разрешённый growth и LZ4 для ресурсов;
 - минимальный и максимальный WebGL версии 2, режим OpenGL ES, отсутствие Vulkan, SDL_GPU и linked SDL library (`-sUSE_SDL=0`);
+- отсутствие собственной минимальной версии браузера: результат требует браузеры, которые SDK называет минимальными (Chrome 93, Firefox 92 и Safari 15.4 для Emscripten `7.0.1`), а проект, обещающий другие браузеры, владеет этой настройкой;
 - принудительный filesystem и поддержку IDBFS, отключённый dynamic execution, строгие JavaScript checks и строгие правила undefined symbols/unimplemented syscalls для shipping client;
 - экспорт `_main`, `_malloc`, `_free` и runtime methods, необходимых штатному shell и resource loader;
 - перехват WebAssembly exceptions и abort-on-wasm-exception behavior.
@@ -310,7 +311,7 @@ Engine build lane намеренно не предоставляет эти brow
 
 | Симптом | Что проверять сначала |
 |---|---|
-| Workspace prepare падает | host Node/Java/common packages, network, disk, точный pin `6.0.8`, `Workspace/emsdk` и activation logs |
+| Workspace prepare падает | host Node/Java/common packages, network, disk, точный pin `7.0.1`, `Workspace/emsdk` и activation logs |
 | Configure выбирает не тот compiler | BuildTools platform `web`, путь workspace toolchain, `emsdk_env` и stale build directory |
 | Link падает только на Web | strict undefined/unimplemented syscall output, unsupported native dependency, Web platform guards и exception flags |
 | Package отсутствует | успешные bake/build, точные dev name/config, project git revision, `FO_OUTPUT` и log `package-web-debug` |
