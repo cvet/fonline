@@ -14,6 +14,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-04
 
+### Added
+
+- The animation viewer list gets a `Sort by name` checkbox and a `Search` input. Sorting is stable and case-insensitive on the displayed `State / Action` label; search keeps the animations whose label contains the typed text (case-insensitive, surrounding spaces ignored) and shows `No animations match` when none do. Both only reorder or hide rows: the animation index used for playback and for highlighting the playing row is unchanged. The sort flag is saved with the other viewer toggles (`SortAnimations`); the search text is not saved.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: the change is limited to the `AnimationViewer` tool and its settings file gains one optional key that older files simply lack, so the project needs no migration.
+
+
+## 2026.1.185-dev - 2026-12-04
+
 ### Fixed
 
 - An empty `AngelScript.DebuggerBindHost` binds the AngelScript debugger endpoint to loopback instead of all interfaces. The debugger protocol has no authentication, so a blank override no longer exposes the TCP endpoint and UDP discovery to the network. The Engine default remains `127.0.0.1`; only an explicit `0.0.0.0` or `*` listens on every interface.
