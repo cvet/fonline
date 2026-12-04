@@ -617,6 +617,23 @@ TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
     REQUIRE(renewed_challenge.Type == UdpPacketType::Challenge);
     CHECK(accepted_connections.load() == 0);
 
+    // A cookie is bound to the endpoint it was issued to, so another source cannot replay it
+    udp_socket other_socket {};
+    REQUIRE(other_socket.bind("127.0.0.1", 0, false));
+    auto replayed_connect {MakeUdpConnectPacket(client_salt, valid_cookie)};
+    REQUIRE(other_socket.send_to("127.0.0.1", port, replayed_connect) == numeric_cast<int32_t>(replayed_connect.size()));
+    REQUIRE(other_socket.can_read(std::chrono::seconds {2}));
+
+    string replay_host {};
+    uint16_t replay_port {0};
+    int32_t replay_received {other_socket.receive_from(packet_buffer, replay_host, replay_port)};
+    REQUIRE(replay_received > 0);
+
+    UdpPacketInfo replay_reply {};
+    REQUIRE(TryParseUdpPacket(make_const_span(packet_buffer.data(), numeric_cast<size_t>(replay_received)), replay_reply));
+    CHECK(replay_reply.Type == UdpPacketType::Challenge);
+    CHECK(accepted_connections.load() == 0);
+
     valid_cookie.assign(renewed_challenge.Payload.begin(), renewed_challenge.Payload.end());
     auto validated_connect {MakeUdpConnectPacket(client_salt, valid_cookie)};
     REQUIRE(client_socket.send_to("127.0.0.1", port, validated_connect) == numeric_cast<int32_t>(validated_connect.size()));

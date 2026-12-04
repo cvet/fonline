@@ -133,6 +133,25 @@ TEST_CASE("NetworkUdp::Packets")
         auto good {MakeUdpAcceptPacket(7, 11)};
         good.push_back(0xAB);
         CHECK_FALSE(TryParseUdpPacket(good, info));
+
+        // Unknown flag bit and non-zero reserved field
+        auto unknown_flag {MakeUdpAcceptPacket(7, 11)};
+        unknown_flag[7] |= 0x02;
+        CHECK_FALSE(TryParseUdpPacket(unknown_flag, info));
+
+        auto reserved_set {MakeUdpAcceptPacket(7, 11)};
+        reserved_set[30] = 1;
+        CHECK_FALSE(TryParseUdpPacket(reserved_set, info));
+
+        // Connect carries no session id
+        auto connect_with_session {MakeUdpConnectPacket(123)};
+        connect_with_session[8] = 1;
+        CHECK_FALSE(TryParseUdpPacket(connect_with_session, info));
+
+        // Cookie must have its exact size
+        vector<uint8_t> short_cookie(UDP_CONNECT_COOKIE_SIZE - 1, uint8_t {1});
+        CHECK_THROWS(MakeUdpConnectPacket(123, short_cookie));
+        CHECK_THROWS(MakeUdpChallengePacket(123, {}));
     }
 }
 

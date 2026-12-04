@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-04
 
+### Changed
+
+- The UDP transport admits a session only after a stateless reachability check. An initial `Connect` carries no cookie, and the server answers with a `Challenge` holding a 16-byte HMAC cookie bound to the source host and port, the client salt and a ten-second monotonic-time bucket; the client echoes it in its next `Connect`. The server accepts the current and previous bucket and allocates a session only after validation, so a spoofed source address can no longer create session or pre-login application state. The client follows the server address that answered the challenge and accepts `Accept` only from it. The packet parser rejects unknown flags, a non-zero reserved field and `Connect`, `Challenge` and `Accept` packets with fields their type does not use. The UDP packet version is 2 and the compatibility marker is raised.
+
+- The UDP server bounds allocation before it happens: at most 4096 sessions (or a lower positive `ServerNetwork.MaxConnections`), 256 sessions per source host and 256 datagrams per receive pass. An application-rejected connection is never inserted into the session maps. These ceilings stay active when `ServerNetwork.MaxConnections` is `0`.
+
+### Migration
+
+- Rebuild the client and the server together: the compatibility marker changed, and a UDP peer with the previous packet version times out and uses the existing TCP fallback. Projects require no data, script or configuration migration. A server that expects more than 4096 simultaneous UDP sessions, or more than 256 from one source host such as a shared NAT address, now rejects the excess.
+
+## 2026.1.185-dev - 2026-12-04
+
 ### Fixed
 
 - An empty `AngelScript.DebuggerBindHost` binds the AngelScript debugger endpoint to loopback instead of all interfaces. The debugger protocol has no authentication, so a blank override no longer exposes the TCP endpoint and UDP discovery to the network. The Engine default remains `127.0.0.1`; only an explicit `0.0.0.0` or `*` listens on every interface.
