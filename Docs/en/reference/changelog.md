@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-03
+## Current - 2026-12-04
 
 ### Fixed
 
@@ -21,6 +21,68 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Migration
 
 - Projects keeping the default or an explicit bind host require no migration. A configuration that relied on an empty `AngelScript.DebuggerBindHost` to accept remote debugger connections must set `0.0.0.0` explicitly, within the trusted-network boundary of the debugging guide.
+
+## 2026.1.184-dev - 2026-12-04
+
+### Fixed
+
+- The documentation gates follow the model cutting change, whose merge left two build-tool test modules behind. `test_docs_model_format.py` pinned the parser counts from before `CutVolume` and `Sever` (32 token groups and 59 parser tokens instead of 33 and 60), omitted the retired `Cut` from the removed legacy directives and quoted the `## Cut volumes` heading and the 36-vertex rule that the rewritten guide no longer contains. `test_docs_description_translations.py` pinned the description inventory at 5393 entries with 147 in the model-format domain instead of 5396 and 150. The `Validate documentation` job of the push validation stopped on the first of these tests.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: only the expected values of build-tool tests change, so the project needs no migration.
+
+## 2026.1.183-dev - 2026-12-03
+
+### Changed
+
+- Model cuts are rebuilt around two new `.fo3d` directives. `CutVolume <volume> <layer-list|All> <shape-list|All>` (a `~` layer prefix removes a layer from the list, as in `All-~Layers::Backpack`) removes geometry inside baked primitives: `ModelInfoBaker` classifies every selected shape as a box (all vertices on the corners of its local bounds) or an axis-aligned ellipsoid and writes the primitive into the baked description, so the client no longer loads cut files. `Sever <bone> <layer-list|All>` separates the skin of a bone subtree: a vertex belongs to the subtree when at least half of its skin weight does, crossing triangles are split along that boundary into coincident vertices of both sides, and every vertex keeps only the influences of its own side. A cut mesh stays indexed, gains one interpolated vertex per cut edge, is cached per composition in `ModelManager`, and only an opened batch is drawn without back-face culling. The default `3D_Skinned` and `3D_NormalMapping` effects shade back faces as the inner side and discard body and shadow fragments that lie below the ground plane of a model with an active cut or sever (`GroundPosition.w` carries the tolerance, `0.04` model units).
+- `MODEL_DESCRIPTION_SCHEMA_VERSION` is 6: a link stores cut-volume primitives and severs instead of cut entries.
+
+### Fixed
+
+- Box cut shapes never removed anything: the bounds were computed with minimum and maximum swapped, one vertex test compared `z > BBoxMax.z`, and the shape transform was ignored. A box exported with 24 vertices was treated as a sphere of half its X extent.
+- Unskin left a vertex whose every influence lay on the other side bound to that side, because the reassignment branch was unreachable; the vertex stretched after the parts separated. It also skipped a whole batch that lacked one of the bone pair.
+- A volume that crosses only the middle of a triangle cut nothing because the test looked at triangle vertices alone; such a triangle is now subdivided until a vertex falls inside.
+- A cut no longer de-indexes every batched mesh and no longer multiplies the vertex count by three to four.
+
+### Migration
+
+1. Introduced in 2026.1.183-dev; the previous revision range is 2026.1.182-dev and earlier. Affects every `.fo3d` that uses `Cut`, the baked model description format, and client resources baked by an older Engine.
+2. Removed: `Cut <file> <layers> <shapes> <unskin-bone-1|-> <unskin-bone-2|-> <unskin-shape|~shape|->`. Its shape kind came from the baked vertex count (36 vertices meant a box, anything else a sphere of half the X extent), and two bones with a sphere moved influences across a boundary. Replacements: `CutVolume <file> <layers> <shapes>` for geometry removal and `Sever <bone> <layers>` for skin separation. File paths, `All` layer expansion (every layer except the declaring one), hyphen lists and shape names keep their meaning.
+3. Detection: `rg -n "^\s*(Root\s+)?Cut\s" --glob "*.fo3d"`; an unmigrated description fails `BakeResources` in `ModelInfoBaker` as an unknown token. Shapes that are neither a box nor an ellipsoid fail with `Cut shape is neither a box nor an ellipsoid`, flat ones with `Cut shape is flat along an axis`, skinned ones with `Cut shape must be a static mesh`, an unknown sever bone with `Bone for token not found in model`.
+4. Transformation: `Cut F L S - - -` becomes `CutVolume F L S`. `Cut F L S B1 B2 U` becomes `CutVolume F L S` plus `Sever <subtree bone> L`, where the subtree bone is the root of the part that the unskin shape moved away; remove the unskin shape from the volume file or list the cut shapes explicitly, because `All` now includes every drawable shape. Re-check box shapes that were authored for the old box path: they now remove geometry.
+5. Rebake resources (`BakeResources`); the `MODEL_DESCRIPTION_SCHEMA_VERSION` change rejects older baked descriptions with `Unsupported baked model description schema`. Rebuild the client.
+6. No persisted data migration is needed.
+7. No network compatibility marker change: server and client already require resources from one bake. Mixed old-client and new-resource sets are rejected by the schema check.
+8. Acceptance: `RunUnitTests` (`[cut]` and the model baker cases), a clean `BakeResources`, and a visible check of every cut animation with and without attachments.
+
+## 2026.1.182-dev - 2026-12-03
+
+### Added
+
+- Add the FOFRM root key `Effect = <path>.fofx`: the image carries its own render effect. The baker serializes the path into the sprite resource, and the client binds the loaded effect to the sprite and every frame of a sheet, so the picture draws with it on the map, in the Mapper and in the GUI. Only the descriptor's own key applies; `Frame`, `Frames` and `Source` references contribute pixels, not their effect. The key is root-only and must name a `.fofx` path; a missing effect file fails the sprite load in the client.
+- Add the `Item.SpriteEffect` resource property: an explicit effect override for one item's map sprite. It wins over the image's FOFRM `Effect` and over the default effect of the item's draw pass (tile, roof, flat or generic); an empty value keeps them. The client resolves it when the item view is created and again whenever the property changes, so it survives item re-creation, map reloads and runtime static items and a script can set or clear it live. A missing effect resource fails the bake like any other `Resource` property.
+
+### Changed
+
+- Map sprites choose their effect as the item's `SpriteEffect`, then the sprite resource effect, then the entity's pass effect. Effect script values addressed to an entity target the effect the entity actually draws with.
+- `Game.SetEffect` no longer rebinds the draw effect of one item or critter: `GenericSprite` and `CritterSprite` accept only the shared slot (subtype `0`), and any other subtype throws instead of silently doing nothing for a missing entity. An item picks its own effect through the `SpriteEffect` property.
+- Sprite resources advance to version 4: the header carries a uint16 effect path length and its bytes after the direction count. `MigrationRule Version` advances 91→92, which also rebuilds every effect so its info artifact gains `[EffectVertexInputs]`.
+- The bake now validates render effects named by resources. After every pack has baked, each authored FOFRM root `Effect` must exist in the baked output and read only `Vertex2D` vertex inputs, and `Item.SpriteEffect` values are checked the same way while prototypes and maps are validated. A mismatch fails the bake with the descriptor or prototype, the effect and the first offending input. `EffectBaker` records the live vertex inputs of every pass in a new `[EffectVertexInputs]` section of the `.fofx-N-info` artifact, and an image's `Effect` is now a declared resource dependency, so `Baking.FilterResources` keeps the effect in the shipped packs.
+
+### Fixed
+
+- The build-tool regressions job skips the Android format probe on a Clang without `-Wformat-signedness`. Its first hosted run stopped in the runtime group: `test_android_curve_diagnostic_matches_variadic_argument` fell back from the pinned `clang-20` to the runner's Clang 18, which rejects the option itself, so all three Android targets failed and the packaging and documentation groups never ran. The probe now compiles a one-line snippet with the option and skips the test when the compiler rejects the option itself.
+- The native audits and the documentation gates accept the sprite effect change. The exception-safety baseline carries 88 re-derived bodies, nine new rows and one level change, and drops the removed `ImageImport::CheckEnabled`; `AudioBaker::IsBakeableExtension` is `NoThrow` now that the disabled-importer refusal is gone. The SPARK saver name is a literal again, because the allocator audit rejects the explicit `std::string` built for it, and the screenshot test and the description inventory counts follow the renamed constant and the regenerated references.
+
+### Migration
+
+- Rebuild the baker, clients and tools together and force-rebake every image: version 3 sprite resources are rejected with an explicit version error.
+- FOFRM `Effect` is no longer refused with `FofrmRetiredEffect`. A descriptor that still carries an old `Effect` line now applies that effect; remove the line if the image should keep the consumer's effect.
+- Replace `Game.SetEffect(EffectType.GenericSprite, itemId, path)` with a write of `Item.SpriteEffect` (an empty value restores the image or pass effect), and drop per-critter calls: critters have no per-entity effect property. The shared slot call with subtype `0` is unchanged.
+- No data migration is required for `Item.SpriteEffect`: it is new and defaults to empty. Regenerate the managed API and rebake so the property reaches scripts and baked prototypes.
+- The audit baselines, the build-tool test and the documentation counts need no project migration.
 
 ## 2026.1.181-dev - 2026-12-02
 

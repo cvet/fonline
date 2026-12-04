@@ -148,7 +148,7 @@ class DocumentationScreenshotTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("InvalidateSpriteResource", editor)
-        self.assertIn('change_file_extension("spk")', editor)
+        self.assertIn("change_file_extension(ResourceExtensions::Spk)", editor)
         self.assertIn("ResMngr.LoadSprite", preview)
         self.assertIn("ReadSpriteResource(file.GetDataSpan())", loader)
         self.assertIn("ExtractSpriteResourceFrameImage", loader)

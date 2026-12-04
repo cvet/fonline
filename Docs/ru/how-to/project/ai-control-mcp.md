@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/ai-control-mcp.html
 ---
 
 # Управление игрой через MCP-адаптер AiControl
-<!-- docs-translation: {"document_id":"project-ai-control-mcp","locale":"ru","source_path":"Docs/en/how-to/project/ai-control-mcp.md","source_sha256":"bfe502eccdbae819a627889071a81cecfd0686874c011fb00f36a1f8237b7617"} -->
+<!-- docs-translation: {"document_id":"project-ai-control-mcp","locale":"ru","source_path":"Docs/en/how-to/project/ai-control-mcp.md","source_sha256":"f379969af41e2a2f0ea51aaf3bb4cb0f1c5228043fe43a8fbea44fa353dab243"} -->
 Руководство показывает, как игровой проект даёт ИИ-агенту наблюдать за
 отладочной сборкой и играть в неё через MCP-адаптер движка из
 `BuildTools/ai_control_mcp`. Адаптер говорит с MCP-клиентом агента по Model
