@@ -235,6 +235,10 @@ Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
 Server.DbStorage = Memory
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
+
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
 Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
@@ -267,6 +271,8 @@ InputDirs = Engine/Resources/Core Engine/Resources/Embedded
 IncludePatterns = **
 Bakers = Image Effect RawCopy
 ```
+
+An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so the config must author every setting the run needs. `Server.ProtoMapGridType` and `Server.MapInstanceGridType` have no valid zero value. Every server also needs `ServerNetwork.ChannelSecretKey`, because every connection runs the secure channel, in-process ones included, even with `ServerNetwork.DisableNetworking = True`. Create a throwaway local key before the first run with `python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub` and keep `Workspace/` out of version control; `Examples/MinimalProject` runs the same command from its `ProvisionStarterChannelKey` target. Production keys follow [Security and Secrets](../release/security-and-secrets.md).
 
 Create `VERSION` with a seed such as `0.1.0` before the first bake; `$FILE{VERSION}` is read relative to the directory of this file. Resource-pack fields, sub-config inheritance, precedence and `$FILE` behavior are owned by [Configure a Game Project](../build/project-configuration.md).
 

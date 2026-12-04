@@ -71,7 +71,7 @@ The starter is small enough to inspect in one pass:
 
 | File | Responsibility |
 |---|---|
-| `Examples/MinimalProject/CMakeLists.txt` | Composes the public FOnline CMake stages and defines `RunStarterSmoke`. |
+| `Examples/MinimalProject/CMakeLists.txt` | Composes the public FOnline CMake stages and defines `RunStarterSmoke` and `ProvisionStarterChannelKey`. |
 | `Examples/MinimalProject/FOnlineStarter.fomain` | Declares the minimum runtime settings, resource packs, and deterministic smoke sub-config. |
 | `Examples/MinimalProject/Scripts/Starter.fos` | Defines a project setting, subscribes to server start, logs lifecycle markers, and requests a successful smoke shutdown. |
 | `Examples/MinimalProject/StarterServerExtension.cpp` | Demonstrates one server-scoped native script export and one optional engine hook. |
@@ -94,6 +94,7 @@ The new value must appear in the `starter_project=...` line, followed by both re
 - `Nothing was built in the module`: one generated runtime side became empty after preprocessing. Keep at least one valid common declaration or split the project modules according to their supported sides.
 - Missing `WorldTime`, `GuiScreen`, or `GuiScreens` symbols: the full `CoreScripts` directory was imported without its project-owned metadata or generated GUI contracts.
 - `[starter-smoke] server timed out`: inspect the preceding startup output. The script callback probably did not request shutdown, or initialization blocked before `Game.OnStart`.
+- `[starter-smoke] missing Workspace/StarterChannel.key`: the server needs a secure-channel key even without networking. Run `python validate.py` or build `RunStarterSmoke` so the `ProvisionStarterChannelKey` target creates the throwaway pair.
 - Missing lifecycle markers with exit code zero: treat the run as failed; `run_starter_smoke.py` rejects this case.
 
 ## Next steps

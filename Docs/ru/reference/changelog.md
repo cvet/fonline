@@ -7,12 +7,34 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"cc942c09efe10801c0e1801d13f1b6600c0849ed5b28fa8c6508fe3ca639b78b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"57f690857d7f0a81c876ca021668881371d9d00b1ac472bd8d2003121f718809"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-04
+
+### Исправлено
+
+- Smoke-серверы `Examples/MinimalProject` и `Examples/NativeExtensionSample` падали при запуске на чистом checkout. Неупакованный сервер стартует с нулевыми настройками, а в обеих конфигурациях не было `ServerNetwork.ChannelSecretKey` (он нужен любому серверу, включая внутрипроцессные соединения, даже при `ServerNetwork.DisableNetworking = True`), а также `Server.ProtoMapGridType` и `Server.MapInstanceGridType`, у которых нет допустимого нулевого значения. Теперь обе конфигурации их задают, а цели `ProvisionStarterChannelKey` и `ProvisionNativeExtensionChannelKey` перед каждой выпечкой создают временный локальный ключ канала в игнорируемом `Workspace/`. Их smoke-запускатели останавливаются с подсказкой, если ключа нет.
+- `Examples/MinimalProject/run_starter_smoke.py` декодировал `Metadata.fometa-*`, не пропуская фиксированный заголовок файла, и падал с `truncated metadata while reading section 0 name`. Теперь он проверяет маркер файла и пропускает заголовок перед чтением секций.
+
+### Документация
+
+- Руководство по созданию проекта, обучающий материал первого проекта и README примеров указывают, что неупакованный сервер стартует с нулевыми настройками, перечисляют настройки сеток карт и ключа канала, нужные минимальной конфигурации, описывают локальный ключ канала и отмечают, что в репозитории движка нет `.gitmodules`.
+
+### Миграция
+
+1. Вводится в 2026.1.187-dev; прежний диапазон ревизий — 2026.1.186-dev и ранее. Затрагивает только примеры движка и руководство по созданию проекта; API движка, форматы файлов и поведение во время работы не менялись.
+2. Ничего не удалено и не заменено.
+3. Обнаружение: конфигурация проекта, скопированная из прежних примеров, падает при запуске сервера с `Secure channel key must be 64 hexadecimal digits` (`ServerNetwork.ChannelSecretKey`) или `Unknown server map grid type` (`Server.ProtoMapGridType`).
+4. Преобразование: добавьте `Server.ProtoMapGridType = Dynamic`, `Server.MapInstanceGridType = Dynamic` и `ServerNetwork.ChannelSecretKey = $TARGET_FILE{<файл секрета>}`, а секрет создайте командой `python BuildTools/secure_channel_key.py ensure-pair <файл секрета> <публичный файл>` до первого запуска.
+5. Перепекать и пересобирать сверх обычного не требуется.
+6. Миграция сохранённых данных не нужна.
+7. Маркер сетевой совместимости не меняется.
+8. Приёмка: `python validate.py` в `Examples/MinimalProject`, проверки документации и `BuildTools/tests/test_docs_examples.py`.
+
+## 2026.1.186-dev - 2026-12-04
 
 ### Добавлено
 
