@@ -48,6 +48,7 @@ private:
 
 static constexpr timespan JOB_STATS_SAMPLE_INTERVAL {std::chrono::seconds {1}};
 static constexpr timespan JOB_STATS_ROLLING_WINDOW {std::chrono::minutes {1}};
+static constexpr size_t MAX_UNRESOLVABLE_REPORTED_HASHES {1024};
 
 // An off-thread caller that Locks to pause the main worker still mutates engine state on its own thread, and
 // the engine-wide invariant requires an active SyncContext there
@@ -3525,12 +3526,18 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
     hstring hstr {Hashes.resolve_hash(hash, &failed)};
 
     if (failed) {
-        // The server can't resolve it either - a deeper content/version mismatch. Log each one once per session
+        if (!connection->TryRegisterUnresolvableHashReport()) {
+            return;
+        }
+
+        // Keep server-unknown diagnostics bounded even when peers reconnect with attacker-selected values
         bool first_report {};
         {
             scoped_lock locker {_reportedHashesLocker};
 
-            first_report = _unresolvableReportedHashes.emplace(hash).second;
+            if (_unresolvableReportedHashes.size() < MAX_UNRESOLVABLE_REPORTED_HASHES) {
+                first_report = _unresolvableReportedHashes.emplace(hash).second;
+            }
         }
 
         if (first_report) {

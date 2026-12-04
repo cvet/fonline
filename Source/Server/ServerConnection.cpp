@@ -13,6 +13,7 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 
 // A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
+static constexpr int32_t MAX_UNRESOLVABLE_HASH_REPORTS_PER_CONNECTION {4};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -592,6 +593,19 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
     }
 
     _activity.PingRequestTime = {};
+}
+
+auto ServerConnection::TryRegisterUnresolvableHashReport() noexcept -> bool
+{
+    int32_t report_count {_unresolvableHashReports.load(std::memory_order_relaxed)};
+
+    while (report_count < MAX_UNRESOLVABLE_HASH_REPORTS_PER_CONNECTION) {
+        if (_unresolvableHashReports.compare_exchange_weak(report_count, report_count + 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept
