@@ -325,7 +325,7 @@ The `Build documentation site` job in `.github/workflows/validate.yml` runs afte
 6. uploads separate static-validation and browser-validation artifacts, including the browser JSON and screenshots;
 7. uploads `documentation-site-<commit-sha>` with the SHA-pinned `actions/upload-artifact` action for 14 days.
 
-Every external action in `documentation-site` and `documentation-publish` is pinned to a full commit SHA, with its reviewed release tag retained in an inline comment.
+Every external action in `documentation-site` and `documentation-publish` is pinned to a full commit SHA, with its exact release tag (`# vX.Y.Z`) in an inline comment. Take the SHA from the upstream tag rather than from memory or a search result: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag> refs/tags/<tag>^{}` prints the commit, and for an annotated tag the `^{}` line is the commit to pin. Keep the release's major version unless the update is intended. `BuildTools/docs_validate.py` checks the SHA format and the tag comment offline; it cannot prove that the commit exists, so a wrong pin surfaces only when the workflow runs.
 
 The static post-build gate requires every current route and every available locale route from `docs-manifest.json#/routing`, verifies that static AI/search/generated-model endpoints are copied byte-for-byte, and checks canonical URLs, HTML language, one `h1`, skip/main landmarks, accessible image/button names, unique IDs, search targets, and links to publishable local resources.
 

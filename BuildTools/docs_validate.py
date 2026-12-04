@@ -75,8 +75,9 @@ PAGES_WORKFLOW_ACTIONS = {
     ),
     "documentation-publish": (PAGES_DEPLOY_ACTION,),
 }
-WORKFLOW_ACTION_USE_RE = re.compile(r"(?m)^\s*(?:-\s+)?uses:\s*(?P<target>\S+)")
+WORKFLOW_ACTION_USE_RE = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?uses:[ \t]*(?P<target>\S+)(?:[ \t]+#[ \t]*(?P<release>\S+))?")
 FULL_COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
+RELEASE_TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
 PAGES_README_PERMALINKS = {
     "BuildTools/README.md": "/BuildTools/README.html",
     "Docs/README.md": "/Docs/README.html",
@@ -135,10 +136,11 @@ def _validate_pages_workflow_actions(workflow_text: str, errors: list[str]) -> N
             errors.append(f"GitHub Pages workflow job is missing: {job_name}")
             continue
 
-        action_targets = [
-            match.group("target")
+        action_uses = [
+            (match.group("target"), match.group("release"))
             for match in WORKFLOW_ACTION_USE_RE.finditer(job.group("body"))
         ]
+        action_targets = [target for target, _ in action_uses]
         action_names = {
             target.rpartition("@")[0]
             for target in action_targets
@@ -151,7 +153,7 @@ def _validate_pages_workflow_actions(workflow_text: str, errors: list[str]) -> N
                     f"uses: {required_action}@"
                 )
 
-        for target in action_targets:
+        for target, release in action_uses:
             if target.startswith("./"):
                 continue
 
@@ -159,6 +161,11 @@ def _validate_pages_workflow_actions(workflow_text: str, errors: list[str]) -> N
             if not separator or not action_name or not FULL_COMMIT_SHA_RE.fullmatch(revision):
                 errors.append(
                     "GitHub Pages workflow action must use a full commit SHA: "
+                    f"{job_name}: {target}"
+                )
+            elif release is None or not RELEASE_TAG_RE.fullmatch(release):
+                errors.append(
+                    "GitHub Pages workflow action must name its pinned release tag in a comment: "
                     f"{job_name}: {target}"
                 )
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-site-publication
 permalink: /Docs/ru/contributing/documentation/site-publication.html
 ---
-<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"984efc9d0e6467ddbf1a1cf97c91a86237de5c92e8ba6bd3e68b792263ed9dd3"} -->
+<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"aee10c4a11e1aa0f070ecdb323f9fa7a268f3f743c14d526fe464d4f9130951c"} -->
 # Публикация сайта документации
 
 > Документация движка. Эта страница определяет, как Markdown-корпус FOnline предварительно просматривается, проверяется и публикуется через существующий маршрут GitHub Pages.
@@ -314,7 +314,7 @@ Job `Build documentation site` в `.github/workflows/validate.yml` запуск�
 6. Загружает отдельные static-validation и browser-validation artifacts с JSON и screenshots.
 7. Загружает `documentation-site-<commit-sha>` через закреплённый по SHA action `actions/upload-artifact` на 14 дней.
 
-Каждый внешний action в `documentation-site` и `documentation-publish` закреплён на полном SHA commit; проверенный release tag сохранён в inline comment.
+Каждый внешний action в `documentation-site` и `documentation-publish` закреплён на полном SHA commit, а точный release tag (`# vX.Y.Z`) записан в inline comment. Берите SHA из upstream tag, а не по памяти или из результатов поиска: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag> refs/tags/<tag>^{}` выводит commit, а для annotated tag закреплять нужно строку с `^{}`. Сохраняйте major-версию release, если обновление не задумано. `BuildTools/docs_validate.py` проверяет формат SHA и комментарий с tag без сети; существование commit он доказать не может, поэтому ошибочный pin проявится только при запуске workflow.
 
 Static post-build gate требует каждый current route и available locale route из `docs-manifest.json#/routing`, проверяет byte-for-byte static AI/search/generated-model endpoints, canonical URLs, HTML language, один `h1`, skip/main landmarks, accessible image/button names, unique IDs, search targets и links к publishable local resources.
 

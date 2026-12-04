@@ -219,7 +219,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_snippets.py --check --external\n"
             "  documentation-site:\n"
             "    steps:\n"
-            "    - uses: ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1\n"
+            "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n"
             "      with:\n"
             "        working-directory: Workspace/Documentation\n"
             "    - run: python3 BuildTools/docs_site_build.py --site-dir Workspace/DocumentationSite\n"
@@ -233,7 +233,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1\n"
             "  documentation-publish:\n"
             "    steps:\n"
-            "    - uses: actions/deploy-pages@decdde0ac072f6dd0fc3e9a93d62e7a959c1a5f2 # v4.0.5\n",
+            "    - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5\n",
             encoding="utf-8",
         )
         return temporary_directory, root
@@ -2350,6 +2350,25 @@ class DocumentationValidatorTests(unittest.TestCase):
 
         errors, _ = docs_validate.validate_documentation(root)
 
+        self.assertIn("GitHub Pages workflow job is missing: documentation-site", errors)
+        self.assertIn("GitHub Pages workflow job is missing: documentation-publish", errors)
+
+    def test_pages_workflow_jobs_must_use_the_publication_actions(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n",
+                "",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
         self.assertIn(
             "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@",
             errors,
@@ -2362,7 +2381,7 @@ class DocumentationValidatorTests(unittest.TestCase):
         workflow_path = root / ".github/workflows/validate.yml"
         workflow_path.write_text(
             workflow_path.read_text(encoding="utf-8").replace(
-                "ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1",
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
                 "ruby/setup-ruby@v1",
             ),
             encoding="utf-8",
@@ -2374,6 +2393,38 @@ class DocumentationValidatorTests(unittest.TestCase):
         self.assertIn(
             "GitHub Pages workflow action must use a full commit SHA: "
             "documentation-site: ruby/setup-ruby@v1",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_name_their_release_tag(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8")
+            .replace(
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5",
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            )
+            .replace(
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-publish: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            errors,
+        )
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-site: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7",
             errors,
         )
 
