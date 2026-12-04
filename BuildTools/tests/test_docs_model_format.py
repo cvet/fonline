@@ -29,8 +29,8 @@ class ModelFormatDocumentationTests(unittest.TestCase):
 
         self.assertEqual(self.model, second)
         self.assertEqual(self.model["schema_version"], docs_model_format.SCHEMA_VERSION)
-        self.assertEqual(self.model["summary"]["token_group_count"], 32)
-        self.assertEqual(self.model["summary"]["parser_token_count"], 59)
+        self.assertEqual(self.model["summary"]["token_group_count"], 33)
+        self.assertEqual(self.model["summary"]["parser_token_count"], 60)
         self.assertEqual(
             set(self.model["parser_tokens"]),
             {
@@ -81,7 +81,7 @@ class ModelFormatDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(
             {entry["name"] for entry in self.model["removed_legacy"]},
-            {"AnimEqual", "CalculateTangentSpace", "DrawSize", "RenderFrame", "RenderFrames", "ViewSize"},
+            {"AnimEqual", "CalculateTangentSpace", "Cut", "DrawSize", "RenderFrame", "RenderFrames", "ViewSize"},
         )
         self.assertTrue(
             set(entry["name"] for entry in self.model["removed_legacy"]).isdisjoint(
@@ -142,13 +142,14 @@ class ModelFormatDocumentationTests(unittest.TestCase):
             "## Source mesh contract",
             "## Parser state",
             "## Model attachments",
-            "## Cut volumes",
+            "## Cut volumes and severing",
             "## Legacy content warning",
             "## Validation workflow",
         ):
             self.assertIn(heading, guide)
         self.assertIn("There is no directive that restores `Layer`", guide)
-        self.assertIn("exactly `36` vertices", guide)
+        self.assertIn("a box when every vertex lies on a corner of the shape's local bounds", guide)
+        self.assertIn("`Sever` takes a bone of the declaring description's model", guide)
         self.assertIn("Legacy project content is evidence", guide)
         self.assertIn("[Model Animation](model-animation.md)", guide)
         self.assertIn("[Sprite Root Motion](sprite-root-motion.md)", guide)

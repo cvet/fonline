@@ -13,6 +13,7 @@ from urllib.parse import quote
 import docs_cli
 import docs_description_translations
 import docs_localization
+from docs_source_constants import inline_resource_constants
 
 
 SCHEMA_VERSION = 1
@@ -186,13 +187,19 @@ def _validate_outputs(root: Path, raw: object) -> dict[str, object]:
         ):
             raise ValueError(f"unable to derive enabled CMake particle option: {option}")
 
-    spark_text = (root / "Source/Client/SparkExtension.cpp").read_text(encoding="utf-8")
-    effekseer_text = (root / "Source/Client/EffekseerExtension.cpp").read_text(encoding="utf-8")
+    spark_text = inline_resource_constants(
+        root, (root / "Source/Client/SparkExtension.cpp").read_text(encoding="utf-8")
+    )
+    effekseer_text = inline_resource_constants(
+        root, (root / "Source/Client/EffekseerExtension.cpp").read_text(encoding="utf-8")
+    )
     expected_runtime = [
         _derive_runtime_extension(spark_text, "SparkParticleRuntimeBackend"),
         _derive_runtime_extension(effekseer_text, "EffekseerParticleRuntimeBackend"),
     ]
-    baker_text = (root / "Source/Tools/ParticleBaker.cpp").read_text(encoding="utf-8")
+    baker_text = inline_resource_constants(
+        root, (root / "Source/Tools/ParticleBaker.cpp").read_text(encoding="utf-8")
+    )
     expected_transforms = _derive_bake_transforms(baker_text)
 
     if authored_extensions != list(expected_transforms):

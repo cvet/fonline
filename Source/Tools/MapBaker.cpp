@@ -8,6 +8,7 @@
 #include "ManagedScripting.h"
 #include "MapLoader.h"
 #include "ProtoManager.h"
+#include "ResourceDefaults.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
@@ -35,15 +36,15 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
     vector<MapBakeEntry> filtered_files {};
 
     auto check_file {[&](const FileHeader& file_header, string_view map_name) -> bool {
-        bool server_side {_context->CheckOutput(strex("{}.fomap-bin-server", map_name), file_header.GetWriteTime())};
-        bool client_side {_context->CheckOutput(strex("{}.fomap-bin-client", map_name), file_header.GetWriteTime())};
+        bool server_side {_context->CheckOutput(strex("{}.{}", map_name, ResourceExtensions::FomapBinServer), file_header.GetWriteTime())};
+        bool client_side {_context->CheckOutput(strex("{}.{}", map_name, ResourceExtensions::FomapBinClient), file_header.GetWriteTime())};
 
         if (server_side || client_side) {
             if (!server_side) {
-                (void)_context->CheckOutput(strex("{}.fomap-bin-server", map_name), file_header.GetWriteTime());
+                (void)_context->CheckOutput(strex("{}.{}", map_name, ResourceExtensions::FomapBinServer), file_header.GetWriteTime());
             }
             if (!client_side) {
-                (void)_context->CheckOutput(strex("{}.fomap-bin-client", map_name), file_header.GetWriteTime());
+                (void)_context->CheckOutput(strex("{}.{}", map_name, ResourceExtensions::FomapBinClient), file_header.GetWriteTime());
             }
         }
 
@@ -84,7 +85,7 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
         }
     }
     else {
-        if (!strex(target_path).get_file_extension().starts_with("fomap-")) {
+        if (!strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fomap)) {
             return;
         }
 
@@ -259,7 +260,7 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
             final_writer.write<uint32_t>(map_item_count);
             final_writer_ptr->write_byte_vector(map_item_data);
 
-            _context->WriteData(strex("{}.fomap-bin-server", map_name), map_data);
+            _context->WriteData(strex("{}.{}", map_name, ResourceExtensions::FomapBinServer), map_data);
         }
 
         // Client side
@@ -289,7 +290,7 @@ void MapBaker::BakeFiles(const FileCollection& files, string_view target_path) c
             auto final_writer_ptr {make_ptr(&final_writer)};
             final_writer_ptr->write_byte_vector(map_client_item_data);
 
-            _context->WriteData(strex("{}.fomap-bin-client", map_name), map_data);
+            _context->WriteData(strex("{}.{}", map_name, ResourceExtensions::FomapBinClient), map_data);
         }
     }};
 

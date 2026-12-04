@@ -6,8 +6,10 @@
 #include "catch_amalgamated.hpp"
 
 #include "ClientConnection.h"
+#include "NetSockets.h"
 #include "NetworkClient.h"
 #include "NetworkServer.h"
+#include "NetworkUdp.h"
 #include "Test_BakerHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -549,6 +551,101 @@ TEST_CASE("NetworkClientSocketsTalksToARealServer")
 
     conn->Disconnect();
     CHECK_FALSE(conn->IsConnected());
+}
+
+TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto server_settings {MakeClientNetworkSettings()};
+    std::atomic<size_t> accepted_connections {0};
+    uint16_t port {0};
+    string startup_error {};
+    auto start_server {[&]() -> unique_ptr<NetworkServer> {
+        for (int32_t attempt {0}; attempt != 64; ++attempt) {
+            port = TestClientPort.fetch_add(1);
+            BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
+
+            try {
+                return NetworkServer::StartUdpSocketsServer(&server_settings, [&](shared_ptr<NetworkServerConnection>) { accepted_connections++; });
+            }
+            catch (const std::exception& ex) {
+                startup_error = ex.what();
+            }
+        }
+
+        throw std::runtime_error(startup_error.empty() ? "NetworkServer UDP start failed" : startup_error.c_str());
+    }};
+
+    unique_ptr<NetworkServer> server {start_server()};
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    udp_socket client_socket {};
+    REQUIRE(client_socket.bind("127.0.0.1", 0, false));
+
+    array<uint8_t, 256> packet_buffer {};
+    auto receive_packet {[&](UdpPacketInfo& packet) {
+        if (!client_socket.can_read(std::chrono::seconds {2})) {
+            return false;
+        }
+
+        string host {};
+        uint16_t source_port {0};
+        int32_t received {client_socket.receive_from(packet_buffer, host, source_port)};
+
+        return received > 0 && TryParseUdpPacket(make_const_span(packet_buffer.data(), numeric_cast<size_t>(received)), packet);
+    }};
+
+    constexpr uint32_t client_salt {0xDEADBEEFU};
+    auto initial_connect {MakeUdpConnectPacket(client_salt)};
+    REQUIRE(client_socket.send_to("127.0.0.1", port, initial_connect) == numeric_cast<int32_t>(initial_connect.size()));
+
+    UdpPacketInfo challenge {};
+    REQUIRE(receive_packet(challenge));
+    REQUIRE(challenge.Type == UdpPacketType::Challenge);
+    CHECK(challenge.Value == client_salt);
+    CHECK(accepted_connections.load() == 0);
+
+    vector<uint8_t> valid_cookie {challenge.Payload.begin(), challenge.Payload.end()};
+    vector<uint8_t> forged_cookie {valid_cookie};
+    forged_cookie.front() ^= uint8_t {0x01};
+    auto forged_connect {MakeUdpConnectPacket(client_salt, forged_cookie)};
+    REQUIRE(client_socket.send_to("127.0.0.1", port, forged_connect) == numeric_cast<int32_t>(forged_connect.size()));
+
+    UdpPacketInfo renewed_challenge {};
+    REQUIRE(receive_packet(renewed_challenge));
+    REQUIRE(renewed_challenge.Type == UdpPacketType::Challenge);
+    CHECK(accepted_connections.load() == 0);
+
+    // The parsed payload views the shared receive buffer, which the next receive overwrites
+    vector<uint8_t> renewed_cookie {renewed_challenge.Payload.begin(), renewed_challenge.Payload.end()};
+
+    // A cookie is bound to the endpoint it was issued to, so another source cannot replay it
+    udp_socket other_socket {};
+    REQUIRE(other_socket.bind("127.0.0.1", 0, false));
+    auto replayed_connect {MakeUdpConnectPacket(client_salt, valid_cookie)};
+    REQUIRE(other_socket.send_to("127.0.0.1", port, replayed_connect) == numeric_cast<int32_t>(replayed_connect.size()));
+    REQUIRE(other_socket.can_read(std::chrono::seconds {2}));
+
+    string replay_host {};
+    uint16_t replay_port {0};
+    int32_t replay_received {other_socket.receive_from(packet_buffer, replay_host, replay_port)};
+    REQUIRE(replay_received > 0);
+
+    UdpPacketInfo replay_reply {};
+    REQUIRE(TryParseUdpPacket(make_const_span(packet_buffer.data(), numeric_cast<size_t>(replay_received)), replay_reply));
+    CHECK(replay_reply.Type == UdpPacketType::Challenge);
+    CHECK(accepted_connections.load() == 0);
+
+    auto validated_connect {MakeUdpConnectPacket(client_salt, renewed_cookie)};
+    REQUIRE(client_socket.send_to("127.0.0.1", port, validated_connect) == numeric_cast<int32_t>(validated_connect.size()));
+
+    UdpPacketInfo accept {};
+    REQUIRE(receive_packet(accept));
+    CHECK(accept.Type == UdpPacketType::Accept);
+    CHECK(accept.Value == client_salt);
+    CHECK(accept.SessionId != 0U);
+    CHECK(accepted_connections.load() == 1);
 }
 
 TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")

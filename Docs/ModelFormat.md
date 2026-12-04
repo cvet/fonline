@@ -90,9 +90,9 @@ Continue with the [canonical English guide](en/how-to/content/model-format.md#ef
 
 Continue with the [canonical English guide](en/how-to/content/model-format.md#disabling-layers-and-meshes).
 
-## Cut volumes
+## Cut volumes and severing
 
-Continue with the [canonical English guide](en/how-to/content/model-format.md#cut-volumes).
+Continue with the [canonical English guide](en/how-to/content/model-format.md#cut-volumes-and-severing).
 
 ## Rendering controls
 
