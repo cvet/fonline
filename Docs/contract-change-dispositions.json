@@ -18372,6 +18372,18 @@
       "release_note": "Docs/en/reference/changelog.md Current and its Russian mirror record the rejected eleventh logical stream and the first native video test.",
       "compatibility": "No compatibility marker or resource format change; only a malformed clip with more than ten logical streams now fails construction cleanly instead of overrunning the stream table.",
       "owner": "video-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.af54ad4ccd86f21a",
+      "baseline_contract_sha256": "ab9d75de48925ff3f28b6c0416d87ce666c663486a5560807972ae5b3160f020",
+      "current_contract_sha256": "3af8fe9eb48d9c4565ac7e96c3a53ac512024035fe9814785afde504e941c102",
+      "classification": "breaking",
+      "rationale": "The UDP handshake gains a stateless Challenge exchange and the packet version becomes 2, so the central compatibility marker MigrationRule Version advances from 92 to 93; no script, property or setting meaning changes.",
+      "migration": "Rebuild the client and the server together; the marker rejects mixed metadata bakes, and a UDP peer with the previous packet version times out and falls back to TCP. Projects need no data, script or configuration migration.",
+      "release_note": "Docs/en/reference/changelog.md 2026.1.188-dev and its Russian mirror record the UDP reachability check, the session ceilings and the compatibility marker.",
+      "compatibility": "Coordinated rebuild of client and server: MigrationRule Version advances 92 to 93 and UDP packet version 2 replaces 1.",
+      "owner": "runtime-networking"
     }
   ]
 }
