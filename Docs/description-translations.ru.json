@@ -21283,8 +21283,8 @@
           "translation": "FontFlag.NoColorize удаляет допустимые встроенные цветовые теги, отрисовывая все глифы базовым цветом."
         },
         "/runtime_methods/@id=text-format.runtime.change-language/behavior": {
-          "source_sha256": "77e6e8cbfe98881065e3fac658d1acb2011d00ff4c7886f633c991063d37aa7e",
-          "translation": "Загружает langName в текущий пакет клиента и обновляет текущее состояние языка, принадлежащее движку, не изменяя настроенную стартовую настройку Client.Language. Во время соединения клиент сообщает язык серверу, и тот заново отправляет на нём все доставленные записи."
+          "source_sha256": "7e855f6fbeb152d2ec470bdbc1ae17074c439ae10aa81b008fd460a8ce90bb9f",
+          "translation": "Загружает langName в текущий пакет клиента и обновляет текущее состояние языка, принадлежащее движку, не изменяя настроенную стартовую настройку Client.Language. Во время соединения клиент сообщает серверу язык, на котором закончился кадр, и тот заново отправляет на нём все доставленные записи."
         },
         "/runtime_methods/@id=text-format.runtime.change-language/missing_behavior": {
           "source_sha256": "a6e187e4ae5c531fa7894033116e8ec7279c3e206bf696897eabffc17fac55df",
@@ -21347,8 +21347,8 @@
           "translation": "В API Engine нет server script overload Game.GetText."
         },
         "/runtime_methods/@id=text-format.runtime.server-text-delivery/behavior": {
-          "source_sha256": "506642fdbaa5051195c8c06f39397305ee255681e974e2452e93cd66c1e0f9c3",
-          "translation": "Сервер загружает пакеты Baking.ServerTextCollections для каждого языка бейка и отправляет соединению каждую запись один раз, на сообщённом им языке, в NetMessage::TextList перед первым сообщением, аргументы удалённого вызова, синхронизируемые свойства или обновления свойств которого несут её TextPackKey. Клиент сообщает язык через NetMessage::SendLanguage после рукопожатия и при ChangeLanguage; сервер отвечает одним заменяющим списком, после которого клиент вызывает OnServerTextsReplaced."
+          "source_sha256": "adc5d480ae3fafaa7467fd90986c5d0dad8fc7fcf01de8ec041e7a126bde5e5a",
+          "translation": "Сервер загружает пакеты Baking.ServerTextCollections для каждого языка бейка и отправляет соединению каждую запись один раз, на сообщённом им языке, в NetMessage::TextList перед первым сообщением, аргументы удалённого вызова, синхронизируемые свойства или обновления свойств которого несут её TextPackKey. Клиент сообщает язык через NetMessage::SendLanguage после рукопожатия и в начале кадра, следующего за ChangeLanguage на другой язык; сервер отвечает одним заменяющим списком, после которого клиент вызывает OnServerTextsReplaced. Соединению доступно десять смен в минуту; запрос сверх них ждёт следующей минуты, а более поздний запрос заменяет ждущий."
         },
         "/runtime_methods/@id=text-format.runtime.server-text-delivery/missing_behavior": {
           "source_sha256": "41a36ed6180f48c9cffba960cd9f67a3f5fa1754586f27b2f3cceeeca666fb7d",

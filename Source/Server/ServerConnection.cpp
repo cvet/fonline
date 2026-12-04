@@ -598,18 +598,40 @@ auto ServerConnection::RegisterSenderTime(int64_t sender_ms, nanotime receive_ti
     return _uplinkDelay.AddSample(sender_ms, receive_time);
 }
 
-auto ServerConnection::RegisterLanguageChange(nanotime time) noexcept -> bool
+void ServerConnection::RequestLanguage(string_view lang_name)
+{
+    _activity.RequestedLanguage = string {lang_name};
+}
+
+auto ServerConnection::TakeLanguageChange(nanotime time) -> optional<string>
 {
     constexpr int32_t max_changes {10};
     constexpr timespan window {std::chrono::minutes {1}};
+
+    if (!_activity.RequestedLanguage.has_value()) {
+        return std::nullopt;
+    }
+
+    // A request that returns to the language in force costs nothing and spends no budget
+    if (*_activity.RequestedLanguage == _activity.Language) {
+        _activity.RequestedLanguage.reset();
+        return std::nullopt;
+    }
 
     if (!_activity.LanguageChangeWindowStart || time - _activity.LanguageChangeWindowStart >= window) {
         _activity.LanguageChangeWindowStart = time;
         _activity.LanguageChanges = 0;
     }
 
+    if (_activity.LanguageChanges >= max_changes) {
+        return std::nullopt;
+    }
+
     _activity.LanguageChanges++;
-    return _activity.LanguageChanges <= max_changes;
+    _activity.Language = std::move(*_activity.RequestedLanguage);
+    _activity.RequestedLanguage.reset();
+
+    return _activity.Language;
 }
 
 void ServerConnection::RegisterPingAnswer(nanotime time) noexcept

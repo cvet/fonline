@@ -504,6 +504,7 @@ void ClientEngine::MainLoop()
         _conn.Connect();
     }
 
+    Net_ReportLanguageChange();
     _conn.Process();
     ProcessInputEvents();
     ProcessScheduledCallbacks();
@@ -757,6 +758,16 @@ void ClientEngine::Net_SendLanguage()
     _conn.OutBuf->StartMsg(NetMessage::SendLanguage);
     _conn.OutBuf->Write(GetCurLangName());
     _conn.OutBuf->EndMsg();
+
+    _reportedLangName = GetCurLangName();
+}
+
+// Only the language a frame ends in reaches the server, so switching back and forth within one costs it nothing
+void ClientEngine::Net_ReportLanguageChange()
+{
+    if (_conn.IsConnected() && GetCurLangName() != _reportedLangName) {
+        Net_SendLanguage();
+    }
 }
 
 void ClientEngine::HandleUnresolvedHash(hstring::hash_t hash)
@@ -2891,13 +2902,10 @@ void ClientEngine::ChangeLanguage(string_view lang_name)
     auto lang_pack {TextPack {&Hashes}};
     lang_pack.LoadFromResources(Resources, lang_name);
 
+    // The server hears of the change from the next frame and sends the delivered texts again in this language;
+    // until then they stay in the previous one
     _curLang = std::move(lang_pack);
     SetCurLangName(lang_name);
-
-    // The delivered texts stay in the previous language until the server sends them again in this one
-    if (_conn.IsConnected()) {
-        Net_SendLanguage();
-    }
 }
 
 // Texts the server delivered are consulted only for a key the baked packs of the current language do not hold

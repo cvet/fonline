@@ -414,6 +414,7 @@ private:
     void Process_Ping(ptr<Player> player);
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
     void Process_SendLanguage(ptr<ServerConnection> connection);
+    void ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time);
     void Process_Move(ptr<Player> player);
     void Process_MoveLease(ptr<Player> player);
     void Process_StopMove(ptr<Player> player);

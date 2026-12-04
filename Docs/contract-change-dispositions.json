@@ -18276,6 +18276,30 @@
       "release_note": "Recorded in the Unreleased section of the Engine changelog (Added, Changed and Migration).",
       "compatibility": "Packs of unlisted collections keep their names and bytes. A listed collection moves to a fotxt-bin-server output that clients never load, so server, clients and resources come from one bake; the compatibility marker refuses mixed endpoints.",
       "owner": "localization"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.da757604daf08270",
+      "baseline_contract_sha256": "118e3c5e3fc554b40f84f2455416ed087db108103550de6fa06335f9a22c54cf",
+      "current_contract_sha256": "d5b5011314a7ffaa9c9e38d81d0639a3fa4d0c89a4f4499b36320311acd23b3f",
+      "classification": "compatible",
+      "rationale": "Game.ChangeLanguage no longer reports the language from inside the call: the client sends the language a frame ends in at the start of the next frame, so switching back and forth within one frame sends the server nothing.",
+      "migration": "Not required: ChangeLanguage keeps its signature and result, and OnServerTextsReplaced still follows each applied change; a script waiting for the replaced texts already waits for that event.",
+      "release_note": "Recorded in the Unreleased section of the Engine changelog (Added).",
+      "compatibility": "The wire format and compatibility marker are unchanged; a client that reports on every call still works against this server, which now holds an excess request instead of disconnecting.",
+      "owner": "localization"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.0f7c735cbcaa9741",
+      "baseline_contract_sha256": "118e3c5e3fc554b40f84f2455416ed087db108103550de6fa06335f9a22c54cf",
+      "current_contract_sha256": "d5b5011314a7ffaa9c9e38d81d0639a3fa4d0c89a4f4499b36320311acd23b3f",
+      "classification": "compatible",
+      "rationale": "A language change over the connection's ten a minute no longer drops the client as a protocol error: the server holds the latest request until the next minute and drops one back to the language in force, so a client that samples several editions keeps its connection.",
+      "migration": "Not required: ChangeLanguage keeps its signature and result, and OnServerTextsReplaced still follows each applied change; a script waiting for the replaced texts already waits for that event.",
+      "release_note": "Recorded in the Unreleased section of the Engine changelog (Added).",
+      "compatibility": "The wire format and compatibility marker are unchanged; a client that reports on every call still works against this server, which now holds an excess request instead of disconnecting.",
+      "owner": "localization"
     }
   ]
 }

@@ -233,13 +233,16 @@ teaches the key strings. A connection receives an entry once; an entry without
 text in its language arrives empty. The client keeps the entries in a separate
 delivered pack and clears it on disconnect.
 
-The client sends `NetMessage::SendLanguage` after the handshake and on every
-`Game.ChangeLanguage` while connected. The server switches the connection to that
-language (a language without server texts reads the default one, with a warning)
-and sends every delivered entry again as one replacing `TextList`; the client then
-fires `OnServerTextsReplaced`, and text resolved from the old entries should be
-resolved again. A client may change its language ten times a minute; more is a
-protocol error.
+The client sends `NetMessage::SendLanguage` after the handshake and, while
+connected, at the start of a frame that follows a `Game.ChangeLanguage` to another
+language than the server last heard, so switching back and forth within one frame
+sends nothing. The server switches the connection to that language (a language
+without server texts reads the default one, with a warning) and sends every
+delivered entry again as one replacing `TextList`; the client then fires
+`OnServerTextsReplaced`, and text resolved from the old entries should be resolved
+again. A connection gets ten changes a minute: a request over that waits for the
+next minute, a later request replaces the waiting one, and a request back to the
+language in force is dropped.
 
 The contract for a project:
 

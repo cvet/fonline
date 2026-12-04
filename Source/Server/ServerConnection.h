@@ -153,8 +153,10 @@ public:
     void RegisterLoginProgress(nanotime time) noexcept;
     void RegisterPingRequest(nanotime time) noexcept;
     void RegisterPingAnswer(nanotime time) noexcept;
-    // Every language change sends the client all texts it was delivered again, so a client gets a few a minute
-    auto RegisterLanguageChange(nanotime time) noexcept -> bool;
+    // Every applied language change sends the client all texts it was delivered again, so a few apply a minute;
+    // a request over that waits for the next window, and a later request replaces the waiting one
+    void RequestLanguage(string_view lang_name);
+    auto TakeLanguageChange(nanotime time) -> optional<string>;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
@@ -179,6 +181,8 @@ private:
         timespan RoundTrip {};
         nanotime LastActivityTime {};
         nanotime LastLoginProgressTime {};
+        string Language {};
+        optional<string> RequestedLanguage {};
         nanotime LanguageChangeWindowStart {};
         int32_t LanguageChanges {};
     };

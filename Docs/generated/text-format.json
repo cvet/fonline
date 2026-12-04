@@ -718,7 +718,7 @@
         "client",
         "mapper"
       ],
-      "behavior": "Loads langName into the current client pack and updates the engine-owned current-language state without mutating the configured Client.Language setting. While connected, the client reports the language to the server, which re-sends every delivered entry in it.",
+      "behavior": "Loads langName into the current client pack and updates the engine-owned current-language state without mutating the configured Client.Language setting. While connected, the client reports the language a frame ends in to the server, which re-sends every delivered entry in it.",
       "missing_behavior": "The Engine does not validate the identifier, apply another fallback, or invoke a project GUI refresh callback.",
       "stability": "experimental",
       "source": [
@@ -733,7 +733,7 @@
           "anchors": [
             "void ClientEngine::ChangeLanguage(string_view lang_name)",
             "SetCurLangName(lang_name);",
-            "Net_SendLanguage();"
+            "void ClientEngine::Net_ReportLanguageChange()"
           ]
         }
       ]
@@ -773,7 +773,7 @@
         "server",
         "client"
       ],
-      "behavior": "The server loads the Baking.ServerTextCollections packs of every bake language and sends a connection each entry, once and in its reported language, in a NetMessage::TextList ahead of the first message whose remote-call arguments, synced properties or property updates carry its TextPackKey. The client reports its language with NetMessage::SendLanguage after the handshake and on ChangeLanguage; the server answers with one replacing list, after which the client fires OnServerTextsReplaced.",
+      "behavior": "The server loads the Baking.ServerTextCollections packs of every bake language and sends a connection each entry, once and in its reported language, in a NetMessage::TextList ahead of the first message whose remote-call arguments, synced properties or property updates carry its TextPackKey. The client reports its language with NetMessage::SendLanguage after the handshake and at the start of a frame that follows a ChangeLanguage to another language; the server answers with one replacing list, after which the client fires OnServerTextsReplaced. A connection gets ten changes a minute; a request over that waits for the next minute, and a later request replaces the waiting one.",
       "missing_behavior": "A key the server never sent typed, another language's pack and the mapper see no delivered entries; an entry without text in the connection language arrives empty; delivered entries are cleared on disconnect.",
       "stability": "experimental",
       "source": [
@@ -781,7 +781,8 @@
           "path": "Source/Server/Server.cpp",
           "anchors": [
             "texts->LoadFromResources(Resources, lang_name, SERVER_TEXT_PACK_EXT);",
-            "void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)"
+            "void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)",
+            "void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)"
           ]
         },
         {
@@ -996,5 +997,5 @@
       "internal": 1
     }
   },
-  "contract_digest": "ec006876f12700cead4d9c4295cf2d1d4b22b859bb3543e3ff359c3b1e84c2bc"
+  "contract_digest": "df0eaadeb8462bdd14d0ec85238e94b3232a55998c145686da703b8282ba1f4b"
 }

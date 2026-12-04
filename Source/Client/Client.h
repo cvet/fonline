@@ -403,6 +403,7 @@ protected:
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
     void Net_SendLanguage();
+    void Net_ReportLanguageChange();
     void Net_SendDir(ptr<CritterHexView> cr);
     void Net_SendMove(ptr<CritterHexView> cr);
     void Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, float32_t lease_distance);
@@ -474,6 +475,7 @@ protected:
     bool _connectionRequest {};
     EventUnsubscriber _eventUnsubscriber {};
     TextPack _curLang {make_ptr(&Hashes)};
+    string _reportedLangName {};
     // Entries of the collections the server keeps to itself, in the language this connection reads
     TextPack _deliveredTexts {make_ptr(&Hashes)};
     vector<pair<string, TextPack>> _langPackCache {};

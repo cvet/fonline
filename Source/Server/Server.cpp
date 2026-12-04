@@ -2897,6 +2897,8 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
         return;
     }
 
+    ApplyLanguageChange(connection, service_time);
+
     // Every connection is pinged for the round trip movement allowances are clamped by, but only a watchdog transport is
     // dropped for a late answer; the others wait for it rather than re-ping, keeping each sample paired with its request
     if (connection->NeedPing(service_time)) {
@@ -3504,7 +3506,7 @@ auto ServerEngine::FindServerTexts(string_view lang_name) const -> shared_ptr<co
 }
 
 // A client tells its language right after the handshake and on every change; what it was delivered comes again in
-// that language. A language the server has no texts for reads the default one
+// that language once the connection's budget allows it
 void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
 {
     ServerConnection::InBufAccessor in_buf {connection};
@@ -3520,18 +3522,28 @@ void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
         throw ClientDataValidationException("Language name is empty, too long or has characters outside letters, digits, '_' and '-'", lang_name.length());
     }
 
-    if (!connection->RegisterLanguageChange(nanotime::now())) {
-        throw ClientDataValidationException("Client changes its language too often", lang_name);
-    }
-
     if (_serverTexts.empty()) {
         return;
     }
 
-    shared_ptr<const TextPack> texts {FindServerTexts(lang_name)};
+    connection->RequestLanguage(lang_name);
+    ApplyLanguageChange(connection, nanotime::now());
+}
+
+// A change the budget holds back lands from ProcessConnection when its window allows. A language the server has no
+// texts for reads the default one
+void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)
+{
+    optional<string> lang_name {connection->TakeLanguageChange(time)};
+
+    if (!lang_name.has_value()) {
+        return;
+    }
+
+    shared_ptr<const TextPack> texts {FindServerTexts(*lang_name)};
 
     if (!texts) {
-        logging::write(logging::type::warning, "Client {} reads language '{}' the server has no texts for, delivering '{}'", connection->GetHost(), lang_name, Settings->Client.Language);
+        logging::write(logging::type::warning, "Client {} reads language '{}' the server has no texts for, delivering '{}'", connection->GetHost(), *lang_name, Settings->Client.Language);
         texts = FindServerTexts(Settings->Client.Language);
     }
 

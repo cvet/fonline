@@ -179,8 +179,9 @@ client entry by entry. The same collector finds each `TextPackKey` of such a col
 carries, and the connection's `NetTextDelivery` places a `NetMessage::TextList` with the entries the
 client lacks, in its language, between the `HashList` and the message. `TextList` is a replace flag and a
 count, then per entry the four key hashes, a variant count and the length-prefixed variants. The client
-reports its language with `NetMessage::SendLanguage`; a change re-sends every delivered entry as one
-replacing list, at most ten changes a minute per connection. The
+reports its language with `NetMessage::SendLanguage`, at most once a frame; a change re-sends every
+delivered entry as one replacing list. A connection gets ten changes a minute, and a request over that
+waits for the next minute instead of dropping the client. The
 [text guide](../../how-to/content/text-and-localization.md#server-text-collections) owns the authoring
 contract; `OutboundHashCollectorFindsServerTextKeys` and `NetTextDelivery` pin the wire rules.
 
