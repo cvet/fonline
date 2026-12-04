@@ -957,6 +957,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             continue;
         }
 
+        nptr<const uint8_t> alpha {mspr->GetAlpha()};
+
+        if (alpha && *alpha == 0) {
+            continue;
+        }
+
         auto spr {mspr->GetSprite()};
         FO_VERIFY_AND_THROW(spr, "Missing required sprite");
         irect32 mspr_rect {*visible_rect};
@@ -1007,8 +1013,6 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         }
 
         // Alpha
-        auto alpha {mspr->GetAlpha()};
-
         if (alpha) {
             color_r.comp.a = *alpha;
             color_l.comp.a = *alpha;
@@ -1022,11 +1026,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
 
         DrawOrderType draw_order {mspr->GetDrawOrder()};
 
-        // Choose effect
-        auto effect {mspr->GetDrawEffect()};
+        // Choose effect: explicit override, then the sprite resource effect, then the owner's role effect
+        auto effect {mspr->GetDrawEffectOverride()};
 
         if (!effect) {
-            effect = spr->GetDrawEffectOr(default_effect);
+            auto role_effect {mspr->GetDrawEffect()};
+            effect = spr->GetDrawEffectOr(role_effect ? role_effect.as_ptr() : default_effect);
         }
 
         // Fill buffer

@@ -16,7 +16,10 @@ enum class UdpPacketType : uint8_t
     Payload = 3,
     KeepAlive = 4,
     Disconnect = 5,
+    Challenge = 6,
 };
+
+constexpr size_t UDP_CONNECT_COOKIE_SIZE {16};
 
 struct UdpTransportOptions
 {
@@ -92,7 +95,8 @@ private:
     vector<uint8_t> _readyData {};
 };
 
-auto MakeUdpConnectPacket(uint32_t client_salt) -> vector<uint8_t>;
+auto MakeUdpConnectPacket(uint32_t client_salt, const_span<uint8_t> cookie = {}) -> vector<uint8_t>;
+auto MakeUdpChallengePacket(uint32_t client_salt, const_span<uint8_t> cookie) -> vector<uint8_t>;
 auto MakeUdpAcceptPacket(uint32_t session_id, uint32_t client_salt) -> vector<uint8_t>;
 auto TryParseUdpPacket(const_span<uint8_t> data, UdpPacketInfo& packet) -> bool;
 

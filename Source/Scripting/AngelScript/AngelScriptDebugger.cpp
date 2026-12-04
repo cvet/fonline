@@ -136,7 +136,7 @@ DebuggerEndpointServer::Impl::Impl(ptr<const AngelScriptBackend> backend)
 {
     FO_TRACE_ZONE(Network);
 
-    _bindHost = "0.0.0.0";
+    _bindHost = "127.0.0.1";
 
     if (backend->HasGameEngine()) {
         string host {backend->GetGameEngine()->Settings->AngelScript.DebuggerBindHost};

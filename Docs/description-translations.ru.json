@@ -1203,8 +1203,8 @@
           "translation": "Четвёртый дополнительный плоский слой тайлов, отрисовываемый до освещения карты."
         },
         "/symbols/@id=script.enum-value.EffectType.CritterSprite/description": {
-          "source_sha256": "308b366faf86ecfef278499d7c76e9c119b200c12316024045de27ed34fe6d17",
-          "translation": "Заменяет стандартный эффект спрайтов существ либо эффект отрисовки одного существа карты."
+          "source_sha256": "cf401876bbdc9284629d698ebaad4cb3d13b258302d6d7a6c855444a3bcbbfbb",
+          "translation": "Заменяет общий эффект спрайтов криттеров."
         },
         "/symbols/@id=script.enum-value.EffectType.FlushFog/description": {
           "source_sha256": "55f8c92c3032df82d70e045cab2b775b25ff7dc7a4446a01416fdf49e508a872",
@@ -1235,8 +1235,8 @@
           "translation": "Заменяет стандартный эффект шрифта либо эффект одного слота шрифта, выбранного subtype."
         },
         "/symbols/@id=script.enum-value.EffectType.GenericSprite/description": {
-          "source_sha256": "7d64b3e121a5af5e838691f471de273b835e395ac09eaab6d1b1e818342e8e86",
-          "translation": "Заменяет стандартный эффект обычных спрайтов либо эффект отрисовки одного предмета карты."
+          "source_sha256": "b8102af2f5ed10acbcfc0c223392dab9dcf3fe1c79a8b3d1c726ebafbcb141a4",
+          "translation": "Заменяет общий эффект обычных спрайтов; отдельный предмет выбирает свой через Item.SpriteEffect."
         },
         "/symbols/@id=script.enum-value.EffectType.Interface/description": {
           "source_sha256": "5227b893c6753d457c7b587ca3e03d66623d19a1e2312e1c5a883f6832633914",
@@ -3018,6 +3018,10 @@
           "source_sha256": "bc1513365e7604c60ab42986e2e235bf63ae81f5081ee66377dbc348d0a157ae",
           "translation": "Разрешает трассировку снарядов через все гексы, занятые предметом."
         },
+        "/symbols/@id=script.enum-value.ItemProperty.SpriteEffect/description": {
+          "source_sha256": "6f3f72396284a5126e66f12e29c377f7e6e1985459b50d7bc980eff10e4cc4ce",
+          "translation": "Ресурс эффекта, которым рисуется спрайт предмета на карте поверх собственного FOFRM-эффекта картинки и эффекта его прохода; пустое значение оставляет их"
+        },
         "/symbols/@id=script.enum-value.ItemProperty.Static/description": {
           "source_sha256": "5fd25d0321400cdb6825f1b256dbf52f6e3a41c4be58a508e6375fe045a30fb2",
           "translation": "Помечает данные предмета на карте как статическую декорацию, а не динамическую сущность предмета."
@@ -3565,6 +3569,14 @@
         "/symbols/@id=script.enum-value.MapProperty.LocMapIndex/description": {
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
+        },
+        "/symbols/@id=script.enum-value.MapProperty.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/symbols/@id=script.enum-value.MapProperty.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
         },
         "/symbols/@id=script.enum-value.MapProperty.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",
@@ -5283,8 +5295,8 @@
           "translation": "Сохраняет строку под именем записи клиентского кеша."
         },
         "/symbols/@id=script.method.client.Game.SetEffect/description": {
-          "source_sha256": "065e452abbf19985af4cdad7da1cf8a9fb20b03250d83055ebf0765d0ae3112d",
-          "translation": "Перепривязывает выбранные через EffectType слоты эффектов к ресурсу эффекта; subtype выбирает экземпляр сущности, шрифта или offscreen-эффекта там, где он требуется этому классу."
+          "source_sha256": "906afeaf18dbde99e8536259982ac35881bc62bfc46aec6fab8708817893df07",
+          "translation": "Перепривязывает выбранные через EffectType слоты эффектов к ресурсу эффекта; subtype выбирает экземпляр шрифта или offscreen-эффекта там, где он требуется этому классу. Классы спрайтов перепривязывают только общий слот с subtype 0, отдельный предмет выбирает свой эффект через Item.SpriteEffect."
         },
         "/symbols/@id=script.method.client.Game.SetEffectScriptValue/description": {
           "source_sha256": "bc7b58e4a0e39125524cae93e93c4789cb072b6458f0898e9f8003005119f01e",
@@ -5618,10 +5630,6 @@
           "source_sha256": "3ad1ff1a7c6de66dbfd43953a9cc8d206682d62059a980195e2aa2c8c0092062",
           "translation": "Возвращает все клиентские представления предметов на допустимом гексе; недопустимый гекс приводит к исключению."
         },
-        "/symbols/@id=script.method.client.Map.GetManualScroll/description": {
-          "source_sha256": "228806237f7cba7a3b2a841009d6cb3822115fbfa40dd487c4e15037406349db",
-          "translation": "Возвращает флаги направления ручной прокрутки, которые сейчас потребляет это представление карты."
-        },
         "/symbols/@id=script.method.client.Map.GetPath%2311a78e57794a1f73/description": {
           "source_sha256": "73877b069154140458df6ed8654fba7fa8fade40cd03e12d21350ee3f0f05da3",
           "translation": "Находит направления движения между допустимыми гексами, при необходимости останавливая цель за cut гексов до конца; возвращает пустой массив, если движение или путь отсутствуют."
@@ -5733,10 +5741,6 @@
         "/symbols/@id=script.method.client.Map.SetHiddenRoof/description": {
           "source_sha256": "1b3197ec931f796a5fd946aae4eecc736094a3b9ea024e6182487e7122cb398e",
           "translation": "Задает гекс, используемый логикой скрытия крыш в этом представлении карты."
-        },
-        "/symbols/@id=script.method.client.Map.SetManualScroll/description": {
-          "source_sha256": "a60d39b67eaae51899e3d82ff067c0bef39798e64773c45064918a87c4fd2cea",
-          "translation": "Заменяет флаги направлений ручной прокрутки, используемые текущим представлением карты."
         },
         "/symbols/@id=script.method.client.Map.SetScreenSize/description": {
           "source_sha256": "06484604545873216c2890b234a3832afbce136321edab1fa9cf7905d55a8a88",
@@ -9090,6 +9094,10 @@
           "source_sha256": "bc1513365e7604c60ab42986e2e235bf63ae81f5081ee66377dbc348d0a157ae",
           "translation": "Разрешает трассировку снарядов через все гексы, занятые предметом."
         },
+        "/symbols/@id=script.property.Item.SpriteEffect/description": {
+          "source_sha256": "6f3f72396284a5126e66f12e29c377f7e6e1985459b50d7bc980eff10e4cc4ce",
+          "translation": "Ресурс эффекта, которым рисуется спрайт предмета на карте поверх собственного FOFRM-эффекта картинки и эффекта его прохода; пустое значение оставляет их"
+        },
         "/symbols/@id=script.property.Item.Static/description": {
           "source_sha256": "5fd25d0321400cdb6825f1b256dbf52f6e3a41c4be58a508e6375fe045a30fb2",
           "translation": "Помечает данные предмета на карте как статическую декорацию, а не динамическую сущность предмета."
@@ -9177,6 +9185,14 @@
         "/symbols/@id=script.property.Map.LocMapIndex/description": {
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
+        },
+        "/symbols/@id=script.property.Map.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/symbols/@id=script.property.Map.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
         },
         "/symbols/@id=script.property.Map.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",
@@ -10342,6 +10358,10 @@
           "source_sha256": "1143f80ae15a2e775c416766d73a40ac6bde20c9950de5065a48a61efcd08fc4",
           "translation": "Каталог кэша"
         },
+        "/symbols/@id=setting.common.Common.FatalOnReportedError/description": {
+          "source_sha256": "45dc276eed2c973fbfcdb69232be3ccc63d99c2abf2d70fdc2f6ca72279c7e18",
+          "translation": "При True неинтерактивный процесс запрашивает завершение с ошибкой на любую записанную ошибку, как нужно автоматическим тестам и запускам AI-control; при False он лишь пишет в лог записанную нефатальную ошибку и продолжает обслуживать остальных клиентов, а фатальная ошибка всегда запрашивает завершение с ошибкой."
+        },
         "/symbols/@id=setting.common.Common.GameName/description": {
           "source_sha256": "75a486c1d1e7dba9804fc9503a233d738fd39a69d7db1a239d4d6b3b78b1c0f0",
           "translation": "Имя игры, используемое в логах и заголовке окна"
@@ -11299,8 +11319,8 @@
           "translation": "Импортёр Engine под guard декодирует ACM в signed 16-bit PCM и использует общий проверяемый кодировщик Vorbis, сохраняя авторский путь как для WAV. Runtime-декодера ACM нет."
         },
         "/formats/@id=audio.format.acm/requirement": {
-          "source_sha256": "8eb6529ad003049d66290291b496b51e491c061ffce4476beb655ef39b54f3e3",
-          "translation": "Включите FO_AUDIO_ACM перед запеканием Interplay ACM версии 1 через baker Audio; по умолчанию опция OFF, запросы при выключенном импортёре падают с авторским путём."
+          "source_sha256": "167751219a5eaf0356358abe1599f2a6e8b0aa32bf362e9f42cce3a6e0f6cf2d",
+          "translation": "Включите FO_AUDIO_ACM перед запеканием Interplay ACM версии 1 через baker Audio; по умолчанию опция OFF."
         },
         "/formats/@id=audio.format.acm/role": {
           "source_sha256": "06d276f5ce04096942b0a2516868b2b19031a4af700cfb289229487bd55443c5",
@@ -11555,8 +11575,8 @@
           "translation": "Сфокусированные тесты доказывают преобразование и passthrough, а запекание во встраиваемом проекте доказывает, что его пакет действительно выбирает Audio и поставляет ресурсы, используемые скриптами."
         },
         "/validation_rules/@id=audio.validation.raw-copy/requirement": {
-          "source_sha256": "a4c21e2ae6a5f60f23384058023ba20f641d486fa6526db0d1eb3aff2d76a066",
-          "translation": "Запеките типичные PCM/float WAV, нативный Ogg и ACM при включённой опции, проверьте авторские пути, моно/стерео каналы ACM, счётчики и открытие всех результатов как Vorbis. При выключенном FO_AUDIO_ACM запросы ACM для коллекции и отдельного пути должны явно падать."
+          "source_sha256": "71e064d5e09a3b0906be0cd16edc60365451f0a9a259958e88487599f52e710d",
+          "translation": "Запеките типичные PCM/float WAV, нативный Ogg и ACM при включённой опции, проверьте авторские пути, моно/стерео каналы ACM, счётчики и открытие всех результатов как Vorbis."
         },
         "/validation_rules/@id=audio.validation.visible-client/name": {
           "source_sha256": "54306279de0fa8e5ba8e6f6c742d480f877b1501877252f1d1f614283d669dfd",
@@ -12240,8 +12260,8 @@
           "translation": "Runtime-backend-ы используют результаты reflection без запуска glslang."
         },
         "/baking_rules/@id=effect-format.baking.metadata/requirement": {
-          "source_sha256": "c4ccc720a6d4edad968b630f1b93ad09eaa1195718f143c7231f209be6f4d230",
-          "translation": "Каждый проход создаёт info-артефакт с нативными привязками [EffectInfo] и плотными слотами и числами ресурсов по стадиям в [EffectInfoSdl]."
+          "source_sha256": "0e2beaa0037e62045b03e1e933136486fdf08e8a9fa4e12d1796d7078eb36649",
+          "translation": "Каждый проход выпускает info-артефакт с [EffectInfo] нативных привязок, [EffectInfoSdl] плотных слотов по стадиям со счётчиками ресурсов и [EffectVertexInputs] со всеми живыми вершинными входами первой стадии как Location<N> = <тип GLSL> (вход без явного location записывается как Unlocated<N>)."
         },
         "/baking_rules/@id=effect-format.baking.native-flavors/name": {
           "source_sha256": "c4a480f458576ddc9200ad3f9b96af06867660c25ace1f2202ae0b9c66890cb5",
@@ -12278,6 +12298,18 @@
         "/baking_rules/@id=effect-format.baking.source-copy/requirement": {
           "source_sha256": "30e31431ca9afa1e2d24b2837159449f8c44e86b5d0447bf7e2abbcbd1d6e9c8",
           "translation": "После артефактов всех проходов исходный .fofx записывается в набор запечённых ресурсов."
+        },
+        "/baking_rules/@id=effect-format.baking.vertex-input-check/name": {
+          "source_sha256": "73a77ef5224c753fda1930770ec0ef5d332928f275718245fd9dba962bc47287",
+          "translation": "Проверка раскладки вершин"
+        },
+        "/baking_rules/@id=effect-format.baking.vertex-input-check/rationale": {
+          "source_sha256": "8c966af8df5d31edf7e7dd765ff91e8b96c2ec8ce00a02ad7b0bb7e6a60e8ee8",
+          "translation": "Эффект, прочитанный с чужой раскладкой вершин, рисует мусор или ломает создание pipeline на машине игрока, поэтому несовпадение должно останавливать запекание."
+        },
+        "/baking_rules/@id=effect-format.baking.vertex-input-check/requirement": {
+          "source_sha256": "3fe105e5262db502135933041bc56cc1219be7c9e96f89dc720902293a7cbbe2",
+          "translation": "EffectVertexInputs::Check сверяет записанные входы каждого прохода с Vertex2D (locations 0..3: vec3, vec4, vec2, vec2) или Vertex3D (locations 0..8). Он отклоняет отсутствующий выпеченный эффект, проход без [EffectVertexInputs], вход без явного location, location за пределами раскладки и тип, отличный от объявленного. Запекание применяет его с Vertex2D к каждому корневому FOFRM Effect авторских дескрипторов после запекания всех паков и к значениям Item.SpriteEffect при валидации прототипов и карт; ImGui, QuadSprite и Primitive делят Vertex2D, поэтому различие между ними не проверяется."
         },
         "/compile_limits/@id=effect-format.limit.model-bones/description": {
           "source_sha256": "bacba0ce72f7842465792adc012357a6733373794d1ea56cc4c6d3a2adec4712",
@@ -15223,8 +15255,8 @@
           "translation": "Общий decoder SpriteResource проверяет версионированное обрамление до потребления pixels или mesh-данных клиентом либо tool."
         },
         "/baking_rules/@id=image-format.baking.container-header/requirement": {
-          "source_sha256": "b8a865628910efb6cd4330aff8f04afd8cf4973e3168a15dbb5ca8826b30de6d",
-          "translation": "Ресурс спрайта v3 начинается uint8 magic43, uint8 version3 и uint8 числом направлений. Далее каждое направление записывает uint16 число кадров и uint32 общее время в миллисекундах; завершающий magic43 ограничивает точный диапазон байтов. Runtime отвергает прежние версии; пересобрать baker, клиентов и metadata вместе, полностью перезапечь изображения. MigrationRule Version повышен74→75."
+          "source_sha256": "c535d51f7ec1938fd411386b77afc705dc612e18b2d57a42cf57cb626a9d0fd3",
+          "translation": "Ресурс спрайта v4 начинается uint8 magic43, uint8 version4, uint8 числом направлений, затем uint16 длиной пути эффекта и столькими же байтами пути (нулевая длина: эффекта нет). Далее каждое направление записывает uint16 число кадров и uint32 общее время в миллисекундах; завершающий magic43 ограничивает точный диапазон байтов. Runtime отвергает прежние версии; пересобрать baker, клиентов и metadata вместе, полностью перезапечь изображения. MigrationRule Version повышен 90→92 вместе с изменением info эффектов, поэтому все эффекты тоже перепекаются."
         },
         "/baking_rules/@id=image-format.baking.direction-record/name": {
           "source_sha256": "aad1483fd86b8db83fa5843daef621757a1dc2eb6e050807217fb3a2bfd201a1",
@@ -15477,12 +15509,12 @@
           "translation": "Effect"
         },
         "/descriptor_fields/@id=image-format.field.effect/rationale": {
-          "source_sha256": "e1e4546edae3dfc3cb0c8874ed952d732dd15a9b5695c3c793717a9697b10830",
-          "translation": "Распознанный ключ должен действовать либо явно отклоняться; неработающего EffectName больше нет."
+          "source_sha256": "7b2bfbd5f3a5c530e0b34355de9870d4cbc3158e7bf5d62b8e1112c5a82855cb",
+          "translation": "Презентация, принадлежащая картинке, путешествует вместе с картинкой, а отдельная сущность всё ещё может её заменить."
         },
         "/descriptor_fields/@id=image-format.field.effect/requirement": {
-          "source_sha256": "957ea4aaa97fa69f62277cfc4148fb01549cdbec612e4b8d4718da3c8686e513",
-          "translation": "Effect удалён и отклоняется до разрешения источников, включая пустое значение и отсутствующий эффект. Render effect выбирает потребитель GUI/map/model/script; бейкер не сериализует эффекты ресурса. Отказ отмечен FO_TEMPORARY_COMPAT(FofrmRetiredEffect, \"2026-12-31\")."
+          "source_sha256": "85db71062aea423b2c56408e812c999827d4db8a2ef36818809bc4391c5f7c16",
+          "translation": "Путь ресурса эффекта отрисовки только в корневой секции, от корня ресурсов и с окончанием .fofx; пустое значение, не-.fofx и значение в секции HexDir/SquareDir отклоняются до разрешения источников. Путь сериализуется в ресурс спрайта, и рантайм привязывает эффект к загруженному спрайту и ко всем кадрам листа, поэтому картинка рисуется с ним в проходах карты, Mapper и GUI. Действует только собственный корневой ключ дескриптора: ссылки Frame, Frames и Source приносят пиксели и тайминг, но не свой эффект. Свойство SpriteEffect предмета карты по-прежнему сильнее него, а он сильнее эффекта прохода сущности. Запекание проверяет форму пути при разборе, затем, когда все паки запечены, требует, чтобы эффект существовал и читал только вершинные входы Vertex2D (проверка раскладки вершин из формата эффектов); клиент тоже ломает загрузку спрайта, если эффект не загружается."
         },
         "/descriptor_fields/@id=image-format.field.flattening/name": {
           "source_sha256": "c97a1e284c2202ec07a90500aad059ebd438b1823b6997c9ca86c9930417f80e",
@@ -16001,6 +16033,18 @@
           "source_sha256": "8ae2125bb6429d3d83dce045eefa979a0c76e5aa59edb26d8aab892ed0f68f77",
           "translation": "ReadSpriteResource отвергает неподдерживаемые версии, неверные длительности/число кадров, ошибочные обратные shared-ссылки, усечённые pixels/mesh и лишние данные. DefaultSpriteFactory создаёт atlas image для одного кадра/направления либо SpriteSheet с таймлайном каждого направления; shared-копии получают собственные размещение и движение."
         },
+        "/runtime_rules/@id=image-format.runtime.effect/name": {
+          "source_sha256": "6b7a68aa332384a6d5cb5ddc6c61a07e90cdd609093983ca017926d2a71e4f01",
+          "translation": "Привязка эффекта ресурса"
+        },
+        "/runtime_rules/@id=image-format.runtime.effect/rationale": {
+          "source_sha256": "f75b620af3f93dd28da18652fed24abbd72a60bc4c1529b158b59e07072e1ef5",
+          "translation": "Картинка несёт свою презентацию везде, где её рисуют, а предмет по-прежнему может заменить её через своё свойство."
+        },
+        "/runtime_rules/@id=image-format.runtime.effect/requirement": {
+          "source_sha256": "e4965da6f4c75bc342ccc31f2371657ee57845eb03c6103215de5866c956e192",
+          "translation": "Непустой сериализованный путь эффекта загружается как эффект QuadSprite при создании спрайта и привязывается к спрайту и ко всем кадрам SpriteSheet; копии его сохраняют. Отсутствующий или сломанный эффект ломает загрузку спрайта. Спрайты карты выбирают эффект так: свойство SpriteEffect предмета (читается при создании и при каждом изменении), затем эффект ресурса спрайта, затем эффект прохода сущности, затем умолчание прохода; GUI рисует эффектом ресурса раньше умолчания интерфейса."
+        },
         "/runtime_rules/@id=image-format.runtime.factory-coverage/name": {
           "source_sha256": "596e76a184c5ddf3ba2b8e2dfb15368aec39e8dc7c7bb310ae2dfacb536c31d9",
           "translation": "Граница расширений штатной factory"
@@ -16117,8 +16161,8 @@
           "translation": "Неперенесённые имена и опечатки должны останавливать запекание вместо молчаливого применения значений по умолчанию или обхода проверок через Source."
         },
         "/validation_rules/@id=image-format.validation.fofrm-names/requirement": {
-          "source_sha256": "1ab59586acceb62e04e71317ce15f2382c5dc5cc7168023a72abb144a161231f",
-          "translation": "До разрешения источников проверяются безымянный корень (направление 0), ненулевые HexDir/SquareDir активной геометрии, точные PascalCase-ключи и применимость полей. Source и Fps разрешены только в корне. Alias и Effect отклоняются с датированными маркерами миграции. Старые Dir-формы, именованный ноль, Count, прежние ключи кадров/дельт и неизвестные имена запрещены, без fallback."
+          "source_sha256": "318d3e2d5b89c55b6e8cd858523400c3bdf4c882566bb4d2505465d0d0741d83",
+          "translation": "До разрешения источников проверяются безымянный корень (направление 0), ненулевые HexDir/SquareDir активной геометрии, точные PascalCase-ключи и применимость полей. Source, Effect и Fps разрешены только в корне. Alias отклоняется с датированным маркером миграции. Старые Dir-формы, именованный ноль, Count, прежние ключи кадров/дельт и неизвестные имена запрещены, без fallback."
         },
         "/validation_rules/@id=image-format.validation.fofrm-nested-shared/name": {
           "source_sha256": "91bdbae94b791ba9f1b6171dddfb0e4ac8320fd6a95db63d23e0b65f341278f3",
@@ -16711,6 +16755,10 @@
           "source_sha256": "bc1513365e7604c60ab42986e2e235bf63ae81f5081ee66377dbc348d0a157ae",
           "translation": "Разрешает трассировку снарядов через все гексы, занятые предметом."
         },
+        "/properties/@id=map-format.property.Item.SpriteEffect/description": {
+          "source_sha256": "6f3f72396284a5126e66f12e29c377f7e6e1985459b50d7bc980eff10e4cc4ce",
+          "translation": "Ресурс эффекта, которым рисуется спрайт предмета на карте поверх собственного FOFRM-эффекта картинки и эффекта его прохода; пустое значение оставляет их"
+        },
         "/properties/@id=map-format.property.Item.Static/description": {
           "source_sha256": "5fd25d0321400cdb6825f1b256dbf52f6e3a41c4be58a508e6375fe045a30fb2",
           "translation": "Помечает данные предмета на карте как статическую декорацию, а не динамическую сущность предмета."
@@ -16788,6 +16836,14 @@
         "/properties/@id=map-format.property.Map.LocMapIndex/description": {
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
+        },
+        "/properties/@id=map-format.property.Map.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/properties/@id=map-format.property.Map.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
         },
         "/properties/@id=map-format.property.Map.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",
@@ -17232,8 +17288,8 @@
           "translation": "Максимальное число skin-bone matrices в одном combined draw batch."
         },
         "/compile_limits/@id=model-format.limit.layers/description": {
-          "source_sha256": "37491d57e93508ce5a0cf05d5f07ed1d13304dca25a937ec87d3747b7dec08ea",
-          "translation": "Число slots в каждом model-layer array и исключительная верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у Cut."
+          "source_sha256": "6eb8aeb61050d6420db4665bc4eca5da8a3023a420e2458e64388c58757897e7",
+          "translation": "Число slots в каждом model-layer array и исключающая верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у CutVolume и Sever."
         },
         "/compile_limits/@id=model-format.limit.textures/description": {
           "source_sha256": "fde26a77e4da1d0c6773a5d2f67d81ec66d494d72249e9cc20d9f92055f7227c",
@@ -17250,6 +17306,10 @@
         "/removed_legacy/@name=CalculateTangentSpace/description": {
           "source_sha256": "621b83c502a9201496b3abe2a4f15de2fda0cca7e4334cd8310bf536c28af6e6",
           "translation": "Mesh import настраивает ufbx для generation/normalization отсутствующих normals и tangents; directive .fo3d нет."
+        },
+        "/removed_legacy/@name=Cut/description": {
+          "source_sha256": "0dd53b7c89cd6623c1171ccb14446c1fa5ba22ddd85d5da05dcc3c58a5eeb512",
+          "translation": "Cut определял тип shape по числу вершин и связывал удаление геометрии с unskin-костями, управляемыми сферой; теперь объёмы классифицируются при выпечке, а разделение skin следует весам костей."
         },
         "/removed_legacy/@name=DrawSize/description": {
           "source_sha256": "56ff01715db1dd810a3a3d4fca0318e87d4f92553a9846541b8809a9c478334d",
@@ -17384,8 +17444,8 @@
           "translation": "Перемещение template или description может изменить contributed asset paths."
         },
         "/rules/@id=model-format.rule.relative-paths/requirement": {
-          "source_sha256": "34b7a9995c043e4c5992b5beb6b5424296d565387a4f6d67b5353d793e24bfa1",
-          "translation": "Model, Include, Attach, Cut разрешаются относительно declaring .fo3d; animation files — относительно concrete description, кроме ModelFile; particles/effects глобальны."
+          "source_sha256": "7e979dfaa34e0f1497794402507e9e85071f030ffef8a17e00436f3b35045fd6",
+          "translation": "Model, Include, Attach, CutVolume разрешаются относительно declaring .fo3d; animation files — относительно concrete description, кроме ModelFile; particles/effects глобальны."
         },
         "/rules/@id=model-format.rule.runtime-composition/name": {
           "source_sha256": "90226555fe900521224a6a4a31d59f71f842771294e8e95e218eb44e1c9e1bd8",
@@ -17444,8 +17504,8 @@
           "translation": "Текстуры моделей статические; многокадровые изображения и директива TextureAnimation отвергаются вместо неявного выбора первого кадра."
         },
         "/rules/@id=model-format.rule.texture-wire/requirement": {
-          "source_sha256": "ed0e44c52fe5573f08b30a95281a21d2a96026877e531ba18dbc8c70e2b88d9b",
-          "translation": "LFMODINF schema 5 хранит имя текстуры, меш и слот без флага анимации. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
+          "source_sha256": "d09aa5bb01dcd94ebb8a9a8390f0b1ca8cf03f26cb52de97cfbecf29f46a4bcd",
+          "translation": "LFMODINF schema 6 хранит имя текстуры, меш и слот без флага анимации, а каждый link хранит cut-объёмы как запечённые примитивы и sever. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
         },
         "/rules/@id=model-format.rule.validation-boundary/name": {
           "source_sha256": "a85b39052525b1a4847f90f005ab12ab8268bce08e53d07077416c73e12e0852",
@@ -17549,13 +17609,13 @@
           "source_sha256": "6e46b905a45732fd657d978c7ba980bc125ccad3724ffe9210070cb74e23267d",
           "translation": "С Link child присоединяется к одной parent bone; без него одноимённые child/parent bones образуют shared-skeleton attachment. У direct FBX/OBJ child нет description-level коррекции scale, поэтому static extent должен находиться между Baking.ModelAttachmentMinExtent и Baking.ModelAttachmentMaxExtent."
         },
-        "/tokens/@id=model-format.token.cut/description": {
-          "source_sha256": "b5d6b2a4001f54533fdd5c5474265f26a395f7e2a8313dbca715f2d5d7529fba",
-          "translation": "Добавляет baked cut volumes в выбранные composed-mesh layers. Дефис разделяет lists, - пропускает unskin fields, ~ обращает unskin shape."
+        "/tokens/@id=model-format.token.cut-volume/description": {
+          "source_sha256": "a7986a31b8a78b568a39e3dacb19d939c38eea4bfe79d2dee9a9d2a721b4c8be",
+          "translation": "Удаляет геометрию внутри baked cut primitives из мешей выбранных layers. Дефис разделяет списки layers и shapes; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка. Каждый выбранный drawable shape должен быть статическим box (все вершины в углах его локальных bounds) или осевым ellipsoid вокруг центра bounds."
         },
-        "/tokens/@id=model-format.token.cut/runtime_effect": {
-          "source_sha256": "d37fd8bcbca8ea21794541a43c38e95fdca1b38ac5909b5dd77f6a39379867f2",
-          "translation": "Combined geometry внутри или снаружи shapes удаляется; optional paired bones управляют unskin."
+        "/tokens/@id=model-format.token.cut-volume/runtime_effect": {
+          "source_sha256": "ded6d1cd2ba747c8f653fa5b8c9a5100f159514f71bdb85f75c85fc41f677d52",
+          "translation": "Каждый меш выбранного layer теряет часть внутри примитивов; треугольник, пересечённый без вершин внутри, сначала делится до шести раз, разрезанное ребро получает одну общую интерполированную вершину, меш остаётся индексированным и рисуется с обеих сторон, чтобы была видна его внутренняя сторона."
         },
         "/tokens/@id=model-format.token.disable-backward/description": {
           "source_sha256": "5d94d32c7e2e649f0b2b05197f89d503c6488575b1a04f692a26fb9709e4f08d",
@@ -17692,6 +17752,14 @@
         "/tokens/@id=model-format.token.scale-set/runtime_effect": {
           "source_sha256": "7e85364e191c9376df5ca5cf046c59f0295c2aede4eb03704441711fdd8c113b",
           "translation": "Ненулевое value создаёт uniform scale transform."
+        },
+        "/tokens/@id=model-format.token.sever/description": {
+          "source_sha256": "5be3f9f3265822ba1565ab1aaeca1f3ff53b0fba374ce8b58550b7e57e7b8c67",
+          "translation": "Отделяет skin поддерева кости от остального скелета в мешах выбранных layers. Кость должна существовать в модели объявляющего description; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка."
+        },
+        "/tokens/@id=model-format.token.sever/runtime_effect": {
+          "source_sha256": "caa05f31108e3edaaa8ee2ecca4fdf34aeac65df4d05fffb3df36c253aa4aff8",
+          "translation": "Вершина принадлежит поддереву, если ему принадлежит не меньше половины её skin weight; треугольники на этой границе разрезаются по ней на совпадающие вершины обеих сторон, и каждая вершина сохраняет влияния только своей стороны, поэтому части расходятся без растяжения на любом attachment с общим скелетом."
         },
         "/tokens/@id=model-format.token.state-alias/description": {
           "source_sha256": "81b16b6fded61b59012501f07cc965932b663890d4dad5b850a8f2097569aa6e",
@@ -20183,6 +20251,10 @@
           "source_sha256": "bc1513365e7604c60ab42986e2e235bf63ae81f5081ee66377dbc348d0a157ae",
           "translation": "Разрешает трассировку снарядов через все гексы, занятые предметом."
         },
+        "/properties/@id=prototype-format.property.Item.SpriteEffect/description": {
+          "source_sha256": "6f3f72396284a5126e66f12e29c377f7e6e1985459b50d7bc980eff10e4cc4ce",
+          "translation": "Ресурс эффекта, которым рисуется спрайт предмета на карте поверх собственного FOFRM-эффекта картинки и эффекта его прохода; пустое значение оставляет их"
+        },
         "/properties/@id=prototype-format.property.Item.Static/description": {
           "source_sha256": "5fd25d0321400cdb6825f1b256dbf52f6e3a41c4be58a508e6375fe045a30fb2",
           "translation": "Помечает данные предмета на карте как статическую декорацию, а не динамическую сущность предмета."
@@ -20280,6 +20352,14 @@
         "/properties/@id=prototype-format.property.Map.LocMapIndex/description": {
           "source_sha256": "edc543ed913945fdf817c99f20c8174c2f26112564f57b9a1d30a42ba8ba5d59",
           "translation": "Индекс с нуля этой карты в списке карт владеющей локации."
+        },
+        "/properties/@id=prototype-format.property.Map.ManualScroll/description": {
+          "source_sha256": "5b5903944bf832344d8fece75395b8ff4c4f54ada8612ac21bc9dc283b7e1429",
+          "translation": "Направления ручной прокрутки, которым представление карты клиента следует каждый кадр; их задаёт ввод, а представление только потребляет"
+        },
+        "/properties/@id=prototype-format.property.Map.ManualScrollSpeed/description": {
+          "source_sha256": "5b764e3bf011fc23509995e193e1dc8753ce0816b04b517923f7c269b6975585",
+          "translation": "Скорость ручной прокрутки в пикселях в секунду, ноль или больше; новое представление карты начинает с настройки Hex.ScrollSpeed, ноль останавливает ручную прокрутку"
         },
         "/properties/@id=prototype-format.property.Map.MapDayColor/description": {
           "source_sha256": "7d45ea8d535569211311209d1e1b090eff8bd95a7711ad597fe4674d6b8c39f3",

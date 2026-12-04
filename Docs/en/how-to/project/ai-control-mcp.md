@@ -197,7 +197,7 @@ The adapter keeps the [protocol security boundary](../ai-control-protocol.md#sec
 | `binarySearchDirs` | Project-relative directories searched recursively; the newest matching file wins, so a stale copy never runs instead of a fresh build. Default `Binaries`, `Build`, `Workspace` |
 | `binaryEnvTemplate` | Optional variable naming an explicit binary, `{ROLE}` replaced by the upper-case role |
 | `bridge` | Setting names of the project's bridge. Without it, launches register no endpoints |
-| `nonInteractive` | Set `Common.NonInteractive` when the bridge is enabled, so an error dialog cannot block an unattended run; default `true` |
+| `nonInteractive` | Set `Common.NonInteractive` and `Common.FatalOnReportedError` when the bridge is enabled, so an error dialog cannot block an unattended run and any reported error ends it; default `true` |
 
 Unknown keys fail the profile. For `embedded-clients` roles the launcher sets `Server.AutoStartClientOnServer` to `clientCount` and registers one endpoint per client at `bridgePort + index * bridgePortStride`; more than one client needs `portStrideSetting`. Launch arguments add `subConfigs`, scalar `settings` overrides, `clientCount`, `bridge: false`, `bridgeHost`, `bridgePort`, `bridgePortStride`, `binaryPath`, `workingDirectory`, `waitForBridge`, `timeoutMs` and `selectFirstEndpoint`. The result includes the command line, the endpoints, the readiness probe and the binary's `.build-hash` stamp written beside it by the build.
 
