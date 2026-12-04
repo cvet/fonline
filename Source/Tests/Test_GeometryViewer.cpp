@@ -35,7 +35,7 @@ namespace GeometryViewerTests
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
-            _viewer = safe_alloc::make_unique<GeometryViewer>(_mapper.as_ptr(), &_mapper->SprMngr, &_mapper->ResMngr);
+            _viewer = safe_alloc::make_unique<GeometryViewer>(_mapper.as_ptr(), &_mapper->SprMngr, &_mapper->ResMngr, &_mapper->CritterFrames);
             _viewer->SetVisible(true);
             _viewer->SetFillViewport(true);
         }
@@ -1015,7 +1015,7 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
     SECTION("APrototypeSelectionComesBack")
     {
         {
-            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
             viewer.SetLayers(static_cast<uint8_t>(SpriteGeometryLayer::Box) | static_cast<uint8_t>(SpriteGeometryLayer::Strips));
             viewer.SetGridVisible(false);
             viewer.Select(bench_proto, mdir {70});
@@ -1031,7 +1031,7 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
             viewer.SaveSettings();
         }
 
-        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK(restored.GetSelectedProto() == bench_proto);
         CHECK(restored.GetSelectedDir() == mdir {70});
@@ -1053,12 +1053,12 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
     SECTION("APictureSelectionComesBack")
     {
         {
-            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
             viewer.Select(wide_pic);
             viewer.SaveSettings();
         }
 
-        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK(restored.GetSelectedPicture() == wide_pic);
         CHECK_FALSE(restored.GetSelectedProto());
@@ -1073,7 +1073,7 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
             store.SetString("SelectedProto", "RemovedProto");
         }
 
-        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK_FALSE(restored.GetSelectedPicture());
         CHECK_FALSE(restored.GetSelectedProto());
@@ -1082,7 +1082,7 @@ TEST_CASE("GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore")
 
     SECTION("TheDefaultsApplyWithoutAStore")
     {
-        GeometryViewer fresh {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer fresh {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK(fresh.GetTab() == GeometryViewerTab::Pictures);
         CHECK(fresh.GetZoom() == 1.0f);
@@ -1283,7 +1283,7 @@ TEST_CASE("GeometryViewerKeepsTheWidthOfItsList")
 
     SECTION("TheWidthIsKeptWithinItsLimits")
     {
-        GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
         float32_t default_width {viewer.GetListWidth()};
 
         CHECK(default_width == 260.0f);
@@ -1301,12 +1301,12 @@ TEST_CASE("GeometryViewerKeepsTheWidthOfItsList")
     SECTION("TheWidthComesBackFromTheSettings")
     {
         {
-            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
             viewer.SetListWidth(410.0f);
             viewer.SaveSettings();
         }
 
-        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK(restored.GetListWidth() == 410.0f);
     }
@@ -1318,7 +1318,7 @@ TEST_CASE("GeometryViewerKeepsTheWidthOfItsList")
             store.SetFloat("ListWidth", 99999.0);
         }
 
-        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
         CHECK(restored.GetListWidth() == 720.0f);
     }
@@ -1408,6 +1408,736 @@ TEST_CASE("GeometryViewerShowsAPrototypeWithAPictureOfItsOwn")
         CHECK_THROWS(viewer.Select(angle_pic, mapper.Hashes.to_hashed_string("NoSuchPrototype"), mdir {0}));
         CHECK_THROWS(viewer.Select(mapper.Hashes.to_hashed_string("gfx/no_geometry.fofrm"), harness.Picture(GEOMETRY_BENCH), mdir {0}));
     }
+}
+
+namespace GeometryViewerTests
+{
+    auto ToMapHex(ipos32 raw_hex) -> mpos
+    {
+        return mpos {numeric_cast<mcoord_t>(raw_hex.x), numeric_cast<mcoord_t>(raw_hex.y)};
+    }
+
+    auto GetRawHex(ipos32 offset) -> ipos32
+    {
+        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+
+        return ipos32 {origin.x + offset.x, origin.y + offset.y};
+    }
+
+    auto GetOffsetRow(ipos32 offset) -> int32_t
+    {
+        return GeometryHelper::GetHexScreenRow(ToMapHex(GetRawHex(offset)));
+    }
+
+    // The offsets of the grid around the main hex, as the viewer draws them
+    auto GetGridOffsets() -> vector<ipos32>
+    {
+        vector<ipos32> offsets {};
+        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+
+        for (int32_t y {-GeometryViewer::GridRadius}; y <= GeometryViewer::GridRadius; y++) {
+            for (int32_t x {-GeometryViewer::GridRadius}; x <= GeometryViewer::GridRadius; x++) {
+                if (GeometryHelper::GetDistance(origin, GetRawHex(ipos32 {x, y})) <= GeometryViewer::GridRadius) {
+                    offsets.emplace_back(ipos32 {x, y});
+                }
+            }
+        }
+
+        return offsets;
+    }
+
+    // A grid hex whose screen row passes the test, for placing the figure behind or in front of an item
+    auto FindGridOffset(const function<bool(int32_t)>& row_test) -> ipos32
+    {
+        for (const ipos32& offset : GetGridOffsets()) {
+            if (row_test(GetOffsetRow(offset))) {
+                return offset;
+            }
+        }
+
+        FAIL("No grid hex has the wanted screen row");
+
+        return ipos32 {};
+    }
+
+    auto GetEntryKinds(const vector<GeometryViewerDrawEntry>& entries) -> vector<GeometryViewerDrawKind>
+    {
+        vector<GeometryViewerDrawKind> kinds {};
+
+        for (const GeometryViewerDrawEntry& entry : entries) {
+            kinds.emplace_back(entry.Kind);
+        }
+
+        return kinds;
+    }
+
+    auto GetStripRows(const vector<ItemStrip>& strips) -> vector<int32_t>
+    {
+        vector<int32_t> rows {};
+
+        for (const ItemStrip& strip : strips) {
+            rows.emplace_back(GeometryHelper::GetHexScreenRow(strip.Hex));
+        }
+
+        return rows;
+    }
+
+    auto GetCurrentStrips(GeometryViewer& viewer, hstring picture) -> vector<ItemStrip>
+    {
+        const SpriteGeometryAngle& angle {viewer.GetResolvedGeometry()->Angles[viewer.GetAngleIndex()]};
+        mpos virtual_hex {ToMapHex(SpriteGeometryOverlay::VirtualHex)};
+        msize virtual_size {numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.width), numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.height)};
+
+        return ItemFootprint::GetAngleStrips(picture, angle, virtual_hex, virtual_size);
+    }
+}
+
+TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+
+    viewer.Select(harness.Picture(BakerTests::STRIP_SPRITE_PATH));
+
+    SECTION("TheFigureIsHiddenUntilAskedForAndStandsInFrontOfTheItem")
+    {
+        CHECK_FALSE(viewer.IsFigureShown());
+        CHECK_FALSE(viewer.HasFigureSprite());
+        REQUIRE(std::ranges::find(viewer.GetCritterProtos(), harness.Picture(CRITTER_A)) != viewer.GetCritterProtos().end());
+        CHECK(viewer.GetDrawOrder().size() == GetCurrentStrips(viewer, viewer.GetSelectedPicture()).size());
+
+        viewer.SetFigureShown(true);
+
+        CHECK(viewer.IsFigureShown());
+        CHECK(viewer.GetFigureDir() == GeometryViewer::DefaultFigureDir);
+        CHECK(GetOffsetRow(viewer.GetFigureOffset()) > GetOffsetRow(ipos32 {}));
+        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+        CHECK_FALSE(viewer.IsFigureBlocked());
+
+        // A critter without a model has no art, so the silhouette stands in
+        viewer.SelectFigureProto(harness.Picture(CRITTER_A));
+
+        CHECK(viewer.GetFigureProto() == harness.Picture(CRITTER_A));
+        CHECK_FALSE(viewer.HasFigureSprite());
+
+        CHECK_THROWS(viewer.SelectFigureProto(harness.Picture(GEOMETRY_BENCH)));
+        CHECK(viewer.GetFigureProto() == harness.Picture(CRITTER_A));
+
+        viewer.SelectFigureProto(hstring {});
+
+        CHECK_FALSE(viewer.GetFigureProto());
+    }
+
+    SECTION("EveryDirectionMovesToTheNeighbourItNames")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(ipos32 {});
+
+        // The names of the buttons follow the screen: dir 0 is north-east and the rest go clockwise
+        constexpr array<pair<int32_t, int32_t>, 6> screen_signs {pair<int32_t, int32_t> {1, -1}, pair<int32_t, int32_t> {1, 0}, pair<int32_t, int32_t> {1, 1}, pair<int32_t, int32_t> {-1, 1}, pair<int32_t, int32_t> {-1, 0}, pair<int32_t, int32_t> {-1, -1}};
+
+        for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+            INFO(dir);
+
+            ipos32 expected {origin};
+            GeometryHelper::MoveHexByDirUnsafe(expected, mdir(hdir(dir)));
+
+            viewer.SetFigureOffset(ipos32 {});
+
+            REQUIRE(viewer.MoveFigure(dir));
+            CHECK(viewer.GetFigureOffset() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+
+            ipos32 screen {GeometryHelper::GetHexOffset(origin, expected)};
+            CHECK(((screen.x > 0) - (screen.x < 0)) == screen_signs[numeric_cast<size_t>(dir)].first);
+            CHECK(((screen.y > 0) - (screen.y < 0)) == screen_signs[numeric_cast<size_t>(dir)].second);
+        }
+
+        // A direction wraps, and moving back along the opposite direction returns
+        viewer.SetFigureOffset(ipos32 {});
+
+        REQUIRE(viewer.MoveFigure(1 + GameSettings::MAP_DIR_COUNT));
+        REQUIRE(viewer.MoveFigure(4));
+        CHECK(viewer.GetFigureOffset() == ipos32 {});
+    }
+
+    SECTION("TheFigureStaysOnTheGrid")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(ipos32 {});
+
+        int32_t steps {0};
+
+        while (viewer.MoveFigure(1)) {
+            steps++;
+
+            REQUIRE(steps <= GeometryViewer::GridRadius);
+        }
+
+        CHECK(steps == GeometryViewer::GridRadius);
+
+        ipos32 edge {viewer.GetFigureOffset()};
+
+        CHECK_FALSE(viewer.MoveFigure(1));
+        CHECK(viewer.GetFigureOffset() == edge);
+        CHECK_THROWS(viewer.SetFigureOffset(ipos32 {GeometryViewer::GridRadius + 1, GeometryViewer::GridRadius + 1}));
+        CHECK(viewer.GetFigureOffset() == edge);
+    }
+
+    SECTION("TheMouseTakesTheFigureToTheHexUnderIt")
+    {
+        viewer.SetFigureShown(true);
+
+        ipos32 target {GetGridOffsets().back()};
+        ipos32 centre {GeometryHelper::GetHexOffset(origin, GetRawHex(target))};
+
+        CHECK(viewer.PlaceFigureAt(centre));
+        CHECK(viewer.GetFigureOffset() == target);
+
+        // A position over no hex of the grid leaves the figure where it is
+        CHECK_FALSE(viewer.PlaceFigureAt(ipos32 {5000, 5000}));
+        CHECK(viewer.GetFigureOffset() == target);
+
+        // Placing the figure picks no hex to inspect, and a plain click still does
+        CHECK_FALSE(viewer.GetInspectedHex().has_value());
+
+        viewer.InspectHexAt(ipos32 {});
+
+        REQUIRE(viewer.GetInspectedHex().has_value());
+        CHECK(viewer.GetFigureOffset() == target);
+    }
+
+    SECTION("TheFacingWrapsAndTheResetStandsTheFigureInFront")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureDir(-1);
+
+        CHECK(viewer.GetFigureDir() == GameSettings::MAP_DIR_COUNT - 1);
+
+        viewer.SetFigureDir(GameSettings::MAP_DIR_COUNT);
+
+        CHECK(viewer.GetFigureDir() == 0);
+
+        viewer.SetFigureOffset(ipos32 {});
+        viewer.ResetFigure();
+
+        CHECK(viewer.GetFigureDir() == GeometryViewer::DefaultFigureDir);
+        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+    }
+
+    SECTION("TheKeysMoveAndTurnTheFigureWhileTheViewHasTheFocus")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(ipos32 {});
+        harness.Frame(2);
+
+        ImGuiIO& io {ImGui::GetIO()};
+        ipos32 expected {origin};
+        GeometryHelper::MoveHexByDirUnsafe(expected, mdir(hdir(1)));
+
+        // D is the east neighbour; Shift turns the figure to that side instead of moving it
+        io.AddKeyEvent(ImGuiMod_Shift, true);
+        io.AddKeyEvent(ImGuiKey_D, true);
+        harness.Frame();
+        io.AddKeyEvent(ImGuiKey_D, false);
+        io.AddKeyEvent(ImGuiMod_Shift, false);
+        harness.Frame();
+
+        CHECK(viewer.GetFigureDir() == 1);
+        CHECK(viewer.GetFigureOffset() == ipos32 {});
+
+        io.AddKeyEvent(ImGuiKey_D, true);
+        harness.Frame();
+        io.AddKeyEvent(ImGuiKey_D, false);
+        harness.Frame();
+
+        CHECK(viewer.GetFigureOffset() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+
+        // A hidden figure ignores the keys
+        viewer.SetFigureShown(false);
+        viewer.SetFigureOffset(ipos32 {});
+        harness.Frame();
+        io.AddKeyEvent(ImGuiKey_D, true);
+        harness.Frame();
+        io.AddKeyEvent(ImGuiKey_D, false);
+        harness.Frame();
+
+        CHECK(viewer.GetFigureOffset() == ipos32 {});
+    }
+}
+
+TEST_CASE("GeometryViewerMarksTheFigureInsideTheEffectiveFootprint")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+    MapperEngine& mapper {harness.Mapper()};
+
+    hstring bench_proto {harness.Picture(GEOMETRY_BENCH)};
+    viewer.Select(bench_proto, mdir {0});
+    viewer.SetFigureShown(true);
+
+    ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+    auto geometry {viewer.GetResolvedGeometry()};
+    REQUIRE(geometry);
+
+    // Angle 0 of the bench claims the main hex and its east neighbour
+    vector<ipos32> hexes {SpriteGeometryHelper::GetWalkOrder(geometry->Angles[0].MultihexLines, origin)};
+    REQUIRE(hexes.size() == 2);
+
+    SECTION("EveryHexOfTheFootprintBlocksTheFigure")
+    {
+        for (const ipos32& hex : hexes) {
+            viewer.SetFigureOffset(ipos32 {hex.x - origin.x, hex.y - origin.y});
+
+            CHECK(viewer.IsFigureBlocked());
+        }
+
+        ipos32 west {origin};
+        GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
+        viewer.SetFigureOffset(ipos32 {west.x - origin.x, west.y - origin.y});
+
+        CHECK_FALSE(viewer.IsFigureBlocked());
+
+        // A frame draws the crossed-out hex and the one that is free
+        harness.Frame(2);
+    }
+
+    SECTION("TheMarkFollowsTheAngleOfTheItem")
+    {
+        viewer.SetFigureOffset(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
+
+        REQUIRE(viewer.IsFigureBlocked());
+
+        // At the angle 60 the bench turns away from the east neighbour
+        viewer.SelectAngle(1);
+
+        vector<ipos32> turned {SpriteGeometryHelper::GetWalkOrder(geometry->Angles[1].MultihexLines, origin)};
+
+        CHECK(viewer.IsFigureBlocked() == (std::ranges::find(turned, hexes[1]) != turned.end()));
+    }
+
+    SECTION("TheMarkFollowsTheOverrideOfThePrototypeAndNotTheBakedFootprint")
+    {
+        hstring override_proto {harness.Picture(GEOMETRY_BENCH_OVERRIDE)};
+        viewer.Select(override_proto, mdir {0});
+
+        ipos32 west {origin};
+        GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
+
+        // The override claims the west neighbour and not the east one that the baked footprint holds
+        viewer.SetFigureOffset(ipos32 {west.x - origin.x, west.y - origin.y});
+
+        CHECK(viewer.IsFigureBlocked());
+
+        viewer.SetFigureOffset(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
+
+        CHECK_FALSE(viewer.IsFigureBlocked());
+    }
+
+    SECTION("ATryOnThatGrowsTheFootprintBlocksTheNewHexes")
+    {
+        hstring wide_pic {harness.Picture(BakerTests::WIDE_STRIP_SPRITE_PATH)};
+        auto wide_geometry {mapper.GetSpriteGeometry(wide_pic)};
+        REQUIRE(wide_geometry);
+
+        viewer.Select(bench_proto, mdir {0});
+        viewer.SetTryOnEnabled(true);
+        viewer.SetTryOnBox(wide_geometry->Box);
+        REQUIRE(viewer.GetAngleDiffs()[0].Added.size() == 1);
+
+        ipos32 added {viewer.GetAngleDiffs()[0].Added.front()};
+        viewer.SetFigureOffset(added);
+
+        CHECK(viewer.IsFigureBlocked());
+
+        viewer.ResetTryOn();
+
+        CHECK_FALSE(viewer.IsFigureBlocked());
+    }
+}
+
+TEST_CASE("GeometryViewerDrawsTheFigureAndTheItemStripsInTheClientOrder")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    hstring bench_pic {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+    hstring bench_proto {harness.Picture(GEOMETRY_BENCH)};
+
+    viewer.Select(bench_proto, mdir {0});
+
+    vector<ItemStrip> strips {GetCurrentStrips(viewer, bench_pic)};
+    REQUIRE(strips.size() == 2);
+
+    vector<int32_t> rows {GetStripRows(strips)};
+    int32_t min_row {*std::ranges::min_element(rows)};
+    int32_t max_row {*std::ranges::max_element(rows)};
+
+    SECTION("WithoutAFigureOnlyTheItemIsInTheOrder")
+    {
+        REQUIRE(viewer.GetDrawOrder().size() == 2);
+        CHECK(GetEntryKinds(viewer.GetDrawOrder()) == vector<GeometryViewerDrawKind> {GeometryViewerDrawKind::ItemStrip, GeometryViewerDrawKind::ItemStrip});
+
+        harness.Frame(2);
+    }
+
+    SECTION("AFigureOnARowBehindTheItemIsDrawnBeforeEveryStrip")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row < min_row; }));
+
+        const auto& order {viewer.GetDrawOrder()};
+
+        REQUIRE(order.size() == 3);
+        CHECK(order.front().Kind == GeometryViewerDrawKind::Figure);
+        CHECK(order[1].Kind == GeometryViewerDrawKind::ItemStrip);
+        CHECK(order[2].Kind == GeometryViewerDrawKind::ItemStrip);
+
+        harness.Frame(2);
+    }
+
+    SECTION("AFigureOnARowInFrontOfTheItemIsDrawnAfterEveryStrip")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row > max_row; }));
+
+        const auto& order {viewer.GetDrawOrder()};
+
+        REQUIRE(order.size() == 3);
+        CHECK(order[0].Kind == GeometryViewerDrawKind::ItemStrip);
+        CHECK(order[1].Kind == GeometryViewerDrawKind::ItemStrip);
+        CHECK(order.back().Kind == GeometryViewerDrawKind::Figure);
+
+        harness.Frame(2);
+    }
+
+    SECTION("TheStripsOfTheBenchShareOneRowSoNoRowLiesBetweenThem")
+    {
+        // The bench lies along a row, so a figure is either behind both strips or in front of both
+        CHECK(min_row == max_row);
+    }
+
+    SECTION("OnTheSameRowTheKeyOfTheClientDecidesNotTheHexColumn")
+    {
+        // A hex on the row of the first strip, some columns to its left, where a critter is still drawn in front of an item
+        ipos32 strip_hex {numeric_cast<int32_t>(strips[0].Hex.x), numeric_cast<int32_t>(strips[0].Hex.y)};
+        ipos32 left_hex {strip_hex.x - 2, strip_hex.y + 1};
+
+        REQUIRE(GeometryHelper::GetHexScreenRow(ToMapHex(left_hex)) == GeometryHelper::GetHexScreenRow(strips[0].Hex));
+
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(ipos32 {left_hex.x - SpriteGeometryOverlay::VirtualHex.x, left_hex.y - SpriteGeometryOverlay::VirtualHex.y});
+
+        const auto& order {viewer.GetDrawOrder()};
+        REQUIRE(order.size() == 3);
+
+        // Every entry carries the key of the client for its hex and slot, and the order is that of the keys
+        for (const GeometryViewerDrawEntry& entry : order) {
+            if (entry.Kind == GeometryViewerDrawKind::Figure) {
+                CHECK(entry.Key == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, ToMapHex(left_hex), 0));
+            }
+            else {
+                CHECK(entry.Key == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, strips[entry.StripIndex].Hex, 0));
+            }
+        }
+
+        CHECK(std::ranges::is_sorted(order, [](const GeometryViewerDrawEntry& left, const GeometryViewerDrawEntry& right) { return left.Key < right.Key; }));
+
+        // The critter slot is nearer than the item slot, so on the row of a strip the figure follows it
+        size_t figure_position {0};
+        size_t strip_position {0};
+
+        for (size_t i {0}; i < order.size(); i++) {
+            if (order[i].Kind == GeometryViewerDrawKind::Figure) {
+                figure_position = i;
+            }
+            else if (order[i].StripIndex == 0) {
+                strip_position = i;
+            }
+        }
+
+        CHECK(figure_position > strip_position);
+    }
+
+    SECTION("ATileAndAFlatItemAreDrawnWholeUnderACritterWhateverItsRow")
+    {
+        viewer.SetFigureShown(true);
+        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row < min_row; }));
+
+        for (auto [proto_name, item_order] : {pair<string_view, DrawOrderType> {GEOMETRY_BENCH_TILE, DrawOrderType::Tile}, pair<string_view, DrawOrderType> {GEOMETRY_BENCH_FLAT, DrawOrderType::FlatItemPreLight}}) {
+            INFO(proto_name);
+
+            viewer.Select(harness.Picture(proto_name), mdir {0});
+
+            const auto& order {viewer.GetDrawOrder()};
+
+            // The selection keeps the figure where it stands, so it is behind the item here and is still drawn over it
+            REQUIRE(order.size() == 2);
+            CHECK(order[0].Kind == GeometryViewerDrawKind::Item);
+            CHECK(order[0].Key == MapSpriteList::MakeDrawOrderPos(item_order, ToMapHex(SpriteGeometryOverlay::VirtualHex), 0));
+            CHECK(order[1].Kind == GeometryViewerDrawKind::Figure);
+
+            harness.Frame(2);
+        }
+    }
+
+    SECTION("APictureWithoutAPrototypeIsCutByTheBakedStrips")
+    {
+        viewer.Select(bench_pic);
+        viewer.SetFigureShown(true);
+
+        CHECK(viewer.GetDrawOrder().size() == 3);
+    }
+}
+
+TEST_CASE("GeometryViewerBuildDrawOrderUsesTheClientKey")
+{
+    mpos item_hex {50, 50};
+    vector<ItemStrip> strips {};
+    strips.emplace_back(ItemStrip {.Hex = mpos {50, 50}, .Left = std::numeric_limits<int32_t>::min(), .Right = 0});
+    strips.emplace_back(ItemStrip {.Hex = mpos {52, 49}, .Left = 0, .Right = 40});
+    strips.emplace_back(ItemStrip {.Hex = mpos {54, 48}, .Left = 40, .Right = std::numeric_limits<int32_t>::max()});
+
+    SECTION("WithoutAFigureEveryStripKeepsItsOwnKey")
+    {
+        auto order {GeometryViewer::BuildDrawOrder(DrawOrderType::Item, 3, strips, std::nullopt)};
+
+        REQUIRE(order.size() == 3);
+
+        for (const GeometryViewerDrawEntry& entry : order) {
+            CHECK(entry.Kind == GeometryViewerDrawKind::ItemStrip);
+            CHECK(entry.Key == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, strips[entry.StripIndex].Hex, 3));
+        }
+
+        CHECK(std::ranges::is_sorted(order, [](const GeometryViewerDrawEntry& left, const GeometryViewerDrawEntry& right) { return left.Key < right.Key; }));
+    }
+
+    SECTION("AnItemWithoutStripsIsOneWholeEntryAtTheItemHex")
+    {
+        auto order {GeometryViewer::BuildDrawOrder(DrawOrderType::FlatItemAfterLight, -2, {}, mpos {40, 60})};
+
+        REQUIRE(order.size() == 2);
+        CHECK(order[0].Kind == GeometryViewerDrawKind::Item);
+        CHECK(order[0].Key == MapSpriteList::MakeDrawOrderPos(DrawOrderType::FlatItemAfterLight, item_hex, -2));
+        CHECK(order[1].Kind == GeometryViewerDrawKind::Figure);
+        CHECK(order[1].Key == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, mpos {40, 60}, 0));
+    }
+
+    SECTION("TheSlotOutranksTheSubLayerAndTheRowOutranksTheSlot")
+    {
+        // On one row a critter follows an item whatever the sub-layer of the item
+        auto same_row {GeometryViewer::BuildDrawOrder(DrawOrderType::Item, std::numeric_limits<int8_t>::max(), strips, mpos {48, 51})};
+
+        REQUIRE(GeometryHelper::GetHexScreenRow(mpos {48, 51}) == GeometryHelper::GetHexScreenRow(strips[0].Hex));
+        REQUIRE(same_row.size() == 4);
+        CHECK(same_row.back().Kind == GeometryViewerDrawKind::Figure);
+
+        // On a row behind it goes first, and on a row in front it goes last
+        auto behind {GeometryViewer::BuildDrawOrder(DrawOrderType::Item, std::numeric_limits<int8_t>::min(), strips, mpos {50, 40})};
+        auto in_front {GeometryViewer::BuildDrawOrder(DrawOrderType::Item, std::numeric_limits<int8_t>::min(), strips, mpos {50, 60})};
+
+        CHECK(behind.front().Kind == GeometryViewerDrawKind::Figure);
+        CHECK(in_front.back().Kind == GeometryViewerDrawKind::Figure);
+    }
+
+    SECTION("AFigureOnARowBetweenTwoStripsIsDrawnBetweenThem")
+    {
+        // A strip on each of two rows (75 and 77) and a figure on the row between
+        vector<ItemStrip> rows {};
+        rows.emplace_back(ItemStrip {.Hex = mpos {50, 50}, .Left = std::numeric_limits<int32_t>::min(), .Right = 0});
+        rows.emplace_back(ItemStrip {.Hex = mpos {50, 52}, .Left = 0, .Right = std::numeric_limits<int32_t>::max()});
+
+        auto order {GeometryViewer::BuildDrawOrder(DrawOrderType::Item, 0, rows, mpos {50, 51})};
+
+        REQUIRE(order.size() == 3);
+        CHECK(order[0].Kind == GeometryViewerDrawKind::ItemStrip);
+        CHECK(order[0].StripIndex == 0);
+        CHECK(order[1].Kind == GeometryViewerDrawKind::Figure);
+        CHECK(order[2].Kind == GeometryViewerDrawKind::ItemStrip);
+        CHECK(order[2].StripIndex == 1);
+    }
+
+    SECTION("AnItemSlotBehindTheCrittersKeepsTheItemFirstAndARoofKeepsItLast")
+    {
+        auto tile {GeometryViewer::BuildDrawOrder(DrawOrderType::Tile, 0, {}, mpos {50, 30})};
+        auto roof {GeometryViewer::BuildDrawOrder(DrawOrderType::Roof, 0, {}, mpos {50, 70})};
+
+        REQUIRE(tile.size() == 2);
+        REQUIRE(roof.size() == 2);
+        CHECK(tile[0].Kind == GeometryViewerDrawKind::Item);
+        CHECK(roof[1].Kind == GeometryViewerDrawKind::Item);
+    }
+}
+
+TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
+{
+    ViewerSettingsGuard guard {};
+
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+    mapper->InitIface();
+
+    REQUIRE(ImGui::GetCurrentContext() == nullptr);
+    ImGuiExt::Init();
+
+    auto destroy_context {scope_exit([]() noexcept {
+        safe_call([] {
+            if (ImGui::GetCurrentContext() != nullptr) {
+                ImGui::DestroyContext();
+            }
+        });
+    })};
+
+    ImGuiIO& io {ImGui::GetIO()};
+    io.DisplaySize = ImVec2 {1280.0f, 720.0f};
+    io.DeltaTime = 1.0f / 60.0f;
+    io.IniFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+
+    hstring critter_proto {mapper->Hashes.to_hashed_string(CRITTER_A)};
+
+    SECTION("TheFigureComesBack")
+    {
+        ipos32 moved {GetGridOffsets().front()};
+
+        {
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+            viewer.Select(mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH));
+            viewer.SetFigureShown(true);
+            viewer.SelectFigureProto(critter_proto);
+            viewer.SetFigureDir(5);
+            viewer.SetFigureOffset(moved);
+            viewer.SaveSettings();
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        CHECK(restored.IsFigureShown());
+        CHECK(restored.GetFigureProto() == critter_proto);
+        CHECK(restored.GetFigureDir() == 5);
+        CHECK(restored.GetFigureOffset() == moved);
+
+        // The restored selection draws with the figure in its order
+        CHECK(restored.GetDrawOrder().size() == 3);
+    }
+
+    SECTION("AHiddenFigureComesBackHidden")
+    {
+        {
+            GeometryViewer viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+            viewer.SelectFigureProto(critter_proto);
+            viewer.SaveSettings();
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        CHECK_FALSE(restored.IsFigureShown());
+        CHECK(restored.GetFigureProto() == critter_proto);
+    }
+
+    SECTION("AMissingPrototypeAndAHexOffTheGridFallBackSafely")
+    {
+        {
+            SettingsStorage store {"GeometryViewer"};
+            store.SetBool("FigureShown", true);
+            store.SetString("FigureProto", "RemovedCritter");
+            store.SetInt("FigureDir", 17);
+            store.SetInt("FigureHexX", 4000);
+            store.SetInt("FigureHexY", -4000);
+        }
+
+        GeometryViewer defaults {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        // The silhouette stands where a fresh figure does, and the direction wraps into range
+        CHECK(defaults.IsFigureShown());
+        CHECK_FALSE(defaults.GetFigureProto());
+        CHECK_FALSE(defaults.HasFigureSprite());
+        CHECK(GeometryHelper::GetDistance(SpriteGeometryOverlay::VirtualHex, GetRawHex(defaults.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(defaults.GetFigureDir() == 17 % GameSettings::MAP_DIR_COUNT);
+
+        defaults.Select(mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH));
+        defaults.SetVisible(true);
+        defaults.SetFillViewport(true);
+
+        for (int32_t frame {0}; frame < 3; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(defaults.Draw());
+            ImGui::Render();
+        }
+    }
+
+    SECTION("TheDefaultsApplyWithoutAStore")
+    {
+        GeometryViewer fresh {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        CHECK_FALSE(fresh.IsFigureShown());
+        CHECK_FALSE(fresh.GetFigureProto());
+        CHECK(fresh.GetFigureDir() == GeometryViewer::DefaultFigureDir);
+    }
+}
+
+TEST_CASE("GeometryViewerFitsTheFigureIntoTheShownBounds")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    viewer.Select(harness.Picture(BakerTests::STRIP_SPRITE_PATH));
+
+    irect32 without {viewer.GetShownBounds()};
+
+    viewer.SetFigureShown(true);
+    viewer.SetFigureOffset(GetGridOffsets().back());
+
+    irect32 with {viewer.GetShownBounds()};
+    ipos32 centre {GeometryHelper::GetHexOffset(SpriteGeometryOverlay::VirtualHex, GetRawHex(viewer.GetFigureOffset()))};
+
+    // The silhouette stands on the centre of its hex and is taller than the hex
+    CHECK(with.x <= without.x);
+    CHECK(with.width * with.height > without.width * without.height);
+    CHECK(with.x <= centre.x);
+    CHECK(with.x + with.width >= centre.x);
+    CHECK(with.y <= centre.y - 40);
+    CHECK(with.y + with.height >= centre.y);
+
+    viewer.ResetView();
+    harness.Frame(2);
+
+    ipos32 foot {viewer.ToView(centre)};
+
+    CHECK(foot.x >= 0);
+    CHECK(foot.x <= GeometryViewer::ViewSize.width);
+    CHECK(foot.y >= 0);
+    CHECK(foot.y <= GeometryViewer::ViewSize.height);
+}
+
+TEST_CASE("GeometryViewerSelectsAFigureCritterByFilter")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    viewer.Select(harness.Picture(BakerTests::STRIP_SPRITE_PATH));
+    viewer.SetFigureShown(true);
+
+    CHECK(viewer.GetFilteredCritterProtos() == viewer.GetCritterProtos());
+
+    viewer.SetFigureFilter("coveragecritter");
+
+    REQUIRE(viewer.GetFilteredCritterProtos().size() == 1);
+    CHECK(viewer.GetFilteredCritterProtos().front().as_str() == CRITTER_A);
+
+    viewer.SetFigureFilter("no such critter");
+
+    CHECK(viewer.GetFilteredCritterProtos().empty());
+
+    viewer.SetFigureFilter("");
+
+    CHECK(viewer.GetFilteredCritterProtos() == viewer.GetCritterProtos());
+
+    // The panel draws with the figure on and with a critter chosen
+    viewer.SelectFigureProto(harness.Picture(CRITTER_A));
+    harness.Frame(3);
 }
 
 FO_END_NAMESPACE

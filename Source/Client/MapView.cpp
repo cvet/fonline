@@ -979,25 +979,7 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     bool hidden_roof_for_indoor_mask {is_roof && _hiddenRoofNum != 0 && _hiddenRoofNum == field->RoofNum};
     MapSpriteList& target_sprites {hidden_roof_for_indoor_mask ? _indoorMaskSprites : _mapSprites};
 
-    DrawOrderType draw_order {};
-
-    if (item->GetIsTile()) {
-        if (item->GetIsRoofTile()) {
-            draw_order = static_cast<DrawOrderType>(static_cast<int32_t>(DrawOrderType::Roof) + item->GetTileLayer());
-        }
-        else {
-            draw_order = static_cast<DrawOrderType>(static_cast<int32_t>(DrawOrderType::Tile) + item->GetTileLayer());
-        }
-    }
-    else {
-        if (item->GetDrawFlatten()) {
-            draw_order = item->GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
-        }
-        else {
-            draw_order = DrawOrderType::Item;
-        }
-    }
-
+    DrawOrderType draw_order {MapSpriteList::GetItemDrawOrder(*item)};
     int8_t sub_layer {item->GetDrawOrderSubLayer()};
 
     // A standing item with sprite geometry is drawn as clipped strips, each ordered and lit by its own hex

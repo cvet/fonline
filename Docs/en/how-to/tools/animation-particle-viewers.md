@@ -416,6 +416,49 @@ file and nothing is baked.
 - `Reset to baked` restores the baked values, and selecting another picture
   starts from its own baked values.
 
+### Figure
+
+The **Figure** checkbox above the view (and `Show figure` in the panel) stands a
+real critter on a hex of the grid, to check how it overlaps the item sprite in the
+game. It draws only the order of the game, not the transparency egg. The figure
+is hidden by default and its state is saved.
+
+- **Critter.** The panel combo lists every critter prototype with a filter box;
+  `(silhouette)` stands for none. The preview is loaded as the Animation Viewer
+  loads it (`CritterPreviewSprite::LoadIdle`): the model dressed through
+  `Render.ModelLayerProperties`, the idle pair `Animation.PreviewStateAnim` /
+  `Animation.PreviewActionAnim`, facing the chosen direction, with its sprite
+  offset, so the feet stand on the hex centre as in the game. A critter without
+  a model or without loadable art, and the empty choice, is drawn as a
+  silhouette of a typical critter height, with a line on the ground toward its
+  facing.
+- **Facing.** The `Facing` buttons (`NE`, `E`, `SE`, `SW`, `W`, `NW`) turn the
+  figure. The default is `SW`, facing the viewer.
+- **Placing.** `Ctrl` with the left button takes the figure to the hex under the
+  cursor and drags it hex by hex; the plain left button keeps turning the item
+  and picking a hex. The `Move` buttons and the keys `Q` `E` `A` `D` `Z` `C`
+  (north-west, north-east, west, east, south-west, south-east) move it one hex
+  while the view is hovered or its window is focused and no text is being typed;
+  `Shift` with a key turns it instead. The figure stays on the grid, and
+  `Reset figure` puts it three hexes in front of the item again.
+- **Blocked hex.** A figure whose hex lies in the effective footprint of the item
+  (the box footprint of the shown angle, a try-on, or the prototype
+  `MultihexLines` override) cannot stand there in the game: its hex is outlined
+  and crossed out in red, and the line under the view and the panel say so.
+- **Draw order.** With the figure shown, the item sprites and the figure are
+  drawn in the order that the client sorts map sprites, by the key of
+  `MapSpriteList::MakeDrawOrderPos`: the screen row of the hex, the draw-order
+  slot, the sub-layer, and the hex column. An item cut into strips draws every
+  strip with its own hex and horizontal clip, so a figure on a row between the
+  strips is drawn between them; on the row of a strip the critter slot is nearer
+  than the item slot, so the figure follows the strip whatever its column. A
+  tile, a flattened item, a single strip, and a sprite that cannot draw a region
+  draw whole under their own slot at the main hex, so a tile or flat item stays
+  under the figure and a roof tile above it. The overlay layers stay on top, and
+  `Exploded strips` stays a debug layer shifted apart.
+- **Fit.** `Reset view` fits the figure with the rest of the shown geometry
+  while it is on.
+
 ### Opening from the Mapper
 
 The Mapper hands a selection over; it changes no map, palette, or history:
@@ -453,11 +496,13 @@ The viewers persist their layout and review state on clean shutdown:
 | zoom and direction | zoom and direction | zoom, layers, and grid |
 | direct-draw and loop toggles | seed, loop, and prewarm | tab and list width |
 | root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
-| last valid prototype | last valid resource path | |
+| last valid prototype | last valid resource path | figure: visibility, critter, facing, and hex |
 
 Filter text, pan, active clip, enabled hierarchy markers, a transient
 particle `Draw in scene` override, and the geometry try-on state are not
-persisted. A saved geometry selection that no longer exists is dropped.
+persisted. A saved geometry selection that no longer exists is dropped; a saved
+figure critter that no longer exists falls back to the silhouette, and a saved
+figure hex outside the grid to the default hex.
 
 `SettingsStorage` scopes records under `AnimationViewer`, `ParticleViewer`, or
 `GeometryViewer`. Windows uses

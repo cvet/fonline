@@ -300,6 +300,8 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/CritterFramesCache.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.h"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.h"
     "${FO_ENGINE_ROOT}/Source/Client/DefaultSprites.cpp"

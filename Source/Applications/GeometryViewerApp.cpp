@@ -78,7 +78,7 @@ static void GeometryViewerEntry([[maybe_unused]] void* data)
                 Data->Engine = safe_alloc::make_refcounted<ClientEngine>(settings, GetViewerResources(*settings), &GetApp()->MainWindow);
 
                 auto engine {GetEngine()};
-                Data->Viewer = safe_alloc::make_unique<GeometryViewer>(engine, &engine->SprMngr, &engine->ResMngr);
+                Data->Viewer = safe_alloc::make_unique<GeometryViewer>(engine, &engine->SprMngr, &engine->ResMngr, &engine->CritterFrames);
 
                 // The window is the whole application here: it starts open and
                 // fills the viewport instead of floating inside an empty frame

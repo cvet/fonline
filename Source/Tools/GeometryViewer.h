@@ -6,7 +6,9 @@
 #include "Common.h"
 
 #include "EngineBase.h"
+#include "CritterFramesCache.h"
 #include "ItemFootprint.h"
+#include "MapSprite.h"
 #include "ResourceManager.h"
 #include "SettingsStorage.h"
 #include "SpriteGeometryOverlay.h"
@@ -39,6 +41,21 @@ struct GeometryViewerHexInfo
     bool IsBakedFootprint {};
 };
 
+enum class GeometryViewerDrawKind : uint8_t
+{
+    Item,
+    ItemStrip,
+    Figure,
+};
+
+// One sprite of the view in the order the client draws it; Key is the client draw-order key of its hex and slot
+struct GeometryViewerDrawEntry
+{
+    GeometryViewerDrawKind Kind {};
+    size_t StripIndex {};
+    uint64_t Key {};
+};
+
 // Sprite-geometry preview: shows what an fofrm Box and the baker make of a picture or an item prototype, and lets
 // a box be tried on without writing anything. Owns no engine services; a host passes its own and calls Draw()
 class GeometryViewer final
@@ -49,6 +66,13 @@ public:
     static constexpr float32_t MinZoom {0.25f};
     static constexpr float32_t MaxZoom {8.0f};
 
+    // The grid of hexes around the main hex: the hexes that can be inspected and the figure can stand on
+    static constexpr int32_t GridRadius {8};
+
+    // The default place of the figure: this many hexes from the main hex towards the viewer, facing the viewer
+    static constexpr int32_t DefaultFigureDistance {3};
+    static constexpr int32_t DefaultFigureDir {3};
+
     static constexpr ucolor AddedHexColor {80, 200, 255};
     static constexpr ucolor RemovedHexColor {255, 70, 200};
     static constexpr ucolor InspectedHexColor {255, 255, 90};
@@ -57,8 +81,12 @@ public:
     // The longest directory (with its trailing slash) that every name starts with, or empty when they share none
     static auto GetCommonDirectory(const vector<hstring>& names) -> string;
 
+    // The item sprites and the figure in the order the client draws them: the item whole under its own rule or cut into
+    // strips (each with its own hex), and the figure as a critter on its hex when there is one
+    static auto BuildDrawOrder(DrawOrderType item_order, int8_t item_sub_layer, const vector<ItemStrip>& strips, optional<mpos> figure_hex) -> vector<GeometryViewerDrawEntry>;
+
     GeometryViewer() = delete;
-    GeometryViewer(ptr<BaseEngine> engine, ptr<SpriteManager> spr_mngr, ptr<ResourceManager> res_mngr);
+    GeometryViewer(ptr<BaseEngine> engine, ptr<SpriteManager> spr_mngr, ptr<ResourceManager> res_mngr, ptr<CritterFramesCache> critter_frames);
     GeometryViewer(const GeometryViewer&) = delete;
     GeometryViewer(GeometryViewer&&) noexcept = delete;
     auto operator=(const GeometryViewer&) = delete;
@@ -114,6 +142,22 @@ public:
     // An fofrm line with the box as the parser reads it; empty while the try-on input is invalid
     [[nodiscard]] auto GetBoxLine() const -> string;
 
+    // The figure: a critter standing on a hex of the grid to check how it overlaps the item
+    [[nodiscard]] auto IsFigureShown() const noexcept -> bool { return _figureShown; }
+    [[nodiscard]] auto GetCritterProtos() const noexcept -> const vector<hstring>& { return _critterProtos; }
+    [[nodiscard]] auto GetFilteredCritterProtos() const noexcept -> const vector<hstring>& { return _filteredCritterProtos; }
+    [[nodiscard]] auto GetFigureProto() const noexcept -> hstring { return _figureProto; }
+    // The hex direction the figure faces, from 0 to the direction count
+    [[nodiscard]] auto GetFigureDir() const noexcept -> int32_t { return _figureDir; }
+    // The raw offset of the figure hex from the main hex
+    [[nodiscard]] auto GetFigureOffset() const noexcept -> ipos32 { return _figureOffset; }
+    // The figure has art; without it a silhouette stands in
+    [[nodiscard]] auto HasFigureSprite() const noexcept -> bool { return !!_figureSprite; }
+    // The figure stands inside the effective footprint of the item, where a critter cannot stand in the game
+    [[nodiscard]] auto IsFigureBlocked() const noexcept -> bool { return _figureBlocked; }
+    // The sprites in draw order; empty without a selection
+    [[nodiscard]] auto GetDrawOrder() const noexcept -> const vector<GeometryViewerDrawEntry>& { return _drawOrder; }
+
     void SetVisible(bool visible) noexcept { _visible = visible; }
 
     // Standalone hosts have nothing else on screen, so the window takes the
@@ -145,6 +189,19 @@ public:
     void SetTryOnCoverage(int32_t coverage);
     void ResetTryOn();
     void CopyBoxLine() const;
+
+    void SetFigureShown(bool shown);
+    // An empty proto selects the silhouette; any other must be a critter prototype
+    void SelectFigureProto(hstring proto);
+    void SetFigureFilter(string_view filter);
+    void SetFigureDir(int32_t dir);
+    // A raw offset from the main hex, within the grid
+    void SetFigureOffset(ipos32 offset);
+    // One hex towards a direction; false and no move when it leaves the grid
+    auto MoveFigure(int32_t dir) -> bool;
+    // The hex under a position in local pixels from the main hex centre at zoom 1; false when no grid hex is there
+    auto PlaceFigureAt(ipos32 local_pos) -> bool;
+    void ResetFigure();
     // A position in local pixels from the main hex centre at zoom 1; selects the hex under it, if any
     void InspectHexAt(ipos32 local_pos);
 
@@ -161,6 +218,8 @@ private:
     void DrawInfo();
     void DrawAngleList();
     void DrawTryOn();
+    void DrawFigure();
+    void DrawFigureCombo();
     void HandleViewInput(fpos32 image_min);
     void RenderView();
     void DrawViewLabels(fpos32 image_min);
@@ -172,6 +231,13 @@ private:
     void RefreshDiffs();
     void RefreshSprite();
     void RefreshInspectedHex();
+    void RefreshFigure();
+    void RefreshFigureSprite();
+    void RefreshDrawOrder();
+    void ApplyFigureFilter();
+    auto FindGridHexAt(ipos32 local_pos) const -> optional<ipos32>;
+    auto GetFigureRect() const -> irect32;
+    void HandleFigureKeys();
     auto GetCurrentAngle() const -> const SpriteGeometryAngle&;
     auto GetProto() const -> nptr<const ProtoItem>;
     auto GetSpriteRect() const -> irect32;
@@ -181,6 +247,7 @@ private:
     ptr<BaseEngine> _engine;
     ptr<SpriteManager> _sprMngr;
     ptr<ResourceManager> _resMngr;
+    ptr<CritterFramesCache> _critterFrames;
     SettingsStorage _settings {"GeometryViewer"};
     string _pendingImguiLayout {};
 
@@ -235,6 +302,21 @@ private:
     hstring _spritePicture {};
     int16_t _spriteAngle {-1};
     ipos32 _spriteOffset {};
+    // Figure: the critter prototype, the hex direction it faces and the hex it stands on as an offset from the main hex
+    vector<hstring> _critterProtos {};
+    vector<hstring> _filteredCritterProtos {};
+    array<char, 128> _figureFilterBuf {};
+    string _figureFilter {};
+    bool _figureShown {};
+    bool _figureDrag {};
+    hstring _figureProto {};
+    int32_t _figureDir {};
+    ipos32 _figureOffset {};
+    bool _figureBlocked {};
+    shared_ptr<Sprite> _figureSprite {};
+    hstring _figureSpriteProto {};
+    int32_t _figureSpriteDir {-1};
+    vector<GeometryViewerDrawEntry> _drawOrder {};
     vector<ipos32> _hexOutline {};
     vector<ipos32> _gridHexes {};
     vector<PrimitivePoint> _gridLines {};

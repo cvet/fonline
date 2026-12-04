@@ -14,6 +14,7 @@ constexpr auto SPRITES_POOL_GROW_SIZE {2000};
 class RenderEffect;
 class Sprite;
 class ItemHexView;
+class ItemProperties;
 class MapSpriteList;
 
 // Ordered map-render layers spanning flat sprites, lighting, normal objects, particles, and roofs
@@ -194,6 +195,8 @@ public:
     void Clear() noexcept;
 
     static auto MakeDrawOrderPos(DrawOrderType draw_order, mpos hex, int8_t sub_layer) noexcept -> uint64_t;
+    // The draw-order slot a map item takes: tiles and roof tiles by layer, flattened items before or after the light, others in depth
+    static auto GetItemDrawOrder(const ItemProperties& item) -> DrawOrderType;
 
 private:
     void GrowPool() noexcept;

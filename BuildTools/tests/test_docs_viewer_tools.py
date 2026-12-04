@@ -102,10 +102,16 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::Button("Idle")',
             "GetAvailableAnimations()",
             "GetCritterAnimFrames(",
-            "Render.ModelLayerProperties",
+            "CritterPreviewSprite::GetModelLayers(",
             "PlayIdle();",
         ):
             self.assertIn(marker, source)
+
+        # The layer mapping is read by the preview shared with the Geometry Viewer
+        preview = (
+            ENGINE_ROOT / "Source/Client/CritterPreviewSprite.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Render.ModelLayerProperties", preview)
 
         header = (
             ENGINE_ROOT / "Source/Tools/AnimationViewer.h"

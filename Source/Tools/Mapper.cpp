@@ -88,7 +88,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
     AnimViewer = safe_alloc::make_unique<AnimationViewer>(this, &SprMngr, &ResMngr, &CritterFrames, &GameTime);
     PartViewer = safe_alloc::make_unique<ParticleViewer>(this, &SprMngr, &ResMngr);
-    GeoViewer = safe_alloc::make_unique<GeometryViewer>(this, &SprMngr, &ResMngr);
+    GeoViewer = safe_alloc::make_unique<GeometryViewer>(this, &SprMngr, &ResMngr, &CritterFrames);
 
     SprMngr.BeginScene();
     SprMngr.EndScene();

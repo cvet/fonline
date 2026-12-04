@@ -3,6 +3,7 @@
 
 #include "MapSprite.h"
 
+#include "EntityProperties.h"
 #include "SpriteManager.h"
 
 FO_BEGIN_NAMESPACE
@@ -277,6 +278,21 @@ auto MapSpriteList::MakeDrawOrderPos(DrawOrderType draw_order, mpos hex, int8_t 
     uint64_t layer {static_cast<uint64_t>(draw_order) - static_cast<uint64_t>(DrawOrderType::NormalBegin)};
 
     return (group << 58) | (primary << 34) | (layer << 30) | (sub << 22) | secondary;
+}
+
+auto MapSpriteList::GetItemDrawOrder(const ItemProperties& item) -> DrawOrderType
+{
+    if (item.GetIsTile()) {
+        DrawOrderType first_layer {item.GetIsRoofTile() ? DrawOrderType::Roof : DrawOrderType::Tile};
+
+        return static_cast<DrawOrderType>(static_cast<int32_t>(first_layer) + item.GetTileLayer());
+    }
+
+    if (item.GetDrawFlatten()) {
+        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
+    }
+
+    return DrawOrderType::Item;
 }
 
 void MapSpriteList::GrowPool() noexcept
