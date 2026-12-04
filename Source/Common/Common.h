@@ -15,7 +15,7 @@ FO_BEGIN_NAMESPACE
 ///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2642 InventorySha256=53f9e4e06dc0c61a691b8a4126c450fe976b2503066cbe20e325e2fea080ccd1
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 92
+///@ MigrationRule Version 0 0 93
 
 extern bool IsTestingInProgress;
 
