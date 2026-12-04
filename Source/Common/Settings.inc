@@ -50,6 +50,7 @@ SETTING(string, ManagedScript, AnalysisLevel); // Analysis level of the generate
 SETTING(string, ManagedScript, AnalysisMode); // Analysis mode of the generated managed project, empty keeps the SDK default
 SETTING(bool, ManagedScript, DisableAnalyzers, false); // If true, the script compilation skips every Roslyn analyzer, trading the diagnostics gate for build time; the managed host is never analyzed
 SETTING(bool, ManagedScript, ClientDebugSymbols, true); // If false, the Client assembly ships without debug symbols, so players receive no source paths, local names or line numbers; the bake keeps its portable PDB for offline symbolization
+SETTING(vector<string>, ManagedScript, DefineConstants); // Conditional compilation symbols every script target defines besides TRACE and its role symbol, such as one that keeps development tools out of a shipping build
 SETTING(bool, ManagedScript, BakerDryRun, false); // If true, managed baker writes stub markers instead of compiling assemblies
 SETTING(string, ManagedScript, PatchPointWeaver); // Patch point weaver project path; when set, the script build gives every eligible script method a patch point, so a running process can replace its body (ScriptPatches)
 SETTING(bool, ManagedScript, ServerPatchesEnabled, false); // If true, the server applies script patches (ScriptPatches.Apply); the woven patch points cost the same either way
@@ -300,6 +301,7 @@ SETTING(bool, Baking, Direct3DLevel9Shaders, false); // If true, Direct3D effect
 SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto container extensions
 SETTING(bool, Baking, AllowRepeatedProtoParents, true); // If false, a prototype reaching one ancestor through several $Parent entries fails baking; when allowed, a repeated ancestor contributes its fields only where it is first reached
 SETTING(vector<string>, Baking, BakeLanguages, "engl"); // Bake languages
+SETTING(vector<string>, Baking, ServerTextCollections); // Text collections baked for the server alone; the server delivers their entries to each client, in its language, ahead of the first message that carries their key
 SETTING(string, Baking, BakeOutput, "Baking"); // Bake output directory
 SETTING(int32_t, Baking, ResourcePackCompressLevel, 1); // Compression level of the resource packs, on the zlib scale whatever the codec: 0 stores, 9 is the strongest
 SETTING(int32_t, Baking, ResourcePackMinCompressGain, 5); // Percent a blob must give back before it is deflated rather than stored as it is

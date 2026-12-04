@@ -253,7 +253,7 @@ void Player::ResetViewMap() noexcept
 
 // The Game lock ranks above the connection: a Game property write sends to players while it holds the Game lock, so
 // the global values are encoded here, before the connection is taken, and written into the message as ready bytes
-auto Player::CaptureGlobalVars(vector<hstring>& hashes) -> NetOutBuffer
+auto Player::CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer
 {
     NetOutBuffer global_vars {numeric_cast<size_t>(_engine->Settings->Network.NetBufferSize)};
 
@@ -262,7 +262,7 @@ auto Player::CaptureGlobalVars(vector<hstring>& hashes) -> NetOutBuffer
 
     auto global_vars_data {_engine->StoreData(false)};
     global_vars.WritePropsData(*global_vars_data.Data, *global_vars_data.Sizes);
-    _engine->GetOutboundHashes().CollectEntityHashes(*_engine->GetProperties(), false, hashes);
+    _engine->GetOutboundHashes().CollectEntityRefs(*_engine->GetProperties(), false, refs);
 
     return global_vars;
 }
@@ -274,15 +274,15 @@ void Player::Send_LoginSuccess()
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     auto player_data {StoreData(true)};
-    vector<hstring> hashes {};
-    NetOutBuffer global_vars {CaptureGlobalVars(hashes)};
-    _engine->GetOutboundHashes().CollectEntityHashes(*GetProperties(), true, hashes);
+    OutboundRefs refs {};
+    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
+    _engine->GetOutboundHashes().CollectEntityRefs(*GetProperties(), true, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::LoginSuccess};
 
-    NoteHashes(*out_buf, hashes);
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(GetId());
     out_buf->Push(global_vars.GetData());
     out_buf->WritePropsData(*player_data.Data, *player_data.Sizes);
@@ -317,8 +317,8 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
 
     auto cr_data {cr->StoreData(is_chosen)};
-    vector<hstring> cr_hashes {};
-    _engine->GetOutboundHashes().CollectEntityHashes(*cr->GetProperties(), is_chosen, cr_hashes);
+    OutboundRefs cr_refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*cr->GetProperties(), is_chosen, cr_refs);
 
     auto inv_items {cr->GetInvItems()};
     vector<ptr<const Item>> send_items {};
@@ -334,7 +334,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddCritter};
 
-    NoteHashes(*out_buf, cr_hashes);
+    NoteOutboundRefs(*out_buf, cr_refs);
     out_buf->Write(cr->GetId());
     out_buf->Write(cr->GetProtoId());
     out_buf->Write(cr->GetHex());
@@ -443,8 +443,8 @@ void Player::Send_LoadMap(nptr<const Map> map)
 
             auto map_data {map->StoreData(false)};
             auto loc_data {loc->StoreData(false)};
-            NoteEntityHashes(*out_buf, map, false);
-            NoteEntityHashes(*out_buf, loc, false);
+            NoteEntityRefs(*out_buf, map, false);
+            NoteEntityRefs(*out_buf, loc, false);
             out_buf->WritePropsData(*map_data.Data, *map_data.Sizes);
             out_buf->WritePropsData(*loc_data.Data, *loc_data.Sizes);
             SendInnerEntities(*out_buf, loc, false);
@@ -468,14 +468,14 @@ void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const
     auto props {entity->GetProperties()};
     props->ValidateForRawData(prop);
     auto prop_raw_data {props->GetRawData(prop)};
-    vector<hstring> hashes {};
-    _engine->GetOutboundHashes().CollectPropertyHashes(prop, prop_raw_data, hashes);
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectPropertyRefs(prop, prop_raw_data, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::Property};
 
-    NoteHashes(*out_buf, hashes);
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(numeric_cast<uint32_t>(prop_raw_data.size()));
     out_buf->Write(type);
 
@@ -792,14 +792,14 @@ void Player::Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data)
     auto remote_calls {_engine->GetOutboundRemoteCalls()};
     auto remote_call_it {remote_calls->find(rpc_name)};
     FO_VERIFY_AND_THROW(remote_call_it != remote_calls->end(), "Outbound remote call is not declared", rpc_name);
-    vector<hstring> hashes {};
-    _engine->GetOutboundHashes().CollectRemoteCallHashes(remote_call_it->second, rpc_data, hashes);
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectRemoteCallRefs(remote_call_it->second, rpc_data, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoteCall};
 
-    NoteHashes(*out_buf, hashes);
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write<hstring>(rpc_name);
     out_buf->Write<int32_t>(numeric_cast<int32_t>(rpc_data.size()));
     out_buf->Push(rpc_data);
@@ -837,14 +837,14 @@ void Player::Send_InitData(const_span<uint8_t> update_desc)
 
     FO_VALIDATE_ENTITY(NONE);
 
-    vector<hstring> hashes {};
-    NetOutBuffer global_vars {CaptureGlobalVars(hashes)};
+    OutboundRefs refs {};
+    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::InitData};
 
-    NoteHashes(*out_buf, hashes);
+    NoteOutboundRefs(*out_buf, refs);
 
     out_buf->Write(numeric_cast<uint32_t>(update_desc.size()));
     out_buf->Push(update_desc);
@@ -940,14 +940,14 @@ void Player::Send_AddCustomEntity(ptr<CustomEntity> entity, bool owned)
     FO_VALIDATE_ENTITY_ACCESS_VALUE(entity);
 
     auto data {entity->StoreData(owned)};
-    vector<hstring> hashes {};
-    _engine->GetOutboundHashes().CollectEntityHashes(*entity->GetProperties(), owned, hashes);
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*entity->GetProperties(), owned, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddCustomEntity};
 
-    NoteHashes(*out_buf, hashes);
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(entity->GetCustomHolderId());
     out_buf->Write(entity->GetCustomHolderEntry());
     out_buf->Write(entity->GetId());
@@ -975,19 +975,13 @@ void Player::Send_RemoveCustomEntity(ident_t id)
     out_buf->Write(id);
 }
 
-// The client resolves every hash it receives; the strings it lacks travel ahead of the message that needs them
-void Player::NoteEntityHashes(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const
+// The client resolves every hash and server text key it receives; the strings and texts it lacks travel ahead of the
+// message that needs them
+void Player::NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const
 {
-    vector<hstring> hashes {};
-    _engine->GetOutboundHashes().CollectEntityHashes(*entity->GetProperties(), owned, hashes);
-    NoteHashes(out_buf, hashes);
-}
-
-void Player::NoteHashes(NetOutBuffer& out_buf, const vector<hstring>& hashes)
-{
-    for (hstring value : hashes) {
-        out_buf.NoteHash(value);
-    }
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*entity->GetProperties(), owned, refs);
+    NoteOutboundRefs(out_buf, refs);
 }
 
 void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities)
@@ -1003,7 +997,7 @@ void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, b
     }
 
     auto item_data {item->StoreData(owned)};
-    NoteEntityHashes(out_buf, item, owned);
+    NoteEntityRefs(out_buf, item, owned);
     out_buf.WritePropsData(*item_data.Data, *item_data.Sizes);
 
     if (with_inner_entities) {
@@ -1055,7 +1049,7 @@ void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, 
         for (const auto& entity : entities) {
             auto custom_entity {require_refcount_ptr(entity.dyn_cast<CustomEntity>())};
             auto data {custom_entity->StoreData(owned)};
-            NoteEntityHashes(out_buf, custom_entity, owned);
+            NoteEntityRefs(out_buf, custom_entity, owned);
 
             out_buf.Write(custom_entity->GetId());
 

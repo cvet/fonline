@@ -146,12 +146,15 @@ public:
 
     void SetDataArrivedCallback(DataArrivedCallback callback);
     void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
+    void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery);
     void MarkHandshakeComplete() noexcept;
     void EnsureActivityTime(nanotime time) noexcept;
     void RegisterActivity(nanotime time) noexcept;
     void RegisterLoginProgress(nanotime time) noexcept;
     void RegisterPingRequest(nanotime time) noexcept;
     void RegisterPingAnswer(nanotime time) noexcept;
+    // Every language change sends the client all texts it was delivered again, so a client gets a few a minute
+    auto RegisterLanguageChange(nanotime time) noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
@@ -176,6 +179,8 @@ private:
         timespan RoundTrip {};
         nanotime LastActivityTime {};
         nanotime LastLoginProgressTime {};
+        nanotime LanguageChangeWindowStart {};
+        int32_t LanguageChanges {};
     };
 
     struct UpdateFileTransferState

@@ -2064,6 +2064,62 @@ TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only
 #endif
 }
 
+TEST_CASE("ManagedScriptBaker defines the configured symbols in every script target")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDefines");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    SECTION("SymbolsFollowTheRoleSymbolOfEachTarget")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {" DEVTOOLS ", "", "Extra_2", "DEVTOOLS"});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+        string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
+
+        for (string_view role : {"SERVER", "CLIENT", "MAPPER"}) {
+            CHECK(project.find(strex("<DefineConstants>TRACE;{};DEVTOOLS;Extra_2</DefineConstants>", role).str()) != string::npos);
+        }
+
+        // The host compiles engine-owned source, which no project symbol may change
+        string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
+        CHECK(managed_host_project.find("DEVTOOLS") == string::npos);
+    }
+
+    // A role symbol defined for every target would compile server code into the client and the other way round
+    SECTION("RejectsRoleSymbolsAndNonIdentifiers")
+    {
+        string_view rejected_symbol {GENERATE("CLIENT", "SERVER", "MAPPER", "TRACE", "DEV;TOOLS", "1DEV", "DEV-TOOLS")};
+        OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {string(rejected_symbol)});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed define constant"));
+    }
+#endif
+}
+
 TEST_CASE("ManagedScriptBaker packs helper assemblies")
 {
 #if FO_MANAGED_SCRIPTING

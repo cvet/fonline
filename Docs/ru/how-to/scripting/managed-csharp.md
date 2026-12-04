@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"84b4d0d066e7baae4e7745d9742e06cd6d76817cc7e2843ce87616557fd578e7"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"a2babb3150bf0c13ac5b12e6040cbf346fa81ee3c8c3f156ff894ca273883338"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -105,6 +105,8 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 конечность числа на соответствующей границе инварианта.
 
 `<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll` зависят от роли. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
+
+Каждая цель компилируется с `TRACE` и символом своей роли, `SERVER`, `CLIENT` или `MAPPER`, поэтому `#if SERVER` не пускает серверный код в клиентскую assembly. `ManagedScript.DefineConstants` перечисляет символы проекта, которые каждая цель определяет дополнительно. Поставочный sub-config может очистить такой символ, например охраняющий инструменты разработки, и тогда охраняемый код не попадёт ни в одну из трёх assemblies. Запись должна быть идентификатором C# и не может повторять `TRACE` или символ роли; managed host этих символов не получает.
 
 Каждая цель встраивает свой portable PDB, поэтому кадры скриптов несут файл и строку. Клиентская assembly попадает к игрокам, поэтому её цель никогда не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version. `ManagedScript.ClientDebugSymbols = False` дополнительно собирает её с отдельным portable PDB, который не попадает ни в один resource pack, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; сервер и маппер свои символы сохраняют. Тогда её кадры выглядят как `<pack>.Client!0x<token>+IL_0x<offset>`, а MVID сборки попадает в таблицу `Modules:` trace. Bake пишет PDB и копию assembly в `Assemblies/ClientSymbols-server/`, server package хранит их в `ClientSymbols/Managed/`, а [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) разрешает кадры до метода, файла и строки.
 

@@ -62,11 +62,11 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         bool check_result {false};
 
         for (const auto& lang_name : bake_languages.Languages) {
-            check_result |= _context->CheckOutput(strex("{}.Protos.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Items.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Critters.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Maps.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Locations.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Protos", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Items", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Critters", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Maps", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Locations", lang_name), max_write_time);
         }
 
         if (!check_result) {
@@ -316,7 +316,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     // Save packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
         }
     }
 }

@@ -166,6 +166,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _conn.AddMessageHandler(NetMessage::AddCustomEntity, [this]() FO_DEFERRED { Net_OnAddCustomEntity(); });
     _conn.AddMessageHandler(NetMessage::RemoveCustomEntity, [this]() FO_DEFERRED { Net_OnRemoveCustomEntity(); });
     _conn.AddMessageHandler(NetMessage::HashList, [this]() FO_DEFERRED { Net_OnHashList(); });
+    _conn.AddMessageHandler(NetMessage::TextList, [this]() FO_DEFERRED { Net_OnTextList(); });
 
     // Properties that sending to clients
     {
@@ -697,6 +698,7 @@ void ClientEngine::Net_OnConnect(ClientConnection::ConnectResult result)
     if (result == ClientConnection::ConnectResult::Success) {
         FO_VERIFY_AND_THROW(!_curPlayer, "Cur player is already set");
         _curPlayer = safe_alloc::make_refcounted<PlayerView>(this, ident_t {});
+        Net_SendLanguage();
         OnConnected.Fire();
     }
     else if (result == ClientConnection::ConnectResult::CompatibilityOutdated) {
@@ -729,6 +731,9 @@ void ClientEngine::Net_OnDisconnect()
 
     DestroyInnerEntities();
 
+    // The next connection delivers its texts anew
+    _deliveredTexts.Clear();
+
     _connectionRequest = false;
     OnDisconnected.Fire();
 }
@@ -743,6 +748,14 @@ void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
     _conn.OutBuf->Write<hstring>(name);
     _conn.OutBuf->Write<int32_t>(numeric_cast<int32_t>(data.size()));
     _conn.OutBuf->Push(data);
+    _conn.OutBuf->EndMsg();
+}
+
+// The server delivers the texts of its own collections in the language this client reads
+void ClientEngine::Net_SendLanguage()
+{
+    _conn.OutBuf->StartMsg(NetMessage::SendLanguage);
+    _conn.OutBuf->Write(GetCurLangName());
     _conn.OutBuf->EndMsg();
 }
 
@@ -983,6 +996,26 @@ void ClientEngine::Net_OnHashList()
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
         (void)Hashes.to_hashed_string(str);
+    }
+}
+
+// The server sends an entry once per connection, ahead of the first message carrying its key; a replacing list
+// brings every entry again in the language the client switched to
+void ClientEngine::Net_OnTextList()
+{
+    FO_TRACE_ZONE(Core);
+
+    TextPack texts {&Hashes};
+    bool replace {ReadTextList(*_conn.InBuf, Hashes, texts)};
+
+    if (replace) {
+        _deliveredTexts.Clear();
+    }
+
+    _deliveredTexts.Merge(texts);
+
+    if (replace) {
+        OnServerTextsReplaced.Fire();
     }
 }
 
@@ -2860,6 +2893,21 @@ void ClientEngine::ChangeLanguage(string_view lang_name)
 
     _curLang = std::move(lang_pack);
     SetCurLangName(lang_name);
+
+    // The delivered texts stay in the previous language until the server sends them again in this one
+    if (_conn.IsConnected()) {
+        Net_SendLanguage();
+    }
+}
+
+// Texts the server delivered are consulted only for a key the baked packs of the current language do not hold
+auto ClientEngine::GetCurLangPack(TextPackKey key) const -> const TextPack&
+{
+    if (!_curLang.IsTextPresent(key) && _deliveredTexts.IsTextPresent(key)) {
+        return _deliveredTexts;
+    }
+
+    return _curLang;
 }
 
 auto ClientEngine::GetLangPack(string_view lang_name) -> const TextPack&

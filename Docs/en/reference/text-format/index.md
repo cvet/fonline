@@ -20,7 +20,7 @@ This reference describes the reusable Engine-owned text-pack, language, prototyp
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own language policy, pack catalogs, translation workflow, semantic key conventions, and any game-specific lexem or argument formatter. |
 | Source manifest | [BuildTools/TextFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/TextFormatInterface.json) |
-| Contract digest | <code>95ad7ed2ce3a75f27fa445af83c6727e057447ba7ada8ad859f99a8cbd8618cd</code> |
+| Contract digest | <code>ec006876f12700cead4d9c4295cf2d1d4b22b859bb3543e3ff359c3b1e84c2bc</code> |
 | Source filename | <code>&lt;TextPack&gt;.&lt;Language&gt;.fotxt</code> |
 | Baked filename | <code>&lt;ResourcePack&gt;.&lt;TextPack&gt;.&lt;Language&gt;.fotxt-bin</code> |
 | Raw entry | <code>&#123;Key1&#125;&#123;Key2&#125;&#123;Text&#125;</code> |
@@ -30,7 +30,7 @@ This reference describes the reusable Engine-owned text-pack, language, prototyp
 | [Syntax](syntax.md) | 7 | Raw brace fields, key identity, multiline text, and variants. |
 | [Languages](languages.md) | 10 | Filename selection, defaults, rebakes, and normalization. |
 | [Prototype text](proto-text.md) | 8 | $Text grammar, inheritance, pack routing, and decoding. |
-| [Runtime](runtime.md) | 8 methods / 2 rendering rules | Script lookup, language switching, server boundary, and color tags. |
+| [Runtime](runtime.md) | 9 methods / 2 rendering rules | Script lookup, language switching, server boundary, and color tags. |
 
 ## Boundary
 
@@ -40,6 +40,7 @@ Included:
 - BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names
 - $Text prototype fields, inheritance, output-pack routing, escape decoding, and validation
 - client and server script lookup surfaces, language switching, and inline renderer color tags
+- server text collections baked for the server alone and their per-connection delivery to clients
 
 Excluded:
 

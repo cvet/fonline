@@ -396,6 +396,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2"></a>
 - [`symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2)
 
+<a id="symbol-setting-common-baking-servertextcollections-7e1dc7a406"></a>
+- [`symbol-setting-common-baking-servertextcollections-7e1dc7a406`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-servertextcollections-7e1dc7a406)
+
 <a id="symbol-setting-common-baking-singlethreadbaking-0fb1cfc498"></a>
 - [`symbol-setting-common-baking-singlethreadbaking-0fb1cfc498`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-singlethreadbaking-0fb1cfc498)
 
@@ -537,6 +540,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48"></a>
 - [`symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48)
+
+<a id="symbol-setting-common-managedscript-defineconstants-e984d2be10"></a>
+- [`symbol-setting-common-managedscript-defineconstants-e984d2be10`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-defineconstants-e984d2be10)
 
 <a id="symbol-setting-common-managedscript-dirs-05c5da2dcc"></a>
 - [`symbol-setting-common-managedscript-dirs-05c5da2dcc`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-dirs-05c5da2dcc)

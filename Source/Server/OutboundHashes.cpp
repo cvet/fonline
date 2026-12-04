@@ -10,15 +10,26 @@
 
 FO_BEGIN_NAMESPACE
 
-using HashSink = function<void(hstring::hash_t)>;
+// Hashes of one TextPackKey value: its collection, then its three key parts
+using TextKeyHashes = array<hstring::hash_t, 4>;
+
+// Receives what an outbound value carries: every hash, and each TextPackKey value when TextKey is set
+struct OutboundValueSink
+{
+    function<void(hstring::hash_t)> Hash {};
+    function<void(const TextKeyHashes&)> TextKey {};
+    nptr<const StructLayoutDesc> TextKeyLayout {};
+};
 
 static auto TypeCarriesHashes(const BaseTypeDesc& type, unordered_set<string_view>& visited_ref_types) -> bool;
 static auto PropertyCarriesHashes(ptr<const Property> prop, unordered_set<string_view>& visited_ref_types) -> bool;
-static void CollectPropertyData(ptr<const Property> prop, const_span<uint8_t> data, const HashSink& sink);
-static void CollectRefTypeRawData(const BaseTypeDesc& ref_type, const_span<uint8_t> raw_data, const HashSink& sink);
-static void CollectPlainData(const BaseTypeDesc& type, const_span<uint8_t> data, const HashSink& sink);
-static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> data, size_t& offset, const HashSink& sink);
-static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader, const HashSink& sink);
+static auto MakeRefsSink(const hash_resolver& hashes, nptr<const StructLayoutDesc> text_key_layout, const unordered_set<hstring::hash_t>& server_text_collections, OutboundRefs& refs) -> OutboundValueSink;
+static auto IsTextKey(const BaseTypeDesc& type, const OutboundValueSink& sink) -> bool;
+static void CollectPropertyData(ptr<const Property> prop, const_span<uint8_t> data, const OutboundValueSink& sink);
+static void CollectRefTypeRawData(const BaseTypeDesc& ref_type, const_span<uint8_t> raw_data, const OutboundValueSink& sink);
+static void CollectPlainData(const BaseTypeDesc& type, const_span<uint8_t> data, const OutboundValueSink& sink);
+static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> data, size_t& offset, const OutboundValueSink& sink);
+static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader, const OutboundValueSink& sink);
 
 template<typename T>
 static auto ReadValueAt(const_span<uint8_t> data, size_t offset) -> T
@@ -31,10 +42,38 @@ static auto ReadValueAt(const_span<uint8_t> data, size_t offset) -> T
     return value;
 }
 
-OutboundHashCollector::OutboundHashCollector(const EngineMetadata& meta) :
+void NoteOutboundRefs(NetOutBuffer& out_buf, const OutboundRefs& refs)
+{
+    for (hstring value : refs.Hashes) {
+        out_buf.NoteHash(value);
+    }
+
+    for (TextPackKey key : refs.TextKeys) {
+        out_buf.NoteText(key);
+    }
+}
+
+OutboundHashCollector::OutboundHashCollector(const EngineMetadata& meta, const_span<string> server_text_collections) :
     _meta {&meta}
 {
     FO_TRACE_ZONE(Network);
+
+    // A key is recognized by its layout; metadata without the type has no text keys to find
+    if (!server_text_collections.empty() && meta.IsValidBaseType("TextPackKey")) {
+        const BaseTypeDesc& text_key_type {meta.GetBaseType("TextPackKey")};
+        FO_VERIFY_AND_THROW(text_key_type.IsStruct && text_key_type.StructLayout, "TextPackKey metadata is not a value type");
+
+        // Every field, the collection included, is stored as one hash
+        const auto& fields {text_key_type.StructLayout->Fields};
+        FO_VERIFY_AND_THROW(fields.size() == std::tuple_size_v<TextKeyHashes>, "TextPackKey metadata has an unexpected field count", fields.size());
+        FO_VERIFY_AND_THROW(std::ranges::all_of(fields, [](const auto& field) { return field.Type.Size == sizeof(hstring::hash_t); }), "TextPackKey metadata has a field that is not one hash");
+
+        _textKeyLayout = text_key_type.StructLayout;
+
+        for (const string& collection : server_text_collections) {
+            _serverTextCollections.emplace(meta.Hashes.to_hashed_string(collection).as_hash());
+        }
+    }
 
     for (const auto& [type_name, type_desc] : meta.GetEntityTypes()) {
         ptr<const PropertyRegistrar> registrar {type_desc.PropRegistrar.get()};
@@ -80,7 +119,7 @@ OutboundHashCollector::OutboundHashCollector(const EngineMetadata& meta) :
                     continue;
                 }
 
-                CollectPropertyData(prop, props->GetRawData(prop), [&known_hashes](hstring::hash_t hash) { known_hashes->emplace(hash); });
+                CollectPropertyData(prop, props->GetRawData(prop), OutboundValueSink {.Hash = [&known_hashes](hstring::hash_t hash) { known_hashes->emplace(hash); }});
             }
         }
     }
@@ -94,7 +133,7 @@ auto OutboundHashCollector::MakeHashDelivery() const -> unique_ptr<NetHashDelive
     return safe_alloc::make_unique<NetHashDelivery>(_clientKnownHashes);
 }
 
-void OutboundHashCollector::CollectEntityHashes(const Properties& props, bool owned, vector<hstring>& hashes) const
+void OutboundHashCollector::CollectEntityRefs(const Properties& props, bool owned, OutboundRefs& refs) const
 {
     FO_TRACE_ZONE(Network);
 
@@ -109,20 +148,20 @@ void OutboundHashCollector::CollectEntityHashes(const Properties& props, bool ow
             continue;
         }
 
-        CollectPropertyHashes(prop, props.GetRawData(prop), hashes);
+        CollectPropertyRefs(prop, props.GetRawData(prop), refs);
     }
 }
 
-void OutboundHashCollector::CollectPropertyHashes(ptr<const Property> prop, const_span<uint8_t> data, vector<hstring>& hashes) const
+void OutboundHashCollector::CollectPropertyRefs(ptr<const Property> prop, const_span<uint8_t> data, OutboundRefs& refs) const
 {
-    CollectPropertyData(prop, data, [&](hstring::hash_t hash) { hashes.emplace_back(_meta->Hashes.resolve_hash(hash)); });
+    CollectPropertyData(prop, data, MakeRefsSink(_meta->Hashes, _textKeyLayout, _serverTextCollections, refs));
 }
 
-void OutboundHashCollector::CollectRemoteCallHashes(const RemoteCallDesc& remote_call, const_span<uint8_t> data, vector<hstring>& hashes) const
+void OutboundHashCollector::CollectRemoteCallRefs(const RemoteCallDesc& remote_call, const_span<uint8_t> data, OutboundRefs& refs) const
 {
     FO_TRACE_ZONE(Network);
 
-    HashSink sink {[&](hstring::hash_t hash) { hashes.emplace_back(_meta->Hashes.resolve_hash(hash)); }};
+    OutboundValueSink sink {MakeRefsSink(_meta->Hashes, _textKeyLayout, _serverTextCollections, refs)};
     data_reader reader {data};
 
     for (const auto& arg : remote_call.Args) {
@@ -205,9 +244,32 @@ static auto PropertyCarriesHashes(ptr<const Property> prop, unordered_set<string
     return TypeCarriesHashes(prop->GetBaseType(), visited_ref_types);
 }
 
+// Resolves what a value carries into refs: every hash, and each key of a collection the server keeps to itself
+static auto MakeRefsSink(const hash_resolver& hashes, nptr<const StructLayoutDesc> text_key_layout, const unordered_set<hstring::hash_t>& server_text_collections, OutboundRefs& refs) -> OutboundValueSink
+{
+    OutboundValueSink sink {};
+    sink.Hash = [&hashes, &refs](hstring::hash_t hash) { refs.Hashes.emplace_back(hashes.resolve_hash(hash)); };
+
+    if (text_key_layout) {
+        sink.TextKeyLayout = text_key_layout;
+        sink.TextKey = [&hashes, &server_text_collections, &refs](const TextKeyHashes& key_hashes) {
+            if (server_text_collections.contains(key_hashes[0])) {
+                refs.TextKeys.emplace_back(TextPackName {hashes.resolve_hash(key_hashes[0])}, hashes.resolve_hash(key_hashes[1]), hashes.resolve_hash(key_hashes[2]), hashes.resolve_hash(key_hashes[3]));
+            }
+        };
+    }
+
+    return sink;
+}
+
+static auto IsTextKey(const BaseTypeDesc& type, const OutboundValueSink& sink) -> bool
+{
+    return sink.TextKey && sink.TextKeyLayout && type.StructLayout == sink.TextKeyLayout;
+}
+
 // Raw property data follows the layout ClientDataValidation checks on the way in: plain values at fixed offsets,
 // collections and reference types with aligned, length-prefixed items
-static void CollectPropertyData(ptr<const Property> prop, const_span<uint8_t> data, const HashSink& sink)
+static void CollectPropertyData(ptr<const Property> prop, const_span<uint8_t> data, const OutboundValueSink& sink)
 {
     if (prop->IsPlainData()) {
         if (!data.empty()) {
@@ -267,7 +329,7 @@ static void CollectPropertyData(ptr<const Property> prop, const_span<uint8_t> da
     }
 }
 
-static void CollectRefTypeRawData(const BaseTypeDesc& ref_type, const_span<uint8_t> raw_data, const HashSink& sink)
+static void CollectRefTypeRawData(const BaseTypeDesc& ref_type, const_span<uint8_t> raw_data, const OutboundValueSink& sink)
 {
     FO_VERIFY_AND_THROW(ref_type.RefType, "Missing reference type descriptor", ref_type.Name);
 
@@ -291,23 +353,33 @@ static void CollectRefTypeRawData(const BaseTypeDesc& ref_type, const_span<uint8
     }
 }
 
-static void CollectPlainData(const BaseTypeDesc& type, const_span<uint8_t> data, const HashSink& sink)
+static void CollectPlainData(const BaseTypeDesc& type, const_span<uint8_t> data, const OutboundValueSink& sink)
 {
     if (type.IsHashedString || type.IsFixedType || type.IsEntityProto) {
         hstring::hash_t hash {ReadValueAt<hstring::hash_t>(data, 0)};
 
         if (hash != hstring::hash_t {}) {
-            sink(hash);
+            sink.Hash(hash);
         }
     }
     else if (type.IsStruct) {
         for (const auto& field : type.StructLayout->Fields) {
             CollectPlainData(field.Type, data.subspan(field.Offset, field.Type.Size), sink);
         }
+
+        if (IsTextKey(type, sink)) {
+            TextKeyHashes key_hashes {};
+
+            for (size_t i {0}; i < key_hashes.size(); i++) {
+                key_hashes[i] = ReadValueAt<hstring::hash_t>(data, type.StructLayout->Fields[i].Offset);
+            }
+
+            sink.TextKey(key_hashes);
+        }
     }
 }
 
-static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> data, size_t& offset, const HashSink& sink)
+static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> data, size_t& offset, const OutboundValueSink& sink)
 {
     if (type.IsString) {
         offset = align_up(offset, sizeof(uint32_t));
@@ -335,7 +407,7 @@ static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> dat
 }
 
 // Mirrors WriteRemoteCallSimple
-static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader, const HashSink& sink)
+static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader, const OutboundValueSink& sink)
 {
     if (type.IsPrimitive || type.IsEnum) {
         (void)reader.read_bytes(type.Size);
@@ -348,12 +420,26 @@ static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader
         hstring::hash_t hash {reader.read<hstring::hash_t>()};
 
         if (hash != hstring::hash_t {}) {
-            sink(hash);
+            sink.Hash(hash);
         }
     }
     else if (type.IsRefType) {
         uint32_t raw_size {reader.read<uint32_t>()};
         CollectRefTypeRawData(type, reader.read_bytes(raw_size), sink);
+    }
+    else if (IsTextKey(type, sink)) {
+        // Its fields travel one after another, each a single hash
+        TextKeyHashes key_hashes {};
+
+        for (hstring::hash_t& hash : key_hashes) {
+            hash = reader.read<hstring::hash_t>();
+
+            if (hash != hstring::hash_t {}) {
+                sink.Hash(hash);
+            }
+        }
+
+        sink.TextKey(key_hashes);
     }
     else if (type.IsStruct) {
         for (const auto& field : type.StructLayout->Fields) {

@@ -1475,6 +1475,55 @@ Bakers = RawCopy
     CHECK_FALSE(fs::exists(usage_path));
 }
 
+TEST_CASE("BakerMasterServerTextCollections")
+{
+    string temp_dir {MakeTempBakerSetupDir("master_baker_server_text_collections")};
+    string input_dir {strex(temp_dir).combine_path("input").str()};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string client_output_path {strex(output_dir).combine_path("Core/Core.Dialogs.engl.fotxt-bin").str()};
+    string server_output_path {strex(output_dir).combine_path("Core/Core.Dialogs.engl.fotxt-bin-server").str()};
+    string game_output_path {strex(output_dir).combine_path("Core/Core.Game.engl.fotxt-bin").str()};
+
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"{Speech 1}{}{Halt}\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"{1}{}{Hello wasteland}\n"}));
+
+    auto bake {[&](string_view server_text_collections) -> nlohmann::json {
+        GlobalSettings settings {true};
+        settings.SetupDefaultSettings();
+
+        ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.BakeLanguages = engl
+Baking.ServerTextCollections = {}
+[ResourcePack]
+Name = Core
+InputDirs = input
+Bakers = {}
+)",
+            output_dir, server_text_collections, TextBaker::NAME)
+                .str()};
+        settings.ApplyConfigFile(config, temp_dir);
+
+        MasterBaker baker {&settings};
+        (void)baker.BakeAll();
+        return ReadBakerSetupReport(output_dir);
+    }};
+
+    REQUIRE(bake("").at("status") == "success");
+    CHECK(fs::exists(client_output_path));
+    CHECK_FALSE(fs::exists(server_output_path));
+
+    // The texts are unchanged and older than their outputs, so only the recorded selection drops the client copy
+    nlohmann::json report {bake("Dialogs")};
+    CHECK(report.at("status") == "success");
+    CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
+    CHECK_FALSE(fs::exists(client_output_path));
+    CHECK(fs::exists(server_output_path));
+    CHECK(fs::exists(game_output_path));
+}
+
 TEST_CASE("BakerMasterExcludedContent")
 {
     string temp_dir {MakeTempBakerSetupDir("master_baker_excluded_content")};

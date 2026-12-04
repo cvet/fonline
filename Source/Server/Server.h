@@ -155,6 +155,7 @@ public:
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
     [[nodiscard]] auto GetHealthInfo() const -> string;
     [[nodiscard]] auto GetLangPack() const -> const TextPack& { return _defaultLang; }
+    [[nodiscard]] auto FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>;
     [[nodiscard]] auto GetOutboundHashes() const -> const OutboundHashCollector&;
     [[nodiscard]] auto GetCurrentSyncContext() const noexcept -> nptr<SyncContext> { return SyncContext::GetCurrentOnThisThread(); }
     [[nodiscard]] auto RequireCurrentSyncContext() const -> ptr<SyncContext>;
@@ -412,6 +413,7 @@ private:
     void Process_Handshake(ptr<Player> player);
     void Process_Ping(ptr<Player> player);
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
+    void Process_SendLanguage(ptr<ServerConnection> connection);
     void Process_Move(ptr<Player> player);
     void Process_MoveLease(ptr<Player> player);
     void Process_StopMove(ptr<Player> player);
@@ -506,6 +508,8 @@ private:
     ServerStats _stats {};
     optional<UpdaterBackend> _updaterBackend {};
     TextPack _defaultLang {make_ptr(&Hashes)};
+    // Baking.ServerTextCollections in every bake language; loaded before any listener starts and unchanged after
+    vector<pair<string, shared_ptr<const TextPack>>> _serverTexts {};
     vector<unique_ptr<NetworkServer>> _connectionServers {};
     // Loaded before any listener starts and unchanged after, which is what lets their threads read it unlocked
     optional<SecureChannelIdentity> _channelIdentity {};

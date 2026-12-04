@@ -73,6 +73,7 @@ static auto ResolveManagedPaths(const std::filesystem::path& config_dir, const v
 static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std::filesystem::path& config_dir) -> ManagedProjectAnalysis;
 static auto CollectPatchPointWeaverInputs(const ManagedProjectAnalysis& analysis) -> vector<string>;
 static auto ParseManagedAnalyzerPackages(const vector<string>& entries) -> vector<pair<string, string>>;
+static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector<string>;
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>;
 static auto MakeRelativeProjectPath(const std::filesystem::path& project_dir, const std::filesystem::path& path) -> string;
 static auto MakeSolutionProjectPath(const std::filesystem::path& project_dir, const std::filesystem::path& path) -> string;
@@ -1327,7 +1328,13 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         file << "    <Optimize>true</Optimize>\n";
         file << "    <AssemblyName>" << EscapeXml(pack_name) << "." << EscapeXml(target) << "</AssemblyName>\n";
         file << "    <OutputPath>" << EscapeXml(assemblies_output_dir) << "/" << EscapeXml(target) << "Assemblies/</OutputPath>\n";
-        file << "    <DefineConstants>TRACE;" << strex(target).upper().str() << "</DefineConstants>\n";
+        file << "    <DefineConstants>TRACE;" << strex(target).upper().str();
+
+        for (const string& symbol : analysis.DefineConstants) {
+            file << ";" << symbol;
+        }
+
+        file << "</DefineConstants>\n";
 
         // A library copies nothing of the packages a referenced project depends on, and the entry assembly of this
         // target does not load without them; satellite resources would only add same-named assemblies in subfolders
@@ -2179,6 +2186,7 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
         .Mode = TrimString(settings.ManagedScript.AnalysisMode),
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
         .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
+        .DefineConstants = ParseManagedDefineConstants(settings.ManagedScript.DefineConstants),
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),
         .AdditionalFiles = ResolveManagedPaths(config_dir, settings.ManagedScript.AdditionalFiles),
@@ -2252,6 +2260,38 @@ static auto ParseManagedAnalyzerPackages(const vector<string>& entries) -> vecto
     }
 
     return packages;
+}
+
+// A symbol lands in MSBuild DefineConstants, where only an identifier is a symbol; a target's own symbol would leak
+// its role into the code of the other targets
+static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector<string>
+{
+    vector<string> symbols {};
+    symbols.reserve(entries.size());
+
+    for (const string& raw_entry : entries) {
+        string symbol {TrimString(raw_entry)};
+
+        if (symbol.empty()) {
+            continue;
+        }
+
+        bool is_identifier {(std::isalpha(static_cast<unsigned char>(symbol.front())) != 0 || symbol.front() == '_') && std::ranges::all_of(symbol, [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_'; })};
+
+        if (!is_identifier) {
+            throw ManagedScriptBakerException("Managed define constant is not an identifier", symbol);
+        }
+
+        if (symbol == "TRACE" || std::ranges::any_of(MANAGED_TARGETS, [&symbol](string_view target) { return symbol == strex(target).upper().str(); })) {
+            throw ManagedScriptBakerException("Managed define constant repeats a symbol every target defines itself", symbol);
+        }
+
+        if (std::ranges::find(symbols, symbol) == symbols.end()) {
+            symbols.emplace_back(std::move(symbol));
+        }
+    }
+
+    return symbols;
 }
 
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>

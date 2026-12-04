@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"02ff2ef642f054b418a6f3f605e6f961d46c7b13a1ca8e5f694589c662afeacf"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"b30b79a7b77b564007b7fd541e711f19aff871cf94f79b960882ffeb65df8792"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -175,6 +175,18 @@ hash, который это соединение получило или раз�
 отключённое соединение перед очисткой проверяется на ожидающее сообщение.
 `ServerAnswersUnresolvedHashOnlyForHashesItSent`, `OutboundHashCollector` и `NetHashDelivery` в `Source/Tests`
 закрепляют эти правила.
+
+### Доставка серверных текстов
+
+Коллекции текстов из `Baking.ServerTextCollections` запекаются только для сервера и доходят до клиента по одной
+записи. Тот же сборщик находит каждый `TextPackKey` такой коллекции в том, что несёт сообщение, а
+`NetTextDelivery` соединения ставит между `HashList` и сообщением `NetMessage::TextList` с записями, которых у
+клиента нет, на его языке. `TextList` — флаг замены и число записей, затем для каждой записи четыре хеша ключа,
+число вариантов и варианты с префиксом длины. Клиент сообщает свой язык через `NetMessage::SendLanguage`; смена
+языка заново отправляет все доставленные записи одним заменяющим списком, не больше десяти смен в минуту на
+соединение. Контракт для авторов описан в
+[руководстве по текстам](../../how-to/content/text-and-localization.md#серверные-коллекции-текстов);
+`OutboundHashCollectorFindsServerTextKeys` и `NetTextDelivery` закрепляют правила передачи.
 
 ## Абстракция клиентского соединения
 

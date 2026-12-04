@@ -6,6 +6,7 @@
 #include "DataSource.h"
 #include "ImageDependencyGraph.h"
 #include "Settings.h"
+#include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -51,6 +52,16 @@ auto BakingContext::GetSettings() const -> nptr<const BakingSettings>
 auto BakingContext::GetPackName() const -> const string&
 {
     return _packName;
+}
+
+auto BakingContext::GetTextOutputName(string_view collection, string_view language) const -> string
+{
+    FO_VERIFY_AND_THROW(_settings, "Text output name requires baking settings", _packName, collection, language);
+
+    const vector<string>& server_collections {_settings->Baking.ServerTextCollections};
+    bool server_only {std::ranges::find(server_collections, collection) != server_collections.end()};
+
+    return strex("{}.{}.{}.{}", _packName, collection, language, server_only ? SERVER_TEXT_PACK_EXT : TEXT_PACK_EXT).str();
 }
 
 auto BakingContext::GetBakedFiles() const -> nptr<const FileSystem>

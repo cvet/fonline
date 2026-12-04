@@ -19,6 +19,7 @@ class Critter;
 class Map;
 class Location;
 class MapManager;
+struct OutboundRefs;
 
 struct ViewMapContext
 {
@@ -102,13 +103,12 @@ public:
     FO_ENTITY_EVENT(OnCritterSwitched, ptr<Critter> /*cr*/, ptr<Critter> /*prevCr*/);
 
 private:
-    auto CaptureGlobalVars(vector<hstring>& hashes) -> NetOutBuffer;
+    auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
     void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
     void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
-    void NoteEntityHashes(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
-    static void NoteHashes(NetOutBuffer& out_buf, const vector<hstring>& hashes);
+    void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
 
     mutex _connectionLock {};
     shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);

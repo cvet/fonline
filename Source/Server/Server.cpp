@@ -588,6 +588,22 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _defaultLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
+    // Collections the server keeps to itself, in every bake language: a connection is delivered entries in its own,
+    // and the default language pack holds them too, so scripts on the server see every key
+    if (!Settings->Baking.ServerTextCollections.empty()) {
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Baking.BakeLanguages)};
+
+        for (const string& lang_name : bake_languages.Languages) {
+            auto texts {safe_alloc::make_shared<TextPack>(&Hashes)};
+            texts->LoadFromResources(Resources, lang_name, SERVER_TEXT_PACK_EXT);
+            _serverTexts.emplace_back(lang_name, std::move(texts));
+        }
+
+        auto default_texts {FindServerTexts(Settings->Client.Language)};
+        FO_VERIFY_AND_THROW(default_texts, "Default language is not a bake language, so it has no server texts", Settings->Client.Language);
+        _defaultLang.Merge(*default_texts);
+    }
+
     return std::nullopt;
 }
 
@@ -699,7 +715,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         }
 
         // Prototypes and metadata are final here and no connection is accepted before the server starts
-        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this);
+        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this, Settings->Baking.ServerTextCollections);
 
         // Init world
         if (globals_doc.Empty()) {
@@ -2611,6 +2627,11 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
         auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
         connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
 
+        // Until the client tells its language it is delivered texts in the default one
+        if (!_serverTexts.empty()) {
+            connection->SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(FindServerTexts(Settings->Client.Language)));
+        }
+
         {
             scoped_lock state_locker {_rpcStatesLocker};
 
@@ -2708,6 +2729,9 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
                 break;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
+                break;
+            case NetMessage::SendLanguage:
+                Process_SendLanguage(connection);
                 break;
             default:
                 throw UnknownMessageException("Unexpected not-logged-in player message", msg);
@@ -2831,6 +2855,9 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
             break;
         case NetMessage::UnresolvedHash:
             Process_UnresolvedHash(connection);
+            break;
+        case NetMessage::SendLanguage:
+            Process_SendLanguage(connection);
             break;
         default:
             throw UnknownMessageException("Unexpected player message", msg);
@@ -3463,6 +3490,53 @@ void ServerEngine::Process_UnresolvedHash(ptr<ServerConnection> connection)
     in_buf.Unlock();
 
     RegisterClientReportedHash(connection, hash);
+}
+
+auto ServerEngine::FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>
+{
+    for (const auto& [texts_lang_name, texts] : _serverTexts) {
+        if (texts_lang_name == lang_name) {
+            return texts;
+        }
+    }
+
+    return nullptr;
+}
+
+// A client tells its language right after the handshake and on every change; what it was delivered comes again in
+// that language. A language the server has no texts for reads the default one
+void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
+{
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    auto lang_name {in_buf->Read<string>()};
+
+    in_buf.Unlock();
+
+    constexpr size_t max_lang_name_length {32};
+    bool valid_lang_name {!lang_name.empty() && lang_name.length() <= max_lang_name_length && std::ranges::all_of(lang_name, [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'; })};
+
+    if (!valid_lang_name) {
+        throw ClientDataValidationException("Language name is empty, too long or has characters outside letters, digits, '_' and '-'", lang_name.length());
+    }
+
+    if (!connection->RegisterLanguageChange(nanotime::now())) {
+        throw ClientDataValidationException("Client changes its language too often", lang_name);
+    }
+
+    if (_serverTexts.empty()) {
+        return;
+    }
+
+    shared_ptr<const TextPack> texts {FindServerTexts(lang_name)};
+
+    if (!texts) {
+        logging::write(logging::type::warning, "Client {} reads language '{}' the server has no texts for, delivering '{}'", connection->GetHost(), lang_name, Settings->Client.Language);
+        texts = FindServerTexts(Settings->Client.Language);
+    }
+
+    auto out_buf {connection->WriteBuf()};
+    out_buf->ChangeTexts(std::move(texts));
 }
 
 void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection)

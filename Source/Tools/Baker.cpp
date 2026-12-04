@@ -457,7 +457,9 @@ void MasterBaker::BakeAllInternal()
     FO_VERIFY_AND_THROW(build_hash_write_ok, "Unable to write the build hash file", build_hash_path);
 }
 
-// The effective inputs of every pack after the profile's ignored directories, together with its excluded content
+// The effective inputs of every pack after the profile's ignored directories, together with its excluded content and
+// the text collections it bakes for the server alone: a collection moved between sides leaves its output under the
+// other extension, which the outdated-output sweep cannot tell from the rest of its pack
 auto MasterBaker::MakeContentSelection() const -> string
 {
     string selection {};
@@ -467,6 +469,7 @@ auto MasterBaker::MakeContentSelection() const -> string
     }
 
     selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
+    selection += strex("ServerTextCollections={}\n", strex(" ").join(_settings->Baking.ServerTextCollections)).str();
     return selection;
 }
 

@@ -287,6 +287,14 @@ void ServerConnection::SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery
     _outBuf.SetHashDelivery(std::move(hash_delivery));
 }
 
+void ServerConnection::SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery)
+{
+    scoped_lock locker {_outBufLocker};
+
+    FO_VERIFY_AND_THROW(_outBuf.IsEmpty() && !_outBuf.IsMsgStarted(), "Text delivery must be installed before the connection sends anything");
+    _outBuf.SetTextDelivery(std::move(text_delivery));
+}
+
 ServerConnection::OutBufAccessor::OutBufAccessor(ptr<ServerConnection> owner, optional<NetMessage> msg) :
     _owner {owner},
     _outBuf {&_owner->_outBuf},
@@ -588,6 +596,20 @@ auto ServerConnection::RegisterSenderTime(int64_t sender_ms, nanotime receive_ti
     ValidateInboundSenderStamp(sender_ms);
 
     return _uplinkDelay.AddSample(sender_ms, receive_time);
+}
+
+auto ServerConnection::RegisterLanguageChange(nanotime time) noexcept -> bool
+{
+    constexpr int32_t max_changes {10};
+    constexpr timespan window {std::chrono::minutes {1}};
+
+    if (!_activity.LanguageChangeWindowStart || time - _activity.LanguageChangeWindowStart >= window) {
+        _activity.LanguageChangeWindowStart = time;
+        _activity.LanguageChanges = 0;
+    }
+
+    _activity.LanguageChanges++;
+    return _activity.LanguageChanges <= max_changes;
 }
 
 void ServerConnection::RegisterPingAnswer(nanotime time) noexcept

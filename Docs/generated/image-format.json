@@ -1449,7 +1449,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 91"
+            "MigrationRule Version 0 0 92"
           ]
         }
       ]
@@ -2128,5 +2128,5 @@
       "internal": 8
     }
   },
-  "contract_digest": "90b56f3c98b5208ffba519e9ec9558eb2467c60c91ddd299bb7a6763a7543dee"
+  "contract_digest": "979ae06216a78eb3f18e8514f7fc8f1a185115a8808c0ec8fd671918b022435e"
 }

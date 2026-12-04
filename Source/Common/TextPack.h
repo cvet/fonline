@@ -11,6 +11,11 @@ FO_DECLARE_EXCEPTION(TextPackException);
 
 class FileSystem;
 
+// Baked text pack file extensions; collections listed in Baking.ServerTextCollections take the server one, which
+// packages leave out of the client
+constexpr string_view TEXT_PACK_EXT {"fotxt-bin"};
+constexpr string_view SERVER_TEXT_PACK_EXT {"fotxt-bin-server"};
+
 struct BakeLanguageConfig
 {
     vector<string> Languages {};
@@ -116,7 +121,7 @@ public:
     auto LoadFromBinaryData(const_span<uint8_t> data, string_view collection = {}) -> bool;
     auto LoadFromString(const string& str, string_view collection = {}) -> bool;
     void LoadFromMap(const map<string, string>& kv, string_view collection = {});
-    void LoadFromResources(FileSystem& resources, string_view language = {});
+    void LoadFromResources(FileSystem& resources, string_view language = {}, string_view extension = TEXT_PACK_EXT);
     void AddStr(TextPackKey key, string_view str);
     void AddStr(TextPackKey key, string&& str);
     void EraseStr(TextPackKey key);
