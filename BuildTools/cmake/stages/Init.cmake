@@ -561,6 +561,9 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux")
 	# opens libssl itself) would bind its own internal calls to those unversioned definitions
 	AddLinkOptionsList(-Wl,--exclude-libs,libssl.a:libcrypto.a:libtls.a)
 
+	# A module without symbols is reported by its GNU build id, which finds the unstripped module offline
+	AddLinkOptionsList(-Wl,--build-id)
+
 	if(FO_BUILD_BAKER OR (FO_BUILD_CLIENT AND NOT FO_BUILD_LIBRARY) OR FO_MANAGED_SCRIPTING)
 		AddCompileOptionsList(-fPIC)
 	else()

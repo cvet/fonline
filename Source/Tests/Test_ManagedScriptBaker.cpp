@@ -2057,7 +2057,7 @@ TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only
     ManagedScriptBaker stripping_baker {rig.MakeContext()};
     REQUIRE_NOTHROW(stripping_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string stripping_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
-    CHECK(stripping_project.find("== 'Client|AnyCPU' \">\n    <DebugType>none</DebugType>") != string::npos);
+    CHECK(stripping_project.find("== 'Client|AnyCPU' \">\n    <DebugType>portable</DebugType>") != string::npos);
     CHECK(stripping_project.find("== 'Server|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
     CHECK(stripping_project.find("== 'Mapper|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
     check_client_provenance(stripping_project);
@@ -2202,6 +2202,22 @@ TEST_CASE("ManagedScriptBaker packs helper assemblies")
         CHECK_FALSE(rig.Outputs.contains("ManagedRuntime/lib/netcoreapp/System.Xml.dll"));
         CHECK_FALSE(rig.Outputs.contains("ManagedRuntime/lib/netcoreapp/coreclr.dll"));
         CHECK(rig.GetOutputText("ManagedRuntime/runtime.manifest") == manifest_lines.at("System.Linq") + manifest_lines.at("System.Private.CoreLib") + manifest_lines.at("System.Runtime"));
+    }
+
+    // The symbols of a client built without them stay with the server: a directory no client package carries
+    SECTION("ClientSymbolsStayOnTheServerSide")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.ClientDebugSymbols, false);
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        CHECK(strex(rig.GetOutputText("Assemblies/ClientSymbols-server/TestPack.Client.pdb")).trim().str() == "pdb-Client");
+        CHECK(rig.Outputs.at("Assemblies/ClientSymbols-server/TestPack.Client.dll") == fixture_images.at("ClientAssemblies/TestPack.Client.dll"));
+        CHECK(rig.Outputs.at("Assemblies/ClientSymbols-server/SharedDependency.dll") == fixture_images.at("ClientAssemblies/SharedDependency.dll"));
+        CHECK(rig.Outputs.at("Assemblies/Assemblies-client/TestPack.Client.dll") == fixture_images.at("ClientAssemblies/TestPack.Client.dll"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/ClientSymbols-server/TestPack.Server.pdb"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/ClientSymbols-server/TestPack.Server.dll"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/Assemblies-client/TestPack.Client.pdb"));
     }
 
     SECTION("UpToDateTargetShipsItsBakedAssemblies")

@@ -1394,7 +1394,7 @@ TEST_CASE("ClientUpdaterResourcePatchLifecycle")
 #endif
 }
 
-TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
+TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownload")
 {
     using namespace TestClientServerIntegration;
 
@@ -1427,7 +1427,7 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     string binary_dir {strex(published).combine_path("Binaries").str()};
     string platform_dir {strex(binary_dir).combine_path(GetCurrentBinaryUpdateTargetName()).str()};
     REQUIRE(fs::create_directories(platform_dir));
-    string pdb_name {strex("{}.pdb", GetCurrentClientRuntimeLibraryName()).str()};
+    string runtime_file_name {strex("{}{}", GetCurrentClientRuntimeLibraryName(), GetClientRuntimeLibraryExtension()).str()};
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     GlobalSettings client_settings {MakeClientTestSettings(port)};
     string server_prefix {client_settings.GetPackagedRuntimeName()};
@@ -1436,9 +1436,9 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         server_prefix = GetCurrentClientRuntimeLibraryName();
     }
 
-    string source_path {strex(platform_dir).combine_path(strex("{}.pdb", server_prefix)).str()};
-    string live_path {strex(writable).combine_path(pdb_name).str()};
-    string temp_path {strex(writable).combine_path(strex("~{}", pdb_name)).str()};
+    string source_path {strex(platform_dir).combine_path(strex("{}{}", server_prefix, GetClientRuntimeLibraryExtension())).str()};
+    string live_path {strex(writable).combine_path(runtime_file_name).str()};
+    string temp_path {strex(writable).combine_path(strex("~{}", runtime_file_name)).str()};
     string staged_path {strex("{}-staging", live_path).str()};
     string expected {string(8192, 'n')};
     string obsolete {string(8192, 'o')};
@@ -1446,7 +1446,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     auto expected_hash {fs::hash_file(source_path)};
     REQUIRE(expected_hash);
     bool corrupt_delivery {false};
-    bool keep_existing {false};
     bool hold_temp {false};
 
     SECTION("StalePartialPrefixIsRecoveredInTheSameLaunch")
@@ -1464,11 +1463,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     SECTION("OversizedTempIsRemovedBeforeOneFullTransfer")
     {
         REQUIRE(fs::write_file(temp_path, obsolete + obsolete));
-    }
-    SECTION("ExistingHostSymbolsAreNotReplaced")
-    {
-        REQUIRE(fs::write_file(live_path, obsolete));
-        keep_existing = true;
     }
 #if FO_WINDOWS
     SECTION("RefusedCleanupOfCompleteWrongTempFailsWithoutPromotion")
@@ -1527,6 +1521,12 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     }
 #endif
 
+    // Native modules travel only to a client the server finds outdated
+    string outdated_version {server_settings.Network.CompatibilityVersion};
+    REQUIRE_FALSE(outdated_version.empty());
+    outdated_version.front() = outdated_version.front() == '0' ? '1' : '0';
+
+    BakerTests::OverrideSetting(client_settings.Network.CompatibilityVersion, outdated_version);
     BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
     BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
     auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n")};
@@ -1555,15 +1555,12 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         CHECK(fs::hash_file(temp_path) != expected_hash);
     }
     else {
-        CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+        CHECK(updater.GetResult() == UpdaterResult::BinariesStaged);
         CHECK_FALSE(updater.IsAborted());
-        CHECK(fs::read_file(live_path) == optional<string> {keep_existing ? obsolete : expected});
-
-        if (!keep_existing) {
-            CHECK(fs::hash_file(live_path) == expected_hash);
-            CHECK_FALSE(fs::exists(temp_path));
-            CHECK_FALSE(fs::exists(staged_path));
-        }
+        CHECK(fs::read_file(live_path) == optional<string> {expected});
+        CHECK(fs::hash_file(live_path) == expected_hash);
+        CHECK_FALSE(fs::exists(temp_path));
+        CHECK_FALSE(fs::exists(staged_path));
     }
 }
 

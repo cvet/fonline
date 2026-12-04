@@ -13,9 +13,8 @@ class EngineMetadata;
 class Properties;
 class Property;
 
-// Finds the hashes an outbound message carries, so a client learns each string right before its first use instead of
-// receiving every server string in its baked packs. Senders collect while they hold the entity and note the result
-// into the message with NetOutBuffer::NoteHash
+// Finds the hashes an outbound message carries, so a client learns each string right before its first use; senders
+// collect while they hold the entity and note the result into the message with NetOutBuffer::NoteHash
 class OutboundHashCollector final
 {
 public:

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"c9523d2ab750d63f5898b3c8390702eb4416fcc9310ff2eab701996ad074a4f8"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"84b4d0d066e7baae4e7745d9742e06cd6d76817cc7e2843ce87616557fd578e7"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -106,7 +106,7 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 
 `<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll` зависят от роли. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
 
-Каждая цель встраивает свой portable PDB, поэтому кадры скриптов несут файл и строку. Клиентская assembly попадает к игрокам, поэтому её цель никогда не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version. `ManagedScript.ClientDebugSymbols = False` дополнительно собирает её без символов, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; сервер и маппер свои символы сохраняют.
+Каждая цель встраивает свой portable PDB, поэтому кадры скриптов несут файл и строку. Клиентская assembly попадает к игрокам, поэтому её цель никогда не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version. `ManagedScript.ClientDebugSymbols = False` дополнительно собирает её с отдельным portable PDB, который не попадает ни в один resource pack, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; сервер и маппер свои символы сохраняют. Тогда её кадры выглядят как `<pack>.Client!0x<token>+IL_0x<offset>`, а MVID сборки попадает в таблицу `Modules:` trace. Bake пишет PDB и копию assembly в `Assemblies/ClientSymbols-server/`, server package хранит их в `ClientSymbols/Managed/`, а [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) разрешает кадры до метода, файла и строки.
 
 `ManagedScript.PatchPointWeaver` запускает Engine Mono.Cecil tool на промежуточных server/client assemblies после компиляции, до копирования/упаковки. Исходники и inputs weaver вызывают перекомпиляцию и повторную обработку; уже обработанные assemblies пропускаются. Инструмент не поставляется как script dependency.
 

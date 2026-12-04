@@ -113,9 +113,9 @@ class DocumentationHelperCliTests(unittest.TestCase):
         self.assertEqual(model["schema_version"], 1)
         self.assertEqual(model["generated_by"], "BuildTools/docs_helper_cli.py")
         self.assertEqual(model["summary"], {
-            "helper_count": 24,
+            "helper_count": 25,
             "command_count": 26,
-            "global_argument_count": 150,
+            "global_argument_count": 153,
             "command_argument_count": 176,
         })
         self.assertEqual(model["helpers"][0]["id"], "helper-cli.codegen")
@@ -123,6 +123,7 @@ class DocumentationHelperCliTests(unittest.TestCase):
         self.assertIn("helper-cli.windows7-import-check", [helper["id"] for helper in model["helpers"]])
         self.assertIn("helper-cli.ai-control-client", [helper["id"] for helper in model["helpers"]])
         self.assertIn("helper-cli.markdown-links", [helper["id"] for helper in model["helpers"]])
+        self.assertIn("helper-cli.symbolize-stack", [helper["id"] for helper in model["helpers"]])
 
         identities = [
             entry["id"]

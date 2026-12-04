@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"d13ef55277b6fe2dff8f700678573c8c766419376a5aeeb04ba0c29fce17714f"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"5e7c05f82b47eaff05710ef905ebc0051a11dcb561661ef21deef15061ad3195"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript и ошибок compile/load/callback Managed C#. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -87,7 +87,7 @@ Engine отвечает за:
 | Поверхность | Текущая возможность Engine | Граница evidence |
 |---|---|---|
 | Windows native | Application targets MSVC/clang-cl, PDB во всех конфигурациях кроме `MinSizeRel`, обнаружение отладчика, `DebugBreak`, диагностика SEH через Engine, визуализаторы сгенерированного MSVC-проекта | Engine не создаёт и не хранит minidump-файлы и не обслуживает symbol server. |
-| Linux native | Debug information во всех конфигурациях кроме `MinSizeRel`, `-rdynamic`, бинарные файлы для GDB/LLDB, обнаружение отладчика через `/proc/self/status`, диагностика signals/terminate | Включение и сбор core dump, хранение символов, container permissions и retention относятся к политике host/project. |
+| Linux native | Debug information во всех конфигурациях кроме `MinSizeRel`, `-rdynamic`, `--build-id`, бинарные файлы для GDB/LLDB, обнаружение отладчика через `/proc/self/status`, диагностика signals/terminate | Включение и сбор core dump, хранение символов, container permissions и retention относятся к политике host/project. |
 | macOS native | Debug information во всех конфигурациях кроме `MinSizeRel`, `-rdynamic`, обнаружение через `sysctl(P_TRACED)`, debug trap, signal-диагностика Engine | Репозиторий не поставляет проверенный Engine-профиль LLDB, архив crash reports или release-квалификацию. |
 | AngelScript runtime | TCP endpoint с loopback по умолчанию, UDP discovery, line breakpoints, pause/continue/step, скриптовый стек, read-only locals, события stop/abort/error | Нет контракта authentication, encryption, опубликованного VSIX, закреплённого dependency lock, CI живого endpoint, просмотра globals, evaluation выражений или изменения состояния. |
 | Managed C# runtime | Diagnostics compile Roslyn/MSBuild, generated source/project/solution, логи managed baker/runtime, native host frames, load-context и scheduler tests, debugger-compatible assemblies | Engine не поставляет C# editor adapter, launch profile, symbol server, hot reload или gate живого managed-debugger acceptance. Адаптер `fos` предназначен только для AngelScript. |
@@ -117,7 +117,8 @@ Engine отвечает за:
 
 - MSVC-совместимые сборки добавляют `/Zi` и линкуются с `/DEBUG:FULL`, когда включена debug information;
 - Linux и macOS используют `AddNativeOptimizationFlags`, добавляющий `-g` при том же условии;
-- Linux и macOS добавляют `-rdynamic`, чтобы символы executable были доступны runtime resolver;
+- Linux и macOS добавляют `-rdynamic`, который экспортирует символы executable динамическому линковщику;
+- Linux линкуется с `--build-id`, поэтому module без символов всё равно опознаётся по своему GNU build id;
 - MSVC `Debug` и `RelWithDebInfo` также получают `/JMC`;
 - доступный только для MSVC `Release_Debugging` наследуется от `RelWithDebInfo` и добавляет `/dynamicdeopt` и `/DYNAMICDEOPT`.
 
@@ -236,7 +237,7 @@ Engine записывает crash diagnostics в свой лог. Сейчас �
 
 Engine захватывает ограниченный массив нативных return addresses и необязательные заранее разрешённые скриптовые слои в `StackTraceData`. Разрешение нативных символов откладывается до форматирования или явного resolve. Разрешённые нативные кадры кэшируются для всего процесса по instruction address в ограниченном cache, чтобы повторные reports не загружали одинаковую symbol information заново.
 
-Native capture теперь использует bundled LLVM libunwind на Linux, системный libunwind на macOS, Windows unwind tables на 64-bit и frame pointers на 32-bit; crash может начинаться с сохранённого POSIX/SEH register context. На Linux symbols разрешает bundled libbacktrace с fallback `dladdr` для позже загруженных modules; macOS использует `dladdr`, Windows — DbgHelp с каталогами executable/module в search path. Неопознанный frame сохраняет `module+offset` для offline lookup. Обычный trace начинается с вызвавшего capture кода, crash trace — с faulting instruction. Birth stacks managed entries сохраняются как resume points и разворачиваются только при подготовке отчёта, пока opening frame активен.
+Native capture теперь использует bundled LLVM libunwind на Linux, системный libunwind на macOS, Windows unwind tables на 64-bit и frame pointers на 32-bit; crash может начинаться с сохранённого POSIX/SEH register context. На Linux symbols разрешает только debug information через bundled libbacktrace, поэтому stripped module остаётся неразрешённым, хотя его dynamic symbol table сохраняется; macOS использует `dladdr`, Windows — DbgHelp с каталогами executable/module в search path и без догадок по export table. Неопознанный frame сохраняет `module+offset` для offline lookup: offset относительно образа в Windows и ELF virtual address в Linux. Обычный trace начинается с вызвавшего capture кода, crash trace — с faulting instruction. Birth stacks managed entries сохраняются как resume points и разворачиваются только при подготовке отчёта, пока opening frame активен.
 
 На macOS память resume point вмещает универсальный контекст системного libunwind
 из 167 64-битных слов в сборках для Intel и ARM64. При включённом сохранении
@@ -265,6 +266,23 @@ Native capture теперь использует bundled LLVM libunwind на Lin
 
 Простые traces без native birth anchors помещают скриптовые кадры перед нативным tail. `FormatStackTrace` маркирует каждый frame как `[Script]` или `[Native]`; безопасный crash output использует hexadecimal addresses, если полное разрешение недоступно.
 
+### Traces без символов
+
+Release client может поставляться без символов; тогда упаковка хранит их в server package, как описано в [упаковке client updater](../explanation/runtime/client-updater.md#упаковка). Такой client сообщает frames, которые разрешают только эти символы:
+
+```text
+Stack trace (most recent call first):
+- [Native] Client.exe+0x1a2b30
+- [Script] Scripts.Client!0x06000123+IL_0x1C
+Modules:
+- Client.exe 7A03F254FDCD46249EDAEDD6D92B911BC
+- Scripts.Client 8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40
+```
+
+Нативный frame называет module и offset. Managed frame сборки без debug information называет metadata token и IL offset; framework assemblies сохраняют имена методов. Таблица `Modules:` идёт после trace и перечисляет каждый такой module один раз с идентичностью его сборки: CodeView GUID и age для PE image, GNU build id для ELF module, MVID для assembly или `?`, если идентичности нет. `stack_trace::has_own_symbols()` сообщает, разрешает ли запущенный binary собственный код; если нет, message box ошибки показывает только сообщение, а log и exception callback сохраняют trace.
+
+[`symbolize_stack.py`](../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) разрешает такой отчёт по каталогам символов той же сборки и выводит frames с функцией, файлом и строкой. Нативным frames нужен `llvm-symbolizer`; managed frames читаются из portable PDB сборки с тем же MVID.
+
 ### Поверхность API
 
 | Функция | Назначение |
@@ -276,6 +294,7 @@ Native capture теперь использует bundled LLVM libunwind на Lin
 | `SafeWriteStackTrace(st)` | Записать через low-allocation crash/log path с fallback на адреса. |
 | `stack_trace::clear_resolved_cache()` | Очистить process-wide разрешённые нативные entries. |
 | `stack_trace::get_resolved_cache_size()` | Получить текущий размер cache для тестов и диагностики. |
+| `stack_trace::has_own_symbols()` | Сообщить, разрешает ли запущенный binary собственный код; без символов message box ошибки не показывает trace. |
 | `SetScriptStackTraceProvider(provider)` | Установить или удалить provider скриптового слоя. |
 | `HasScriptStackTraceProvider()` | Проверить регистрацию provider в тестах. |
 
@@ -505,6 +524,7 @@ Package layout и rollout updater принадлежат [Packaging and Release]
 | Breakpoint срабатывает в другом одноимённом файле | Коллизия basename | Переименуйте один `.fos`; текущие Engine breakpoints индексируются по basename. |
 | Globals или hover values выглядят искусственными | Возможность adapter превышает live attach transport | Используйте read-only locals, logs или native inspection; не считайте значение evidence Engine. |
 | Нативные frames представлены только адресами | Нет или не совпадают symbols либо ограничен resolver | Сопоставьте binary/libraries/debug data и проверьте доступность platform unwinder. |
+| Frames имеют вид `module+0x<offset>` или `Assembly!0x<token>`, за ними идёт `Modules:` | Сборка без символов | Разрешите отчёт через `symbolize_stack.py` по символам, сохранённым для той же сборки. |
 | Crash виден в отладчике, но в логе нет `FATAL ERROR!` | Процесс запущен под native debugger | Это ожидаемый debugger-aware route; для проверки crash logging один раз воспроизведите вне отладчика. |
 | Engine-triggered break не срабатывает после attach | Присутствие отладчика закэшировано до late attach | Перезапустите процесс под native debugger. |
 | В trace MemorySanitizer нет нативных кадров | Намеренная конфигурация `HAS_NATIVE_TRACE=0` | Используйте MSan report и соответствующее symbolized воспроизведение без MSan. |

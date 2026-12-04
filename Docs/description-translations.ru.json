@@ -10487,8 +10487,8 @@
           "translation": "Каталоги исходников managed-скриптов; файлы .cs верхнего уровня каждого каталога компилируются на месте."
         },
         "/symbols/@id=setting.common.ManagedScript.ClientDebugSymbols/description": {
-          "source_sha256": "87355cdd1489d247922e81dbdfd5c4cc18f20dda0a17c5c4a6a2de5afb91ef72",
-          "translation": "Если false, клиентская сборка скриптов собирается без отладочных символов, и поставляемый клиент не несёт путей к исходникам, имён локальных переменных и номеров строк."
+          "source_sha256": "27f1a7406aba341bff8e6ca636f1672ec8fd5d99dd56e67c5c1b9384eb5c52e2",
+          "translation": "Если false, клиентская сборка скриптов поставляется без отладочных символов, и игроки не получают путей к исходникам, имён локальных переменных и номеров строк; переносимый PDB остаётся в бейке для символизации вне клиента."
         },
         "/symbols/@id=setting.common.ManagedScript.DisableAnalyzers/description": {
           "source_sha256": "d5cd11b6a3698600c68791ec7cc8640a99caef43d4c637d92d50e7d1125d3acc",
@@ -15178,6 +15178,30 @@
         "/helpers/@id=helper-cli.simple-web-server/name": {
           "source_sha256": "6aeee2d3b4305ee7df0f667dcb6167995fc56f1d323f672a021ced54ecbbf258",
           "translation": "Локальный Web-сервер"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/description": {
+          "source_sha256": "388baf30470d341a10788304d71bd9b953587fc352782c961d881c0ae7ca9f20",
+          "translation": "Разрешает кадры «модуль+смещение» и «токен метаданных», которые присылает клиент без символов, по символам его сборки."
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.llvm_symbolizer/description": {
+          "source_sha256": "e9517fb41dcc69d478bac665740126c92f839c3c28cf3d658155a40f72bd58df",
+          "translation": "исполняемый файл llvm-symbolizer для нативных кадров; без параметра ищется в PATH"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.symbols/description": {
+          "source_sha256": "bd4c9f246e6f3112030076f0f80f9ac70223ea67f698d9171706b0031af81036",
+          "translation": "каталог, в котором рекурсивно ищутся бинарники, PDB и сборки, например ClientSymbols серверного пакета; можно повторять"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.trace/description": {
+          "source_sha256": "2543314ca086d3e745dfdc741ad21201b0f147aed5397c5628842d7da1554404",
+          "translation": "текст с одним или несколькими стеками, например лог клиента; без параметра читается стандартный ввод"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/invocation_owner": {
+          "source_sha256": "92d09d46df4c4c752076839aac1184e3b422db4758b52e4aab755fa37f3902fd",
+          "translation": "операторы релизов и разработчики, разбирающие отчёты игроков, по каталогу ClientSymbols серверного пакета той же сборки"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/name": {
+          "source_sha256": "c413e69a81a442e09995b083c7e9a572774a9a6bb95685595a6ca178984533e4",
+          "translation": "Символизация стеков"
         },
         "/helpers/@id=helper-cli.windows7-import-check/description": {
           "source_sha256": "ba820e17a98ac121a047225dfce65e7b4649a494414fa69d5dfdaf4e227edc12",

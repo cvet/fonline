@@ -87,7 +87,7 @@ The current contract was re-derived from:
 | Surface | Current Engine capability | Evidence limit |
 |---|---|---|
 | Windows native | MSVC/clang-cl application targets, PDB emission outside `MinSizeRel`, debugger detection, `DebugBreak`, Engine SEH diagnostics, generated MSVC visualizers | The Engine does not create or retain minidump files or operate a symbol server. |
-| Linux native | Debug information outside `MinSizeRel`, `-rdynamic`, GDB/LLDB-compatible binaries, `/proc/self/status` debugger detection, signal/terminate diagnostics | Core-dump enablement, collection, symbol storage, container permissions, and retention are host/project policy. |
+| Linux native | Debug information outside `MinSizeRel`, `-rdynamic`, `--build-id`, GDB/LLDB-compatible binaries, `/proc/self/status` debugger detection, signal/terminate diagnostics | Core-dump enablement, collection, symbol storage, container permissions, and retention are host/project policy. |
 | macOS native | Debug information outside `MinSizeRel`, `-rdynamic`, `sysctl(P_TRACED)` detection, debug trap, Engine signal diagnostics | No checked Engine LLDB launch profile, crash-report archive, or release qualification is supplied. |
 | AngelScript runtime | Loopback-by-default TCP endpoint, UDP discovery, line breakpoints, pause/continue/step, script stack, read-only local values, stop/abort/error events | No authentication, encryption, published VSIX, pinned adapter dependency lock, live endpoint CI, global-value inspection, expression evaluation, or state mutation contract. |
 | Managed C# runtime | Roslyn/MSBuild compile diagnostics, generated source/project/solution, managed baker and runtime logs, native host frames, load-context and scheduler tests, and standard debugger-compatible assemblies | Engine ships no C# editor adapter, launch profile, symbol server, hot reload, or live managed-debugger acceptance gate. The `fos` adapter is AngelScript-only. |
@@ -117,7 +117,8 @@ For a runtime-facing script failure, debugger route selection starts with the ow
 
 - MSVC-compatible builds add `/Zi` and link with `/DEBUG:FULL` when debug information is enabled;
 - Linux and macOS use `AddNativeOptimizationFlags`, which adds `-g` under the same condition;
-- Linux and macOS add `-rdynamic` so executable symbols are available to runtime resolution;
+- Linux and macOS add `-rdynamic`, which exports executable symbols to the dynamic linker;
+- Linux links with `--build-id`, so a module without symbols is still identified by its GNU build id;
 - MSVC `Debug` and `RelWithDebInfo` also receive `/JMC`;
 - MSVC-only `Release_Debugging` derives from `RelWithDebInfo` and adds `/dynamicdeopt` plus `/DYNAMICDEOPT`.
 
@@ -236,7 +237,7 @@ For MSVC CMake generators, a target should be created while its intended `CMAKE_
 
 The Engine captures a bounded native return-address array and optional pre-resolved script layers in `StackTraceData`. Native symbol resolution is deferred until formatting or explicit resolution. Resolved native frames are cached process-wide by instruction address under a bounded cache so repeated reports do not reload the same symbol information unnecessarily.
 
-Native capture now uses bundled LLVM libunwind on Linux, system libunwind on macOS, Windows unwind tables on 64-bit and frame pointers on 32-bit; a crash can start from its saved POSIX/SEH register context. Linux symbolization uses bundled libbacktrace with `dladdr` fallback for newly loaded modules; macOS uses `dladdr`, Windows DbgHelp with executable/module directories in its search path. An unresolved frame retains `module+offset` for offline lookup. A normal trace starts at its requesting caller; a crash trace starts at the faulting instruction. Managed entry birth stacks are saved as resume points and unwound only if a report needs them, while the opening frame remains active.
+Native capture now uses bundled LLVM libunwind on Linux, system libunwind on macOS, Windows unwind tables on 64-bit and frame pointers on 32-bit; a crash can start from its saved POSIX/SEH register context. Linux symbolization reads only debug information through bundled libbacktrace, so a stripped module stays unresolved even though its dynamic symbol table survives; macOS uses `dladdr`, Windows DbgHelp with executable/module directories in its search path and without its export-table guesses. An unresolved frame retains `module+offset` for offline lookup: an image-relative offset on Windows, an ELF virtual address on Linux. A normal trace starts at its requesting caller; a crash trace starts at the faulting instruction. Managed entry birth stacks are saved as resume points and unwound only if a report needs them, while the opening frame remains active.
 
 On macOS, resume-point storage reserves the system libunwind universal context of
 167 64-bit words for both Intel and ARM64 builds. When resume contexts are enabled,
@@ -265,6 +266,23 @@ The formatted trace is most-recent first and can interleave native bridges with 
 
 Simple traces with no native birth anchors place script frames before the native tail. `FormatStackTrace` marks every frame `[Script]` or `[Native]`; safe crash output falls back to hexadecimal addresses when full resolution is unavailable.
 
+### Traces without symbols
+
+A release client may ship without symbols; packaging then keeps them in the server package, as described in [client updater packaging](../explanation/runtime/client-updater.md#packaging). Such a client reports frames that only those symbols resolve:
+
+```text
+Stack trace (most recent call first):
+- [Native] Client.exe+0x1a2b30
+- [Script] Scripts.Client!0x06000123+IL_0x1C
+Modules:
+- Client.exe 7A03F254FDCD46249EDAEDD6D92B911BC
+- Scripts.Client 8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40
+```
+
+A native frame names its module and offset. A managed frame of an assembly without debug information names its metadata token and IL offset; framework assemblies keep their method names. The `Modules:` table follows the trace and lists each such module once with its build identity: the CodeView GUID and age of a PE image, the GNU build id of an ELF module, the MVID of an assembly, or `?` when the module has none. `stack_trace::has_own_symbols()` reports whether the running binary resolves its own code; when it does not, the error message box shows the message alone, while the log and the exception callback keep the trace.
+
+[`symbolize_stack.py`](../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) resolves such a report against the symbol directories of the same build and prints function, file and line frames. Native frames need `llvm-symbolizer`; managed frames are read from the portable PDB of the assembly with the same MVID.
+
 ### API surface
 
 | Function | Purpose |
@@ -276,6 +294,7 @@ Simple traces with no native birth anchors place script frames before the native
 | `SafeWriteStackTrace(st)` | Write through the low-allocation crash/log path with address fallback. |
 | `stack_trace::clear_resolved_cache()` | Clear process-wide resolved native entries. |
 | `stack_trace::get_resolved_cache_size()` | Inspect the current cache size for tests/diagnostics. |
+| `stack_trace::has_own_symbols()` | Report whether the running binary resolves its own code; without symbols the error message box omits the trace. |
 | `SetScriptStackTraceProvider(provider)` | Install or clear the higher-layer script provider. |
 | `HasScriptStackTraceProvider()` | Observe provider registration in tests. |
 
@@ -505,6 +524,7 @@ Reusable rules were re-derived from Engine source. Never copy Last Frontier targ
 | Breakpoint stops in another file with the same name | Basename collision | Rename one `.fos` file; current Engine breakpoints are basename-keyed. |
 | Globals or hover values look synthetic | Adapter feature exceeds live attach transport | Use read-only locals, logs, or native inspection; do not treat the value as Engine evidence. |
 | Native frames are addresses only | Missing/mismatched symbols or resolver limitation | Match binary/libraries/debug data and inspect platform unwinder availability. |
+| Frames are `module+0x<offset>` or `Assembly!0x<token>` followed by `Modules:` | Build without symbols | Resolve the report with `symbolize_stack.py` against the symbols kept for the same build. |
 | Crash appears in debugger but no `FATAL ERROR!` log | Process started under native debugger | Expected debugger-aware route; reproduce once outside the debugger to test crash logging. |
 | Engine-triggered break does not fire after attach | Debugger presence was cached before late attach | Relaunch under the native debugger. |
 | MemorySanitizer trace lacks native frames | Intentional `HAS_NATIVE_TRACE=0` configuration | Use MSan report and a matching non-MSan symbolized reproduction. |

@@ -109720,7 +109720,7 @@
       ],
       "receiver": null,
       "signature": "bool ManagedScript.ClientDebugSymbols = true",
-      "description": "If false, the Client assembly is built without debug symbols, so a shipped client carries no source paths, local names or line numbers",
+      "description": "If false, the Client assembly ships without debug symbols, so players receive no source paths, local names or line numbers; the bake keeps its portable PDB for offline symbolization",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
