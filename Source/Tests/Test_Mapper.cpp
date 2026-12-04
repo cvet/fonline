@@ -2785,6 +2785,45 @@ TEST_CASE("MapperDynamicItemsNeverCoalesceIntoMesh")
     }
 }
 
+TEST_CASE("AnimationViewerListsAnimationsInTableOrderSortedAndSearched")
+{
+    // Labels are the lower-case "state / action" rows in the order the model description lists them
+    vector<string> labels {"unarmed / walk", "knife / idle", "unarmed / idle", "unarmed / dance", "club / idle"};
+
+    SECTION("TableOrderKeepsEveryRow")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, false, "") == vector<int32_t> {0, 1, 2, 3, 4});
+    }
+
+    SECTION("SortingOrdersRowsByLabelAndKeepsTheirTableIndex")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "") == vector<int32_t> {4, 1, 3, 2, 0});
+    }
+
+    SECTION("SearchIsCaseInsensitiveAndNarrowsRowsInTheCurrentOrder")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, false, "  IDLE ") == vector<int32_t> {1, 2, 4});
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "idle") == vector<int32_t> {4, 1, 2});
+    }
+
+    SECTION("SearchMatchesTheStatePartOfTheLabelToo")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "unarmed") == vector<int32_t> {3, 2, 0});
+    }
+
+    SECTION("NoMatchAndNoLabelsGiveNoRows")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "zzz").empty());
+        CHECK(AnimationViewer::MakeAnimationListOrder({}, true, "").empty());
+    }
+
+    SECTION("EqualLabelsKeepTheirTableOrder")
+    {
+        vector<string> equal_labels {"unarmed / idle", "unarmed / idle", "unarmed / idle"};
+        CHECK(AnimationViewer::MakeAnimationListOrder(equal_labels, true, "") == vector<int32_t> {0, 1, 2});
+    }
+}
+
 TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
 {
     auto preview_action {static_cast<CritterActionAnim>(GENERATE(509, 600))};

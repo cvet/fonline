@@ -24,6 +24,39 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Rebuild the client and the server together: the compatibility marker changed, and a UDP peer with the previous packet version times out and uses the existing TCP fallback. Projects require no data, script or configuration migration. A server that expects more than 4096 simultaneous UDP sessions, or more than 256 from one source host such as a shared NAT address, now rejects the excess.
 
+## 2026.1.187-dev - 2026-12-04
+
+### Fixed
+
+- The `Examples/MinimalProject` and `Examples/NativeExtensionSample` smoke servers failed at startup on a clean checkout. An unpackaged server starts from zero-valued settings, and both configs lacked `ServerNetwork.ChannelSecretKey` (every server needs it, in-process connections included, even with `ServerNetwork.DisableNetworking = True`) as well as `Server.ProtoMapGridType` and `Server.MapInstanceGridType`, which have no valid zero value. Both configs now author them, and the `ProvisionStarterChannelKey` and `ProvisionNativeExtensionChannelKey` targets create a throwaway local channel key in the ignored `Workspace/` before every bake. Their smoke runners stop with an instruction when the key is missing.
+- `Examples/MinimalProject/run_starter_smoke.py` decoded `Metadata.fometa-*` without skipping the fixed file header and failed with `truncated metadata while reading section 0 name`. It now checks the file marker and skips the header before reading sections.
+
+### Documentation
+
+- The project-creation guide, the first-project tutorial and the example READMEs state that an unpackaged server starts from zero-valued settings, list the map-grid and channel-key settings a minimal config needs, describe the local channel key and note that the Engine repository has no `.gitmodules`.
+
+### Migration
+
+1. Introduced in 2026.1.187-dev; the previous revision range is 2026.1.186-dev and earlier. Affects only the Engine example projects and the project-creation guide; no engine API, file format or runtime behavior changed.
+2. Nothing is removed or replaced.
+3. Detection: a project config copied from the old examples fails server startup with `Secure channel key must be 64 hexadecimal digits` (`ServerNetwork.ChannelSecretKey`) or `Unknown server map grid type` (`Server.ProtoMapGridType`).
+4. Transformation: add `Server.ProtoMapGridType = Dynamic`, `Server.MapInstanceGridType = Dynamic` and `ServerNetwork.ChannelSecretKey = $TARGET_FILE{<secret file>}`, and create the secret with `python BuildTools/secure_channel_key.py ensure-pair <secret file> <public file>` before the first run.
+5. No rebake or rebuild is required beyond the normal one.
+6. No persisted data migration is needed.
+7. No network compatibility marker change.
+8. Acceptance: `python validate.py` in `Examples/MinimalProject`, the documentation checks and `BuildTools/tests/test_docs_examples.py`.
+
+## 2026.1.186-dev - 2026-12-04
+
+### Added
+
+- The animation viewer list gets a `Sort by name` checkbox and a `Search` input. Sorting is stable and case-insensitive on the displayed `State / Action` label; search keeps the animations whose label contains the typed text (case-insensitive, surrounding spaces ignored) and shows `No animations match` when none do. Both only reorder or hide rows: the animation index used for playback and for highlighting the playing row is unchanged. The sort flag is saved with the other viewer toggles (`SortAnimations`); the search text is not saved.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: the change is limited to the `AnimationViewer` tool and its settings file gains one optional key that older files simply lack, so the project needs no migration.
+
+
 ## 2026.1.185-dev - 2026-12-04
 
 ### Fixed

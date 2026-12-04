@@ -211,7 +211,10 @@ an animation list, and the 3D model hierarchy.
    horizontal drag. A 2D critter snaps to its directional frames; a 3D model
    turns continuously.
 6. Select `Idle`, then each required state/action pair. Disable `Loop` to
-   prove a one-shot finishes and returns to idle.
+   prove a one-shot finishes and returns to idle. The animation list has a
+   `Sort by name` toggle (rows ordered by the displayed `state / action`
+   label, kept across runs) and a `Search` field that narrows the rows by a
+   case-insensitive part of the label.
 7. Enable `Root`, `Name level`, `Draw rect`, and `View rect` as needed to
    inspect anchors and authored bounds.
 8. For a 3D model, compare atlas-backed sprite rendering with `Direct draw`,
@@ -310,11 +313,11 @@ The viewers persist their layout and review state on clean shutdown:
 |---|---|
 | ImGui layout | ImGui layout |
 | zoom and direction | zoom and direction |
-| direct-draw and loop toggles | seed, loop, and prewarm |
+| direct-draw, loop and animation-sort toggles | seed, loop, and prewarm |
 | root/name/render/view overlays | root/draw-rect/wireframe overlays |
 | last valid prototype | last valid resource path |
 
-Filter text, pan, active clip, enabled hierarchy markers, and a transient
+Filter and search text, pan, active clip, enabled hierarchy markers, and a transient
 particle `Draw in scene` override are not persisted.
 
 `SettingsStorage` scopes records under `AnimationViewer` or
