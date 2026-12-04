@@ -12,9 +12,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-01
+## Current - 2026-12-04
 
-Merge the preserved local engine history with the upstream 2026.1.177-dev update.
+Merge the preserved local engine history with the upstream 2026.1.182-dev update.
 
 ### Added
 
@@ -52,16 +52,99 @@ Merge the preserved local engine history with the upstream 2026.1.177-dev update
 ### Migration
 
 - Preserve the committed `Since=2026.1.64-dev` provenance of `Critter.ReleaseExplicitPersistence` from retained checkpoint `f4306ab356b205b06847645440038fb5f61080f7`. That checkpoint kept VERSION `.61` and explicitly left the feature under Unreleased; it did not publish a `.64` release. The retained local reconciliation used `.91`; that is distinct from the published `.91` history. The retained annotation does not claim availability in the unrelated published-master `.64` entry, whose history remains unchanged.
-- Native declarations and explicit result locals for `Server_Game_GetCritters`, all three `Server_Game_GetMaps` overloads, all four `Server_Game_GetLocations` overloads, both `Server_Game_GetAllItems` overloads and `Server_Game_GetOnlinePlayers` now use `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`, with the corresponding entity type `T`. Keep the returned snapshot owners until result consumption; script array signatures on both backends remain unchanged. The native bridge retains those owners through array insertion, including exception cleanup, without acquiring entity cover. Rebuild generated native glue and all consuming native roles together; the combined runtime marker `0.0.91` covers this integration and no additional stored-data conversion is introduced.
+- Native declarations and explicit result locals for `Server_Game_GetCritters`, all three `Server_Game_GetMaps` overloads, all four `Server_Game_GetLocations` overloads, both `Server_Game_GetAllItems` overloads and `Server_Game_GetOnlinePlayers` now use `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`, with the corresponding entity type `T`. Keep the returned snapshot owners until result consumption; script array signatures on both backends remain unchanged. The native bridge retains those owners through array insertion, including exception cleanup, without acquiring entity cover. Rebuild generated native glue and all consuming native roles together; the combined runtime marker `0.0.93` covers this integration and no additional stored-data conversion is introduced.
 
 - Review `Game.OnCritterUnload` handlers: only synchronous writes to the covered critter are retained in its existing record; suspended continuations and teardown changes are outside this boundary. Verify unload/reload and ordinary destruction with the Engine lifetime tests; no data conversion is introduced.
 
 - This additive API needs no stored-property conversion, renamed symbol or gameplay-data migration. Existing callers keep their meanings; callers adopting the new operation must independently prove ownership of the explicit request. Its normal `void` return also covers an already-absent request. Property callbacks retain their ordinary lifecycle effects; an exception after mutation has the documented `Basic` guarantee and does not promise rollback.
 - Global critter enumeration callers must distinguish the unfiltered registry snapshot from property-based filtering. Use `Any` to obtain handles before explicit acquisition; filtered scans require every snapshot candidate covered. No stored data, API signature, numeric identifier, filter value or compatibility marker changes for this correction.
 - Treat explicit persistence changes in either direction as callback-bearing lifecycle boundaries. Before continuing or retrying, recheck the surviving entity, its current parent graph and the complete caller cover. Do not interpret a failure as rollback or retry a destroyed handle; valid callback effects remain, and missing cover must be acquired explicitly by the caller.
-- From published `9e478b22495dcd43b2be361e5b9a970dd35556bd` (`2026.1.122-dev`), regenerate both script backends, rebuild native roles and rebake matching assemblies and resources. The combined runtime marker advances from `0.0.90` to `0.0.91`; Managed ABI `9` is unchanged by this integration. Preserve matching binaries, bindings, metadata and resources together for rollback.
+- From published `9e478b22495dcd43b2be361e5b9a970dd35556bd` (`2026.1.122-dev`), regenerate both script backends, rebuild native roles and rebake matching assemblies and resources. The combined runtime marker advances from `0.0.90` to `0.0.93`: the preserved local history used `0.0.91`, the published 2026.1.182-dev uses `0.0.92`, and this integration advances past both so neither value is reused for a different build; Managed ABI `9` is unchanged by this integration. Preserve matching binaries, bindings, metadata and resources together for rollback.
 - From the previous local integration (the local `2026.1.141-dev`, distinct from the published `2026.1.141-dev` record), apply the published 2026.1.141-dev through 2026.1.177-dev records in order. None of them requires a project migration beyond their own notes; rebuild native roles, regenerate bindings and rebake resources together with this integration.
+- From the latest local integration (the local `2026.1.179-dev`, distinct from the published `2026.1.179-dev` record), apply the published 2026.1.178-dev through 2026.1.182-dev records in order. The 2026.1.182-dev sprite resource version 4 and its `Item.SpriteEffect` property need the force-rebake and managed API regeneration its own notes require. The database key listing keeps the local rule that an unreadable collection directory is an error rather than an empty collection, and uses the `ResourceExtensions::Json` constant.
 - The database committer keeps the local deferred panic delivery (the panic callback runs after the state lock is released) and gains the published stop-request grace: it waits up to the poll interval for a stop request or an active commit period before claiming the panic. No API, persisted data or compatibility marker changes.
+
+## 2026.1.182-dev - 2026-12-03
+
+### Added
+
+- Add the FOFRM root key `Effect = <path>.fofx`: the image carries its own render effect. The baker serializes the path into the sprite resource, and the client binds the loaded effect to the sprite and every frame of a sheet, so the picture draws with it on the map, in the Mapper and in the GUI. Only the descriptor's own key applies; `Frame`, `Frames` and `Source` references contribute pixels, not their effect. The key is root-only and must name a `.fofx` path; a missing effect file fails the sprite load in the client.
+- Add the `Item.SpriteEffect` resource property: an explicit effect override for one item's map sprite. It wins over the image's FOFRM `Effect` and over the default effect of the item's draw pass (tile, roof, flat or generic); an empty value keeps them. The client resolves it when the item view is created and again whenever the property changes, so it survives item re-creation, map reloads and runtime static items and a script can set or clear it live. A missing effect resource fails the bake like any other `Resource` property.
+
+### Changed
+
+- Map sprites choose their effect as the item's `SpriteEffect`, then the sprite resource effect, then the entity's pass effect. Effect script values addressed to an entity target the effect the entity actually draws with.
+- `Game.SetEffect` no longer rebinds the draw effect of one item or critter: `GenericSprite` and `CritterSprite` accept only the shared slot (subtype `0`), and any other subtype throws instead of silently doing nothing for a missing entity. An item picks its own effect through the `SpriteEffect` property.
+- Sprite resources advance to version 4: the header carries a uint16 effect path length and its bytes after the direction count. `MigrationRule Version` advances 91→92, which also rebuilds every effect so its info artifact gains `[EffectVertexInputs]`.
+- The bake now validates render effects named by resources. After every pack has baked, each authored FOFRM root `Effect` must exist in the baked output and read only `Vertex2D` vertex inputs, and `Item.SpriteEffect` values are checked the same way while prototypes and maps are validated. A mismatch fails the bake with the descriptor or prototype, the effect and the first offending input. `EffectBaker` records the live vertex inputs of every pass in a new `[EffectVertexInputs]` section of the `.fofx-N-info` artifact, and an image's `Effect` is now a declared resource dependency, so `Baking.FilterResources` keeps the effect in the shipped packs.
+
+### Fixed
+
+- The build-tool regressions job skips the Android format probe on a Clang without `-Wformat-signedness`. Its first hosted run stopped in the runtime group: `test_android_curve_diagnostic_matches_variadic_argument` fell back from the pinned `clang-20` to the runner's Clang 18, which rejects the option itself, so all three Android targets failed and the packaging and documentation groups never ran. The probe now compiles a one-line snippet with the option and skips the test when the compiler rejects the option itself.
+- The native audits and the documentation gates accept the sprite effect change. The exception-safety baseline carries 88 re-derived bodies, nine new rows and one level change, and drops the removed `ImageImport::CheckEnabled`; `AudioBaker::IsBakeableExtension` is `NoThrow` now that the disabled-importer refusal is gone. The SPARK saver name is a literal again, because the allocator audit rejects the explicit `std::string` built for it, and the screenshot test and the description inventory counts follow the renamed constant and the regenerated references.
+
+### Migration
+
+- Rebuild the baker, clients and tools together and force-rebake every image: version 3 sprite resources are rejected with an explicit version error.
+- FOFRM `Effect` is no longer refused with `FofrmRetiredEffect`. A descriptor that still carries an old `Effect` line now applies that effect; remove the line if the image should keep the consumer's effect.
+- Replace `Game.SetEffect(EffectType.GenericSprite, itemId, path)` with a write of `Item.SpriteEffect` (an empty value restores the image or pass effect), and drop per-critter calls: critters have no per-entity effect property. The shared slot call with subtype `0` is unchanged.
+- No data migration is required for `Item.SpriteEffect`: it is new and defaults to empty. Regenerate the managed API and rebake so the property reaches scripts and baked prototypes.
+- The audit baselines, the build-tool test and the documentation counts need no project migration.
+
+## 2026.1.181-dev - 2026-12-02
+
+### Changed
+
+- An unattended process (`Common.NonInteractive`, or any headless application) no longer ends on every reported error. The new `Common.FatalOnReportedError` (`bool`, default `false`) decides: with `false` a non-fatal report that code continues past, such as a script handler exception passed to `exceptions::report_and_continue`, is logged with its stack and ends only the action that raised it, so one failed action no longer disconnects every player. A fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) and any error before the application exists still end the process. With `true` any reported error requests a failed exit, the previous rule for automated test and AI-control runs; the generic AiControl launcher sets it together with `Common.NonInteractive`. Direct `Application::ShowErrorMessage` calls are unchanged.
+
+### Fixed
+
+- A character whose stored holder list contains a custom entity with a prototype retired by a `///@ MigrationRule Proto <Type> Remove <Name>` rule loads again. `EntityManager::RestoreCustomEntity` treated the empty document that signals a deliberate drop as an unreadable record, so the whole critter load failed with `Critter data base loading error` and `Game.LoadCritter` threw at login. The retired entry is now skipped silently like a retired critter, item, map or location: the holder list loses only that id, siblings and the holder load normally, and the pruned list is stored. A genuinely missing or unreadable record still fails the load and leaves the stored holder lists unchanged.
+
+### Migration
+
+- Projects require no data or API migration. A save that previously failed to load because of a retired custom-entity prototype now loads without that entry; keep the `Proto <Type> Remove` rule as a permanent tombstone. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.FatalOnReportedError` after `Common.NonInteractive`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.FatalOnReportedError`. Behavior changes for every unattended process that does not set it: a reported non-fatal error no longer ends it. A project whose automated test, AI-control or CI launches relied on that exit must set `Common.FatalOnReportedError = True` for them (the Engine AiControl launcher does); `Common.NonInteractive` is unchanged. No network compatibility marker changes.
+
+## 2026.1.180-dev - 2026-12-01
+
+### Added
+
+- `Map.ManualScroll` (`ScrollDirection`) and `Map.ManualScrollSpeed` (`int32`) are client and Mapper map properties (`Client Mutable`) holding the manual-scroll directions a map view follows each frame and the speed, in pixels per second, it follows them at. A new map view starts with `ManualScroll = None` and `ManualScrollSpeed` equal to the `Hex.ScrollSpeed` setting, so a script that never writes either property scrolls exactly as before. Zero stops manual scrolling and the speed must be zero or greater. Settings stay read-only, so writing the property is how a project offers a player-adjustable scroll speed. Neither property is saved or sent over the network, and both take the last two Map property indices, so the numbers of all existing Map properties are unchanged.
+
+### Removed
+
+- `Map.GetManualScroll()` and `Map.SetManualScroll(ScrollDirection dirs)` are replaced by the `Map.ManualScroll` property. The `ScrollDirection` flags, their per-frame consumption by the map view and the default `None` keep their meaning; only the access changed from two script methods to one property. The native `MapView::GetManualScroll()` and `MapView::SetManualScroll(ScrollDirection)` keep their names as the property accessors, but `SetManualScroll` is no longer `noexcept`.
+
+### Migration
+
+- Affected: client and Mapper scripts that call `Map.GetManualScroll()` or `Map.SetManualScroll(...)`, which exist through 2026.1.179-dev and are removed in 2026.1.180-dev. Server scripts never had them.
+- Detection: search managed scripts for `GetManualScroll(` and `SetManualScroll(`. An unmigrated call fails compilation in the client and Mapper roles with `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); a project without such calls needs no change.
+- Before and after: `map.SetManualScroll(directions);` becomes `map.ManualScroll = directions;` and `ScrollDirection current = map.GetManualScroll();` becomes `ScrollDirection current = map.ManualScroll;`. To change the speed, assign `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Steps: update the scripts, regenerate the managed API, then rebuild and rebake the client and Mapper from the same build.
+- No persisted-data conversion, `MigrationRule` or network marker change is needed: both properties have `Client` scope and are neither saved nor sent, and the existing Map property indices do not change. Use client and Mapper binaries, generated bindings and bakes from the same build.
+- Acceptance: an unmigrated `GetManualScroll` or `SetManualScroll` call fails at compile time, and scripts that do not touch manual scrolling keep their results.
+
+## 2026.1.179-dev - 2026-12-01
+
+### Fixed
+
+- Run the remaining build-tool regression tests in the validate workflow. 86 of the 205 files under `BuildTools/tests/` (the managed, runtime and platform, packaging and build, and documentation tooling; 954 tests) were named by no workflow step, so a change to them reached master without running there. The new `buildtools-regressions` job runs them in four `python3 -m pytest -q` groups on `ubuntu-24.04`; a test whose tool is absent still skips itself.
+
+- The AiControl listener unit tests take the next port again when another process holds one. The retry compared `what()`, which carries the exception name and its context lines, with the bare message, so it never matched and an occupied test port failed the suite with `Address already in use` instead of being skipped.
+
+### Migration
+
+- Projects require no migration: only the validate workflow, its description in the testing guide and the retry of one engine unit-test helper changed.
+
+## 2026.1.178-dev - 2026-12-01
+
+### Fixed
+
+- A zero-alpha map sprite stays eligible for explicit drawing through `Map.DrawEntitySprite` with its independent effect and color. Ordinary drawing and visibility queries keep the sprite invisible. Explicitly hidden sprites stay hidden in both paths, and items configured for hidden-sprite hit testing remain selectable.
+
+### Migration
+
+- Projects require no data, API, or configuration migration. Scripts using an independent effect may now draw an otherwise visible entity at zero map alpha.
 
 ## 2026.1.177-dev - 2026-12-01
 

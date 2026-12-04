@@ -7,6 +7,7 @@
 #include "ConfigFile.h"
 #include "EngineBase.h"
 #include "EntityProtos.h"
+#include "ResourceDefaults.h"
 #include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
@@ -27,7 +28,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fotxt-")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fotxt)) {
         return;
     }
 

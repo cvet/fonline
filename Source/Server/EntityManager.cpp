@@ -2232,9 +2232,8 @@ auto EntityManager::RestoreCustomEntity(ptr<Entity> holder, hstring type_name, i
             FO_VERIFY_AND_THROW(type_it == _allCustomEntities.end() || type_it->second.count(id) == 0, "Custom entity id is already registered for this type while loading from storage", type_name, id);
         }
 
+        // The document loader already flagged an unreadable record, while an entity dropped by a Proto Remove migration rule skips cleanly
         if (doc.Empty()) {
-            logging::write(logging::type::warning, "Custom entity {} with type {} invalid document", id, type_name);
-            is_error = true;
             return nullptr;
         }
 

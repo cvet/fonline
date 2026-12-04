@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"b0da3e91b30fdd83f0aa0b76238a18d5bfff36b8cfef4d8dd113c64de953b828"} -->
+<!-- docs-translation: {"document_id": "frontend-rendering", "locale": "ru", "source_path": "Docs/en/explanation/rendering/index.md", "source_sha256": "bcf39490108dbf252b626e71afa9987f2e2de9e169fd7a3fa1cb76c5a6c03ebd"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -183,6 +183,17 @@ Mapper, Editor, tests и package flows используют разные flags �
 Правило охватывает прямые вызовы `ShowErrorMessage` и запуск под отладчиком;
 игровые экраны GUI сохраняют обычное поведение. Для графического frontend настройка
 по умолчанию равна `False`.
+
+`Common.FatalOnReportedError` (по умолчанию `False`) определяет, что неинтерактивный
+процесс делает с записанной ошибкой. `False` — значение для процесса, который обслуживает
+игроков: сообщение и стек пишутся в лог, процесс продолжает работу, а нефатальный отчёт,
+например исключение, которое `report_and_continue` записал из-за сбоя скриптового
+обработчика, прерывает только вызвавшее его действие; фатальная ошибка (`report_and_exit`,
+`FO_STRONG_ASSERT`, сбой запуска) по-прежнему запрашивает завершение с ошибкой. `True`
+предназначена для автоматических тестов и запусков AI-control: любой отчёт запрашивает
+завершение с ошибкой, поэтому прогон не пройдёт мимо ошибки. Для процесса без
+неинтерактивного режима настройка ничего не меняет, а до создания приложения любая ошибка
+завершает процесс.
 
 `IsNonInteractiveMode()` — свободная функция, объявленная в `Application.h` и
 доступная до и после создания приложения. Headless frontend всегда возвращает
@@ -1099,6 +1110,8 @@ depth attachment (UI, light, final screen flush) state является no-op.
 - `OnRenderMap_AfterSpritesAndFog` вызывается после sprite/fog pass до flush map target. Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
 - **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
 
+Обычный проход карты пропускает спрайт с текущей alpha, равной нулю, но `Map.DrawEntitySprite` может нарисовать его с независимыми эффектом и цветом. Явно скрытые спрайты остаются скрытыми в обоих проходах. Изменение alpha не оставляет пересозданный спрайт навсегда скрытым.
+
 ## Спрайты direct-to-scene
 
 `Sprite` может переопределить `IsDirectDraw()` и рисовать geometry прямо в
@@ -1214,6 +1227,8 @@ camera tilt пропускается, а `DrawToAtlas` остаётся для p
 весь automatic logical frame. Attached SPARK/Effekseer используют active direct
 proj; distortion получает snapshot on demand. Старый shadow pass выключен,
 поскольку его math atlas-space.
+Частичная альфа карты применяется при рисовании из атласа. Прямой проход
+использует альфу материалов модели.
 
 `ModelInstance::GetBonePos` возвращает смещение в логических пикселях относительно
 начала спрайта модели после атласной и прямой позы. Прямая поза сохраняет своё

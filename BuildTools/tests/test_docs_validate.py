@@ -43,6 +43,7 @@ import docs_prototype_format  # noqa: E402
 import docs_reference  # noqa: E402
 import docs_site  # noqa: E402
 import docs_snippets  # noqa: E402
+import docs_source_constants  # noqa: E402
 import docs_support_matrix  # noqa: E402
 import docs_text_format  # noqa: E402
 import docs_video  # noqa: E402
@@ -1365,6 +1366,8 @@ class DocumentationValidatorTests(unittest.TestCase):
             for entry in image_format_manifest[collection]:
                 for source in entry["source"]:
                     image_format_source_paths.add(source["path"])
+        # The baker and runtime sources are rendered with their resource-name constants inlined
+        image_format_source_paths.add(docs_source_constants.DEFAULTS_PATH)
         for relative_path in sorted(image_format_source_paths):
             source_path = BUILDTOOLS_DIR.parent / relative_path
             target_path = documentation_metadata.output_path(root, relative_path)

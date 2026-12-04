@@ -10,6 +10,7 @@ FO_DISABLE_WARNINGS_PUSH()
 FO_DISABLE_WARNINGS_POP()
 
 #include "DataBaseSerialization.h"
+#include "ResourceDefaults.h"
 #include "WinApiUndef.inc"
 
 FO_BEGIN_NAMESPACE
@@ -74,7 +75,7 @@ protected:
             auto path_str {dir_entry.path().filename().u8string()};
             string path {string(path_str.begin(), path_str.end())};
 
-            if (strex(path).get_file_extension() != "json") {
+            if (strex(path).get_file_extension() != ResourceExtensions::Json) {
                 continue;
             }
 

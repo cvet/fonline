@@ -10,6 +10,7 @@
 #include "MapLoader.h"
 #include "Player.h"
 #include "ProtoManager.h"
+#include "ResourceDefaults.h"
 #include "Server.h"
 #include "Settings.h"
 
@@ -34,7 +35,7 @@ void MapManager::LoadFromResources()
 
     // Baked map content is read when a map first needs it (GetStaticMap), so unused proto maps cost no memory;
     // startup only checks that every baked map has its prototype
-    for (const auto& map_file_header : _engine->Resources.FilterFiles("fomap-bin-server")) {
+    for (const auto& map_file_header : _engine->Resources.FilterFiles(ResourceExtensions::FomapBinServer)) {
         hstring map_pid {_engine->Hashes.to_hashed_string(map_file_header.GetNameNoExt())};
 
         if (!_engine->GetProtoMap(map_pid)) {
@@ -79,7 +80,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
         sync_ctx.emplace();
     }
 
-    auto map_file {_engine->Resources.ReadFile(strex("{}.fomap-bin-server", map_proto->GetName()))};
+    auto map_file {_engine->Resources.ReadFile(strex("{}.{}", map_proto->GetName(), ResourceExtensions::FomapBinServer))};
 
     if (!map_file) {
         throw MapManagerException("Map file not found", map_proto->GetName());
