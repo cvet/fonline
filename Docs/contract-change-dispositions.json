@@ -18336,6 +18336,42 @@
       "release_note": "Docs/en/reference/changelog.md Unreleased and its Russian mirror record the removal of the disabled-importer errors.",
       "compatibility": "No compatibility marker or format change; only the diagnostic for a disabled optional importer is removed.",
       "owner": "audio-runtime"
+    },
+    {
+      "domain": "video",
+      "change_id": "video-change.model-contract.db32ae10f92e9a1a",
+      "baseline_contract_sha256": "a2061aa51ee2510095e618b6cc72caca2f231644db3440f8278b2c47eaaaef19",
+      "current_contract_sha256": "0684667240a23077c77a054d0f9a71a0065549572591ecc8b7cc7cc7940dcef8",
+      "classification": "compatible",
+      "rationale": "The video model records Test_VideoClip.cpp as its first focused native test file and the clarified stream-table and coverage rules.",
+      "migration": "No authored video migration is required: a valid clip already had at most ten logical streams. Regenerate the reference model with the Engine revision.",
+      "release_note": "Docs/en/reference/changelog.md Current and its Russian mirror record the rejected eleventh logical stream and the first native video test.",
+      "compatibility": "No compatibility marker or resource format change; only a malformed clip with more than ten logical streams now fails construction cleanly instead of overrunning the stream table.",
+      "owner": "video-runtime"
+    },
+    {
+      "domain": "video",
+      "change_id": "video-change.modified.edd5dc9d113b2d88",
+      "baseline_contract_sha256": "a2061aa51ee2510095e618b6cc72caca2f231644db3440f8278b2c47eaaaef19",
+      "current_contract_sha256": "0684667240a23077c77a054d0f9a71a0065549572591ecc8b7cc7cc7940dcef8",
+      "classification": "compatible",
+      "rationale": "The ten-stream limit was already the contract; the rule now states that a further beginning-of-stream page is rejected, which fails construction while headers are read, and that the stream states are released with the clip.",
+      "migration": "No authored video migration is required: a valid clip already had at most ten logical streams. Regenerate the reference model with the Engine revision.",
+      "release_note": "Docs/en/reference/changelog.md Current and its Russian mirror record the rejected eleventh logical stream and the first native video test.",
+      "compatibility": "No compatibility marker or resource format change; only a malformed clip with more than ten logical streams now fails construction cleanly instead of overrunning the stream table.",
+      "owner": "video-runtime"
+    },
+    {
+      "domain": "video",
+      "change_id": "video-change.modified.1663665f10d8bfcf",
+      "baseline_contract_sha256": "a2061aa51ee2510095e618b6cc72caca2f231644db3440f8278b2c47eaaaef19",
+      "current_contract_sha256": "0684667240a23077c77a054d0f9a71a0065549572591ecc8b7cc7cc7940dcef8",
+      "classification": "compatible",
+      "rationale": "Test_VideoClip.cpp now exists but decodes no frame, so the coverage gap is restated as the lack of a decoding or playback fixture.",
+      "migration": "No authored video migration is required: a valid clip already had at most ten logical streams. Regenerate the reference model with the Engine revision.",
+      "release_note": "Docs/en/reference/changelog.md Current and its Russian mirror record the rejected eleventh logical stream and the first native video test.",
+      "compatibility": "No compatibility marker or resource format change; only a malformed clip with more than ten logical streams now fails construction cleanly instead of overrunning the stream table.",
+      "owner": "video-runtime"
     }
   ]
 }

@@ -11,6 +11,7 @@ using TheoraInfo = scoped_init_clear<th_info, th_info_init, th_info_clear>;
 using TheoraComment = scoped_init_clear<th_comment, th_comment_init, th_comment_clear>;
 using OggSyncState = scoped_init_clear<ogg_sync_state, ogg_sync_init, ogg_sync_clear>;
 
+// libogg initializes a stream only with its serial number, and ogg_stream_clear accepts the zeroed state
 static void InitOggStreamState(ogg_stream_state* state) noexcept
 {
     *state = {};
@@ -376,7 +377,7 @@ int32_t VideoClip::DecodePacket()
                 i++;
             }
 
-            if (i >= _impl->Streams.StreamsState.size() || i >= _impl->Streams.Streams.size()) {
+            if (i == _impl->Streams.StreamsState.size()) {
                 return -1;
             }
 

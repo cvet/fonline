@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-04
 
+### Fixed
+
+- A video clip with more than ten Ogg logical streams fails construction with `VideoClipException` instead of initializing a stream state past the decoder's fixed ten-entry table. The table is now a fixed array whose stream states are released with the clip, so a clip no longer leaks the buffers of its logical streams. `Test_VideoClip.cpp`, the first native video test, pins the rejection of an eleventh logical stream and of a file without Theora headers.
+
+### Migration
+
+- Projects require no migration: a valid clip already had at most ten logical streams. The video guide states the limit, and the video contract lists `Test_VideoClip.cpp` while still treating decoding and playback as uncovered by native tests.
+
+## 2026.1.188-dev - 2026-12-04
+
 ### Changed
 
 - The UDP transport admits a session only after a stateless reachability check. An initial `Connect` carries no cookie, and the server answers with a `Challenge` holding a 16-byte HMAC cookie bound to the source host and port, the client salt and a ten-second monotonic-time bucket; the client echoes it in its next `Connect`. The server accepts the current and previous bucket and allocates a session only after validation, so a spoofed source address can no longer create session or pre-login application state. The client follows the server address that answered the challenge and accepts `Accept` only from it. The packet parser rejects unknown flags, a non-zero reserved field and `Connect`, `Challenge` and `Accept` packets with fields their type does not use. The UDP packet version is 2 and the compatibility marker is raised.
