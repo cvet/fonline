@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- An empty `AngelScript.DebuggerBindHost` binds the AngelScript debugger endpoint to loopback instead of all interfaces. The debugger protocol has no authentication, so a blank override no longer exposes the TCP endpoint and UDP discovery to the network. The Engine default remains `127.0.0.1`; only an explicit `0.0.0.0` or `*` listens on every interface.
+
+### Migration
+
+- Projects keeping the default or an explicit bind host require no migration. A configuration that relied on an empty `AngelScript.DebuggerBindHost` to accept remote debugger connections must set `0.0.0.0` explicitly, within the trusted-network boundary of the debugging guide.
+
+## 2026.1.184-dev - 2026-12-04
+
+### Fixed
+
 - The documentation gates follow the model cutting change, whose merge left two build-tool test modules behind. `test_docs_model_format.py` pinned the parser counts from before `CutVolume` and `Sever` (32 token groups and 59 parser tokens instead of 33 and 60), omitted the retired `Cut` from the removed legacy directives and quoted the `## Cut volumes` heading and the 36-vertex rule that the rewritten guide no longer contains. `test_docs_description_translations.py` pinned the description inventory at 5393 entries with 147 in the model-format domain instead of 5396 and 150. The `Validate documentation` job of the push validation stopped on the first of these tests.
 
 ### Migration
