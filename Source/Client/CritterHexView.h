@@ -100,6 +100,7 @@ private:
     void DetachMountedRiders();
     void RestoreMountedRiders();
     void RefreshMountedSpriteVisibility();
+    void RefreshUnmountedModel();
 #endif
     void OnDestroySelf() override;
     void SetupSprite(ptr<MapSprite> mspr) override;

@@ -573,7 +573,7 @@ void CritterHexView::UnmountCritter(ptr<CritterHexView> rider)
     rider->_mountMaster = {};
     rider->_mountSeat = {};
 
-    rider->RefreshModel();
+    rider->RefreshUnmountedModel();
     rider->RefreshMountedSpriteVisibility();
     rider->RefreshView(true);
 }
@@ -620,6 +620,17 @@ void CritterHexView::RestoreMountedRiders()
 void CritterHexView::RefreshMountedSpriteVisibility()
 {
     SetSpriteVisiblity(!GetHideSprite() && !IsMounted());
+}
+
+void CritterHexView::RefreshUnmountedModel()
+{
+    // A rider leaving its seat gets a standalone model that no arrival path will generate meshes for
+    RefreshModel();
+
+    if (_model && !_model->IsMounted()) {
+        _model->PrewarmParticles();
+        _model->StartMeshGeneration();
+    }
 }
 #endif
 
@@ -706,7 +717,7 @@ void CritterHexView::Process()
         else {
             _mountMaster = {};
             _mountSeat = {};
-            RefreshModel();
+            RefreshUnmountedModel();
             RefreshMountedSpriteVisibility();
             RefreshView(true);
         }
