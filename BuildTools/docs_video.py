@@ -614,7 +614,8 @@ def _render_validation(model: dict[str, object]) -> str:
             "cmake --build <build-dir> --config RelWithDebInfo --target RunUnitTests",
             "```",
             "",
-            "There is no focused native video decoder/playback fixture. A visible "
+            "Test_VideoClip.cpp covers only malformed Ogg input; there is no "
+            "focused native video decoder/playback fixture. A visible "
             "client must prove first frame, sustained motion, completion, skip, "
             "queue transitions, resizing, paired music behavior, cleanup, and "
             "multi-cycle looping for every exact asset and claimed platform.",
@@ -667,8 +668,8 @@ RUSSIAN_REPLACEMENTS = {
     "Included:": "Включено:",
     "Excluded:": "Исключено:",
     "## Validation commands": "## Команды проверки",
-    "There is no focused native video decoder/playback fixture. A visible client must prove first frame, sustained motion, completion, skip, queue transitions, resizing, paired music behavior, cleanup, and multi-cycle looping for every exact asset and claimed platform.":
-        "Сфокусированный нативный fixture декодера/воспроизведения видео отсутствует. Видимый клиент должен доказать первый кадр, устойчивое движение, завершение, пропуск, переходы очереди, изменение размера, поведение связанной музыки, очистку и многоцикловое зацикливание для каждого точного ресурса и заявленной платформы.",
+    "Test_VideoClip.cpp covers only malformed Ogg input; there is no focused native video decoder/playback fixture. A visible client must prove first frame, sustained motion, completion, skip, queue transitions, resizing, paired music behavior, cleanup, and multi-cycle looping for every exact asset and claimed platform.":
+        "Test_VideoClip.cpp покрывает только некорректный ввод Ogg; сфокусированный нативный fixture декодера/воспроизведения видео отсутствует. Видимый клиент должен доказать первый кадр, устойчивое движение, завершение, пропуск, переходы очереди, изменение размера, поведение связанной музыки, очистку и многоцикловое зацикливание для каждого точного ресурса и заявленной платформы.",
 }
 
 RUSSIAN_TABLE_HEADERS = {

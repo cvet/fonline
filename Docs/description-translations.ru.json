@@ -21617,12 +21617,12 @@
           "translation": "Приём страниц и пакетов Ogg"
         },
         "/decoding_rules/@id=video.decoding.ogg-pages/rationale": {
-          "source_sha256": "c0d0b02d73764e80f3c0d9943d3d1bb462da4263291f63138a05d455e3853765",
-          "translation": "DecodePacket владеет фиксированной таблицей состояния десяти потоков и копирует ограниченные порции из ресурса в памяти."
+          "source_sha256": "64c98d82714d9d63dda60d1a26d9d60f08fab63b5a3c9c54e58a501fdfb1cffd",
+          "translation": "DecodePacket владеет фиксированной таблицей состояния десяти потоков, освобождаемой вместе с клипом, отказывает странице начала потока, когда все слоты заняты, и копирует ограниченные порции из ресурса в памяти."
         },
         "/decoding_rules/@id=video.decoding.ogg-pages/requirement": {
-          "source_sha256": "4cb08c98792d7e8f850d60224c32649f6a32fd685c7fff213bf77a2e8306d9c0",
-          "translation": "Считайте вход страницами Ogg, читаемыми в sync layer порциями по 1024 байта, и поддерживайте не более десяти одновременно обнаруженных логических потоков."
+          "source_sha256": "d717b6bda2d2ead453e8ebc887c48b5a5b66bbc8c0765b097d3ede43a1b7133d",
+          "translation": "Считайте вход страницами Ogg, читаемыми в sync layer порциями по 1024 байта, и поддерживайте не более десяти одновременно обнаруженных логических потоков; следующая страница начала потока отклоняется, и при чтении заголовков это завершает создание клипа ошибкой."
         },
         "/decoding_rules/@id=video.decoding.pixel-formats/name": {
           "source_sha256": "3a281a1a7a7159d7a61cd68217164d985db9305a6d7175305c3e505a8fc6d345",
@@ -21958,12 +21958,12 @@
           "translation": "Отсутствующий нативный video fixture"
         },
         "/validation_rules/@id=video.validation.no-native-fixture/rationale": {
-          "source_sha256": "fb2ee914435aed48f849d2fb2b80ec185a758c256e64df0b08de6f6385e3547d",
-          "translation": "Текущий набор нативных тестов не содержит сфокусированного исходника декодера/воспроизведения видео."
+          "source_sha256": "e5343b28d307d45e70b98fb240df819e46397bec8a8cc887986a9cd84b1cf3d6",
+          "translation": "Единственный сфокусированный нативный исходник видео, Test_VideoClip.cpp, проверяет отклонение некорректного ввода Ogg и не декодирует ни одного кадра."
         },
         "/validation_rules/@id=video.validation.no-native-fixture/requirement": {
-          "source_sha256": "95051fd89a1c7d4d0f6cfc748394a5a5821c04bd0f202a15414dfc66652e2d25",
-          "translation": "Считайте отсутствие Test_*Video* или Test_*Theora* пробелом покрытия и сохраняйте обязательными видимые регрессионные доказательства."
+          "source_sha256": "998fa7b17841dbd6b99704e37ec37c5c72681989108c91a095e89656653a5990",
+          "translation": "Считайте отсутствие нативного fixture декодирования или воспроизведения видео пробелом покрытия и сохраняйте обязательными видимые регрессионные доказательства."
         },
         "/validation_rules/@id=video.validation.project-boundary/name": {
           "source_sha256": "cfb9e27000841fc2dbf0fcdf2a35ace292a2416648cbd31d9f4ca4267984a436",
