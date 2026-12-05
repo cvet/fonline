@@ -4,6 +4,7 @@
 #include "MetadataBaker.h"
 
 #include "MetadataRegistration.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -27,7 +28,7 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fometa-")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fometa)) {
         return;
     }
 
@@ -39,7 +40,7 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fos" && ext != "cs" && ext != "cppm" && ext != "ixx") {
+        if (ext != ResourceExtensions::Fos && ext != ResourceExtensions::Cs && ext != "cppm" && ext != "ixx") {
             continue;
         }
 
@@ -55,9 +56,9 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
         return;
     }
 
-    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fometa-server", max_write_time)};
-    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fometa-client", max_write_time)};
-    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fometa-mapper", max_write_time)};
+    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaServer), max_write_time)};
+    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaClient), max_write_time)};
+    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaMapper), max_write_time)};
 
     if (!bake_server && !bake_client && !bake_mapper) {
         return;
@@ -71,19 +72,19 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
     if (bake_server) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeMetadata-Server", [&]() FO_DEFERRED {
             auto data {BakeMetadata(filtered_files, "Server")};
-            _context->WriteData(_context->GetPackName() + ".fometa-server", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaServer), data);
         }));
     }
     if (bake_client) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeMetadata-Client", [&]() FO_DEFERRED {
             auto data {BakeMetadata(filtered_files, "Client")};
-            _context->WriteData(_context->GetPackName() + ".fometa-client", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaClient), data);
         }));
     }
     if (bake_mapper) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeMetadata-Mapper", [&]() FO_DEFERRED {
             auto data {BakeMetadata(filtered_files, "Mapper")};
-            _context->WriteData(_context->GetPackName() + ".fometa-mapper", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FometaMapper), data);
         }));
     }
 

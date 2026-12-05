@@ -42,7 +42,7 @@
 FO_USING_NAMESPACE();
 
 // The authoring contract of a native script module: the rules `LF_NativeScriptSynth` enforces before anything compiles, so a misplaced or malformed module
-// fails synthesis with its source path instead of producing a dispatcher that silently skips it. Documented in Docs/NativeScripting.md
+// fails synthesis with its source path instead of producing a dispatcher that silently skips it
 
 static constexpr string_view VALID_SERVER_MODULE = R"(module;
 

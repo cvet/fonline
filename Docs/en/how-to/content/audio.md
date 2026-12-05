@@ -164,10 +164,7 @@ Set the baking-impact option before `StartProjectGeneration`:
 SetOptionValues(FO_AUDIO_ACM ON)
 ```
 
-The default is OFF. A collection scan or targeted bake containing `.acm` fails
-with `Audio importer is disabled; enable FO_AUDIO_ACM` and the authored path
-when disabled, including inputs an incremental checker would otherwise skip.
-The decoder and loader are compiled only with the numeric definition enabled;
+The default is OFF. The decoder and loader are compiled only with the numeric definition enabled;
 clients still decode the baked Vorbis payload. Changing the option changes
 `Resources.baking-config-hash` and forces a full bake after reconfiguration.
 

@@ -17,6 +17,7 @@
 #include "Properties.h"
 #include "PropertiesSerializer.h"
 #include "RemoteCallWire.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 #if FO_WINDOWS
@@ -7907,7 +7908,7 @@ static auto CollectAssemblyResources(const FileSystem& resources, string_view ta
     string assembly_dir {MakeManagedAssemblyResourceDir(target_name)};
     vector<ManagedAssemblyResource> result {};
 
-    for (const FileHeader& file : resources.FilterFiles("dll", assembly_dir, false)) {
+    for (const FileHeader& file : resources.FilterFiles(ResourceExtensions::Dll, assembly_dir, false)) {
         string resource_path {file.GetPath()};
         string file_name {strex(resource_path).extract_file_name().str()};
         auto assembly_file {resources.ReadFile(resource_path)};
@@ -8184,7 +8185,7 @@ static auto CollectBakeOutputAssemblyPaths(string_view bake_output_dir, string_v
         bool has_entry {false};
 
         for (auto it {std::filesystem::directory_iterator(target_dir)}; it != std::filesystem::directory_iterator(); ++it) {
-            if (!it->is_regular_file() || it->path().extension() != ".dll") {
+            if (!it->is_regular_file() || it->path().extension() != string_view {ResourceSuffixes::Dll}) {
                 continue;
             }
 

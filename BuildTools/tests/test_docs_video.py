@@ -41,7 +41,7 @@ class VideoDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(outputs["output_channels"], 4)
         self.assertEqual(outputs["output_alpha"], 255)
-        self.assertEqual(outputs["native_test_files"], [])
+        self.assertEqual(outputs["native_test_files"], ["Source/Tests/Test_VideoClip.cpp"])
         self.assertEqual(self.model["summary"]["entry_count"], 34)
 
     def test_delivery_and_decoder_boundaries_are_explicit(self) -> None:

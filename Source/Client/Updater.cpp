@@ -47,6 +47,53 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view;
 static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) noexcept;
 static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeader& advertised) -> bool;
 
+auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>
+{
+    if (value == "Fit") {
+        return UpdaterSplashLayout::Fit;
+    }
+    if (value == "Stretch") {
+        return UpdaterSplashLayout::Stretch;
+    }
+    if (value == "Fill") {
+        return UpdaterSplashLayout::Fill;
+    }
+    if (value == "Center") {
+        return UpdaterSplashLayout::Center;
+    }
+
+    return std::nullopt;
+}
+
+auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout layout) -> frect32
+{
+    if (source.width <= 0 || source.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
+        return {};
+    }
+    if (layout == UpdaterSplashLayout::Stretch) {
+        return {0, 0, viewport.width, viewport.height};
+    }
+
+    float64_t width {numeric_cast<float64_t>(source.width)};
+    float64_t height {numeric_cast<float64_t>(source.height)};
+    float64_t view_width {numeric_cast<float64_t>(viewport.width)};
+    float64_t view_height {numeric_cast<float64_t>(viewport.height)};
+    if (layout == UpdaterSplashLayout::Fit) {
+        float64_t scale {std::min(view_width / width, view_height / height)};
+        width = std::max(1.0, std::round(width * scale));
+        height = std::max(1.0, std::round(height * scale));
+    }
+    else if (layout == UpdaterSplashLayout::Fill) {
+        float64_t scale {std::max(view_width / width, view_height / height)};
+        width = std::max(view_width, std::ceil(width * scale));
+        height = std::max(view_height, std::ceil(height * scale));
+    }
+
+    float64_t x {std::floor((view_width - width) / 2.0 + 0.5)};
+    float64_t y {std::floor((view_height - height) / 2.0 + 0.5)};
+    return {numeric_cast<float32_t>(x), numeric_cast<float32_t>(y), numeric_cast<float32_t>(width), numeric_cast<float32_t>(height)};
+}
+
 Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _settings {settings},
     _conn(settings, ClientConnection::ResourceMode::Platform),
@@ -75,6 +122,13 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     _resMngr.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&_sprMngr, &_resMngr));
 
+    if (auto splash_layout {ParseUpdaterSplashLayout(settings->Client.UpdaterSplashLayout)}) {
+        _splashLayout = *splash_layout;
+    }
+    else {
+        logging::write(logging::type::warning, "Client updater: unknown splash layout '{}', using Fit", settings->Client.UpdaterSplashLayout);
+    }
+
     // Wait screen. The splash pack is one of the packs this run repairs, so a damaged copy costs the picture, never the run
     try {
         if (!_settings->Client.DefaultSplashPack.empty()) {
@@ -96,9 +150,7 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     _sprMngr.BeginScene();
 
-    if (_splashPic) {
-        _sprMngr.DrawSpriteSize(_splashPic, {0, 0}, _sprMngr.GetScreenSize(), true, true, Color::Neutral);
-    }
+    DrawSplash();
 
     _sprMngr.EndScene();
 
@@ -120,6 +172,20 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 }
 
 Updater::~Updater() = default;
+
+void Updater::DrawSplash()
+{
+    if (!_splashPic) {
+        return;
+    }
+
+    frect32 rect {GetUpdaterSplashRect(_splashPic->GetSize(), _sprMngr.GetScreenSize(), _splashLayout)};
+    if (rect.width <= 0 || rect.height <= 0) {
+        return;
+    }
+
+    _sprMngr.DrawSpriteSizeExt(_splashPic, rect.pos(), rect.size(), false, false, true, Color::Neutral);
+}
 
 auto Updater::Process() -> bool
 {
@@ -203,9 +269,7 @@ auto Updater::Process() -> bool
     _fontMngr.FrameUpdate();
     _sprMngr.BeginScene();
 
-    if (_splashPic) {
-        _sprMngr.DrawSpriteSize(_splashPic, {0, 0}, _sprMngr.GetScreenSize(), true, true, Color::Neutral);
-    }
+    DrawSplash();
 
     if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
         auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
@@ -1506,7 +1570,7 @@ auto Updater::IsDownloadedFileHashMatch(string_view file_path, const UpdateFile&
 
 auto Updater::IsResourcePackName(string_view file_name) noexcept -> bool
 {
-    return strex(file_name).get_file_extension() == "fores";
+    return strex(file_name).get_file_extension() == ResourceExtensions::Fores;
 }
 
 auto Updater::IsDataHashMatch(const vector<uint8_t>& data, uint64_t expected_size, uint64_t expected_hash) noexcept -> bool

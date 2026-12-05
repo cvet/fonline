@@ -28,7 +28,7 @@ generated: true
 
 | Stable ID | Project option | Runtime constant | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| <a id="entry-model-format-limit-layers-8359438ceb"></a><code>model-format.limit.layers</code> | <code>FO_MODEL_LAYERS_COUNT</code> | <code>MODEL_LAYERS_COUNT</code> | <code>30</code> | Number of layer slots in every model-layer array and the exclusive upper bound for Layer, DisableLayer, AnimLayerValue, and Cut layer indices. |
+| <a id="entry-model-format-limit-layers-8359438ceb"></a><code>model-format.limit.layers</code> | <code>FO_MODEL_LAYERS_COUNT</code> | <code>MODEL_LAYERS_COUNT</code> | <code>30</code> | Number of layer slots in every model-layer array and the exclusive upper bound for Layer, DisableLayer, AnimLayerValue, CutVolume, and Sever layer indices. |
 | <a id="entry-model-format-limit-textures-c365b16c3e"></a><code>model-format.limit.textures</code> | <code>FO_MODEL_MAX_TEXTURES</code> | <code>MODEL_MAX_TEXTURES</code> | <code>8</code> | Number of texture slots available to each mesh and the exclusive upper bound for Texture indices. |
 | <a id="entry-model-format-limit-bones-b52a056500"></a><code>model-format.limit.bones</code> | <code>FO_MODEL_MAX_BONES</code> | <code>MODEL_MAX_BONES</code> | <code>54</code> | Maximum number of skin-bone matrices that one combined draw batch can carry. |
 | <a id="entry-model-format-limit-bones-per-vertex-e51c03b244"></a><code>model-format.limit.bones-per-vertex</code> | <code>FO_MODEL_BONES_PER_VERTEX</code> | <code>MODEL_BONES_PER_VERTEX</code> | <code>4</code> | Maximum number of imported skin influences retained per vertex before weights are normalized. |

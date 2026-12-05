@@ -11,6 +11,7 @@
 #include "ManagedRuntime.h"
 #include "Platform.h"
 #include "Properties.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -176,7 +177,7 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
     if (!target_path.empty()) {
         string normalized_target_path {strex(target_path).normalize_path_slashes().str()};
 
-        if (!normalized_target_path.starts_with("Assemblies/") || strex(normalized_target_path).get_file_extension() != "dll") {
+        if (!normalized_target_path.starts_with("Assemblies/") || strex(normalized_target_path).get_file_extension() != ResourceExtensions::Dll) {
             return;
         }
     }
@@ -1482,7 +1483,7 @@ auto ManagedScriptBaker::CollectSourceFiles(const FileCollection& files, const v
     }
 
     for (const FileHeader& file : files) {
-        if (strex(file.GetPath()).get_file_extension() != "cs") {
+        if (strex(file.GetPath()).get_file_extension() != ResourceExtensions::Cs) {
             continue;
         }
         if (!file.GetDataSource()->IsDiskDir()) {
@@ -1626,7 +1627,7 @@ static auto GetManagedBakeStamp(const BakingContext& context, string_view target
     }
 
     for (const string& reference : references) {
-        if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == "dll") {
+        if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == ResourceExtensions::Dll) {
             merge_disk_file(reference);
         }
 
@@ -1960,7 +1961,7 @@ static auto MakeManagedMsBuildCommand(string_view msbuild_path) -> string
 #if FO_WINDOWS
     string extension {strex("{}", std::filesystem::path(msbuild_path).extension().string()).str()};
 
-    if (extension == ".cmd" || extension == ".bat") {
+    if (extension == ResourceSuffixes::Cmd || extension == ResourceSuffixes::Bat) {
         return strex("call \"{}\"", msbuild_path).str();
     }
 #endif
@@ -2027,7 +2028,7 @@ static auto MakeManagedOutputAssemblyResourceDir(string_view target_name) -> str
 
 static auto IsGeneratedManagedArtifactFileName(string_view file_name) noexcept -> bool
 {
-    return file_name.ends_with(".gen.csproj") || file_name.ends_with(".gen.sln");
+    return file_name.ends_with(ResourceSuffixes::GenCsproj) || file_name.ends_with(ResourceSuffixes::GenSln);
 }
 
 static void RemoveStaleGeneratedManagedArtifacts(const std::filesystem::path& project_dir, const unordered_set<string>& expected_files)
@@ -2044,7 +2045,7 @@ static void RemoveStaleGeneratedManagedArtifacts(const std::filesystem::path& pr
         string file_name {strex("{}", it->path().filename().string()).str()};
         bool generated_by_this_baker {IsGeneratedManagedArtifactFileName(file_name)};
 
-        if (!generated_by_this_baker && file_name.ends_with(".gen.cs")) {
+        if (!generated_by_this_baker && file_name.ends_with(ResourceSuffixes::GenCs)) {
             generated_by_this_baker = IsGeneratedManagedApiFile(it->path());
 
             if (!generated_by_this_baker) {
@@ -5209,7 +5210,7 @@ static void BakeManagedRuntimePayload(const BakingContext& context, const vector
         if (relative_path.empty() || relative_path.is_absolute() || std::ranges::any_of(relative_path, [](const std::filesystem::path& component) { return component == ".."; })) {
             throw ManagedScriptBakerException("Unsafe Managed runtime payload path", relative_path.string());
         }
-        if (relative_path.parent_path().generic_string() != "lib/netcoreapp" || relative_path.extension() != ".dll") {
+        if (relative_path.parent_path().generic_string() != "lib/netcoreapp" || relative_path.extension() != string_view {ResourceSuffixes::Dll}) {
             throw ManagedScriptBakerException("Managed runtime payload entry is not a class-library assembly", relative_path.string());
         }
         if (!std::filesystem::is_regular_file(*runtime_dir / relative_path)) {
@@ -5318,7 +5319,7 @@ static auto CollectManagedAssemblyFiles(const std::filesystem::path& dir) -> vec
         if (!it->is_regular_file()) {
             continue;
         }
-        if (it->path().extension() != ".dll") {
+        if (it->path().extension() != string_view {ResourceSuffixes::Dll}) {
             continue;
         }
 
@@ -5345,7 +5346,7 @@ static void RemoveManagedOutputAssemblies(const std::filesystem::path& assemblie
         if (!it->is_regular_file()) {
             continue;
         }
-        if (it->path().extension() != ".dll") {
+        if (it->path().extension() != string_view {ResourceSuffixes::Dll}) {
             continue;
         }
 
@@ -5420,7 +5421,7 @@ static void AppendProjectReferences(std::ostream& file, const std::filesystem::p
 
 static auto IsManagedProjectReference(string_view reference) -> bool
 {
-    return strex(reference).get_file_extension() == "csproj";
+    return strex(reference).get_file_extension() == ResourceExtensions::Csproj;
 }
 
 FO_END_NAMESPACE
