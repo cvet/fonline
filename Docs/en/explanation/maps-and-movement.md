@@ -197,7 +197,9 @@ Backtracking must enumerate `GameSettings::MAP_DIR_COUNT` through `GeometryHelpe
 
 When `FreeMovement` is set, straight segments may replace stretches of the
 searched route if every hex can be entered from the side of the segment, even
-when that hex was not reached during search. The route is still cut to whole
+when that hex was not reached during search, and the segment costs no more than
+the stretch it replaces: a line through a critter the search went round stays
+a detour. The route is still cut to whole
 hexes by the search, but the final
 standing position is refined to a sub-hex point instead of snapping to `NewToHex` center.
 `PathFinding::EvaluateFreeMovementEndOffset()` computes `EndHexOffset` (relative to `NewToHex`
