@@ -2486,11 +2486,13 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         REQUIRE(wait_move_calls(2));
         CHECK_FALSE(master->IsMoving());
 
+        // The stop reports its facing to the script too, so only the request after it is counted
+        int32_t dir_calls_after_stop {dir_calls};
         mdir dir {hdir::NorthWest};
         SendCritterDir(test_connection, server, master, dir);
         REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
             sync_fixture();
-            return dir_calls == 1;
+            return dir_calls == dir_calls_after_stop + 1;
         }));
         CHECK(master->GetDir() == dir);
 
