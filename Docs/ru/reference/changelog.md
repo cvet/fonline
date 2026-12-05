@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"746de2ff943e564fca5f2e703ef574aaf655a45e7a754adfa211404e811bd206"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d4249778ccbc9412fb912158fc65a3f7b30c6548556f91000f2429bb2a97d28d"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-05
+
+### Добавлено
+
+- `Client.UpdaterSplashLayout` задаёт раскладку заставки при старте и в кадрах прогресса. Допустимые значения с учётом регистра: `Fit`, `Stretch`, `Fill` и `Center`.
+
+### Миграция
+
+- В существующих конфигурациях по умолчанию применяется пропорциональный `Fit`. Чтобы заполнить область просмотра с пропорциональным кадрированием, задайте `Client.UpdaterSplashLayout = Fill`. Форматы сохранений и версии протокола апдейтера сохраняются.
+
+## 2026.1.192-dev - 2026-12-05
 
 ### Исправлено
 

@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-05
 
+### Added
+
+- `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.
+
+### Migration
+
+- Existing configurations keep the proportional `Fit` default. To cover the updater viewport with a proportional crop, set `Client.UpdaterSplashLayout = Fill`. Saved data and updater protocol versions are unaffected.
+
+## 2026.1.192-dev - 2026-12-05
+
 ### Fixed
 
 - `FO_CI_TOKEN` could leave the CI mirror and workspace cache through a redirect. `BuildTools/buildtools.py` attached the bearer token with an ordinary request header, and urllib's default redirect handler copies such headers to every redirect target, so a mirror or cache answering with a redirect to an upstream or a foreign host sent the token there. The token is now attached as an unredirected header and only when the request's origin (scheme, host and port) equals the origin of `FO_DOWNLOAD_MIRROR` or `FO_WORKSPACE_CACHE`. The comparison ignores letter case and credentials in the address and treats an omitted default port as explicit, so `https://Mirror:443/` and `https://mirror/` are one origin, while another port or scheme on the same host is not. A redirect handler used by every download and upload drops `Authorization` from a redirected request and restores it only when the redirect stays on the same origin. `BuildTools/test_buildtools.py` covers the origin comparison and both redirect cases, and the validate workflow now runs it with the packaging and build tooling regressions; it was not executed by CI before. The build, continuous integration and workstation setup guides describe the exact-origin rule.

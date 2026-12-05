@@ -18384,6 +18384,18 @@
       "release_note": "Docs/en/reference/changelog.md 2026.1.188-dev and its Russian mirror record the UDP reachability check, the session ceilings and the compatibility marker.",
       "compatibility": "Coordinated rebuild of client and server: MigrationRule Version advances 92 to 93 and UDP packet version 2 replaces 1.",
       "owner": "runtime-networking"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.74f0c3274ca1c6fe",
+      "baseline_contract_sha256": "3af8fe9eb48d9c4565ac7e96c3a53ac512024035fe9814785afde504e941c102",
+      "current_contract_sha256": "fa9f797db5448e9dc86edd35e17ca5e8f667dc3257f1494afd0c522e566be6e0",
+      "classification": "breaking",
+      "rationale": "The reviewed API inventory expands by one read-only setting, Client.UpdaterSplashLayout. Every existing symbol retains its signature and meaning.",
+      "migration": "Existing configurations use Fit. Set Client.UpdaterSplashLayout to Fill, Stretch, or Center to choose a different viewport layout.",
+      "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry document the setting and its default.",
+      "compatibility": "The strict native-codegen inventory changes. Existing configurations, data formats, and updater protocol versions retain their semantics.",
+      "owner": "client-updater"
     }
   ]
 }

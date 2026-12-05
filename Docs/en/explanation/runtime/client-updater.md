@@ -434,6 +434,11 @@ pack uses the same writable-first selection. An unusable splash is logged and om
 continues repairing resources; it must not prevent the repair itself. The updater's packaged-mode gates and
 resource-root choices read the already loaded `Common.Packaged` snapshot, as does the explicit mode passed
 to filesystem pack mounts. Direct executable-marker checks remain only in application bootstrap.
+`Client.UpdaterSplashLayout` controls the splash in the first frame and every progress frame.
+`Fit` (the default) centers the entire image and preserves its proportions. `Stretch` fills both
+viewport dimensions independently. `Fill` preserves proportions and covers the viewport, clipping
+the overflow. `Center` keeps the source dimensions, centered and clipped at the viewport.
+Values are case-sensitive. An unknown value logs a warning and uses `Fit`.
 
 This precedence is also the recovery path after `METADATA_FILE_VERSION` changes: a new runtime treats an
 unreadable old install pack as having no local metadata version, downloads the current pack into the writable
