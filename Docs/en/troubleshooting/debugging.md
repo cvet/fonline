@@ -331,7 +331,7 @@ This changes script build/execution characteristics and adds line-processing ove
 
 The runtime:
 
-- binds TCP to `AngelScript.DebuggerBindHost`, whose Engine default is `127.0.0.1`;
+- binds TCP to `AngelScript.DebuggerBindHost`, whose Engine default is `127.0.0.1`; an empty value also binds loopback, so listening on all interfaces requires an explicit `0.0.0.0`;
 - selects one port in `43000..44999`, starting from `process_id % 2000`;
 - advertises a newline-delimited JSON protocol version `1`;
 - answers UDP probe `fos-debug-discover-v1` on port `43001`;

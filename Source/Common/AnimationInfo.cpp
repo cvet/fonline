@@ -5,6 +5,7 @@
 
 #include "ConfigFile.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -425,7 +426,7 @@ auto ReadAnimationInfo(const FileSystem& resources, hash_resolver& hashes) -> un
 
     unordered_map<hstring, AnimationInfo> anim_infos {};
 
-    for (const FileHeader& file_header : resources.FilterFiles("foinfo", SPRITE_INFO_DIRECTORY)) {
+    for (const FileHeader& file_header : resources.FilterFiles(ResourceExtensions::Foinfo, SPRITE_INFO_DIRECTORY)) {
         File info_file {File::Load(file_header)};
         FO_VERIFY_AND_THROW(info_file, "Sprite info resource is not readable", file_header.GetPath());
 

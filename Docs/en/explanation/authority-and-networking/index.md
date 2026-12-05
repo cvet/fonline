@@ -438,10 +438,15 @@ AddressSanitizer to check state serialization and lifetime separately.
 Packet types:
 
 - `Connect`
+- `Challenge`
 - `Accept`
 - `Payload`
 - `KeepAlive`
 - `Disconnect`
+
+UDP session admission starts with a stateless reachability check. An initial `Connect` has no cookie; the server answers with a 16-byte `Challenge` cookie authenticated by an ephemeral server secret and bound to the source host, source port, client salt and a ten-second monotonic-time bucket. The client echoes that cookie in its next `Connect`. The server accepts the current or previous bucket and allocates a transport only after validation, so a spoofed source cannot create session or pre-login application state. The packet version is 2; mismatched UDP peers time out and use the existing TCP fallback.
+
+Allocation is also bounded before it happens: the UDP server retains at most 4,096 sessions globally (or a lower positive `ServerNetwork.MaxConnections`) and 256 sessions per source host. A receive pass handles at most 256 datagrams before connection sending and cleanup run, and an application-rejected connection is never inserted into the session maps. These transport ceilings remain active when application admission settings are unlimited.
 
 `UdpTransportOptions` controls:
 
@@ -474,10 +479,11 @@ Packet types:
 Standalone helpers:
 
 - `MakeUdpConnectPacket()`
+- `MakeUdpChallengePacket()`
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 

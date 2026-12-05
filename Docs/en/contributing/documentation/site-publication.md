@@ -269,7 +269,8 @@ DNS account names, registrar credentials, recovery codes, and GitHub credentials
 
 The source `Docs/documentation-manifest.json` owns Ruby `3.3.4`, `github-pages`
 `232`, and the domain. Preparation derives `Workspace/Documentation/.ruby-version`,
-`Gemfile` and `CNAME` from those values. CI uses `ruby/setup-ruby@v1` with
+`Gemfile` and `CNAME` from those values. CI uses the `v1` release of
+`ruby/setup-ruby` pinned to a full commit SHA, with
 `working-directory: Workspace/Documentation` and Bundler caching, then the same
 Python build wrapper used locally. No Jekyll plugin is added.
 
@@ -317,12 +318,14 @@ Open `http://127.0.0.1:4000/`. Stop the server before switching branches or chan
 The `Build documentation site` job in `.github/workflows/validate.yml` runs after the fast standalone documentation checks. It:
 
 1. checks out the exact pull-request or push revision;
-2. runs `BuildTools/docs_prepare.py`, installs manifest-pinned Ruby/Bundler dependencies with `ruby/setup-ruby@v1`, then runs `BuildTools/docs_site_build.py` into `Workspace/DocumentationSite/`;
+2. runs `BuildTools/docs_prepare.py`, installs manifest-pinned Ruby/Bundler dependencies with the SHA-pinned `ruby/setup-ruby` action, then runs `BuildTools/docs_site_build.py` into `Workspace/DocumentationSite/`;
 3. runs `BuildTools/docs_site_artifact.py` against the completed tree;
 4. installs the manifest-pinned Node, npm lock, Chromium revision, and required Linux browser libraries;
 5. runs `BuildTools/docs-browser/audit.mjs` against the same completed tree;
 6. uploads separate static-validation and browser-validation artifacts, including the browser JSON and screenshots;
-7. uploads `documentation-site-<commit-sha>` with `actions/upload-artifact@v4` for 14 days.
+7. uploads `documentation-site-<commit-sha>` with the SHA-pinned `actions/upload-artifact` action for 14 days.
+
+Every external action in `documentation-site` and `documentation-publish` is pinned to a full commit SHA, with its exact release tag (`# vX.Y.Z`) in an inline comment. Take the SHA from the upstream tag rather than from memory or a search result: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag> refs/tags/<tag>^{}` prints the commit, and for an annotated tag the `^{}` line is the commit to pin. Keep the release's major version unless the update is intended. `BuildTools/docs_validate.py` checks the SHA format and the tag comment offline; it cannot prove that the commit exists, so a wrong pin surfaces only when the workflow runs.
 
 The static post-build gate requires every current route and every available locale route from `docs-manifest.json#/routing`, verifies that static AI/search/generated-model endpoints are copied byte-for-byte, and checks canonical URLs, HTML language, one `h1`, skip/main landmarks, accessible image/button names, unique IDs, search targets, and links to publishable local resources.
 

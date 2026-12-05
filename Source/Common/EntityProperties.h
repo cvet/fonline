@@ -230,6 +230,9 @@ public:
     // Zero-based ground- or roof-tile draw layer selected for a tile item
     ///@ ExportProperty Common Persistent
     FO_ENTITY_PROPERTY(uint8_t, TileLayer);
+    // Effect resource that draws the item's map sprite over its image's own FOFRM effect and its pass effect; empty keeps them
+    ///@ ExportProperty Common Persistent Resource
+    FO_ENTITY_PROPERTY(hstring, SpriteEffect);
     // Maps the legacy Item property name IsFlat to DrawFlatten during Engine migration lookup
     ///@ MigrationRule Property Item Rename IsFlat DrawFlatten
     // Renders the item in a flat map pass instead of the normal depth-sorted item pass
@@ -451,6 +454,14 @@ public:
     // Current daylight capacity percentage for light sources flagged as global, clamped to 0 through 100
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(int32_t, GlobalDayLightCapacity);
+    ///@ ApiContract script.property.Map.ManualScroll experimental Since=2026.1.180-dev
+    // Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(ScrollDirection, ManualScroll);
+    ///@ ApiContract script.property.Map.ManualScrollSpeed experimental Since=2026.1.180-dev
+    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(int32_t, ManualScrollSpeed);
 };
 
 class LocationProperties : public EntityProperties
