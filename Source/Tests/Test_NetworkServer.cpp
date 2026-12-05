@@ -363,7 +363,8 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
 
     CHECK_THROWS_AS(
         [&] {
-            ServerConnection::OutBufAccessor {make_ptr(connection.get()), NetMessage::Ping};
+            ServerConnection::OutBufAccessor rejected_out_buf(make_ptr(connection.get()), NetMessage::Ping);
+            ignore_unused(rejected_out_buf);
         }(),
         NetBufferException);
     CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
@@ -377,7 +378,8 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
     REQUIRE(response.ReadMsg() == NetMessage::UpdateFileData);
     REQUIRE(response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
 
-    vector<uint8_t> received_data {update_data.size()};
+    vector<uint8_t> received_data {};
+    received_data.resize(update_data.size());
     response.Pop(received_data.data(), received_data.size());
     CHECK(received_data == update_data);
 
@@ -393,7 +395,8 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
     REQUIRE(next_response.ReadMsg() == NetMessage::UpdateFileData);
     REQUIRE(next_response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
 
-    vector<uint8_t> next_received_data {update_data.size()};
+    vector<uint8_t> next_received_data {};
+    next_received_data.resize(update_data.size());
     next_response.Pop(next_received_data.data(), next_received_data.size());
     CHECK(next_received_data == update_data);
 

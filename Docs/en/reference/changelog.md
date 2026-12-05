@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- A client could make the server hold unbounded memory before login by sending update requests and not reading the answers: every `UpdateFileData` response of up to `Network.UpdateFileMaxPortionSize` bytes was appended to the connection's plaintext output buffer without a ceiling. The first response now freezes that pre-login connection's ceiling at the bytes already waiting plus one maximum response (`ServerConnection::QueueUpdateFileData`), the transport may hold one more sealed batch while it waits, and a response that does not fit logs a warning and closes the connection with `UpdaterError` instead of growing the buffer. `NetOutBuffer` gained an optional maximum length checked before any growth, and a successful login clears the updater-only ceiling before player state is written. The same change makes a message rejected at its start leave no half-written header behind in the output buffer: `OutBufAccessor` now rolls it back, so the next message on that connection starts cleanly.
+
+### Migration
+
+- Projects require no migration: the wire protocol, settings and persisted data are unchanged. A client that requests the next portion only after receiving the previous one, as the stock updater does, never reaches the ceiling. Code that calls `Player::Send_UpdateFileData` directly now passes the portion limit and must handle its `bool` result, which is `false` when the response did not fit.
+
+## 2026.1.192-dev - 2026-12-05
+
+### Fixed
+
 - `FO_CI_TOKEN` could leave the CI mirror and workspace cache through a redirect. `BuildTools/buildtools.py` attached the bearer token with an ordinary request header, and urllib's default redirect handler copies such headers to every redirect target, so a mirror or cache answering with a redirect to an upstream or a foreign host sent the token there. The token is now attached as an unredirected header and only when the request's origin (scheme, host and port) equals the origin of `FO_DOWNLOAD_MIRROR` or `FO_WORKSPACE_CACHE`. The comparison ignores letter case and credentials in the address and treats an omitted default port as explicit, so `https://Mirror:443/` and `https://mirror/` are one origin, while another port or scheme on the same host is not. A redirect handler used by every download and upload drops `Authorization` from a redirected request and restores it only when the redirect stays on the same origin. `BuildTools/test_buildtools.py` covers the origin comparison and both redirect cases, and the validate workflow now runs it with the packaging and build tooling regressions; it was not executed by CI before. The build, continuous integration and workstation setup guides describe the exact-origin rule.
 
 ### Migration
