@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c0c5823f0eb4566e53bf607e516080f9e034e2afd3163906212f5bd3c5c36326"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6ded32105cc409e526343aa4c349c64a40d73aa9af57ef485d3e95d211feb310"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-04
+
+### Изменено
+
+- Задания `documentation-site` и `documentation-publish` workflow validate закрепляют каждый внешний action на полном SHA commit с точным release tag в inline comment: `actions/checkout` v6.1.0, `ruby/setup-ruby` v1.348.0, `actions/setup-node` v4.4.0, `actions/upload-artifact` v4.6.2, `actions/upload-pages-artifact` v3.0.1 и `actions/deploy-pages` v4.0.5. Перемещённый upstream tag больше не может подменить код, который собирает и публикует сайт документации с правом записи в Pages. `BuildTools/docs_validate.py` отклоняет action в этих заданиях без полного SHA commit или без комментария с tag `vX.Y.Z`, а руководство по публикации сайта описывает, как брать pin из upstream tag.
+
+### Миграция
+
+- Миграция не требуется: изменились только собственный CI workflow Engine, его валидатор документации и руководство по публикации. Закреплённый action обновляется правкой SHA вместе с комментарием tag.
+
+## 2026.1.190-dev - 2026-12-04
 
 ### Исправлено
 

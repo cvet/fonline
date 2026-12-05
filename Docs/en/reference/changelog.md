@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-04
 
+### Changed
+
+- The `documentation-site` and `documentation-publish` jobs of the validate workflow pin every external action to a full commit SHA with its exact release tag in an inline comment: `actions/checkout` v6.1.0, `ruby/setup-ruby` v1.348.0, `actions/setup-node` v4.4.0, `actions/upload-artifact` v4.6.2, `actions/upload-pages-artifact` v3.0.1 and `actions/deploy-pages` v4.0.5. A moved upstream tag can no longer change the code that builds and deploys the documentation site with Pages write permission. `BuildTools/docs_validate.py` rejects an action in those jobs without a full commit SHA or without a `vX.Y.Z` tag comment, and the site publication guide describes how to take a pin from the upstream tag.
+
+### Migration
+
+- Projects require no migration: only the Engine's own CI workflow, its documentation validator and the publication guide changed. A pinned action is updated by editing its SHA and tag comment together.
+
+## 2026.1.190-dev - 2026-12-04
+
 ### Fixed
 
 - The Linux server did not compile after the UDP reachability check: `NetworkServer_UdpSockets::CanCreateSession` carried its `FO_TSA_REQUIRES(_connectionsLocker)` after a trailing return type, where Clang resolves the attribute argument before the class members are visible and reports `use of undeclared identifier '_connectionsLocker'`. Every validate job that builds the server, the unit tests and the sanitizers stopped there. The declaration now returns `bool` in the leading position that `GenerateSessionId` already uses, and the definition keeps its trailing return type.
