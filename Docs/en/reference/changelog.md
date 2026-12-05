@@ -79,7 +79,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- One native formatting change and one unit test wait change; the Engine API, formats and resources stay as they are, and the project needs no migration.
+- One native formatting change, unit test changes, the audit baseline rows and the regenerated example configs; the Engine API, formats and resources stay as they are, and the project needs no migration.
 
 ## 2026.1.193-dev - 2026-12-05
 
