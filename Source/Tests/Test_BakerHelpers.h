@@ -384,6 +384,7 @@ namespace BakerTests
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
         writer.write<uint8_t>(numeric_cast<uint8_t>(direction_sizes.size()));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
         for (size_t direction {0}; direction < direction_sizes.size(); direction++) {
             isize32 size {direction_sizes[direction]};
