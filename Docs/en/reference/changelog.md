@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-05
 
+### Fixed
+
+- The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.
+- `ServerAttachedMasterMovementAuthority` waited for exactly one direction event after the turn request at rest, but the stop reconciliation of the preceding stop fires the same event, so the count was already one or two and the wait timed out in every unit test job. The turn is now awaited by its effect, the master reaching the requested facing, which no earlier event produces.
+- The step that added `Client.UpdaterSplashLayout` left five gates red. The exception-safety baseline did not cover `GetUpdaterSplashRect` and `Updater::DrawSplash` and still carried the old hashes of `Updater::Process` and `Updater::Updater`; the two new rows are classified as `Strong` and `Basic`, and the two refreshed rows keep their levels. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` lacked the new setting and are regenerated with their `generate_config.py`, which also fixes the stale-config check of the Windows and Linux example jobs, the packaging matrix test and the Mechanics Sandbox test. `test_docs_api.py` expected one explicit contract symbol and one experimental symbol fewer than the setting adds.
+
+### Migration
+
+- One native formatting change and one unit test wait change; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.193-dev - 2026-12-05
+
 ### Added
 
 - `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.

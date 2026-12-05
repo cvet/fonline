@@ -7,12 +7,24 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d4249778ccbc9412fb912158fc65a3f7b30c6548556f91000f2429bb2a97d28d"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"aae0346125b47aaa14f0e4b6387e841c330fff893c1c317bda92b3f24b0b28c4"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-05
+
+### Исправлено
+
+- Задание `Check formatting` ступени проверки достижимости UDP останавливалось на `git diff --exit-code`: два условия `return` в `TryParseUdpPacket` были перенесены вручную там, где форматтер держит их в одной строке. Теперь они отформатированы, поведение не меняется.
+- `ServerAttachedMasterMovementAuthority` после запроса поворота в покое ждал ровно одно событие направления, но согласование остановки предыдущей остановки запускает то же событие, поэтому счётчик уже был равен одному или двум, и ожидание истекало во всех заданиях юнит-тестов. Теперь поворот ожидается по его действию — мастер принимает запрошенное направление, которого не создаёт ни одно прежнее событие.
+- Шаг, добавивший `Client.UpdaterSplashLayout`, оставил пять проверок красными. База exception-safety не покрывала `GetUpdaterSplashRect` и `Updater::DrawSplash` и хранила старые хеши `Updater::Process` и `Updater::Updater`: две новые строки классифицированы как `Strong` и `Basic`, две обновлённые сохраняют свои уровни. В сгенерированных конфигурациях `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` и `PackagingMatrix` не было нового параметра, они перегенерированы их `generate_config.py`; это же исправляет проверку устаревшей конфигурации в заданиях примеров Windows и Linux, тест матрицы упаковки и тест Mechanics Sandbox. `test_docs_api.py` ожидал на один явный символ контракта и один экспериментальный символ меньше, чем добавляет параметр.
+
+### Миграция
+
+- Меняются одно форматирование нативного кода и одно ожидание юнит-теста; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.193-dev - 2026-12-05
 
 ### Добавлено
 
