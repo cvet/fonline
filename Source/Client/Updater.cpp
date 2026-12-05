@@ -1020,7 +1020,6 @@ void Updater::Net_OnInitData()
     // Parsed and validated whole before anything acts on it, so a malformed list changes nothing on disk
     vector<UpdateDescriptorEntry> entries {ReadUpdateDescriptor(data)};
     string runtime_local_prefix {_binariesMode ? GetCurrentClientRuntimeLibraryName() : string {}};
-
     string runtime_server_prefix {};
 
     if (_binariesMode) {

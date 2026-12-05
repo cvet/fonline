@@ -59,8 +59,6 @@ public:
     [[nodiscard]] auto GetImageDependencies() const -> shared_ptr<const ImageDependencyGraph>;
     [[nodiscard]] auto GetAsyncMode() const -> async_launch_mode;
     [[nodiscard]] auto IsImageOutputOwned(string_view path) const -> bool;
-    // Output file of a baked text collection in one language; a collection in Baking.ServerTextCollections gets
-    // the server-only extension
     [[nodiscard]] auto GetTextOutputName(string_view collection, string_view language) const -> string;
 
     // The original checker runs at most once even when required overrides the answer,

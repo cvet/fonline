@@ -505,7 +505,10 @@ void ClientEngine::MainLoop()
         _conn.Connect();
     }
 
-    Net_ReportLanguageChange();
+    if (_conn.IsConnected() && GetCurLangName() != _reportedLangName) {
+        Net_SendLanguage();
+    }
+
     _conn.Process();
     ProcessInputEvents();
     ProcessScheduledCallbacks();
@@ -761,14 +764,6 @@ void ClientEngine::Net_SendLanguage()
     _conn.OutBuf->EndMsg();
 
     _reportedLangName = GetCurLangName();
-}
-
-// Only the language a frame ends in reaches the server, so switching back and forth within one costs it nothing
-void ClientEngine::Net_ReportLanguageChange()
-{
-    if (_conn.IsConnected() && GetCurLangName() != _reportedLangName) {
-        Net_SendLanguage();
-    }
 }
 
 void ClientEngine::HandleUnresolvedHash(hstring::hash_t hash)
