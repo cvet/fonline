@@ -784,6 +784,20 @@ def download_mirror() -> str:
 	return os.environ.get(DOWNLOAD_MIRROR_VAR, '').rstrip('/')
 
 
+def http_origin(url: str) -> tuple[str, str, int] | None:
+	parts = urllib.parse.urlsplit(url)
+	scheme = parts.scheme.lower()
+
+	if scheme not in ('http', 'https') or parts.hostname is None:
+		return None
+
+	port = parts.port
+	if port is None:
+		port = 443 if scheme == 'https' else 80
+
+	return scheme, parts.hostname.lower(), port
+
+
 def mirrored_url(url: str) -> str:
 	"""The same file behind the configured mirror, or the URL unchanged when no mirror is configured.
 
@@ -802,15 +816,15 @@ def mirrored_url(url: str) -> str:
 	return f'{mirror}/{parts.hostname}{parts.path}{query}'
 
 
-def ci_origins() -> set[str]:
-	"""The scheme and host of every configured CI address; nothing else may be handed the credential."""
+def ci_origins() -> set[tuple[str, str, int]]:
+	"""The normalized origin of every configured CI address; nothing else may be handed the credential."""
 	found = set()
 
 	for name in (DOWNLOAD_MIRROR_VAR, WORKSPACE_CACHE_VAR):
-		parts = urllib.parse.urlsplit(os.environ.get(name, ''))
+		origin = http_origin(os.environ.get(name, ''))
 
-		if parts.scheme and parts.netloc:
-			found.add(f'{parts.scheme}://{parts.netloc}')
+		if origin is not None:
+			found.add(origin)
 
 	return found
 
@@ -818,14 +832,39 @@ def ci_origins() -> set[str]:
 def ci_request(url: str, data=None, method: str | None = None) -> urllib.request.Request:
 	request = urllib.request.Request(url, data=data, method=method)
 	token = os.environ.get(CI_TOKEN_VAR, '')
-	parts = urllib.parse.urlsplit(url)
 
 	# The credential belongs to our own host; an upstream address must never be handed it, whether it
 	# arrived by configuration or by a redirect
-	if token and f'{parts.scheme}://{parts.netloc}' in ci_origins():
-		request.add_header('Authorization', f'Bearer {token}')
+	if token and http_origin(url) in ci_origins():
+		request.add_unredirected_header('Authorization', f'Bearer {token}')
 
 	return request
+
+
+class CiRedirectHandler(urllib.request.HTTPRedirectHandler):
+	def redirect_request(
+		self,
+		request: urllib.request.Request,
+		response: object,
+		code: int,
+		message: str,
+		headers: Mapping[str, str],
+		new_url: str,
+	) -> urllib.request.Request | None:
+		redirected_request = super().redirect_request(request, response, code, message, headers, new_url)
+		authorization = request.get_header('Authorization')
+
+		if redirected_request is None:
+			return None
+
+		redirected_request.remove_header('Authorization')
+		source_origin = http_origin(request.full_url)
+		destination_origin = http_origin(redirected_request.full_url)
+
+		if authorization and source_origin is not None and source_origin == destination_origin:
+			redirected_request.add_unredirected_header('Authorization', authorization)
+
+		return redirected_request
 
 
 def ci_ssl_context() -> ssl.SSLContext | None:
@@ -841,11 +880,17 @@ def ci_ssl_context() -> ssl.SSLContext | None:
 	return context
 
 
+def ci_opener() -> urllib.request.OpenerDirector:
+	return urllib.request.build_opener(
+		CiRedirectHandler(),
+		urllib.request.HTTPSHandler(context=ci_ssl_context()),
+	)
+
+
 def fetch_url(url: str, target_path: Path) -> None:
 	request = ci_request(url)
-	context = ci_ssl_context()
 
-	with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SEC, context=context) as response:
+	with ci_opener().open(request, timeout=DOWNLOAD_TIMEOUT_SEC) as response:
 		declared = response.headers.get('Content-Length')
 		written = 0
 
@@ -885,7 +930,7 @@ def upload_url(url: str, source_path: Path) -> None:
 		request.add_header('Content-Type', 'application/octet-stream')
 		request.add_header('Content-Length', str(source_path.stat().st_size))
 		request.add_header('X-Content-SHA256', checksum)
-		urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SEC, context=ci_ssl_context()).close()
+		ci_opener().open(request, timeout=DOWNLOAD_TIMEOUT_SEC).close()
 
 
 def workspace_cache_url(name: str) -> str:

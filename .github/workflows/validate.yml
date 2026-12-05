@@ -204,6 +204,7 @@ jobs:
     - name: Check packaging and build tooling regressions
       run: >-
         python3 -m pytest -q
+        BuildTools/test_buildtools.py
         BuildTools/tests/test_application_config_search.py
         BuildTools/tests/test_baker_process_lock.py
         BuildTools/tests/test_baking_hash_owner.py
