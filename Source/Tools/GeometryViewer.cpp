@@ -84,6 +84,8 @@ static constexpr string_view SETTING_FIGURE_PROTO {"FigureProto"};
 static constexpr string_view SETTING_FIGURE_DIR {"FigureDir"};
 static constexpr string_view SETTING_FIGURE_HEX_X {"FigureHexX"};
 static constexpr string_view SETTING_FIGURE_HEX_Y {"FigureHexY"};
+static constexpr string_view SETTING_FIGURE_OFFSET_X {"FigureOffsetX"};
+static constexpr string_view SETTING_FIGURE_OFFSET_Y {"FigureOffsetY"};
 
 template<size_t Size>
 static auto InputBufferView(const array<char, Size>& buffer) -> string_view
@@ -280,14 +282,22 @@ void GeometryViewer::LoadSettings()
 
     // The figure keeps its prototype only while that still exists, and its hex only while the grid still holds it
     string last_figure_proto {_settings.GetString(SETTING_FIGURE_PROTO)};
-    ipos32 last_figure_offset {numeric_cast<int32_t>(_settings.GetInt(SETTING_FIGURE_HEX_X, numeric_cast<int64_t>(_figureOffset.x))), numeric_cast<int32_t>(_settings.GetInt(SETTING_FIGURE_HEX_Y, numeric_cast<int64_t>(_figureOffset.y)))};
+    ipos32 last_figure_hex {numeric_cast<int32_t>(_settings.GetInt(SETTING_FIGURE_HEX_X, numeric_cast<int64_t>(_figureHex.x))), numeric_cast<int32_t>(_settings.GetInt(SETTING_FIGURE_HEX_Y, numeric_cast<int64_t>(_figureHex.y)))};
 
     if (auto proto_it {std::ranges::find_if(_critterProtos, [&](hstring proto_id) { return proto_id.as_str() == last_figure_proto; })}; proto_it != _critterProtos.end()) {
         _figureProto = *proto_it;
     }
 
-    if (std::ranges::find(_gridHexes, last_figure_offset) != _gridHexes.end()) {
-        _figureOffset = last_figure_offset;
+    // The saved pixel offset is normalized like any other, and one that no hex of the grid can hold leaves the figure
+    // on the centre of its hex; it applies only to a hex that was restored
+    if (std::ranges::find(_gridHexes, last_figure_hex) != _gridHexes.end()) {
+        int64_t saved_offset_x {_settings.GetInt(SETTING_FIGURE_OFFSET_X, 0)};
+        int64_t saved_offset_y {_settings.GetInt(SETTING_FIGURE_OFFSET_Y, 0)};
+        bool offset_fits {saved_offset_x >= std::numeric_limits<int32_t>::min() && saved_offset_x <= std::numeric_limits<int32_t>::max() && saved_offset_y >= std::numeric_limits<int32_t>::min() && saved_offset_y <= std::numeric_limits<int32_t>::max()};
+        auto place {FindFigurePlace(last_figure_hex, offset_fits ? ipos32 {numeric_cast<int32_t>(saved_offset_x), numeric_cast<int32_t>(saved_offset_y)} : ipos32 {})};
+
+        _figureHex = place.has_value() ? place->first : last_figure_hex;
+        _figureHexOffset = place.has_value() ? place->second : ipos32 {};
     }
 
     _figureDir = numeric_cast<int32_t>(((_settings.GetInt(SETTING_FIGURE_DIR, numeric_cast<int64_t>(_figureDir)) % GameSettings::MAP_DIR_COUNT) + GameSettings::MAP_DIR_COUNT) % GameSettings::MAP_DIR_COUNT);
@@ -348,8 +358,10 @@ void GeometryViewer::SaveSettings()
     _settings.SetBool(SETTING_FIGURE_SHOWN, _figureShown);
     _settings.SetString(SETTING_FIGURE_PROTO, _figureProto.as_str());
     _settings.SetInt(SETTING_FIGURE_DIR, numeric_cast<int64_t>(_figureDir));
-    _settings.SetInt(SETTING_FIGURE_HEX_X, numeric_cast<int64_t>(_figureOffset.x));
-    _settings.SetInt(SETTING_FIGURE_HEX_Y, numeric_cast<int64_t>(_figureOffset.y));
+    _settings.SetInt(SETTING_FIGURE_HEX_X, numeric_cast<int64_t>(_figureHex.x));
+    _settings.SetInt(SETTING_FIGURE_HEX_Y, numeric_cast<int64_t>(_figureHex.y));
+    _settings.SetInt(SETTING_FIGURE_OFFSET_X, numeric_cast<int64_t>(_figureHexOffset.x));
+    _settings.SetInt(SETTING_FIGURE_OFFSET_Y, numeric_cast<int64_t>(_figureHexOffset.y));
 }
 
 void GeometryViewer::BuildLists()
@@ -620,8 +632,7 @@ auto GeometryViewer::GetShownBounds() const -> irect32
     // The figure is part of what is shown while it stands there
     if (_figureShown) {
         irect32 rect {GetFigureRect()};
-        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-        ipos32 center {GeometryHelper::GetHexOffset(origin, ipos32 {origin.x + _figureOffset.x, origin.y + _figureOffset.y})};
+        ipos32 center {GetFigureHexCenter()};
 
         extend(ipos32 {rect.x, rect.y});
         extend(ipos32 {rect.x + rect.width, rect.y + rect.height});
@@ -763,6 +774,11 @@ void GeometryViewer::SetFigureShown(bool shown)
 
     _figureShown = shown;
 
+    // A figure that is gone cannot be held
+    if (!_figureShown) {
+        ReleaseFigure();
+    }
+
     RefreshFigure();
 }
 
@@ -804,24 +820,30 @@ void GeometryViewer::SetFigureDir(int32_t dir)
     RefreshFigure();
 }
 
-void GeometryViewer::SetFigureOffset(ipos32 offset)
+void GeometryViewer::SetFigureHex(ipos32 hex)
 {
-    FO_VERIFY_AND_THROW(std::ranges::find(_gridHexes, offset) != _gridHexes.end(), "Figure hex is outside the grid", offset.x, offset.y);
+    FO_VERIFY_AND_THROW(std::ranges::find(_gridHexes, hex) != _gridHexes.end(), "Figure hex is outside the grid", hex.x, hex.y);
 
-    if (_figureOffset == offset) {
+    if (_figureHex == hex && _figureHexOffset == ipos32 {}) {
         return;
     }
 
-    _figureOffset = offset;
+    _figureHex = hex;
+    _figureHexOffset = ipos32 {};
 
     RefreshFigure();
+}
+
+auto GeometryViewer::SetFigureHexOffset(ipos32 hex_offset) -> bool
+{
+    return PlaceFigure(_figureHex, hex_offset);
 }
 
 auto GeometryViewer::MoveFigure(int32_t dir) -> bool
 {
     int32_t count {GameSettings::MAP_DIR_COUNT};
     ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-    ipos32 hex {origin.x + _figureOffset.x, origin.y + _figureOffset.y};
+    ipos32 hex {origin.x + _figureHex.x, origin.y + _figureHex.y};
 
     GeometryHelper::MoveHexByDirUnsafe(hex, mdir(hdir((dir % count + count) % count)));
 
@@ -832,20 +854,150 @@ auto GeometryViewer::MoveFigure(int32_t dir) -> bool
         return false;
     }
 
-    SetFigureOffset(offset);
+    SetFigureHex(offset);
 
     return true;
 }
 
-auto GeometryViewer::PlaceFigureAt(ipos32 local_pos) -> bool
+auto GeometryViewer::IsFigureAt(ipos32 local_pos) const -> bool
 {
-    auto grid_hex {FindGridHexAt(local_pos)};
-
-    if (!grid_hex.has_value()) {
+    if (!_figureShown) {
         return false;
     }
 
-    SetFigureOffset(grid_hex.value());
+    irect32 rect {GetFigureRect()};
+    ipos32 sprite_pos {local_pos.x - rect.x, local_pos.y - rect.y};
+
+    if (!rect.size().is_valid_pos(sprite_pos)) {
+        return false;
+    }
+
+    if (_figureSprite) {
+        // The hit test of the sprite is the one the game picks a critter with
+        if (!_sprMngr->SpriteHitTest(_figureSprite.get(), sprite_pos)) {
+            return false;
+        }
+    }
+    else {
+        ipos32 center {GetFigureCenter()};
+        irect32 body {center.x - SILHOUETTE_BODY_SIZE.width / 2, center.y - SILHOUETTE_BODY_SIZE.height, SILHOUETTE_BODY_SIZE};
+        irect32 head {center.x - SILHOUETTE_HEAD_SIZE.width / 2, center.y - SILHOUETTE_HEIGHT, SILHOUETTE_HEAD_SIZE};
+
+        // The gap between the head and the body is not the figure
+        if (!body.size().is_valid_pos(ipos32 {local_pos.x - body.x, local_pos.y - body.y}) && !head.size().is_valid_pos(ipos32 {local_pos.x - head.x, local_pos.y - head.y})) {
+            return false;
+        }
+    }
+
+    return !IsFigureCoveredAt(local_pos);
+}
+
+auto GeometryViewer::IsFigureCoveredAt(ipos32 local_pos) const -> bool
+{
+    if (!_sprite) {
+        return false;
+    }
+
+    irect32 rect {GetSpriteRect()};
+    ipos32 sprite_pos {local_pos.x - rect.x, local_pos.y - rect.y};
+
+    if (!rect.size().is_valid_pos(sprite_pos)) {
+        return false;
+    }
+
+    // What is drawn after the figure lies over it, and a strip lies over it only inside its own range
+    bool after_figure {false};
+
+    for (const GeometryViewerDrawEntry& entry : _drawOrder) {
+        if (entry.Kind == GeometryViewerDrawKind::Figure) {
+            after_figure = true;
+            continue;
+        }
+
+        if (!after_figure) {
+            continue;
+        }
+
+        if (entry.Kind == GeometryViewerDrawKind::ItemStrip && (local_pos.x < _strips[entry.StripIndex].Left || local_pos.x >= _strips[entry.StripIndex].Right)) {
+            continue;
+        }
+
+        if (_sprMngr->SpriteHitTest(_sprite.get(), sprite_pos)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+auto GeometryViewer::GrabFigureAt(ipos32 local_pos) -> bool
+{
+    if (!IsFigureAt(local_pos)) {
+        return false;
+    }
+
+    // The grabbed point stays under the cursor, so the figure does not jump to it
+    ipos32 foot {GetFigureCenter()};
+
+    _figureGrab = ipos32 {local_pos.x - foot.x, local_pos.y - foot.y};
+    _figureGrabbed = true;
+
+    return true;
+}
+
+auto GeometryViewer::DragFigureTo(ipos32 local_pos) -> bool
+{
+    FO_VERIFY_AND_THROW(_figureGrabbed, "Figure is not grabbed");
+
+    ipos32 center {GetFigureHexCenter()};
+
+    return PlaceFigure(_figureHex, ipos32 {local_pos.x - _figureGrab.x - center.x, local_pos.y - _figureGrab.y - center.y});
+}
+
+auto GeometryViewer::FindFigurePlace(ipos32 hex, ipos32 hex_offset) const -> optional<pair<ipos32, ipos32>>
+{
+    // The client keeps the offset of a critter in 16 bits
+    if (hex_offset.x < std::numeric_limits<int16_t>::min() || hex_offset.x > std::numeric_limits<int16_t>::max() || hex_offset.y < std::numeric_limits<int16_t>::min() || hex_offset.y > std::numeric_limits<int16_t>::max()) {
+        return std::nullopt;
+    }
+
+    // The offset goes to the hex that holds it by the rule the client applies to a critter
+    ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+    msize map_size {numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.width), numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.height)};
+    mpos map_hex {numeric_cast<mcoord_t>(origin.x + hex.x), numeric_cast<mcoord_t>(origin.y + hex.y)};
+    ipos16 map_offset {numeric_cast<int16_t>(hex_offset.x), numeric_cast<int16_t>(hex_offset.y)};
+
+    if (!GeometryHelper::NormalizeHexOffset(map_hex, map_offset, map_size)) {
+        return std::nullopt;
+    }
+
+    ipos32 raw_hex {map_hex};
+    ipos32 grid_hex {raw_hex.x - origin.x, raw_hex.y - origin.y};
+
+    // The figure stays on the grid
+    if (std::ranges::find(_gridHexes, grid_hex) == _gridHexes.end()) {
+        return std::nullopt;
+    }
+
+    return pair<ipos32, ipos32> {grid_hex, ipos32 {map_offset}};
+}
+
+auto GeometryViewer::PlaceFigure(ipos32 hex, ipos32 hex_offset) -> bool
+{
+    auto place {FindFigurePlace(hex, hex_offset)};
+
+    if (!place.has_value()) {
+        return false;
+    }
+
+    if (_figureHex == place->first && _figureHexOffset == place->second) {
+        return true;
+    }
+
+    _figureHex = place->first;
+    _figureHexOffset = place->second;
+
+    RefreshFigure();
 
     return true;
 }
@@ -859,7 +1011,8 @@ void GeometryViewer::ResetFigure()
         GeometryHelper::MoveHexByDirUnsafe(hex, mdir(hdir(DefaultFigureDir)));
     }
 
-    _figureOffset = ipos32 {hex.x - origin.x, hex.y - origin.y};
+    _figureHex = ipos32 {hex.x - origin.x, hex.y - origin.y};
+    _figureHexOffset = ipos32 {};
     _figureDir = DefaultFigureDir;
 
     RefreshFigure();
@@ -906,7 +1059,7 @@ void GeometryViewer::RefreshDrawOrder()
     const SpriteGeometryAngle& angle {GetCurrentAngle()};
     auto proto {GetProto()};
     ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-    ipos32 raw_hex {origin.x + _figureOffset.x, origin.y + _figureOffset.y};
+    ipos32 raw_hex {origin.x + _figureHex.x, origin.y + _figureHex.y};
 
     _figureBlocked = GetFootprintHexes(proto, angle).contains(raw_hex);
 
@@ -929,10 +1082,24 @@ void GeometryViewer::RefreshDrawOrder()
     _drawOrder = BuildDrawOrder(item_order, sub_layer, is_cut ? _strips : vector<ItemStrip> {}, figure_hex);
 }
 
-auto GeometryViewer::GetFigureRect() const -> irect32
+auto GeometryViewer::GetFigureHexCenter() const -> ipos32
 {
     ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-    ipos32 center {GeometryHelper::GetHexOffset(origin, ipos32 {origin.x + _figureOffset.x, origin.y + _figureOffset.y})};
+
+    return GeometryHelper::GetHexOffset(origin, ipos32 {origin.x + _figureHex.x, origin.y + _figureHex.y});
+}
+
+auto GeometryViewer::GetFigureCenter() const -> ipos32
+{
+    ipos32 hex_center {GetFigureHexCenter()};
+
+    // The critter is drawn on its hex centre shifted by the offset it keeps inside the hex
+    return ipos32 {hex_center.x + _figureHexOffset.x, hex_center.y + _figureHexOffset.y};
+}
+
+auto GeometryViewer::GetFigureRect() const -> irect32
+{
+    ipos32 center {GetFigureCenter()};
 
     if (_figureSprite) {
         isize32 size {_figureSprite->GetSize()};
@@ -1395,7 +1562,7 @@ void GeometryViewer::DrawView()
     }
 
     if (_figureShown) {
-        ImGui::Text("Figure hex (%d, %d)", _figureOffset.x, _figureOffset.y);
+        ImGui::Text("Figure hex (%d, %d), offset (%d, %d)", _figureHex.x, _figureHex.y, _figureHexOffset.x, _figureHexOffset.y);
 
         if (_figureBlocked) {
             ImGui::SameLine();
@@ -1404,7 +1571,7 @@ void GeometryViewer::DrawView()
             ImGui::PopStyleColor();
         }
 
-        ImGui::TextUnformatted("Ctrl+click a hex places the figure; Q E A D Z C move it, with Shift they turn it");
+        ImGui::TextUnformatted("Drag the figure to move it; Q E A D Z C move it by hexes, with Shift they turn it");
     }
 }
 
@@ -1463,19 +1630,24 @@ void GeometryViewer::HandleViewInput(fpos32 image_min)
 {
     ImGuiIO& io {ImGui::GetIO()};
 
+    // Read only where the button over the view has the mouse, because an absent mouse has no position to convert
+    auto mouse_pos {[&]() { return ToLocal(fpos32 {io.MousePos.x - image_min.x, io.MousePos.y - image_min.y}); }};
+
     if (ImGui::IsItemActivated()) {
         _dragAccum = 0.0f;
         _dragMoved = false;
 
-        // Ctrl with the left button takes the figure to the hex under the cursor and drags it, so the angle drag and
-        // the hex click keep the plain button
-        _figureDrag = _figureShown && io.KeyCtrl && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        // A press on the figure takes it and holds it until the button is released; any other press keeps the angle
+        // drag and the hex click
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            (void)GrabFigureAt(mouse_pos());
+        }
     }
 
     if (ImGui::IsItemActive()) {
-        if (_figureDrag) {
+        if (_figureGrabbed) {
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                PlaceFigureAt(ToLocal(fpos32 {io.MousePos.x - image_min.x, io.MousePos.y - image_min.y}));
+                (void)DragFigureTo(mouse_pos());
             }
         }
         else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, CLICK_DRAG_LIMIT)) {
@@ -1500,12 +1672,17 @@ void GeometryViewer::HandleViewInput(fpos32 image_min)
     }
 
     // A press that did not drag picks the hex under the cursor
-    if (ImGui::IsItemDeactivated() && !_dragMoved && !_figureDrag && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-        InspectHexAt(ToLocal(fpos32 {io.MousePos.x - image_min.x, io.MousePos.y - image_min.y}));
+    if (ImGui::IsItemDeactivated() && !_dragMoved && !_figureGrabbed && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        InspectHexAt(mouse_pos());
     }
 
     if (ImGui::IsItemDeactivated()) {
-        _figureDrag = false;
+        ReleaseFigure();
+    }
+
+    // The hand shows what a press takes; the test also keeps the hit mask of a model sprite fresh
+    if (_figureGrabbed || (ImGui::IsItemHovered() && IsFigureAt(mouse_pos()))) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
 
     if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f) {
@@ -1626,7 +1803,7 @@ void GeometryViewer::RenderView()
     // A critter with art stands on its hex like in the game; one without is a silhouette of a typical critter
     auto draw_figure {[&]() {
         ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-        ipos32 center {GeometryHelper::GetHexOffset(origin, ipos32 {origin.x + _figureOffset.x, origin.y + _figureOffset.y})};
+        ipos32 center {GetFigureCenter()};
 
         if (_figureSprite) {
             (void)_figureSprite->Update();
@@ -1706,8 +1883,7 @@ void GeometryViewer::RenderView()
     draw_primitives(_diffOverlay.Lines, RenderPrimitiveType::LineList);
 
     if (_figureShown) {
-        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
-        ipos32 offset {GeometryHelper::GetHexOffset(origin, ipos32 {origin.x + _figureOffset.x, origin.y + _figureOffset.y})};
+        ipos32 offset {GetFigureHexCenter()};
         ucolor color {_figureBlocked ? FIGURE_BLOCKED_HEX_COLOR : FIGURE_HEX_COLOR};
         vector<PrimitivePoint> figure_lines {};
 
@@ -1810,7 +1986,7 @@ void GeometryViewer::DrawFigure()
         ResetFigure();
     }
 
-    ImGui::Text("Hex (%d, %d) from the main hex", _figureOffset.x, _figureOffset.y);
+    ImGui::Text("Hex (%d, %d), offset (%d, %d)", _figureHex.x, _figureHex.y, _figureHexOffset.x, _figureHexOffset.y);
 
     if (_figureBlocked) {
         ImGui::PushStyleColor(ImGuiCol_Text, ERROR_TEXT_COLOR);

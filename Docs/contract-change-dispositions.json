@@ -18093,7 +18093,7 @@
       "classification": "breaking",
       "rationale": "The native-codegen API inventory grows from 2635 to 2667 symbols for object geometry: the Item.Dir property, the dir overloads of Map.AddItem and Game.MoveItem, the footprint methods, Game.GetSpriteAngles and Game.ResolveSpriteAngle, the directed Game.LoadMapSprite(hstring, mdir) overload, the Game.GetDistance overloads for StaticItem, the Game.GetContactHexes overloads that return the hexes a distance is measured between, and the Baking.FootprintCoverage setting, minus the removed Map.CheckPlaceForItem overloads. The pinned inventory changes intentionally.",
       "migration": "Regenerate script bindings and API artifacts, rebuild every role and fully rebake. Apply the symbol-specific migrations recorded by the other api entries of this contract pair and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "The model scope is not a standalone runtime schema. Compatibility marker 0 0 91 requires matching native roles, generated metadata and rebaked resources; do not mix them with the master baseline.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18105,7 +18105,7 @@
       "classification": "breaking",
       "rationale": "The central MigrationRule Version marker advances from 0 0 90 to 0 0 91 because the AddItemOnMap message carries the item direction and Item.Dir joins the property layout.",
       "migration": "Rebuild every native role, regenerate script metadata and force a full rebake; the saved Item.Dir value needs no conversion because a missing value loads as the prototype default.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Clients, servers and baked resources on different sides of the marker cannot be mixed. Roll back matching binaries and resources together.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18117,7 +18117,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18129,7 +18129,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18141,7 +18141,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18153,7 +18153,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18165,7 +18165,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18177,7 +18177,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18189,7 +18189,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18201,7 +18201,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18213,7 +18213,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18225,7 +18225,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18237,7 +18237,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18249,7 +18249,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18261,7 +18261,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18273,7 +18273,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18285,7 +18285,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18297,7 +18297,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18309,7 +18309,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18321,7 +18321,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18333,7 +18333,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18345,7 +18345,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18357,7 +18357,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18369,7 +18369,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18381,7 +18381,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18393,7 +18393,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18405,7 +18405,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18417,7 +18417,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18429,7 +18429,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18441,7 +18441,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18453,7 +18453,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18465,7 +18465,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18477,7 +18477,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18489,7 +18489,7 @@
       "classification": "breaking",
       "rationale": "The numeric value grew by one because Item.Dir took ordinal 19 of the generated ItemProperty enum and every later property was renumbered.",
       "migration": "Regenerate script APIs and fully rebake prototypes and maps; refer to the property by its generated name and replace any raw numeric ordinal in scripts, tools or authored content.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Raw numeric ordinals and older baked property identifiers are incompatible; symbolic sources work after regeneration and rebaking under marker 0 0 91. Saved items store properties by name, so no data conversion is needed.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18501,7 +18501,7 @@
       "classification": "breaking",
       "rationale": "Map.CheckPlaceForItem is removed. It judged placement from IsHexMovable and critters on the prototype MultihexLines, ignoring sprite geometry and direction, and the engine no longer owns placement policy.",
       "migration": "Search scripts for CheckPlaceForItem; a call fails to compile with an unknown member. The removed check returned true when Map.IsHexMovable(hex) held for the origin and no critter of any find type stood on the prototype MultihexLines cells walked from hex, the origin and off-map cells excluded. Resolve the prototype (Game.GetProtoItem(pid) for the hstring overload) and request fp = Map.GetItemFootprintHexes(proto, hex, proto.Dir). The exact equivalent for a prototype without MultihexMesh and sprite geometry requires Map.IsHexMovable(fp[0]) and an empty Map.GetCrittersOnHex(fp[i], CritterFindType::Any) for every fp[i] after the origin; with a mesh or geometry the same code also covers those cells, which is the new footprint. Optionally, a stricter variant that is not equivalent to the old check also requires Map.IsHexMovable for every footprint hex. Native Map::IsValidPlaceForItem callers use ItemFootprint::GetHexes with the same checks.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "No saved data or resource format changes. Affected scripts fail before gameplay; unaffected scripts keep their results.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18513,7 +18513,7 @@
       "classification": "breaking",
       "rationale": "Map.CheckPlaceForItem is removed. It judged placement from IsHexMovable and critters on the prototype MultihexLines, ignoring sprite geometry and direction, and the engine no longer owns placement policy.",
       "migration": "Search scripts for CheckPlaceForItem; a call fails to compile with an unknown member. The removed check returned true when Map.IsHexMovable(hex) held for the origin and no critter of any find type stood on the prototype MultihexLines cells walked from hex, the origin and off-map cells excluded. Resolve the prototype (Game.GetProtoItem(pid) for the hstring overload) and request fp = Map.GetItemFootprintHexes(proto, hex, proto.Dir). The exact equivalent for a prototype without MultihexMesh and sprite geometry requires Map.IsHexMovable(fp[0]) and an empty Map.GetCrittersOnHex(fp[i], CritterFindType::Any) for every fp[i] after the origin; with a mesh or geometry the same code also covers those cells, which is the new footprint. Optionally, a stricter variant that is not equivalent to the old check also requires Map.IsHexMovable for every footprint hex. Native Map::IsValidPlaceForItem callers use ItemFootprint::GetHexes with the same checks.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "No saved data or resource format changes. Affected scripts fail before gameplay; unaffected scripts keep their results.",
       "owner": "Engine native API and map runtime maintainers"
     },
@@ -18525,7 +18525,7 @@
       "classification": "compatible",
       "rationale": "The runtime multihex-line footprint rule now names the source of the lines: the item MultihexLines, or the lines of the sprite-geometry angle serving Dir when it has none.",
       "migration": "No conversion is required. Items with their own MultihexLines keep their footprint; items without them gain the lines of their sprite geometry only when the picture has baked geometry. See the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing map text, prototypes and saved items keep their meaning. Footprint data comes from the SpriteGeometry index, so server, client and Mapper must load the same bake under marker 0 0 91.",
       "owner": "Engine map runtime maintainers"
     },
@@ -18537,7 +18537,7 @@
       "classification": "compatible",
       "rationale": "The direction-section requirement now states that Angle sections are the alternative for descriptors with a Box and cannot share a descriptor with HexDir or SquareDir sections.",
       "migration": "No conversion is required: descriptors without Box and Angle sections bake as before. Add Box and Angle sections only to adopt object geometry; see the image format guide and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with Angle sections need a rebake with matching binaries under marker 0 0 91.",
       "owner": "Engine image baker maintainers"
     },
@@ -18549,7 +18549,7 @@
       "classification": "compatible",
       "rationale": "The offset default now states that an Angle section defaults to the root Offset and never inherits from another angle; HexDir and SquareDir carry behavior is unchanged.",
       "migration": "No conversion is required: descriptors without Box and Angle sections bake as before. Add Box and Angle sections only to adopt object geometry; see the image format guide and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with Angle sections need a rebake with matching binaries under marker 0 0 91.",
       "owner": "Engine image baker maintainers"
     },
@@ -18561,7 +18561,7 @@
       "classification": "compatible",
       "rationale": "The copyable sprite cache identity gains the baked direction index of a sprite with geometry, -1 for a whole sprite; existing sprites keep one entry per path and atlas.",
       "migration": "No conversion is required: descriptors without Box and Angle sections bake as before. Add Box and Angle sections only to adopt object geometry; see the image format guide and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with Angle sections need a rebake with matching binaries under marker 0 0 91.",
       "owner": "Engine image baker maintainers"
     },
@@ -18573,7 +18573,7 @@
       "classification": "compatible",
       "rationale": "The complete direction table rule states that Angle sections form their own ascending table of 1 to 255 directions and skip the fixed hex or square table check.",
       "migration": "No conversion is required: descriptors without Box and Angle sections bake as before. Add Box and Angle sections only to adopt object geometry; see the image format guide and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with Angle sections need a rebake with matching binaries under marker 0 0 91.",
       "owner": "Engine image baker maintainers"
     },
@@ -18585,7 +18585,7 @@
       "classification": "compatible",
       "rationale": "The canonical-name rule accepts canonical Angle sections alongside HexDir and SquareDir sections; every previously rejected name is still rejected.",
       "migration": "No conversion is required: descriptors without Box and Angle sections bake as before. Add Box and Angle sections only to adopt object geometry; see the image format guide and the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-04 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-05 (version 2026.1.141-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with Angle sections need a rebake with matching binaries under marker 0 0 91.",
       "owner": "Engine image baker maintainers"
     }

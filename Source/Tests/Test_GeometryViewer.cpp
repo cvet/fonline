@@ -1429,6 +1429,35 @@ namespace GeometryViewerTests
         return GeometryHelper::GetHexScreenRow(ToMapHex(GetRawHex(offset)));
     }
 
+    // The centre of a hex given as an offset from the main hex, in local pixels
+    auto GetHexCenter(ipos32 hex) -> ipos32
+    {
+        return GeometryHelper::GetHexOffset(SpriteGeometryOverlay::VirtualHex, GetRawHex(hex));
+    }
+
+    // Where the figure stands in local pixels: the centre of its hex plus its pixel offset
+    auto GetFigureFoot(const GeometryViewer& viewer) -> ipos32
+    {
+        ipos32 center {GetHexCenter(viewer.GetFigureHex())};
+
+        return ipos32 {center.x + viewer.GetFigureHexOffset().x, center.y + viewer.GetFigureHexOffset().y};
+    }
+
+    // What the client makes of a pixel offset past the border of a hex, as the reference for the viewer
+    auto NormalizeLikeTheClient(ipos32 hex, ipos32 hex_offset) -> pair<ipos32, ipos32>
+    {
+        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+        msize map_size {numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.width), numeric_cast<mcoord_t>(SpriteGeometryOverlay::VirtualMapSize.height)};
+        mpos map_hex {ToMapHex(GetRawHex(hex))};
+        ipos16 offset {numeric_cast<int16_t>(hex_offset.x), numeric_cast<int16_t>(hex_offset.y)};
+
+        REQUIRE(GeometryHelper::NormalizeHexOffset(map_hex, offset, map_size));
+
+        ipos32 raw_hex {map_hex};
+
+        return pair<ipos32, ipos32> {ipos32 {raw_hex.x - origin.x, raw_hex.y - origin.y}, ipos32 {offset}};
+    }
+
     // The offsets of the grid around the main hex, as the viewer draws them
     auto GetGridOffsets() -> vector<ipos32>
     {
@@ -1458,6 +1487,78 @@ namespace GeometryViewerTests
         FAIL("No grid hex has the wanted screen row");
 
         return ipos32 {};
+    }
+
+    // The grid hex nearest to the main hex whose screen row passes the test
+    auto FindNearestGridOffset(const function<bool(int32_t)>& row_test) -> ipos32
+    {
+        optional<ipos32> nearest {};
+
+        for (const ipos32& offset : GetGridOffsets()) {
+            if (!row_test(GetOffsetRow(offset))) {
+                continue;
+            }
+
+            if (!nearest.has_value() || GeometryHelper::GetDistance(SpriteGeometryOverlay::VirtualHex, GetRawHex(offset)) < GeometryHelper::GetDistance(SpriteGeometryOverlay::VirtualHex, GetRawHex(nearest.value()))) {
+                nearest = offset;
+            }
+        }
+
+        REQUIRE(nearest.has_value());
+
+        return nearest.value();
+    }
+
+    // The top-left corner on the screen of the view image of the last frame, found as the one quad of the view size
+    auto FindViewImageMin() -> ipos32
+    {
+        auto draw_data {make_nptr(ImGui::GetDrawData())};
+        REQUIRE(draw_data);
+
+        for (int32_t list_index {0}; list_index < draw_data->CmdLists.Size; list_index++) {
+            auto draw_list {make_ptr(draw_data->CmdLists[list_index])};
+
+            for (const ImDrawCmd& cmd : draw_list->CmdBuffer) {
+                if (cmd.ElemCount != 6) {
+                    continue;
+                }
+
+                ImVec2 min_pos {std::numeric_limits<float32_t>::max(), std::numeric_limits<float32_t>::max()};
+                ImVec2 max_pos {std::numeric_limits<float32_t>::lowest(), std::numeric_limits<float32_t>::lowest()};
+
+                for (uint32_t i {0}; i < cmd.ElemCount; i++) {
+                    const ImDrawVert& vertex {draw_list->VtxBuffer[numeric_cast<int32_t>(draw_list->IdxBuffer[numeric_cast<int32_t>(cmd.IdxOffset + i)] + cmd.VtxOffset)]};
+
+                    min_pos = ImVec2 {std::min(min_pos.x, vertex.pos.x), std::min(min_pos.y, vertex.pos.y)};
+                    max_pos = ImVec2 {std::max(max_pos.x, vertex.pos.x), std::max(max_pos.y, vertex.pos.y)};
+                }
+
+                if (iround<int32_t>(max_pos.x - min_pos.x) == GeometryViewer::ViewSize.width && iround<int32_t>(max_pos.y - min_pos.y) == GeometryViewer::ViewSize.height) {
+                    return ipos32 {iround<int32_t>(min_pos.x), iround<int32_t>(min_pos.y)};
+                }
+            }
+        }
+
+        FAIL("The frame has no view image");
+
+        return ipos32 {};
+    }
+
+    // How many points of the area of the silhouette and a margin around it the viewer takes for the figure
+    auto CountFigurePoints(const GeometryViewer& viewer) -> int32_t
+    {
+        ipos32 foot {GetFigureFoot(viewer)};
+        int32_t count {0};
+
+        for (int32_t dy {-76}; dy <= 4; dy++) {
+            for (int32_t dx {-14}; dx <= 14; dx++) {
+                if (viewer.IsFigureAt(ipos32 {foot.x + dx, foot.y + dy})) {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     auto GetEntryKinds(const vector<GeometryViewerDrawEntry>& entries) -> vector<GeometryViewerDrawKind>
@@ -1512,8 +1613,8 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
 
         CHECK(viewer.IsFigureShown());
         CHECK(viewer.GetFigureDir() == GeometryViewer::DefaultFigureDir);
-        CHECK(GetOffsetRow(viewer.GetFigureOffset()) > GetOffsetRow(ipos32 {}));
-        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(GetOffsetRow(viewer.GetFigureHex()) > GetOffsetRow(ipos32 {}));
+        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureHex())) == GeometryViewer::DefaultFigureDistance);
         CHECK_FALSE(viewer.IsFigureBlocked());
 
         // A critter without a model has no art, so the silhouette stands in
@@ -1533,7 +1634,7 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
     SECTION("EveryDirectionMovesToTheNeighbourItNames")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
 
         // The names of the buttons follow the screen: dir 0 is north-east and the rest go clockwise
         constexpr array<pair<int32_t, int32_t>, 6> screen_signs {pair<int32_t, int32_t> {1, -1}, pair<int32_t, int32_t> {1, 0}, pair<int32_t, int32_t> {1, 1}, pair<int32_t, int32_t> {-1, 1}, pair<int32_t, int32_t> {-1, 0}, pair<int32_t, int32_t> {-1, -1}};
@@ -1544,10 +1645,10 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
             ipos32 expected {origin};
             GeometryHelper::MoveHexByDirUnsafe(expected, mdir(hdir(dir)));
 
-            viewer.SetFigureOffset(ipos32 {});
+            viewer.SetFigureHex(ipos32 {});
 
             REQUIRE(viewer.MoveFigure(dir));
-            CHECK(viewer.GetFigureOffset() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+            CHECK(viewer.GetFigureHex() == ipos32 {expected.x - origin.x, expected.y - origin.y});
 
             ipos32 screen {GeometryHelper::GetHexOffset(origin, expected)};
             CHECK(((screen.x > 0) - (screen.x < 0)) == screen_signs[numeric_cast<size_t>(dir)].first);
@@ -1555,17 +1656,17 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
         }
 
         // A direction wraps, and moving back along the opposite direction returns
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
 
         REQUIRE(viewer.MoveFigure(1 + GameSettings::MAP_DIR_COUNT));
         REQUIRE(viewer.MoveFigure(4));
-        CHECK(viewer.GetFigureOffset() == ipos32 {});
+        CHECK(viewer.GetFigureHex() == ipos32 {});
     }
 
     SECTION("TheFigureStaysOnTheGrid")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
 
         int32_t steps {0};
 
@@ -1577,35 +1678,12 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
 
         CHECK(steps == GeometryViewer::GridRadius);
 
-        ipos32 edge {viewer.GetFigureOffset()};
+        ipos32 edge {viewer.GetFigureHex()};
 
         CHECK_FALSE(viewer.MoveFigure(1));
-        CHECK(viewer.GetFigureOffset() == edge);
-        CHECK_THROWS(viewer.SetFigureOffset(ipos32 {GeometryViewer::GridRadius + 1, GeometryViewer::GridRadius + 1}));
-        CHECK(viewer.GetFigureOffset() == edge);
-    }
-
-    SECTION("TheMouseTakesTheFigureToTheHexUnderIt")
-    {
-        viewer.SetFigureShown(true);
-
-        ipos32 target {GetGridOffsets().back()};
-        ipos32 centre {GeometryHelper::GetHexOffset(origin, GetRawHex(target))};
-
-        CHECK(viewer.PlaceFigureAt(centre));
-        CHECK(viewer.GetFigureOffset() == target);
-
-        // A position over no hex of the grid leaves the figure where it is
-        CHECK_FALSE(viewer.PlaceFigureAt(ipos32 {5000, 5000}));
-        CHECK(viewer.GetFigureOffset() == target);
-
-        // Placing the figure picks no hex to inspect, and a plain click still does
-        CHECK_FALSE(viewer.GetInspectedHex().has_value());
-
-        viewer.InspectHexAt(ipos32 {});
-
-        REQUIRE(viewer.GetInspectedHex().has_value());
-        CHECK(viewer.GetFigureOffset() == target);
+        CHECK(viewer.GetFigureHex() == edge);
+        CHECK_THROWS(viewer.SetFigureHex(ipos32 {GeometryViewer::GridRadius + 1, GeometryViewer::GridRadius + 1}));
+        CHECK(viewer.GetFigureHex() == edge);
     }
 
     SECTION("TheFacingWrapsAndTheResetStandsTheFigureInFront")
@@ -1619,17 +1697,19 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
 
         CHECK(viewer.GetFigureDir() == 0);
 
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {5, 2}));
         viewer.ResetFigure();
 
         CHECK(viewer.GetFigureDir() == GeometryViewer::DefaultFigureDir);
-        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(GeometryHelper::GetDistance(origin, GetRawHex(viewer.GetFigureHex())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
     }
 
     SECTION("TheKeysMoveAndTurnTheFigureWhileTheViewHasTheFocus")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
         harness.Frame(2);
 
         ImGuiIO& io {ImGui::GetIO()};
@@ -1645,25 +1725,602 @@ TEST_CASE("GeometryViewerStandsAFigureOnTheGridAndMovesItByHexes")
         harness.Frame();
 
         CHECK(viewer.GetFigureDir() == 1);
-        CHECK(viewer.GetFigureOffset() == ipos32 {});
+        CHECK(viewer.GetFigureHex() == ipos32 {});
 
         io.AddKeyEvent(ImGuiKey_D, true);
         harness.Frame();
         io.AddKeyEvent(ImGuiKey_D, false);
         harness.Frame();
 
-        CHECK(viewer.GetFigureOffset() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+        CHECK(viewer.GetFigureHex() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+
+        // A key moves by whole hexes and stands the figure on the centre of the hex it reaches
+        viewer.SetFigureHex(ipos32 {});
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {7, -3}));
+        harness.Frame();
+
+        io.AddKeyEvent(ImGuiKey_D, true);
+        harness.Frame();
+        io.AddKeyEvent(ImGuiKey_D, false);
+        harness.Frame();
+
+        CHECK(viewer.GetFigureHex() == ipos32 {expected.x - origin.x, expected.y - origin.y});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
 
         // A hidden figure ignores the keys
         viewer.SetFigureShown(false);
-        viewer.SetFigureOffset(ipos32 {});
+        viewer.SetFigureHex(ipos32 {});
         harness.Frame();
         io.AddKeyEvent(ImGuiKey_D, true);
         harness.Frame();
         io.AddKeyEvent(ImGuiKey_D, false);
         harness.Frame();
 
-        CHECK(viewer.GetFigureOffset() == ipos32 {});
+        CHECK(viewer.GetFigureHex() == ipos32 {});
+    }
+}
+
+TEST_CASE("GeometryViewerGrabsTheFigureByItsDrawnShape")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    hstring bench_pic {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+
+    viewer.Select(bench_pic);
+
+    vector<ItemStrip> strips {GetCurrentStrips(viewer, bench_pic)};
+    vector<int32_t> rows {GetStripRows(strips)};
+    int32_t min_row {*std::ranges::min_element(rows)};
+    int32_t max_row {*std::ranges::max_element(rows)};
+
+    // The figure starts in front of the item, which is drawn under it
+    ipos32 start {FindNearestGridOffset([&](int32_t row) { return row > max_row; })};
+
+    viewer.SetFigureHex(start);
+
+    ipos32 foot {GetFigureFoot(viewer)};
+
+    // A point given as a distance from the feet of the figure
+    auto at = [&](int32_t dx, int32_t dy) { return ipos32 {foot.x + dx, foot.y + dy}; };
+
+    SECTION("AHiddenFigureIsNotThere")
+    {
+        CHECK_FALSE(viewer.IsFigureAt(at(0, -26)));
+        CHECK_FALSE(viewer.GrabFigureAt(at(0, -26)));
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+    }
+
+    SECTION("OnlyThePointsOfTheSilhouetteAreTheFigure")
+    {
+        viewer.SetFigureShown(true);
+
+        // The silhouette is a body 20 wide and 52 tall and over it, 4 pixels higher, a head 12 wide and 16 tall
+        CHECK(viewer.IsFigureAt(at(0, -26)));
+        CHECK(viewer.IsFigureAt(at(-9, -1)));
+        CHECK(viewer.IsFigureAt(at(9, -51)));
+        CHECK(viewer.IsFigureAt(at(0, -64)));
+        CHECK(viewer.IsFigureAt(at(5, -57)));
+
+        CHECK_FALSE(viewer.IsFigureAt(at(0, -54)));
+        CHECK_FALSE(viewer.IsFigureAt(at(9, -64)));
+        CHECK_FALSE(viewer.IsFigureAt(at(11, -26)));
+        CHECK_FALSE(viewer.IsFigureAt(at(-11, -26)));
+        CHECK_FALSE(viewer.IsFigureAt(at(0, 3)));
+        CHECK_FALSE(viewer.IsFigureAt(at(0, -80)));
+        CHECK_FALSE(viewer.IsFigureAt(at(300, 300)));
+    }
+
+    SECTION("APressOnTheFigureTakesItAndAPressBesideItDoesNot")
+    {
+        viewer.SetFigureShown(true);
+
+        CHECK_FALSE(viewer.GrabFigureAt(at(30, -26)));
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+
+        REQUIRE(viewer.GrabFigureAt(at(0, -26)));
+        CHECK(viewer.IsFigureGrabbed());
+
+        viewer.ReleaseFigure();
+
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+        CHECK(viewer.GetFigureHex() == start);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+    }
+
+    SECTION("TheFigureIsLetGoWhenItIsHiddenAndADragNeedsAGrab")
+    {
+        viewer.SetFigureShown(true);
+
+        CHECK_THROWS(viewer.DragFigureTo(at(5, -26)));
+
+        REQUIRE(viewer.GrabFigureAt(at(0, -26)));
+
+        viewer.SetFigureShown(false);
+
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+        CHECK_THROWS(viewer.DragFigureTo(at(5, -26)));
+    }
+
+    SECTION("TheShapeFollowsTheOffsetOfTheFigure")
+    {
+        viewer.SetFigureShown(true);
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {14, 3}));
+        REQUIRE(viewer.GetFigureHex() == start);
+
+        CHECK(viewer.IsFigureAt(at(14, 3 - 26)));
+        CHECK_FALSE(viewer.IsFigureAt(at(0, -26)));
+        CHECK_FALSE(viewer.IsFigureAt(at(-10, -26)));
+    }
+
+    SECTION("AnItemDrawnOverTheFigureCoversItAndOneDrawnUnderItDoesNot")
+    {
+        viewer.SetFigureShown(true);
+
+        // A figure in front of the item is drawn after it, so every point of its silhouette is the figure
+        REQUIRE(viewer.GetDrawOrder().back().Kind == GeometryViewerDrawKind::Figure);
+
+        int32_t whole {CountFigurePoints(viewer)};
+
+        CHECK(whole == 20 * 52 + 12 * 16);
+
+        // One behind it is drawn first and the item lies over it, where the sprite of the item is opaque
+        viewer.SetFigureHex(FindNearestGridOffset([&](int32_t row) { return row < min_row; }));
+
+        REQUIRE(viewer.GetDrawOrder().front().Kind == GeometryViewerDrawKind::Figure);
+
+        int32_t visible {CountFigurePoints(viewer)};
+
+        CHECK(visible > 0);
+        CHECK(visible < whole);
+
+        // A covered point cannot be grabbed and a free one can
+        ipos32 behind_foot {GetFigureFoot(viewer)};
+        optional<ipos32> covered {};
+        optional<ipos32> uncovered {};
+
+        for (int32_t dy {-51}; dy <= -1; dy++) {
+            for (int32_t dx {-9}; dx <= 9; dx++) {
+                ipos32 point {behind_foot.x + dx, behind_foot.y + dy};
+
+                if (viewer.IsFigureAt(point)) {
+                    uncovered = point;
+                }
+                else {
+                    covered = point;
+                }
+            }
+        }
+
+        REQUIRE(covered.has_value());
+        REQUIRE(uncovered.has_value());
+        CHECK_FALSE(viewer.GrabFigureAt(covered.value()));
+        CHECK(viewer.GrabFigureAt(uncovered.value()));
+    }
+}
+
+TEST_CASE("GeometryViewerMovesTheFigureWithTheMouseOverTheView")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    hstring bench_pic {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+
+    viewer.Select(bench_pic);
+
+    vector<ItemStrip> strips {GetCurrentStrips(viewer, bench_pic)};
+    vector<int32_t> rows {GetStripRows(strips)};
+    int32_t max_row {*std::ranges::max_element(rows)};
+    ipos32 start {FindNearestGridOffset([&](int32_t row) { return row > max_row; })};
+
+    viewer.SetFigureShown(true);
+    viewer.SetFigureHex(start);
+    viewer.ResetView();
+    harness.Frame(3);
+
+    ImGuiIO& io {ImGui::GetIO()};
+    ipos32 image_min {FindViewImageMin()};
+    ipos32 foot {GetFigureFoot(viewer)};
+    size_t first_angle {viewer.GetAngleIndex()};
+
+    // The mouse goes where a local position is on the screen, in a frame of its own before any button changes
+    auto mouse_to = [&](ipos32 local) {
+        ipos32 view_pos {viewer.ToView(local)};
+
+        io.AddMousePosEvent(numeric_cast<float32_t>(image_min.x + view_pos.x), numeric_cast<float32_t>(image_min.y + view_pos.y));
+        harness.Frame(2);
+    };
+
+    auto press = [&](bool down) {
+        io.AddMouseButtonEvent(0, down);
+        harness.Frame(2);
+    };
+
+    REQUIRE(viewer.GetZoom() >= 1.0f);
+
+    SECTION("APressOnTheFigureTakesItAndItFollowsTheMouseUntilTheButtonIsReleased")
+    {
+        ipos32 grab {foot.x, foot.y - 26};
+
+        mouse_to(grab);
+        press(true);
+
+        REQUIRE(viewer.IsFigureGrabbed());
+
+        // Inside the hex only the offset changes
+        mouse_to(ipos32 {grab.x + 6, grab.y + 3});
+
+        CHECK(viewer.GetFigureHex() == start);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {6, 3});
+
+        // Past the border of the hex the figure goes to the neighbour with the remainder, as the client normalizes it
+        mouse_to(ipos32 {grab.x + 20, grab.y});
+
+        auto [expected_hex, expected_offset] {NormalizeLikeTheClient(start, ipos32 {20, 0})};
+
+        CHECK(viewer.GetFigureHex() == expected_hex);
+        CHECK(viewer.GetFigureHexOffset() == expected_offset);
+        CHECK(viewer.IsFigureGrabbed());
+        CHECK(viewer.GetAngleIndex() == first_angle);
+
+        press(false);
+
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+
+        // The figure stays where the button was released, and a mouse that moves on does not take it along
+        ipos32 released_hex {viewer.GetFigureHex()};
+        ipos32 released_offset {viewer.GetFigureHexOffset()};
+
+        mouse_to(ipos32 {grab.x - 12, grab.y + 5});
+
+        CHECK(viewer.GetFigureHex() == released_hex);
+        CHECK(viewer.GetFigureHexOffset() == released_offset);
+        CHECK(viewer.GetAngleIndex() == first_angle);
+    }
+
+    SECTION("APressBesideTheFigureKeepsTheAngleDragAndTheHexClick")
+    {
+        ipos32 beside {foot.x + 40, foot.y - 26};
+        ipos32 beside_view {viewer.ToView(beside)};
+
+        mouse_to(beside);
+        press(true);
+
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+
+        // A drag of more than the angle step (in view pixels) turns the item and leaves the figure where it stands
+        for (int32_t part {1}; part <= 2; part++) {
+            io.AddMousePosEvent(numeric_cast<float32_t>(image_min.x + beside_view.x + 30 * part), numeric_cast<float32_t>(image_min.y + beside_view.y));
+            harness.Frame(2);
+        }
+
+        press(false);
+
+        CHECK(viewer.GetAngleIndex() != first_angle);
+        CHECK(viewer.GetFigureHex() == start);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+
+        // A click that does not drag picks the hex under the cursor, and no longer places the figure there
+        mouse_to(ipos32 {});
+        press(true);
+        press(false);
+
+        CHECK(viewer.GetInspectedHex().has_value());
+        CHECK(viewer.GetFigureHex() == start);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+    }
+
+    SECTION("TheCtrlKeyNoLongerChangesAPress")
+    {
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        mouse_to(ipos32 {});
+        press(true);
+
+        CHECK_FALSE(viewer.IsFigureGrabbed());
+
+        press(false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        harness.Frame(2);
+
+        CHECK(viewer.GetFigureHex() == start);
+    }
+}
+
+TEST_CASE("GeometryViewerDragsTheFigureInsideItsHexAndAcrossIt")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    // Without a selection no item sprite lies over the figure, and the figure moves all the same
+    viewer.SetFigureShown(true);
+
+    // The starts have even and odd columns and rows
+    constexpr array<ipos32, 5> starts {ipos32 {0, 0}, ipos32 {1, 0}, ipos32 {0, 1}, ipos32 {-3, 2}, ipos32 {2, -3}};
+
+    SECTION("InsideTheHexOnlyTheOffsetChangesAndTheGrabbedPointFollowsTheMouse")
+    {
+        viewer.SetFigureHex(ipos32 {});
+
+        ipos32 foot {GetFigureFoot(viewer)};
+        ipos32 grab {foot.x + 3, foot.y - 26};
+
+        REQUIRE(viewer.GrabFigureAt(grab));
+
+        // A drag to the point that was grabbed moves nothing
+        CHECK(viewer.DragFigureTo(grab));
+        CHECK(viewer.GetFigureHex() == ipos32 {});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+
+        CHECK(viewer.DragFigureTo(ipos32 {grab.x + 5, grab.y + 2}));
+        CHECK(viewer.GetFigureHex() == ipos32 {});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {5, 2});
+
+        CHECK(viewer.DragFigureTo(ipos32 {grab.x - 7, grab.y - 3}));
+        CHECK(viewer.GetFigureHex() == ipos32 {});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {-7, -3});
+
+        // The figure stays where the button was released
+        viewer.ReleaseFigure();
+
+        CHECK(viewer.GetFigureHex() == ipos32 {});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {-7, -3});
+
+        // The view draws the figure at its offset
+        viewer.Select(harness.Picture(BakerTests::STRIP_SPRITE_PATH));
+        harness.Frame(2);
+    }
+
+    SECTION("PastTheBorderOfTheHexTheFigureGoesToTheNeighbourWithTheRemainder")
+    {
+        for (const ipos32& start : starts) {
+            INFO(start.x << " " << start.y);
+
+            ipos32 start_center {GetHexCenter(start)};
+
+            // A pixel offset to try, and what the client makes of it
+            for (ipos32 delta : {ipos32 {17, 0}, ipos32 {-17, 0}, ipos32 {0, 9}, ipos32 {0, -9}, ipos32 {20, 10}, ipos32 {-20, 10}, ipos32 {20, -10}, ipos32 {-20, -10}, ipos32 {40, 0}, ipos32 {-3, 31}}) {
+                INFO(delta.x << " " << delta.y);
+
+                viewer.SetFigureHex(start);
+
+                ipos32 foot {GetFigureFoot(viewer)};
+                ipos32 grab {foot.x, foot.y - 26};
+
+                REQUIRE(viewer.GrabFigureAt(grab));
+                REQUIRE(viewer.DragFigureTo(ipos32 {grab.x + delta.x, grab.y + delta.y}));
+                viewer.ReleaseFigure();
+
+                auto [expected_hex, expected_offset] {NormalizeLikeTheClient(start, delta)};
+
+                CHECK(viewer.GetFigureHex() == expected_hex);
+                CHECK(viewer.GetFigureHexOffset() == expected_offset);
+
+                // Wherever the figure goes, it stands where the mouse took it
+                ipos32 landed {GetFigureFoot(viewer)};
+
+                CHECK(landed == ipos32 {start_center.x + delta.x, start_center.y + delta.y});
+
+                // A figure that crossed the border stands on a hex of its own, and a normal offset needs no second step
+                auto [again_hex, again_offset] {NormalizeLikeTheClient(viewer.GetFigureHex(), viewer.GetFigureHexOffset())};
+
+                CHECK(again_hex == viewer.GetFigureHex());
+                CHECK(again_offset == viewer.GetFigureHexOffset());
+            }
+        }
+    }
+
+    SECTION("TheBorderIsHalfAHexStepAcrossAndHalfAHexHighWhateverTheColumn")
+    {
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            constexpr int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+            constexpr int32_t half_height {GameSettings::MAP_HEX_HEIGHT / 2};
+
+            for (const ipos32& start : starts) {
+                INFO(start.x << " " << start.y);
+
+                ipos32 start_center {GetHexCenter(start)};
+
+                viewer.SetFigureHex(start);
+
+                // Just inside the border the figure still stands in its hex
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {half_width - 1, 0}));
+                CHECK(viewer.GetFigureHex() == start);
+                CHECK(viewer.GetFigureHexOffset() == ipos32 {half_width - 1, 0});
+
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {1 - half_width, 0}));
+                CHECK(viewer.GetFigureHex() == start);
+
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, half_height - 1}));
+                CHECK(viewer.GetFigureHex() == start);
+
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, 1 - half_height}));
+                CHECK(viewer.GetFigureHex() == start);
+
+                // One pixel past it the neighbour takes the figure: a whole hex step to the side, half a hex step up or down
+                viewer.SetFigureHex(start);
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {half_width + 1, 0}));
+
+                ipos32 right_center {GetHexCenter(viewer.GetFigureHex())};
+
+                CHECK(right_center.x - start_center.x == GameSettings::MAP_HEX_WIDTH);
+                CHECK(right_center.y == start_center.y);
+                CHECK(viewer.GetFigureHexOffset() == ipos32 {half_width + 1 - GameSettings::MAP_HEX_WIDTH, 0});
+
+                viewer.SetFigureHex(start);
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {-half_width - 1, 0}));
+
+                ipos32 left_center {GetHexCenter(viewer.GetFigureHex())};
+
+                CHECK(left_center.x - start_center.x == -GameSettings::MAP_HEX_WIDTH);
+                CHECK(left_center.y == start_center.y);
+                CHECK(viewer.GetFigureHexOffset() == ipos32 {GameSettings::MAP_HEX_WIDTH - half_width - 1, 0});
+
+                viewer.SetFigureHex(start);
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, half_height + 1}));
+
+                ipos32 lower_center {GetHexCenter(viewer.GetFigureHex())};
+
+                CHECK(lower_center.y - start_center.y == GameSettings::MAP_HEX_LINE_HEIGHT);
+                CHECK(std::abs(lower_center.x - start_center.x) == half_width);
+
+                viewer.SetFigureHex(start);
+                REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, -half_height - 1}));
+
+                ipos32 upper_center {GetHexCenter(viewer.GetFigureHex())};
+
+                CHECK(upper_center.y - start_center.y == -GameSettings::MAP_HEX_LINE_HEIGHT);
+                CHECK(std::abs(upper_center.x - start_center.x) == half_width);
+            }
+        }
+    }
+
+    SECTION("TheFigureStopsAtTheEdgeOfTheGrid")
+    {
+        ipos32 edge {GetGridOffsets().front()};
+
+        viewer.SetFigureHex(edge);
+
+        ipos32 foot {GetFigureFoot(viewer)};
+        ipos32 grab {foot.x, foot.y - 26};
+
+        REQUIRE(viewer.GrabFigureAt(grab));
+
+        // A drag far past the grid leaves the figure at the last place that was on it
+        REQUIRE(viewer.DragFigureTo(ipos32 {grab.x + 3, grab.y + 2}));
+        CHECK_FALSE(viewer.DragFigureTo(ipos32 {grab.x - 4000, grab.y - 4000}));
+        CHECK(viewer.GetFigureHex() == edge);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {3, 2});
+
+        // Coming back onto the grid takes it again
+        CHECK(viewer.DragFigureTo(ipos32 {grab.x + 1, grab.y}));
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {1, 0});
+
+        viewer.ReleaseFigure();
+
+        // The same holds for an offset set directly, even one that does not fit the narrow offset type of the client
+        CHECK_FALSE(viewer.SetFigureHexOffset(ipos32 {-4000, -4000}));
+        CHECK_FALSE(viewer.SetFigureHexOffset(ipos32 {100000, 100000}));
+        CHECK(viewer.GetFigureHex() == edge);
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {1, 0});
+    }
+
+    SECTION("AWholeHexMoveAndTheResetDropTheOffset")
+    {
+        viewer.SetFigureHex(ipos32 {});
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {6, -2}));
+
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {6, -2});
+        REQUIRE(viewer.MoveFigure(1));
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {6, -2}));
+        viewer.SetFigureHex(ipos32 {1, 1});
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {6, -2}));
+        viewer.ResetFigure();
+        CHECK(viewer.GetFigureHexOffset() == ipos32 {});
+    }
+
+    SECTION("TheFootprintMarkFollowsTheHexNotThePixelOffset")
+    {
+        hstring bench_proto {harness.Picture(GEOMETRY_BENCH)};
+
+        // Angle 0 of the bench claims the main hex and its east neighbour, and not the west one
+        viewer.Select(bench_proto, mdir {0});
+        viewer.SetFigureHex(ipos32 {});
+
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {5, 2}));
+        CHECK(viewer.IsFigureBlocked());
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+            ipos32 west {origin};
+            GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
+
+            REQUIRE(viewer.SetFigureHexOffset(ipos32 {-GameSettings::MAP_HEX_WIDTH / 2 - 1, 0}));
+            CHECK(GetRawHex(viewer.GetFigureHex()) == west);
+            CHECK_FALSE(viewer.IsFigureBlocked());
+
+            // The pixel offset inside the west hex does not make it a footprint hex either
+            REQUIRE(viewer.SetFigureHexOffset(ipos32 {10, 0}));
+            CHECK(GetRawHex(viewer.GetFigureHex()) == west);
+            CHECK_FALSE(viewer.IsFigureBlocked());
+        }
+    }
+}
+
+TEST_CASE("GeometryViewerSortsAnOffsetFigureByItsHex")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    hstring bench_pic {harness.Picture(BakerTests::STRIP_SPRITE_PATH)};
+    hstring bench_proto {harness.Picture(GEOMETRY_BENCH)};
+
+    viewer.Select(bench_proto, mdir {0});
+
+    vector<ItemStrip> strips {GetCurrentStrips(viewer, bench_pic)};
+    REQUIRE(strips.size() == 2);
+
+    vector<int32_t> rows {GetStripRows(strips)};
+    int32_t min_row {*std::ranges::min_element(rows)};
+
+    // The hex nearest to the main one on the row just behind the strips
+    ipos32 behind {FindNearestGridOffset([&](int32_t row) { return row == min_row - 1; })};
+
+    viewer.SetFigureShown(true);
+    viewer.SetFigureHex(behind);
+
+    auto figure_key = [&]() {
+        for (const GeometryViewerDrawEntry& entry : viewer.GetDrawOrder()) {
+            if (entry.Kind == GeometryViewerDrawKind::Figure) {
+                return entry.Key;
+            }
+        }
+
+        FAIL("The draw order has no figure");
+
+        return uint64_t {};
+    };
+
+    REQUIRE(viewer.GetDrawOrder().front().Kind == GeometryViewerDrawKind::Figure);
+    CHECK(figure_key() == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, ToMapHex(GetRawHex(behind)), 0));
+
+    SECTION("AnOffsetInsideTheHexLeavesTheOrderAlone")
+    {
+        uint64_t key {figure_key()};
+
+        // The figure stands lower on the screen than the strips do, and still counts as the one behind them
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, GameSettings::MAP_HEX_HEIGHT / 2 - 1}));
+
+        CHECK(viewer.GetFigureHex() == behind);
+        CHECK(figure_key() == key);
+        CHECK(viewer.GetDrawOrder().front().Kind == GeometryViewerDrawKind::Figure);
+
+        harness.Frame(2);
+    }
+
+    SECTION("AnOffsetThatCrossesTheBorderSortsByTheNewHex")
+    {
+        REQUIRE(viewer.SetFigureHexOffset(ipos32 {0, -GameSettings::MAP_HEX_HEIGHT / 2 - 1}));
+
+        CHECK(viewer.GetFigureHex() != behind);
+        CHECK(figure_key() == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, ToMapHex(GetRawHex(viewer.GetFigureHex())), 0));
+        CHECK(viewer.GetDrawOrder().front().Kind == GeometryViewerDrawKind::Figure);
+
+        // Dragging down past the border brings it to a row of the strips and then in front of them
+        // The grab is by the upper body, which the item does not reach
+        ipos32 foot {GetFigureFoot(viewer)};
+        REQUIRE(viewer.GrabFigureAt(ipos32 {foot.x, foot.y - 40}));
+        REQUIRE(viewer.DragFigureTo(ipos32 {foot.x, foot.y - 40 + 3 * GameSettings::MAP_HEX_LINE_HEIGHT}));
+        viewer.ReleaseFigure();
+
+        CHECK(figure_key() == MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, ToMapHex(GetRawHex(viewer.GetFigureHex())), 0));
+        CHECK(GetOffsetRow(viewer.GetFigureHex()) > min_row - 1);
+        CHECK(viewer.GetDrawOrder().back().Kind == GeometryViewerDrawKind::Figure);
+
+        harness.Frame(2);
     }
 }
 
@@ -1688,14 +2345,14 @@ TEST_CASE("GeometryViewerMarksTheFigureInsideTheEffectiveFootprint")
     SECTION("EveryHexOfTheFootprintBlocksTheFigure")
     {
         for (const ipos32& hex : hexes) {
-            viewer.SetFigureOffset(ipos32 {hex.x - origin.x, hex.y - origin.y});
+            viewer.SetFigureHex(ipos32 {hex.x - origin.x, hex.y - origin.y});
 
             CHECK(viewer.IsFigureBlocked());
         }
 
         ipos32 west {origin};
         GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
-        viewer.SetFigureOffset(ipos32 {west.x - origin.x, west.y - origin.y});
+        viewer.SetFigureHex(ipos32 {west.x - origin.x, west.y - origin.y});
 
         CHECK_FALSE(viewer.IsFigureBlocked());
 
@@ -1705,7 +2362,7 @@ TEST_CASE("GeometryViewerMarksTheFigureInsideTheEffectiveFootprint")
 
     SECTION("TheMarkFollowsTheAngleOfTheItem")
     {
-        viewer.SetFigureOffset(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
+        viewer.SetFigureHex(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
 
         REQUIRE(viewer.IsFigureBlocked());
 
@@ -1726,11 +2383,11 @@ TEST_CASE("GeometryViewerMarksTheFigureInsideTheEffectiveFootprint")
         GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
 
         // The override claims the west neighbour and not the east one that the baked footprint holds
-        viewer.SetFigureOffset(ipos32 {west.x - origin.x, west.y - origin.y});
+        viewer.SetFigureHex(ipos32 {west.x - origin.x, west.y - origin.y});
 
         CHECK(viewer.IsFigureBlocked());
 
-        viewer.SetFigureOffset(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
+        viewer.SetFigureHex(ipos32 {hexes[1].x - origin.x, hexes[1].y - origin.y});
 
         CHECK_FALSE(viewer.IsFigureBlocked());
     }
@@ -1747,7 +2404,7 @@ TEST_CASE("GeometryViewerMarksTheFigureInsideTheEffectiveFootprint")
         REQUIRE(viewer.GetAngleDiffs()[0].Added.size() == 1);
 
         ipos32 added {viewer.GetAngleDiffs()[0].Added.front()};
-        viewer.SetFigureOffset(added);
+        viewer.SetFigureHex(added);
 
         CHECK(viewer.IsFigureBlocked());
 
@@ -1785,7 +2442,7 @@ TEST_CASE("GeometryViewerDrawsTheFigureAndTheItemStripsInTheClientOrder")
     SECTION("AFigureOnARowBehindTheItemIsDrawnBeforeEveryStrip")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row < min_row; }));
+        viewer.SetFigureHex(FindGridOffset([&](int32_t row) { return row < min_row; }));
 
         const auto& order {viewer.GetDrawOrder()};
 
@@ -1800,7 +2457,7 @@ TEST_CASE("GeometryViewerDrawsTheFigureAndTheItemStripsInTheClientOrder")
     SECTION("AFigureOnARowInFrontOfTheItemIsDrawnAfterEveryStrip")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row > max_row; }));
+        viewer.SetFigureHex(FindGridOffset([&](int32_t row) { return row > max_row; }));
 
         const auto& order {viewer.GetDrawOrder()};
 
@@ -1827,7 +2484,7 @@ TEST_CASE("GeometryViewerDrawsTheFigureAndTheItemStripsInTheClientOrder")
         REQUIRE(GeometryHelper::GetHexScreenRow(ToMapHex(left_hex)) == GeometryHelper::GetHexScreenRow(strips[0].Hex));
 
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(ipos32 {left_hex.x - SpriteGeometryOverlay::VirtualHex.x, left_hex.y - SpriteGeometryOverlay::VirtualHex.y});
+        viewer.SetFigureHex(ipos32 {left_hex.x - SpriteGeometryOverlay::VirtualHex.x, left_hex.y - SpriteGeometryOverlay::VirtualHex.y});
 
         const auto& order {viewer.GetDrawOrder()};
         REQUIRE(order.size() == 3);
@@ -1863,7 +2520,7 @@ TEST_CASE("GeometryViewerDrawsTheFigureAndTheItemStripsInTheClientOrder")
     SECTION("ATileAndAFlatItemAreDrawnWholeUnderACritterWhateverItsRow")
     {
         viewer.SetFigureShown(true);
-        viewer.SetFigureOffset(FindGridOffset([&](int32_t row) { return row < min_row; }));
+        viewer.SetFigureHex(FindGridOffset([&](int32_t row) { return row < min_row; }));
 
         for (auto [proto_name, item_order] : {pair<string_view, DrawOrderType> {GEOMETRY_BENCH_TILE, DrawOrderType::Tile}, pair<string_view, DrawOrderType> {GEOMETRY_BENCH_FLAT, DrawOrderType::FlatItemPreLight}}) {
             INFO(proto_name);
@@ -2008,7 +2665,8 @@ TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
             viewer.SetFigureShown(true);
             viewer.SelectFigureProto(critter_proto);
             viewer.SetFigureDir(5);
-            viewer.SetFigureOffset(moved);
+            viewer.SetFigureHex(moved);
+            REQUIRE(viewer.SetFigureHexOffset(ipos32 {-9, 4}));
             viewer.SaveSettings();
         }
 
@@ -2017,7 +2675,8 @@ TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
         CHECK(restored.IsFigureShown());
         CHECK(restored.GetFigureProto() == critter_proto);
         CHECK(restored.GetFigureDir() == 5);
-        CHECK(restored.GetFigureOffset() == moved);
+        CHECK(restored.GetFigureHex() == moved);
+        CHECK(restored.GetFigureHexOffset() == ipos32 {-9, 4});
 
         // The restored selection draws with the figure in its order
         CHECK(restored.GetDrawOrder().size() == 3);
@@ -2046,6 +2705,8 @@ TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
             store.SetInt("FigureDir", 17);
             store.SetInt("FigureHexX", 4000);
             store.SetInt("FigureHexY", -4000);
+            store.SetInt("FigureOffsetX", 9);
+            store.SetInt("FigureOffsetY", 3);
         }
 
         GeometryViewer defaults {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
@@ -2054,7 +2715,8 @@ TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
         CHECK(defaults.IsFigureShown());
         CHECK_FALSE(defaults.GetFigureProto());
         CHECK_FALSE(defaults.HasFigureSprite());
-        CHECK(GeometryHelper::GetDistance(SpriteGeometryOverlay::VirtualHex, GetRawHex(defaults.GetFigureOffset())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(GeometryHelper::GetDistance(SpriteGeometryOverlay::VirtualHex, GetRawHex(defaults.GetFigureHex())) == GeometryViewer::DefaultFigureDistance);
+        CHECK(defaults.GetFigureHexOffset() == ipos32 {});
         CHECK(defaults.GetFigureDir() == 17 % GameSettings::MAP_DIR_COUNT);
 
         defaults.Select(mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH));
@@ -2068,10 +2730,71 @@ TEST_CASE("GeometryViewerKeepsTheFigureInTheSettingsStore")
         }
     }
 
+    SECTION("AnOffsetPastTheBorderOfItsHexIsNormalizedWhenItIsRead")
+    {
+        {
+            SettingsStorage store {"GeometryViewer"};
+            store.SetBool("FigureShown", true);
+            store.SetInt("FigureHexX", 1);
+            store.SetInt("FigureHexY", 0);
+            store.SetInt("FigureOffsetX", 40);
+            store.SetInt("FigureOffsetY", -13);
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        auto [expected_hex, expected_offset] {NormalizeLikeTheClient(ipos32 {1, 0}, ipos32 {40, -13})};
+
+        CHECK(restored.GetFigureHex() == expected_hex);
+        CHECK(restored.GetFigureHexOffset() == expected_offset);
+        CHECK(restored.GetFigureHex() != ipos32 {1, 0});
+
+        // The figure stands where the saved position was
+        ipos32 start_center {GetHexCenter(ipos32 {1, 0})};
+
+        CHECK(GetFigureFoot(restored) == ipos32 {start_center.x + 40, start_center.y - 13});
+    }
+
+    SECTION("AnOffsetThatCannotBeKeptFallsBackToTheCentreOfItsHex")
+    {
+        ipos32 edge {GetGridOffsets().front()};
+
+        {
+            SettingsStorage store {"GeometryViewer"};
+            store.SetBool("FigureShown", true);
+            store.SetInt("FigureHexX", numeric_cast<int64_t>(edge.x));
+            store.SetInt("FigureHexY", numeric_cast<int64_t>(edge.y));
+            store.SetInt("FigureOffsetX", 5000000000);
+            store.SetInt("FigureOffsetY", -5000000000);
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        CHECK(restored.GetFigureHex() == edge);
+        CHECK(restored.GetFigureHexOffset() == ipos32 {});
+    }
+
+    SECTION("ASavedStateWithoutAnOffsetStandsOnTheCentreOfItsHex")
+    {
+        ipos32 saved {GetGridOffsets().back()};
+
+        {
+            SettingsStorage store {"GeometryViewer"};
+            store.SetInt("FigureHexX", numeric_cast<int64_t>(saved.x));
+            store.SetInt("FigureHexY", numeric_cast<int64_t>(saved.y));
+        }
+
+        GeometryViewer restored {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
+
+        CHECK(restored.GetFigureHex() == saved);
+        CHECK(restored.GetFigureHexOffset() == ipos32 {});
+    }
+
     SECTION("TheDefaultsApplyWithoutAStore")
     {
         GeometryViewer fresh {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames};
 
+        CHECK(fresh.GetFigureHexOffset() == ipos32 {});
         CHECK_FALSE(fresh.IsFigureShown());
         CHECK_FALSE(fresh.GetFigureProto());
         CHECK(fresh.GetFigureDir() == GeometryViewer::DefaultFigureDir);
@@ -2088,10 +2811,10 @@ TEST_CASE("GeometryViewerFitsTheFigureIntoTheShownBounds")
     irect32 without {viewer.GetShownBounds()};
 
     viewer.SetFigureShown(true);
-    viewer.SetFigureOffset(GetGridOffsets().back());
+    viewer.SetFigureHex(GetGridOffsets().back());
 
     irect32 with {viewer.GetShownBounds()};
-    ipos32 centre {GeometryHelper::GetHexOffset(SpriteGeometryOverlay::VirtualHex, GetRawHex(viewer.GetFigureOffset()))};
+    ipos32 centre {GeometryHelper::GetHexOffset(SpriteGeometryOverlay::VirtualHex, GetRawHex(viewer.GetFigureHex()))};
 
     // The silhouette stands on the centre of its hex and is taller than the hex
     CHECK(with.x <= without.x);
@@ -2100,6 +2823,16 @@ TEST_CASE("GeometryViewerFitsTheFigureIntoTheShownBounds")
     CHECK(with.x + with.width >= centre.x);
     CHECK(with.y <= centre.y - 40);
     CHECK(with.y + with.height >= centre.y);
+
+    // The offset inside the hex moves the figure, and the bounds follow it
+    REQUIRE(viewer.SetFigureHexOffset(ipos32 {14, 0}));
+    REQUIRE(viewer.GetFigureHex() == GetGridOffsets().back());
+
+    irect32 shifted {viewer.GetShownBounds()};
+
+    CHECK(shifted.x + shifted.width >= centre.x + 14 + 10);
+
+    REQUIRE(viewer.SetFigureHexOffset(ipos32 {}));
 
     viewer.ResetView();
     harness.Frame(2);

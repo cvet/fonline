@@ -149,8 +149,13 @@ public:
     [[nodiscard]] auto GetFigureProto() const noexcept -> hstring { return _figureProto; }
     // The hex direction the figure faces, from 0 to the direction count
     [[nodiscard]] auto GetFigureDir() const noexcept -> int32_t { return _figureDir; }
-    // The raw offset of the figure hex from the main hex
-    [[nodiscard]] auto GetFigureOffset() const noexcept -> ipos32 { return _figureOffset; }
+    // The raw offset of the hex the figure stands on from the main hex
+    [[nodiscard]] auto GetFigureHex() const noexcept -> ipos32 { return _figureHex; }
+    // The pixel offset of the figure from the centre of its hex, as a critter keeps it: never past the border of the hex
+    [[nodiscard]] auto GetFigureHexOffset() const noexcept -> ipos32 { return _figureHexOffset; }
+    [[nodiscard]] auto IsFigureGrabbed() const noexcept -> bool { return _figureGrabbed; }
+    // The figure is drawn at a position in local pixels (from the main hex centre at zoom 1) and no item sprite covers it there
+    [[nodiscard]] auto IsFigureAt(ipos32 local_pos) const -> bool;
     // The figure has art; without it a silhouette stands in
     [[nodiscard]] auto HasFigureSprite() const noexcept -> bool { return !!_figureSprite; }
     // The figure stands inside the effective footprint of the item, where a critter cannot stand in the game
@@ -195,12 +200,18 @@ public:
     void SelectFigureProto(hstring proto);
     void SetFigureFilter(string_view filter);
     void SetFigureDir(int32_t dir);
-    // A raw offset from the main hex, within the grid
-    void SetFigureOffset(ipos32 offset);
-    // One hex towards a direction; false and no move when it leaves the grid
+    // A raw offset of a hex from the main hex, within the grid; the figure stands on its centre
+    void SetFigureHex(ipos32 hex);
+    // A pixel offset inside the hex of the figure; past the hex border the figure goes to the neighbour and the offset keeps the
+    // remainder. False and no change when that leaves the grid
+    auto SetFigureHexOffset(ipos32 hex_offset) -> bool;
+    // One hex towards a direction, standing on its centre; false and no move when it leaves the grid
     auto MoveFigure(int32_t dir) -> bool;
-    // The hex under a position in local pixels from the main hex centre at zoom 1; false when no grid hex is there
-    auto PlaceFigureAt(ipos32 local_pos) -> bool;
+    // Takes the figure by the point of its sprite under a position in local pixels; false when IsFigureAt does not hold there
+    auto GrabFigureAt(ipos32 local_pos) -> bool;
+    // Moves the grabbed figure so that the grabbed point follows a position; false and no move when that leaves the grid
+    auto DragFigureTo(ipos32 local_pos) -> bool;
+    void ReleaseFigure() noexcept { _figureGrabbed = false; }
     void ResetFigure();
     // A position in local pixels from the main hex centre at zoom 1; selects the hex under it, if any
     void InspectHexAt(ipos32 local_pos);
@@ -236,7 +247,12 @@ private:
     void RefreshDrawOrder();
     void ApplyFigureFilter();
     auto FindGridHexAt(ipos32 local_pos) const -> optional<ipos32>;
+    auto FindFigurePlace(ipos32 hex, ipos32 hex_offset) const -> optional<pair<ipos32, ipos32>>;
+    auto PlaceFigure(ipos32 hex, ipos32 hex_offset) -> bool;
+    auto GetFigureHexCenter() const -> ipos32;
+    auto GetFigureCenter() const -> ipos32;
     auto GetFigureRect() const -> irect32;
+    auto IsFigureCoveredAt(ipos32 local_pos) const -> bool;
     void HandleFigureKeys();
     auto GetCurrentAngle() const -> const SpriteGeometryAngle&;
     auto GetProto() const -> nptr<const ProtoItem>;
@@ -302,16 +318,19 @@ private:
     hstring _spritePicture {};
     int16_t _spriteAngle {-1};
     ipos32 _spriteOffset {};
-    // Figure: the critter prototype, the hex direction it faces and the hex it stands on as an offset from the main hex
+    // Figure: the critter prototype, the hex direction it faces, the hex it stands on as an offset from the main hex and its
+    // pixel offset inside that hex; a grab keeps the grabbed point as an offset from the figure centre
     vector<hstring> _critterProtos {};
     vector<hstring> _filteredCritterProtos {};
     array<char, 128> _figureFilterBuf {};
     string _figureFilter {};
     bool _figureShown {};
-    bool _figureDrag {};
+    bool _figureGrabbed {};
+    ipos32 _figureGrab {};
     hstring _figureProto {};
     int32_t _figureDir {};
-    ipos32 _figureOffset {};
+    ipos32 _figureHex {};
+    ipos32 _figureHexOffset {};
     bool _figureBlocked {};
     shared_ptr<Sprite> _figureSprite {};
     hstring _figureSpriteProto {};

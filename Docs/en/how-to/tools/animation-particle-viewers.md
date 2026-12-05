@@ -434,13 +434,27 @@ is hidden by default and its state is saved.
   facing.
 - **Facing.** The `Facing` buttons (`NE`, `E`, `SE`, `SW`, `W`, `NW`) turn the
   figure. The default is `SW`, facing the viewer.
-- **Placing.** `Ctrl` with the left button takes the figure to the hex under the
-  cursor and drags it hex by hex; the plain left button keeps turning the item
-  and picking a hex. The `Move` buttons and the keys `Q` `E` `A` `D` `Z` `C`
+- **Dragging.** The left button pressed on the figure takes it, and it follows
+  the mouse while the button is held and stays where it is released; a press
+  anywhere else keeps turning the item and picking a hex. The figure is taken by
+  the hit test of its drawn sprite, the one the game picks a critter with (the
+  silhouette by its shape), so a point beside it or under an item sprite drawn
+  over the figure does not take it, and the hand cursor shows what a press takes.
+  The grabbed point stays under the cursor.
+- **Offset inside the hex.** Like a critter, the figure keeps a pixel offset from
+  the centre of its hex, and dragging changes the offset first. When the offset
+  passes the border of the hex (half a hex step: 16 pixels across and 8 up or
+  down at the default hex size) the figure moves to the neighbouring hex and the
+  offset keeps the remainder, by `GeometryHelper::NormalizeHexOffset`, the rule
+  the client applies to a critter. The panel shows `Hex (x, y), offset (ox, oy)`;
+  the footprint mark and the draw order follow the hex only, as for a critter.
+  A drag does not leave the grid, and the figure stays at the last place on it.
+- **Keys and buttons.** The `Move` buttons and the keys `Q` `E` `A` `D` `Z` `C`
   (north-west, north-east, west, east, south-west, south-east) move it one hex
-  while the view is hovered or its window is focused and no text is being typed;
-  `Shift` with a key turns it instead. The figure stays on the grid, and
-  `Reset figure` puts it three hexes in front of the item again.
+  and stand it on the hex centre, while the view is hovered or its window is
+  focused and no text is being typed; `Shift` with a key turns it instead. They
+  also reach a figure that an item hides completely. `Reset figure` puts it three
+  hexes in front of the item again, at the centre of the hex.
 - **Blocked hex.** A figure whose hex lies in the effective footprint of the item
   (the box footprint of the shown angle, a try-on, or the prototype
   `MultihexLines` override) cannot stand there in the game: its hex is outlined
@@ -496,13 +510,15 @@ The viewers persist their layout and review state on clean shutdown:
 | zoom and direction | zoom and direction | zoom, layers, and grid |
 | direct-draw and loop toggles | seed, loop, and prewarm | tab and list width |
 | root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
-| last valid prototype | last valid resource path | figure: visibility, critter, facing, and hex |
+| last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
 Filter text, pan, active clip, enabled hierarchy markers, a transient
 particle `Draw in scene` override, and the geometry try-on state are not
 persisted. A saved geometry selection that no longer exists is dropped; a saved
-figure critter that no longer exists falls back to the silhouette, and a saved
-figure hex outside the grid to the default hex.
+figure critter that no longer exists falls back to the silhouette, a saved
+figure hex outside the grid to the default hex, and a saved offset past the
+border of its hex is normalized to the neighbouring hex like a dragged one (an
+offset that no hex of the grid can hold falls back to the hex centre).
 
 `SettingsStorage` scopes records under `AnimationViewer`, `ParticleViewer`, or
 `GeometryViewer`. Windows uses
