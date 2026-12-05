@@ -6,6 +6,14 @@ build. When updating from upstream, replace vkd3d/ with the new release and
 remove these paths again; paths below are relative to vkd3d/.
 
 Removed paths:
+- .editorconfig
+- .gitignore
+- .gitlab-ci.yml
+- .mailmap
+- autogen.sh
+- gitlab/
+- include/.gitignore
+- libs/.gitignore
 - bin/
 - crosslibs/
 - demos/
@@ -61,6 +69,13 @@ output:
 - libs/vkd3d-shader/preproc.tab.c, preproc.tab.h: bison -d -l -o preproc.tab.c preproc.y
 - libs/vkd3d-shader/hlsl.yy.c: flex -L --nounistd -o hlsl.yy.c hlsl.l
 - libs/vkd3d-shader/preproc.yy.c: flex -L --nounistd -o preproc.yy.c preproc.l
+
+Three generated headers are absent from the git checkout but ship in the official
+release tarball; take them from there with every update:
+- include/private/spirv_grammar.h: output of libs/vkd3d-shader/make_spirv for
+  include/private/spirv.core.grammar.json.
+- include/vkd3d_d3dcommon.h, include/vkd3d_d3dx9shader.h: WIDL output for
+  include/vkd3d_d3dcommon.idl and include/vkd3d_d3dx9shader.idl.
 
 Engine files beside vkd3d/ (upstream never ships them):
 - vkd3d.cmake: the libvkd3d-shader source list and the SPIR-V header staging.

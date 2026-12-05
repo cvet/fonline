@@ -1169,7 +1169,20 @@ void DataBaseImpl::CommitThreadEntry() noexcept
                     if (_commitThreadStopRequested) {
                         break;
                     }
+
                     if (_backendFailed) {
+                        // The owner that met the failure usually shuts the database down at once, so let its stop request
+                        // arrive before the panic; a failure nobody stops still panics one poll interval later
+                        nanotime panic_deadline {nanotime::now() + FAILED_BACKEND_POLL_INTERVAL};
+
+                        while (!_commitThreadStopRequested && !_commitThreadActive && nanotime::now() < panic_deadline) {
+                            _commitThreadSignal.wait_until(locker, panic_deadline.value());
+                        }
+
+                        if (_commitThreadStopRequested || _commitThreadActive || !_backendFailed) {
+                            continue;
+                        }
+
                         StartPanic("Database backend is in failed state and commit thread is not active, can't recover");
                         break;
                     }

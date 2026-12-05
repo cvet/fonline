@@ -43,6 +43,69 @@ static auto ReadRecordedLayerQuad(const RecordedQuadDraw& draw) -> vector<Vertex
     return vertices;
 }
 
+TEST_CASE("SpriteResourceEffectBindsBetweenOverrideAndRoleEffects")
+{
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("Plain.png", BakerTests::MakeMinimalBakedSprite(8, 8));
+    resources.emplace_back("Water.png", BakerTests::MakeMinimalBakedSprite(8, 8, SpriteMeshKind::Quad, {}, "Effects/Test_Water.fofx"));
+    string effect_text {"[Effect]\nPasses = 1\n"};
+    string effect_info {"[EffectInfo]\n"};
+    resources.emplace_back("Effects/Test_Water.fofx", vector<uint8_t>(effect_text.begin(), effect_text.end()));
+    resources.emplace_back("Effects/Test_Water.fofx-1-info", vector<uint8_t>(effect_info.begin(), effect_info.end()));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    auto plain {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("Plain.png"), AtlasType::MapSprites)};
+    auto water {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("Water.png"), AtlasType::MapSprites)};
+    REQUIRE(plain);
+    REQUIRE(water);
+    CHECK_FALSE(plain->GetDrawEffect());
+    REQUIRE(water->GetDrawEffect());
+    CHECK(water->GetDrawEffect() == client->EffectMngr.LoadEffect(EffectUsage::QuadSprite, "Effects/Test_Water.fofx"));
+
+    RecordingQuadEffect pass_effect {};
+    RecordingQuadEffect role_effect {};
+    RecordingQuadEffect resource_effect {};
+    RecordingQuadEffect override_effect {};
+    nptr<RenderEffect> role_slot {&role_effect};
+    nptr<RenderEffect> override_slot {};
+    ipos32 field_offset {100, 100};
+
+    // The recording effect stands in for the loaded one so its draws can be observed
+    water->SetDrawEffect(make_nptr(&resource_effect));
+
+    auto draw {[&](nptr<const Sprite> visual, nptr<RenderEffect*> role) {
+        pass_effect.Draws.clear();
+        role_effect.Draws.clear();
+        resource_effect.Draws.clear();
+        override_effect.Draws.clear();
+
+        MapSpriteList list {};
+        auto sprite {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, ipos32 {12, -17}, &field_offset, visual, nullptr, nullptr, nullptr, nullptr, role, nullptr, 0)};
+        sprite->SetDrawEffectOverride(override_slot.get_pp());
+        client->SprMngr.DrawSprites(list, irect32 {0, 0, 320, 200}, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {255, 255, 255}, &pass_effect);
+    }};
+
+    draw(plain.get(), nullptr);
+    CHECK(pass_effect.Draws.size() == 1);
+
+    draw(plain.get(), role_slot.get_pp());
+    CHECK(role_effect.Draws.size() == 1);
+    CHECK(pass_effect.Draws.empty());
+
+    draw(water.get(), role_slot.get_pp());
+    CHECK(resource_effect.Draws.size() == 1);
+    CHECK(role_effect.Draws.empty());
+
+    override_slot = make_nptr(&override_effect);
+    draw(water.get(), role_slot.get_pp());
+    CHECK(override_effect.Draws.size() == 1);
+    CHECK(resource_effect.Draws.empty());
+
+    water->SetDrawEffect(nullptr);
+}
+
 TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
 {
     class RecordingSceneSprite final : public Sprite
@@ -378,6 +441,7 @@ void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effec
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, ipos32 pos, isize32 size, float32_t scriptValue0, float32_t scriptValue1, float32_t scriptValue2, float32_t scriptValue3);
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, int32_t fromX, int32_t fromY, int32_t fromW, int32_t fromH, int32_t toX, int32_t toY, int32_t toW, int32_t toH);
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
+void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable);
 
 TEST_CASE("ClientScriptTextRejectsArithmeticOverflow")
 {
@@ -871,7 +935,7 @@ f 1 2 3
 #if (FO_ENABLE_3D)
 TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
 {
-    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 5);
+    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 6);
 
     vector<pair<string, vector<uint8_t>>> malformed_resources {};
 
@@ -1007,6 +1071,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint8_t>(uint8_t {1});
         malformed_resources.emplace_back("Models/DescriptionGeometryFlagMismatch.fo3d", std::move(data));
     }
@@ -1016,6 +1081,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         data_writer writer {data};
         WriteRuntimeModelDescriptionPrefix(writer);
         WriteRuntimeModelDescriptionLinkPrefix(writer);
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
@@ -2841,6 +2907,27 @@ TEST_CASE("ClientEngineStartsAndRegistersEntities")
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1001})));
 }
 
+TEST_CASE("ClientScriptMouseGrabRequestPersistsUntilWithdrawn")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings)};
+
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    CHECK_FALSE(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, true);
+    CHECK(client->MouseGrabRequested);
+
+    // Unlike the grab during manual scrolling, the request is not recomputed per frame
+    client->MainLoop();
+    client->MainLoop();
+    CHECK(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, false);
+    CHECK_FALSE(client->MouseGrabRequested);
+}
+
 TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListChanges")
 {
     auto settings {MakeClientTestSettings()};
@@ -3325,8 +3412,8 @@ TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
     cropped_mesh.SourceOffset = {1, -1};
     cropped_mesh.Vertices = {{0, 0}, {3, 0}, {0, 3}};
     cropped_mesh.Indices = {0, 1, 2};
-    static_assert(SPRITE_RESOURCE_VERSION == 3);
-    constexpr size_t mesh_kind_offset {30 + 2 * 2 * sizeof(ucolor)};
+    static_assert(SPRITE_RESOURCE_VERSION == 4);
+    constexpr size_t mesh_kind_offset {32 + 2 * 2 * sizeof(ucolor)};
     constexpr size_t mesh_vertex_count_offset {mesh_kind_offset + 1};
     constexpr size_t mesh_index_count_offset {mesh_vertex_count_offset + sizeof(uint16_t)};
     constexpr size_t mesh_source_size_offset {mesh_index_count_offset + sizeof(uint32_t)};

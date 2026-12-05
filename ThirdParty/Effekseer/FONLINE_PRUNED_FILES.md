@@ -1,7 +1,7 @@
 # FOnline ThirdParty pruning notes
 
-Upstream: Effekseer 1.80.6, tag `1806`, commit
-`93dd29c7b4e353fcef6186fe4ac74c9757243550`.
+Upstream: Effekseer 1.80.8, tag `1808`, commit
+`b5700082b49bc5f919610880dafddc90211a9a4e`.
 
 This is a source-only vendor slice for two independent consumers:
 
@@ -87,6 +87,11 @@ areas above and their actual source/resource dependencies, remove generated
   staging used by the pruned common zlib/libpng source trees.
 - GIF recording is optional upstream and disabled by the FOnline bundle so the
   unused libgd build is omitted.
+- `Effekseer.CustomAllocator.cpp` and `SIMD/Utils.h` take Emscripten's
+  aligned-allocation fallback only before 3.38 (marked `(FOnline Patch)`):
+  upstream tests `__EMSCRIPTEN_minor__ < 38` alone, which also holds for 4.0 and
+  later, where the minor version is 0. The fallback then called an undeclared
+  `malloc` and returned memory without the requested alignment.
 - The Editor and Material Editor use the bundled Latin-only Source Han subset;
   preserve the English-only `(FOnline Patch)` markers in `Application.cs`,
   `Localization.cs`, `GUI/Manager.cs`, `Config.cpp`, and

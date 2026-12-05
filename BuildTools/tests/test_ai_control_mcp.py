@@ -854,6 +854,7 @@ def test_launch_settings_wire_the_bridge_without_a_raw_token(tmp_path: Path) -> 
     assert settings["Bridge.Token"] == "$TARGET_ENV{GAME_AI_TOKEN}"
     assert "secret-token" not in json.dumps(settings)
     assert settings["Common.NonInteractive"] is True
+    assert settings["Common.FatalOnReportedError"] is True
     assert plan == [("127.0.0.1", 45000), ("127.0.0.1", 45010), ("127.0.0.1", 45020)]
     assert client_settings["Game.Profile"] == "dev" and client_plan == [("127.0.0.1", 45000)]
     assert "Bridge.Enabled" not in no_bridge and no_plan == []

@@ -12,6 +12,7 @@
 #include "ModelInstance.h"
 #include "ModelSprites.h"
 #include "Movement.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "Settings.h"
 
@@ -439,7 +440,7 @@ void CritterHexView::RefreshModel()
     hstring model_name {GetModelName()};
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
 
-    if (ext == "fo3d") {
+    if (ext == ResourceExtensions::Fo3d) {
         _modelSpr = _engine->ResMngr.LoadSprite(model_name, AtlasType::MapSprites).dyn_cast<ModelSprite>();
 
         if (_modelSpr) {
