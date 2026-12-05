@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"aae0346125b47aaa14f0e4b6387e841c330fff893c1c317bda92b3f24b0b28c4"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bc4160a8cfe96372878a025471d8b4fe3294acbb9afecdc397db40fc884b7af8"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -22,7 +22,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
-- Меняются одно форматирование нативного кода и одно ожидание юнит-теста; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+- Меняются одно форматирование нативного кода, юнит-тесты, строки базы аудита и перегенерированные конфигурации примеров; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
 
 ## 2026.1.193-dev - 2026-12-05
 
