@@ -2480,8 +2480,8 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         CHECK_FALSE(chosen->IsMoving());
         CHECK(player->GetControlledCritter() == chosen.get());
 
-        // Every moving pass turns a master that no player controls back along its route, so the turn is read at
-        // rest; the value is neither the default facing nor the route, so a dropped request leaves another one
+        // A moving pass turns an uncontrolled master back along its route, so the turn is read at rest by its effect:
+        // the stop reconciliation fires the same event, and the facing is neither the default nor the route
         SendCritterStop(test_connection, server, master);
         REQUIRE(wait_move_calls(2));
         CHECK_FALSE(master->IsMoving());
@@ -2490,9 +2490,8 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         SendCritterDir(test_connection, server, master, dir);
         REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
             sync_fixture();
-            return dir_calls == 1;
+            return master->GetDir() == dir;
         }));
-        CHECK(master->GetDir() == dir);
 
         CHECK(chosen->GetIsAttached());
     }

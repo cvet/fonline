@@ -365,6 +365,7 @@ SETTING(int32_t, Client, UpdaterInfoDelay, 1000); // Updater info delay in milli
 SETTING(int32_t, Client, UpdaterInfoPos, 0); // Updater info position (<1 - top, 0 - center, >1 - bottom)
 SETTING(string, Client, DefaultSplash); // Default splash screen
 SETTING(string, Client, DefaultSplashPack); // Default splash pack
+SETTING(string, Client, UpdaterSplashLayout, "Fit"); // Updater splash layout: Fit, Stretch, Fill, or Center
 SETTING(bool, Client, ClientPropertiesPackData, true); // If true, client entities with prototypes use overlay property storage
 SETTING(bool, Client, ForceEmbeddedRuntime, false); // If true, the client host runs the embedded engine instead of loading the bundled runtime DLL first (an explicit --ClientLibPath still loads a DLL); read from the command line at host startup, before settings are otherwise resolved
 SETTING(string, Client, Language, "engl"); // Language setting

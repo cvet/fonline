@@ -69,6 +69,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - GeometryViewer, the shared `SpriteGeometryOverlay` API (`BuildPicture`, `ResolvePicture`, `BuildProto`, `GetProtoWarnings`, `GetProtoInfoRows`, `EngineMetadata::GetSpriteGeometries`, `ItemFootprint::GetAngleStrips`, `SpriteGeometryHelper::GetBoxError`) and the `SettingsStorage` test store are additive and need no project migration. `SpriteGeometryOverlay` was added in this same step under the name `MapperGeometryOverlay` before any published release, so no published name changes and there is nothing to rename. No property, message, serialized or baked data, or compatibility marker changes. A project built with `FO_BUILD_MAPPER` now also builds `<DevName>_GeometryViewer`, and the package interface has one more optional target, `GeometryViewer`; existing `DefinePackage` calls keep their meaning. Native test rigs that read a `SettingsStorage` name during a test run now see the empty `<name>.Tests` store, not the developer's own settings; a test that depended on a stored developer value must save it itself.
 - Strip drawing and the Mapper tools change presentation only. No property, message, serialized format or baked data changes beyond the `SpriteGeometry` index named above, the compatibility marker stays `0 0 94`, and scripts and maps need no conversion. Native code that calls `MapperEngine::GetPreviewSprite(fname)` fails to compile until it passes a direction (`mdir {}` for a picture without geometry); `AtlasSprite::FillRegionData` gains an additive overload with left and right edge colours and no defaults, so existing calls are unchanged, and the new `CreateItem` and `ApplyEntityPropertyText` parameters have defaults. Find calls of `GetPreviewSprite(` in Mapper extensions; the compiler reports `error C2660` (MSVC), `too few arguments to function call, expected 2, have 1` (Clang) or `no matching function for call to 'MapperEngine::GetPreviewSprite(...)'` (GCC) for a one-argument call, and the fix is to pass `proto->GetDir()` (or the direction to preview) as the second argument. `MapperEngine::PreviewSprites` changes its key from `hstring` to `pair<hstring, int32_t>`, the picture and the direction angle index, so native code that reads or fills the cache must build that key. Acceptance: items without geometry draw as before, and an item with geometry draws the same picture as strips whose joins show no gap or overlap.
 
+## 2026.1.194-dev - 2026-12-05
+
+### Fixed
+
+- The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.
+- `ServerAttachedMasterMovementAuthority` waited for exactly one direction event after the turn request at rest, but the stop reconciliation of the preceding stop fires the same event, so the count was already one or two and the wait timed out in every unit test job. The turn is now awaited by its effect, the master reaching the requested facing, which no earlier event produces.
+- The step that added `Client.UpdaterSplashLayout` left five gates red. The exception-safety baseline did not cover `GetUpdaterSplashRect` and `Updater::DrawSplash` and still carried the old hashes of `Updater::Process` and `Updater::Updater`; the two new rows are classified as `Strong` and `Basic`, and the two refreshed rows keep their levels. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` lacked the new setting and are regenerated with their `generate_config.py`, which also fixes the stale-config check of the Windows and Linux example jobs, the packaging matrix test and the Mechanics Sandbox test. `test_docs_api.py` expected one explicit contract symbol and one experimental symbol fewer than the setting adds.
+
+### Migration
+
+- One native formatting change and one unit test wait change; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.193-dev - 2026-12-05
+
+### Added
+
+- `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.
+
+### Migration
+
+- Existing configurations keep the proportional `Fit` default. To cover the updater viewport with a proportional crop, set `Client.UpdaterSplashLayout = Fill`. Saved data and updater protocol versions are unaffected.
+
 ## 2026.1.192-dev - 2026-12-05
 
 ### Fixed

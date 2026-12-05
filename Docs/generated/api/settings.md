@@ -83,6 +83,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-client-updaterinfopos-2eaf87eabe"></a>
 - [`symbol-setting-client-client-updaterinfopos-2eaf87eabe`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updaterinfopos-2eaf87eabe)
 
+<a id="symbol-setting-client-client-updatersplashlayout-607bd96f24"></a>
+- [`symbol-setting-client-client-updatersplashlayout-607bd96f24`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updatersplashlayout-607bd96f24)
+
 <a id="group-setting-client-clientnetwork-e57fba69e1"></a>
 - [`group-setting-client-clientnetwork-e57fba69e1`](../../en/reference/script-api/settings.md#group-setting-client-clientnetwork-e57fba69e1)
 
