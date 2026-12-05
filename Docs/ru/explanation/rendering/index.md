@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"337b483f0653a8fc8cbcf54c683828e99f61d7f59fcc1cf2d1083d9af0781b20"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"4fd32412c6aa4ead9c96560ed05166d48b5a1e67984ccbcc255c3c9a8229741c"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -183,6 +183,17 @@ Mapper, Editor, tests и package flows используют разные flags �
 Правило охватывает прямые вызовы `ShowErrorMessage` и запуск под отладчиком;
 игровые экраны GUI сохраняют обычное поведение. Для графического frontend настройка
 по умолчанию равна `False`.
+
+`Common.FatalOnReportedError` (по умолчанию `False`) определяет, что неинтерактивный
+процесс делает с записанной ошибкой. `False` — значение для процесса, который обслуживает
+игроков: сообщение и стек пишутся в лог, процесс продолжает работу, а нефатальный отчёт,
+например исключение, которое `report_and_continue` записал из-за сбоя скриптового
+обработчика, прерывает только вызвавшее его действие; фатальная ошибка (`report_and_exit`,
+`FO_STRONG_ASSERT`, сбой запуска) по-прежнему запрашивает завершение с ошибкой. `True`
+предназначена для автоматических тестов и запусков AI-control: любой отчёт запрашивает
+завершение с ошибкой, поэтому прогон не пройдёт мимо ошибки. Для процесса без
+неинтерактивного режима настройка ничего не меняет, а до создания приложения любая ошибка
+завершает процесс.
 
 `IsNonInteractiveMode()` — свободная функция, объявленная в `Application.h` и
 доступная до и после создания приложения. Headless frontend всегда возвращает

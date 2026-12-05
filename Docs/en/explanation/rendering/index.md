@@ -158,6 +158,15 @@ application exists, the process exits with failure immediately. This also applie
 direct `ShowErrorMessage` calls and runs under a debugger; game GUI screens retain
 their normal behavior. The setting defaults to `False` for graphical frontends.
 
+`Common.FatalOnReportedError` (default `False`) decides what an unattended process does with a
+reported error. `False`, the default for a process that serves players, logs the message and
+stack, keeps the process running, and a non-fatal report such as an exception that
+`report_and_continue` logged for a failed script handler ends only the action that raised it;
+a fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) still requests the
+failed exit. `True` is for automated test and AI-control runs: any report requests a failed
+exit, so a run cannot pass over an error. The setting has no effect on a process that is not
+unattended, and before the application exists every error exits.
+
 `IsNonInteractiveMode()` is a free function declared in `Application.h`, available
 before and after application creation. The headless frontend always returns `true`,
 regardless of `Common.NonInteractive`; its `ShowErrorMessage` implementation logs

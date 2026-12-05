@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"646ade263ec4671dfe52f6d231a4c72e66902aea1d12e7aadd4837e79aabb907"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"dfe9ab1618ae262307a22352be57dd02a53f938ba3e3520f9b1243847235ed6d"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -297,7 +297,7 @@ BuildTools читает только переменные с префиксом 
 | `FO_BINARY_OUTPUT_POSTFIX` | пусто | Суффикс в именах каталогов вывода бинарных файлов |
 | `FO_DOWNLOAD_MIRROR` | не задана | Базовый URL pull-through-зеркала для загрузки архивов |
 | `FO_WORKSPACE_CACHE` | не задана | Базовый URL для подготовленных деревьев Emscripten и MSVC SDK, которые собираются один раз и загружаются целиком |
-| `FO_CI_TOKEN` | не задана | Bearer-токен, который отправляется только на хост двух URL выше |
+| `FO_CI_TOKEN` | не задана | Bearer-токен, который отправляется только на точный origin (схема, хост и порт) двух URL выше и отбрасывается при перенаправлении на другой origin |
 | `FO_CI_CA` | не задана | Путь к PEM-файлу с дополнительными якорями доверия, которые добавляются к системному хранилищу |
 | `FO_CLANG_FORMAT` | поиск в `PATH` | Явный бинарный файл `clang-format` для `format-source` |
 | `FO_DOTNET_DIR` | `dotnet` внутри дерева сборки | Рабочий каталог сборки управляемой среды выполнения; в Windows укажите в нём короткий путь |

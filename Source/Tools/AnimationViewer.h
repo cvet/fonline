@@ -44,6 +44,10 @@ public:
     // settings store. Loaded in the constructor (the ImGui layout applies lazily on the first Draw); a host calls SaveSettings() before teardown
     void SaveSettings();
 
+    // Row order of the animation list as indices into the label table: rows whose lower-case label contains the
+    // search text, in table order or sorted by label
+    static auto MakeAnimationListOrder(const vector<string>& lower_labels, bool sort_by_name, string_view search) -> vector<int32_t>;
+
 private:
     struct AnimationEntry
     {
@@ -98,10 +102,13 @@ private:
     unique_nptr<RenderTexture> _renderTarget {};
     isize32 _renderTargetSize {};
     vector<AnimationEntry> _animations {};
+    vector<string> _animationLowerLabels {}; // lower-case labels of _animations, for search and sorting
     vector<int32_t> _modelLayers {};
     int32_t _protoNameOffset {}; // per-critter NameOffset from the selected proto
     int32_t _playingIndex {-1};
     bool _looped {true};
+    bool _sortAnimations {};
+    array<char, 128> _animationSearchBuf {};
     // Facing is an angle in degrees, as in the engine: 210° is hex direction 3 (dir * 60 + 30), the
     // front-facing review angle
     float32_t _dirAngle {210.0f};

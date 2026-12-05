@@ -12,6 +12,7 @@
 #include "ModelInstance.h"
 #include "ModelSprites.h"
 #include "Movement.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "Settings.h"
 
@@ -483,7 +484,7 @@ void CritterHexView::RefreshModel()
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
     auto mount_master {_mountMaster ? _map->GetCritter(_mountMaster) : nullptr};
 
-    if (ext == "fo3d" && mount_master && mount_master->_model) {
+    if (ext == ResourceExtensions::Fo3d && mount_master && mount_master->_model) {
         _model = mount_master->_model->MountModel(model_name, _mountSeat);
         _spr = _engine->ResMngr.GetCritterDummyFrames();
 
@@ -492,7 +493,7 @@ void CritterHexView::RefreshModel()
             _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
         });
     }
-    else if (ext == "fo3d") {
+    else if (ext == ResourceExtensions::Fo3d) {
         _modelSpr = _engine->ResMngr.LoadSprite(model_name, AtlasType::MapSprites).dyn_cast<ModelSprite>();
 
         if (_modelSpr) {

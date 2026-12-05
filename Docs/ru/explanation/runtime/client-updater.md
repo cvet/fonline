@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"28abf7d3cfec6b9d18e54c5c6e54bacb5edc97ae32c0d74cadb49b52deae02c8"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"4192b0ac9bb067a30981c20823b73de1fd0f8ac6b9a1c1ebcec5220172b41b4d"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -468,6 +468,11 @@ Resolution идемпотентен и создаёт выбранный root. �
 в updater читают уже загруженный снимок `Common.Packaged`; из него же caller передаёт
 явный режим монтирования в файловую систему. Прямые проверки marker исполняемого
 файла остаются только в application bootstrap.
+`Client.UpdaterSplashLayout` задаёт раскладку заставки в первом кадре и во всех кадрах прогресса.
+`Fit` (по умолчанию) целиком вписывает изображение по центру с сохранением пропорций. `Stretch`
+растягивает изображение по двум осям. `Fill` заполняет область просмотра с сохранением пропорций
+и обрезает края. `Center` центрирует изображение в исходном размере и обрезает выходящие за края части.
+Регистр символов важен. При неизвестном значении апдейтер пишет предупреждение и использует `Fit`.
 
 Этот же precedence является путём восстановления после смены `METADATA_FILE_VERSION`:
 новый runtime считает нечитаемый старый install pack не имеющим локальной metadata

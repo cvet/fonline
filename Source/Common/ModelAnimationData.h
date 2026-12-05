@@ -62,6 +62,13 @@ inline constexpr uint16_t MODEL_DESCRIPTION_SUPPORTED_FLAGS {0};
 // Steer bones share the runtime pose's procedural rotations with the body and head rotation bones
 inline constexpr size_t MODEL_MAX_STEER_BONES {6};
 
+// Wire values of a baked cut-volume primitive; the baker derives the kind from the authored shape geometry
+enum class ModelCutShapeKind : uint8_t
+{
+    Ellipsoid = 0,
+    Box = 1,
+};
+
 // Stable schema-1 wire identifiers; preserve their bytes for baked-resource compatibility
 inline constexpr array<uint8_t, 8> MODEL_ANIMATION_RIG_DATA_MAGIC {'L', 'F', 'O', 'Z', 'Z', 'R', 'I', 'G'};
 inline constexpr uint16_t MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION {1};

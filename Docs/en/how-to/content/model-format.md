@@ -148,7 +148,7 @@ Scale* %scale%
 Important include rules:
 
 - the include path is relative to the file containing `Include`;
-- `Model`, `Attach`, and `Cut` paths inside the included text are relative to the included file;
+- `Model`, `Attach`, and `CutVolume` paths inside the included text are relative to the included file;
 - an `Anim` file other than `ModelFile` is resolved later relative to the concrete `.fo3d` output;
 - include arguments consume the rest of their line, so do not place another directive after them;
 - replacements are plain text, not token-aware substitutions;
@@ -445,37 +445,51 @@ DisableMesh Hair-HelmetBase
 
 Use disables to express mutually exclusive composition, but keep project layer ownership explicit. Cyclic or order-dependent exclusion policy quickly becomes difficult to test.
 
-## Cut volumes
+## Cut volumes and severing
 
-`Cut` removes geometry from selected composed-mesh layers:
+Cuts open a mesh so that one model description gives the same wound or separation for every body and every equipment
+combination on its skeleton. Two directives on the current link do this:
 
 ```text
-Cut CutVolumes/Helmet.obj All HeadVolume - - -
+CutVolume CutVolumes/Helmet.obj All HeadVolume
+Sever Spine_1 All
 ```
 
-The six arguments are:
+`CutVolume` takes the volume `.fbx` / `.obj` path relative to the declaring file, hyphen-separated target layers or
+`All`, and hyphen-separated drawable shape names of that file or `All`. The baker classifies every selected shape from
+its geometry and stores the primitive, not the file, in the baked description:
 
-1. cut-volume `.fbx` / `.obj` path, relative to the declaring file;
-2. hyphen-separated target layers, or `All`;
-3. hyphen-separated drawable shape names from the cut file, or `All`;
-4. first unskin bone, or `-`;
-5. second unskin bone, or `-`;
-6. unskin shape, `~shape` for reversed behavior, or `-`.
+- a box when every vertex lies on a corner of the shape's local bounds;
+- an ellipsoid when the vertices fit an axis-aligned ellipsoid around the bounds center (a sphere of any tessellation);
+- anything else, a skinned shape or a shape flat along an axis fails the bake.
 
-`All` layers expands to every compile-time layer except the currently selected layer. At default-root scope, all layers are included.
+Rotate and scale a primitive through its node transform. Each mesh of a selected layer loses the part inside the
+primitives. A triangle that a primitive crosses without covering any of its vertices is halved along its edges, up to
+six times, until a vertex falls inside, so a coarse mesh is cut too; the limit leaves only slivers at the primitive edge.
 
-`All` shapes selects every drawable shape except the separately named unskin shape.
+`Sever` takes a bone of the declaring description's model and the target layers. A vertex belongs to the bone subtree
+when at least half of its skin weight does. Triangles crossing that boundary are split along it into coincident
+vertices of both sides, and every vertex keeps only the influences of its own side. Animate the subtree away from the
+rest and the parts separate without stretching, whatever shared-skeleton attachments are worn. Add authored
+attachments (`Attach` on the same layer value) for stumps and inner parts.
 
-The current runtime classifies a cut shape by its baked vertex count:
+`All` layers expands to every compile-time layer except the currently selected layer, so a cut never opens the
+attachments of its own layer value. At default-root scope all layers are included. A `~` prefix removes a layer from the
+list wherever it stands (`All-~Layers::Backpack`), which keeps a rigid accessory such as a backpack or a stove pipe whole. A cut declared anywhere in the
+model tree applies to every mesh of its layers; the layer of an attachment's mesh is the root-level link that brought
+it in. Bone-linked attachments are cut in their bind placement on the link bone.
 
-- exactly `36` vertices: axis-aligned box bounds;
-- any other count: sphere radius derived from the X extent.
+The client cuts each mesh once per composition and shares the result between model instances. A cut edge gets one
+interpolated vertex shared by both neighbouring triangles, so the mesh stays indexed. A mesh opened by a cut or a
+sever is drawn without back-face culling, and the default model effects shade its back faces as the inner side;
+batches that are not opened keep normal culling. Every effect a cut mesh uses must declare `CullVariants = True`.
 
-This is an Engine format rule, not a general mesh heuristic. Author dedicated simple cut assets and validate the result visually.
-
-Both unskin bones must be provided together. An unskin shape requires both bones. All referenced bones and drawable shapes are checked during baking.
-
-Applying any cut disables normal culling for the composed model. Treat cuts as a correctness feature with a rendering cost; avoid using detailed production meshes as cut volumes.
+A model with an active cut or sever also clips below its ground plane: parts of the cut body that an animation throws under
+the ground (flying chunks, torn halves) are not drawn, with a tolerance of `0.04` model units under the plane. The
+renderer passes the tolerance in `GroundPosition.w`, and both the body pass and the shadow pass of the default model
+effects discard the fragments below the plane, so such a part leaves no shadow either and no validation of the
+animation height is needed. A project effect that replaces them
+should do the same.
 
 ## Rendering controls
 
@@ -579,7 +593,7 @@ Do not mutate or parse the baked binary `.fo3d`, `.fbx`, or `.obj` payloads from
 - unknown animation enums, missing clips, incompatible source skeletons, or invalid runtime-rig conversion;
 - direct attached FBX files with clips, external animation files with unexpected drawable geometry, and duplicate/non-selected/stale `AllowAnimationGeometry` exceptions;
 - mirrored mesh nodes and direct FBX/OBJ attachments outside the configured Engine world-unit extent;
-- invalid cut layer/shape/unskin combinations;
+- invalid cut layers, missing or unclassifiable cut shapes, and missing sever bones;
 - unknown tokens.
 
 Runtime loading repeats critical binary and range checks. Runtime exceptions indicate corrupted/stale baked data or a validation gap; do not catch them and substitute an unrelated model as a silent fallback.

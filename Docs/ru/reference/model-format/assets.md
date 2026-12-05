@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-model-format-assets","locale":"ru","source_path":"Docs/en/reference/model-format/assets.md","source_sha256":"953189424935af4326850c9101f262b562307710302c967c9a8deff35d220c90"} -->
+<!-- docs-translation: {"document_id":"generated-model-format-assets","locale":"ru","source_path":"Docs/en/reference/model-format/assets.md","source_sha256":"ec22e691f0fd01d57b15743ddf26f609118243bcbdf36c81dbd150188b114372"} -->
 
 # Ресурсы и лимиты моделей
 
@@ -30,7 +30,7 @@ generated: true
 
 | Стабильный ID | Опция проекта | Runtime-константа | По умолчанию | Смысл |
 | --- | --- | --- | --- | --- |
-| <a id="entry-model-format-limit-layers-8359438ceb"></a><code>model-format.limit.layers</code> | <code>FO_MODEL_LAYERS_COUNT</code> | <code>MODEL_LAYERS_COUNT</code> | <code>30</code> | Число slots в каждом model-layer array и исключительная верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у Cut. |
+| <a id="entry-model-format-limit-layers-8359438ceb"></a><code>model-format.limit.layers</code> | <code>FO_MODEL_LAYERS_COUNT</code> | <code>MODEL_LAYERS_COUNT</code> | <code>30</code> | Число slots в каждом model-layer array и исключающая верхняя граница индексов Layer, DisableLayer, AnimLayerValue и layer indices у CutVolume и Sever. |
 | <a id="entry-model-format-limit-textures-c365b16c3e"></a><code>model-format.limit.textures</code> | <code>FO_MODEL_MAX_TEXTURES</code> | <code>MODEL_MAX_TEXTURES</code> | <code>8</code> | Число texture slots каждого mesh и исключительная верхняя граница indices Texture. |
 | <a id="entry-model-format-limit-bones-b52a056500"></a><code>model-format.limit.bones</code> | <code>FO_MODEL_MAX_BONES</code> | <code>MODEL_MAX_BONES</code> | <code>54</code> | Максимальное число skin-bone matrices в одном combined draw batch. |
 | <a id="entry-model-format-limit-bones-per-vertex-e51c03b244"></a><code>model-format.limit.bones-per-vertex</code> | <code>FO_MODEL_BONES_PER_VERTEX</code> | <code>MODEL_BONES_PER_VERTEX</code> | <code>4</code> | Максимальное число imported skin influences, сохраняемых на vertex до нормализации весов. |

@@ -137,7 +137,7 @@ static void CollectUsageMetadata(ResourceUsage& usage, EngineMetadata& metadata,
         }
     }
 
-    for (const FileHeader& header : resources.FilterFiles(client ? "fomap-bin-client" : "fomap-bin-server")) {
+    for (const FileHeader& header : resources.FilterFiles(client ? ResourceExtensions::FomapBinClient : ResourceExtensions::FomapBinServer)) {
         CollectUsageMap(usage, metadata, File::Load(header), client);
     }
 }
@@ -148,7 +148,7 @@ void ResourceUsage::CollectReferences(const FileSystem& resources)
         AddReference(FontDefaults::Default, "Engine default font");
     }
 
-    for (const FileHeader& header : resources.FilterFiles("fomain-client")) {
+    for (const FileHeader& header : resources.FilterFiles(ResourceExtensions::FomainClient)) {
         File file {File::Load(header)};
         ConfigFile config {file.GetStr()};
 
@@ -161,12 +161,12 @@ void ResourceUsage::CollectReferences(const FileSystem& resources)
         }
     }
 
-    if (resources.FilterFiles("fometa-server").GetFilesCount() != 0) {
+    if (resources.FilterFiles(ResourceExtensions::FometaServer).GetFilesCount() != 0) {
         BakerServerEngine metadata {resources};
         CollectUsageMetadata(*this, metadata, resources, false);
     }
 
-    if (resources.FilterFiles("fometa-client").GetFilesCount() != 0) {
+    if (resources.FilterFiles(ResourceExtensions::FometaClient).GetFilesCount() != 0) {
         BakerClientEngine metadata {resources};
         CollectUsageMetadata(*this, metadata, resources, true);
     }

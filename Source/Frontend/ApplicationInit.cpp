@@ -38,6 +38,7 @@ void ApplicationInitHook(AppInitFlags flags, GlobalSettings& settings);
 
 static auto IsPackaged() -> bool;
 static void SetupExceptionCallback(bool show_message_on_exception);
+static auto IsReportedErrorFatalForProcess() -> bool;
 static void InitAppImpl(CommandLineArgs args, AppInitFlags flags, bool unit_testing);
 static auto LoadTestingAppSettings() -> GlobalSettings;
 static auto ResolveAppSettingDirectory(const CommandLineArgs& args, string_view name, string directory) -> string;
@@ -189,6 +190,11 @@ static void SetupExceptionCallback(bool show_message_on_exception)
 
     exceptions::set_callback([show_message_on_exception, bootstrap_packaged](string_view message, const stack_trace::catched_data& st, bool fatal_error) FO_DEFERRED {
         if (IsNonInteractiveMode()) {
+            if (!fatal_error && !IsReportedErrorFatalForProcess()) {
+                logging::write_message(logging::type::error, message, &st);
+                return;
+            }
+
             Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
             return;
         }
@@ -217,6 +223,12 @@ static void SetupExceptionCallback(bool show_message_on_exception)
             Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
         }
     });
+}
+
+// Before the application exists a reported error always ends the process, there is nothing to keep serving
+static auto IsReportedErrorFatalForProcess() -> bool
+{
+    return !IsAppInitialized() || GetApp()->Settings.Common.FatalOnReportedError;
 }
 
 static auto LoadTestingAppSettings() -> GlobalSettings
