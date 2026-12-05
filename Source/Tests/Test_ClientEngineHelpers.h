@@ -45,6 +45,8 @@ namespace ClientEngineTests
         size_t StartIndex {};
         optional<size_t> IndicesToDraw {};
         nptr<const RenderTexture> CustomTexture {};
+        nptr<const RenderTexture> MainTexture {};
+        bool BlendingDisabled {};
     };
 
     inline auto MakeRecordingQuadEffectLoader() -> RenderEffectLoader
@@ -78,6 +80,8 @@ namespace ClientEngineTests
             draw.StartIndex = start_index;
             draw.IndicesToDraw = indices_to_draw;
             draw.CustomTexture = custom_tex;
+            draw.MainTexture = MainTex;
+            draw.BlendingDisabled = DisableBlending;
             Draws.emplace_back(std::move(draw));
         }
 
@@ -1346,7 +1350,9 @@ namespace ClientEngineTest
         try { Game.PlayMusic("NoSuchMusic.ogg", timespan()); } catch { ClientRejectionCount |= 2; }
         try { Game.PlayVideo("NoSuchVideo.ogv", true, false); } catch { ClientRejectionCount |= 4; }
         try { Game.CreateVideoPlayback("NoSuchVideo.ogv", false); } catch { ClientRejectionCount |= 8; }
-        try { Game.BindFont(FontType::Default, "NoSuchFont"); } catch { ClientRejectionCount |= 16; }
+        string[] noFont = {"NoSuchFont"};
+        int[] noRanges = {};
+        try { Game.BindFont(FontType::Default, noFont, 10, FontOptions(), noRanges); } catch { ClientRejectionCount |= 16; }
         try { Game.SetEffect(EffectType::GenericSprite, 0, "NoSuchEffect.fofx"); } catch { ClientRejectionCount |= 32; }
         try { Game.ChangeLanguage("nolang"); } catch { ClientRejectionCount |= 64; }
         try { Game.SaveScreenshot(""); } catch { ClientRejectionCount |= 128; }
@@ -1529,7 +1535,7 @@ namespace ClientEngineTest
         runtime_source->AddFile("ClientEngineTest.fos-bin-client", script_blob);
 #endif
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
@@ -1770,6 +1776,7 @@ void main(void)
     inline void WriteRuntimeModelDescriptionLink(data_writer& writer)
     {
         WriteRuntimeModelDescriptionLinkPrefix(writer);
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});

@@ -5,8 +5,10 @@
 
 #include "AnyData.h"
 #include "ConfigFile.h"
+#include "EffectBaker.h"
 #include "ImageRecipe.h"
 #include "ImageTransforms.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -211,6 +213,7 @@ namespace ImageBakerFofrm
         FrameCollection collection {context.Resolve(strex(fname).extract_dir().combine_path(recipe.Source).str())};
         FO_VERIFY_AND_THROW(!collection.Angular, "FOFRM Source cannot forward an Angle descriptor", fname, recipe.Source);
         collection.NewName = string {fname};
+        collection.Effect = recipe.Effect;
 
         auto root_transform {ReadImageTransforms(fofrm, "", 1, fname, true)[0]};
 
@@ -345,6 +348,7 @@ namespace ImageBakerFofrm
 
         FrameCollection collection {};
         collection.Angular = true;
+        collection.Effect = recipe.Effect;
         collection.Dirs.resize(recipe.AngleSections.size() - 1);
 
         ipos32 root_offset {ReadOffset(fofrm, "", {}, fname)};
@@ -387,6 +391,7 @@ namespace ImageBakerFofrm
         }
 
         FrameCollection collection {};
+        collection.Effect = recipe.Effect;
         collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
 
         ipos32 offset {ReadOffset(fofrm, "", {}, fname)};
@@ -412,6 +417,39 @@ namespace ImageBakerFofrm
         }
 
         return collection;
+    }
+
+    auto ReadEffect(string_view fname, string_view text) -> string
+    {
+        return ParseImageRecipe(fname, text).Effect;
+    }
+
+    auto CheckEffects(const FileCollection& sources, const FileSystem& baked) -> vector<string>
+    {
+        FO_TRACE_ZONE(Baking);
+
+        vector<string> errors {};
+
+        for (const FileHeader& header : sources) {
+            if (strex(header.GetPath()).get_file_extension() != ResourceExtensions::Fofrm) {
+                continue;
+            }
+
+            File file {File::Load(header)};
+            string effect {ReadEffect(header.GetPath(), file.GetStr())};
+
+            if (effect.empty()) {
+                continue;
+            }
+
+            string error {EffectVertexInputs::Check(baked, effect, EffectVertexInputs::Layout::Vertex2D)};
+
+            if (!error.empty()) {
+                errors.emplace_back(strex("{}: Effect {}", header.GetPath(), error).str());
+            }
+        }
+
+        return errors;
     }
 }
 

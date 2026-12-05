@@ -158,6 +158,15 @@ application exists, the process exits with failure immediately. This also applie
 direct `ShowErrorMessage` calls and runs under a debugger; game GUI screens retain
 their normal behavior. The setting defaults to `False` for graphical frontends.
 
+`Common.FatalOnReportedError` (default `False`) decides what an unattended process does with a
+reported error. `False`, the default for a process that serves players, logs the message and
+stack, keeps the process running, and a non-fatal report such as an exception that
+`report_and_continue` logged for a failed script handler ends only the action that raised it;
+a fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) still requests the
+failed exit. `True` is for automated test and AI-control runs: any report requests a failed
+exit, so a run cannot pass over an error. The setting has no effect on a process that is not
+unattended, and before the application exists every error exits.
+
 `IsNonInteractiveMode()` is a free function declared in `Application.h`, available
 before and after application creation. The headless frontend always returns `true`,
 regardless of `Common.NonInteractive`; its `ShowErrorMessage` implementation logs
@@ -430,6 +439,25 @@ The dynamic draw envelope is `ModelSpriteBounds::Rect`: baked geometry,
 projected shadow, live particles, and any effect-forced full frame. It remains
 an internal renderer contract that sizes the frame and atlas crop.
 
+The projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
+sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
+sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
+then draws the mask into the scratch frame through the engine-internal `ModelShadow_Blur` effect,
+which blurs it while compositing, and the body passes draw over the result. The composite kernel is a
+fixed separable Gaussian over mask texels -4..4 read by 5x5 bilinear fetches, so its sigma stays
+within two mask texels. A larger radius renders a coarser mask instead: up to a radius of `4` the mask
+has one texel per logical pixel, and beyond it an integer downscale of `ceil(radius / 4)` keeps the
+kernel sigma within reach, so every radius costs the same 25 fetches per frame pixel. The mask fills
+its whole target and the clamped sampler repeats its edge. `RenderEffect::ShadowPassesOnly` keeps the
+shadow passes alone in the mask and `RenderEffect::DisableShadow` drops them from the frame.
+`DrawRect` and `ModelSpriteBounds::Rect` reserve `1.25` times the radius around the projected shadow
+so the fade ends inside the frame and the atlas crop; `ViewRect` and the lighting frame do not move.
+A negative or non-finite radius is the hard edge and the radius is clamped to `16`. The frame target
+is leased while the mask is still to be read, so that lease never retires the mask; the pair may
+exceed the cache budget for one oversized frame, as a single oversized frame already may. Direct
+scene draws keep disabling the shadow pass, and the penumbra is ordinary sprite alpha: picking follows
+`Render.SpriteHitValue`.
+
 `Game.GetDrawCritter3dBounds` exposes two stable layout rectangles. `DrawRect`
 is the conservative baked active-clip and selected-link envelope plus the
 projected shadow, intended for renderer-layout diagnostics. `ViewRect` is the
@@ -524,6 +552,13 @@ evaluates that fit across every existing atlas of the requested type before it
 creates another page; equal page-level scores keep the older atlas. The packed
 rectangle already includes the one-pixel texture border, so the algorithm does
 not change filtering padding, sprite pixels, or UV calculation.
+
+Every sprite keeps that one-pixel border, because a linearly filtered sample at the
+edge of a magnified sprite reads it. Baked images upload their edge pixels into the
+border. Model and particle sprites render into a scratch target first, so their copy
+into the atlas is one batch of nine quads built by `MakeAtlasPlaceCopies`: the sprite,
+then its edge texels replicated into the border. A border left to an earlier occupant
+of the place shows through a magnified sprite as a fringe or a line.
 
 Mesh-texture pages start at 1024 x 2048 and grow for padded images within backend
 limits; a 1024-wide model texture needs 1026 pixels including its border.
@@ -781,6 +816,8 @@ Two distinct sizes drive client rendering:
 
 The game always renders into `_rtMain` at the logical size; the final blit (`Renderer::SetRenderTarget(nullptr)` in the backends) then **stretches/upscales `_rtMain` with aspect ratio preserved** into the backbuffer (centered, with bars only when the aspects differ). This is deliberate: fullscreen must scale the chosen logical resolution up to the monitor without non-proportional distortion. When the two sizes are equal the blit is 1:1 with no bars. Accordingly `_rtMain` is sized to `GetScreenSize()` and is resized on the screen-size-changed event. Dispatchers are semantic: `OnScreenSizeChanged` fires only when the logical screen size changes, while `OnWindowSizeChanged` fires when the physical/host window changes.
 
+While the main window requests a mouse grab, SDL confines the cursor to the rendered viewport in either window mode. The application applies grab requests immediately. Window or logical size changes, display scale changes, and regained focus schedule an update in the next input pass. The update converts the backbuffer rectangle to SDL window coordinates and clears the custom rectangle when the viewport fills the window or the grab ends.
+
 Script offscreen surfaces (`Game.ActivateOffscreenSurface` / `Game.PresentOffscreenSurface`) also operate in the logical screen coordinate space, because scripts draw them while `_rtMain` is active. Pooled offscreen render targets must therefore be created at `SpriteManager::GetScreenSize()` and resized when the logical resolution changes before they are reused; otherwise effects such as monitor-noise GUI composition can clip content that moves outside the old resolution. `SpriteManager` applies its active scissor stack while flushing to these surfaces as well as to `_rtMain`, so a cropped GUI subtree keeps the same viewport boundary when it is wrapped in an offscreen effect.
 
 ### Windowed
@@ -842,7 +879,7 @@ The engine ships a fixed set of base effects under `Resources/Core/Effects/` (lo
 
 These base shaders are deliberately written for the optional Direct3D feature level 9.3 profile: no `gl_FragCoord` / position-semantic reads, screen-space derivatives (`dFdx`/`dFdy`/`fwidth`), texture-size queries, or dynamic array/vector indexing. The baker emits GLSL 330, GLSL ES 300, Metal, and HLSL Shader Model 4.0, then compiles HLSL to `-dxbc` bytecode; an opt-in 9.3 bake adds `Aon9` for non-model effects. Keep an engine base effect minimal, as its `Profile: minimal` header records. The standard Direct3D path remains feature level 10.0 or newer.
 
-Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults.
+Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
 
 `FlushMap` is the boundary between the intermediate map render target and the completed viewport layer. Its RGB is already alpha-composited, so a map flush effect must neither multiply RGB by the render-target alpha nor propagate that intermediate coverage into the completed frame. Both `Flush_Map` and the optional `Flush_Map_BlackWhite` therefore write opaque output alpha (`1.0`); embedding-project `FlushMap` overrides must preserve the same contract. Generic `FlushRenderTarget` remains an RGBA-preserving blit because model, particle, GUI, and other offscreen surfaces still need their authored alpha.
 
@@ -908,6 +945,8 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
 - Model effects (`3D_*.fofx`) use `DepthFunc = LessEqual` + `DepthWrite = True`: direct-to-scene models write real mesh depth into `_rtMap`, so particles and later direct geometry can test against the model surface instead of the old model atlas quad.
 - `OnRenderMap_AfterSpritesAndFog` fires after the sprite/fog map pass and before the map target is flushed. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
 - **Entity contours/outlines are script-driven, not native.** There is no engine contour pass; an embedding-project script (Last Frontier: `ContourPipeline.fos`, compiled for `CLIENT` and `MAPPER`) keeps a cache of entities whose `Contour` colour property is non-zero and, on `OnRenderMap_AfterSprites`, draws each via `Map.DrawEntitySprite(entity, contourEffectSubtype, colour, padding)` (a dilated silhouette in the contour effect, then the sprite on top so only the rim shows). The mapper's selection outline uses the same path — it sets the selected entity's `Contour` property (the property is registered for the mapper because `Client` entity registration includes the mapper target) rather than any native call.
+
+The ordinary map pass skips a sprite whose current alpha is zero, while `Map.DrawEntitySprite` can still draw that sprite with an independent effect and color. Explicitly hidden sprites remain hidden in both paths. Alpha changes therefore do not leave a recreated sprite permanently hidden.
 
 ## Direct-to-scene sprites
 
@@ -1032,7 +1071,7 @@ forced first-tick path used by ordinary scheduled simulation.
 
 The flag flows `SparkQuadRenderer::GetDrawInScene()` → `ParticleSystem::GetDrawInScene()` → `ParticleSpriteFactory::LoadSprite`. Model-bone particles (`ModelInstance::RunParticle`) are a separate path and ignore this attribute.
 
-`ModelSprite` can also use the direct-to-scene path for visible map rendering when `Render.ModelDirectDraw` is enabled. With the default `false` value, map models stay on the cached atlas-sprite path: `ModelSprite::Update()` refreshes the model atlas and the sprite batch draws the atlas quad. With `Render.ModelDirectDraw = true`, `ModelSprite::DrawInScene` builds the same shared map view-proj basis as scene particles, bakes the map sprite's logical root (`scene_pos` + raw scene depth) into the proj, and calls `ModelInstance::DrawInScene`. The model animation/skinning path is reused, but the old atlas-only camera tilt is skipped so the shared map VP owns the tilt once. `DrawToAtlas` is retained for preview and hit-test data and deliberately uses the entire automatically calculated logical frame, so the cached draw rectangle cannot cull a continuously updated direct pose. Model-bone SPARK and Effekseer particles use the active direct-scene proj with `tilt_in_proj`, so attached transparent particles render in the same world-space map frame and test against shared depth; Effekseer distortion attachments additionally pull the direct replay's scene-background snapshot on demand. Direct scene draws still disable the old model shadow pass because its shader math is atlas-space and needs a separate world-space rewrite.
+`ModelSprite` can also use the direct-to-scene path for visible map rendering when `Render.ModelDirectDraw` is enabled. With the default `false` value, map models stay on the cached atlas-sprite path: `ModelSprite::Update()` refreshes the model atlas and the sprite batch draws the atlas quad. With `Render.ModelDirectDraw = true`, `ModelSprite::DrawInScene` builds the same shared map view-proj basis as scene particles, bakes the map sprite's logical root (`scene_pos` + raw scene depth) into the proj, and calls `ModelInstance::DrawInScene`. The model animation/skinning path is reused, but the old atlas-only camera tilt is skipped so the shared map VP owns the tilt once. `DrawToAtlas` is retained for preview and hit-test data and deliberately uses the entire automatically calculated logical frame, so the cached draw rectangle cannot cull a continuously updated direct pose. Model-bone SPARK and Effekseer particles use the active direct-scene proj with `tilt_in_proj`, so attached transparent particles render in the same world-space map frame and test against shared depth; Effekseer distortion attachments additionally pull the direct replay's scene-background snapshot on demand. Direct scene draws still disable the old model shadow pass because its shader math is atlas-space and needs a separate world-space rewrite. Partial map alpha applies to the atlas draw. Direct draws use the model material alpha.
 
 `ModelInstance::GetBonePos` returns a logical pixel offset relative to the model
 sprite origin after either atlas or direct scene posing. The direct pose retains

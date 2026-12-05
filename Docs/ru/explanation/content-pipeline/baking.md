@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"87d4bcae54c9ef1c52765dd4c9cbc3938944dc047afa33ec312307fa568c7cea"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"17f6c7da0ad2d2e85cd72c3953b9b0421b0be7dd03f3c2e1a3034ab688ff69eb"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -720,7 +720,7 @@ Baker не использует `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` build ho
 
 Schema 1 остаётся native-endian для little-endian targets; big-endian потребует новой схемы.
 
-Перед записью `ModelMeshBaker` проверяет matrices, attributes, colors, weights/offsets и limits; top-four positive influences нормализуются и повторно проверяются. Ошибка всегда называет source/node/field/element/component, invalid values не clamp-ятся. После `ufbx_generate_indices` pinned meshoptimizer v1.2 (`9d9890c73011d75920af614485296d1e03e95448`) выполняет vertex-cache и vertex-fetch reorder во временных buffers. Input/output ranges проверяются до commit; allocator использует `SafeAllocator`. Это lossless reorder без смены schema. Overdraw, quantization, codecs, LOD, meshlets и packed layout требуют отдельной измеренной schema 2.
+Перед записью `ModelMeshBaker` проверяет matrices, attributes, colors, weights/offsets и limits; top-four positive influences нормализуются и повторно проверяются. Ошибка всегда называет source/node/field/element/component, invalid values не clamp-ятся. После `ufbx_generate_indices` pinned meshoptimizer v1.3 (`9e1f07b159d3cb777f1c67ed31fc11fd117986f4`) выполняет vertex-cache и vertex-fetch reorder во временных buffers. Input/output ranges проверяются до commit; allocator использует `SafeAllocator`. Это lossless reorder без смены schema. Overdraw, quantization, codecs, LOD, meshlets и packed layout требуют отдельной измеренной schema 2.
 
 Animation extraction принадлежит `ModelSourceLoader`. Он извлекает skeleton/clips через `ufbx`, требует case-insensitive unique clip names, positive finite duration, valid hierarchy/output pairing, finite strictly ordered S/R/T keys, limits и normalized quaternions. `ModelSourceAssetCache` single-flight разделяет один parse или одно exception между parallel descriptions без удержания mutex во время FBX parsing.
 

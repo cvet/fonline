@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/content/audio.html
 ---
 
 # Аудиоресурсы и воспроизведение
-<!-- docs-translation: {"document_id":"audio-guide","locale":"ru","source_path":"Docs/en/how-to/content/audio.md","source_sha256":"3b212380ff2dcb10f501e3663f8bacd34c9619f4b22018a9f7badfbb0e188014"} -->
+<!-- docs-translation: {"document_id":"audio-guide","locale":"ru","source_path":"Docs/en/how-to/content/audio.md","source_sha256":"0e838d35727f3ee2e6071a3aa51de2cd866a79147c75efc910af33d22fec9b2f"} -->
 > Документация, принадлежащая движку. Это руководство описывает переиспользуемое
 > запекание аудио, runtime-декодирование, воспроизведение, позиционирование,
 > микширование и проверку в `cvet/fonline`. Игра отвечает за каталог звуков,
@@ -169,10 +169,7 @@ bool alive = Game.UpdateSound(sound, attenuation, pan);
 SetOptionValues(FO_AUDIO_ACM ON)
 ```
 
-По умолчанию опция OFF. При выключенной опции обход коллекции или адресное
-запекание `.acm` завершается ошибкой
-`Audio importer is disabled; enable FO_AUDIO_ACM` с авторским путём, даже если
-incremental checker иначе пропустил бы вход. Декодер и загрузчик компилируются
+По умолчанию опция OFF. Декодер и загрузчик компилируются
 только при включённом числовом define; клиент читает запечённый Vorbis.
 Изменение опции меняет `Resources.baking-config-hash` и после реконфигурации
 требует полного запекания.

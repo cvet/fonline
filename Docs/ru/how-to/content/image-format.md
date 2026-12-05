@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"38593d35d07ae1f88c3c9f610dbc56571054ac8bbe9bb4ce43481b647574fd49"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"f04534df97a289e8113772c06e329f97355443e3c1939c5af3915e24f1b9d470"} -->
 
 # Форматы изображений и спрайтов
 
@@ -306,11 +306,26 @@ FrameDurations — положительную длительность кажд�
 кадров; целочисленное деление границ сохраняет сумму. Fps положителен и допустим
 только в корне. Точные проверки приведены в справочнике.
 
-### Legacy-ключ `Effect`
+### Эффект отрисовки
 
-Effect отклоняется до разрешения входов, с маркером
-`FO_TEMPORARY_COMPAT(FofrmRetiredEffect, "2026-12-31")`.
-Эффект выбирает потребитель через [рендерер/прототип/GUI/скрипт](effect-format.md).
+Корневой `Effect = Effects/Water.fofx` задаёт картинке собственный
+[эффект](effect-format.md) отрисовки. Путь указывается от корня ресурсов,
+оканчивается на `.fofx` и допустим только в безымянной секции. Baker сохраняет его
+в ресурсе спрайта; клиент загружает эффект вместе со спрайтом и привязывает его к
+спрайту и ко всем кадрам листа, поэтому картинка рисуется с ним на карте, в Mapper
+и в GUI. Учитывается только собственный ключ дескриптора: ссылки `Frame`, `Frames`
+и `Source` приносят пиксели и тайминг, но не свой эффект.
+
+Предмет карты выбирает эффект в таком порядке: свойство `Item.SpriteEffect` (читается
+при создании и при каждом изменении), затем `Effect` картинки, затем эффект её прохода
+отрисовки (тайл, крыша, плоский предмет, предмет, криттер). Baker
+проверяет только форму пути; отсутствующий файл эффекта даёт ошибку, когда клиент
+загружает спрайт.
+
+```ini
+Frame = OpenWater_00.png
+Effect = Effects/Tile_Water.fofx
+```
 
 ## Устаревшие параметры имени файла
 
@@ -571,7 +586,7 @@ clickability или воспринимаемое скольжение ног.
 
 ## Состав importers и native-расширения
 
-PNG/TGA/FOFRM обязательны. Другие importers требуют отдельных `FO_IMAGE_*` [опций](../build/project-configuration.md#optional-native-components). Известный выключенный вход, включая nested FOFRM, сообщает путь и опцию. Соседние `ImageBaker-*.h/.cpp` закрывают палитры/helpers вместе; `ImageBaker-ZarDecoder` разделяют ZAR/TIL при включении любого из них.
+PNG/TGA/FOFRM обязательны. Другие importers требуют отдельных `FO_IMAGE_*` [опций](../build/project-configuration.md#optional-native-components). Соседние `ImageBaker-*.h/.cpp` закрывают палитры/helpers вместе; `ImageBaker-ZarDecoder` разделяют ZAR/TIL при включении любого из них.
 
 Native callbacks используют `ImageImport::FrameShot`, `FrameSequence`, `FrameCollection`, `LoadFunc` и `(string_view name, string_view options, FileReader reader, const ImageImport::Context& context)`. `context.Files` предоставляет соседние assets, `context.Resolve(path)` — nesting, третий аргумент `AddLoader` — выходное имя. Scheduling, meshes и serialization остаются у координатора. Stock client читает baked containers без source-декодеров; runtime extensions/container version сохраняются.
 
@@ -589,7 +604,7 @@ Native callbacks используют `ImageImport::FrameShot`, `FrameSequence`,
 ART заполняют Motion. Знаковые центры BAM и расчёт BBox/центра SPR заполняют Offset,
 включая повторные/shared-кадры; движения из этих координат не выводятся.
 Преобразования изображения сохраняют привязку и движение в заданных пикселях.
-SpriteResource v3 сохраняет размеры uint16 и движение int16; baker проверяет
+SpriteResource v4 сохраняет размеры uint16 и движение int16; baker проверяет
 диапазоны перед записью. Пользовательские native-загрузчики должны заменить
 прежние скалярные поля. FOFRM использует Motion/FrameMotions; Move/FrameMoves
 отклоняются до разрешения Source.

@@ -1,0 +1,56 @@
+# ModelShadow_Blur — the 3D model shadow mask blurred while it is composited into the model sprite frame.
+# Where: engine-internal, drawn once per blurred frame by the model sprite factory after the shadow mask and before the body passes; not a script-selectable slot.
+# How: a separable 9x9 Gaussian over mask texels -4..4 read by 5x5 bilinear fetches, each fetch covering a pair of texels per axis; ScriptValue[0] carries the near and far pair offsets in mask texels and the centre and near weights, ScriptValue[1].x the far weight, all computed by the factory for the requested sigma. The mask fills its whole texture and the sampler clamps to the edge, so a fetch past the mask repeats its edge. The output is black carrying the blurred coverage in alpha and replaces the cleared frame.
+# Profile: minimal — targets the lowest D3D feature level (no gl_FragCoord/derivative/dynamic-indexing features) so it runs on the weakest hardware.
+
+[Effect]
+Passes = 1
+BlendFunc = One Zero
+DepthWrite = False
+DepthFunc = Always
+
+[VertexShader]
+layout(set = 0, binding = 0, std140) uniform ProjBuf { mat4 ProjMatrix; };
+
+layout(location = 0) in vec3 InPosition;
+layout(location = 2) in vec2 InTexCoord;
+
+layout(location = 0) out vec2 TexCoord;
+
+void main(void)
+{
+    gl_Position = ProjMatrix * vec4(InPosition, 1.0);
+    TexCoord = InTexCoord;
+}
+
+[FragmentShader]
+layout(set = 1, binding = 0) uniform sampler2D MainTex;
+layout(set = 0, binding = 2, std140) uniform MainTexBuf { vec4 MainTexSize; };
+layout(set = 0, binding = 3, std140) uniform ScriptValueBuf { vec4 ScriptValue[MAX_SCRIPT_VALUES / 4]; };
+
+layout(location = 0) in vec2 TexCoord;
+
+layout(location = 0) out vec4 FragColor;
+
+// One kernel row: the centre texel and the two mirrored texel pairs along u
+float BlurRow(vec2 uv, vec4 kernel, float far_weight)
+{
+    vec2 near_step = vec2(kernel.x * MainTexSize.z, 0.0);
+    vec2 far_step = vec2(kernel.y * MainTexSize.z, 0.0);
+    float row = kernel.z * texture(MainTex, uv).a;
+    row += kernel.w * (texture(MainTex, uv + near_step).a + texture(MainTex, uv - near_step).a);
+    row += far_weight * (texture(MainTex, uv + far_step).a + texture(MainTex, uv - far_step).a);
+    return row;
+}
+
+void main(void)
+{
+    vec4 kernel = ScriptValue[0];
+    float far_weight = ScriptValue[1].x;
+    vec2 near_step = vec2(0.0, kernel.x * MainTexSize.w);
+    vec2 far_step = vec2(0.0, kernel.y * MainTexSize.w);
+    float coverage = kernel.z * BlurRow(TexCoord, kernel, far_weight);
+    coverage += kernel.w * (BlurRow(TexCoord + near_step, kernel, far_weight) + BlurRow(TexCoord - near_step, kernel, far_weight));
+    coverage += far_weight * (BlurRow(TexCoord + far_step, kernel, far_weight) + BlurRow(TexCoord - far_step, kernel, far_weight));
+    FragColor = vec4(0.0, 0.0, 0.0, coverage);
+}

@@ -43,6 +43,7 @@ import docs_prototype_format  # noqa: E402
 import docs_reference  # noqa: E402
 import docs_site  # noqa: E402
 import docs_snippets  # noqa: E402
+import docs_source_constants  # noqa: E402
 import docs_support_matrix  # noqa: E402
 import docs_text_format  # noqa: E402
 import docs_video  # noqa: E402
@@ -218,7 +219,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_snippets.py --check --external\n"
             "  documentation-site:\n"
             "    steps:\n"
-            "    - uses: ruby/setup-ruby@v1\n"
+            "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n"
             "      with:\n"
             "        working-directory: Workspace/Documentation\n"
             "    - run: python3 BuildTools/docs_site_build.py --site-dir Workspace/DocumentationSite\n"
@@ -226,9 +227,13 @@ class DocumentationValidatorTests(unittest.TestCase):
             "--json-output Workspace/docs-site-artifact-report.json\n"
             "    - run: npx playwright install --with-deps chromium\n"
             "    - run: npm run audit\n"
-            "    - uses: actions/upload-artifact@v4\n"
+            "    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n"
             "      with:\n"
-            "        path: Workspace/DocumentationSite/\n",
+            "        path: Workspace/DocumentationSite/\n"
+            "    - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1\n"
+            "  documentation-publish:\n"
+            "    steps:\n"
+            "    - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5\n",
             encoding="utf-8",
         )
         return temporary_directory, root
@@ -1365,6 +1370,8 @@ class DocumentationValidatorTests(unittest.TestCase):
             for entry in image_format_manifest[collection]:
                 for source in entry["source"]:
                     image_format_source_paths.add(source["path"])
+        # The baker and runtime sources are rendered with their resource-name constants inlined
+        image_format_source_paths.add(docs_source_constants.DEFAULTS_PATH)
         for relative_path in sorted(image_format_source_paths):
             source_path = BUILDTOOLS_DIR.parent / relative_path
             target_path = documentation_metadata.output_path(root, relative_path)
@@ -1678,8 +1685,8 @@ class DocumentationValidatorTests(unittest.TestCase):
                 "only in RenderIface event\n"
             ),
             video_manifest["sources"]["sprite_manager"]: (
-                "if (!region_from && !region_to) {}\n"
-                "width_to_i height_to_i\n"
+                "region_to ? *region_to : irect32 {}\n"
+                "copy.To.width > 0 ? copy.To : irect32(0, 0, width_to_i, height_to_i)\n"
             ),
             video_manifest["sources"]["third_party"]: (
                 "# Theora\n"
@@ -2343,8 +2350,81 @@ class DocumentationValidatorTests(unittest.TestCase):
 
         errors, _ = docs_validate.validate_documentation(root)
 
+        self.assertIn("GitHub Pages workflow job is missing: documentation-site", errors)
+        self.assertIn("GitHub Pages workflow job is missing: documentation-publish", errors)
+
+    def test_pages_workflow_jobs_must_use_the_publication_actions(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n",
+                "",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
         self.assertIn(
-            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@v1",
+            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_use_full_commit_shas(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
+                "ruby/setup-ruby@v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must use a full commit SHA: "
+            "documentation-site: ruby/setup-ruby@v1",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_name_their_release_tag(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8")
+            .replace(
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5",
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            )
+            .replace(
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-publish: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            errors,
+        )
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-site: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7",
             errors,
         )
 

@@ -14,6 +14,7 @@
 #include "MetadataRegistration.h"
 #include "ModelSprites.h"
 #include "ParticleSprites.h"
+#include "ResourceDefaults.h"
 #include "SpriteGeometryOverlay.h"
 
 FO_BEGIN_NAMESPACE
@@ -306,6 +307,8 @@ void MapperEngine::MapperMainLoop()
         cur_map->Process();
         ProcessRightMouseInertia();
     }
+
+    SprMngr.GetWindow()->GrabInput(MouseGrabRequested);
 
     DrawMapperFrame();
 
@@ -7845,19 +7848,10 @@ void MapperEngine::UpdateLocalConfigValue(CacheStorage& cache, string_view key, 
 
 auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>
 {
+#if FO_ENABLE_3D
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
 
-    if (ext != "fo3d") {
-        auto frames {CritterFrames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
-
-        if (frames) {
-            return frames;
-        }
-
-        return ResMngr.GetCritterDummyFrames();
-    }
-    else {
-#if FO_ENABLE_3D
+    if (ext == ResourceExtensions::Fo3d) {
         auto model_spr {GetCritterPreviewModelSpr(model_name, state_anim, action_anim, dir, layers3d)};
 
         if (model_spr) {
@@ -7865,11 +7859,18 @@ auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim sta
         }
 
         return ResMngr.GetCritterDummyFrames();
-#else
-        ignore_unused(layers3d);
-        throw NotEnabled3DException("3D submodule not enabled");
-#endif
     }
+#else
+    ignore_unused(layers3d);
+#endif
+
+    auto frames {CritterFrames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
+
+    if (frames) {
+        return frames;
+    }
+
+    return ResMngr.GetCritterDummyFrames();
 }
 
 #if FO_ENABLE_3D

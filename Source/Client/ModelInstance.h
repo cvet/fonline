@@ -38,6 +38,14 @@ enum class ModelAttachKind : uint8_t
     Model,
 };
 
+// Which passes of the model effects a sprite-frame draw submits; the blurred shadow is drawn alone, before the body
+enum class ModelSpritePasses : uint8_t
+{
+    All,
+    Shadow,
+    Body,
+};
+
 // A joint frame in sprite pixels: the origin and the tips of its unit X, Y and Z axes drawn at a fixed model-space length
 struct ModelAxisTips
 {
@@ -92,6 +100,7 @@ public:
     [[nodiscard]] auto IsAnimationPlaying() const -> bool;
     [[nodiscard]] auto GetDrawSize() const -> isize32;
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
+    [[nodiscard]] auto GetShadowBlur() const noexcept -> float32_t;
     [[nodiscard]] auto GetSpriteBounds() const -> optional<ModelSpriteBounds>;
     [[nodiscard]] auto GetDrawRect() const noexcept -> irect32 { return _drawRect; }
     [[nodiscard]] auto GetFramePivot() const noexcept -> ipos32 { return _framePivot; }
@@ -122,7 +131,7 @@ public:
     void SetSpeed(float32_t speed);
     void EnableShadow(bool enabled);
     void PoseSpriteFrame(bool advance_animation);
-    void DrawSpriteFrame();
+    void DrawSpriteFrame(ModelSpritePasses passes = ModelSpritePasses::All);
     auto PrepareSceneFrame(float32_t scale) -> bool;
     void DrawPreparedInScene(const mat44& proj);
     void DrawInScene(const mat44& proj, float32_t scale);
@@ -157,13 +166,16 @@ private:
         nptr<RenderEffect> DrawEffect {};
         unique_ptr<RenderDrawBuffer> MeshBuf;
         size_t EncapsulatedMeshCount {};
-        vector<ptr<MeshData>> Meshes {};
-        vector<uint32_t> MeshVertices {};
-        vector<uint32_t> MeshIndices {};
-        vector<int32_t> MeshAnimLayers {};
+        bool TwoSided {}; // Some batched mesh was opened by a cut, so its inner side is visible
         size_t CurBoneMatrix {};
         vector<SkinBinding> SkinBindings {};
         nptr<const MeshTexture> Textures[MODEL_MAX_TEXTURES] {};
+    };
+
+    struct ActiveCuts
+    {
+        vector<ptr<const ModelCutVolumeData>> Volumes {};
+        vector<ptr<const ModelSeverData>> Severs {};
     };
 
     auto CreateCombinedMesh() -> unique_ptr<CombinedMesh>;
@@ -187,22 +199,21 @@ private:
     auto MakeRootTransformation(ipos32 pos, float32_t scale, bool direct_scene) const -> mat44;
     void GenerateCombinedMeshes();
     void InvalidateCombinedMeshes() noexcept;
-    void FillCombinedMeshes(ptr<ModelInstance> cur);
+    void CollectActiveCuts(ptr<const ModelInstance> cur, ActiveCuts& cuts) const;
+    void FillCombinedMeshes(ptr<ModelInstance> cur, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     void ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot);
-    void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer);
-    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer);
-    void CutCombinedMeshes(ptr<const ModelInstance> cur);
-    void CutCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelCutData> cut);
+    void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
+    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided);
     void ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale);
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void InvalidateSceneFrame() noexcept;
     void Pose(float32_t scale, bool advance_animation);
-    void DrawPosed(bool draw_particles);
+    void DrawPosed(bool draw_particles, ModelSpritePasses passes);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
     void BuildRestWorldMatrices();
-    void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled);
+    void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes);
     void DrawAllParticles();
     void RefreshSceneParticleTransforms(const mat44& proj);
     void SetAnimData(ModelAnimationData& data, bool clear);
@@ -228,7 +239,7 @@ private:
     vector<unique_ptr<CombinedMesh>> _combinedMeshes {};
     size_t _actualCombinedMeshesCount {};
     uint64_t _combinedMeshGenerationRevision {};
-    bool _disableCulling {};
+    bool _clipBelowGround {}; // A cut or sever is active, so flying parts must not draw below the ground
     vector<unique_ptr<MeshInstance>> _allMeshes {};
     vector<bool> _allMeshesDisabled {};
     ptr<ModelInformation> _modelInfo;
@@ -260,7 +271,8 @@ private:
     timespan _animPosTime {};
     timespan _animDuration {};
     bool _allowMeshGeneration {};
-    vector<ptr<ModelCutData>> _allCuts {};
+    vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
+    vector<ptr<const ModelSeverData>> _allSevers {};
     function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> _animInitCallback {};
     bool _movementEnabled {};
     bool _isMoving {};

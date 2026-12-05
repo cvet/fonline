@@ -393,7 +393,7 @@ void ModelSpriteFactory::ClenupCache()
     }
 }
 
-auto ModelSpriteFactory::AcquireIntermediateRenderTarget(isize32 size) -> ptr<RenderTarget>
+auto ModelSpriteFactory::AcquireIntermediateRenderTarget(isize32 size, nptr<const RenderTarget> keep) -> ptr<RenderTarget>
 {
     FO_TRACE_ZONE(Model);
 
@@ -414,12 +414,19 @@ auto ModelSpriteFactory::AcquireIntermediateRenderTarget(isize32 size) -> ptr<Re
 
     uint64_t requested_pixels {numeric_cast<uint64_t>(size.width) * numeric_cast<uint64_t>(size.height)};
 
-    while (!_rtIntermediate.empty() && cached_pixels + requested_pixels > pixel_budget) {
+    // The kept target is still to be read by the caller, so it survives the eviction even over the budget
+    while (cached_pixels + requested_pixels > pixel_budget) {
+        auto retired_it {std::ranges::find_if(_rtIntermediate, [keep](ptr<RenderTarget> cached) { return nptr<const RenderTarget> {cached} != keep; })};
+
+        if (retired_it == _rtIntermediate.end()) {
+            break;
+        }
+
         _sprMngr->Flush();
-        ptr<RenderTarget> rt {_rtIntermediate.front()};
+        ptr<RenderTarget> rt {*retired_it};
         isize32 retired_size {rt->GetTexture()->Size};
         cached_pixels -= numeric_cast<uint64_t>(retired_size.width) * numeric_cast<uint64_t>(retired_size.height);
-        _rtIntermediate.erase(_rtIntermediate.begin());
+        _rtIntermediate.erase(retired_it);
         ReleaseIntermediateRenderTarget(rt);
     }
 
@@ -432,12 +439,54 @@ void ModelSpriteFactory::ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt)
 {
     FO_TRACE_ZONE(Model);
 
-    // DrawTexture stores this borrow after the immediate atlas blit; discard it before retiring its owner
-    if (auto effect {_effectMngr->Effects.FlushRenderTarget}; effect && effect->MainTex == nptr<const RenderTexture> {rt->GetTexture()}) {
-        effect->MainTex.reset();
+    // DrawTexture stores this borrow after the immediate draw; discard it before retiring its owner
+    ptr<const RenderTexture> texture {rt->GetTexture()};
+
+    for (nptr<RenderEffect> effect : {_effectMngr->Effects.FlushRenderTarget, _effectMngr->Effects.ModelShadowBlur}) {
+        if (effect && effect->MainTex == texture) {
+            effect->MainTex.reset();
+        }
     }
 
     _sprMngr->GetRtMngr().DeleteRenderTarget(rt);
+}
+
+auto ModelSpriteFactory::RenderShadowMask(ptr<ModelInstance> model, isize32 mask_size) -> ptr<RenderTarget>
+{
+    FO_TRACE_ZONE(Model);
+
+    // The frame projection fills any viewport, so the smaller target receives the same picture at the mask's resolution
+    ptr<RenderTarget> rt_mask {AcquireIntermediateRenderTarget(mask_size)};
+
+    _sprMngr->GetRtMngr().PushRenderTarget(rt_mask);
+    auto pop_mask_rt_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
+
+    // The shadow pass tests and writes depth, and a leased target still carries the previous draw's depth
+    _sprMngr->GetRtMngr().ClearCurrentRenderTarget(ucolor::clear, true);
+    model->DrawSpriteFrame(ModelSpritePasses::Shadow);
+    _sprMngr->GetRtMngr().PopRenderTarget();
+    pop_mask_rt_on_fail.release();
+
+    return rt_mask;
+}
+
+void ModelSpriteFactory::DrawBlurredShadow(ptr<const RenderTexture> mask, float32_t blur)
+{
+    FO_TRACE_ZONE(Model);
+
+    nptr<RenderEffect> effect {_effectMngr->Effects.ModelShadowBlur};
+    FO_VERIFY_AND_THROW(effect, "Model shadow blur effect is not loaded");
+
+    ModelShadowBlurKernel kernel {CalculateModelShadowBlurKernel(blur)};
+    auto& script_values {effect->ScriptValueBuf = RenderEffect::ScriptValueBuffer()};
+    script_values->ScriptValue[0] = kernel.PairOffsets[0];
+    script_values->ScriptValue[1] = kernel.PairOffsets[1];
+    script_values->ScriptValue[2] = kernel.Weights[0];
+    script_values->ScriptValue[3] = kernel.Weights[1];
+    script_values->ScriptValue[4] = kernel.Weights[2];
+
+    // The mask fills its whole texture and maps onto the whole frame; the clamped sampler repeats the mask's edge
+    _sprMngr->DrawTexture(mask, false, nullptr, nullptr, effect);
 }
 
 auto ModelSpriteFactory::LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>
@@ -516,23 +565,35 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     isize32 frame_size {render_frame_size.width * ModelInstance::FRAME_SCALE, render_frame_size.height * ModelInstance::FRAME_SCALE};
     FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, ModelInstance::FRAME_SCALE, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
 
-    ptr<RenderTarget> rt_model {AcquireIntermediateRenderTarget(frame_size)};
+    // The mask is drawn before the frame target is leased, and that lease keeps the mask for the blurred composite
+    nptr<RenderTarget> rt_shadow_mask {};
+    float32_t shadow_blur {model_spr->GetModel()->GetShadowBlur()};
+
+    if (shadow_blur > 0.0f) {
+        rt_shadow_mask = RenderShadowMask(model_spr->GetModel(), CalculateModelShadowMaskSize(render_frame_size, shadow_blur));
+    }
+
+    ptr<RenderTarget> rt_model {AcquireIntermediateRenderTarget(frame_size, rt_shadow_mask)};
 
     _sprMngr->GetRtMngr().PushRenderTarget(rt_model);
     auto pop_model_rt_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
     _sprMngr->GetRtMngr().ClearCurrentRenderTarget(ucolor::clear, true);
-    model_spr->GetModel()->DrawSpriteFrame();
+
+    if (rt_shadow_mask) {
+        DrawBlurredShadow(rt_shadow_mask->GetTexture(), shadow_blur);
+    }
+
+    model_spr->GetModel()->DrawSpriteFrame(rt_shadow_mask ? ModelSpritePasses::Body : ModelSpritePasses::All);
     _sprMngr->GetRtMngr().PopRenderTarget();
     pop_model_rt_on_fail.release();
 
     auto prepared_crop {model_spr->PrepareFrameCrop(render_frame_size, bounds)};
 
-    // Copy render
+    // Copy render; the frame's edge texels also fill the padding of the place
     int32_t l {iround<int32_t>(prepared_crop.AtlasRect.x * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().width))};
     int32_t t {iround<int32_t>(prepared_crop.AtlasRect.y * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().height))};
     int32_t w {iround<int32_t>(prepared_crop.AtlasRect.width * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().width))};
     int32_t h {iround<int32_t>(prepared_crop.AtlasRect.height * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().height))};
-    irect32 region_to {irect32(l, t, w, h)};
     float32_t frame_scale {numeric_cast<float32_t>(ModelInstance::FRAME_SCALE)};
     frect32 region_from {
         numeric_cast<float32_t>(prepared_crop.CropRect.x) * frame_scale,
@@ -543,9 +604,10 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
 
     _sprMngr->GetRtMngr().PushRenderTarget(prepared_crop.Atlas->GetRenderTarget());
     auto pop_atlas_rt_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
-    _sprMngr->DrawRenderTarget(rt_model, false, &region_from, &region_to);
+    _sprMngr->DrawRenderTargetCopies(rt_model, MakeAtlasPlaceCopies({l, t}, {w, h}, region_from));
     _sprMngr->GetRtMngr().PopRenderTarget();
     pop_atlas_rt_on_fail.release();
+
     model_spr->CommitFrameCrop(std::move(prepared_crop));
     model_spr->_requestedFrameSize.reset();
     request_redraw_on_fail.release();

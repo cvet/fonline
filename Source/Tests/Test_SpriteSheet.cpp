@@ -35,6 +35,7 @@ namespace
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
         writer.write<uint8_t>(numeric_cast<uint8_t>(GameSettings::MAP_DIR_COUNT));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
         for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
             writer.write<uint16_t>(uint16_t {3});
@@ -120,6 +121,7 @@ namespace
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
         writer.write<uint8_t>(numeric_cast<uint8_t>(timelines.size()));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
         for (size_t dir {0}; dir < timelines.size(); dir++) {
             uint64_t total {std::accumulate(timelines[dir].begin(), timelines[dir].end(), uint64_t {})};
@@ -181,7 +183,7 @@ namespace
             source->AddFile("art/critters/Testab.fofrm", std::move(sheet));
             source->AddFile("Quad.png", BakerTests::MakeMinimalBakedSprite(5, 7));
 
-            for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned"}) {
+            for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur"}) {
                 source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
                 source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
             }
@@ -399,6 +401,7 @@ TEST_CASE("SpriteSheetSharedCroppedFramesKeepLogicalAnchors", "[sprite]")
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(uint8_t {1});
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {3});
     writer.write<uint32_t>(uint32_t {300});
 

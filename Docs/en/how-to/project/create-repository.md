@@ -235,6 +235,10 @@ Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
 Server.DbStorage = Memory
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
+
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
 Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
@@ -267,6 +271,8 @@ InputDirs = Engine/Resources/Core Engine/Resources/Embedded
 IncludePatterns = **
 Bakers = Image Effect RawCopy
 ```
+
+An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so the config must author every setting the run needs. `Server.ProtoMapGridType` and `Server.MapInstanceGridType` have no valid zero value. Every server also needs `ServerNetwork.ChannelSecretKey`, because every connection runs the secure channel, in-process ones included, even with `ServerNetwork.DisableNetworking = True`. Create a throwaway local key before the first run with `python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub` and keep `Workspace/` out of version control; `Examples/MinimalProject` runs the same command from its `ProvisionStarterChannelKey` target. Production keys follow [Security and Secrets](../release/security-and-secrets.md).
 
 Create `VERSION` with a seed such as `0.1.0` before the first bake; `$FILE{VERSION}` is read relative to the directory of this file. Resource-pack fields, sub-config inheritance, precedence and `$FILE` behavior are owned by [Configure a Game Project](../build/project-configuration.md).
 
@@ -520,15 +526,15 @@ Rebuild with `ForceBakeResources` after changing pack membership, bakers or lang
 
 ## Validation checklist
 
-- [ ] `git submodule status Engine` shows the intended SHA without a `+` or `-` prefix, and that SHA is listed by `git -C Engine branch -r --contains <sha>` as published.
-- [ ] A fresh clone followed by `git submodule update --init --recursive Engine` reproduces the checkout, including on the CI runner image.
-- [ ] `Engine/` is not ignored, and `.gitmodules` records the URL form you chose.
-- [ ] `CMakeLists.txt` sets every required option, uses only declared option names, and calls all ten stages once in order.
-- [ ] `CMakeLists.txt` contains no `CopyTargetRuntimeToTarget` call for `<FO_DEV_NAME>_BakerLib`; copies of project runtime files live in a `Finalize Pre` hook.
-- [ ] `FO_DEV_NAME`, `FO_NICE_NAME`, the `.fomain` name and the presets agree.
-- [ ] `VERSION` exists and `Common.GameVersion` resolves from it.
-- [ ] `.gitignore` covers build, bake, lock, log and workspace output and no authored directory.
-- [ ] `.gitattributes` declares the line-ending policy and every binary format, and the LFS decision is recorded.
-- [ ] The default preset configures, and the smoke or bake target is green on every host you claim.
-- [ ] The smoke requires lifecycle markers and a zero exit code, not merely a started process.
-- [ ] A second clone passes the same commands without local state.
+- `git submodule status Engine` shows the intended SHA without a `+` or `-` prefix, and that SHA is listed by `git -C Engine branch -r --contains <sha>` as published.
+- A fresh clone followed by `git submodule update --init --recursive Engine` reproduces the checkout, including on the CI runner image.
+- `Engine/` is not ignored, and `.gitmodules` records the URL form you chose.
+- `CMakeLists.txt` sets every required option, uses only declared option names, and calls all ten stages once in order.
+- `CMakeLists.txt` contains no `CopyTargetRuntimeToTarget` call for `<FO_DEV_NAME>_BakerLib`; copies of project runtime files live in a `Finalize Pre` hook.
+- `FO_DEV_NAME`, `FO_NICE_NAME`, the `.fomain` name and the presets agree.
+- `VERSION` exists and `Common.GameVersion` resolves from it.
+- `.gitignore` covers build, bake, lock, log and workspace output and no authored directory.
+- `.gitattributes` declares the line-ending policy and every binary format, and the LFS decision is recorded.
+- The default preset configures, and the smoke or bake target is green on every host you claim.
+- The smoke requires lifecycle markers and a zero exit code, not merely a started process.
+- A second clone passes the same commands without local state.

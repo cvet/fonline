@@ -375,7 +375,8 @@ public:
 #if FO_ENABLE_3D
     // GLSL: uniform ModelBuf { vec4 LightColor; vec4 GroundPosition; mat4 WorldMatrices[MAX_BONES]; };
     //   LightColor       = RGBA tint of the current map light.
-    //   GroundPosition.xyz = world-space ground position; .w reserved (0).
+    //   GroundPosition.xyz = world-space ground position; .w = 0, or a model whose cut parts must not show below the
+    //                        ground plane: the tolerance under it, in the same units as the position.
     //   WorldMatrices    = per-bone skinning matrices, count == effect->MatrixCount.
     // (ModelInstance::DrawCombinedMesh in ModelInstance.cpp.)
     struct ModelBuffer
@@ -463,6 +464,10 @@ public:
     // missing object would drop the draw or fall back to a different mode instead of reporting the mismatch
     [[nodiscard]] auto ResolveCullMode() const -> CullModeType;
 
+    // Whether the current draw submits a pass: DisableShadow drops the shadow passes, ShadowPassesOnly keeps them alone.
+    // Without 3D support every pass is drawn
+    [[nodiscard]] auto IsPassDrawn(size_t pass) const -> bool;
+
     // Depth state the current draw resolves to, and the variant slot that state lives in. ResolveDepthVariantSlot
     // rejects a state the effect did not build, keeping device-object and immediate-state backends consistent
     [[nodiscard]] auto GetDepthWrite(size_t pass) const noexcept -> bool;
@@ -486,6 +491,7 @@ public:
 #if FO_ENABLE_3D
     nptr<RenderTexture> ModelTex[MODEL_MAX_TEXTURES] {};
     bool DisableShadow {};
+    bool ShadowPassesOnly {};
     size_t MatrixCount {};
 #endif
 

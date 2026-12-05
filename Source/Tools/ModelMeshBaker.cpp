@@ -8,6 +8,7 @@
 #include "Application.h"
 #include "ModelAnimationData.h"
 #include "ModelMeshData.h"
+#include "ResourceDefaults.h"
 
 #include "meshoptimizer.h"
 #include "ufbx.h"
@@ -122,7 +123,7 @@ void ModelMeshBaker::BakeFiles(const FileCollection& files, string_view target_p
         for (const auto& file_header : files) {
             string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-            if (ext != "fbx" && ext != "obj") {
+            if (ext != ResourceExtensions::Fbx && ext != ResourceExtensions::Obj) {
                 continue;
             }
             if (_context->HasBakeChecker() && !_context->CheckOutput(file_header.GetPath(), file_header.GetWriteTime())) {
@@ -135,7 +136,7 @@ void ModelMeshBaker::BakeFiles(const FileCollection& files, string_view target_p
     else {
         string ext {static_cast<string&&>(strex(target_path).get_file_extension())};
 
-        if (ext != "fbx" && ext != "obj") {
+        if (ext != ResourceExtensions::Fbx && ext != ResourceExtensions::Obj) {
             return;
         }
 

@@ -51,6 +51,7 @@ void MapSprite::Reset() noexcept
     _itemHitTestWhenHidden = false;
     _pSprOffsetOverride = nullptr;
     _clipX.reset();
+    _drawEffectOverride = nullptr;
 }
 
 auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
@@ -236,6 +237,11 @@ void MapSprite::ResetClipX() noexcept
     _clipX.reset();
 }
 
+void MapSprite::SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept
+{
+    _drawEffectOverride = effect_override;
+}
+
 void MapSprite::CreateExtraChain(ptr<MapSprite*> mspr)
 {
     FO_VERIFY_AND_THROW(!_extraChainRoot, "Extra chain root is already set");
@@ -341,6 +347,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_angle = 0;
     mspr->_mapProjected = false;
     mspr->_drawEffect = effect;
+    mspr->_drawEffectOverride = nullptr;
     mspr->_validCallback = callback;
     mspr->_itemOwner = nullptr;
     mspr->_itemHitTestWhenHidden = false;

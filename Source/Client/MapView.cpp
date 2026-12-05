@@ -50,6 +50,7 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     _viewSize = fsize32(_screenSize);
     _scrollCheckEnabled = true;
 
+    SetManualScrollSpeed(_engine->Settings->Hex.ScrollSpeed);
     SetSpritesZoom(1.0f);
     SetSpritesZoomTarget(1.0f);
     RefreshMinZoom();
@@ -287,7 +288,7 @@ void MapView::LoadStaticData()
     // Static items the map instance dropped are skipped outright: no view, no field entry, no sprite
     unordered_set<ident_t> removed_ids {CollectRemovedStaticItemIds()};
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", GetProtoId()))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", GetProtoId(), ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", GetProtoId());
@@ -391,7 +392,7 @@ auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, mpos source
         throw MapViewLoadException("Source area is outside the source map", map_pid, source_hex, source_size, source_map_size);
     }
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", map_pid))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", map_pid, ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", map_pid);
@@ -3435,16 +3436,18 @@ void MapView::ProcessScroll(timespan elapsed)
             return;
         }
 
-        if (is_enum_set(_manualScroll, ScrollDirection::Left)) {
+        ScrollDirection manual_scroll {GetManualScroll()};
+
+        if (is_enum_set(manual_scroll, ScrollDirection::Left)) {
             scroll.x -= 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Right)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Right)) {
             scroll.x += 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Up)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Up)) {
             scroll.y -= 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Down)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Down)) {
             scroll.y += 1.0f;
         }
 
@@ -3453,7 +3456,7 @@ void MapView::ProcessScroll(timespan elapsed)
         }
 
         float32_t zoom {GetSpritesZoom()};
-        float32_t scroll_step {numeric_cast<float32_t>(_engine->Settings->Hex.ScrollSpeed) / zoom * elapsed.to_sec<float32_t>()};
+        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * elapsed.to_sec<float32_t>()};
         scroll.x *= scroll_step;
         scroll.y *= scroll_step;
     }
@@ -4108,7 +4111,7 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
             ptr<const MapSprite> mspr {mspr_owner.as_ptr()};
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
-            if (!item || (mspr->IsHidden() && !mspr->IsItemHitTestWhenHidden())) {
+            if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {
                 continue;
             }
 

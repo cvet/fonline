@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 ---
 
 # Создание репозитория игры на FOnline
-<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"a0115f71cffdae30396d7a7088fd03a018343ea0b91e0de78df1da2d4143a8fe"} -->
+<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"980884d53b27f9599c3fff1586646c27f37bb433417280ce11f26da857649156"} -->
 Это руководство ведёт игровую команду от пустого каталога до репозитория,
 который конфигурируется, собирает ресурсы и проходит smoke-запуск на закреплённой
 ревизии движка. Здесь объясняется, чем владеет каждый корневой файл, как
@@ -321,6 +321,10 @@ Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
 Server.DbStorage = Memory
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
+
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
 Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
@@ -353,6 +357,19 @@ InputDirs = Engine/Resources/Core Engine/Resources/Embedded
 IncludePatterns = **
 Bakers = Image Effect RawCopy
 ```
+
+Неупакованный сервер стартует с нулевыми настройками: значения по умолчанию из
+`Settings.inc` не применяются, поэтому конфигурация должна задавать каждую
+настройку, нужную запуску. У `Server.ProtoMapGridType` и
+`Server.MapInstanceGridType` нет допустимого нулевого значения. Любому серверу
+нужен и `ServerNetwork.ChannelSecretKey`: каждое соединение, включая внутри
+процесса, работает через защищённый канал, даже при
+`ServerNetwork.DisableNetworking = True`. Создайте временный локальный ключ до
+первого запуска командой
+`python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub`
+и не добавляйте `Workspace/` в систему контроля версий; `Examples/MinimalProject`
+выполняет ту же команду в цели `ProvisionStarterChannelKey`. Рабочие ключи
+выпускаются по [Безопасности и секретам](../release/security-and-secrets.md).
 
 Создайте `VERSION` с начальным значением, например `0.1.0`, до первой сборки
 ресурсов; `$FILE{VERSION}` читается относительно каталога этого файла. Поля
@@ -696,26 +713,26 @@ Studio; при написании этого руководства он не д
 
 ## Контрольный список проверки
 
-- [ ] `git submodule status Engine` показывает нужный SHA без префикса `+` или
+- `git submodule status Engine` показывает нужный SHA без префикса `+` или
   `-`, и этот SHA указан в выводе `git -C Engine branch -r --contains <sha>`
   как опубликованный.
-- [ ] Свежий клон с последующим `git submodule update --init --recursive Engine`
+- Свежий клон с последующим `git submodule update --init --recursive Engine`
   воспроизводит checkout, в том числе на образе CI-раннера.
-- [ ] `Engine/` не игнорируется, а `.gitmodules` записывает выбранную вами форму
+- `Engine/` не игнорируется, а `.gitmodules` записывает выбранную вами форму
   URL.
-- [ ] `CMakeLists.txt` задаёт каждую обязательную опцию, использует только
+- `CMakeLists.txt` задаёт каждую обязательную опцию, использует только
   объявленные имена опций и вызывает все десять стадий по одному разу по порядку.
-- [ ] `CMakeLists.txt` не содержит вызова `CopyTargetRuntimeToTarget` для
+- `CMakeLists.txt` не содержит вызова `CopyTargetRuntimeToTarget` для
   `<FO_DEV_NAME>_BakerLib`; копирование файлов среды выполнения проекта
   находится в hook `Finalize Pre`.
-- [ ] `FO_DEV_NAME`, `FO_NICE_NAME`, имя `.fomain` и presets согласованы.
-- [ ] `VERSION` существует, и `Common.GameVersion` берётся из него.
-- [ ] `.gitignore` покрывает вывод сборки, сборки ресурсов, lock-файлы, логи и
+- `FO_DEV_NAME`, `FO_NICE_NAME`, имя `.fomain` и presets согласованы.
+- `VERSION` существует, и `Common.GameVersion` берётся из него.
+- `.gitignore` покрывает вывод сборки, сборки ресурсов, lock-файлы, логи и
   рабочее пространство и не затрагивает ни один авторский каталог.
-- [ ] `.gitattributes` объявляет политику окончаний строк и каждый бинарный
+- `.gitattributes` объявляет политику окончаний строк и каждый бинарный
   формат, а решение по LFS зафиксировано.
-- [ ] Preset по умолчанию конфигурируется, а smoke-цель или цель сборки ресурсов
+- Preset по умолчанию конфигурируется, а smoke-цель или цель сборки ресурсов
   зелёная на каждом заявленном хосте.
-- [ ] Smoke требует маркеры жизненного цикла и нулевой код выхода, а не просто
+- Smoke требует маркеры жизненного цикла и нулевой код выхода, а не просто
   запущенный процесс.
-- [ ] Второй клон проходит те же команды без локального состояния.
+- Второй клон проходит те же команды без локального состояния.

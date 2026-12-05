@@ -412,6 +412,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-common-cachepath-4701b03283"></a>
 - [`symbol-setting-common-common-cachepath-4701b03283`](../../en/reference/script-api/settings.md#symbol-setting-common-common-cachepath-4701b03283)
 
+<a id="symbol-setting-common-common-fatalonreportederror-0829ebde44"></a>
+- [`symbol-setting-common-common-fatalonreportederror-0829ebde44`](../../en/reference/script-api/settings.md#symbol-setting-common-common-fatalonreportederror-0829ebde44)
+
 <a id="symbol-setting-common-common-gamename-30a49525a3"></a>
 - [`symbol-setting-common-common-gamename-30a49525a3`](../../en/reference/script-api/settings.md#symbol-setting-common-common-gamename-30a49525a3)
 
@@ -770,6 +773,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-render-modelprojfactor-09f40882dc"></a>
 - [`symbol-setting-common-render-modelprojfactor-09f40882dc`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelprojfactor-09f40882dc)
+
+<a id="symbol-setting-common-render-modelshadowblur-dd576c0cf0"></a>
+- [`symbol-setting-common-render-modelshadowblur-dd576c0cf0`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelshadowblur-dd576c0cf0)
 
 <a id="symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1"></a>
 - [`symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1)

@@ -14,15 +14,20 @@
 #include "ModelInstance.h"
 #include "ModelManager.h"
 #include "ModelMeshData.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
 
 static constexpr size_t BAKED_STRING_MIN_SIZE {sizeof(uint32_t)};
-static constexpr size_t BAKED_MODEL_DESCRIPTION_LINK_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE + 2 * sizeof(uint8_t) + 10 * sizeof(float32_t) + 5 * sizeof(uint32_t)};
-static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_MIN_SIZE {BAKED_STRING_MIN_SIZE + sizeof(uint32_t) + sizeof(uint32_t) + 3 * BAKED_STRING_MIN_SIZE + sizeof(uint8_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_LINK_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE + 2 * sizeof(uint8_t) + 10 * sizeof(float32_t) + 6 * sizeof(uint32_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_VOLUME_MIN_SIZE {2 * sizeof(uint32_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_SHAPE_SIZE {sizeof(uint8_t) + sizeof(mat44)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_SEVER_MIN_SIZE {BAKED_STRING_MIN_SIZE + sizeof(uint32_t)};
 static constexpr size_t BAKED_MODEL_DESCRIPTION_ANIM_ENTRY_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE};
 static constexpr size_t BAKED_MODEL_LINK_ANIMATION_BOUNDS_SIZE {2 * sizeof(int32_t) + 6 * sizeof(float32_t)};
+
+static void CollectModelSubtreeBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& names);
 
 ModelInformation::ModelInformation(ptr<ModelManager> model_mngr) :
     _modelMngr {model_mngr}
@@ -43,7 +48,7 @@ auto ModelInformation::Load(string_view name) -> bool
     }
 
     // Load fonline 3d file
-    if (ext == "fo3d") {
+    if (ext == ResourceExtensions::Fo3d) {
         // Load main fo3d file
         auto fo3d {_modelMngr->_resources->ReadFile(name)};
 
@@ -214,70 +219,38 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
         FO_VERIFY_AND_THROW(FindModelBone(_hierarchy->_rootBone, bone_name), "Fast transition bone was not found in a baked model description", bone_name, name);
     }
 
-    auto append_cut_info {[this](ModelAnimationData& link, const BakedModelDescriptionCutInfo& raw_cut) {
-        auto area {_modelMngr->GetHierarchy(raw_cut.FileName)};
-        FO_VERIFY_AND_THROW(area, "Cut file was not found", raw_cut.FileName);
-
-        auto cut_holder {safe_alloc::make_unique<ModelCutData>()};
-        auto cut {cut_holder.as_ptr()};
-        _cutData.emplace_back(std::move(cut_holder));
-
-        link.CutInfo.emplace_back(cut);
-        cut->Layers = raw_cut.Layers;
-        cut->UnskinBone1 = !raw_cut.UnskinBone1.empty() ? _modelMngr->GetBoneHashedString(raw_cut.UnskinBone1) : hstring {};
-        cut->UnskinBone2 = !raw_cut.UnskinBone2.empty() ? _modelMngr->GetBoneHashedString(raw_cut.UnskinBone2) : hstring {};
-        cut->RevertUnskinShape = raw_cut.RevertUnskinShape;
-
-        hstring unskin_shape_name {};
-
-        if (cut->UnskinBone1 && cut->UnskinBone2 && !raw_cut.UnskinShape.empty()) {
-            unskin_shape_name = _modelMngr->GetBoneHashedString(raw_cut.UnskinShape);
-            bool unskin_shape_found {false};
-
-            for (ptr<ModelBone> bone : area->_allDrawBones) {
-                if (unskin_shape_name == bone->Name) {
-                    auto mesh {bone->AttachedMesh ? make_nptr(&*bone->AttachedMesh) : nullptr};
-                    cut->UnskinShape = CreateCutShape(mesh);
-                    unskin_shape_found = true;
-                    break;
-                }
-            }
-
-            FO_VERIFY_AND_THROW(unskin_shape_found, "Unskin shape was not found in a cut file", raw_cut.UnskinShape, raw_cut.FileName);
+    // Cut volumes arrive baked; a sever resolves its subtree against this description's own skeleton
+    auto append_cuts {[this](ModelAnimationData& data, BakedModelDescriptionLink& link) {
+        for (ModelCutVolumeData& volume : link.CutVolumes) {
+            auto volume_holder {safe_alloc::make_unique<ModelCutVolumeData>(std::move(volume))};
+            data.CutVolumes.emplace_back(volume_holder.as_ptr());
+            _cutVolumes.emplace_back(std::move(volume_holder));
         }
 
-        for (const string& shape : raw_cut.Shapes) {
-            hstring shape_name {!shape.empty() ? _modelMngr->GetBoneHashedString(shape) : hstring {}};
-            bool shape_found {false};
+        for (const BakedModelDescriptionSever& raw_sever : link.Severs) {
+            hstring bone_name {_modelMngr->GetBoneHashedString(raw_sever.Bone)};
+            nptr<const ModelBone> bone {FindModelBone(_hierarchy->_rootBone, bone_name)};
+            FO_VERIFY_AND_THROW(bone, "Sever bone was not found in the model hierarchy", raw_sever.Bone, _fileName);
 
-            for (ptr<ModelBone> bone : area->_allDrawBones) {
-                if ((!shape_name || shape_name == bone->Name) && bone->Name != unskin_shape_name) {
-                    auto mesh {bone->AttachedMesh ? make_nptr(&*bone->AttachedMesh) : nullptr};
-                    cut->Shapes.emplace_back(CreateCutShape(mesh));
-                    shape_found = true;
-                }
-            }
-
-            FO_VERIFY_AND_THROW(shape_found, "Cut shape was not found in a cut file", !shape.empty() ? shape : string {"All"}, raw_cut.FileName);
+            auto sever_holder {safe_alloc::make_unique<ModelSeverData>()};
+            sever_holder->Layers = raw_sever.Layers;
+            sever_holder->Bone = bone_name;
+            CollectModelSubtreeBoneNames(bone.as_ptr(), sever_holder->SubtreeBones);
+            data.Severs.emplace_back(sever_holder.as_ptr());
+            _severs.emplace_back(std::move(sever_holder));
         }
-
-        FO_VERIFY_AND_THROW(!cut->Shapes.empty(), "Cut file produced no cut shapes", raw_cut.FileName);
     }};
 
     _animDataDefault = std::move(default_link.Data);
 
-    for (const BakedModelDescriptionCutInfo& cut : default_link.CutInfo) {
-        append_cut_info(_animDataDefault, cut);
-    }
+    append_cuts(_animDataDefault, default_link);
 
     _animData.reserve(links.size());
 
     for (BakedModelDescriptionLink& link : links) {
         link.Data.Id = ++_modelMngr->_linkId;
 
-        for (const BakedModelDescriptionCutInfo& cut : link.CutInfo) {
-            append_cut_info(link.Data, cut);
-        }
+        append_cuts(link.Data, link);
 
         // Attachment boxes arrive keyed by state/action and are re-keyed to the clip index the runtime asks with,
         // the same way the model's own animation bounds are, so a pose can claim its own box instead of the union
@@ -554,12 +527,20 @@ auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string
         link.Data.EffectInfo.emplace_back(std::move(effect_name), !mesh_name.empty() ? _modelMngr->GetBoneHashedString(mesh_name) : hstring {});
     }
 
-    uint32_t cut_count {reader.read<uint32_t>()};
-    VerifyModelBakedCountFitsData(reader, cut_count, BAKED_MODEL_DESCRIPTION_CUT_MIN_SIZE, "cut entries", context);
-    link.CutInfo.reserve(cut_count);
+    uint32_t cut_volume_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, cut_volume_count, BAKED_MODEL_DESCRIPTION_CUT_VOLUME_MIN_SIZE, "cut volumes", context);
+    link.CutVolumes.reserve(cut_volume_count);
 
-    for (uint32_t i {0}; i < cut_count; i++) {
-        link.CutInfo.emplace_back(ReadBakedModelDescriptionCutInfo(reader));
+    for (uint32_t i {0}; i < cut_volume_count; i++) {
+        link.CutVolumes.emplace_back(ReadBakedModelDescriptionCutVolume(reader, context));
+    }
+
+    uint32_t sever_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, sever_count, BAKED_MODEL_DESCRIPTION_SEVER_MIN_SIZE, "severs", context);
+    link.Severs.reserve(sever_count);
+
+    for (uint32_t i {0}; i < sever_count; i++) {
+        link.Severs.emplace_back(ReadBakedModelDescriptionSever(reader, context));
     }
 
     uint8_t has_geometry_value {reader.read<uint8_t>()};
@@ -594,17 +575,55 @@ auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string
     return link;
 }
 
-auto ModelInformation::ReadBakedModelDescriptionCutInfo(data_reader& reader) const -> ModelInformation::BakedModelDescriptionCutInfo
+auto ModelInformation::ReadBakedModelDescriptionCutVolume(data_reader& reader, string_view context) const -> ModelCutVolumeData
 {
-    BakedModelDescriptionCutInfo cut {};
-    cut.FileName = reader.read_string();
-    cut.Layers = reader.read_sized_object_vector<int32_t>();
-    cut.Shapes = reader.read_string_vector();
-    cut.UnskinBone1 = reader.read_string();
-    cut.UnskinBone2 = reader.read_string();
-    cut.UnskinShape = reader.read_string();
-    cut.RevertUnskinShape = reader.read<uint8_t>() != 0;
-    return cut;
+    ModelCutVolumeData volume {};
+    volume.Layers = reader.read_sized_object_vector<int32_t>();
+    FO_VERIFY_AND_THROW(!volume.Layers.empty(), "Baked cut volume has no layers", context);
+
+    for (int32_t layer : volume.Layers) {
+        FO_VERIFY_AND_THROW(layer >= 0 && layer < numeric_cast<int32_t>(MODEL_LAYERS_COUNT), "Baked cut volume layer is out of range", context, layer);
+    }
+
+    uint32_t shape_count {reader.read<uint32_t>()};
+    FO_VERIFY_AND_THROW(shape_count != 0, "Baked cut volume has no shapes", context);
+    VerifyModelBakedCountFitsData(reader, shape_count, BAKED_MODEL_DESCRIPTION_CUT_SHAPE_SIZE, "cut shapes", context);
+    volume.Shapes.reserve(shape_count);
+
+    for (uint32_t i {0}; i < shape_count; i++) {
+        uint8_t kind {reader.read<uint8_t>()};
+        FO_VERIFY_AND_THROW(kind <= static_cast<uint8_t>(ModelCutShapeKind::Box), "Baked cut shape kind is unknown", context, kind);
+
+        mat44 model_to_unit {reader.read<mat44>()};
+        bool finite {true};
+
+        for (int32_t column {0}; column < 4; column++) {
+            for (int32_t row {0}; row < 4; row++) {
+                finite = finite && std::isfinite(model_to_unit[column][row]);
+            }
+        }
+
+        FO_VERIFY_AND_THROW(finite, "Baked cut shape transform is not finite", context);
+
+        volume.Shapes.emplace_back(ModelCutShape {.Kind = static_cast<ModelCutShapeKind>(kind), .ModelToUnit = model_to_unit});
+    }
+
+    return volume;
+}
+
+auto ModelInformation::ReadBakedModelDescriptionSever(data_reader& reader, string_view context) const -> BakedModelDescriptionSever
+{
+    BakedModelDescriptionSever sever {};
+    sever.Bone = reader.read_string();
+    sever.Layers = reader.read_sized_object_vector<int32_t>();
+    FO_VERIFY_AND_THROW(!sever.Bone.empty(), "Baked sever has no bone", context);
+    FO_VERIFY_AND_THROW(!sever.Layers.empty(), "Baked sever has no layers", context, sever.Bone);
+
+    for (int32_t layer : sever.Layers) {
+        FO_VERIFY_AND_THROW(layer >= 0 && layer < numeric_cast<int32_t>(MODEL_LAYERS_COUNT), "Baked sever layer is out of range", context, sever.Bone, layer);
+    }
+
+    return sever;
 }
 
 auto ModelInformation::ReadBakedModelDescriptionAnimationEntry(data_reader& reader) const -> ModelInformation::BakedModelDescriptionAnimationEntry
@@ -816,62 +835,13 @@ auto ModelInformation::CreateInstance() -> unique_ptr<ModelInstance>
     return model;
 }
 
-auto ModelInformation::CreateCutShape(ptr<const MeshData> mesh) const -> ModelCutData::Shape
+static void CollectModelSubtreeBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& names)
 {
-    FO_VERIFY_AND_THROW(!mesh->Vertices.empty(), "Cut mesh has no vertices");
+    names.emplace(bone->Name);
 
-    ModelCutData::Shape shape {};
-    shape.GlobalTransformationMatrix = mesh->Owner->GlobalTransformationMatrix;
-
-    if (mesh->Vertices.size() != 36) {
-        shape.IsSphere = true;
-
-        // Evaluate sphere radius
-        float32_t vmin {mesh->Vertices[0].Position.x};
-        float32_t vmax {mesh->Vertices[0].Position.x};
-
-        for (size_t i {0}; i < mesh->Vertices.size(); i++) {
-            const Vertex3D& v {mesh->Vertices[i]};
-            vmin = std::min(v.Position.x, vmin);
-            vmax = std::max(v.Position.x, vmax);
-        }
-
-        shape.SphereRadius = (vmax - vmin) / 2.0f;
+    for (size_t i {0}; i < bone->Children.size(); i++) {
+        CollectModelSubtreeBoneNames(ptr<const ModelBone>(bone->Children[i]), names);
     }
-    else {
-        shape.IsSphere = false;
-
-        // Calculate bounding box size
-        float32_t vmin[3] {};
-        float32_t vmax[3] {};
-
-        for (size_t i {0}, j {mesh->Vertices.size()}; i < j; i++) {
-            const Vertex3D& v {mesh->Vertices[i]};
-
-            if (i == 0) {
-                vmin[0] = vmax[0] = v.Position.x;
-                vmin[1] = vmax[1] = v.Position.y;
-                vmin[2] = vmax[2] = v.Position.z;
-            }
-            else {
-                vmin[0] = std::max(vmin[0], v.Position.x);
-                vmin[1] = std::max(vmin[1], v.Position.y);
-                vmin[2] = std::max(vmin[2], v.Position.z);
-                vmax[0] = std::min(vmax[0], v.Position.x);
-                vmax[1] = std::min(vmax[1], v.Position.y);
-                vmax[2] = std::min(vmax[2], v.Position.z);
-            }
-        }
-
-        shape.BBoxMin.x = vmin[0];
-        shape.BBoxMin.y = vmin[1];
-        shape.BBoxMin.z = vmin[2];
-        shape.BBoxMax.x = vmax[0];
-        shape.BBoxMax.y = vmax[1];
-        shape.BBoxMax.z = vmax[2];
-    }
-
-    return shape;
 }
 
 FO_END_NAMESPACE

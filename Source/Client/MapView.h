@@ -181,8 +181,7 @@ public:
     [[nodiscard]] auto GetScreenSize() const noexcept -> isize32 { return _screenSize; }
     [[nodiscard]] auto GetField(mpos hex) noexcept -> const Field& { return _hexField->GetCellForReading(hex); }
     [[nodiscard]] auto IsHexToDraw(mpos hex) const noexcept -> bool { return _hexField->GetCellForReading(hex).IsView; }
-    [[nodiscard]] auto IsManualScrolling() const noexcept -> bool { return _manualScroll != ScrollDirection::None; }
-    [[nodiscard]] auto GetManualScroll() const noexcept -> ScrollDirection { return _manualScroll; }
+    [[nodiscard]] auto IsManualScrolling() const noexcept -> bool { return GetManualScroll() != ScrollDirection::None; }
     [[nodiscard]] auto GetVisibleLayers() const noexcept -> MapLayers { return _visibleLayers; }
     [[nodiscard]] auto IsLayerVisible(MapLayers layer) const noexcept -> bool { return is_enum_set(_visibleLayers, layer); }
     [[nodiscard]] auto IsAutoScrolling() const noexcept -> bool { return _autoScrollActive; }
@@ -244,7 +243,6 @@ public:
     void ScrollToHex(mpos hex, ipos16 hex_offset, int32_t speed, bool can_stop);
     void ApplyScrollOffset(ipos32 offset, int32_t speed, bool can_stop);
     void SetExtraScrollOffset(fpos32 offset);
-    void SetManualScroll(ScrollDirection dirs) noexcept { _manualScroll = dirs; }
     void InstantScroll(fpos32 scroll);
     void InstantScrollTo(mpos center_hex);
     void SetViewArea(mpos hex, int32_t radius);
@@ -420,7 +418,6 @@ private:
     fpos32 _extraScrollOffset {};
     timespan _scrollDtAccum {};
 
-    ScrollDirection _manualScroll {};
     MapLayers _visibleLayers {MapLayers::All};
     bool _autoScrollActive {};
     bool _autoScrollCanStop {};

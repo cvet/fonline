@@ -70,6 +70,12 @@ static auto ReadSpriteResourceDirections(const_span<uint8_t> data, optional<int3
     FO_VERIFY_AND_THROW(!selected_direction.has_value() || (*selected_direction >= 0 && *selected_direction < numeric_cast<int32_t>(count)), "Sprite resource direction is out of range", selected_direction.value_or(0), count);
 
     SpriteResourceData result {};
+
+    size_t effect_length {numeric_cast<size_t>(reader.ReadLEUInt16())};
+    FO_VERIFY_AND_THROW(effect_length <= reader.GetSize() - reader.GetCurPos(), "Sprite resource effect path is truncated", effect_length);
+    result.Effect.resize(effect_length);
+    reader.ReadObjectArray(span<char> {result.Effect.data(), effect_length});
+
     result.Animation.Sprite.emplace();
     auto& info {*result.Animation.Sprite};
     size_t result_count {selected_direction.has_value() ? size_t {1} : numeric_cast<size_t>(count)};

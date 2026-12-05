@@ -18,6 +18,8 @@ REQUIRED_REMOTE_CALL_IDS = {
     "script.remote-call.server.StarterPing",
 }
 TIMEOUT_SECONDS = 60
+METADATA_FILE_MAGIC = 0x46444D46  # "FMDF"
+CHANNEL_SECRET = Path("Workspace/StarterChannel.key")
 
 
 def write_process_output(output: str) -> None:
@@ -46,6 +48,12 @@ def decode_metadata(data: bytes) -> dict[str, list[list[str]]]:
         raw = view[offset : offset + size].tobytes()
         offset += size
         return raw.decode("utf-8")
+
+    # Fixed file header: u32 marker, u16 layout version, u16 length of the metadata version string and the string
+    if read("<I", "file marker") != METADATA_FILE_MAGIC:
+        raise ValueError("metadata does not start with the file marker")
+    read("<H", "file layout version")
+    read_text(read("<H", "metadata version length"), "metadata version")
 
     sections: dict[str, list[list[str]]] = {}
     for section_index in range(read("<H", "section count")):
@@ -115,6 +123,14 @@ def main() -> int:
     server = Path(sys.argv[1]).resolve()
     config = Path(sys.argv[2]).resolve()
     metadata_paths = [Path(value).resolve() for value in sys.argv[3:]]
+
+    if not (config.parent / CHANNEL_SECRET).is_file():
+        print(
+            f"[starter-smoke] missing {CHANNEL_SECRET}; build BakeResources or RunStarterSmoke so ProvisionStarterChannelKey creates it",
+            file=sys.stderr,
+        )
+        return 1
+
     command = [str(server), "-ApplyConfig", str(config), "-ApplySubConfig", "StarterSmoke"]
 
     try:

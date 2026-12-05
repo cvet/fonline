@@ -231,7 +231,10 @@ an animation list, and the 3D model hierarchy.
    horizontal drag. A 2D critter snaps to its directional frames; a 3D model
    turns continuously.
 6. Select `Idle`, then each required state/action pair. Disable `Loop` to
-   prove a one-shot finishes and returns to idle.
+   prove a one-shot finishes and returns to idle. The animation list has a
+   `Sort by name` toggle (rows ordered by the displayed `state / action`
+   label, kept across runs) and a `Search` field that narrows the rows by a
+   case-insensitive part of the label.
 7. Enable `Root`, `Name level`, `Draw rect`, and `View rect` as needed to
    inspect anchors and authored bounds.
 8. For a 3D model, compare atlas-backed sprite rendering with `Direct draw`,
@@ -266,6 +269,12 @@ written to the application log.
 - off renders the normal cached atlas sprite and magnifies its pixels;
 - on draws geometry directly into the preview and applies zoom as model
   scale.
+
+The atlas path blends the magnified frame with its own alpha, exactly as the
+game blends the cached sprite over the map. The direct path renders into a
+preview target that the window blends once more, so its translucent pixels —
+the shadow, particles — look lighter than in the game; judge opacity by the
+atlas path or in a client scene.
 
 The direct path is useful for geometry inspection, but the atlas path remains
 the closer representation of ordinary cached gameplay drawing.
@@ -508,11 +517,11 @@ The viewers persist their layout and review state on clean shutdown:
 |---|---|---|
 | ImGui layout | ImGui layout | ImGui layout |
 | zoom and direction | zoom and direction | zoom, layers, and grid |
-| direct-draw and loop toggles | seed, loop, and prewarm | tab and list width |
+| direct-draw, loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
 | root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
 | last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
-Filter text, pan, active clip, enabled hierarchy markers, a transient
+Filter and search text, pan, active clip, enabled hierarchy markers, a transient
 particle `Draw in scene` override, and the geometry try-on state are not
 persisted. A saved geometry selection that no longer exists is dropped; a saved
 figure critter that no longer exists falls back to the silhouette, a saved

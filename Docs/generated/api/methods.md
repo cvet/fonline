@@ -645,6 +645,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7"></a>
 - [`symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7)
 
+<a id="symbol-script-method-client-game-setmousegrab-89071f0e10"></a>
+- [`symbol-script-method-client-game-setmousegrab-89071f0e10`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousegrab-89071f0e10)
+
 <a id="symbol-script-method-client-game-setmousepos-5a79d57ce3"></a>
 - [`symbol-script-method-client-game-setmousepos-5a79d57ce3`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousepos-5a79d57ce3)
 
@@ -909,9 +912,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-map-getitemsonhex-ca81df60b2"></a>
 - [`symbol-script-method-client-map-getitemsonhex-ca81df60b2`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-getitemsonhex-ca81df60b2)
 
-<a id="symbol-script-method-client-map-getmanualscroll-2ce16a5c20"></a>
-- [`symbol-script-method-client-map-getmanualscroll-2ce16a5c20`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-getmanualscroll-2ce16a5c20)
-
 <a id="symbol-script-method-client-map-getpath-11a78e57794a1f73-b9e79282da"></a>
 - [`symbol-script-method-client-map-getpath-11a78e57794a1f73-b9e79282da`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-getpath-11a78e57794a1f73-b9e79282da)
 
@@ -995,9 +995,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-map-sethiddenroof-6abaff8914"></a>
 - [`symbol-script-method-client-map-sethiddenroof-6abaff8914`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-sethiddenroof-6abaff8914)
-
-<a id="symbol-script-method-client-map-setmanualscroll-1e8fd79f50"></a>
-- [`symbol-script-method-client-map-setmanualscroll-1e8fd79f50`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-setmanualscroll-1e8fd79f50)
 
 <a id="symbol-script-method-client-map-setscreensize-a9d374f794"></a>
 - [`symbol-script-method-client-map-setscreensize-a9d374f794`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-setscreensize-a9d374f794)

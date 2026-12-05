@@ -244,6 +244,67 @@ static void AddTestModel(BakerTests::TestRig& rig, string_view file_name, string
     rig.AddBakedFile(file_name, MakeTestBakedModel(root_bone, attached_mesh, diffuse_texture, skin_bone_names), write_time);
 }
 
+// A static cut shape: a box keeps only the corners of its bounds, an octahedron is the smallest exact ellipsoid fit
+static auto MakeTestBakedCutVolume(string_view shape_name, bool box, vec3 center = vec3 {0.0f}, vec3 half_extent = vec3 {1.0f}) -> vector<uint8_t>
+{
+    vector<uint8_t> data {};
+    data_writer writer {data};
+
+    WriteModelMeshHeader(writer);
+    writer.write_string(shape_name);
+
+    mat44 matrix {1.0f};
+    writer.write<mat44>(matrix);
+    writer.write<mat44>(matrix);
+    writer.write<uint8_t>(uint8_t {1});
+
+    vector<ModelMeshVertexData> vertices {};
+    vector<ModelMeshIndexData> indices {};
+
+    if (box) {
+        for (int32_t corner {0}; corner < 8; corner++) {
+            ModelMeshVertexData& vertex {vertices.emplace_back()};
+            vertex.Position = center + half_extent * vec3 {(corner & 1) != 0 ? 1.0f : -1.0f, (corner & 2) != 0 ? 1.0f : -1.0f, (corner & 4) != 0 ? 1.0f : -1.0f};
+        }
+
+        indices = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
+    }
+    else {
+        for (int32_t axis {0}; axis < 3; axis++) {
+            for (float32_t sign : {1.0f, -1.0f}) {
+                ModelMeshVertexData& vertex {vertices.emplace_back()};
+                vertex.Position = center;
+                vertex.Position[axis] += sign * half_extent[axis];
+            }
+        }
+
+        indices = {0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5};
+    }
+
+    for (ModelMeshVertexData& vertex : vertices) {
+        vertex.BlendWeights[0] = 1.0f;
+    }
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(vertices.size())); // Vertices
+    writer.write_object_vector(vertices);
+    writer.write<uint32_t>(numeric_cast<uint32_t>(indices.size())); // Indices
+    writer.write_object_vector(indices);
+    writer.write_string({});
+    writer.write<uint32_t>(uint32_t {1}); // Skin bones
+    writer.write_string({});
+    writer.write<uint32_t>(uint32_t {1}); // Skin bone offsets
+    writer.write<mat44>(matrix);
+    writer.write<uint32_t>(uint32_t {0}); // Children
+
+    return data;
+}
+
+static void AddTestCutVolume(BakerTests::TestRig& rig, string_view file_name, string_view shape_name, bool box, vec3 center = vec3 {0.0f}, vec3 half_extent = vec3 {1.0f})
+{
+    AddTestModelSource(rig, MakeTestModelSource(file_name, shape_name, {}), 1);
+    rig.AddBakedFile(file_name, MakeTestBakedCutVolume(shape_name, box, center, half_extent), 1);
+}
+
 static auto MakeTestBakedModelWithChildBone(string_view root_bone, string_view child_bone) -> vector<uint8_t>
 {
     vector<uint8_t> data {};
@@ -435,7 +496,11 @@ struct SavedModelInfoLink
     uint32_t DisabledMeshCount {};
     uint32_t TextureInfoCount {};
     uint32_t EffectInfoCount {};
-    uint32_t CutInfoCount {};
+    vector<pair<uint8_t, mat44>> CutShapes {};
+    vector<vector<int32_t>> CutLayers {};
+    vector<vector<int32_t>> SeverLayers {};
+    uint32_t CutVolumeCount {};
+    vector<string> SeverBones {};
     optional<ModelBounds3D> Bounds {};
     vector<tuple<int32_t, int32_t, ModelBounds3D>> AnimationBounds {};
 };
@@ -455,23 +520,24 @@ static void ReadSavedModelInfoHeader(data_reader& reader)
     CHECK(reader.read<uint16_t>() == MODEL_DESCRIPTION_SUPPORTED_FLAGS);
 }
 
-static void SkipSavedModelInfoCut(data_reader& reader)
+static void ReadSavedModelInfoCutVolume(data_reader& reader, SavedModelInfoLink& link)
 {
-    (void)ReadSavedModelInfoString(reader);
-
     uint32_t layer_count {reader.read<uint32_t>()};
-    (void)reader.read_bytes(numeric_cast<size_t>(layer_count) * sizeof(int32_t));
+    vector<int32_t> layers(numeric_cast<size_t>(layer_count));
+
+    for (int32_t& layer : layers) {
+        layer = reader.read<int32_t>();
+    }
+
+    link.CutLayers.emplace_back(std::move(layers));
 
     uint32_t shape_count {reader.read<uint32_t>()};
 
     for (uint32_t i {0}; i < shape_count; i++) {
-        (void)ReadSavedModelInfoString(reader);
+        uint8_t kind {reader.read<uint8_t>()};
+        mat44 model_to_unit {reader.read<mat44>()};
+        link.CutShapes.emplace_back(kind, model_to_unit);
     }
-
-    (void)ReadSavedModelInfoString(reader);
-    (void)ReadSavedModelInfoString(reader);
-    (void)ReadSavedModelInfoString(reader);
-    (void)reader.read<uint8_t>();
 }
 
 static auto ReadSavedModelInfoLink(data_reader& reader) -> SavedModelInfoLink
@@ -517,10 +583,24 @@ static auto ReadSavedModelInfoLink(data_reader& reader) -> SavedModelInfoLink
         (void)ReadSavedModelInfoString(reader);
     }
 
-    link.CutInfoCount = reader.read<uint32_t>();
+    link.CutVolumeCount = reader.read<uint32_t>();
 
-    for (uint32_t i {0}; i < link.CutInfoCount; i++) {
-        SkipSavedModelInfoCut(reader);
+    for (uint32_t i {0}; i < link.CutVolumeCount; i++) {
+        ReadSavedModelInfoCutVolume(reader, link);
+    }
+
+    uint32_t sever_count {reader.read<uint32_t>()};
+
+    for (uint32_t i {0}; i < sever_count; i++) {
+        link.SeverBones.emplace_back(ReadSavedModelInfoString(reader));
+        uint32_t layer_count {reader.read<uint32_t>()};
+        vector<int32_t> layers(numeric_cast<size_t>(layer_count));
+
+        for (int32_t& layer : layers) {
+            layer = reader.read<int32_t>();
+        }
+
+        link.SeverLayers.emplace_back(std::move(layers));
     }
 
     uint8_t has_geometry_value {reader.read<uint8_t>()};
@@ -1272,7 +1352,7 @@ TEST_CASE("ModelInfoBakerOrchestration")
         TestRig rig {};
         AddModelInfoMetadata(rig);
         rig.AddSourceFile("Critters/TEMPLATE_Anim.fo3d", "Anim 0 1 External.fbx Idle\n", 50);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nInclude TEMPLATE_Anim.fo3d\nLayer 1 Value 2 Attach Hat.fbx\nCut Gore.fbx All All - - -\n", 7);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nInclude TEMPLATE_Anim.fo3d\nLayer 1 Value 2 Attach Hat.fbx\nCutVolume Gore.fbx All All\n", 7);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Body.fbx", "Body", {}), 60);
         AddTestModelSource(rig, MakeTestModelSource("Critters/External.fbx", "Body", {"Idle"}), 90);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Hat.fbx", "Hat", {}), 80);
@@ -1740,7 +1820,7 @@ TEST_CASE("ModelInfoBakerValidations")
         rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nTexture 0 Body.fofrm\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
         auto sprite {MakeMinimalBakedSprite(1, 1)};
-        vector<uint8_t> sequence {vector<uint8_t>(sprite.begin() + 3, sprite.end() - 1)};
+        vector<uint8_t> sequence {vector<uint8_t>(sprite.begin() + 5, sprite.end() - 1)};
         sprite.pop_back();
         sprite[2] = numeric_cast<uint8_t>(GameSettings::MAP_DIR_COUNT);
 
@@ -2190,9 +2270,9 @@ TEST_CASE("ModelInfoBakerValidations")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 MissingShape - - -\n", 1);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Cut.fbx 0 MissingShape\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
-        AddTestModel(rig, "Critters/Cut.fbx", "CutShape", true);
+        AddTestCutVolume(rig, "Critters/Cut.fbx", "CutShape", true);
 
         CHECK_THROWS_AS(BakeModelInfoFiles(rig), ModelInfoBakerException);
     }
@@ -2201,9 +2281,9 @@ TEST_CASE("ModelInfoBakerValidations")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 CutShape - - -\n", 1);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Cut.fbx 0 CutShape\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
-        rig.AddBakedFile("Critters/Cut.fbx", MakeTestBakedModel("CutShape", true));
+        rig.AddBakedFile("Critters/Cut.fbx", MakeTestBakedCutVolume("CutShape", true));
 
         CHECK_NOTHROW(BakeModelInfoFiles(rig));
         CHECK(rig.Outputs.count("Critters/Test.fo3d") == 1);
@@ -2213,10 +2293,10 @@ TEST_CASE("ModelInfoBakerValidations")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 CutShape - - -\n", 1);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Cut.fbx 0 CutShape\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Cut.fbx", "CutShape", {}), 2);
-        rig.AddBakedFile("Critters/Cut.fbx", MakeTestBakedModel("CutShape", true), 1);
+        rig.AddBakedFile("Critters/Cut.fbx", MakeTestBakedCutVolume("CutShape", true), 1);
 
         string diagnostic {CaptureModelInfoBakingError(rig)};
         CHECK(diagnostic.find("is older than its source") != string::npos);
@@ -2295,21 +2375,116 @@ TEST_CASE("ModelInfoBakerValidations")
         CHECK_THROWS_AS(BakeModelInfoFiles(invalid_enum_rig), ModelInfoBakerException);
     }
 
-    SECTION("Rejects invalid cut unskin combinations")
+    SECTION("Rejects invalid sever declarations")
     {
-        TestRig missing_unskin_pair_rig {};
-        AddModelInfoMetadata(missing_unskin_pair_rig);
-        missing_unskin_pair_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 CutShape Body - -\n", 1);
-        AddTestModel(missing_unskin_pair_rig, "Critters/Body.fbx", "Body", true);
-        AddTestModel(missing_unskin_pair_rig, "Critters/Cut.fbx", "CutShape", true);
-        CHECK_THROWS_AS(BakeModelInfoFiles(missing_unskin_pair_rig), ModelInfoBakerException);
+        TestRig missing_bone_rig {};
+        AddModelInfoMetadata(missing_bone_rig);
+        missing_bone_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nSever MissingBone All\n", 1);
+        AddTestModel(missing_bone_rig, "Critters/Body.fbx", "Body", true);
+        CHECK(CaptureModelInfoBakingError(missing_bone_rig).find("MissingBone") != string::npos);
 
-        TestRig shape_without_unskin_bones_rig {};
-        AddModelInfoMetadata(shape_without_unskin_bones_rig);
-        shape_without_unskin_bones_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 CutShape - - CutShape\n", 1);
-        AddTestModel(shape_without_unskin_bones_rig, "Critters/Body.fbx", "Body", true);
-        AddTestModel(shape_without_unskin_bones_rig, "Critters/Cut.fbx", "CutShape", true);
-        CHECK_THROWS_AS(BakeModelInfoFiles(shape_without_unskin_bones_rig), ModelInfoBakerException);
+        TestRig layer_out_of_range_rig {};
+        AddModelInfoMetadata(layer_out_of_range_rig);
+        layer_out_of_range_rig.AddSourceFile("Critters/Test.fo3d", strex("Model Body.fbx\nSever Body {}\n", MODEL_LAYERS_COUNT).str(), 1);
+        AddTestModel(layer_out_of_range_rig, "Critters/Body.fbx", "Body", true);
+        CHECK_THROWS_AS(BakeModelInfoFiles(layer_out_of_range_rig), ModelInfoBakerException);
+
+        TestRig removed_cut_token_rig {};
+        AddModelInfoMetadata(removed_cut_token_rig);
+        removed_cut_token_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCut Cut.fbx 0 CutShape - - -\n", 1);
+        AddTestModel(removed_cut_token_rig, "Critters/Body.fbx", "Body", true);
+        AddTestCutVolume(removed_cut_token_rig, "Critters/Cut.fbx", "CutShape", true);
+        CHECK_THROWS_AS(BakeModelInfoFiles(removed_cut_token_rig), ModelInfoBakerException);
+    }
+
+    SECTION("Excludes layers from a cut with the tilde prefix")
+    {
+        TestRig rig {};
+        AddModelInfoMetadata(rig);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nLayer 3 Value 1 Root CutVolume Cut.fbx All-~2-~5 All Sever Body 0-1-~1\n", 1);
+        AddTestModel(rig, "Critters/Body.fbx", "Body", true);
+        AddTestCutVolume(rig, "Critters/Cut.fbx", "CutShape", true);
+
+        CHECK_NOTHROW(BakeModelInfoFiles(rig));
+        REQUIRE(rig.Outputs.count("Critters/Test.fo3d") == 1);
+
+        const vector<uint8_t>& output {rig.Outputs.at("Critters/Test.fo3d")};
+        data_reader reader {{output.data(), output.size()}};
+        ReadSavedModelInfoHeader(reader);
+        (void)ReadSavedModelInfoString(reader);
+        (void)reader.read_bytes(3 * sizeof(uint8_t) + 4 * sizeof(int32_t));
+        (void)ReadSavedModelInfoString(reader);
+        (void)ReadSavedModelInfoLink(reader);
+        REQUIRE(reader.read<uint32_t>() == 1);
+
+        SavedModelInfoLink layer_link {ReadSavedModelInfoLink(reader)};
+        REQUIRE(layer_link.CutLayers.size() == 1);
+        CHECK(layer_link.CutLayers[0].size() == numeric_cast<size_t>(MODEL_LAYERS_COUNT) - 3);
+        CHECK(std::ranges::count(layer_link.CutLayers[0], 2) == 0);
+        CHECK(std::ranges::count(layer_link.CutLayers[0], 5) == 0);
+        CHECK(std::ranges::count(layer_link.CutLayers[0], 3) == 0);
+        CHECK(std::ranges::count(layer_link.CutLayers[0], 4) == 1);
+        REQUIRE(layer_link.SeverLayers.size() == 1);
+        CHECK(layer_link.SeverLayers[0] == vector<int32_t> {0});
+    }
+
+    SECTION("Rejects cut shapes that are neither boxes nor ellipsoids")
+    {
+        TestRig flat_shape_rig {};
+        AddModelInfoMetadata(flat_shape_rig);
+        flat_shape_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Cut.fbx All All\n", 1);
+        AddTestModel(flat_shape_rig, "Critters/Body.fbx", "Body", true);
+        AddTestModel(flat_shape_rig, "Critters/Cut.fbx", "CutShape", true);
+        CHECK(CaptureModelInfoBakingError(flat_shape_rig).find("Cut shape is flat along an axis") != string::npos);
+
+        TestRig skinned_shape_rig {};
+        AddModelInfoMetadata(skinned_shape_rig);
+        skinned_shape_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Cut.fbx All All\n", 1);
+        AddTestModel(skinned_shape_rig, "Critters/Body.fbx", "Body", true);
+        AddTestModel(skinned_shape_rig, "Critters/Cut.fbx", "CutShape", true, {}, {}, {"CutShape"});
+        CHECK(CaptureModelInfoBakingError(skinned_shape_rig).find("Cut shape must be a static mesh") != string::npos);
+    }
+
+    SECTION("Bakes cut shapes as unit primitives in model space")
+    {
+        TestRig rig {};
+        AddModelInfoMetadata(rig);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nCutVolume Box.fbx All All\nCutVolume Sphere.fbx 0-1 All\nSever Body All\n", 1);
+        AddTestModel(rig, "Critters/Body.fbx", "Body", true);
+        AddTestCutVolume(rig, "Critters/Box.fbx", "BoxShape", true, vec3 {1.0f, 2.0f, 3.0f}, vec3 {0.5f, 0.25f, 2.0f});
+        AddTestCutVolume(rig, "Critters/Sphere.fbx", "SphereShape", false, vec3 {0.0f, 1.0f, 0.0f}, vec3 {0.3f, 0.3f, 0.6f});
+
+        CHECK_NOTHROW(BakeModelInfoFiles(rig));
+        REQUIRE(rig.Outputs.count("Critters/Test.fo3d") == 1);
+
+        const vector<uint8_t>& output {rig.Outputs.at("Critters/Test.fo3d")};
+        data_reader reader {{output.data(), output.size()}};
+        ReadSavedModelInfoHeader(reader);
+        (void)ReadSavedModelInfoString(reader);
+        (void)reader.read<uint8_t>();
+        (void)reader.read<uint8_t>();
+        (void)reader.read<uint8_t>();
+        (void)reader.read_bytes(4 * sizeof(int32_t));
+        (void)ReadSavedModelInfoString(reader);
+
+        SavedModelInfoLink default_link {ReadSavedModelInfoLink(reader)};
+        REQUIRE(default_link.CutVolumeCount == 2);
+        REQUIRE(default_link.CutShapes.size() == 2);
+        CHECK(default_link.SeverBones == vector<string> {"Body"});
+
+        auto to_unit {[](const mat44& model_to_unit, vec3 pos) { return vec3 {model_to_unit * glm::vec4 {pos, 1.0f}}; }};
+
+        CHECK(default_link.CutShapes[0].first == static_cast<uint8_t>(ModelCutShapeKind::Box));
+        vec3 box_corner {to_unit(default_link.CutShapes[0].second, vec3 {1.5f, 2.25f, 5.0f})};
+        CHECK(box_corner.x == Catch::Approx(1.0f));
+        CHECK(box_corner.y == Catch::Approx(1.0f));
+        CHECK(box_corner.z == Catch::Approx(1.0f));
+
+        CHECK(default_link.CutShapes[1].first == static_cast<uint8_t>(ModelCutShapeKind::Ellipsoid));
+        vec3 sphere_pole {to_unit(default_link.CutShapes[1].second, vec3 {0.0f, 1.0f, 0.6f})};
+        CHECK(sphere_pole.x == Catch::Approx(0.0f).margin(1.0e-5));
+        CHECK(sphere_pole.y == Catch::Approx(0.0f).margin(1.0e-5));
+        CHECK(sphere_pole.z == Catch::Approx(1.0f));
     }
 
     SECTION("Reads baked mesh edge metadata")
@@ -2362,7 +2537,7 @@ TEST_CASE("ModelInfoBakerValidations")
 Subset LegacySubset
 Root Link Body Mesh Body Texture 0 Body.tga Effect Effects/Test.fofx
 RotX 1 RotY+ 2 RotZ* 3 MoveX 4 MoveY+ 5 MoveZ* 6 Scale 2 Scale+ 0.5 ScaleX* 2 ScaleY 7 ScaleZ+ 8 Scale* 2 Speed 1.25 Speed+ 0.75 Speed* 2
-DisableLayer 2-3 DisableMesh All-Body Cut Cut.fbx All CutShape Body Body ~CutShape
+DisableLayer 2-3 DisableMesh All-Body CutVolume Cut.fbx All CutShape Sever Body All
 RotationBone Body
 FastTransitionBone Body
 DisableShadow
@@ -2384,7 +2559,7 @@ Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Bod
         AddTestModel(rig, "Critters/Body.fbx", "Body", true, {"Idle"});
         AddTestModel(rig, "Critters/Anims/Extra.fbx", "Body", false, {"External"});
         AddTestModel(rig, "Critters/Hat.fbx", "Hat", true);
-        AddTestModel(rig, "Critters/Cut.fbx", "CutShape", true);
+        AddTestCutVolume(rig, "Critters/Cut.fbx", "CutShape", true);
         AddTestBakedImage(rig, "Critters/Body.tga", MakeMinimalBakedSprite());
         rig.AddBakedFile("Effects/Test.fofx", "stub");
         rig.AddBakedFile("Particles/Test.fope", "stub");
@@ -2422,7 +2597,8 @@ Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Bod
         CHECK(default_link.DisabledMeshCount == 2);
         CHECK(default_link.TextureInfoCount == 1);
         CHECK(default_link.EffectInfoCount == 1);
-        CHECK(default_link.CutInfoCount == 1);
+        CHECK(default_link.CutVolumeCount == 1);
+        CHECK(default_link.SeverBones == vector<string> {"Body"});
 
         REQUIRE(reader.read<uint32_t>() == 3);
         SavedModelInfoLink root_link {ReadSavedModelInfoLink(reader)};
