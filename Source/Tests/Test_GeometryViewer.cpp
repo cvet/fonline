@@ -16,6 +16,14 @@ using namespace MapperTests;
 
 namespace GeometryViewerTests
 {
+    // The platform clipboard may hand back no text at all
+    static auto ClipboardText() -> string
+    {
+        const char* text {ImGui::GetClipboardText()};
+
+        return text != nullptr ? string {text} : string {};
+    }
+
     // A headless mapper engine with an ImGui context, the services a standalone host gives the viewer
     class ViewerHarness final
     {
@@ -535,7 +543,7 @@ TEST_CASE("GeometryViewerTryOnRecomputesAndResets")
         // Pasting the line back bakes what the viewer showed
         ImGui::NewFrame();
         viewer.CopyBoxLine();
-        CHECK(string {ImGui::GetClipboardText()} == "Box = 96.1235 28 20");
+        CHECK(ClipboardText() == "Box = 96.1235 28 20");
         ImGui::EndFrame();
     }
 
@@ -813,7 +821,7 @@ TEST_CASE("GeometryViewerAnswersItsControls")
         REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy Box line"));
         harness.Frame();
 
-        CHECK(string {ImGui::GetClipboardText()} == viewer.GetBoxLine());
+        CHECK(ClipboardText() == viewer.GetBoxLine());
         CHECK(viewer.GetBoxLine().starts_with("Box = "));
     }
 }
@@ -963,12 +971,12 @@ TEST_CASE("GeometryViewerCopyKeepsTheClipboardWhileTheInputIsInvalid")
 
         viewer.CopyBoxLine();
 
-        CHECK(string {ImGui::GetClipboardText()} == "sentinel");
+        CHECK(ClipboardText() == "sentinel");
 
         viewer.SetTryOnBox({96.0f, 28.0f, 20.0f, 0.0f});
         viewer.CopyBoxLine();
 
-        CHECK(string {ImGui::GetClipboardText()} == "Box = 96 28 20");
+        CHECK(ClipboardText() == "Box = 96 28 20");
     }
 
     SECTION("TheButtonIsDisabledWhileTheInputIsInvalid")
@@ -979,7 +987,7 @@ TEST_CASE("GeometryViewerCopyKeepsTheClipboardWhileTheInputIsInvalid")
         REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy Box line"));
         harness.Frame(2);
 
-        CHECK(string {ImGui::GetClipboardText()} == "sentinel");
+        CHECK(ClipboardText() == "sentinel");
     }
 }
 
