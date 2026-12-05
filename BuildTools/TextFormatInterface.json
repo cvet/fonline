@@ -372,7 +372,7 @@
           "path": "Source/Tools/BakingContext.cpp",
           "anchors": [
             "auto BakingContext::GetTextOutputName(string_view collection, string_view language) const -> string",
-            "server_only ? SERVER_TEXT_PACK_EXT : TEXT_PACK_EXT"
+            "server_only ? ResourceExtensions::FotxtBinServer : ResourceExtensions::FotxtBin"
           ]
         },
         {
@@ -388,10 +388,10 @@
           ]
         },
         {
-          "path": "Source/Common/TextPack.h",
+          "path": "Source/Common/ResourceDefaults.h",
           "anchors": [
-            "constexpr string_view TEXT_PACK_EXT {\"fotxt-bin\"};",
-            "constexpr string_view SERVER_TEXT_PACK_EXT {\"fotxt-bin-server\"};"
+            "inline constexpr string FotxtBin {\"fotxt-bin\"};",
+            "inline constexpr string FotxtBinServer {\"fotxt-bin-server\"};"
           ]
         },
         {
@@ -741,7 +741,7 @@
         {
           "path": "Source/Server/Server.cpp",
           "anchors": [
-            "texts->LoadFromResources(Resources, lang_name, SERVER_TEXT_PACK_EXT);",
+            "texts->LoadFromResources(Resources, lang_name, ResourceExtensions::FotxtBinServer);",
             "void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)",
             "void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)"
           ]

@@ -5,7 +5,7 @@ locale: ru
 document_id: text-and-localization-guide
 permalink: /Docs/ru/how-to/content/text-and-localization.html
 ---
-<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"b4c5e2d3f02e13d36c35b03c0b3ee7d908a03c2e881ba9e37b7c442d9b2ee9aa"} -->
+<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"55f8e15a00f0c069969a9216c5efecb4b880eaee2c4a4f5fe571afeecf235aab"} -->
 # Текст и локализация
 
 Engine определяет формат исходных `.fotxt`, поля `$Text` прототипов, запекание
@@ -230,13 +230,13 @@ $Text [Language] [Key2] [Key3] = Value
 
 Суффикс `-server` не пускает файл в пакеты клиента и маппера, а
 `TextPack::LoadFromResources` загружает только переданное расширение (по умолчанию
-`TEXT_PACK_EXT`), поэтому клиент не загружает эти записи даже из неупакованного
+`ResourceExtensions::FotxtBin`), поэтому клиент не загружает эти записи даже из неупакованного
 бейка. Проектный бейкер своих коллекций текстов пользуется той же функцией.
 Изменение списка пересобирает все ресурсы, поэтому выход перенесённой коллекции
 не остаётся под прежним расширением.
 
 Сервер загружает перечисленные коллекции для каждого языка бейка через
-`SERVER_TEXT_PACK_EXT`, и его пакет языка по умолчанию тоже их содержит, поэтому
+`ResourceExtensions::FotxtBinServer`, и его пакет языка по умолчанию тоже их содержит, поэтому
 `Game.IsTextPresent` и `GetTextCount` на сервере видят каждый ключ.
 
 Доставка идёт по типизированным ключам. `OutboundHashCollector` находит каждое

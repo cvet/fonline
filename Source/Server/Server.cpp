@@ -15,6 +15,7 @@
 #include "MetadataRegistration.h"
 #include "Movement.h"
 #include "PropertiesSerializer.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -595,7 +596,7 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
 
         for (const string& lang_name : bake_languages.Languages) {
             auto texts {safe_alloc::make_shared<TextPack>(&Hashes)};
-            texts->LoadFromResources(Resources, lang_name, SERVER_TEXT_PACK_EXT);
+            texts->LoadFromResources(Resources, lang_name, ResourceExtensions::FotxtBinServer);
             _serverTexts.emplace_back(lang_name, std::move(texts));
         }
 

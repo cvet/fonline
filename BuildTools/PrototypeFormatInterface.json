@@ -273,7 +273,7 @@
       "description": "A source property can be meaningful on one side and skipped on another; server output also validates script callback properties.",
       "source": {
         "path": "Source/Tools/ProtoBaker.cpp",
-        "anchors": [".fopro-bin-server", ".fopro-bin-client", ".fopro-bin-mapper", "ValidateProperties"]
+        "anchors": ["ResourceExtensions::FoproBinServer", "ResourceExtensions::FoproBinClient", "ResourceExtensions::FoproBinMapper", "ValidateProperties"]
       }
     }
   ]

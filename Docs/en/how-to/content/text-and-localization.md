@@ -215,13 +215,13 @@ is written as:
 
 The `-server` suffix keeps the file out of client and mapper packages, and
 `TextPack::LoadFromResources` loads only the extension it is given
-(`TEXT_PACK_EXT` by default), so a client does not load those entries even from
+(`ResourceExtensions::FotxtBin` by default), so a client does not load those entries even from
 an unpackaged bake. A project baker of its own text collections uses the same
 helper. Changing the list rebuilds every resource, so no output of a moved
 collection stays under its previous extension.
 
 The server loads the listed collections for every bake language with
-`SERVER_TEXT_PACK_EXT`, and its default language pack holds them too, so
+`ResourceExtensions::FotxtBinServer`, and its default language pack holds them too, so
 `Game.IsTextPresent` and `GetTextCount` on the server see every key.
 
 Delivery follows typed keys. `OutboundHashCollector` finds each `TextPackKey`

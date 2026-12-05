@@ -9,6 +9,7 @@
 #include "EngineBase.h"
 #include "EntityProtos.h"
 #include "ManagedScripting.h"
+#include "ResourceDefaults.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
@@ -26,7 +27,7 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fopro-")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fopro)) {
         return;
     }
 
@@ -49,9 +50,9 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
         return;
     }
 
-    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fopro-bin-server", max_write_time)};
-    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fopro-bin-client", max_write_time)};
-    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fopro-bin-mapper", max_write_time)};
+    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinServer), max_write_time)};
+    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinClient), max_write_time)};
+    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinMapper), max_write_time)};
 
     vector<std::future<void>> file_bakings {};
 
@@ -69,7 +70,7 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
             InitManagedScripting(&engine, _context->GetBakedFiles(), _context->GetSettings()->Common.CachePath, _context->GetSettings()->Baking.BakeOutput);
 #endif
             auto data {BakeProtoFiles(&engine, &engine, filtered_files, all_side_sections)};
-            _context->WriteData(_context->GetPackName() + ".fopro-bin-server", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinServer), data);
         }));
     }
 
@@ -77,7 +78,7 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Client", [&]() FO_DEFERRED {
             auto engine {BakerClientEngine(*_context->GetBakedFiles())};
             auto data {BakeProtoFiles(&engine, nullptr, filtered_files, all_side_sections)};
-            _context->WriteData(_context->GetPackName() + ".fopro-bin-client", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinClient), data);
         }));
     }
 
@@ -85,7 +86,7 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Mapper", [&]() FO_DEFERRED {
             auto engine {BakerMapperEngine(*_context->GetBakedFiles())};
             auto data {BakeProtoFiles(&engine, nullptr, filtered_files, all_side_sections)};
-            _context->WriteData(_context->GetPackName() + ".fopro-bin-mapper", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinMapper), data);
         }));
     }
 

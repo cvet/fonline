@@ -20,12 +20,12 @@ This reference describes the engine-owned prototype grammar and the built-in met
 | Stability | <code>experimental</code> |
 | Support policy | The grammar is documented for a pinned engine revision. Concrete project entity types, properties, file extensions, ids, and gameplay semantics remain project-owned. |
 | Source manifest | [BuildTools/PrototypeFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PrototypeFormatInterface.json) |
-| Contract digest | <code>7ed15e2127a971f2560516f51770367e4f216d9a5cfba917e40096270915a325</code> |
+| Contract digest | <code>60e50438c497f09ebcc3d24ed9f244b4f0eaa1291facbc42785e4e960437276e</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Syntax](syntax.md) | 5 | Discovery, sections, identity, and inheritance. |
-| [Properties](properties.md) | 114 | Built-in HasProtos types and engine-owned property keys. |
+| [Properties](properties.md) | 117 | Built-in HasProtos types and engine-owned property keys. |
 | [Validation](validation.md) | 15 | Source-backed bake and migration requirements. |
 
 ## Boundary

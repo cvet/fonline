@@ -5,6 +5,7 @@
 
 #include "DataSource.h"
 #include "ImageDependencyGraph.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 #include "TextPack.h"
 
@@ -61,7 +62,7 @@ auto BakingContext::GetTextOutputName(string_view collection, string_view langua
     const vector<string>& server_collections {_settings->Baking.ServerTextCollections};
     bool server_only {std::ranges::find(server_collections, collection) != server_collections.end()};
 
-    return strex("{}.{}.{}.{}", _packName, collection, language, server_only ? SERVER_TEXT_PACK_EXT : TEXT_PACK_EXT).str();
+    return strex("{}.{}.{}.{}", _packName, collection, language, server_only ? ResourceExtensions::FotxtBinServer : ResourceExtensions::FotxtBin).str();
 }
 
 auto BakingContext::GetBakedFiles() const -> nptr<const FileSystem>

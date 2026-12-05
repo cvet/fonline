@@ -19,6 +19,7 @@
 #include "ImageBaker-Zar.h"
 #include "ImageDependencyCache.h"
 #include "ImageDependencyGraph.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 #include "SpriteMeshing.h"
 #include "SpriteResource.h"
@@ -44,34 +45,34 @@ struct SpriteInfoBakingStats
 ImageBaker::ImageBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME, BakingOutputKind::Resource)
 {
-    AddLoader(ImageBakerFofrm::Load, {"fofrm"});
+    AddLoader(ImageBakerFofrm::Load, {ResourceExtensions::Fofrm});
 #if FO_IMAGE_FRM
-    AddLoader(ImageBakerFrm::Load, {"frm"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
-    AddLoader(ImageBakerFrm::LoadFrX, {"fr0"}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
+    AddLoader(ImageBakerFrm::Load, {ResourceExtensions::Frm}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverDependencies);
+    AddLoader(ImageBakerFrm::LoadFrX, {ResourceExtensions::Fr0}, ImageBakerFrm::ResolveOutput, ImageBakerFrm::DiscoverFrXDependencies);
 #endif
 #if FO_IMAGE_RIX
-    AddLoader(ImageBakerRix::Load, {"rix"});
+    AddLoader(ImageBakerRix::Load, {ResourceExtensions::Rix});
 #endif
 #if FO_IMAGE_ART
-    AddLoader(ImageBakerArt::Load, {"art"});
+    AddLoader(ImageBakerArt::Load, {ResourceExtensions::Art});
 #endif
 #if FO_IMAGE_SPR
-    AddLoader(ImageBakerSpr::Load, {"spr"});
+    AddLoader(ImageBakerSpr::Load, {ResourceExtensions::Spr});
 #endif
 #if FO_IMAGE_ZAR
-    AddLoader(ImageBakerZar::Load, {"zar"});
+    AddLoader(ImageBakerZar::Load, {ResourceExtensions::Zar});
 #endif
 #if FO_IMAGE_TIL
-    AddLoader(ImageBakerTil::Load, {"til"});
+    AddLoader(ImageBakerTil::Load, {ResourceExtensions::Til});
 #endif
 #if FO_IMAGE_MOS
-    AddLoader(ImageBakerMos::Load, {"mos"});
+    AddLoader(ImageBakerMos::Load, {ResourceExtensions::Mos});
 #endif
 #if FO_IMAGE_BAM
-    AddLoader(ImageBakerBam::Load, {"bam"});
+    AddLoader(ImageBakerBam::Load, {ResourceExtensions::Bam});
 #endif
-    AddLoader(ImageBakerPng::Load, {"png"});
-    AddLoader(ImageBakerTga::Load, {"tga"});
+    AddLoader(ImageBakerPng::Load, {ResourceExtensions::Png});
+    AddLoader(ImageBakerTga::Load, {ResourceExtensions::Tga});
 }
 
 void ImageBaker::AddLoader(const ImageImport::LoadFunc& loader, const vector<string>& file_extensions, const ImageImport::OutputResolver& output_resolver, const ImageImport::DependencyDiscovery& dependency_discovery)
@@ -134,10 +135,6 @@ void ImageBaker::BakeFiles(const FileCollection& files, string_view target_path)
             .BaseDilation = SPRITE_MESH_DILATION,
             .MaximumPadding = SPRITE_MESH_MAXIMUM_PADDING,
         });
-    }
-
-    for (const FileHeader& file : files) {
-        ImageImport::CheckEnabled(file.GetPath());
     }
 
     map<string, SpriteInfoFileEntry> sprite_info_entries {};
@@ -294,6 +291,31 @@ void ImageBaker::BakeFiles(const FileCollection& files, string_view target_path)
     }
 }
 
+auto ImageBaker::CollectResourceDependencies(const FileCollection& files, string_view path, const ResourceProviderCallback& providers) const -> vector<string>
+{
+    ignore_unused(providers);
+    vector<string> result {};
+
+    if (strex(path).get_file_extension() != ResourceExtensions::Fofrm) {
+        return result;
+    }
+
+    // A renamed output has no descriptor under its published path and declares no effect of its own
+    File source {files.FindFileByPath(path)};
+
+    if (!source) {
+        return result;
+    }
+
+    string effect {ImageBakerFofrm::ReadEffect(path, source.GetStr())};
+
+    if (!effect.empty()) {
+        result.emplace_back(std::move(effect));
+    }
+
+    return result;
+}
+
 auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameCollection& collection) const -> SpriteInfoFileEntry
 {
     FO_TRACE_ZONE(Baking);
@@ -322,9 +344,13 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
         .Directions = dirs,
     };
 
+    FO_VERIFY_AND_THROW(collection.Effect.size() <= std::numeric_limits<uint16_t>::max(), "Sprite effect path exceeds the serialized length", fname, collection.Effect.size());
+
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(numeric_cast<uint8_t>(dirs));
+    writer.write<uint16_t>(numeric_cast<uint16_t>(collection.Effect.size()));
+    writer.write_string_bytes(collection.Effect);
 
     for (int32_t dir {0}; dir < dirs; dir++) {
         const auto& sequence {dir == 0 ? collection.Main : collection.Dirs[numeric_cast<size_t>(dir - 1)]};
@@ -715,8 +741,6 @@ auto ImageBaker::LoadAny(string_view fname_with_opt, const FileCollection& files
     string_view name {static_cast<string_view>(strvex(fname_with_opt).extract_file_name().erase_file_extension().substring_until('$'))};
     string fname {strex(dir).combine_path(strex("{}.{}", name, ext)).str()};
     string_view opt {static_cast<string_view>(strvex(fname_with_opt).extract_file_name().erase_file_extension().substring_after('$'))};
-
-    ImageImport::CheckEnabled(fname);
 
     auto file {files.FindFileByPath(fname)};
 

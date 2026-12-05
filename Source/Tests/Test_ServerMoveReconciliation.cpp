@@ -2480,7 +2480,13 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         CHECK_FALSE(chosen->IsMoving());
         CHECK(player->GetControlledCritter() == chosen.get());
 
-        mdir dir {hdir::NorthEast};
+        // Every moving pass turns a master that no player controls back along its route, so the turn is read at
+        // rest; the value is neither the default facing nor the route, so a dropped request leaves another one
+        SendCritterStop(test_connection, server, master);
+        REQUIRE(wait_move_calls(2));
+        CHECK_FALSE(master->IsMoving());
+
+        mdir dir {hdir::NorthWest};
         SendCritterDir(test_connection, server, master, dir);
         REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
             sync_fixture();
@@ -2488,9 +2494,6 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         }));
         CHECK(master->GetDir() == dir);
 
-        SendCritterStop(test_connection, server, master);
-        REQUIRE(wait_move_calls(2));
-        CHECK_FALSE(master->IsMoving());
         CHECK(chosen->GetIsAttached());
     }
 
@@ -2514,11 +2517,12 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         PlantConnectionRoundTrip(player, server, timespan {std::chrono::milliseconds {800}});
         start_master_move(uint16_t {400});
         mpos end_hex {master->GetMoving()->GetEndHex()};
-        auto start_hex {master->GetHex()};
-        SendCritterMoveFinished(test_connection, server, map->GetId(), master->GetId(), end_hex, start_hex, ipos16 {}, mdir {});
+        uint64_t moving_revision {master->GetMovingRevision()};
+        SendCritterMoveFinished(test_connection, server, map->GetId(), master->GetId(), end_hex, master->GetHex(), ipos16 {}, mdir {});
         REQUIRE(wait_move_calls(1));
         CHECK(master->IsMoving());
-        CHECK(master->GetHex() == start_hex);
+        // The refused report leaves the route to run on, so the plan stays the same rather than the hex
+        CHECK(master->GetMovingRevision() == moving_revision);
     }
 
     SECTION("ScriptCanRefuseMastersMoveAndStop")

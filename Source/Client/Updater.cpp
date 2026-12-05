@@ -1488,7 +1488,7 @@ auto Updater::IsDownloadedFileHashMatch(string_view file_path, const UpdateFile&
 
 auto Updater::IsResourcePackName(string_view file_name) noexcept -> bool
 {
-    return strex(file_name).get_file_extension() == "fores";
+    return strex(file_name).get_file_extension() == ResourceExtensions::Fores;
 }
 
 auto Updater::IsDataHashMatch(const vector<uint8_t>& data, uint64_t expected_size, uint64_t expected_hash) noexcept -> bool

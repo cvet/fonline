@@ -221,7 +221,7 @@ TEST_CASE("TextPackResourcesLoadOneExtension", "[text-pack]")
     CHECK(client_texts.GetStrCount(server_key) == 0);
 
     TextPack server_texts {&TestHashes};
-    server_texts.LoadFromResources(resources, "engl", SERVER_TEXT_PACK_EXT);
+    server_texts.LoadFromResources(resources, "engl", ResourceExtensions::FotxtBinServer);
     CHECK(server_texts.GetStr(server_key, 0) == "Halt");
     CHECK(server_texts.GetStrCount(client_key) == 0);
 }

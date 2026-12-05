@@ -203,20 +203,6 @@ FO_SCRIPT_API void Client_Map_SetScrollCheck(ptr<MapView> self, bool enabled)
     self->SetScrollCheck(enabled);
 }
 
-// Returns the manual-scroll direction flags currently consumed by this map view
-///@ ExportMethod
-FO_SCRIPT_API ScrollDirection Client_Map_GetManualScroll(ptr<MapView> self)
-{
-    return self->GetManualScroll();
-}
-
-// Replaces the manual-scroll direction flags consumed by this map view
-///@ ExportMethod
-FO_SCRIPT_API void Client_Map_SetManualScroll(ptr<MapView> self, ScrollDirection dirs)
-{
-    self->SetManualScroll(dirs);
-}
-
 // Returns the set of layers currently visible in this map view
 ///@ ExportMethod
 FO_SCRIPT_API MapLayers Client_Map_GetVisibleLayers(ptr<MapView> self)
