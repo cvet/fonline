@@ -7,12 +7,24 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d2eda5f4621c9cfbe9c059e36ab2dca1d07504f371a5e27a89effd0a65f915eb"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e83ba2e29eac43fb266d54ae5f00d49e7ef19b04aa9095cd6ab28feef73ac018"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-06
+
+### Исправлено
+
+- Обработчики смены языка и неразрешённого хеша на сервере в `Server.cpp` получали guard выходного буфера из фабрик `WriteBuf()` и `WriteMsg()` в `auto`-локальных переменных с фигурными скобками; Clang сообщает об этом как об освобождении незахваченной блокировки под `-Werror,-Wthread-safety-analysis`, и все сборки Linux с Clang 20 останавливались на `ServerLib`. Теперь они создают `ServerConnection::OutBufAccessor` напрямую, как остальные отправители и существующая заметка о миграции.
+- Четырнадцать проверок юнит-тестов бейкера падали в сборке покрытия. `Test_BakerSetup.cpp` создавал `nlohmann::json report` через фигурные скобки из значения `nlohmann::json`, что даёт массив из одного элемента, поэтому каждый `report.at(...)` выбрасывал исключение. `Test_ProtoBaker.cpp` передавал `ProtoBaker` метаданные только одной стороны, хотя фильтр секций сторон читает все три, а новый тест фиксированного типа не имел байткода скрипта, который требует серверная выпечка AngelScript. Теперь тесты присваивают отчёт `nlohmann::json`, инициализированному по умолчанию, добавляют метаданные всех трёх сторон и тривиальный серверный скрипт.
+- Списки атрибутов в `engine-contract-analyzers.md`, `style-and-refactoring.md` и `managed-csharp.md` (английском и русском) всё ещё называли удалённый атрибут `AnimCallback`.
+
+### Миграция
+
+- Меняются документация, два файла юнит-тестов и два внутренних вызова в `Server.cpp`; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.197-dev - 2026-12-06
 
 ### Добавлено
 

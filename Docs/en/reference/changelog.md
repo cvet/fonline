@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-06
 
+### Fixed
+
+- The server language-change and unresolved-hash handlers in `Server.cpp` took their output guards from the `WriteBuf()` and `WriteMsg()` factories in braced `auto` locals, which Clang reports as releasing a mutex that was not held under `-Werror,-Wthread-safety-analysis`, so every Linux build with Clang 20 stopped at `ServerLib`. They now construct `ServerConnection::OutBufAccessor` directly, as the other senders and the existing migration note require.
+- Fourteen assertions of the baker unit tests failed in the coverage build. `Test_BakerSetup.cpp` initialized `nlohmann::json report` with braces from a `nlohmann::json` value, which builds a one-element array, so every `report.at(...)` threw. `Test_ProtoBaker.cpp` fed `ProtoBaker` the metadata of only one side, although the side-section filter reads all three, and its new fixed type test lacked the script bytecode an AngelScript server bake requires. The tests now assign the report to a default-initialized `nlohmann::json`, supply all three metadata files and a trivial server script.
+- The attribute lists in `engine-contract-analyzers.md`, `style-and-refactoring.md` and `managed-csharp.md` (English and Russian) still named the removed `AnimCallback` attribute.
+
+### Migration
+
+- Documentation, two unit test files and two internal call sites in `Server.cpp`; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.197-dev - 2026-12-06
+
 ### Added
 
 - Client script methods `Game.PlaySoundLoop`, `Game.StopSound` and `Game.IsMusicPlaying` expose continuous sound effects and music playback state. See [Audio](../how-to/content/audio.md#playing-effects).

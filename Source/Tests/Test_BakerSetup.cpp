@@ -1516,7 +1516,8 @@ Bakers = {}
     CHECK_FALSE(fs::exists(server_output_path));
 
     // The texts are unchanged and older than their outputs, so only the recorded selection drops the client copy
-    nlohmann::json report {bake("Dialogs")};
+    nlohmann::json report {};
+    report = bake("Dialogs");
     CHECK(report.at("status") == "success");
     CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
     CHECK_FALSE(fs::exists(client_output_path));
@@ -1575,7 +1576,8 @@ Bakers = RawCopy
     {
         write_server_pack("Use|Kept|1");
 
-        nlohmann::json report {bake("input/Dev/**")};
+        nlohmann::json report {};
+        report = bake("input/Dev/**");
         CHECK(report.at("status") == "success");
         CHECK(fs::exists(kept_output_path));
         CHECK_FALSE(fs::exists(secret_output_path));
@@ -1589,7 +1591,8 @@ Bakers = RawCopy
         CHECK_FALSE(fs::exists(secret_output_path));
 
         // The restored file is older than every output, so only the recorded selection can bring it back
-        nlohmann::json report {bake("")};
+        nlohmann::json report {};
+        report = bake("");
         CHECK(report.at("status") == "success");
         CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
         CHECK(fs::exists(secret_output_path));
@@ -1599,7 +1602,8 @@ Bakers = RawCopy
     {
         write_server_pack("Use|Kept|1");
 
-        nlohmann::json report {bake("input/Missing/**")};
+        nlohmann::json report {};
+        report = bake("input/Missing/**");
         CHECK(report.at("status") != "success");
         CHECK(report.at("failureMessage").get<std::string>().find("matches no resource pack input file") != std::string::npos);
     }
@@ -1608,7 +1612,8 @@ Bakers = RawCopy
     {
         write_server_pack("Use|Secret|1");
 
-        nlohmann::json report {bake("input/Dev/**")};
+        nlohmann::json report {};
+        report = bake("input/Dev/**");
         CHECK(report.at("status") != "success");
         CHECK(report.at("failureMessage").get<std::string>().find("references content the profile excludes") != std::string::npos);
     }
