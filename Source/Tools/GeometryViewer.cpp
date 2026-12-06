@@ -58,7 +58,7 @@ static constexpr uint8_t LAYER_MASK {15};
 // Recomputing every angle of a box grows with its area, so the try-on keeps to sizes that stay interactive
 static constexpr float32_t MAX_TRY_ON_SIZE {512.0f};
 
-// Box numbers are kept to four decimals, which is also what the Box line prints
+// Box numbers are kept to four decimals, which is also what the GeometryBox line prints
 static constexpr float32_t BOX_NUMBER_SCALE {10000.0f};
 static constexpr float32_t DIFF_INSET {0.8f};
 
@@ -258,7 +258,7 @@ auto GeometryViewer::GetBoxLine() const -> string
     }
 
     const SpriteGeometryBox& box {_resolved->Box};
-    string line {strex("Box = {} {} {}", FormatBoxNumber(box.Width), FormatBoxNumber(box.Depth), FormatBoxNumber(box.Height)).str()};
+    string line {strex("GeometryBox = {} {} {}", FormatBoxNumber(box.Width), FormatBoxNumber(box.Depth), FormatBoxNumber(box.Height)).str()};
 
     // The parser reads the yaw as an optional fourth number
     if (box.Yaw != 0.0f) {
@@ -2166,16 +2166,16 @@ void GeometryViewer::DrawTryOn()
 
     ImGui::SameLine();
 
-    // An invalid input has no Box line to copy
+    // An invalid input has no GeometryBox line to copy
     ImGui::BeginDisabled(!_tryError.empty());
 
-    if (ImGui::Button("Copy Box line")) {
+    if (ImGui::Button("Copy GeometryBox line")) {
         CopyBoxLine();
     }
 
     ImGui::EndDisabled();
 
-    ImGui::TextWrapped("The coverage threshold is the global Baking.FootprintCoverage setting and is not part of the Box line.");
+    ImGui::TextWrapped("The coverage threshold is the global Baking.FootprintCoverage setting and is not part of the GeometryBox line.");
 
     if (IsFootprintOverridden()) {
         string note {FootprintOverrideNote};

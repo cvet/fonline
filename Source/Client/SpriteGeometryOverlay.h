@@ -55,7 +55,7 @@ namespace SpriteGeometryOverlay
     auto BuildProto(const EngineMetadata& metadata, const ItemProperties& proto, mdir dir, uint8_t layers) -> SpriteGeometryOverlayData;
     // The same layers of an angle that is already resolved, for example a recomputed one; the box must be valid for the baker
     auto BuildResolved(hstring pic_map, const SpriteGeometryBox& box, const SpriteGeometryAngle& angle, const vector<uint8_t>& footprint_lines, bool is_cut_into_strips, uint8_t layers) -> SpriteGeometryOverlayData;
-    // Empty when the overrides are acceptable to the baker, like a fofrm Box and the footprint coverage percent; otherwise the reason
+    // Empty when the overrides are acceptable to the baker, like a fofrm GeometryBox and the footprint coverage percent; otherwise the reason
     auto GetOverrideError(const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> string;
     // The same layers of one angle of a picture; an override is validated and its yaw folded as the baker does,
     // then the angle is recomputed by the baker algorithm; nothing is written

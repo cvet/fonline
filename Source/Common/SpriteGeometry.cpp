@@ -837,7 +837,7 @@ auto SpriteGeometryHelper::WriteFile(const vector<SpriteGeometryFileEntry>& entr
             box_text += strex(" {}", geometry.Box.Yaw).str();
         }
 
-        AppendGeometryLine(result, "Box", box_text);
+        AppendGeometryLine(result, "GeometryBox", box_text);
         AppendGeometryLine(result, "Angles", JoinGeometryValues(angles));
         AppendGeometryLine(result, "GroundShifts", JoinGeometryValues(ground_shifts));
         AppendGeometryLine(result, "ScreenShifts", JoinGeometryValues(screen_shifts));
@@ -883,7 +883,7 @@ auto SpriteGeometryHelper::ReadFile(string_view file_name, string_view content) 
         SpriteGeometry& geometry {entry.Geometry};
         geometry.FootprintCoverage = ParseGeometryScalar(values, file_name, section_name, "FootprintCoverage");
 
-        vector<float32_t> box {ParseGeometryFloats(values, file_name, section_name, "Box")};
+        vector<float32_t> box {ParseGeometryFloats(values, file_name, section_name, "GeometryBox")};
         FO_VERIFY_AND_THROW(box.size() == 3 || box.size() == 4, "Sprite geometry box requires three sizes and an optional yaw", file_name, section_name, box.size());
         geometry.Box = {box[0], box[1], box[2], box.size() == 4 ? box[3] : 0.0f};
 

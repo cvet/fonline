@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"87d4f7a8c05a89bf7db1ed1b739cab4ee99b989ca46a9bcf7960e1229fb13750"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"43eed3889d1ba7d63e14f03dc0bc9300d0581a7eb419ff4605bf25b77570ff35"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -103,7 +103,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/RawCopyBaker.*` - копирует выбранные resources без преобразования;
 - `Source/Tools/AudioBaker.*` - проверяет Ogg/Vorbis и преобразует поддерживаемые WAV inputs в общий runtime Vorbis payload, сохраняя authored paths;
 - `Source/Tools/ImageBaker.*` - импортирует image/sprite/frame formats, включая классические Fallout formats и PNG/TGA;
-- `Source/Tools/SpriteGeometryBaker.*` - выпекает `Box` и секции `[Angle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
+- `Source/Tools/SpriteGeometryBaker.*` - выпекает `GeometryBox` и секции `[Angle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` - выпекает shader/effect sources и shader stages;
 - `Source/Tools/ParticleBaker.*` - преобразует native SPARK XML `.spark` в загружаемый из memory `.spk` и компилирует Effekseer XML `.efkproj` в проверенные raw `.efk` (`SKFE`) resources. Авторские runtime binaries `.spk`/`.efk` отклоняются;
 - `Source/Tools/ProtoBaker.*` - выпекает prototype files с metadata/script-aware validation;
@@ -149,7 +149,7 @@ Video также полагается на внешние authoring tools. `RawC
 
 `ParticleViewer` перечисляет baked extensions, объявленные `ParticleSpriteFactory`, показывает `.spk` и `.efk` через игровой runtime и предоставляет проверку deterministic seed, direction, scale, prewarm, root и draw frame. Это только viewer: `.spark` редактируется в Mapper, а `.efkproj` - в Effekseer Editor.
 
-`GeometryViewer` (`Source/Tools/GeometryViewer.*`) перечисляет картинки с геометрией спрайтов и использующие их прототипы предметов и рисует бокс, гексы футпринта с их покрытием, полосы и предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с Mapper. Режим примерки пересчитывает углы для другого бокса и порога покрытия алгоритмом baker, показывает разницу футпринта и печатает строку `Box`; файлы он не пишет. Mapper содержит то же окно и передаёт в него прототип из палитры или выбранный предмет.
+`GeometryViewer` (`Source/Tools/GeometryViewer.*`) перечисляет картинки с геометрией спрайтов и использующие их прототипы предметов и рисует бокс, гексы футпринта с их покрытием, полосы и предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с Mapper. Режим примерки пересчитывает углы для другого бокса и порога покрытия алгоритмом baker, показывает разницу футпринта и печатает строку `GeometryBox`; файлы он не пишет. Mapper содержит то же окно и передаёт в него прототип из палитры или выбранный предмет.
 
 Точные build/launch commands, controls AnimationViewer, ParticleViewer и GeometryViewer, persisted settings, review workflows, диагностика ошибок и provenance screenshots приведены в [инструментах просмотра](../../how-to/tools/animation-particle-viewers.md). В текущем движке нет generic приложения Editor или AssetExplorer.
 

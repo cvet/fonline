@@ -206,7 +206,7 @@ For a dynamic item, Inspector also marks stored unsynchronized Common configurat
 ## Sprite geometry items
 
 A picture with baked [sprite geometry](../../explanation/content-pipeline/baking.md#sprite-geometry-index)
-(`Box` and `[Angle N]` in its `.fofrm`) gives an item a facing and a footprint
+(`GeometryBox` and `[Angle N]` in its `.fofrm`) gives an item a facing and a footprint
 that depend on `Dir`. The Mapper needs the same `SpriteGeometry` index as the
 client, from the same bake. Rotation and placement direction apply only to items
 whose picture has geometry with more than one angle; the layers and the inspector
@@ -340,7 +340,7 @@ The hand-over only selects in the viewer; it edits no map, palette, or history.
 The viewer works per prototype, so the `MultihexLines` and `Offset` that a single
 map item carries instead of its prototype's are not shown there; the Inspector
 rows above describe the item.
-Controls, try-on, and the Box line are in the
+Controls, try-on, and the GeometryBox line are in the
 [geometry review workflow](animation-particle-viewers.md#geometry-review-workflow).
 
 ### Limits

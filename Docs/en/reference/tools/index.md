@@ -108,7 +108,7 @@ Built-in baker implementations:
 - `Source/Tools/RawCopyBaker.*` — copies selected resources without transformation.
 - `Source/Tools/AudioBaker.*` — validates Ogg/Vorbis and converts supported WAV inputs to the common runtime Vorbis payload while preserving authored paths.
 - `Source/Tools/ImageBaker.*` — imports image/sprite/frame formats including classic Fallout-family formats and PNG/TGA.
-- `Source/Tools/SpriteGeometryBaker.*` — bakes the `Box` and `[Angle N]` sprite geometry of `.fofrm` files into per-angle footprints and vertical strips; see [Image Format](../../how-to/content/image-format.md).
+- `Source/Tools/SpriteGeometryBaker.*` — bakes the `GeometryBox` and `[Angle N]` sprite geometry of `.fofrm` files into per-angle footprints and vertical strips; see [Image Format](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` — bakes shader/effect sources and shader stages.
 - `Source/Tools/ParticleBaker.*` — converts native SPARK `.spark` XML to
   memory-loadable `.spk` and compiles Effekseer `.efkproj` XML to validated raw
@@ -182,7 +182,7 @@ sprite geometry and the item prototypes that use them, and draws the box, the
 footprint hexes with their coverage, the strips, and the warnings of every angle
 through the `SpriteGeometryOverlay` builders that Mapper shares. A try-on mode
 recomputes the angles for another box and coverage threshold with the baker
-algorithm, shows the footprint diff, and prints the `Box` line; it writes no
+algorithm, shows the footprint diff, and prints the `GeometryBox` line; it writes no
 file. Mapper hosts the same window and hands a palette prototype or a selected
 item over to it.
 

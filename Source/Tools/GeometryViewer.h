@@ -56,7 +56,7 @@ struct GeometryViewerDrawEntry
     uint64_t Key {};
 };
 
-// Sprite-geometry preview: shows what an fofrm Box and the baker make of a picture or an item prototype, and lets
+// Sprite-geometry preview: shows what an fofrm GeometryBox and the baker make of a picture or an item prototype, and lets
 // a box be tried on without writing anything. Owns no engine services; a host passes its own and calls Draw()
 class GeometryViewer final
 {

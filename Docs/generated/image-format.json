@@ -520,7 +520,7 @@
       "name": "HexDir / SquareDir",
       "syntax": "Unnamed root: direction 0; hex: [HexDir 1]..[HexDir 5]; square: [SquareDir 1]..[SquareDir 7]",
       "stability": "experimental",
-      "requirement": "The unnamed root always supplies direction 0. Use HexDir 1..5 or SquareDir 1..7 with canonical decimal indexes, never degrees. Named zero and obsolete Dir forms fail before Source. An absent second sequence without an indexed section means one direction; a section without frames fails. Angle sections are the alternative for descriptors with a Box and cannot be combined with these sections.",
+      "requirement": "The unnamed root always supplies direction 0. Use HexDir 1..5 or SquareDir 1..7 with canonical decimal indexes, never degrees. Named zero and obsolete Dir forms fail before Source. An absent second sequence without an indexed section means one direction; a section without frames fails. Angle sections are the alternative for descriptors with a GeometryBox and cannot be combined with these sections.",
       "rationale": "SpriteSheet accepts exactly one direction or GameSettings::MAP_DIR_COUNT directions.",
       "source": [
         {
@@ -554,21 +554,21 @@
       ]
     },
     {
-      "id": "image-format.field.box",
-      "name": "Box",
-      "syntax": "Box = <width> <depth> <height> [<yaw>]",
+      "id": "image-format.field.geometry-box",
+      "name": "GeometryBox",
+      "syntax": "GeometryBox = <width> <depth> <height> [<yaw>]",
       "stability": "experimental",
-      "requirement": "Root-only object box of three positive finite numbers in map world units: width along screen X and depth along ground Z, with the units of GeometryHelper::GetHexWorldPos (map pixels at zoom 1, where neighbouring hex centres are GameSettings::MAP_HEX_WIDTH apart), and height in Elevation units. An optional fourth number is the yaw: a finite angle in degrees in the mdir convention (clockwise, 0 adds no rotation, default 0), normalized into 0 up to but excluding 360, that turns the box base against the facing, so the box of an Angle section stands at the angle plus the yaw while the angle keys stay the facing. Box requires at least one Angle section and Angle sections require Box. A Box in a named section, a missing or non-positive size, more than four numbers or a non-finite value fails before resolution.",
-      "rationale": "The parser validates the box and exposes it on the recipe; the yaw lets art whose ground rectangle stands crooked against its facing keep angle keys equal to the facing. Descriptors without Box keep the plain sprite behavior, and a Box without yaw keeps its meaning exactly.",
+      "requirement": "Root-only object box of three positive finite numbers in map world units: width along screen X and depth along ground Z, with the units of GeometryHelper::GetHexWorldPos (map pixels at zoom 1, where neighbouring hex centres are GameSettings::MAP_HEX_WIDTH apart), and height in Elevation units. An optional fourth number is the yaw: a finite angle in degrees in the mdir convention (clockwise, 0 adds no rotation, default 0), normalized into 0 up to but excluding 360, that turns the box base against the facing, so the box of an Angle section stands at the angle plus the yaw while the angle keys stay the facing. GeometryBox requires at least one Angle section and Angle sections require GeometryBox. A GeometryBox in a named section, a missing or non-positive size, more than four numbers or a non-finite value fails before resolution.",
+      "rationale": "The parser validates the box and exposes it on the recipe; the yaw lets art whose ground rectangle stands crooked against its facing keep angle keys equal to the facing. Descriptors without GeometryBox keep the plain sprite behavior, and a GeometryBox without yaw keeps its meaning exactly.",
       "source": [
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
             "static auto ReadBox(",
-            "FOFRM Box requires three positive finite numbers and an optional finite yaw",
-            "FOFRM Box is allowed only in the unnamed section",
-            "FOFRM Box requires at least one Angle section",
-            "FOFRM Angle sections require Box"
+            "FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw",
+            "FOFRM GeometryBox is allowed only in the unnamed section",
+            "FOFRM GeometryBox requires at least one Angle section",
+            "FOFRM Angle sections require GeometryBox"
           ]
         },
         {
@@ -593,7 +593,7 @@
       "syntax": "[Angle <degrees>]",
       "stability": "experimental",
       "requirement": "Angle sections use mdir degrees (0 is up-screen, clockwise) written as canonical decimals 0..359 without sign or leading zeros, at most 255 per descriptor. They accept the frame, timing and transform keys of direction sections and bake in ascending angle order as the directions of one sprite; the smallest angle is direction 0. Offset defaults to the root Offset and is never carried from another angle. Angle sections cannot be combined with HexDir/SquareDir sections, root Frame/Frames or Source. Angles must be unique, and root FrameDurations and FrameIndices are rejected because only angle sections run the timeline and frame selection. A descriptor whose Source, Frame or Frames resolves to an Angle descriptor fails, because geometry is not inherited and flattening would drop it.",
-      "rationale": "A sprite with a Box has one view per angle instead of the fixed hex or square direction table.",
+      "rationale": "A sprite with a GeometryBox has one view per angle instead of the fixed hex or square direction table.",
       "source": [
         {
           "path": "Source/Tools/ImageRecipe.cpp",
@@ -2282,5 +2282,5 @@
       "internal": 8
     }
   },
-  "contract_digest": "cac47ca13e70d4adb37a612f4954dae9fa63f72733dfdae95aa405bed019aa27"
+  "contract_digest": "9ff6775b3189a50f0d4f8063efafb9ae3d73303688409eb5e953b14f773dfb50"
 }

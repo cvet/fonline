@@ -33,21 +33,21 @@ static auto ReadBox(string_view value, string_view fname) -> SpriteGeometryBox
 {
     auto parsed_box {AnyData::ParseValue(string {value}, false, true, AnyData::ValueType::String)};
     const auto& tokens {parsed_box.AsArray()};
-    FO_VERIFY_AND_THROW(tokens.Size() == 3 || tokens.Size() == 4, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+    FO_VERIFY_AND_THROW(tokens.Size() == 3 || tokens.Size() == 4, "FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw", fname, value);
 
     array<float32_t, 4> numbers {};
 
     for (size_t index {0}; index < tokens.Size(); index++) {
         strvex token {tokens[index].AsString()};
         bool numeric {token.is_number()};
-        FO_VERIFY_AND_THROW(numeric, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+        FO_VERIFY_AND_THROW(numeric, "FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw", fname, value);
         numbers[index] = token.to_float32();
     }
 
     // The box rules are shared with the viewer try-on, so both accept and fold the same values
     SpriteGeometryBox box {numbers[0], numbers[1], numbers[2], numbers[3]};
     bool valid {SpriteGeometryHelper::GetBoxError(box).empty()};
-    FO_VERIFY_AND_THROW(valid, "FOFRM Box requires three positive finite numbers and an optional finite yaw", fname, value);
+    FO_VERIFY_AND_THROW(valid, "FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw", fname, value);
 
     box.Yaw = SpriteGeometryHelper::NormalizeBoxYaw(box.Yaw);
 
@@ -107,8 +107,8 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Fps is allowed only in the unnamed section", fname, section);
             }
 
-            if (key == "Box" && !section.empty()) {
-                throw ImageBakerException("FOFRM Box is allowed only in the unnamed section", fname, section);
+            if (key == "GeometryBox" && !section.empty()) {
+                throw ImageBakerException("FOFRM GeometryBox is allowed only in the unnamed section", fname, section);
             }
 
             if (key == "Effect" && !section.empty()) {
@@ -125,7 +125,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Move/FrameMoves were replaced by Motion/FrameMotions", fname, section, key);
             }
 
-            if (key != "Box" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Effect" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
+            if (key != "GeometryBox" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Effect" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
                 throw ImageBakerException("FOFRM key requires a supported PascalCase name", fname, section, key);
             }
         }
@@ -136,18 +136,18 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
     bool unique_angles {std::ranges::adjacent_find(recipe.AngleSections, [](const auto& left, const auto& right) { return left.first == right.first; }) == recipe.AngleSections.end()};
     FO_VERIFY_AND_THROW(unique_angles, "FOFRM Angle sections require unique angles", fname);
 
-    bool has_box {fofrm.HasKey("", "Box")};
+    bool has_box {fofrm.HasKey("", "GeometryBox")};
     bool has_angles {!recipe.AngleSections.empty()};
 
     if (has_box) {
-        recipe.Box = ReadBox(fofrm.GetAsStr("", "Box"), fname);
+        recipe.Box = ReadBox(fofrm.GetAsStr("", "GeometryBox"), fname);
     }
 
-    FO_VERIFY_AND_THROW(!has_box || has_angles, "FOFRM Box requires at least one Angle section", fname);
+    FO_VERIFY_AND_THROW(!has_box || has_angles, "FOFRM GeometryBox requires at least one Angle section", fname);
     FO_VERIFY_AND_THROW(!has_angles || !has_direction_sections, "FOFRM Angle sections cannot be combined with direction sections", fname);
     FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "Frame") || fofrm.HasKey("", "Frames") || fofrm.HasKey("", "Source")), "FOFRM Angle sections replace root frames and Source", fname);
     FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "FrameDurations") || fofrm.HasKey("", "FrameIndices")), "FOFRM Angle sections do not accept root FrameDurations or FrameIndices", fname);
-    FO_VERIFY_AND_THROW(!has_angles || has_box, "FOFRM Angle sections require Box", fname);
+    FO_VERIFY_AND_THROW(!has_angles || has_box, "FOFRM Angle sections require GeometryBox", fname);
     FO_VERIFY_AND_THROW(recipe.AngleSections.size() <= MAX_ANGLE_SECTIONS, "FOFRM supports at most 255 Angle sections", fname, recipe.AngleSections.size());
 
     if (fofrm.HasKey("", "Effect")) {

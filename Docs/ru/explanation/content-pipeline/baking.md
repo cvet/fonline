@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"b5297dc93fae0bb7b9ac4916ed6d4455e8b8fc01d9b21a2dcedb450ff27cd46d"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"5da7f997021022b6ca763ec908e4cfe9606e082886f746099a1f2cdb6d889d8f"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -501,7 +501,7 @@ Discovery model-info регистрирует пути выходов без п�
 превращает боксы объектов из дескрипторов `.fofrm` в данные размещения, чтобы
 сервер, клиент и Mapper выводили один и тот же футпринт карты без декодирования
 пикселей. Его может выбрать любой пак; поведение не ветвится по `PackName`.
-Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `Box`; yaw
+Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `GeometryBox`; yaw
 бокса, если он задан, прибавляется к углу каждой секции.
 Для каждой секции `[Angle N]` он ищет сдвиги основания бокса внутри исходной
 клетки относительно главного гекса: центр клетки, её вершины, середины рёбер,
@@ -522,8 +522,8 @@ Baker разбирает каждый `.fofrm` своего пака и проп
 Результат — один индекс `SpriteGeometry/<PackName>.foinfo` на пак, по секции на
 дескриптор с боксом; секция названа путём ресурса, секции отсортированы по этому
 пути. Секция хранит `SourcePath`, `GeometryVersion` (сейчас `1`),
-`FootprintCoverage`, `Box` и параллельные массивы по углам в порядке возрастания.
-`Box` — это `Width Depth Height`, за которыми идёт нормализованный `Yaw`, только когда
+`FootprintCoverage`, `GeometryBox` и параллельные массивы по углам в порядке возрастания.
+`GeometryBox` — это `Width Depth Height`, за которыми идёт нормализованный `Yaw`, только когда
 он не равен `0`; поэтому индекс боксов без yaw совпадает с записанным до появления
 yaw, а читатель принимает обе формы. Основание каждого угла повёрнуто на угол плюс
 yaw бокса. `Angles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
@@ -544,7 +544,7 @@ yaw бокса. `Angles`, `GroundShifts` и `ScreenShifts` задают кажд
 Инкрементальное правило перезаписывает индекс, когда любой `.fofrm` пака новее его.
 Оно также перезаписывает индекс, когда прежний записан для другой `GeometryVersion`
 или другого `Baking.FootprintCoverage`, либо когда набор дескрипторов с боксом
-изменился, поэтому смена настройки или удалённый `Box` не оставляют устаревшую
+изменился, поэтому смена настройки или удалённый `GeometryBox` не оставляют устаревшую
 геометрию рядом со спрайтом. Отчёт бейка считает `spriteGeometries` и
 `spriteGeometryAngles`.
 

@@ -88,10 +88,10 @@ resurfacing. These baker rules do not clear an already loaded client sprite cach
 ## FOFRM grammar
 
 FOFRM uses `ConfigFile`. Names are case-sensitive: `Source`, `Fps`, `Offset`,
-`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `Box`.
+`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `GeometryBox`.
 Root is direction 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Use exact one-space names and indexes,
-not degrees; named zero/old Dir forms fail. Object sprites use `Box` with
+not degrees; named zero/old Dir forms fail. Object sprites use `GeometryBox` with
 `[Angle N]` sections instead, see [object geometry](#object-geometry-and-angles).
 Names fail before Source/frames; legacy refusals use
 `FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`.
@@ -206,7 +206,7 @@ Frames = \
 
 A sprite that stands on the map as an object, such as furniture or a vehicle,
 can declare the box it occupies and be drawn from several viewing angles.
-`Box = Width Depth Height [Yaw]` is root-only and takes three positive finite
+`GeometryBox = Width Depth Height [Yaw]` is root-only and takes three positive finite
 numbers in map world units, the units of `GeometryHelper::GetHexWorldPos`: map
 pixels at zoom 1, where hexes in one row are `GameSettings::MAP_HEX_WIDTH` apart.
 Width runs along screen X, depth along the ground toward the camera, and height is
@@ -231,7 +231,7 @@ sections. Their `Offset` defaults to the root `Offset` and is never carried from
 another angle.
 
 ```ini
-Box = 64 28 20
+GeometryBox = 64 28 20
 Offset = -32 -40
 
 [Angle 30]
@@ -245,16 +245,16 @@ Offset = -30 -38
 Frame = Bench_150.png
 ```
 
-Box and Angle sections require each other. They replace the HexDir/SquareDir
+GeometryBox and Angle sections require each other. They replace the HexDir/SquareDir
 table, so the two kinds of section cannot share a descriptor, and the root has
 no `Frame`, `Frames` or `Source`. Root `FrameDurations` and `FrameIndices` are
-rejected because only angle sections run the timeline and frame selection. Box
+rejected because only angle sections run the timeline and frame selection. GeometryBox
 inside a named section, a non-positive size, a non-finite number, more than four
 numbers, a duplicate angle and a non-canonical angle name fail before resolution.
 
 Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
 Angle descriptor fails, because flattening would drop the box and the angles;
-reference the individual images instead. A descriptor without `Box` is an
+reference the individual images instead. A descriptor without `GeometryBox` is an
 ordinary picture: an item that uses it is built without geometry, with one
 prototype per facing and a manual `MultihexLines` footprint. That is a complete
 route of its own, not a lesser one;
@@ -273,9 +273,9 @@ To see what a box produces, open the picture in the Geometry Viewer: it draws
 the box, the footprint hexes with their coverage, the strips, and the warnings
 of every angle. Its try-on mode recomputes the angles for another `Width`,
 `Depth`, `Height`, `Yaw`, and coverage threshold with the baker algorithm,
-shows which footprint hexes the new box adds or removes, and prints the `Box =`
+shows which footprint hexes the new box adds or removes, and prints the `GeometryBox =`
 line to copy into the descriptor. It writes no file; the coverage threshold is
-the global `Baking.FootprintCoverage` setting and is not part of the `Box` line.
+the global `Baking.FootprintCoverage` setting and is not part of the `GeometryBox` line.
 See the [geometry review workflow](../tools/animation-particle-viewers.md#geometry-review-workflow).
 
 ### Nested references and flattening

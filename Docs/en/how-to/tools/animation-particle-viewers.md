@@ -27,7 +27,7 @@ The viewers answer focused content questions:
 |---|---|
 | Which animation pairs does this critter expose, and do its scale, facing, root, frame, hierarchy, and attachments look correct? | AnimationViewer |
 | Does this baked particle load through the selected runtime, and how do seed, prewarm, direction, scale, frame, and direct-scene drawing affect it? | ParticleViewer |
-| Which hexes, strips, and warnings do the `Box` and angles of this picture or item prototype produce, and what would another box or coverage threshold change? | GeometryViewer |
+| Which hexes, strips, and warnings do the `GeometryBox` and angles of this picture or item prototype produce, and what would another box or coverage threshold change? | GeometryViewer |
 | Is the asset placed at the correct map depth and position? | Mapper |
 | Does the asset behave correctly with gameplay timing, attachments, visibility, networking, and load? | A representative client scene |
 
@@ -212,7 +212,7 @@ paths. A meaningful visual review requires a content-bearing project:
 - ParticleViewer needs `FO_SPARK_PARTICLES` and/or
   `FO_EFFEKSEER_PARTICLES`, an authored source included in a particle-baked
   resource pack, and the resulting `.spk` or `.efk`.
-- GeometryViewer needs at least one `.fofrm` with `Box` and `[Angle N]`
+- GeometryViewer needs at least one `.fofrm` with `GeometryBox` and `[Angle N]`
   sections in a resource pack whose `Bakers` list has `SpriteGeometry`, so
   that the baked `SpriteGeometry` index exists.
 
@@ -327,7 +327,7 @@ Those need the Mapper and client scene checks.
 
 ## Geometry review workflow
 
-GeometryViewer shows what the `Box` and `[Angle N]` sections of a `.fofrm`
+GeometryViewer shows what the `GeometryBox` and `[Angle N]` sections of a `.fofrm`
 ([object geometry](../content/image-format.md#object-geometry-and-angles)) and
 the `SpriteGeometry` baker make of a picture, and what the game makes of an item
 prototype whose `PicMap` has such a picture. It reads the baked
@@ -421,11 +421,11 @@ file and nothing is baked.
   is that footprint, so the footprint diff is empty and a note says that the try-on
   changes only the picture-level geometry: the box layer, the coverage
   percentages, and the strip counts.
-- The `Box = Width Depth Height [Yaw]` line is printed as the parser reads it:
-  rounded to four decimals, with the yaw omitted when it is `0`. `Copy Box line`
+- The `GeometryBox = Width Depth Height [Yaw]` line is printed as the parser reads it:
+  rounded to four decimals, with the yaw omitted when it is `0`. `Copy GeometryBox line`
   puts it on the clipboard and is disabled while the input is invalid.
 - The coverage threshold is the global `Baking.FootprintCoverage` setting and is
-  not part of the Box line: to keep a result, put the line into the `.fofrm`,
+  not part of the GeometryBox line: to keep a result, put the line into the `.fofrm`,
   set the setting, and rebake.
 - `Reset to baked` restores the baked values, and selecting another picture
   starts from its own baked values.
@@ -561,7 +561,7 @@ clean-state comparison is required.
 | Particle list is empty | Enable at least one particle backend, include a particle baker, and confirm `.spk`/`.efk` exists in the mounted output. |
 | Particle load fails | Inspect the visible error and log, then check backend capability, dependencies, atlas bounds, and baked format/version. |
 | Seed comparison differs | Pin build/content/backend, fixed timestep/workload, direction, prewarm, scale, and update count before comparing. |
-| Geometry picture list is empty | Add `Box` and `[Angle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
+| Geometry picture list is empty | Add `GeometryBox` and `[Angle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
 | Geometry prototype list is empty or lacks a prototype | The prototype's `PicMap` must be a picture that has geometry. Check the picture on the Pictures tab. |
 | Try-on shows a red message | The input breaks a box rule (a size or the yaw not finite or not positive, a coverage outside `1..100`, a side over 512 units) or the baker rejects the footprint as not connected. The view shows the baked angles meanwhile. |
 | Try-on shows no diff for a prototype | The prototype has a manual `MultihexLines` footprint, which the game uses instead of the box footprint; the panel says so. |
@@ -603,7 +603,7 @@ Update this guide in the same change when:
   hierarchy, attachments, overlays, or input changes;
 - ParticleViewer extension discovery, seed/prewarm/loop behavior, direction,
   panning, direct-scene drawing, wireframe, overlays, or input changes;
-- GeometryViewer lists, view fitting, layers, try-on, Box line, Mapper
+- GeometryViewer lists, view fitting, layers, try-on, GeometryBox line, Mapper
   hand-over, or input changes, or the `SpriteGeometryOverlay` builders it
   shares with Mapper;
 - `SettingsStorage` backend, scope, keys, test-store naming, or failure behavior changes;
@@ -625,7 +625,7 @@ owning model tests.
 - [Mapper Interactive Manual](mapper-interactive.md#sprite-geometry-items) for
   the geometry layers, Inspector rows, and the hand-over to GeometryViewer.
 - [Image Format](../content/image-format.md#object-geometry-and-angles) for the
-  `Box` and `[Angle N]` sections that GeometryViewer shows.
+  `GeometryBox` and `[Angle N]` sections that GeometryViewer shows.
 - [Model Format](../content/model-format.md) for model composition and baking.
 - [Model Animation](../content/model-animation.md) for animation tuples, aliases, speed,
   and effective duration.

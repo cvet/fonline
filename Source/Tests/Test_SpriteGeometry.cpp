@@ -549,7 +549,7 @@ TEST_CASE("SpriteGeometryBoxYaw")
         CHECK(SpriteGeometryHelper::GetBoxError({0.5f, 0.5f, 0.5f, 725.0f}).empty());
         CHECK(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, -30.0f}).empty());
 
-        // Sizes are positive and finite, as ReadBox requires of a fofrm Box
+        // Sizes are positive and finite, as ReadBox requires of a fofrm GeometryBox
         for (float32_t bad : {0.0f, -1.0f, nan, inf, -inf}) {
             CAPTURE(bad);
             CHECK_FALSE(SpriteGeometryHelper::GetBoxError({bad, 28.0f, 20.0f, 0.0f}).empty());

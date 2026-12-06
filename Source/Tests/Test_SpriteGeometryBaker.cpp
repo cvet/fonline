@@ -112,7 +112,7 @@ static auto MakeGeometryFiles(const vector<pair<string, string>>& packs) -> File
 
 static void AddBenchFofrm(BakerTests::TestRig& rig)
 {
-    rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+    rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
     rig.AddSourceFile("gfx/plain.fofrm", "Frame = a.tga\n");
 }
 
@@ -147,8 +147,8 @@ TEST_CASE("SpriteGeometryIndexFile")
         string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
 
         // The unyawed bench keeps the three-number line, so existing indexes stay byte for byte the same
-        CHECK(text.contains("\nBox = 64 28.5 20\n"));
-        CHECK(text.contains("\nBox = 10 12 3.5 25.5\n"));
+        CHECK(text.contains("\nGeometryBox = 64 28.5 20\n"));
+        CHECK(text.contains("\nGeometryBox = 10 12 3.5 25.5\n"));
     }
 
     SECTION("ReadsAnIndexWithoutYawAsZeroYaw")
@@ -166,11 +166,11 @@ TEST_CASE("SpriteGeometryIndexFile")
         string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
 
         // The first entry is gfx/bench.fofrm
-        CHECK_NOTHROW(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "Box", "64 28.5 20 359.5")));
+        CHECK_NOTHROW(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "GeometryBox", "64 28.5 20 359.5")));
 
         for (string_view box : {"64 28.5 20 360", "64 28.5 20 -1", "64 28.5 20 nan", "64 28.5 20 inf", "64 28.5 20 abc", "64 28.5 20 1 2", "64 28.5"}) {
             CAPTURE(box);
-            CHECK_THROWS_AS(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "Box", box)), VerificationException);
+            CHECK_THROWS_AS(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", ReplaceIndexValue(text, "GeometryBox", box)), VerificationException);
         }
 
         for (float32_t yaw : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -1.0f, 360.0f}) {
@@ -276,7 +276,7 @@ TEST_CASE("SpriteGeometryBaker")
     SECTION("BakesBoxYawIntoTheIndexAndPlacementsOfTheRotatedBase")
     {
         TestRig rig {};
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20 40\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 40\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
 
         SpriteGeometryBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -307,7 +307,7 @@ TEST_CASE("SpriteGeometryBaker")
     SECTION("NormalizesBoxYawBeforeTheIndex")
     {
         TestRig rig {};
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20 -30\n[Angle 30]\nFrame = a.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 -30\n[Angle 30]\nFrame = a.tga\n");
 
         SpriteGeometryBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -435,7 +435,7 @@ TEST_CASE("ImageRecipeBoxYaw")
     static constexpr string_view ANGLES {"\n[Angle 30]\nFrame = a.tga\n"};
 
     auto parse_box {[](string_view box_value) {
-        ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box_value, ANGLES).str())};
+        ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", strex("GeometryBox = {}{}", box_value, ANGLES).str())};
         REQUIRE(recipe.Box.has_value());
 
         return recipe.Box.value();
@@ -472,7 +472,7 @@ TEST_CASE("ImageRecipeBoxYaw")
     {
         for (string_view box : {"64 28 20 nan", "64 28 20 inf", "64 28 20 -inf", "64 28 20 abc", "64 28 20 1e999", "64 28 20 30 5", "64 28", "64"}) {
             CAPTURE(box);
-            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM Box requires three positive finite numbers and an optional finite yaw"));
+            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("GeometryBox = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw"));
         }
     }
 
@@ -480,7 +480,7 @@ TEST_CASE("ImageRecipeBoxYaw")
     {
         for (string_view box : {"0 28 20 30", "64 -1 20 30", "64 28 0 30"}) {
             CAPTURE(box);
-            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("Box = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM Box requires three positive finite numbers"));
+            CHECK_THROWS_WITH(ParseImageRecipe("gfx/bench.fofrm", strex("GeometryBox = {}{}", box, ANGLES).str()), Catch::Matchers::ContainsSubstring("FOFRM GeometryBox requires three positive finite numbers"));
         }
     }
 }

@@ -528,22 +528,22 @@ TEST_CASE("GeometryViewerTryOnRecomputesAndResets")
         viewer.SetTryOnEnabled(true);
         viewer.SetTryOnBox({96.0f, 28.0f, 20.0f, 40.0f});
 
-        CHECK(viewer.GetBoxLine() == "Box = 96 28 20 40");
+        CHECK(viewer.GetBoxLine() == "GeometryBox = 96 28 20 40");
 
         viewer.SetTryOnBox({96.5f, 28.25f, 20.0f, 0.0f});
 
-        CHECK(viewer.GetBoxLine() == "Box = 96.5 28.25 20");
+        CHECK(viewer.GetBoxLine() == "GeometryBox = 96.5 28.25 20");
 
         // A value with more digits than the format keeps is rounded, and the try-on follows the line
         viewer.SetTryOnBox({96.123456f, 28.0f, 20.0f, 0.0f});
 
-        CHECK(viewer.GetBoxLine() == "Box = 96.1235 28 20");
+        CHECK(viewer.GetBoxLine() == "GeometryBox = 96.1235 28 20");
         CHECK(viewer.GetTryOnBox().Width == 96.1235f);
 
         // Pasting the line back bakes what the viewer showed
         ImGui::NewFrame();
         viewer.CopyBoxLine();
-        CHECK(ClipboardText() == "Box = 96.1235 28 20");
+        CHECK(ClipboardText() == "GeometryBox = 96.1235 28 20");
         ImGui::EndFrame();
     }
 
@@ -554,13 +554,13 @@ TEST_CASE("GeometryViewerTryOnRecomputesAndResets")
 
         REQUIRE(viewer.GetTryOnError().empty());
         CHECK(viewer.GetResolvedGeometry()->Box.Yaw == 330.0f);
-        CHECK(viewer.GetBoxLine() == "Box = 96 28 20 330");
+        CHECK(viewer.GetBoxLine() == "GeometryBox = 96 28 20 330");
 
         viewer.SetTryOnBox({96.0f, 28.0f, 20.0f, 360.0f});
 
         REQUIRE(viewer.GetTryOnError().empty());
         CHECK(viewer.GetResolvedGeometry()->Box.Yaw == 0.0f);
-        CHECK(viewer.GetBoxLine() == "Box = 96 28 20");
+        CHECK(viewer.GetBoxLine() == "GeometryBox = 96 28 20");
     }
 
     SECTION("AnInvalidInputShowsAMessageAndKeepsTheBakedView")
@@ -818,11 +818,11 @@ TEST_CASE("GeometryViewerAnswersItsControls")
             CHECK(diff.Removed.empty());
         }
 
-        REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy Box line"));
+        REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy GeometryBox line"));
         harness.Frame();
 
         CHECK(ClipboardText() == viewer.GetBoxLine());
-        CHECK(viewer.GetBoxLine().starts_with("Box = "));
+        CHECK(viewer.GetBoxLine().starts_with("GeometryBox = "));
     }
 }
 
@@ -938,7 +938,7 @@ TEST_CASE("GeometryViewerBoxLineIsReadBackByTheFofrmParser")
         REQUIRE(viewer.GetTryOnError().empty());
 
         string line {viewer.GetBoxLine()};
-        REQUIRE(line.starts_with("Box = "));
+        REQUIRE(line.starts_with("GeometryBox = "));
 
         ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", line + "\n[Angle 30]\nFrame = a.tga\n")};
         REQUIRE(recipe.Box.has_value());
@@ -976,7 +976,7 @@ TEST_CASE("GeometryViewerCopyKeepsTheClipboardWhileTheInputIsInvalid")
         viewer.SetTryOnBox({96.0f, 28.0f, 20.0f, 0.0f});
         viewer.CopyBoxLine();
 
-        CHECK(ClipboardText() == "Box = 96 28 20");
+        CHECK(ClipboardText() == "GeometryBox = 96 28 20");
     }
 
     SECTION("TheButtonIsDisabledWhileTheInputIsInvalid")
@@ -984,7 +984,7 @@ TEST_CASE("GeometryViewerCopyKeepsTheClipboardWhileTheInputIsInvalid")
         viewer.SetTryOnBox({96.0f, 28.0f, 0.0f, 0.0f});
         harness.Frame(2);
 
-        REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy Box line"));
+        REQUIRE(ImGuiTestHarness::ActivateChildItem("Geometry Viewer", {"Panel"}, "Copy GeometryBox line"));
         harness.Frame(2);
 
         CHECK(ClipboardText() == "sentinel");

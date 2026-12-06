@@ -3708,7 +3708,7 @@ TEST_CASE("ImageBakerFofrmAngles")
     {
         TestRig rig {};
         add_angle_frames(rig);
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\n[Angle 150]\nFrame = c.tga\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 150]\nFrame = c.tga\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
 
         ImageBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -3739,7 +3739,7 @@ TEST_CASE("ImageBakerFofrmAngles")
     {
         TestRig rig {};
         add_angle_frames(rig);
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n[Angle 150]\nFrame = c.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n[Angle 150]\nFrame = c.tga\n");
 
         ImageBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -3779,7 +3779,7 @@ TEST_CASE("ImageBakerFofrmAngles")
     {
         TestRig rig {};
         add_angle_frames(rig);
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\nOffset = 4 -2\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\nOffset = 1 3\n[Angle 150]\nFrame = c.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\nOffset = 4 -2\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\nOffset = 1 3\n[Angle 150]\nFrame = c.tga\n");
 
         ImageBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bench.fofrm");
@@ -3795,7 +3795,7 @@ TEST_CASE("ImageBakerFofrmAngles")
     {
         TestRig rig {};
         add_angle_frames(rig);
-        rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
         rig.AddSourceFile("gfx/forward.fofrm", "Source = bench.fofrm\n");
 
         ImageBaker baker {rig.MakeContext()};
@@ -3809,7 +3809,7 @@ TEST_CASE("ImageBakerFofrmAngles")
             CAPTURE(key);
             TestRig rig {};
             add_angle_frames(rig);
-            rig.AddSourceFile("gfx/bench.fofrm", "Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+            rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
             rig.AddSourceFile("gfx/reference.fofrm", strex("{} = bench.fofrm\n", key).str());
 
             ImageBaker baker {rig.MakeContext()};
@@ -3822,22 +3822,24 @@ TEST_CASE("ImageBakerFofrmAngles")
     {
         string direction_section {strex("[{} 1]\nFrame = a.tga\n", fofrm_direction_prefix).str()};
         const vector<pair<string, string_view>> cases {
-            {"Box = 64 28 20\nFrame = a.tga\n", "FOFRM Box requires at least one Angle section"},
-            {"[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections require Box"},
-            {"Box = 64 28 20\n[Angle 360]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
-            {"Box = 64 28 20\n[Angle 030]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
-            {"Box = 64 28 20\n[Angle -1]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
-            {"Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n" + direction_section, "FOFRM Angle sections cannot be combined with direction sections"},
-            {"Box = 64 28 20\nFrame = a.tga\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections replace root frames and Source"},
-            {"Box = 64 28 20\nSource = a.tga\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections replace root frames and Source"},
-            {"Box = 0 10 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM Box requires three positive finite numbers"},
-            {"Box = 10 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM Box requires three positive finite numbers"},
-            {"Box = 10 -1 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM Box requires three positive finite numbers"},
-            {"Box = 10 nan 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM Box requires three positive finite numbers"},
-            {"Box = 64 28 20\n[Angle 30]\nFrame = a.tga\nBox = 64 28 20\n", "FOFRM Box is allowed only in the unnamed section"},
-            {"Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 30]\nFrame = b.tga\n", "FOFRM Angle sections require unique angles"},
-            {"Box = 64 28 20\nFrameDurations = 100\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections do not accept root FrameDurations or FrameIndices"},
-            {"Box = 64 28 20\nFrameIndices = 0\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections do not accept root FrameDurations or FrameIndices"},
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n", "FOFRM GeometryBox requires at least one Angle section"},
+            {"[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections require GeometryBox"},
+            {"GeometryBox = 64 28 20\n[Angle 360]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[Angle 030]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[Angle -1]\nFrame = a.tga\n", "FOFRM Angle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n" + direction_section, "FOFRM Angle sections cannot be combined with direction sections"},
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections replace root frames and Source"},
+            {"GeometryBox = 64 28 20\nSource = a.tga\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections replace root frames and Source"},
+            {"GeometryBox = 0 10 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 -1 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 nan 10\n[Angle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\nGeometryBox = 64 28 20\n", "FOFRM GeometryBox is allowed only in the unnamed section"},
+            {"Box = 64 28 20\n[Angle 30]\nFrame = a.tga\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\nBox = 64 28 20\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 30]\nFrame = b.tga\n", "FOFRM Angle sections require unique angles"},
+            {"GeometryBox = 64 28 20\nFrameDurations = 100\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections do not accept root FrameDurations or FrameIndices"},
+            {"GeometryBox = 64 28 20\nFrameIndices = 0\n[Angle 30]\nFrame = a.tga\n", "FOFRM Angle sections do not accept root FrameDurations or FrameIndices"},
         };
 
         for (const auto& [descriptor, message] : cases) {

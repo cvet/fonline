@@ -239,7 +239,7 @@ static auto BuildPrototype(const EngineMetadata& metadata, const ItemProperties&
     return SpriteGeometryOverlay::BuildResolved(pic_map, geometry->Box, *angle, footprint_lines, ItemFootprint::IsCutIntoStrips(proto), layers);
 }
 
-// An override is validated as the baker validates a fofrm Box and its yaw is folded the same way, so no invalid input
+// An override is validated as the baker validates a fofrm GeometryBox and its yaw is folded the same way, so no invalid input
 // reaches ComputeAngle
 static auto NormalizeBoxOverride(const optional<SpriteGeometryBox>& box_override, const optional<int32_t>& coverage_override) -> optional<SpriteGeometryBox>
 {

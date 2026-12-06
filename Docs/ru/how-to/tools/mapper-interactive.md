@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"7723fd809db91d4f2b014133b4c8a87b78ee3f6398c8c8c823e3b05312b43bf2"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"ea4876278bacb80ed1d89bd67b4e25ae14b6bdad17c8abdd827446f64febf5e5"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -214,7 +214,7 @@ Inspector разбирает значения через ту же систем�
 ## Предметы с геометрией спрайта
 
 Картинка с выпеченной [геометрией спрайта](../../explanation/content-pipeline/baking.md#индекс-геометрии-спрайтов)
-(`Box` и `[Angle N]` в её `.fofrm`) даёт предмету направление и футпринт, которые
+(`GeometryBox` и `[Angle N]` в её `.fofrm`) даёт предмету направление и футпринт, которые
 зависят от `Dir`. Mapper нужен тот же индекс `SpriteGeometry`, что и клиенту, из
 того же бейка. Поворот и направление размещения относятся только к предметам, чья
 картинка имеет геометрию более чем с одним углом; слои и строки Inspector
@@ -344,7 +344,7 @@ yaw, `Box yaw` (yaw в градусах). Строка `Geometry viewer` под 
 Передача только выбирает запись во viewer: карту, палитру и историю она не
 меняет. Viewer работает по прототипу, поэтому значения `MultihexLines` и `Offset`,
 которые отдельный предмет карты несёт вместо прототипных, в нём не
-показываются; предмет описывают строки Inspector выше. Управление, примерка и строка Box описаны в
+показываются; предмет описывают строки Inspector выше. Управление, примерка и строка GeometryBox описаны в
 [процессе проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
 
 ### Ограничения

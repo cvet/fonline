@@ -608,7 +608,7 @@ any conversion failure fails the pack rather than accepting incomplete output.
 boxes declared by `.fofrm` descriptors into placement data, so the server, the
 client and the Mapper derive the same map footprint without decoding pixels. Any
 pack can select it; behavior never branches on `PackName`. It parses every
-`.fofrm` in its pack and skips descriptors without `Box`; the box yaw, when given, is
+`.fofrm` in its pack and skips descriptors without `GeometryBox`; the box yaw, when given, is
 added to the angle of every section. For each `[Angle N]`
 section it searches shifts of the box base inside the origin cell, relative to
 the main hex: the cell centre, the cell vertices, the midpoints of the edges the
@@ -630,8 +630,8 @@ qualifying shift fails the bake.
 The result is one `SpriteGeometry/<PackName>.foinfo` index per pack, with one
 section per boxed descriptor named by its resource path, sorted by that path.
 Each section stores `SourcePath`, `GeometryVersion` (currently `1`),
-`FootprintCoverage`, `Box` and parallel per-angle arrays in ascending angle
-order. `Box` is `Width Depth Height`, followed by the normalized `Yaw` only when it
+`FootprintCoverage`, `GeometryBox` and parallel per-angle arrays in ascending angle
+order. `GeometryBox` is `Width Depth Height`, followed by the normalized `Yaw` only when it
 is not `0`, so an index of unyawed boxes is identical to one written before the yaw
 existed and the reader accepts either form. The base of every angle is turned by
 the angle plus the box yaw. `Angles`, `GroundShifts` and `ScreenShifts` give each angle and the
@@ -654,7 +654,7 @@ The incremental rule rewrites the index when any `.fofrm` of the pack is newer
 than it. It also rewrites it when the previous index was written for another
 `GeometryVersion` or `Baking.FootprintCoverage`, or when its set of boxed
 descriptors differs from the current one, so a changed setting or a removed
-`Box` never leaves stale geometry beside the sprite. The baking report counts
+`GeometryBox` never leaves stale geometry beside the sprite. The baking report counts
 `spriteGeometries` and `spriteGeometryAngles`.
 
 `EngineMetadata` reads every mounted `SpriteGeometry/*.foinfo` at startup and

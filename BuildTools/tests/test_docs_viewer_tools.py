@@ -165,7 +165,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::InputFloat("Yaw"',
             'ImGui::InputInt("Coverage %"',
             'ImGui::Button("Reset to baked")',
-            'ImGui::Button("Copy Box line")',
+            'ImGui::Button("Copy GeometryBox line")',
             'ImGui::Button("Reset view")',
             'ImGui::SliderFloat("Zoom"',
             'toggle("Exploded strips"',
@@ -222,7 +222,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             "FOMM_GeometryViewer",
             "GeometryViewer-Windows-win64",
             "`Enable try-on`",
-            "`Copy Box line`",
+            "`Copy GeometryBox line`",
             "`Reset to baked`",
             "`Reset view`",
             "**Open in Geometry Viewer**",
@@ -237,7 +237,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
 
         for marker in (
             "`Enable try-on`",
-            "`Copy Box line`",
+            "`Copy GeometryBox line`",
             "`Reset to baked`",
             "`Reset view`",
             "**Open in Geometry Viewer**",
