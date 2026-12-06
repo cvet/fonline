@@ -498,6 +498,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-ismouseavailable-76ea7ca687"></a>
 - [`symbol-script-method-client-game-ismouseavailable-76ea7ca687`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-ismouseavailable-76ea7ca687)
 
+<a id="symbol-script-method-client-game-ismusicplaying-f0b4e70f8b"></a>
+- [`symbol-script-method-client-game-ismusicplaying-f0b4e70f8b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-ismusicplaying-f0b4e70f8b)
+
 <a id="symbol-script-method-client-game-isspritehit-b573de01eb"></a>
 - [`symbol-script-method-client-game-isspritehit-b573de01eb`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-isspritehit-b573de01eb)
 
@@ -542,6 +545,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-playsound-fac885e1d1fb5d17-8c2e5d6dd1"></a>
 - [`symbol-script-method-client-game-playsound-fac885e1d1fb5d17-8c2e5d6dd1`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-playsound-fac885e1d1fb5d17-8c2e5d6dd1)
+
+<a id="symbol-script-method-client-game-playsoundloop-37d103b74d"></a>
+- [`symbol-script-method-client-game-playsoundloop-37d103b74d`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-playsoundloop-37d103b74d)
 
 <a id="symbol-script-method-client-game-playsprite-d4c7215e5b"></a>
 - [`symbol-script-method-client-game-playsprite-d4c7215e5b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-playsprite-d4c7215e5b)
@@ -689,6 +695,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-sortcrittersbydeep-15c3ac6370"></a>
 - [`symbol-script-method-client-game-sortcrittersbydeep-15c3ac6370`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-sortcrittersbydeep-15c3ac6370)
+
+<a id="symbol-script-method-client-game-stopsound-26826f8d53"></a>
+- [`symbol-script-method-client-game-stopsound-26826f8d53`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-stopsound-26826f8d53)
 
 <a id="symbol-script-method-client-game-stopsprite-23f86c06d3"></a>
 - [`symbol-script-method-client-game-stopsprite-23f86c06d3`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-stopsprite-23f86c06d3)

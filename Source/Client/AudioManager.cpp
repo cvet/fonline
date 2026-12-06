@@ -112,95 +112,69 @@ void AudioManager::ProcessSounds(uint8_t silence, span<uint8_t> output)
 
 auto AudioManager::ProcessSound(ptr<Sound> sound, uint8_t silence, span<uint8_t> output) -> bool
 {
-    // Playing
-    if (sound->ConvertedBufCur < sound->ConvertedBuf.size()) {
-        if (output.size() > sound->ConvertedBuf.size() - sound->ConvertedBufCur) {
-            // Flush last part of buffer
-            auto offset {sound->ConvertedBuf.size() - sound->ConvertedBufCur};
-            auto target {make_ptr(output.data())};
-            auto source {make_ptr(sound->ConvertedBuf.data()).offset(sound->ConvertedBufCur)};
-            memory::copy(target, source, offset);
-            sound->ConvertedBufCur += offset;
+    if (output.empty()) {
+        return true;
+    }
 
-            // Stream new parts
-            while (offset < output.size() && sound->OggStream && StreamOgg(sound)) {
-                auto write {sound->ConvertedBuf.size() - sound->ConvertedBufCur};
+    size_t offset {};
+    bool waiting_for_repeat {};
 
-                if (offset + write > output.size()) {
-                    write = output.size() - offset;
+    while (offset < output.size()) {
+        if (sound->ConvertedBufCur == sound->ConvertedBuf.size() && !(sound->OggStream && StreamOgg(sound))) {
+            if (!sound->RepeatTime) {
+                break;
+            }
+            if (sound->RepeatTime > MIN_REPEAT_DURATION) {
+                if (offset > 0) {
+                    break;
                 }
 
-                auto stream_target {make_ptr(output.data()).offset(offset)};
-                auto stream_source {make_ptr(sound->ConvertedBuf.data()).offset(sound->ConvertedBufCur)};
-                memory::copy(stream_target, stream_source, write);
-                sound->ConvertedBufCur += write;
-                offset += write;
+                auto now {nanotime::now()};
+                if (!sound->NextPlayTime) {
+                    sound->NextPlayTime = now + sound->RepeatTime;
+                }
+
+                if (now < sound->NextPlayTime) {
+                    waiting_for_repeat = true;
+                    break;
+                }
             }
 
-            // Cut off end
-            if (offset < output.size()) {
-                auto silence_target {make_ptr(output.data()).offset(offset)};
-                memory::fill(silence_target, silence, output.size() - offset);
-            }
-        }
-        else {
-            // Copy
-            if (!output.empty()) {
-                auto target {make_ptr(output.data())};
-                auto source {make_ptr(sound->ConvertedBuf.data()).offset(sound->ConvertedBufCur)};
-                memory::copy(target, source, output.size());
+            // An immediate repeat fills this same mixer buffer with the opening samples
+            if (!RewindSound(sound)) {
+                break;
             }
 
-            sound->ConvertedBufCur += output.size();
-        }
-
-        if (sound->OggStream && sound->ConvertedBufCur == sound->ConvertedBuf.size()) {
-            StreamOgg(sound);
-        }
-
-        // Continue processing
-        return true;
-    }
-
-    // Repeat
-    if (sound->RepeatTime) {
-        if (!sound->NextPlayTime) {
-            sound->NextPlayTime = nanotime::now() + (sound->RepeatTime > MIN_REPEAT_DURATION ? sound->RepeatTime : timespan::zero);
-        }
-
-        if (nanotime::now() >= sound->NextPlayTime) {
-            // Set buffer to beginning
-            sound->ConvertedBufCur = 0;
-
-            if (sound->OggStream) {
-                auto ogg_stream {sound->OggStream.as_nptr()};
-                FO_VERIFY_AND_THROW(ogg_stream, "Ogg stream is null");
-                ov_raw_seek(ogg_stream.get(), 0);
-            }
-
-            // Drop timer
             sound->NextPlayTime = nanotime::zero;
-
-            // Process without silent
-            return ProcessSound(sound, silence, output);
         }
 
-        // Give silent
-        if (!output.empty()) {
-            auto silence_target {make_ptr(output.data())};
-            memory::fill(silence_target, silence, output.size());
-        }
-
-        return true;
+        size_t write {std::min(sound->ConvertedBuf.size() - sound->ConvertedBufCur, output.size() - offset)};
+        auto target {make_ptr(output.data()).offset(offset)};
+        auto source {make_ptr(sound->ConvertedBuf.data()).offset(sound->ConvertedBufCur)};
+        memory::copy(target, source, write);
+        sound->ConvertedBufCur += write;
+        offset += write;
     }
 
-    // Give silent
-    if (!output.empty()) {
-        auto silence_target {make_ptr(output.data())};
-        memory::fill(silence_target, silence, output.size());
+    if (offset < output.size()) {
+        auto silence_target {make_ptr(output.data()).offset(offset)};
+        memory::fill(silence_target, silence, output.size() - offset);
     }
 
-    return false;
+    return offset > 0 || waiting_for_repeat;
+}
+
+auto AudioManager::RewindSound(ptr<Sound> sound) -> bool
+{
+    if (sound->OggStream) {
+        auto ogg_stream {sound->OggStream.as_nptr()};
+        FO_VERIFY_AND_THROW(ogg_stream, "Ogg stream is null");
+
+        return ov_pcm_seek(ogg_stream.get(), 0) == 0 && StreamOgg(sound);
+    }
+
+    sound->ConvertedBufCur = 0;
+    return !sound->ConvertedBuf.empty();
 }
 
 auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, float32_t attenuation, float32_t pan) -> uint32_t
@@ -364,7 +338,7 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
         sound->OggStream.reset();
     }
 
-    if (!ConvertData(sound)) {
+    if (!ConvertData(sound) || sound->ConvertedBuf.empty()) {
         logging::write(logging::type::warning, "Conversion of sound '{}' to the mixing format failed", fname);
         break_into_debugger();
         return 0;
@@ -418,7 +392,12 @@ auto AudioManager::StreamOgg(ptr<Sound> sound) -> bool
 
     sound->BaseBufLen = decoded;
 
-    return ConvertData(sound);
+    if (!ConvertData(sound) || sound->ConvertedBuf.empty()) {
+        sound->ConvertedBufCur = sound->ConvertedBuf.size();
+        return false;
+    }
+
+    return true;
 }
 
 auto AudioManager::ConvertData(ptr<Sound> sound) -> bool
@@ -490,6 +469,15 @@ auto AudioManager::PlaySound(string_view name, float32_t attenuation, float32_t 
     return Load(name, false, timespan::zero, attenuation, pan);
 }
 
+auto AudioManager::PlaySoundLoop(string_view name) -> uint32_t
+{
+    if (!_isActive || _soundVolume == 0) {
+        return 0;
+    }
+
+    return Load(name, false, MIN_REPEAT_DURATION, 1.0f, 0.0f);
+}
+
 auto AudioManager::UpdateSound(uint32_t sound_id, float32_t attenuation, float32_t pan) -> bool
 {
     if (!_isActive || sound_id == 0) {
@@ -516,6 +504,19 @@ auto AudioManager::UpdateSound(uint32_t sound_id, float32_t attenuation, float32
     return updated;
 }
 
+auto AudioManager::StopSound(uint32_t sound_id) -> bool
+{
+    if (!_isActive || sound_id == 0) {
+        return false;
+    }
+
+    _audio->LockDevice();
+    auto removed {std::erase_if(_playingSounds, [sound_id](auto&& sound) { return !sound->IsMusic && sound->Id == sound_id; })};
+    _audio->UnlockDevice();
+
+    return removed != 0;
+}
+
 auto AudioManager::PlayMusic(string_view fname, timespan repeat_time) -> bool
 {
     if (!_isActive) {
@@ -525,6 +526,19 @@ auto AudioManager::PlayMusic(string_view fname, timespan repeat_time) -> bool
     StopMusic();
 
     return Load(fname, true, repeat_time, 1.0f, 0.0f) != 0;
+}
+
+auto AudioManager::IsMusicPlaying() -> bool
+{
+    if (!_isActive) {
+        return false;
+    }
+
+    _audio->LockDevice();
+    bool playing {std::ranges::any_of(_playingSounds, [](auto&& sound) { return sound->IsMusic; })};
+    _audio->UnlockDevice();
+
+    return playing;
 }
 
 void AudioManager::StopSounds()

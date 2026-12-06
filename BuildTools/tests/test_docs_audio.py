@@ -53,7 +53,7 @@ class AudioDocumentationTests(unittest.TestCase):
                 "Source/Tests/Test_AudioManager.cpp",
             ],
         )
-        self.assertEqual(self.model["summary"]["entry_count"], 33)
+        self.assertEqual(self.model["summary"]["entry_count"], 35)
 
     def test_validation_names_live_native_suites_and_keeps_device_gate(self) -> None:
         validation = docs_audio._render_validation(self.model)

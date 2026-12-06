@@ -16,6 +16,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Client script methods `Game.PlaySoundLoop`, `Game.StopSound` and `Game.IsMusicPlaying` expose continuous sound effects and music playback state. See [Audio](../how-to/content/audio.md#playing-effects).
+
+### Fixed
+
+- Immediate audio repeats continue within the current mixer buffer and restart streamed Vorbis from its first PCM frame.
+- FOnline Fat includes `Ё` and `ё` in the TrueType outlines and the native bitmap strike. Both glyphs keep the advance widths of their base letters.
+- The legacy model-animation guide links to authored clip events. Documentation tests cover the current AngelScript attributes and the complete generated translation inventory.
+
+### Migration
+
+- Existing calls, resource formats and saved data work with their current inputs. Rebuild the client and rebake scripts to bind the new audio methods. Use `Game.PlaySoundLoop` for a continuous effect, retain its handle for `Game.UpdateSound` or `Game.StopSound`, and query `Game.IsMusicPlaying` for the music track's lifetime. Keep zero for one-shot music and values greater than one millisecond for a timed repeat gap.
+- Rebake and distribute resources to deliver the updated FOnline Fat face at its existing path.
+
+## 2026.1.196-dev - 2026-12-06
+
+### Added
+
 - `Baking.ExcludeContent` selects a profile's content at file granularity. Each entry is a resource glob matched against an input file's path relative to the config declaring its pack; a matched file reaches no baker, so no side receives an output of it. An entry that matches no input fails the bake, and after the bakers finish `MasterBaker` fails with `Included content references content the profile excludes` when a string of a baked server proto or map pack names an excluded prototype or file. A shipping sub-config can now leave test and authoring content out without moving it into a separate input directory. A bake records the effective pack inputs and exclusions in `Resources.content-selection` and rebuilds everything, with the `content_selection_changed` reason, when the next run selects differently.
 - `ManagedScript.ClientDebugSymbols` (default `True`). `False` builds the Client script assembly with a separate portable PDB that no resource pack carries, so a shipped client carries no source paths, local names or line numbers; Server and Mapper keep their embedded PDB. The bake writes that PDB and a copy of the assembly to `Assemblies/ClientSymbols-server/` for offline symbolization.
 - `ManagedScript.DefineConstants` lists conditional compilation symbols that every script target defines besides `TRACE` and its role symbol. A shipping sub-config can clear a symbol that guards development tools and leave that code out of the Server, Client and Mapper assemblies. An entry that is not a C# identifier, or that repeats `TRACE`, `SERVER`, `CLIENT` or `MAPPER`, fails the bake; the managed host never receives these symbols.
