@@ -4627,6 +4627,73 @@
       "commands": []
     },
     {
+      "id": "helper-cli.symbolize-stack",
+      "name": "Stack trace symbolization",
+      "source": "BuildTools/symbolize_stack.py",
+      "factory": "create_parser",
+      "program": "symbolize_stack.py",
+      "owner": "build-release",
+      "audiences": [
+        "release-operator",
+        "game-developer",
+        "engine-contributor"
+      ],
+      "invocation_owner": "release operators and developers reading player reports, against the ClientSymbols directory of the matching server package",
+      "description": "Resolve the module-offset and metadata-token frames a client without symbols reports, using the symbols kept for its build.",
+      "parser_description": "Resolve module-offset and metadata-token frames of a stack trace with the symbols of its build.",
+      "usage": "usage: symbolize_stack.py [-h] --symbols DIRECTORY [--llvm-symbolizer PATH] [trace]",
+      "help_output": "usage: symbolize_stack.py [-h] --symbols DIRECTORY [--llvm-symbolizer PATH] [trace]\n\nResolve module-offset and metadata-token frames of a stack trace with the symbols of its build.\n\npositional arguments:\n  trace                 text holding one or more stack traces, such as a client log; standard input when omitted\n\noptions:\n  -h, --help            show this help message and exit\n  --symbols DIRECTORY   directory searched recursively for binaries, PDBs and assemblies, such as ClientSymbols of a server package; repeatable\n  --llvm-symbolizer PATH\n                        llvm-symbolizer executable for native frames; found on PATH when omitted\n",
+      "global_arguments": [
+        {
+          "id": "helper-cli.symbolize-stack.argument.trace",
+          "destination": "trace",
+          "kind": "positional",
+          "action": "store",
+          "option_strings": [],
+          "metavar": null,
+          "required": false,
+          "nargs": "?",
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "text holding one or more stack traces, such as a client log; standard input when omitted"
+        },
+        {
+          "id": "helper-cli.symbolize-stack.argument.symbols",
+          "destination": "symbols",
+          "kind": "option",
+          "action": "append",
+          "option_strings": [
+            "--symbols"
+          ],
+          "metavar": "DIRECTORY",
+          "required": true,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "directory searched recursively for binaries, PDBs and assemblies, such as ClientSymbols of a server package; repeatable"
+        },
+        {
+          "id": "helper-cli.symbolize-stack.argument.llvm_symbolizer",
+          "destination": "llvm_symbolizer",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--llvm-symbolizer"
+          ],
+          "metavar": "PATH",
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "llvm-symbolizer executable for native frames; found on PATH when omitted"
+        }
+      ],
+      "commands": []
+    },
+    {
       "id": "helper-cli.project-version",
       "name": "Project version generator",
       "source": "BuildTools/project_version.py",
@@ -6046,10 +6113,10 @@
     }
   ],
   "summary": {
-    "helper_count": 24,
+    "helper_count": 25,
     "command_count": 26,
-    "global_argument_count": 150,
+    "global_argument_count": 153,
     "command_argument_count": 176
   },
-  "contract_digest": "8c64c5fefb5453265defa1f0b0cd1d36d9b043a11203ba7149fcdad3c2130b24"
+  "contract_digest": "ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0"
 }

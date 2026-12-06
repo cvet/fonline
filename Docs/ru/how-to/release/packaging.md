@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"f63fd143b203e76a95581d7e2e715588d77154c52714184ea59794cecf50f0c7"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"65b6b60af1a1b68a4e7d8eedd37b516260b98741a689af862282bbf67f7f9c37"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -199,8 +199,8 @@ compiled inputs недоступны в одном `FO_OUTPUT_PATH`. Отдел�
 владение cross-build и диагностику failures.
 
 Packager изменяет зарезервированные data regions после linking. Он встраивает
-resources и выбранный baked config, записывает packaged build name и может
-изменять PE PDB paths. Он не генерирует и не исполняет код в этих regions.
+resources и выбранный baked config, записывает packaged build name и указывает
+PE images соседний PDB по имени, без пути build-машины. Он не генерирует и не исполняет код в этих regions.
 Если настроена подпись, она выполняется после patching и до создания archives
 или installers.
 
@@ -427,6 +427,14 @@ Server package включает server resources и client update resource packs
 наличии совместимых client runtime libraries он также staging-ит platform
 runtime payloads для updater. Перед публикацией server с самообновляющимися
 clients прочитайте [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md).
+
+Client packages и staged payloads не несут символов: packager не включает PDB и
+снимает символы с ELF client binaries через `llvm-strip`, `strip` или инструмент
+из `FO_STRIP`. Server package хранит unstripped client binaries, их PDB и
+символы клиентских скриптов в `ClientSymbols/`, который никто не загружает.
+Архивируйте этот каталог вместе с пакетом: отчёт игрока разрешается только
+символами той же сборки через
+[`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).
 
 `Service` и `Daemon` — binary variants, а не deployment systems. Игра должна
 версионировать и проверять:

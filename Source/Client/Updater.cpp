@@ -1083,12 +1083,10 @@ void Updater::Net_OnInitData()
 
     // Parsed and validated whole before anything acts on it, so a malformed list changes nothing on disk
     vector<UpdateDescriptorEntry> entries {ReadUpdateDescriptor(data)};
-    bool accept_binaries {_binariesMode || CanSelfUpdateNativeModules(GetCurrentUpdatePlatform())};
-    string runtime_local_prefix {accept_binaries ? GetCurrentClientRuntimeLibraryName() : string {}};
-
+    string runtime_local_prefix {_binariesMode ? GetCurrentClientRuntimeLibraryName() : string {}};
     string runtime_server_prefix {};
 
-    if (accept_binaries) {
+    if (_binariesMode) {
         runtime_server_prefix = _settings->GetPackagedRuntimeName();
 
         if (runtime_server_prefix.empty()) {
@@ -1125,7 +1123,7 @@ void Updater::Net_OnInitData()
         bool try_patch {true};
 
         if (target == UpdateFileTarget::ClientBinaries) {
-            if (!accept_binaries) {
+            if (!_binariesMode) {
                 continue;
             }
 
@@ -1142,20 +1140,8 @@ void Updater::Net_OnInitData()
 
             string file_path {strex(_binaryDir).combine_path(local_name).str()};
 
-            if (remapped_basename == strex("{}.pdb", runtime_local_prefix).str()) {
-                if (fs::exists(file_path)) {
-                    continue;
-                }
-            }
-            else {
-                if (!_binariesMode) {
-                    continue;
-                }
-
-                _hasMatchingEntries = true;
-                logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
-            }
-
+            _hasMatchingEntries = true;
+            logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
             is_client_binary = true;
 
             if (IsDiskFileHashMatch(file_path, size, hash)) {
@@ -1246,12 +1232,7 @@ void Updater::Net_OnHashList()
 
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
-
         (void)_hashStorage.to_hashed_string(str);
-    }
-
-    if (count != 0) {
-        logging::write("Client updater: learned {} previously unresolved hash(es) from server", count);
     }
 }
 

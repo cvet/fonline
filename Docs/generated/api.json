@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2648,
-      "inventory_sha256": "53ae483f3ab09b2e265022a78c838a299bb4ec27821ec8980da00c40fa85444a",
+      "symbol_count": 2657,
+      "inventory_sha256": "92b2bd7eb738e05ca20770844cb7f5667d0a834b7bea8b9fa6e07be302921f52",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,34 +72,34 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2648,
+    "symbol_count": 2657,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 776,
-      "event": 117,
-      "method": 1044,
+      "event": 119,
+      "method": 1047,
       "migration-rule": 27,
       "property": 137,
       "ref-field": 43,
       "ref-method": 30,
       "ref-type": 7,
-      "setting": 307,
+      "setting": 311,
       "value-field": 69,
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2647,
+      "experimental": 2656,
       "internal": 1
     },
     "explicit_contract_declaration_count": 8,
-    "explicit_contract_symbol_count": 2648,
+    "explicit_contract_symbol_count": 2657,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2647,
+      "experimental": 2656,
       "internal": 1
     },
-    "described_symbol_count": 2648,
+    "described_symbol_count": 2657,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -1099,7 +1099,7 @@
         "mapper"
       ],
       "receiver": null,
-      "signature": "Version 0 0 93",
+      "signature": "Version 0 0 94",
       "description": "Force change of compatability version",
       "flags": [],
       "stability": "experimental",
@@ -1121,7 +1121,7 @@
       },
       "rule_kind": "Version",
       "scope": "0",
-      "replacement": "93"
+      "replacement": "94"
     },
     {
       "id": "script.entity.Critter",
@@ -1450,7 +1450,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1113
+        "line": 1115
       },
       "contract": {
         "explicit": true,
@@ -1486,7 +1486,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1116
+        "line": 1118
       },
       "contract": {
         "explicit": true,
@@ -1522,7 +1522,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1115
+        "line": 1117
       },
       "contract": {
         "explicit": true,
@@ -1558,7 +1558,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1111
+        "line": 1113
       },
       "contract": {
         "explicit": true,
@@ -1594,7 +1594,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1114
+        "line": 1116
       },
       "contract": {
         "explicit": true,
@@ -1630,7 +1630,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1112
+        "line": 1114
       },
       "contract": {
         "explicit": true,
@@ -1666,7 +1666,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1023
+        "line": 1025
       },
       "contract": {
         "explicit": true,
@@ -1702,7 +1702,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1022
+        "line": 1024
       },
       "contract": {
         "explicit": true,
@@ -1738,7 +1738,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1024
+        "line": 1026
       },
       "contract": {
         "explicit": true,
@@ -1774,7 +1774,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1019
+        "line": 1021
       },
       "contract": {
         "explicit": true,
@@ -1810,7 +1810,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1020
+        "line": 1022
       },
       "contract": {
         "explicit": true,
@@ -1846,7 +1846,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1017
+        "line": 1019
       },
       "contract": {
         "explicit": true,
@@ -1882,7 +1882,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1016
+        "line": 1018
       },
       "contract": {
         "explicit": true,
@@ -1918,7 +1918,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1026
+        "line": 1028
       },
       "contract": {
         "explicit": true,
@@ -1954,7 +1954,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1025
+        "line": 1027
       },
       "contract": {
         "explicit": true,
@@ -1990,7 +1990,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1021
+        "line": 1023
       },
       "contract": {
         "explicit": true,
@@ -2026,7 +2026,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1018
+        "line": 1020
       },
       "contract": {
         "explicit": true,
@@ -2062,7 +2062,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1040
+        "line": 1042
       },
       "contract": {
         "explicit": true,
@@ -2098,7 +2098,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1052
+        "line": 1054
       },
       "contract": {
         "explicit": true,
@@ -2134,7 +2134,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1047
+        "line": 1049
       },
       "contract": {
         "explicit": true,
@@ -2170,7 +2170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1048
+        "line": 1050
       },
       "contract": {
         "explicit": true,
@@ -2206,7 +2206,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1049
+        "line": 1051
       },
       "contract": {
         "explicit": true,
@@ -2242,7 +2242,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1053
+        "line": 1055
       },
       "contract": {
         "explicit": true,
@@ -2278,7 +2278,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1050
+        "line": 1052
       },
       "contract": {
         "explicit": true,
@@ -2314,7 +2314,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1051
+        "line": 1053
       },
       "contract": {
         "explicit": true,
@@ -2350,7 +2350,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1061
+        "line": 1063
       },
       "contract": {
         "explicit": true,
@@ -2386,7 +2386,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1062
+        "line": 1064
       },
       "contract": {
         "explicit": true,
@@ -2422,7 +2422,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1060
+        "line": 1062
       },
       "contract": {
         "explicit": true,
@@ -2458,7 +2458,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1006
+        "line": 1008
       },
       "contract": {
         "explicit": true,
@@ -2494,7 +2494,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1008
+        "line": 1010
       },
       "contract": {
         "explicit": true,
@@ -2530,7 +2530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1007
+        "line": 1009
       },
       "contract": {
         "explicit": true,
@@ -2566,7 +2566,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1086
+        "line": 1088
       },
       "contract": {
         "explicit": true,
@@ -2602,7 +2602,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1088
+        "line": 1090
       },
       "contract": {
         "explicit": true,
@@ -2638,7 +2638,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1094
+        "line": 1096
       },
       "contract": {
         "explicit": true,
@@ -2674,7 +2674,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1092
+        "line": 1094
       },
       "contract": {
         "explicit": true,
@@ -2710,7 +2710,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1087
+        "line": 1089
       },
       "contract": {
         "explicit": true,
@@ -2746,7 +2746,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1093
+        "line": 1095
       },
       "contract": {
         "explicit": true,
@@ -2782,7 +2782,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1091
+        "line": 1093
       },
       "contract": {
         "explicit": true,
@@ -2818,7 +2818,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1090
+        "line": 1092
       },
       "contract": {
         "explicit": true,
@@ -2854,7 +2854,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1089
+        "line": 1091
       },
       "contract": {
         "explicit": true,
@@ -2890,7 +2890,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 997
+        "line": 999
       },
       "contract": {
         "explicit": true,
@@ -2926,7 +2926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 998
+        "line": 1000
       },
       "contract": {
         "explicit": true,
@@ -2962,7 +2962,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 999
+        "line": 1001
       },
       "contract": {
         "explicit": true,
@@ -4363,7 +4363,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1069
+        "line": 1071
       },
       "contract": {
         "explicit": true,
@@ -4399,7 +4399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1071
+        "line": 1073
       },
       "contract": {
         "explicit": true,
@@ -4435,7 +4435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1070
+        "line": 1072
       },
       "contract": {
         "explicit": true,
@@ -4471,7 +4471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1033
+        "line": 1035
       },
       "contract": {
         "explicit": true,
@@ -4507,7 +4507,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1079
+        "line": 1081
       },
       "contract": {
         "explicit": true,
@@ -4543,7 +4543,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1078
+        "line": 1080
       },
       "contract": {
         "explicit": true,
@@ -20413,7 +20413,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1102
+        "line": 1104
       },
       "contract": {
         "explicit": true,
@@ -20449,7 +20449,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1103
+        "line": 1105
       },
       "contract": {
         "explicit": true,
@@ -20485,7 +20485,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1101
+        "line": 1103
       },
       "contract": {
         "explicit": true,
@@ -20521,7 +20521,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1104
+        "line": 1106
       },
       "contract": {
         "explicit": true,
@@ -26419,7 +26419,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1153
+        "line": 1155
       },
       "contract": {
         "explicit": true,
@@ -26455,7 +26455,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1149
+        "line": 1151
       },
       "contract": {
         "explicit": true,
@@ -26491,7 +26491,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1152
+        "line": 1154
       },
       "contract": {
         "explicit": true,
@@ -26527,7 +26527,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1146
+        "line": 1148
       },
       "contract": {
         "explicit": true,
@@ -26563,7 +26563,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1145
+        "line": 1147
       },
       "contract": {
         "explicit": true,
@@ -26599,7 +26599,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1151
+        "line": 1153
       },
       "contract": {
         "explicit": true,
@@ -26635,7 +26635,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1147
+        "line": 1149
       },
       "contract": {
         "explicit": true,
@@ -26671,7 +26671,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1150
+        "line": 1152
       },
       "contract": {
         "explicit": true,
@@ -26707,7 +26707,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1148
+        "line": 1150
       },
       "contract": {
         "explicit": true,
@@ -28504,7 +28504,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1125
+        "line": 1127
       },
       "contract": {
         "explicit": true,
@@ -28540,7 +28540,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1123
+        "line": 1125
       },
       "contract": {
         "explicit": true,
@@ -28576,7 +28576,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1124
+        "line": 1126
       },
       "contract": {
         "explicit": true,
@@ -29041,7 +29041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1137
+        "line": 1139
       },
       "contract": {
         "explicit": true,
@@ -29077,7 +29077,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1134
+        "line": 1136
       },
       "contract": {
         "explicit": true,
@@ -29113,7 +29113,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1133
+        "line": 1135
       },
       "contract": {
         "explicit": true,
@@ -29149,7 +29149,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1135
+        "line": 1137
       },
       "contract": {
         "explicit": true,
@@ -29185,7 +29185,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1136
+        "line": 1138
       },
       "contract": {
         "explicit": true,
@@ -29365,7 +29365,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1108
+        "line": 1110
       },
       "contract": {
         "explicit": true,
@@ -29399,7 +29399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1013
+        "line": 1015
       },
       "contract": {
         "explicit": true,
@@ -29433,7 +29433,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1037
+        "line": 1039
       },
       "contract": {
         "explicit": true,
@@ -29467,7 +29467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1044
+        "line": 1046
       },
       "contract": {
         "explicit": true,
@@ -29501,7 +29501,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1057
+        "line": 1059
       },
       "contract": {
         "explicit": true,
@@ -29535,7 +29535,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1003
+        "line": 1005
       },
       "contract": {
         "explicit": true,
@@ -29569,7 +29569,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1083
+        "line": 1085
       },
       "contract": {
         "explicit": true,
@@ -29603,7 +29603,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 994
+        "line": 996
       },
       "contract": {
         "explicit": true,
@@ -29668,7 +29668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1066
+        "line": 1068
       },
       "contract": {
         "explicit": true,
@@ -29702,7 +29702,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1030
+        "line": 1032
       },
       "contract": {
         "explicit": true,
@@ -29736,7 +29736,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1075
+        "line": 1077
       },
       "contract": {
         "explicit": true,
@@ -30954,7 +30954,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1098
+        "line": 1100
       },
       "contract": {
         "explicit": true,
@@ -31084,7 +31084,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1142
+        "line": 1144
       },
       "contract": {
         "explicit": true,
@@ -31217,7 +31217,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1120
+        "line": 1122
       },
       "contract": {
         "explicit": true,
@@ -31316,7 +31316,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1130
+        "line": 1132
       },
       "contract": {
         "explicit": true,
@@ -31417,7 +31417,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 153
+        "line": 155
       },
       "contract": {
         "explicit": true,
@@ -31450,7 +31450,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 147
+        "line": 149
       },
       "contract": {
         "explicit": true,
@@ -31483,7 +31483,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 150
+        "line": 152
       },
       "contract": {
         "explicit": true,
@@ -31516,7 +31516,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 300
+        "line": 306
       },
       "contract": {
         "explicit": true,
@@ -31567,6 +31567,61 @@
       ]
     },
     {
+      "id": "script.event.client.Game.OnCritterAnimationEvent",
+      "family_id": "script.event.client.Game.OnCritterAnimationEvent",
+      "kind": "event",
+      "name": "OnCritterAnimationEvent",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnCritterAnimationEvent(Critter cr, hstring eventName, hstring boneName)",
+      "description": "Runs when a playing 3D clip reaches an event authored in it; `boneName` is the event point, empty for an event without one",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Client/Client.h",
+        "line": 315
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "arguments": [
+        {
+          "name": "cr",
+          "type": "Critter",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "eventName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "boneName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.event.client.Game.OnCritterAnimationPlaybackInit",
       "family_id": "script.event.client.Game.OnCritterAnimationPlaybackInit",
       "kind": "event",
@@ -31585,7 +31640,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 303
+        "line": 309
       },
       "contract": {
         "explicit": true,
@@ -31682,7 +31737,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 306
+        "line": 312
       },
       "contract": {
         "explicit": true,
@@ -31751,7 +31806,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 309
+        "line": 318
       },
       "contract": {
         "explicit": true,
@@ -31813,7 +31868,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 312
+        "line": 321
       },
       "contract": {
         "explicit": true,
@@ -31889,7 +31944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 258
+        "line": 264
       },
       "contract": {
         "explicit": true,
@@ -31930,7 +31985,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 261
+        "line": 267
       },
       "contract": {
         "explicit": true,
@@ -31971,7 +32026,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 264
+        "line": 270
       },
       "contract": {
         "explicit": true,
@@ -32019,7 +32074,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 279
+        "line": 285
       },
       "contract": {
         "explicit": true,
@@ -32060,7 +32115,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 282
+        "line": 288
       },
       "contract": {
         "explicit": true,
@@ -32101,7 +32156,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 156
+        "line": 158
       },
       "contract": {
         "explicit": true,
@@ -32134,7 +32189,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 144
+        "line": 146
       },
       "contract": {
         "explicit": true,
@@ -32167,7 +32222,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 162
+        "line": 168
       },
       "contract": {
         "explicit": true,
@@ -32215,7 +32270,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 255
+        "line": 261
       },
       "contract": {
         "explicit": true,
@@ -32248,7 +32303,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 273
+        "line": 279
       },
       "contract": {
         "explicit": true,
@@ -32289,7 +32344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 276
+        "line": 282
       },
       "contract": {
         "explicit": true,
@@ -32330,7 +32385,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 267
+        "line": 273
       },
       "contract": {
         "explicit": true,
@@ -32371,7 +32426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 270
+        "line": 276
       },
       "contract": {
         "explicit": true,
@@ -32412,7 +32467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 249
+        "line": 255
       },
       "contract": {
         "explicit": true,
@@ -32460,7 +32515,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 252
+        "line": 258
       },
       "contract": {
         "explicit": true,
@@ -32501,7 +32556,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 159
+        "line": 165
       },
       "contract": {
         "explicit": true,
@@ -32534,7 +32589,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 168
+        "line": 174
       },
       "contract": {
         "explicit": true,
@@ -32567,7 +32622,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 288
+        "line": 294
       },
       "contract": {
         "explicit": true,
@@ -32600,7 +32655,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 291
+        "line": 297
       },
       "contract": {
         "explicit": true,
@@ -32633,7 +32688,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 294
+        "line": 300
       },
       "contract": {
         "explicit": true,
@@ -32666,7 +32721,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 318
+        "line": 327
       },
       "contract": {
         "explicit": true,
@@ -32707,7 +32762,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 219
+        "line": 225
       },
       "contract": {
         "explicit": true,
@@ -32748,7 +32803,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 225
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -32789,7 +32844,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 222
+        "line": 228
       },
       "contract": {
         "explicit": true,
@@ -32830,7 +32885,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 285
+        "line": 291
       },
       "contract": {
         "explicit": true,
@@ -32885,7 +32940,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 297
+        "line": 303
       },
       "contract": {
         "explicit": true,
@@ -32933,7 +32988,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 174
+        "line": 180
       },
       "contract": {
         "explicit": true,
@@ -32966,7 +33021,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 189
+        "line": 195
       },
       "contract": {
         "explicit": true,
@@ -33014,7 +33069,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 216
+        "line": 222
       },
       "contract": {
         "explicit": true,
@@ -33062,7 +33117,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 207
+        "line": 213
       },
       "contract": {
         "explicit": true,
@@ -33110,7 +33165,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 195
+        "line": 201
       },
       "contract": {
         "explicit": true,
@@ -33158,7 +33213,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 201
+        "line": 207
       },
       "contract": {
         "explicit": true,
@@ -33206,7 +33261,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 210
+        "line": 216
       },
       "contract": {
         "explicit": true,
@@ -33254,7 +33309,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 183
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -33302,7 +33357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 186
+        "line": 192
       },
       "contract": {
         "explicit": true,
@@ -33350,7 +33405,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 213
+        "line": 219
       },
       "contract": {
         "explicit": true,
@@ -33398,7 +33453,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 204
+        "line": 210
       },
       "contract": {
         "explicit": true,
@@ -33446,7 +33501,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 192
+        "line": 198
       },
       "contract": {
         "explicit": true,
@@ -33494,7 +33549,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 198
+        "line": 204
       },
       "contract": {
         "explicit": true,
@@ -33542,7 +33597,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 180
+        "line": 186
       },
       "contract": {
         "explicit": true,
@@ -33590,7 +33645,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 177
+        "line": 183
       },
       "contract": {
         "explicit": true,
@@ -33631,7 +33686,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 171
+        "line": 177
       },
       "contract": {
         "explicit": true,
@@ -33664,7 +33719,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 315
+        "line": 324
       },
       "contract": {
         "explicit": true,
@@ -33697,7 +33752,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 165
+        "line": 171
       },
       "contract": {
         "explicit": true,
@@ -33741,6 +33796,39 @@
       ]
     },
     {
+      "id": "script.event.client.Game.OnServerTextsReplaced",
+      "family_id": "script.event.client.Game.OnServerTextsReplaced",
+      "kind": "event",
+      "name": "OnServerTextsReplaced",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnServerTextsReplaced()",
+      "description": "Runs when the server has replaced the texts it delivered with their translation into the language the client\nswitched to; text resolved from them earlier is in the previous language",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Client/Client.h",
+        "line": 162
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "arguments": []
+    },
+    {
       "id": "script.event.client.Game.OnStart",
       "family_id": "script.event.client.Game.OnStart",
       "kind": "event",
@@ -33759,7 +33847,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 141
+        "line": 143
       },
       "contract": {
         "explicit": true,
@@ -33792,7 +33880,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 240
+        "line": 246
       },
       "contract": {
         "explicit": true,
@@ -33833,7 +33921,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 228
+        "line": 234
       },
       "contract": {
         "explicit": true,
@@ -33881,7 +33969,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 231
+        "line": 237
       },
       "contract": {
         "explicit": true,
@@ -33936,7 +34024,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 243
+        "line": 249
       },
       "contract": {
         "explicit": true,
@@ -33984,7 +34072,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 237
+        "line": 243
       },
       "contract": {
         "explicit": true,
@@ -34025,7 +34113,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 234
+        "line": 240
       },
       "contract": {
         "explicit": true,
@@ -34073,7 +34161,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/Client.h",
-        "line": 246
+        "line": 252
       },
       "contract": {
         "explicit": true,
@@ -34820,7 +34908,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 295
+        "line": 298
       },
       "contract": {
         "explicit": true,
@@ -34860,7 +34948,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 292
+        "line": 295
       },
       "contract": {
         "explicit": true,
@@ -34907,7 +34995,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 307
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -34961,7 +35049,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 298
+        "line": 301
       },
       "contract": {
         "explicit": true,
@@ -35001,7 +35089,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 253
+        "line": 256
       },
       "contract": {
         "explicit": true,
@@ -35048,7 +35136,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 289
+        "line": 292
       },
       "contract": {
         "explicit": true,
@@ -35088,7 +35176,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 304
+        "line": 307
       },
       "contract": {
         "explicit": true,
@@ -35128,7 +35216,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 256
+        "line": 259
       },
       "contract": {
         "explicit": true,
@@ -35175,7 +35263,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 259
+        "line": 262
       },
       "contract": {
         "explicit": true,
@@ -35215,7 +35303,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 262
+        "line": 265
       },
       "contract": {
         "explicit": true,
@@ -35262,7 +35350,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 301
+        "line": 304
       },
       "contract": {
         "explicit": true,
@@ -35302,7 +35390,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 228
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -35334,7 +35422,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 222
+        "line": 225
       },
       "contract": {
         "explicit": true,
@@ -35366,7 +35454,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 265
+        "line": 268
       },
       "contract": {
         "explicit": true,
@@ -35406,7 +35494,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 268
+        "line": 271
       },
       "contract": {
         "explicit": true,
@@ -35446,7 +35534,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 219
+        "line": 222
       },
       "contract": {
         "explicit": true,
@@ -35478,7 +35566,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 313
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -35518,7 +35606,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 310
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -35565,7 +35653,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 274
+        "line": 277
       },
       "contract": {
         "explicit": true,
@@ -35605,7 +35693,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 271
+        "line": 274
       },
       "contract": {
         "explicit": true,
@@ -35652,7 +35740,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 283
+        "line": 286
       },
       "contract": {
         "explicit": true,
@@ -35699,7 +35787,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 286
+        "line": 289
       },
       "contract": {
         "explicit": true,
@@ -35746,7 +35834,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 280
+        "line": 283
       },
       "contract": {
         "explicit": true,
@@ -35786,7 +35874,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 277
+        "line": 280
       },
       "contract": {
         "explicit": true,
@@ -35833,7 +35921,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 241
+        "line": 244
       },
       "contract": {
         "explicit": true,
@@ -35887,7 +35975,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 250
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -35941,7 +36029,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 235
+        "line": 238
       },
       "contract": {
         "explicit": true,
@@ -35988,7 +36076,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 238
+        "line": 241
       },
       "contract": {
         "explicit": true,
@@ -36028,7 +36116,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 247
+        "line": 250
       },
       "contract": {
         "explicit": true,
@@ -36082,7 +36170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 244
+        "line": 247
       },
       "contract": {
         "explicit": true,
@@ -36136,7 +36224,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 225
+        "line": 228
       },
       "contract": {
         "explicit": true,
@@ -36168,7 +36256,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 316
+        "line": 319
       },
       "contract": {
         "explicit": true,
@@ -36521,75 +36609,6 @@
       "arguments": []
     },
     {
-      "id": "script.method.client.Critter.AddAnimCallback",
-      "family_id": "script.method.client.Critter.AddAnimCallback",
-      "kind": "method",
-      "name": "AddAnimCallback",
-      "runtime_sides": [
-        "client",
-        "mapper"
-      ],
-      "receiver": "Critter",
-      "signature": "void Critter.AddAnimCallback(CritterStateAnim stateAnim, CritterActionAnim actionAnim, float32 normalizedTime, callback(void,Critter) animCallback)",
-      "description": "Registers a deferred callback at the clamped normalized time of the selected 3D animation tuple; does nothing without a model, skips destroyed critters, and throws off-map",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 352
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "declared_target": "client",
-      "receivers": [
-        "Critter"
-      ],
-      "return": {
-        "type": "void",
-        "nullable": false
-      },
-      "arguments": [
-        {
-          "name": "stateAnim",
-          "type": "CritterStateAnim",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "actionAnim",
-          "type": "CritterActionAnim",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "normalizedTime",
-          "type": "float32",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "animCallback",
-          "type": "callback(void,Critter)",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        }
-      ]
-    },
-    {
       "id": "script.method.client.Critter.Animate",
       "family_id": "script.method.client.Critter.Animate",
       "kind": "method",
@@ -36677,7 +36696,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 631
+        "line": 600
       },
       "contract": {
         "explicit": true,
@@ -36725,7 +36744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 640
+        "line": 609
       },
       "contract": {
         "explicit": true,
@@ -36797,7 +36816,7 @@
       ],
       "receiver": "Critter",
       "signature": "int16 Critter.GetBodyAngle()",
-      "description": "Returns the rendered 3D body angle in degrees when a model is available, otherwise the critter's discrete direction angle",
+      "description": "Returns the rendered 3D body angle in degrees when a model is available, turned around while the model walks backwards, otherwise the critter's discrete direction angle",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -36805,7 +36824,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 605
+        "line": 574
       },
       "contract": {
         "explicit": true,
@@ -36845,7 +36864,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 456
+        "line": 425
       },
       "contract": {
         "explicit": true,
@@ -36928,7 +36947,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 383
+        "line": 352
       },
       "contract": {
         "explicit": true,
@@ -36983,7 +37002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 414
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -37059,7 +37078,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 466
+        "line": 435
       },
       "contract": {
         "explicit": true,
@@ -38034,7 +38053,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 664
+        "line": 633
       },
       "contract": {
         "explicit": true,
@@ -38096,7 +38115,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 587
+        "line": 556
       },
       "contract": {
         "explicit": true,
@@ -38151,7 +38170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 558
+        "line": 527
       },
       "contract": {
         "explicit": true,
@@ -38213,7 +38232,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 573
+        "line": 542
       },
       "contract": {
         "explicit": true,
@@ -38398,7 +38417,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 653
+        "line": 622
       },
       "contract": {
         "explicit": true,
@@ -38534,7 +38553,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientCritterScriptMethods.cpp",
-        "line": 596
+        "line": 565
       },
       "contract": {
         "explicit": true,
@@ -40650,7 +40669,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1714
+        "line": 1739
       },
       "contract": {
         "explicit": true,
@@ -40700,7 +40719,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2137
+        "line": 2162
       },
       "contract": {
         "explicit": true,
@@ -40740,7 +40759,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2254
+        "line": 2279
       },
       "contract": {
         "explicit": true,
@@ -40802,7 +40821,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2266
+        "line": 2291
       },
       "contract": {
         "explicit": true,
@@ -40842,7 +40861,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2186
+        "line": 2211
       },
       "contract": {
         "explicit": true,
@@ -40882,7 +40901,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2199
+        "line": 2224
       },
       "contract": {
         "explicit": true,
@@ -41014,7 +41033,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2242
+        "line": 2267
       },
       "contract": {
         "explicit": true,
@@ -41062,7 +41081,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2230
+        "line": 2255
       },
       "contract": {
         "explicit": true,
@@ -41110,7 +41129,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2150
+        "line": 2175
       },
       "contract": {
         "explicit": true,
@@ -41186,7 +41205,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2173
+        "line": 2198
       },
       "contract": {
         "explicit": true,
@@ -41226,7 +41245,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 859
+        "line": 884
       },
       "contract": {
         "explicit": true,
@@ -41382,7 +41401,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1923
+        "line": 1948
       },
       "contract": {
         "explicit": true,
@@ -41430,7 +41449,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2087
+        "line": 2112
       },
       "contract": {
         "explicit": true,
@@ -41520,7 +41539,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 894
+        "line": 919
       },
       "contract": {
         "explicit": true,
@@ -41575,7 +41594,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2072
+        "line": 2097
       },
       "contract": {
         "explicit": true,
@@ -41615,7 +41634,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2103
+        "line": 2128
       },
       "contract": {
         "explicit": true,
@@ -41655,7 +41674,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1175
+        "line": 1200
       },
       "contract": {
         "explicit": true,
@@ -41740,7 +41759,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 730
+        "line": 751
       },
       "contract": {
         "explicit": true,
@@ -41921,7 +41940,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2110
+        "line": 2135
       },
       "contract": {
         "explicit": true,
@@ -41961,7 +41980,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1523
+        "line": 1548
       },
       "contract": {
         "explicit": true,
@@ -42079,7 +42098,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1535
+        "line": 1560
       },
       "contract": {
         "explicit": true,
@@ -42245,7 +42264,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1501
+        "line": 1526
       },
       "contract": {
         "explicit": true,
@@ -42300,7 +42319,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1361
+        "line": 1386
       },
       "contract": {
         "explicit": true,
@@ -42369,7 +42388,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1403
+        "line": 1428
       },
       "contract": {
         "explicit": true,
@@ -42438,7 +42457,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1386
+        "line": 1411
       },
       "contract": {
         "explicit": true,
@@ -42500,7 +42519,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1420
+        "line": 1445
       },
       "contract": {
         "explicit": true,
@@ -42583,7 +42602,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1439
+        "line": 1464
       },
       "contract": {
         "explicit": true,
@@ -42659,7 +42678,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1456
+        "line": 1481
       },
       "contract": {
         "explicit": true,
@@ -42742,7 +42761,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1473
+        "line": 1498
       },
       "contract": {
         "explicit": true,
@@ -42818,7 +42837,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 753
+        "line": 774
       },
       "contract": {
         "explicit": true,
@@ -42920,7 +42939,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2094
+        "line": 2119
       },
       "contract": {
         "explicit": true,
@@ -42960,7 +42979,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1214
+        "line": 1239
       },
       "contract": {
         "explicit": true,
@@ -43008,7 +43027,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1996
+        "line": 2021
       },
       "contract": {
         "explicit": true,
@@ -43056,7 +43075,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2010
+        "line": 2035
       },
       "contract": {
         "explicit": true,
@@ -43830,7 +43849,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1643
+        "line": 1668
       },
       "contract": {
         "explicit": true,
@@ -44140,7 +44159,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1132
+        "line": 1157
       },
       "contract": {
         "explicit": true,
@@ -44188,7 +44207,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1142
+        "line": 1167
       },
       "contract": {
         "explicit": true,
@@ -44236,7 +44255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1122
+        "line": 1147
       },
       "contract": {
         "explicit": true,
@@ -44284,7 +44303,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1163
+        "line": 1188
       },
       "contract": {
         "explicit": true,
@@ -44346,7 +44365,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1152
+        "line": 1177
       },
       "contract": {
         "explicit": true,
@@ -44408,7 +44427,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1221
+        "line": 1246
       },
       "contract": {
         "explicit": true,
@@ -44456,7 +44475,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 798
+        "line": 823
       },
       "contract": {
         "explicit": true,
@@ -44503,7 +44522,7 @@
       ],
       "receiver": "Game",
       "signature": "string Game.GetText(string langName, TextPackKey textKey)",
-      "description": "Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs",
+      "description": "Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs; texts the server delivers exist only in the current language",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -44511,7 +44530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 784
+        "line": 805
       },
       "contract": {
         "explicit": true,
@@ -44558,7 +44577,7 @@
       ],
       "receiver": "Game",
       "signature": "string Game.GetText(TextPackKey textKey)",
-      "description": "Returns a uniformly random current-language text variant for a key",
+      "description": "Returns a uniformly random current-language text variant for a key, from the baked packs or the texts the server delivered",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -44566,7 +44585,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 791
+        "line": 816
       },
       "contract": {
         "explicit": true,
@@ -44606,7 +44625,7 @@
       ],
       "receiver": "Game",
       "signature": "int32 Game.GetTextCount(TextPackKey textKey)",
-      "description": "Returns the number of current-language text variants registered for a key",
+      "description": "Returns the number of current-language text variants registered for a key, in the baked packs or the texts the server delivered",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -44614,7 +44633,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 809
+        "line": 834
       },
       "contract": {
         "explicit": true,
@@ -44662,7 +44681,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1345
+        "line": 1370
       },
       "contract": {
         "explicit": true,
@@ -44738,7 +44757,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1354
+        "line": 1379
       },
       "contract": {
         "explicit": true,
@@ -45001,7 +45020,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2017
+        "line": 2042
       },
       "contract": {
         "explicit": true,
@@ -45191,6 +45210,46 @@
       "arguments": []
     },
     {
+      "id": "script.method.client.Game.IsMusicPlaying",
+      "family_id": "script.method.client.Game.IsMusicPlaying",
+      "kind": "method",
+      "name": "IsMusicPlaying",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "bool Game.IsMusicPlaying()",
+      "description": "Reports whether the mixer still holds a music track, regardless of its volume",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 718
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
       "id": "script.method.client.Game.IsSpriteHit",
       "family_id": "script.method.client.Game.IsSpriteHit",
       "kind": "method",
@@ -45209,7 +45268,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1234
+        "line": 1259
       },
       "contract": {
         "explicit": true,
@@ -45256,7 +45315,7 @@
       ],
       "receiver": "Game",
       "signature": "bool Game.IsTextPresent(TextPackKey textKey)",
-      "description": "Returns whether the current language pack contains the supplied text key",
+      "description": "Returns whether the current language holds the supplied text key, in the baked packs or the texts the server delivered",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -45264,7 +45323,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 816
+        "line": 841
       },
       "contract": {
         "explicit": true,
@@ -45312,7 +45371,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 723
+        "line": 744
       },
       "contract": {
         "explicit": true,
@@ -45352,7 +45411,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1066
+        "line": 1091
       },
       "contract": {
         "explicit": true,
@@ -45400,7 +45459,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1073
+        "line": 1098
       },
       "contract": {
         "explicit": true,
@@ -45448,7 +45507,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1080
+        "line": 1105
       },
       "contract": {
         "explicit": true,
@@ -45496,7 +45555,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1087
+        "line": 1112
       },
       "contract": {
         "explicit": true,
@@ -45544,7 +45603,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1052
+        "line": 1077
       },
       "contract": {
         "explicit": true,
@@ -45592,7 +45651,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1059
+        "line": 1084
       },
       "contract": {
         "explicit": true,
@@ -45722,7 +45781,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 704
+        "line": 725
       },
       "contract": {
         "explicit": true,
@@ -45777,7 +45836,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1306
+        "line": 1331
       },
       "contract": {
         "explicit": true,
@@ -45924,6 +45983,54 @@
       ]
     },
     {
+      "id": "script.method.client.Game.PlaySoundLoop",
+      "family_id": "script.method.client.Game.PlaySoundLoop",
+      "kind": "method",
+      "name": "PlaySoundLoop",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "uint32 Game.PlaySoundLoop(string soundName)",
+      "description": "Starts a continuous sound effect and returns its lifetime handle, or zero when no sound starts",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 704
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "uint32",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "soundName",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.client.Game.PlaySprite",
       "family_id": "script.method.client.Game.PlaySprite",
       "kind": "method",
@@ -45942,7 +46049,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1293
+        "line": 1318
       },
       "contract": {
         "explicit": true,
@@ -46011,7 +46118,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 716
+        "line": 737
       },
       "contract": {
         "explicit": true,
@@ -46073,7 +46180,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1688
+        "line": 1713
       },
       "contract": {
         "explicit": true,
@@ -46113,7 +46220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 841
+        "line": 866
       },
       "contract": {
         "explicit": true,
@@ -46161,7 +46268,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1812
+        "line": 1837
       },
       "contract": {
         "explicit": true,
@@ -46265,7 +46372,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1767
+        "line": 1792
       },
       "contract": {
         "explicit": true,
@@ -46327,7 +46434,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1784
+        "line": 1809
       },
       "contract": {
         "explicit": true,
@@ -46417,7 +46524,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1757
+        "line": 1782
       },
       "contract": {
         "explicit": true,
@@ -46465,7 +46572,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1325
+        "line": 1350
       },
       "contract": {
         "explicit": true,
@@ -46513,7 +46620,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1681
+        "line": 1706
       },
       "contract": {
         "explicit": true,
@@ -46568,7 +46675,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2024
+        "line": 2049
       },
       "contract": {
         "explicit": true,
@@ -46616,7 +46723,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 823
+        "line": 848
       },
       "contract": {
         "explicit": true,
@@ -46678,7 +46785,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 832
+        "line": 857
       },
       "contract": {
         "explicit": true,
@@ -46740,7 +46847,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1900
+        "line": 1925
       },
       "contract": {
         "explicit": true,
@@ -46788,7 +46895,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1948
+        "line": 1973
       },
       "contract": {
         "explicit": true,
@@ -46933,7 +47040,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1983
+        "line": 2008
       },
       "contract": {
         "explicit": true,
@@ -46995,7 +47102,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1976
+        "line": 2001
       },
       "contract": {
         "explicit": true,
@@ -47050,7 +47157,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2003
+        "line": 2028
       },
       "contract": {
         "explicit": true,
@@ -47105,7 +47212,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 867
+        "line": 892
       },
       "contract": {
         "explicit": true,
@@ -47167,7 +47274,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 874
+        "line": 899
       },
       "contract": {
         "explicit": true,
@@ -47236,7 +47343,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 881
+        "line": 906
       },
       "contract": {
         "explicit": true,
@@ -47319,7 +47426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2064
+        "line": 2089
       },
       "contract": {
         "explicit": true,
@@ -47367,14 +47474,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2080
+        "line": 2105
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.client.Game.SetMouseGrab",
         "source": {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-          "line": 2078
+          "line": 2103
         },
         "notes": ""
       },
@@ -47415,7 +47522,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2057
+        "line": 2082
       },
       "contract": {
         "explicit": true,
@@ -47511,7 +47618,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1273
+        "line": 1298
       },
       "contract": {
         "explicit": true,
@@ -47621,7 +47728,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2117
+        "line": 2142
       },
       "contract": {
         "explicit": true,
@@ -47717,7 +47824,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1260
+        "line": 1285
       },
       "contract": {
         "explicit": true,
@@ -47772,7 +47879,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2044
+        "line": 2069
       },
       "contract": {
         "explicit": true,
@@ -47820,7 +47927,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2031
+        "line": 2056
       },
       "contract": {
         "explicit": true,
@@ -47868,7 +47975,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1004
+        "line": 1029
       },
       "contract": {
         "explicit": true,
@@ -47908,7 +48015,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 995
+        "line": 1020
       },
       "contract": {
         "explicit": true,
@@ -47948,7 +48055,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1011
+        "line": 1036
       },
       "contract": {
         "explicit": true,
@@ -48003,7 +48110,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1018
+        "line": 1043
       },
       "contract": {
         "explicit": true,
@@ -48058,7 +48165,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1030
+        "line": 1055
       },
       "contract": {
         "explicit": true,
@@ -48127,7 +48234,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 938
+        "line": 963
       },
       "contract": {
         "explicit": true,
@@ -48182,7 +48289,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 912
+        "line": 937
       },
       "contract": {
         "explicit": true,
@@ -48237,7 +48344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 901
+        "line": 926
       },
       "contract": {
         "explicit": true,
@@ -48285,7 +48392,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 925
+        "line": 950
       },
       "contract": {
         "explicit": true,
@@ -48340,7 +48447,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 960
+        "line": 985
       },
       "contract": {
         "explicit": true,
@@ -48395,7 +48502,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 967
+        "line": 992
       },
       "contract": {
         "explicit": true,
@@ -48457,7 +48564,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 988
+        "line": 1013
       },
       "contract": {
         "explicit": true,
@@ -48512,7 +48619,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 981
+        "line": 1006
       },
       "contract": {
         "explicit": true,
@@ -48560,7 +48667,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 974
+        "line": 999
       },
       "contract": {
         "explicit": true,
@@ -48645,6 +48752,54 @@
       ]
     },
     {
+      "id": "script.method.client.Game.StopSound",
+      "family_id": "script.method.client.Game.StopSound",
+      "kind": "method",
+      "name": "StopSound",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "bool Game.StopSound(uint32 soundId)",
+      "description": "Stops the sound effect with the supplied handle and reports whether it was still playing",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 711
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "soundId",
+          "type": "uint32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.client.Game.StopSprite",
       "family_id": "script.method.client.Game.StopSprite",
       "kind": "method",
@@ -48663,7 +48818,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1247
+        "line": 1272
       },
       "contract": {
         "explicit": true,
@@ -53464,7 +53619,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 582
+        "line": 619
       },
       "contract": {
         "explicit": true,
@@ -53513,7 +53668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 527
+        "line": 564
       },
       "contract": {
         "explicit": true,
@@ -53562,7 +53717,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 692
+        "line": 729
       },
       "contract": {
         "explicit": true,
@@ -53611,7 +53766,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 637
+        "line": 674
       },
       "contract": {
         "explicit": true,
@@ -53660,7 +53815,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 894
+        "line": 931
       },
       "contract": {
         "explicit": true,
@@ -53716,7 +53871,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 908
+        "line": 945
       },
       "contract": {
         "explicit": true,
@@ -53772,7 +53927,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 901
+        "line": 938
       },
       "contract": {
         "explicit": true,
@@ -53828,7 +53983,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 922
+        "line": 959
       },
       "contract": {
         "explicit": true,
@@ -53884,7 +54039,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 915
+        "line": 952
       },
       "contract": {
         "explicit": true,
@@ -54026,7 +54181,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 296
+        "line": 333
       },
       "contract": {
         "explicit": true,
@@ -54125,7 +54280,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 791
+        "line": 828
       },
       "contract": {
         "explicit": true,
@@ -54188,7 +54343,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 309
+        "line": 346
       },
       "contract": {
         "explicit": true,
@@ -54278,7 +54433,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 496
+        "line": 533
       },
       "contract": {
         "explicit": true,
@@ -54319,7 +54474,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 390
+        "line": 427
       },
       "contract": {
         "explicit": true,
@@ -54375,7 +54530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 347
+        "line": 384
       },
       "contract": {
         "explicit": true,
@@ -54438,7 +54593,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 338
+        "line": 375
       },
       "contract": {
         "explicit": true,
@@ -54494,7 +54649,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 399
+        "line": 436
       },
       "contract": {
         "explicit": true,
@@ -54557,7 +54712,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 845
+        "line": 882
       },
       "contract": {
         "explicit": true,
@@ -54598,7 +54753,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 356
+        "line": 393
       },
       "contract": {
         "explicit": true,
@@ -54698,6 +54853,76 @@
       ]
     },
     {
+      "id": "script.method.common.Game.GetModelAnimEventPhases",
+      "family_id": "script.method.common.Game.GetModelAnimEventPhases",
+      "kind": "method",
+      "name": "GetModelAnimEventPhases",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "float32[] Game.GetModelAnimEventPhases(hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, hstring eventName)",
+      "description": "Returns the cycle phases in [0,1] at which the baked clip of a model's state/action tuple reaches events of the given name, in playback order; empty when the metadata, tuple, event, or 3D support is unavailable",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
+        "line": 289
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "float32[]",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "modelName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "stateAnim",
+          "type": "CritterStateAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "actionAnim",
+          "type": "CritterActionAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "eventName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.common.Game.GetPrecisionTime",
       "family_id": "script.method.common.Game.GetPrecisionTime",
       "kind": "method",
@@ -54717,7 +54942,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 734
+        "line": 771
       },
       "contract": {
         "explicit": true,
@@ -54758,7 +54983,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 569
+        "line": 606
       },
       "contract": {
         "explicit": true,
@@ -54807,7 +55032,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 589
+        "line": 626
       },
       "contract": {
         "explicit": true,
@@ -54848,7 +55073,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 605
+        "line": 642
       },
       "contract": {
         "explicit": true,
@@ -54904,7 +55129,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 514
+        "line": 551
       },
       "contract": {
         "explicit": true,
@@ -54953,7 +55178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 534
+        "line": 571
       },
       "contract": {
         "explicit": true,
@@ -54994,7 +55219,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 550
+        "line": 587
       },
       "contract": {
         "explicit": true,
@@ -55050,7 +55275,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 679
+        "line": 716
       },
       "contract": {
         "explicit": true,
@@ -55099,7 +55324,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 699
+        "line": 736
       },
       "contract": {
         "explicit": true,
@@ -55140,7 +55365,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 715
+        "line": 752
       },
       "contract": {
         "explicit": true,
@@ -55196,7 +55421,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 624
+        "line": 661
       },
       "contract": {
         "explicit": true,
@@ -55245,7 +55470,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 644
+        "line": 681
       },
       "contract": {
         "explicit": true,
@@ -55286,7 +55511,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 660
+        "line": 697
       },
       "contract": {
         "explicit": true,
@@ -55342,7 +55567,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 329
+        "line": 366
       },
       "contract": {
         "explicit": true,
@@ -56007,7 +56232,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 320
+        "line": 357
       },
       "contract": {
         "explicit": true,
@@ -56056,7 +56281,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 770
+        "line": 807
       },
       "contract": {
         "explicit": true,
@@ -56147,7 +56372,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 743
+        "line": 780
       },
       "contract": {
         "explicit": true,
@@ -56252,7 +56477,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 289
+        "line": 326
       },
       "contract": {
         "explicit": true,
@@ -56413,7 +56638,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 992
+        "line": 1029
       },
       "contract": {
         "explicit": true,
@@ -56469,7 +56694,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 978
+        "line": 1015
       },
       "contract": {
         "explicit": true,
@@ -56525,7 +56750,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 964
+        "line": 1001
       },
       "contract": {
         "explicit": true,
@@ -56581,7 +56806,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 985
+        "line": 1022
       },
       "contract": {
         "explicit": true,
@@ -56637,7 +56862,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 971
+        "line": 1008
       },
       "contract": {
         "explicit": true,
@@ -56742,7 +56967,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 365
+        "line": 402
       },
       "contract": {
         "explicit": true,
@@ -56805,7 +57030,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 505
+        "line": 542
       },
       "contract": {
         "explicit": true,
@@ -56854,7 +57079,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 1013
+        "line": 1050
       },
       "contract": {
         "explicit": true,
@@ -56910,7 +57135,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 1027
+        "line": 1064
       },
       "contract": {
         "explicit": true,
@@ -56966,7 +57191,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 1034
+        "line": 1071
       },
       "contract": {
         "explicit": true,
@@ -57022,7 +57247,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 1020
+        "line": 1057
       },
       "contract": {
         "explicit": true,
@@ -57078,7 +57303,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 999
+        "line": 1036
       },
       "contract": {
         "explicit": true,
@@ -57134,7 +57359,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 1006
+        "line": 1043
       },
       "contract": {
         "explicit": true,
@@ -57190,7 +57415,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 803
+        "line": 840
       },
       "contract": {
         "explicit": true,
@@ -57246,7 +57471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 866
+        "line": 903
       },
       "contract": {
         "explicit": true,
@@ -57316,7 +57541,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 887
+        "line": 924
       },
       "contract": {
         "explicit": true,
@@ -57386,7 +57611,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 824
+        "line": 861
       },
       "contract": {
         "explicit": true,
@@ -57442,7 +57667,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 838
+        "line": 875
       },
       "contract": {
         "explicit": true,
@@ -57505,7 +57730,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 859
+        "line": 896
       },
       "contract": {
         "explicit": true,
@@ -57575,7 +57800,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 873
+        "line": 910
       },
       "contract": {
         "explicit": true,
@@ -57638,7 +57863,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 852
+        "line": 889
       },
       "contract": {
         "explicit": true,
@@ -57701,7 +57926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 880
+        "line": 917
       },
       "contract": {
         "explicit": true,
@@ -57771,7 +57996,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 817
+        "line": 854
       },
       "contract": {
         "explicit": true,
@@ -57834,7 +58059,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 810
+        "line": 847
       },
       "contract": {
         "explicit": true,
@@ -57897,7 +58122,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 831
+        "line": 868
       },
       "contract": {
         "explicit": true,
@@ -57960,7 +58185,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 936
+        "line": 973
       },
       "contract": {
         "explicit": true,
@@ -58009,7 +58234,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 950
+        "line": 987
       },
       "contract": {
         "explicit": true,
@@ -58058,7 +58283,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 943
+        "line": 980
       },
       "contract": {
         "explicit": true,
@@ -58107,7 +58332,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 929
+        "line": 966
       },
       "contract": {
         "explicit": true,
@@ -58156,7 +58381,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 957
+        "line": 994
       },
       "contract": {
         "explicit": true,
@@ -58248,7 +58473,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 408
+        "line": 445
       },
       "contract": {
         "explicit": true,
@@ -58339,7 +58564,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 451
+        "line": 488
       },
       "contract": {
         "explicit": true,
@@ -58430,7 +58655,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 777
+        "line": 814
       },
       "contract": {
         "explicit": true,
@@ -58528,7 +58753,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/CommonGlobalScriptMethods.cpp",
-        "line": 752
+        "line": 789
       },
       "contract": {
         "explicit": true,
@@ -101742,7 +101967,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 26
+        "line": 28
       },
       "contract": {
         "explicit": true,
@@ -101882,7 +102107,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 31
+        "line": 33
       },
       "contract": {
         "explicit": true,
@@ -101917,7 +102142,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 32
+        "line": 34
       },
       "contract": {
         "explicit": true,
@@ -101952,7 +102177,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 33
+        "line": 35
       },
       "contract": {
         "explicit": true,
@@ -101987,7 +102212,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 34
+        "line": 36
       },
       "contract": {
         "explicit": true,
@@ -102022,7 +102247,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 21
+        "line": 23
       },
       "contract": {
         "explicit": true,
@@ -103334,7 +103559,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 27
+        "line": 29
       },
       "contract": {
         "explicit": true,
@@ -103432,7 +103657,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 35
+        "line": 37
       },
       "contract": {
         "explicit": true,
@@ -103471,7 +103696,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 22
+        "line": 24
       },
       "contract": {
         "explicit": true,
@@ -104222,7 +104447,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 145
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -104263,7 +104488,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 145
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -104304,7 +104529,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 145
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -104345,7 +104570,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 145
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -104387,7 +104612,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 145
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -104428,7 +104653,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104469,7 +104694,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104508,7 +104733,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104547,7 +104772,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104588,7 +104813,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104629,7 +104854,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104670,7 +104895,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104711,7 +104936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104752,7 +104977,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104793,7 +105018,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104834,7 +105059,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104875,7 +105100,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104916,7 +105141,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104957,7 +105182,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -104998,7 +105223,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -105039,7 +105264,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -105080,7 +105305,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 370
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -105121,7 +105346,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105160,7 +105385,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105201,7 +105426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105242,7 +105467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105283,7 +105508,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105324,7 +105549,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105365,7 +105590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105406,7 +105631,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105447,7 +105672,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105488,7 +105713,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105529,7 +105754,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105570,7 +105795,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105611,7 +105836,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 128
+        "line": 130
       },
       "contract": {
         "explicit": true,
@@ -105652,7 +105877,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 325
+        "line": 329
       },
       "contract": {
         "explicit": true,
@@ -105693,7 +105918,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105734,7 +105959,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105775,7 +106000,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105816,7 +106041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105857,7 +106082,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105898,7 +106123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 330
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -105939,7 +106164,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 352
+        "line": 356
       },
       "contract": {
         "explicit": true,
@@ -105980,7 +106205,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 352
+        "line": 356
       },
       "contract": {
         "explicit": true,
@@ -106021,7 +106246,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106062,7 +106287,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106103,7 +106328,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106144,7 +106369,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106185,7 +106410,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106226,7 +106451,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106267,7 +106492,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106308,7 +106533,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 358
+        "line": 362
       },
       "contract": {
         "explicit": true,
@@ -106349,7 +106574,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106388,7 +106613,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106429,7 +106654,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106468,7 +106693,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106509,7 +106734,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106550,7 +106775,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106589,7 +106814,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106630,7 +106855,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106669,7 +106894,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106708,7 +106933,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106747,7 +106972,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106788,7 +107013,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 154
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -106829,7 +107054,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -106870,7 +107095,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -106911,7 +107136,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -106954,7 +107179,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -106995,7 +107220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107036,7 +107261,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107077,7 +107302,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107118,7 +107343,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107159,7 +107384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107200,7 +107425,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107241,7 +107466,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 252
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -107527,7 +107752,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 195
+        "line": 197
       },
       "contract": {
         "explicit": true,
@@ -107569,7 +107794,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 195
+        "line": 197
       },
       "contract": {
         "explicit": true,
@@ -107611,7 +107836,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107653,7 +107878,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107695,7 +107920,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107737,7 +107962,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107779,7 +108004,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107819,7 +108044,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107861,7 +108086,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107880,6 +108105,46 @@
       "default_values": [
         "false"
       ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Baking.ExcludeContent",
+      "family_id": "setting.common.Baking.ExcludeContent",
+      "kind": "setting",
+      "name": "Baking.ExcludeContent",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string[] Baking.ExcludeContent",
+      "description": "Glob patterns of resource pack input files left out of every pack and side, relative to the config declaring the pack; each must match an input file, and included content must not reference what they exclude",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 296
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Baking",
+      "type": "string[]",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
@@ -107903,7 +108168,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107945,7 +108210,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -107987,7 +108252,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108027,7 +108292,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108069,7 +108334,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108111,7 +108376,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108153,7 +108418,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108195,7 +108460,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108237,7 +108502,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108279,7 +108544,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108324,7 +108589,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108366,7 +108631,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108385,6 +108650,46 @@
       "default_values": [
         "5"
       ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Baking.ServerTextCollections",
+      "family_id": "setting.common.Baking.ServerTextCollections",
+      "kind": "setting",
+      "name": "Baking.ServerTextCollections",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string[] Baking.ServerTextCollections",
+      "description": "Text collections baked for the server alone; the server delivers their entries to each client, in its language, ahead of the first message that carries their key",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 296
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Baking",
+      "type": "string[]",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
@@ -108408,7 +108713,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 294
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -108951,7 +109256,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 318
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -108994,7 +109299,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 318
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -109037,7 +109342,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 318
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -109080,7 +109385,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109122,7 +109427,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109164,7 +109469,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109206,7 +109511,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109248,7 +109553,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109290,7 +109595,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109332,7 +109637,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109374,7 +109679,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109416,7 +109721,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109458,7 +109763,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109500,7 +109805,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109542,7 +109847,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109584,7 +109889,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 170
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -109891,6 +110196,48 @@
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
+      "id": "setting.common.ManagedScript.ClientDebugSymbols",
+      "family_id": "setting.common.ManagedScript.ClientDebugSymbols",
+      "kind": "setting",
+      "name": "ManagedScript.ClientDebugSymbols",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "bool ManagedScript.ClientDebugSymbols = true",
+      "description": "If false, the Client assembly ships without debug symbols, so players receive no source paths, local names or line numbers; the bake keeps its portable PDB for offline symbolization",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 34
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "ManagedScript",
+      "type": "bool",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "true"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
       "id": "setting.common.ManagedScript.ClientPatchesEnabled",
       "family_id": "setting.common.ManagedScript.ClientPatchesEnabled",
       "kind": "setting",
@@ -109971,6 +110318,46 @@
       "default_values": [
         "false"
       ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.ManagedScript.DefineConstants",
+      "family_id": "setting.common.ManagedScript.DefineConstants",
+      "kind": "setting",
+      "name": "ManagedScript.DefineConstants",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string[] ManagedScript.DefineConstants",
+      "description": "Conditional compilation symbols every script target defines besides TRACE and its role symbol, such as one that keeps development tools out of a shipping build",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 34
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "ManagedScript",
+      "type": "string[]",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
@@ -110489,7 +110876,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 59
+        "line": 61
       },
       "contract": {
         "explicit": true,
@@ -110531,7 +110918,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 59
+        "line": 61
       },
       "contract": {
         "explicit": true,
@@ -110571,7 +110958,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 59
+        "line": 61
       },
       "contract": {
         "explicit": true,
@@ -110611,7 +110998,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 59
+        "line": 61
       },
       "contract": {
         "explicit": true,
@@ -110651,7 +111038,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 59
+        "line": 61
       },
       "contract": {
         "explicit": true,
@@ -110693,7 +111080,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110735,7 +111122,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110777,7 +111164,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110817,7 +111204,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110859,7 +111246,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110901,7 +111288,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110943,7 +111330,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -110985,7 +111372,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111027,7 +111414,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111069,7 +111456,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111111,7 +111498,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111153,7 +111540,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111195,7 +111582,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111237,7 +111624,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111279,7 +111666,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111321,7 +111708,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111363,7 +111750,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111405,7 +111792,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111447,7 +111834,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111489,7 +111876,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111531,7 +111918,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111573,7 +111960,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111615,7 +112002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111657,7 +112044,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111699,7 +112086,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111741,7 +112128,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111783,7 +112170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -111825,7 +112212,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -111867,7 +112254,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -111909,7 +112296,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -111951,7 +112338,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -111993,7 +112380,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112035,7 +112422,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112077,7 +112464,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112119,7 +112506,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112161,7 +112548,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112203,7 +112590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112245,7 +112632,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112287,7 +112674,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112329,7 +112716,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112371,7 +112758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112413,7 +112800,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112455,7 +112842,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112497,7 +112884,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112539,7 +112926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112581,7 +112968,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112623,7 +113010,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112665,7 +113052,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112707,7 +113094,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112749,7 +113136,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112791,7 +113178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112833,7 +113220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112873,7 +113260,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112915,7 +113302,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112955,7 +113342,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -112997,7 +113384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113039,7 +113426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113081,7 +113468,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113121,7 +113508,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113163,7 +113550,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113205,7 +113592,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113245,7 +113632,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113287,7 +113674,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113329,7 +113716,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113371,7 +113758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113413,7 +113800,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113455,7 +113842,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113497,7 +113884,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113539,7 +113926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113581,7 +113968,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113623,7 +114010,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113665,7 +114052,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113707,7 +114094,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113749,7 +114136,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 201
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -113791,7 +114178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 187
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -113833,7 +114220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 187
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -113875,7 +114262,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 187
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -113917,7 +114304,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 187
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -113959,7 +114346,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 289
+        "line": 291
       },
       "contract": {
         "explicit": true,
@@ -113999,7 +114386,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114039,7 +114426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114079,7 +114466,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114119,7 +114506,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114159,7 +114546,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114199,7 +114586,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114239,7 +114626,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114279,7 +114666,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114319,7 +114706,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114359,7 +114746,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114399,7 +114786,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 267
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -114439,7 +114826,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114477,7 +114864,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114517,7 +114904,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114557,7 +114944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114597,7 +114984,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114637,7 +115024,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114677,7 +115064,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114717,7 +115104,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 340
+        "line": 344
       },
       "contract": {
         "explicit": true,
@@ -114757,7 +115144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 282
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -114797,7 +115184,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 282
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -114837,7 +115224,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 282
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -114877,7 +115264,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -114917,7 +115304,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -114957,7 +115344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -114997,7 +115384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115037,7 +115424,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115077,7 +115464,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115117,7 +115504,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115157,7 +115544,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115197,7 +115584,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115237,7 +115624,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115277,7 +115664,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115317,7 +115704,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115357,7 +115744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115397,7 +115784,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115437,7 +115824,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115477,7 +115864,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115517,7 +115904,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115557,7 +115944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115597,7 +115984,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115637,7 +116024,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115677,7 +116064,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115717,7 +116104,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115757,7 +116144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115797,7 +116184,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 391
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -115837,7 +116224,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -115877,7 +116264,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -115917,7 +116304,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -115957,7 +116344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -115997,7 +116384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116037,7 +116424,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116077,7 +116464,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116117,7 +116504,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116157,7 +116544,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116197,7 +116584,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116237,7 +116624,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116277,7 +116664,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116317,7 +116704,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116357,7 +116744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116397,7 +116784,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116437,7 +116824,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116477,7 +116864,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116517,7 +116904,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116557,7 +116944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116597,7 +116984,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116637,7 +117024,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116677,7 +117064,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116717,7 +117104,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116757,7 +117144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,
@@ -116797,7 +117184,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 99
+        "line": 101
       },
       "contract": {
         "explicit": true,

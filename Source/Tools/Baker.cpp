@@ -311,6 +311,8 @@ struct MasterBaker::PackBakeContext
     FileSystem PackBakedFiles {};
     FileCollection FilteredFiles {};
     FileCollection AllInputFiles {};
+    vector<FileHeader> ExcludedFiles {};
+    unordered_set<string> MatchedExcludePatterns {};
     shared_ptr<const ImageDependencyGraph> ImageDependencies {};
     vector<unique_ptr<BaseBaker>> Bakers {};
     shared_ptr<BakingReport> Report {};
@@ -341,6 +343,48 @@ struct ImageBakingInputs
     ptr<const FileCollection> Outputs;
     ptr<vector<unique_ptr<BaseBaker>>> Bakers;
 };
+
+// A profile matches its exclusions against paths relative to the config declaring the pack, like the pack inputs
+static auto ExcludeProfileContent(const FileCollection& files, const ResourcePackInfo& res_pack, const vector<string>& patterns, vector<FileHeader>& excluded_files, unordered_set<string>& matched_patterns) -> FileCollection
+{
+    FO_TRACE_ZONE(Baking);
+
+    string config_root {strex(fs::resolve_path(res_pack.ConfigDir.empty() ? string_view {"."} : string_view {res_pack.ConfigDir})).normalize_path_slashes().str()};
+
+    if (!config_root.ends_with('/')) {
+        config_root += '/';
+    }
+
+    vector<FileHeader> kept_files {};
+    kept_files.reserve(files.GetFilesCount());
+
+    for (const FileHeader& file : files) {
+        if (patterns.empty() || !file.GetDataSource()->IsDiskDir()) {
+            kept_files.emplace_back(file.Copy());
+            continue;
+        }
+
+        string disk_path {strex(file.GetDiskPath()).normalize_path_slashes().str()};
+        string_view config_path {disk_path.starts_with(config_root) ? string_view {disk_path}.substr(config_root.length()) : string_view {disk_path}};
+        bool excluded {false};
+
+        for (const string& pattern : patterns) {
+            if (MatchResourcePathGlob(config_path, strex(pattern).normalize_path_slashes())) {
+                matched_patterns.emplace(pattern);
+                excluded = true;
+            }
+        }
+
+        if (excluded) {
+            excluded_files.emplace_back(file.Copy());
+        }
+        else {
+            kept_files.emplace_back(file.Copy());
+        }
+    }
+
+    return FileCollection {std::move(kept_files)};
+}
 
 static auto PrepareImageDependencies(span<ImageBakingInputs> inputs, const BakingSettings& settings, bool complete_cache = true) -> shared_ptr<const ImageDependencyGraph>
 {
@@ -424,7 +468,9 @@ void MasterBaker::BakeAllInternal()
     // Outlives the pack contexts, which borrow from it rather than mounting their own copy
     auto input_dirs {MountSharedInputDirs()};
     auto pack_bake_contexts {PreparePackContexts(input_dirs, baking_output, force_baking)};
+    VerifyExcludedContentPatterns(pack_bake_contexts);
     RunPackBakers(pack_bake_contexts, baking_output, force_baking);
+    VerifyExcludedContentClosure(pack_bake_contexts);
     ValidateImageEffects(pack_bake_contexts, baking_output);
 
     string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
@@ -446,8 +492,27 @@ void MasterBaker::BakeAllInternal()
     bool baking_config_hash_write_ok {fs::write_file(baking_config_hash_path, FO_BAKING_CONFIG_HASH)};
     FO_VERIFY_AND_THROW(baking_config_hash_write_ok, "Unable to write the baking configuration hash file", baking_config_hash_path);
 
+    string content_selection_path {MakeOutputPath("Resources.content-selection")};
+    bool content_selection_write_ok {fs::write_file(content_selection_path, MakeContentSelection())};
+    FO_VERIFY_AND_THROW(content_selection_write_ok, "Unable to write the content selection file", content_selection_path);
+
     bool build_hash_write_ok {fs::write_file(build_hash_path, FO_BUILD_HASH)};
     FO_VERIFY_AND_THROW(build_hash_write_ok, "Unable to write the build hash file", build_hash_path);
+}
+
+// The effective inputs of every pack, the profile's excluded content and its server-only text collections: a collection
+// moved between sides leaves an output under the other extension that the outdated-output sweep cannot attribute
+auto MasterBaker::MakeContentSelection() const -> string
+{
+    string selection {};
+
+    for (const auto& res_pack : _settings->GetResourcePacks()) {
+        selection += strex("[{}]\nInputDirs={}\nInputFiles={}\nInclude={}\nExclude={}\n", res_pack.Name, strex(" ").join(res_pack.InputDirs), strex(" ").join(res_pack.InputFiles), strex(" ").join(res_pack.IncludePatterns), strex(" ").join(res_pack.ExcludePatterns)).str();
+    }
+
+    selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
+    selection += strex("ServerTextCollections={}\n", strex(" ").join(_settings->Baking.ServerTextCollections)).str();
+    return selection;
 }
 
 auto MasterBaker::MakeOutputPath(string_view path) const -> string
@@ -466,6 +531,11 @@ auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
     auto prev_baking_config_hash {fs::read_file(baking_config_hash_path)};
     bool baking_config_hash_deleted {fs::remove_file(baking_config_hash_path)};
     FO_VERIFY_AND_THROW(baking_config_hash_deleted, "Unable to delete the previous baking configuration hash file", baking_config_hash_path);
+
+    string content_selection_path {MakeOutputPath("Resources.content-selection")};
+    auto prev_content_selection {fs::read_file(content_selection_path)};
+    bool content_selection_deleted {fs::remove_file(content_selection_path)};
+    FO_VERIFY_AND_THROW(content_selection_deleted, "Unable to delete the previous content selection file", content_selection_path);
 
     bool build_hash_deleted {fs::remove_file(build_hash_path)};
     FO_VERIFY_AND_THROW(build_hash_deleted, "Unable to delete the previous build hash file", build_hash_path);
@@ -487,6 +557,12 @@ auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
         logging::write("Force rebuild all resources due to baking configuration changed");
         force_baking = true;
         rebuild_reason = "baking_config_changed";
+    }
+    // Another profile feeds the packs another input set, which output timestamps alone cannot detect
+    else if (prev_content_selection.has_value() && prev_content_selection.value() != MakeContentSelection()) {
+        logging::write("Force rebuild all resources due to content selection changed");
+        force_baking = true;
+        rebuild_reason = "content_selection_changed";
     }
 
     if (force_baking) {
@@ -616,7 +692,9 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         pack_bake_context_ptr->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
     }
 
-    pack_bake_context->FilteredFiles = pack_bake_context->InputFiles.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns);
+    // Excluded content reaches no baker, so no side receives any output of it
+    FileCollection pack_files {pack_bake_context->InputFiles.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns)};
+    pack_bake_context->FilteredFiles = ExcludeProfileContent(pack_files, res_pack, _settings->Baking.ExcludeContent, pack_bake_context->ExcludedFiles, pack_bake_context->MatchedExcludePatterns);
     pack_bake_context->AllInputFiles = pack_bake_context->InputFiles.GetAllFiles();
 
     for (const FileHeader& file : pack_bake_context->FilteredFiles) {
@@ -672,6 +750,127 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
 
     pack_bake_context->BakingTime.pause();
     return pack_bake_context;
+}
+
+// A pattern that matches nothing is a misspelling or a stale entry, and either leaves content baked unnoticed
+void MasterBaker::VerifyExcludedContentPatterns(const vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    for (const string& pattern : _settings->Baking.ExcludeContent) {
+        bool matched {std::ranges::any_of(pack_bake_contexts, [&pattern](const unique_ptr<PackBakeContext>& context) { return context->MatchedExcludePatterns.contains(pattern); })};
+
+        if (!matched) {
+            throw ResourceBakingException("Excluded content pattern matches no resource pack input file", pattern);
+        }
+    }
+}
+
+// Included content names other content by strings, and the server packs carry every authored string of the bake,
+// so a token there that names an excluded prototype or file means the profile cut out something still in use
+void MasterBaker::VerifyExcludedContentClosure(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    unordered_map<string, string> excluded_names {};
+
+    for (const auto& context : pack_bake_contexts) {
+        for (const FileHeader& header : context->ExcludedFiles) {
+            string source_path {strex(context->PackName).combine_path(header.GetPath()).str()};
+            excluded_names.emplace(string(header.GetNameNoExt()), source_path);
+
+            string extension {strex(header.GetPath()).get_file_extension().str()};
+
+            if (std::ranges::find(_settings->Baking.ProtoFileExtensions, extension) == _settings->Baking.ProtoFileExtensions.end()) {
+                continue;
+            }
+
+            File file {File::Load(header)};
+            ConfigFile protos {file.GetStr(), ConfigFileOption::SkipNestedSections};
+
+            for (const auto& [section_name, section_kv] : *protos.GetSections()) {
+                if (section_name.empty()) {
+                    continue;
+                }
+
+                auto name_it {section_kv.find("$Name")};
+                string proto_name {name_it != section_kv.end() ? string(name_it->second) : string(file.GetNameNoExt())};
+                excluded_names.emplace(std::move(proto_name), source_path);
+            }
+        }
+    }
+
+    if (excluded_names.empty()) {
+        return;
+    }
+
+    auto is_name_char {[](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '-' || ch == '/'; }};
+    size_t violations {0};
+
+    auto check_strings {[&](string_view output_path, data_reader& reader) {
+        uint32_t count {reader.read<uint32_t>()};
+        reader.verify_payload_count(count, sizeof(uint32_t));
+
+        for (uint32_t i {0}; i < count; i++) {
+            string str {reader.read_string()};
+            size_t pos {0};
+
+            while (pos < str.length()) {
+                size_t end {pos};
+
+                while (end < str.length() && is_name_char(str[end])) {
+                    end++;
+                }
+
+                if (end != pos) {
+                    string token {str.substr(pos, end - pos)};
+
+                    if (auto it {excluded_names.find(token)}; it != excluded_names.end()) {
+                        logging::write("Included content {} references '{}' excluded with {}", output_path, token, it->second);
+                        violations++;
+                    }
+                }
+
+                pos = end + 1;
+            }
+        }
+    }};
+
+    for (auto& context : pack_bake_contexts) {
+        vector<string> output_names {};
+
+        {
+            scoped_lock lock {context->BakedFilePathsLocker};
+
+            output_names.assign(context->BakedFilePaths.begin(), context->BakedFilePaths.end());
+        }
+
+        for (const string& output_name : output_names) {
+            bool is_protos {output_name.ends_with(".fopro-bin-server")};
+            bool is_map {output_name.ends_with(".fomap-bin-server")};
+
+            if (!is_protos && !is_map) {
+                continue;
+            }
+
+            string output_path {strex(context->OutputDir).combine_path(output_name).str()};
+            optional<string> output_data {fs::read_file(output_path)};
+            FO_VERIFY_AND_THROW(output_data.has_value(), "Unable to read a baked server pack for the excluded content check", output_path);
+
+            vector<uint8_t> bytes {output_data->begin(), output_data->end()};
+            data_reader reader {bytes};
+
+            if (is_map) {
+                MapLoader::ReadBakedFileHeader(reader, output_name);
+            }
+
+            check_strings(strex(context->PackName).combine_path(output_name).str(), reader);
+        }
+    }
+
+    if (violations != 0) {
+        throw ResourceBakingException("Included content references content the profile excludes", violations);
+    }
 }
 
 // Bakers carry an order number and packs advance through those orders together, so a baker that depends on
@@ -1107,6 +1306,33 @@ void MasterBaker::SweepOutdatedBakerCache(const ExpectedOutputs& expected)
     });
 }
 
+auto BaseBaker::GetAllSidesProtoSectionNames() const -> unordered_set<string>
+{
+    FO_TRACE_ZONE(Baking);
+
+    FO_VERIFY_AND_THROW(_context->GetBakedFiles(), "Baker context has no baked file registry");
+
+    unordered_set<string> section_names {};
+
+    auto collect_section_names {[&section_names](const EngineMetadata& meta) {
+        for (const auto& [type_name, type_desc] : meta.GetEntityTypes()) {
+            if (type_desc.HasProtos) {
+                section_names.emplace(strex("Proto{}", type_name).str());
+            }
+        }
+
+        for (const auto& type_name : meta.GetFixedTypes() | std::views::keys) {
+            section_names.emplace(type_name.as_str());
+        }
+    }};
+
+    collect_section_names(BakerServerEngine(*_context->GetBakedFiles()));
+    collect_section_names(BakerClientEngine(*_context->GetBakedFiles()));
+    collect_section_names(BakerMapperEngine(*_context->GetBakedFiles()));
+
+    return section_names;
+}
+
 auto BaseBaker::ValidateProperties(const Properties& props, string_view context_str, nptr<const ScriptSystem> script_sys) const -> size_t
 {
     struct ScriptFuncValidationRule
@@ -1273,7 +1499,10 @@ auto BakerDataSource::Reindex() -> bool
             res_entry.InputDir.AddCustomSource(DataSource::MountPack(dir, pack, false));
         }
 
-        res_entry.InputFiles = res_entry.InputDir.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns);
+        vector<FileHeader> excluded_files {};
+        unordered_set<string> matched_patterns {};
+        FileCollection pack_files {res_entry.InputDir.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns)};
+        res_entry.InputFiles = ExcludeProfileContent(pack_files, res_pack, _settings->Baking.ExcludeContent, excluded_files, matched_patterns);
         res_entry.AllInputFiles = res_entry.InputDir.GetAllFiles();
 
         for (const auto& input_file : res_entry.InputFiles) {

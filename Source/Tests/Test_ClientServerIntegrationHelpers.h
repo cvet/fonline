@@ -1346,26 +1346,6 @@ namespace ClientServerIntegrationClient
         return false;
     }
 
-    inline auto WaitForLearnedHash(ptr<ClientEngine> client, hstring::hash_t hash, string_view expected_string) -> bool
-    {
-        constexpr int32_t max_attempts {15000};
-
-        for (int32_t i {0}; i < max_attempts; i++) {
-            client->MainLoop();
-
-            bool failed {false};
-            hstring resolved {client->Hashes.resolve_hash(hash, &failed)};
-
-            if (!failed && string_view {resolved.as_str()} == expected_string) {
-                return true;
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds {2});
-        }
-
-        return false;
-    }
-
     inline auto WaitForUpdaterResult(Updater& updater) -> bool
     {
         for (int32_t i {0}; i < 2000; i++) {

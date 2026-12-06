@@ -2562,10 +2562,11 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
     ModelAnimationInfoBakingStats& stats {section.Stats};
     unordered_map<int32_t, int32_t> state_anim_equals {};
     unordered_map<int32_t, int32_t> action_anim_equals {};
-    vector<tuple<int32_t, int32_t, int32_t>> raw_durations {};
+    vector<tuple<int32_t, int32_t, int32_t, ptr<const ModelAnimationInfoEntry>>> raw_durations {};
     string states {};
     string actions {};
     string durations {};
+    string events {};
     string bounds_states {};
     string bounds_actions {};
     string bounds_min_x {};
@@ -2592,7 +2593,7 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
     vector<optional<ModelBounds3D>> clip_bounds {SampleModelAnimationInfoClipBounds(sampler, entries, async_mode, file.GetPath(), stats)};
 
     for (const ModelAnimationInfoEntry& entry : entries) {
-        raw_durations.emplace_back(entry.StateAnim, entry.ActionAnim, entry.DurationMs);
+        raw_durations.emplace_back(entry.StateAnim, entry.ActionAnim, entry.DurationMs, &entry);
 
         const optional<ModelBounds3D>& bounds {clip_bounds[entry.ClipIndex]};
 
@@ -2630,7 +2631,8 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
     // materializes every resolvable pair so common runtimes answer without the client-only description
     set<pair<int32_t, int32_t>> output_pairs {};
 
-    for (const auto& [state_anim, action_anim, duration_ms] : raw_durations) {
+    for (const auto& [state_anim, action_anim, duration_ms, entry] : raw_durations) {
+        vector<ModelAnimationEvent> playback_events {GetModelAnimationPlaybackEvents(entry->Animation->Events, entry->Animation->Duration, entry->Reversed)};
         vector<int32_t> resolved_state_inputs {};
         vector<int32_t> resolved_action_inputs {};
         set<int32_t> seen_state_inputs {};
@@ -2671,6 +2673,11 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
                 states += strex(" {}", resolved_state);
                 actions += strex(" {}", resolved_action);
                 durations += strex(" {}", duration_ms);
+
+                for (const ModelAnimationEvent& event : playback_events) {
+                    float32_t phase {std::clamp(event.Time / entry->Animation->Duration, 0.0f, 1.0f)};
+                    events += strex(" {}|{}|{}|{}|{}", resolved_state, resolved_action, phase, event.Name, event.Bone);
+                }
             }
         }
     }
@@ -2716,6 +2723,9 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
         config_text += strex("StateAnimations ={}\n", states);
         config_text += strex("ActionAnimations ={}\n", actions);
         config_text += strex("DurationsMs ={}\n", durations);
+    }
+    if (!events.empty()) {
+        config_text += strex("Events ={}\n", events);
     }
     if (!bounds_states.empty()) {
         config_text += strex("BoundsStateAnimations ={}\n", bounds_states);

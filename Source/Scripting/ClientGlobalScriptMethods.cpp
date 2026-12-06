@@ -700,6 +700,27 @@ FO_SCRIPT_API bool Client_Game_UpdateSound(ptr<ClientEngine> client, uint32_t so
     return client->AudioMngr.UpdateSound(soundId, attenuation, pan);
 }
 
+// Starts a continuous sound effect and returns its lifetime handle, or zero when no sound starts
+///@ ExportMethod
+FO_SCRIPT_API uint32_t Client_Game_PlaySoundLoop(ptr<ClientEngine> client, string_view soundName)
+{
+    return client->AudioMngr.PlaySoundLoop(soundName);
+}
+
+// Stops the sound effect with the supplied handle and reports whether it was still playing
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_StopSound(ptr<ClientEngine> client, uint32_t soundId)
+{
+    return client->AudioMngr.StopSound(soundId);
+}
+
+// Reports whether the mixer still holds a music track, regardless of its volume
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_IsMusicPlaying(ptr<ClientEngine> client)
+{
+    return client->AudioMngr.IsMusicPlaying();
+}
+
 // Starts named music with the supplied repeat delay and returns whether playback was accepted; an empty name stops current music and returns true
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Game_PlayMusic(ptr<ClientEngine> client, string_view musicName, timespan repeatTime)
@@ -780,18 +801,22 @@ FO_SCRIPT_API void Client_Game_DrawVideoPlayback(ptr<ClientEngine> client, nptr<
     }
 }
 
-// Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs
+// Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs; texts the server delivers exist only in the current language
 ///@ ExportMethod
 FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, string_view langName, TextPackKey textKey)
 {
+    if (langName.empty() || langName == client->GetCurLangName()) {
+        return string(client->GetCurLangPack(textKey).GetText(textKey));
+    }
+
     return string(client->GetLangPack(langName).GetText(textKey));
 }
 
-// Returns a uniformly random current-language text variant for a key
+// Returns a uniformly random current-language text variant for a key, from the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return string(client->GetCurLang().GetText(textKey));
+    return string(client->GetCurLangPack(textKey).GetText(textKey));
 }
 
 // Returns the zero-based current-language text variant for a key; an out-of-range index yields an empty string and a negative index throws
@@ -802,21 +827,21 @@ FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey t
         throw ScriptException("Text index arg must not be negative", textIndex);
     }
 
-    return string(client->GetCurLang().GetText(textKey, numeric_cast<size_t>(textIndex)));
+    return string(client->GetCurLangPack(textKey).GetText(textKey, numeric_cast<size_t>(textIndex)));
 }
 
-// Returns the number of current-language text variants registered for a key
+// Returns the number of current-language text variants registered for a key, in the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetTextCount(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return numeric_cast<int32_t>(client->GetCurLang().GetTextCount(textKey));
+    return numeric_cast<int32_t>(client->GetCurLangPack(textKey).GetTextCount(textKey));
 }
 
-// Returns whether the current language pack contains the supplied text key
+// Returns whether the current language holds the supplied text key, in the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Game_IsTextPresent(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return client->GetCurLang().IsTextPresent(textKey);
+    return client->GetCurLangPack(textKey).IsTextPresent(textKey);
 }
 
 // Returns a copy of text with occurrences of the supplied substring replaced by another string

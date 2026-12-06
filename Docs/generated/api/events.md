@@ -25,6 +25,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-client-game-oncritteraction-786f365adb"></a>
 - [`symbol-script-event-client-game-oncritteraction-786f365adb`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteraction-786f365adb)
 
+<a id="symbol-script-event-client-game-oncritteranimationevent-c0962a3bda"></a>
+- [`symbol-script-event-client-game-oncritteranimationevent-c0962a3bda`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteranimationevent-c0962a3bda)
+
 <a id="symbol-script-event-client-game-oncritteranimationplaybackinit-0c13126b70"></a>
 - [`symbol-script-event-client-game-oncritteranimationplaybackinit-0c13126b70`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteranimationplaybackinit-0c13126b70)
 
@@ -168,6 +171,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 
 <a id="symbol-script-event-client-game-onscriptoverrun-65e3abf09f"></a>
 - [`symbol-script-event-client-game-onscriptoverrun-65e3abf09f`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onscriptoverrun-65e3abf09f)
+
+<a id="symbol-script-event-client-game-onservertextsreplaced-2dccc81d50"></a>
+- [`symbol-script-event-client-game-onservertextsreplaced-2dccc81d50`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onservertextsreplaced-2dccc81d50)
 
 <a id="symbol-script-event-client-game-onstart-be89bde213"></a>
 - [`symbol-script-event-client-game-onstart-be89bde213`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onstart-be89bde213)

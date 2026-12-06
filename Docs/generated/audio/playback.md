@@ -18,6 +18,12 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-audio-playback-global-mix-fb05902996"></a>
 - [`entry-audio-playback-global-mix-fb05902996`](../../en/reference/audio/playback.md#entry-audio-playback-global-mix-fb05902996)
 
+<a id="entry-audio-playback-loop-and-stop-4e50b625f3"></a>
+- [`entry-audio-playback-loop-and-stop-4e50b625f3`](../../en/reference/audio/playback.md#entry-audio-playback-loop-and-stop-4e50b625f3)
+
+<a id="entry-audio-playback-music-state-219ad4b602"></a>
+- [`entry-audio-playback-music-state-219ad4b602`](../../en/reference/audio/playback.md#entry-audio-playback-music-state-219ad4b602)
+
 <a id="entry-audio-playback-music-api-75b64412db"></a>
 - [`entry-audio-playback-music-api-75b64412db`](../../en/reference/audio/playback.md#entry-audio-playback-music-api-75b64412db)
 

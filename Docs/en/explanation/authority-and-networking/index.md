@@ -137,34 +137,53 @@ Network buffers can serialize `hstring` values: `NetOutBuffer` writes the 64-bit
 
 When changing hash serialization, inspect both generated metadata/hash registration and runtime network consumers.
 
-### Unresolved hash recovery
+### Hashed string delivery
 
-Client and server build their hash storages independently from local resources, so the server can transmit an `hstring` that was created at runtime (or that lives in content the client lacks) and which the client cannot resolve. `NetInBuffer::ReadHashedString` resolves the raw hash through the supplied `HashResolver`; when that lookup fails, the resolver's failure handler sees the raw `hstring::hash_t`, the input buffer is reset, and `ReadHashedString` throws a regular `NetBufferException`. The same handler also covers non-buffer lazy resolves, such as converting raw replicated property data into AngelScript `hstring`, arrays, dictionaries, or proto-reference objects.
+Client and server build their hash storages independently. A client's baked packs carry only what the client
+itself uses: client metadata, its prototype records and their hashed values, the strings of the map-bin it
+loads, text keys, sprite paths, model names and client-compiled script literals. They carry no server strings:
+neither `ProtoBaker` nor `MapBaker` copies a server-only property value, a critter or dynamic-item override or a
+hidden static item's strings into a client pack. Every other hash a client receives reaches it with the message
+that carries it.
 
-What fills that client storage decides which strings are at risk. Startup registers local metadata,
-proto/fixed-type identities and hashed property values (including authored `Server` values), client-compiled
-script literals, text keys, sprite paths and model names. `ProtoBaker` carries server-pack strings in the
-client prototype dictionary without enabling server property access. A map's `fomap-bin-client` table
-arrives only when that map loads (`MapView::LoadStaticData`); it also carries the server map's strings,
-including critter/dynamic-item overrides, without serializing those server entities as client records.
-Strings in these public dictionaries are not secrets merely because their source property is `Server`.
+The server delivers those strings itself. `OutboundHashCollector` (`Source/Server/OutboundHashes.*`) walks the
+synced properties of each entity a `Player::Send_*` serializes, a changed property in `Send_Property` and the
+arguments of an outbound remote call, including hashes inside structs, arrays, dictionaries and reference
+types. The sender notes each hash with `NetOutBuffer::NoteHash`; `WriteHashedString` notes the hashes written
+directly. Every server connection owns a `NetHashDelivery` seeded with the hashes a client resolves by itself
+(outbound remote-call names, engine prototype ids and the plain hashed values of their shared properties).
+When a message ends, `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings this connection
+has not received yet in front of it, so the client learns them before it reads the message. An aborted message
+discards its pending strings. A string is sent to a connection once. `HashList` is a count followed by
+length-prefixed strings; `ClientEngine` and `Updater` register each one through `HashResolver::ToHashedString`.
 
-A server-only script literal, a runtime-composed value, or a map value delivered before its map loads
-still has no automatic client registration. A producer must establish the receiving pool before syncing
-the hash, for both AngelScript and Managed C#. The recovery below diagnoses a missing string after the
-failed read; it is not the normal delivery channel. See [Baking](../content-pipeline/baking.md) for the
-coupled output and incremental collection rules.
+A hash in data the collector does not see still fails on the client. `NetInBuffer::ReadHashedString` resolves
+the raw hash through the supplied `HashResolver`; when that fails, the resolver's failure handler sees the raw
+`hstring::hash_t`, the input buffer is reset, and `ReadHashedString` throws a regular `NetBufferException`. The
+same handler covers lazy resolves, such as converting raw replicated property data into script values. The
+client then writes `NetMessage::UnresolvedHash` and performs one immediate pending-output flush, and
+`ClientConnection::Process` turns a buffer failure into a normal disconnect.
 
-The engine recovers from this instead of looping on the disconnect:
+The report is a diagnostic, not a delivery channel. `ServerEngine::RegisterClientReportedHash` answers only a
+hash this connection was sent or resolves by itself, re-sending that one string to the reporter alone and
+logging the missed delivery; nothing is stored or broadcast. A hash the server never sent to the reporter is
+logged, at most a thousand distinct ones per process, and left unanswered, so a peer cannot probe the server's
+strings. Reports are read before and after login, and a hard-disconnected connection is checked for a pending
+report before cleanup. `ServerAnswersUnresolvedHashOnlyForHashesItSent`, `OutboundHashCollector` and
+`NetHashDelivery` in `Source/Tests` pin these rules.
 
-1. `ClientEngine` registers a `HashStorage` resolve-failure handler. When the client hits an unknown hash on an established connection, the handler writes `NetMessage::UnresolvedHash` and performs one immediate pending-output flush. `ClientConnection::Process` still turns the following `NetBufferException` into a normal disconnect for direct buffer reads; lazy script/property exceptions may be contained by the script event system, so the server also hard-disconnects the reporter after receiving the hash. The report is tiny and the connection was just live, so it lands in the kernel send buffer without a sleep/retry busy-wait. If a wedged socket drops it, the client re-reports the same hash the next time it hits it, so no bounded-wait loop is needed. The client keeps no state, writes nothing to disk, and learns the string on the next normal reconnect.
-2. The server (`Process_UnresolvedHash`) resolves the reported hash against its own storage, logs it, and — when it can resolve the string — stores it in the persistent `HashReports` database collection (keyed by the string) and remembers it in memory. Hashes the server cannot resolve either are logged once per session and not stored. If a transport reports the close before the server worker reaches already-delivered input, the server checks a hard-disconnected connection for a pending `UnresolvedHash` before cleanup. The server then drops the connection (`HardDisconnect`), since a client that reported a bad hash has already stopped parsing the stream and is reconnecting — this also covers a client that reports without disconnecting itself.
-3. The server broadcasts a newly learned string to all already-connected clients (`NetMessage::HashList`) and, on every handshake, sends the full known set to the connecting client right after `InitData` (`SendAllReportedHashes`). `HashList` is a count followed by length-prefixed strings.
-4. Clients feed each received string through `HashResolver::ToHashedString`, which registers the same hash locally, so subsequent resolves of that hash succeed. Because the server resends the full set on every connect, a client that reported a hash and dropped resolves it after reconnecting.
+### Server text delivery
 
-The reported strings are stored raw (not registered into the server hash storage) so the server can keep and rebroadcast them without recreating dead entries. On startup the server loads the persisted `HashReports` collection after static content is loaded but before runtime/world strings are created, and checks each stored string with `HashStorage::CheckHashedString` (a non-inserting existence check). A reported gap is treated as fixed once its string resolves — i.e. the missing data was added to content — so it is deleted from storage and no longer broadcast. A string that is still unresolvable is logged with a warning, kept, and rebroadcast, since the underlying content is still missing.
-
-This is a serialized contract change: `NetMessage::HashList` (server→client) and `NetMessage::UnresolvedHash` (client→server) were added, so the central compatibility marker in `Source/Common/Common.h` is bumped accordingly.
+Text collections listed in `Baking.ServerTextCollections` are baked for the server alone and reach a
+client entry by entry. The same collector finds each `TextPackKey` of such a collection in what a message
+carries, and the connection's `NetTextDelivery` places a `NetMessage::TextList` with the entries the
+client lacks, in its language, between the `HashList` and the message. `TextList` is a replace flag and a
+count, then per entry the four key hashes, a variant count and the length-prefixed variants. The client
+reports its language with `NetMessage::SendLanguage`, at most once a frame; a change re-sends every
+delivered entry as one replacing list. A connection gets ten changes a minute, and a request over that
+waits for the next minute instead of dropping the client. The
+[text guide](../../how-to/content/text-and-localization.md#server-text-collections) owns the authoring
+contract; `OutboundHashCollectorFindsServerTextKeys` and `NetTextDelivery` pin the wire rules.
 
 ## Client connection abstraction
 

@@ -993,11 +993,27 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
 
         // Collect off-target fields because disabled server/client properties still require serialized layout
 
+        // A FixedType declared for another side is unknown here; a field or property of that side keeps its place
+        // with the reference stored as the hash it is, so neither the type nor its rows reach this side's metadata
+        vector<string_view> type_source_tokens {tag_desc.Tokens.begin() + 2, tag_desc.Tokens.end()};
+        bool has_foreign_type {false};
+
+        for (string_view& token : type_source_tokens) {
+            if (ctx.OtherEntityTypes.contains(string(token))) {
+                token = "hstring";
+                has_foreign_type = true;
+            }
+        }
+
+        if (has_foreign_type && (target == "Common" || target == ctx.Target)) {
+            throw MetadataBakerException("Invalid Property codegen tag: property type is not declared for the property side", tag_desc.SourceFile, tag_desc.LineNumber, entity_name, target);
+        }
+
         ComplexTypeDesc type {};
         size_t type_tokens {0};
 
         try {
-            std::tie(type, type_tokens) = ctx.Meta.ResolveComplexType(span(tag_desc.Tokens).subspan(2));
+            std::tie(type, type_tokens) = ctx.Meta.ResolveComplexType(span(type_source_tokens));
         }
         catch (TypeResolveException& ex) {
             throw MetadataBakerException("Invalid Property codegen tag: cannot resolve property type", tag_desc.SourceFile, tag_desc.LineNumber, ex.what());
@@ -1051,7 +1067,7 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             throw MetadataBakerException("Invalid Property codegen tag: duplicate RefType field name", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
 
-        string merged_type {static_cast<string&&>(strex("").join(span(tag_desc.Tokens).subspan(2, type_tokens)))};
+        string merged_type {static_cast<string&&>(strex("").join(span(type_source_tokens).subspan(0, type_tokens)))};
         ref_type.Fields.emplace_back(RefTypeFieldState {.Name = name, .Type = merged_type, .Flags = vector<string>(flags.begin(), flags.end())});
     }
 
@@ -1121,11 +1137,27 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             throw MetadataBakerException("Invalid Property codegen tag: invalid target", tag_desc.SourceFile, tag_desc.LineNumber, target);
         }
 
+        // A FixedType declared for another side is unknown here; a field or property of that side keeps its place
+        // with the reference stored as the hash it is, so neither the type nor its rows reach this side's metadata
+        vector<string_view> type_source_tokens {tag_desc.Tokens.begin() + 2, tag_desc.Tokens.end()};
+        bool has_foreign_type {false};
+
+        for (string_view& token : type_source_tokens) {
+            if (ctx.OtherEntityTypes.contains(string(token))) {
+                token = "hstring";
+                has_foreign_type = true;
+            }
+        }
+
+        if (has_foreign_type && (target == "Common" || target == ctx.Target)) {
+            throw MetadataBakerException("Invalid Property codegen tag: property type is not declared for the property side", tag_desc.SourceFile, tag_desc.LineNumber, entity_name, target);
+        }
+
         ComplexTypeDesc type {};
         size_t type_tokens {0};
 
         try {
-            std::tie(type, type_tokens) = ctx.Meta.ResolveComplexType(span(tag_desc.Tokens).subspan(2));
+            std::tie(type, type_tokens) = ctx.Meta.ResolveComplexType(span(type_source_tokens));
         }
         catch (TypeResolveException& ex) {
             throw MetadataBakerException("Invalid Property codegen tag: cannot resolve property type", tag_desc.SourceFile, tag_desc.LineNumber, ex.what());
@@ -1213,7 +1245,7 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         if (is_null_getter_for_proto && !is_virtual) {
             throw MetadataBakerException("Invalid Property codegen tag: null getter can only be on virtual property", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
-        if (is_nullable && !type.BaseType.IsFixedType && !type.BaseType.IsEntityProto) {
+        if (is_nullable && !has_foreign_type && !type.BaseType.IsFixedType && !type.BaseType.IsEntityProto) {
             throw MetadataBakerException("Invalid Property codegen tag: Nullable can only be used on FixedType or Proto entity properties", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
         if (is_persistent && is_client_only) {
@@ -1223,10 +1255,16 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         vector<string_view> tokens {};
         tokens.emplace_back(entity_name);
         tokens.emplace_back(target);
-        string merged_type {static_cast<string&&>(strex("").join(span(tag_desc.Tokens).subspan(2, type_tokens)))};
+        string merged_type {static_cast<string&&>(strex("").join(span(type_source_tokens).subspan(0, type_tokens)))};
         tokens.emplace_back(merged_type);
         tokens.emplace_back(name);
-        tokens.insert(tokens.end(), flags.begin(), flags.end());
+
+        // A hash standing in for another side's reference has no target to be null against
+        for (string_view flag : flags) {
+            if (!has_foreign_type || flag != "Nullable") {
+                tokens.emplace_back(flag);
+            }
+        }
 
         auto prop {registrar->RegisterProperty(span(tokens).subspan(1))};
         string prop_enum_name {prop->IsInComponent() ? strex("{}_{}", prop->GetComponentName(), prop->GetNameWithoutComponent()).str() : string {prop->GetName()}};
@@ -1381,9 +1419,14 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
         RemoteCallDesc recote_call_desc {};
         recote_call_desc.Name = ctx.Meta.Hashes.to_hashed_string(remote_call_name);
 
+        // A managed handler is found by name, so only its backend reaches the metadata; an AngelScript handler lives
+        // in the namespace its file names
+        string source_file_name {strvex(tag_desc.SourceFile).extract_file_name()};
+        string subsystem_hint {strex(source_file_name).get_file_extension() == "cs" ? string {"cs"} : source_file_name};
+
         vector<string> tag_tokens {};
         tag_tokens.emplace_back(remote_call_name);
-        tag_tokens.emplace_back(strvex(tag_desc.SourceFile).extract_file_name());
+        tag_tokens.emplace_back(subsystem_hint);
         tag_tokens.emplace_back(inbound ? "In" : "Out");
 
         size_t max_payload_size {0};
