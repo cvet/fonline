@@ -129,7 +129,7 @@
       "description": "Contributes localized prototype text and is preserved as an extra ProtoMap field by mapper load/save.",
       "source": {
         "path": "Source/Tools/ProtoTextBaker.cpp",
-        "anchors": ["starts_with(\"$Text\")", "Proto text key must start with $Text"]
+        "anchors": ["starts_with(\"$Text\")", "Prototype text key has too many tokens"]
       }
     },
     {

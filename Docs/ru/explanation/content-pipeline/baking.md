@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"cd949ff49eb03bafbdf979e12e295d2c407dec32a7d3135543c51f46c47da9ab"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"6d1186da0332d6988e331ed8357c1ed769139eaa81b02b8567aca8c3db8baea5"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -576,7 +576,7 @@ Model pipeline разделён на извлечение source, compatibility 
 - [Map Format](../../how-to/content/map-format.md) и его [reference](../../reference/map-format/index.md) — `.fomap`, placement ownership и coupled server/client blobs;
 - [Model Format](../../how-to/content/model-format.md) — `.fo3d`, includes, layers, attachments, materials, cuts и composition;
 - [Model Animation](../../how-to/content/model-animation.md) — tuples, `AnimSpeed`, aliases, durations и runtime lookup;
-- [Text and Localization](../../how-to/content/text-and-localization.md) и [text reference](../../reference/text-format/index.md) — `.fotxt`, normalization и `$Text`;
+- [Text and Localization](../../how-to/content/text-and-localization.md) и [text reference](../../reference/text-format/index.md) — `.fotxt`, normalization, `$Text`, `Baking.ProtoTextPacks` и типизированные записи прототипов `Type Proto [Key2 [Key3]]`, которые `ProtoTextBaker` объединяет с `$Text`;
 - [Image and Sprite Formats](../../how-to/content/image-format.md) и [image reference](../../reference/image-format/index.md) — import, FOFRM, baked sprites, atlases и caches;
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) - `Motion` и movement phase;
 - [Particle Format](../../how-to/content/particle-format.md) и [particle reference](../../reference/particle-format/index.md) — SPARK/Effekseer;

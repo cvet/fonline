@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"6efb57460ce02cf4a01a197dddeab4905dc328dddd5fe349d68fc3a78357bd33"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"9fc2041babf341b42d9db7b8038c5d38fa7032cd682e78d4a8a28d191009700f"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -470,8 +470,7 @@ human projection raw-синтаксиса `.fotxt`, упорядоченной �
 prototype `$Text`, runtime lookup, цветовых tags renderer и validation.
 `BuildTools/TextFormatInterface.json` владеет стабильными records rules и methods;
 `BuildTools/docs_text_format.py` проверяет их live source anchors, выводит defaults
-движка для `Baking.BakeLanguages` и `Client.Language`, сопоставляет пять prototype
-output packs с `ProtoTextBaker` и создаёт [generated/text-format.json](../../../generated/text-format.json)
+движка для `Baking.BakeLanguages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
 вместе с шестью Markdown pages.
 
 Регенерация и проверка из корня движка:

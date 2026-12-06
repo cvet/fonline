@@ -469,8 +469,8 @@ projection of raw `.fotxt` syntax, ordered language normalization, prototype
 `$Text`, runtime lookup, renderer color tags, and validation.
 `BuildTools/TextFormatInterface.json` owns stable rule and method records;
 `BuildTools/docs_text_format.py` validates their live source anchors, derives
-the Engine defaults for `Baking.BakeLanguages` and `Client.Language`, verifies
-the five prototype output packs against `ProtoTextBaker`, and emits
+the Engine defaults for `Baking.BakeLanguages`, `Baking.ProtoTextPacks` and
+`Client.Language`, and emits
 [generated/text-format.json](../../../generated/text-format.json) plus six Markdown
 pages.
 

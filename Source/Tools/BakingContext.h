@@ -32,6 +32,7 @@ struct BakingContextOptions
     bool OutputDiscovery {};
     shared_ptr<const ImageDependencyGraph> ImageDependencies {};
     shared_ptr<ResourceUsage> Usage {};
+    vector<string> RequestedBakers {};
 };
 
 class BakingContext final
@@ -60,6 +61,7 @@ public:
     [[nodiscard]] auto GetAsyncMode() const -> async_launch_mode;
     [[nodiscard]] auto IsImageOutputOwned(string_view path) const -> bool;
     [[nodiscard]] auto GetTextOutputName(string_view collection, string_view language) const -> string;
+    [[nodiscard]] auto IsBakerRequested(string_view baker_name) const -> bool;
 
     // The original checker runs at most once even when required overrides the answer,
     // and the report always receives exactly the final decision under this pack/baker
@@ -91,6 +93,7 @@ private:
     shared_ptr<const ImageDependencyGraph> _imageDependencies {};
     shared_ptr<ResourceUsage> _usage {};
     BakingOutputKind _outputKind {};
+    vector<string> _requestedBakers {};
 };
 
 FO_END_NAMESPACE

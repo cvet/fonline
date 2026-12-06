@@ -34,9 +34,13 @@ class TextFormatDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(self.model["setting_defaults"]["Client.Language"], "engl")
         self.assertEqual(
-            self.model["outputs"]["prototype_packs"],
-            ["Items", "Critters", "Maps", "Locations", "Protos"],
+            self.model["setting_defaults"]["Baking.ProtoTextPacks"],
+            ["Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"],
         )
+        self.assertEqual(
+            self.model["outputs"]["prototype_text_packs_setting"], "Baking.ProtoTextPacks"
+        )
+        self.assertNotIn("prototype_packs", self.model["outputs"])
         identities = [
             entry["id"]
             for collection in docs_text_format.COLLECTION_KINDS
@@ -61,15 +65,67 @@ class TextFormatDocumentationTests(unittest.TestCase):
             "no fixed character count",
             rules["text-format.language.identifier"]["requirement"],
         )
+        self.assertNotIn("text-format.syntax.multiline-text", rules)
         self.assertIn(
-            "first opening brace",
-            rules["text-format.syntax.comment-boundary"]["requirement"],
+            "ordinary ConfigFile without sections",
+            rules["text-format.syntax.entry"]["requirement"],
+        )
+        self.assertIn(
+            "first unescaped double quote",
+            rules["text-format.syntax.quoted-value"]["requirement"],
+        )
+        self.assertIn(
+            "written as \\n",
+            rules["text-format.syntax.quoted-value"]["requirement"],
+        )
+        self.assertIn(
+            "exactly one space",
+            rules["text-format.syntax.line-continuation"]["requirement"],
+        )
+        self.assertIn(
+            "first non-blank character is '#'",
+            rules["text-format.syntax.comments"]["requirement"],
+        )
+        self.assertIn(
+            "StringEscaping::DecodeString",
+            rules["text-format.syntax.escapes"]["requirement"],
         )
         self.assertIn(
             "not the number or ordering",
             rules["text-format.language.variant-cardinality"]["requirement"],
         )
-        self.assertEqual(self.model["outputs"]["raw_key3"], "empty")
+        self.assertEqual(self.model["outputs"]["raw_key3"], "optional")
+        self.assertEqual(self.model["outputs"]["raw_entry"], 'Key1 [Key2 [Key3]] = "Text"')
+        self.assertEqual(
+            self.model["outputs"]["typed_prototype_entry"], 'Type Proto [Key2 [Key3]] = "Text"'
+        )
+
+    def test_prototype_pack_merge_contract_is_recorded(self) -> None:
+        rules = {
+            entry["id"]: entry
+            for collection in ("proto_text_rules", "validation_rules")
+            for entry in self.model[collection]
+        }
+
+        self.assertIn("Type Proto [Key2 [Key3]]", rules["text-format.proto.typed-entry"]["requirement"])
+        self.assertIn("{Pack}{Proto}{Key2}{Key3}", rules["text-format.proto.typed-entry"]["requirement"])
+        self.assertIn("typed raw entries", rules["text-format.proto.inheritance"]["requirement"])
+        self.assertIn("TextBaker skips", rules["text-format.proto.text-baker-delegation"]["requirement"])
+        self.assertIn("Baking.ProtoTextPacks", rules["text-format.proto.pack-routing"]["requirement"])
+        self.assertNotIn("text-format.proto.raw-pack-binding", rules)
+        self.assertNotIn("text-format.validation.raw-proto-ambiguous", rules)
+        for rule_id in (
+            "text-format.validation.typed-unknown-proto",
+            "text-format.validation.raw-untyped-intersection",
+            "text-format.validation.proto-text-packs",
+            "text-format.validation.missing-text-pack",
+            "text-format.validation.typed-without-proto-text",
+        ):
+            self.assertIn("fails the bake", rules[rule_id]["requirement"])
+        self.assertIn("fails the bake", rules["text-format.validation.raw-proto-collision"]["requirement"])
+        self.assertIn("convert_fotxt_syntax.py", rules["text-format.validation.removed-brace-syntax"]["requirement"])
+        self.assertIn("has no sections", rules["text-format.validation.section"]["requirement"])
+        self.assertIn("+=", rules["text-format.validation.append"]["requirement"])
 
     def test_runtime_contract_is_indexed_and_side_specific(self) -> None:
         methods = {
@@ -127,31 +183,43 @@ class TextFormatDocumentationTests(unittest.TestCase):
         self.assertIn("`Game.GetText(key)` selects", guide)
         self.assertIn("does not define `@pname@`", guide)
 
-    def test_source_derived_proto_pack_drift_is_rejected(self) -> None:
+    def test_removed_prototype_pack_list_is_rejected(self) -> None:
         manifest = json.loads(
             (ENGINE_ROOT / docs_text_format.DEFAULT_MANIFEST).read_text(
                 encoding="utf-8"
             )
         )
         manifest["outputs"] = copy.deepcopy(manifest["outputs"])
-        manifest["outputs"]["prototype_packs"].pop()
+        manifest["outputs"]["prototype_packs"] = ["Items", "Protos"]
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             manifest_path = Path(temporary_directory) / "TextFormatInterface.json"
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(
-                ValueError, "prototype_packs diverges from ProtoTextBaker"
+                ValueError, "outputs.prototype_packs is removed"
             ):
                 docs_text_format.generate_text_format_model(
                     ENGINE_ROOT, str(manifest_path)
                 )
+
+    def test_prototype_text_pack_defaults_come_from_settings(self) -> None:
+        settings = (ENGINE_ROOT / "Source/Common/Settings.inc").read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            (root / "Source/Common").mkdir(parents=True)
+            (root / "Source/Common/Settings.inc").write_text(
+                settings.replace('"Item:Items", ', '"Item Items", ', 1), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "must be Type:Pack entries"):
+                docs_text_format._extract_setting_defaults(root, "Source/Common/Settings.inc")
 
     def test_generated_pages_and_checked_outputs_are_current(self) -> None:
         pages = docs_text_format.render_reference_pages(ENGINE_ROOT)
 
         self.assertEqual(set(pages), set(docs_text_format.OUTPUT_PATHS))
         self.assertIn(
-            "first opening brace",
+            "first unescaped double quote",
             pages["Docs/en/reference/text-format/syntax.md"],
         )
         self.assertIn(

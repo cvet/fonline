@@ -570,8 +570,8 @@ Print Engine content formats as the Engine reads them, as JSON.
 positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
-    protos              Effective prototype values of every Proto baker pack.
-    text                Entries of one .fotxt text pack file.
+    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
+    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 options:
   -h, --help            show this help message and exit
@@ -612,7 +612,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-protos-b4ecbf6062"></a>
 ### `protos`
 
-Effective prototype values of every Proto baker pack.
+Effective prototype values and texts of every Proto and ProtoText baker pack.
 
 Stable ID: `helper-cli.fo-formats.command.protos`
 
@@ -646,7 +646,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Entries of one .fotxt text pack file.
+Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -2167,6 +2167,40 @@ options:
   --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)
   --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)
   --json JSON           also write the remaining findings as JSON
+```
+
+<a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
+## Text pack syntax converter
+
+Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = "Text" entries with \n line breaks, or report unconverted files with --check.
+
+- Stable ID: `helper-cli.convert-fotxt-syntax`
+- Program: `convert_fotxt_syntax.py`
+- Owner: `localization`
+- Audience: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
+- Invocation owner: embedding-project text migrations and CI checks for the removed brace syntax
+- Parser source: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
+
+### Top-level arguments
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Only report files that still use the brace syntax. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | yes | <code>+</code> | - | - | Files or directories with .fotxt files. |
+
+### Exact top-level `--help` output
+
+```text
+usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
+
+Convert brace-syntax .fotxt files to the config-file syntax.
+
+positional arguments:
+  paths       Files or directories with .fotxt files.
+
+options:
+  -h, --help  show this help message and exit
+  --check     Only report files that still use the brace syntax.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

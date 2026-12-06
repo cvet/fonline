@@ -6,7 +6,7 @@ The canonical generated reference moved to locale-specific paths.
 
 [English](../../en/reference/text-format/proto-text.md) | [Russian](../../ru/reference/text-format/proto-text.md)
 
-## Generated packs
+## Prototype text packs
 
 Continue with the [canonical reference](../../en/reference/text-format/proto-text.md).
 
@@ -21,6 +21,18 @@ Continue with the [canonical reference](../../en/reference/text-format/proto-tex
 
 <a id="entry-text-format-proto-inheritance-bf3c06135b"></a>
 - [`entry-text-format-proto-inheritance-bf3c06135b`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-inheritance-bf3c06135b)
+
+<a id="entry-text-format-proto-typed-entry-b8627db65e"></a>
+- [`entry-text-format-proto-typed-entry-b8627db65e`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-typed-entry-b8627db65e)
+
+<a id="entry-text-format-proto-raw-unbound-2c7aabe023"></a>
+- [`entry-text-format-proto-raw-unbound-2c7aabe023`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-raw-unbound-2c7aabe023)
+
+<a id="entry-text-format-proto-text-baker-delegation-ebdf6df21e"></a>
+- [`entry-text-format-proto-text-baker-delegation-ebdf6df21e`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-text-baker-delegation-ebdf6df21e)
+
+<a id="entry-text-format-proto-raw-incremental-85c64a35f4"></a>
+- [`entry-text-format-proto-raw-incremental-85c64a35f4`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-raw-incremental-85c64a35f4)
 
 <a id="entry-text-format-proto-pack-routing-e03d4dcd20"></a>
 - [`entry-text-format-proto-pack-routing-e03d4dcd20`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-pack-routing-e03d4dcd20)

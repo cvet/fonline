@@ -57,29 +57,38 @@
     "Map Solo": {"Size": "5 5"}
   },
   "prototype_texts": {
-    "derivation": "ProtoTextBaker.cpp: $Text keys inherit like properties, the value passes StringEscaping::DecodeString, unknown languages are dropped, then TextPack::FixPacks fills russ from engl (Test_ProtoTextBaker BakesProtoTextPacksByTypeLanguageAndInheritedParents).",
+    "derivation": "ProtoTextBaker.cpp: $Text fields and the typed raw entries 'Item <Proto> [Key2 [Key3]]' of any Protos/<Pack>.<lang>.fotxt file are the prototype's own texts and inherit along $Parent, a raw key repeated adds a variant, untyped entries of Items.<lang>.fotxt join the Items pack and those of other files are ignored, values pass StringEscaping::DecodeString, unknown languages are dropped, then TextPack::FixPacks fills russ from engl with the first variant (Test_ProtoTextBaker BakesProtoTextPacksByTypeLanguageAndInheritedParents, MergesRawTextFilesWithPrototypeText and the raw-pack merge cases).",
     "engl": {
-      "Items ChildItem Desc": "Child item description",
-      "Items ChildItem Long": "Line\nBreak",
-      "Items ChildItem Name": "Base item name"
+      "Items ChildItem Desc": ["Child item description"],
+      "Items ChildItem Long": ["Line\nBreak"],
+      "Items ChildItem Lore": ["From another file"],
+      "Items ChildItem Name": ["Base item name"],
+      "Items ChildItem Note": ["Base raw note"],
+      "Items ChildItem Short": ["Raw short", "Raw short variant"]
     },
     "russ": {
-      "Items ChildItem Desc": "Child item ru",
-      "Items ChildItem Long": "Line\nBreak",
-      "Items ChildItem Name": "Base item name"
-    }
+      "Items ChildItem Desc": ["Child item ru"],
+      "Items ChildItem Long": ["Line\nBreak"],
+      "Items ChildItem Lore": ["From another file"],
+      "Items ChildItem Name": ["Имя потомка"],
+      "Items ChildItem Note": ["Base raw note"],
+      "Items ChildItem Short": ["Raw short"]
+    },
+    "unbound_engl_items": ["LooseKey Tip Extra"]
   },
   "text_packs": {
-    "derivation": "TextPack::LoadFromString keeps duplicate keys as ordered variants and joins multiline text with newlines; FixPacks gives a missing key the first base variant and removes keys the base lacks (Test_TextPack FixStrAddsMissingAndRemovesUnknownKeys).",
+    "derivation": "ParseFotxt reads the file as a ConfigFile without sections, keeps duplicate keys as ordered variants, decodes an escaped \\n line break and joins a trailing ' \\' continuation with one space; FixPacks gives a missing key the first base variant and removes keys the base lacks (Test_TextPack FixStrAddsMissingAndRemovesUnknownKeys).",
     "engl": {
       "Dialogs 100 ": ["Hello"],
       "Dialogs 200 3": ["World"],
-      "Dialogs 300 ": ["Line1\nLine2", "Variant"]
+      "Dialogs 300 ": ["Line1\nLine2", "Variant"],
+      "Dialogs 400 ": ["Wrapped over two lines"]
     },
     "russ": {
       "Dialogs 100 ": ["Привет"],
       "Dialogs 200 3": ["World"],
-      "Dialogs 300 ": ["Line1\nLine2"]
+      "Dialogs 300 ": ["Line1\nLine2"],
+      "Dialogs 400 ": ["Wrapped over two lines"]
     }
   }
 }

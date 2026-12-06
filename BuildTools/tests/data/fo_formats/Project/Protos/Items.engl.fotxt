@@ -1,0 +1,5 @@
+# Raw texts of the Items prototype pack
+Item BaseItem Note = "Base raw note"  # inherited by ChildItem
+Item ChildItem Short = "Raw short"
+Item ChildItem Short = "Raw short variant"
+LooseKey Tip Extra = "Names no prototype"

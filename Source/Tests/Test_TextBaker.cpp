@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "ProtoTextBaker.h"
 #include "Test_BakerHelpers.h"
 #include "TextBaker.h"
 
@@ -36,7 +37,7 @@ TEST_CASE("TextBaker")
     SECTION("BakesTextPackToBinary")
     {
         TestRig rig {};
-        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n{1}{}{Hello wasteland}\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n1 = \"Hello wasteland\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -50,8 +51,8 @@ TEST_CASE("TextBaker")
     {
         TestRig rig {};
         OverrideSetting(rig.Settings.Baking.ServerTextCollections, vector<string> {"Dialogs"});
-        rig.AddSourceFile("Game.engl.fotxt", "{1}{}{Hello wasteland}\n", 7);
-        rig.AddSourceFile("Dialogs.engl.fotxt", "{Speech 1}{}{Halt}\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "1 = \"Hello wasteland\"\n", 7);
+        rig.AddSourceFile("Dialogs.engl.fotxt", "Speech 1 = \"Halt\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -79,7 +80,7 @@ TEST_CASE("TextBaker")
     SECTION("SkipsUnsupportedTargetPath")
     {
         TestRig rig {};
-        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n{1}{}{Hello wasteland}\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n1 = \"Hello wasteland\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "skip.bin");
@@ -90,7 +91,7 @@ TEST_CASE("TextBaker")
     SECTION("ThrowsWhenDefaultLanguageMissing")
     {
         TestRig rig {};
-        rig.AddSourceFile("Game.russ.fotxt", "# Test pack\n\n{1}{}{Privet}\n", 7);
+        rig.AddSourceFile("Game.russ.fotxt", "# Test pack\n\n1 = \"Privet\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};
 
@@ -100,7 +101,7 @@ TEST_CASE("TextBaker")
     SECTION("BakeCheckerCanSkipTextBake")
     {
         TestRig rig {};
-        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n{1}{}{Hello wasteland}\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n1 = \"Hello wasteland\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack", [](string_view, uint64_t) { return false; })};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -113,8 +114,8 @@ TEST_CASE("TextBaker")
         TestRig rig {};
         OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
         rig.AddSourceFile("Readme.txt", "not a text pack", 7);
-        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n{1}{}{Hello wasteland}\n", 7);
-        rig.AddSourceFile("Game.russ.fotxt", "# Test pack\n\n{1}{}{Privet}\n", 9);
+        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n\n1 = \"Hello wasteland\"\n", 7);
+        rig.AddSourceFile("Game.russ.fotxt", "# Test pack\n\n1 = \"Privet\"\n", 9);
 
         vector<pair<string, uint64_t>> checks {};
         TextBaker baker {rig.MakeContext("CorePack", [&checks](string_view path, uint64_t write_time) {
@@ -134,10 +135,76 @@ TEST_CASE("TextBaker")
     SECTION("RejectsInvalidTextPack")
     {
         TestRig rig {};
-        rig.AddSourceFile("Game.engl.fotxt", "{10}{}{Valid}\n{20}{Broken\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "10 = \"Valid\"\n20 = \"Broken\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};
         CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), TextPackException);
+    }
+
+    SECTION("RejectsRemovedBraceSyntax")
+    {
+        FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31");
+
+        TestRig rig {};
+        rig.AddSourceFile("Game.engl.fotxt", "# Test pack\n{10}{}{Old entry}\n", 7);
+
+        TextBaker baker {rig.MakeContext("CorePack")};
+        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), TextPackException);
+    }
+
+    SECTION("LeavesPrototypePacksToRequestedProtoTextBaker")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Game.engl.fotxt", "1 = \"Hello wasteland\"\n", 7);
+        rig.AddSourceFile("Items.engl.fotxt", "LaserRifle = \"Laser rifle\"\n", 7);
+
+        auto options {rig.MakeContextOptions("CorePack")};
+        options.RequestedBakers = {string(TextBaker::NAME), string(ProtoTextBaker::NAME)};
+        TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        REQUIRE(rig.Outputs.size() == 1);
+        CHECK(rig.Outputs.contains("CorePack.Game.engl.fotxt-bin"));
+    }
+
+    SECTION("LeavesTypedPrototypeTextsToProtoTextBaker")
+    {
+        auto bake {[](bool proto_text_requested) {
+            TestRig rig {};
+            rig.AddSourceFile("Game.engl.fotxt", "1 = \"Hello wasteland\"\nItem LaserRifle Desc = \"Typed\"\n", 7);
+
+            auto options {rig.MakeContextOptions("CorePack")};
+            options.RequestedBakers = {string(TextBaker::NAME)};
+
+            if (proto_text_requested) {
+                options.RequestedBakers.emplace_back(ProtoTextBaker::NAME);
+            }
+
+            TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+            baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+            hash_storage hashes {};
+            TextPack pack {&hashes};
+            REQUIRE(pack.LoadFromBinaryData(rig.Outputs.at("CorePack.Game.engl.fotxt-bin"), "Game"));
+            return pack.GetSize();
+        }};
+
+        CHECK(bake(true) == 1);
+        CHECK_THROWS_AS(bake(false), TextBakerException);
+    }
+
+    SECTION("BakesPrototypePackWithoutProtoTextBaker")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Items.engl.fotxt", "LaserRifle = \"Laser rifle\"\n", 7);
+
+        auto options {rig.MakeContextOptions("CorePack")};
+        options.RequestedBakers = {string(TextBaker::NAME)};
+        TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        REQUIRE(rig.Outputs.size() == 1);
+        CHECK(rig.Outputs.contains("CorePack.Items.engl.fotxt-bin"));
     }
 }
 

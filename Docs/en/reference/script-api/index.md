@@ -17,32 +17,32 @@ This reference describes the declarations in the model's `engine-native-codegen`
 | [Entity properties](properties.md) | 137 | Generated entity property contracts. |
 | [Engine events](events.md) | 119 | Server, client, common, and mapper events. |
 | [Script types](types.md) | 1016 | Entities, enums, value types, reference types, fields, and methods. |
-| [Engine settings](settings.md) | 306 | Read-only engine settings grouped by domain. |
+| [Engine settings](settings.md) | 307 | Read-only engine settings grouped by domain. |
 | [Migration rules](migrations.md) | 27 | Native metadata migration declarations. |
 
 ## Model quality
 
 | Signal | Count |
 | --- | --- |
-| Addressable symbols | 2652 |
-| Symbols with descriptions | 2652 |
+| Addressable symbols | 2653 |
+| Symbols with descriptions | 2653 |
 | Symbols missing descriptions | 0 |
 | Symbols without source provenance | 14 |
 | Metadata source files | 44 |
 | Explicit contract declarations | 8 |
-| Explicitly classified symbols | 2652 |
+| Explicitly classified symbols | 2653 |
 | Unclassified default symbols | 0 |
 
 ## Stability labels
 
 | Label | Symbols |
 | --- | --- |
-| <code>experimental</code> | 2651 |
+| <code>experimental</code> | 2652 |
 | <code>internal</code> | 1 |
 
 ## Scope contract
 
-The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2652 stable IDs with SHA-256 <code>85ea3315162b11160cbbb5704bb2e5e3d7811fb24eee0756469964ec0d437909</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
+The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2653 stable IDs with SHA-256 <code>266a4bc7fcc6fa7636c4dbe278b8296a43533b9bc31dea3b4aee2173619f5acb</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
 
 The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.<br>SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
 

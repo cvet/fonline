@@ -390,6 +390,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-protofileextensions-b675130712"></a>
 - [`symbol-setting-common-baking-protofileextensions-b675130712`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-protofileextensions-b675130712)
 
+<a id="symbol-setting-common-baking-prototextpacks-591bd72a57"></a>
+- [`symbol-setting-common-baking-prototextpacks-591bd72a57`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prototextpacks-591bd72a57)
+
 <a id="symbol-setting-common-baking-rawcopyfileextensions-d940fab20a"></a>
 - [`symbol-setting-common-baking-rawcopyfileextensions-d940fab20a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-rawcopyfileextensions-d940fab20a)
 

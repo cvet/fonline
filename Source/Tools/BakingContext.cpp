@@ -22,7 +22,8 @@ BakingContext::BakingContext(BakingContextOptions options) :
     _report {std::move(options.Report)},
     _outputDiscovery {options.OutputDiscovery},
     _imageDependencies {std::move(options.ImageDependencies)},
-    _usage {std::move(options.Usage)}
+    _usage {std::move(options.Usage)},
+    _requestedBakers {std::move(options.RequestedBakers)}
 {
 }
 
@@ -39,7 +40,8 @@ BakingContext::BakingContext(const BakingContext& context, string_view baker_nam
     _outputDiscovery {context._outputDiscovery},
     _imageDependencies {context._imageDependencies},
     _usage {context._usage},
-    _outputKind {context._packName == EMBEDDED_PACK_NAME ? BakingOutputKind::Required : output_kind}
+    _outputKind {context._packName == EMBEDDED_PACK_NAME ? BakingOutputKind::Required : output_kind},
+    _requestedBakers {context._requestedBakers}
 {
     FO_VERIFY_AND_THROW(_writeData, "Baker context has no output writer");
     FO_VERIFY_AND_THROW(!_bakerName.empty(), "Baker name is empty");
@@ -118,6 +120,11 @@ auto BakingContext::IsImageOutputOwned(string_view path) const -> bool
     const auto& image_outputs {GetRootOutputs(_imageDependencies->Outputs, _packName)};
 
     return std::ranges::any_of(image_outputs, [path](const ImageOutputCandidate& output) { return output.ResourcePath == path; });
+}
+
+auto BakingContext::IsBakerRequested(string_view baker_name) const -> bool
+{
+    return std::ranges::find(_requestedBakers, baker_name) != _requestedBakers.end();
 }
 
 auto BakingContext::CheckOutput(string_view path, uint64_t write_time, optional<bool> required) const -> bool

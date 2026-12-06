@@ -21,6 +21,10 @@ class ProtoTextBaker final : public BaseBaker
 public:
     static constexpr string_view NAME {"ProtoText"};
 
+    // Prototype type to its text pack from Baking.ProtoTextPacks; this baker writes those packs, merging their raw
+    // .fotxt sources, and takes every raw entry whose first key part is one of the types
+    static auto ParseTextPacks(const vector<string>& declarations) -> map<string, string>;
+
     explicit ProtoTextBaker(shared_ptr<BakingContext> ctx);
     ProtoTextBaker(const ProtoTextBaker&) = delete;
     ProtoTextBaker(ProtoTextBaker&&) noexcept = delete;

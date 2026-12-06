@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"d5d1e199627254805b427937fbc92aa94acaaba2fa23d1f39e3bc26d37ce05dc"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"396e2c18a03e6de072def75aea4825a3b173d30bc4486e45279060b242d282f7"} -->
 
 # Команды вспомогательных CLI
 
@@ -572,8 +572,8 @@ Print Engine content formats as the Engine reads them, as JSON.
 positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
-    protos              Effective prototype values of every Proto baker pack.
-    text                Entries of one .fotxt text pack file.
+    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
+    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 options:
   -h, --help            show this help message and exit
@@ -614,7 +614,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-protos-b4ecbf6062"></a>
 ### `protos`
 
-Действующие значения прототипов из каждого пакета сборщика ресурсов Proto.
+Действующие значения и тексты прототипов из каждого пакета сборщиков ресурсов Proto и ProtoText.
 
 Stable ID: `helper-cli.fo-formats.command.protos`
 
@@ -648,7 +648,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Записи одного файла текстового пакета .fotxt.
+Записи одного файла текстового пакета .fotxt так, как их читает ParseFotxt, до четырёх частей ключа.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -2169,6 +2169,40 @@ options:
   --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)
   --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)
   --json JSON           also write the remaining findings as JSON
+```
+
+<a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
+## Конвертер синтаксиса текстовых пакетов
+
+Переводит исходные пакеты .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = "Text" с переносами строк в виде \n или с --check сообщает о неконвертированных файлах.
+
+- Стабильный ID: `helper-cli.convert-fotxt-syntax`
+- Программа: `convert_fotxt_syntax.py`
+- Владелец: `localization`
+- Аудитория: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
+- Владелец вызова: миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок
+- Исходный парсер: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
+
+### Аргументы верхнего уровня
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | да | <code>+</code> | - | - | Файлы или каталоги с файлами .fotxt. |
+
+### Точный вывод `--help` верхнего уровня
+
+```text
+usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
+
+Convert brace-syntax .fotxt files to the config-file syntax.
+
+positional arguments:
+  paths       Files or directories with .fotxt files.
+
+options:
+  -h, --help  show this help message and exit
+  --check     Only report files that still use the brace syntax.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

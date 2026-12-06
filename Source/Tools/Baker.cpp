@@ -78,7 +78,7 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
 
     vector<unique_ptr<BaseBaker>> bakers {};
 
-    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage)})};
+    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage), .RequestedBakers = vector<string>(request_bakers.begin(), request_bakers.end())})};
 
     if (vec_exists(request_bakers, MetadataBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<MetadataBaker>(ctx));

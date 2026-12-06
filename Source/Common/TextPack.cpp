@@ -3,36 +3,49 @@
 
 #include "TextPack.h"
 
+#include "AnyData.h"
+#include "ConfigFile.h"
 #include "FileSystem.h"
 
 FO_BEGIN_NAMESPACE
 
-static auto ExtractBraceToken(string& line, size_t& offset, string& token, bool allow_multiline, nptr<istringstream> sstr) -> bool
+static auto ExtractBraceToken(string_view line, size_t& offset, string& token) -> bool
 {
     auto first {line.find('{', offset)};
 
-    if (first == string::npos) {
+    if (first == string_view::npos) {
         return false;
     }
 
     auto last {line.find('}', first)};
 
-    if (last == string::npos && allow_multiline && sstr) {
-        string additional_line {};
-
-        while (last == string::npos && getline(*sstr, additional_line, '\n')) {
-            line += "\n" + additional_line;
-            last = line.find('}', first);
-        }
-    }
-
-    if (last == string::npos) {
+    if (last == string_view::npos) {
         return false;
     }
 
     token = line.substr(first + 1, last - first - 1);
     offset = last + 1;
     return true;
+}
+
+// Index of the first unescaped quote after the opening one at index 0
+static auto FindClosingQuote(string_view quoted) -> size_t
+{
+    bool escaped {false};
+
+    for (size_t i {1}; i < quoted.size(); i++) {
+        if (escaped) {
+            escaped = false;
+        }
+        else if (quoted[i] == '\\') {
+            escaped = true;
+        }
+        else if (quoted[i] == '"') {
+            return i;
+        }
+    }
+
+    return string_view::npos;
 }
 
 auto TextPackKey::FromParts(hash_resolver& hashes, string_view collection, string_view key1, string_view key2, string_view key3) -> TextPackKey
@@ -51,12 +64,11 @@ auto TextPackKey::FromPack(hash_resolver& hashes, string_view collection, string
 
 auto TextPackKey::Parse(hash_resolver& hashes, string_view str, TextPackKey& result) -> bool
 {
-    string source {str};
     size_t offset {0};
     string tokens[4] {};
 
     for (auto& token : tokens) {
-        if (!ExtractBraceToken(source, offset, token, false, nullptr)) {
+        if (!ExtractBraceToken(str, offset, token)) {
             return false;
         }
     }
@@ -215,45 +227,37 @@ void TextPack::AppendBinaryData(const_span<uint8_t> data, string_view collection
     }
 }
 
-auto TextPack::LoadFromString(const string& str, string_view collection) -> bool
+void TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)
 {
     FO_TRACE_ZONE(Core);
 
-    bool failed {false};
+    if (collection.empty()) {
+        throw TextPackException("Text pack collection name is empty", source_name);
+    }
 
-    istringstream sstr {make_stream_string(str)};
-    string line {};
+    LoadFromFotxtEntries(ParseFotxt(source, source_name), collection, source_name);
+}
 
-    while (getline(sstr, line, '\n')) {
-        size_t offset {0};
+void TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view collection, string_view source_name)
+{
+    FO_TRACE_ZONE(Core);
 
-        string token1 {};
-        string token2 {};
-        string token3 {};
+    if (collection.empty()) {
+        throw TextPackException("Text pack collection name is empty", source_name);
+    }
 
-        if (!ExtractBraceToken(line, offset, token1, false, nullptr)) {
-            continue;
+    // Only a prototype text has a fourth part, its type in front of the prototype name
+    for (const auto& entry : entries) {
+        if (!entry.Key4.empty()) {
+            throw TextPackException("Text entry key has more than three parts", source_name, entry.Line, entry.Key1);
         }
-        if (!ExtractBraceToken(line, offset, token2, false, nullptr)) {
-            failed = true;
-            continue;
-        }
-        if (!ExtractBraceToken(line, offset, token3, true, &sstr)) {
-            failed = true;
-            continue;
-        }
+    }
 
-        if (collection.empty() || token1.empty()) {
-            failed = true;
-            continue;
-        }
-
-        AddStr(TextPackKey::FromParts(*_hashResolver, collection, token1, token2), std::move(token3));
+    for (auto& entry : entries) {
+        AddStr(TextPackKey::FromParts(*_hashResolver, collection, entry.Key1, entry.Key2, entry.Key3), std::move(entry.Value));
     }
 
     EnsureSorted();
-
-    return !failed;
 }
 
 void TextPack::LoadFromMap(const map<string, string>& kv, string_view collection)
@@ -533,6 +537,85 @@ auto TextPack::ReadKeyPart(data_reader& reader) -> hstring
 {
     uint32_t str_len {reader.read<uint32_t>()};
     return MakeKeyPart(reader.read_string_view(str_len));
+}
+
+auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntry>
+{
+    FO_TRACE_ZONE(Core);
+
+    if (source.starts_with("\xEF\xBB\xBF")) {
+        source.remove_prefix(3);
+    }
+
+    // The ordinary config syntax; repeated keys are text variants, so entries come in file order, not from the key maps
+    ConfigFile config {string(source), ConfigFileOption::CollectEntries};
+
+    if (config.GetOrderedSections().size() > 1) {
+        throw TextPackException("Text file declares a section, text files have no sections", source_name, config.GetOrderedSections()[1].first);
+    }
+
+    const vector<ConfigFileEntry>& config_entries {config.GetEntries()};
+    vector<FotxtEntry> entries {};
+    entries.reserve(config_entries.size());
+
+    for (const ConfigFileEntry& config_entry : config_entries) {
+        // Names the cause for a file not yet converted from the brace syntax; a malformed entry keeps its whole line as the value
+        FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31");
+        if (config_entry.Key.starts_with('{') || (config_entry.Kind == ConfigFileEntryKind::Malformed && config_entry.Value.starts_with('{'))) {
+            throw TextPackException("Text entry uses the removed brace syntax, write it as 'Key1 Key2 Key3 = \"Text\"'", source_name, config_entry.Line);
+        }
+
+        if (config_entry.Kind == ConfigFileEntryKind::Malformed) {
+            throw TextPackException("Text entry is not a 'Key1 Key2 Key3 = \"Text\"' line", source_name, config_entry.Line);
+        }
+        if (config_entry.Kind == ConfigFileEntryKind::AppendValue) {
+            throw TextPackException("Text entry appends with '+=', write the whole text in one entry", source_name, config_entry.Line);
+        }
+
+        vector<string_view> key_parts {strvex(config_entry.Key).split(' ')};
+
+        if (key_parts.size() > 4) {
+            throw TextPackException("Text entry key has more than four parts", source_name, config_entry.Line, key_parts.size());
+        }
+
+        for (string_view part : key_parts) {
+            if (part.find_first_of("\"\t") != string_view::npos) {
+                throw TextPackException("Text entry key part contains a quote or tab", source_name, config_entry.Line, part);
+            }
+        }
+
+        string_view raw_value {config_entry.Value};
+
+        if (raw_value.starts_with('"')) {
+            size_t closing_quote {FindClosingQuote(raw_value)};
+
+            if (closing_quote == string_view::npos) {
+                throw TextPackException("Quoted text value is not closed, a line break inside a text is written as \\n", source_name, config_entry.Line);
+            }
+            if (closing_quote != raw_value.size() - 1) {
+                throw TextPackException("Unexpected characters after the closing quote of a text value", source_name, config_entry.Line, raw_value.substr(closing_quote + 1));
+            }
+        }
+        else {
+            size_t last_regular {raw_value.find_last_not_of('\\')};
+            size_t trailing_backslashes {last_regular == string_view::npos ? raw_value.size() : raw_value.size() - last_regular - 1};
+
+            if (trailing_backslashes % 2 != 0) {
+                throw TextPackException("Unquoted text value ends with an unfinished escape sequence", source_name, config_entry.Line);
+            }
+        }
+
+        FotxtEntry entry {};
+        entry.Key1 = key_parts[0];
+        entry.Key2 = key_parts.size() > 1 ? key_parts[1] : string_view {};
+        entry.Key3 = key_parts.size() > 2 ? key_parts[2] : string_view {};
+        entry.Key4 = key_parts.size() > 3 ? key_parts[3] : string_view {};
+        entry.Value = StringEscaping::DecodeString(raw_value);
+        entry.Line = config_entry.Line;
+        entries.emplace_back(std::move(entry));
+    }
+
+    return entries;
 }
 
 FO_END_NAMESPACE

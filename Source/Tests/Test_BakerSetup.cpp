@@ -1486,8 +1486,8 @@ TEST_CASE("BakerMasterServerTextCollections")
 
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"{Speech 1}{}{Halt}\n"}));
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"{1}{}{Hello wasteland}\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"Speech 1 = \"Halt\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"1 = \"Hello wasteland\"\n"}));
 
     auto bake {[&](string_view server_text_collections) -> nlohmann::json {
         GlobalSettings settings {true};

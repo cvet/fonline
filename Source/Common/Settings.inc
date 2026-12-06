@@ -303,6 +303,7 @@ SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto
 SETTING(bool, Baking, AllowRepeatedProtoParents, true); // If false, a prototype reaching one ancestor through several $Parent entries fails baking; when allowed, a repeated ancestor contributes its fields only where it is first reached
 SETTING(vector<string>, Baking, BakeLanguages, "engl"); // Bake languages
 SETTING(vector<string>, Baking, ServerTextCollections); // Text collections baked for the server alone; the server delivers their entries to each client, in its language, ahead of the first message that carries their key
+SETTING(vector<string>, Baking, ProtoTextPacks, "Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"); // Text pack of each prototype type as Type:Pack: its `$Text` fields and every raw .fotxt entry whose first key part is that type bake there
 SETTING(string, Baking, BakeOutput, "Baking"); // Bake output directory
 SETTING(int32_t, Baking, ResourcePackCompressLevel, 1); // Compression level of the resource packs, on the zlib scale whatever the codec: 0 stores, 9 is the strongest
 SETTING(int32_t, Baking, ResourcePackMinCompressGain, 5); // Percent a blob must give back before it is deflated rather than stored as it is

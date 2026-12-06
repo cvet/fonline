@@ -46,8 +46,9 @@ A game project's audits, linters and generators read the same files the bakers r
 | Configuration grammar (`.fomain`, sub-configs, any `[Section]` file) | `ConfigFile.cpp` | `parse_config_text`, `read_config_file`, `parse_config_key_value_line` |
 | Settings, `$ENV{}` and `$FILE{}` directives, `[ResourcePack]`, `[SubConfig]`, `Baking.IgnoreInputDirs` | `Settings.cpp` | `load_project_config`, `resolve_setting_value`, `ProjectConfig.setting`, `setting_list`, `setting_bool` |
 | Resource pack input files | `DataSource-Directory.cpp`, `DiskFileSystem.cpp`, `FileSystem::FilterFiles` | `pack_files`, `project_files`, `match_resource_glob` |
-| Prototype sections, `$Name`, `$Parent`, `$Text` | `ProtoBaker.cpp`, `ProtoTextBaker.cpp` | `collect_prototypes`, `resolve_prototypes`, `load_project_prototypes`, `prototype_text_entries`, `decode_string` |
-| `.fotxt` text packs and language fallback | `TextPack.cpp`, `TextBaker.cpp` | `parse_text_pack`, `read_text_pack`, `parse_bake_languages`, `normalize_language_packs` |
+| Prototype sections, `$Name`, `$Parent` | `ProtoBaker.cpp` | `collect_prototypes`, `resolve_prototypes`, `load_project_prototypes`, `load_project_migrations` |
+| Prototype texts: `$Text` merged with typed raw entries, routed by `Baking.ProtoTextPacks` | `ProtoTextBaker.cpp` | `parse_proto_text_packs`, `project_proto_text_packs`, `collect_prototype_texts`, `prototype_text_entries`, `bake_prototype_text_packs`, `load_project_prototype_texts`, `project_prototype_text_packs`, `decode_string` |
+| `.fotxt` text packs and language fallback | `TextPack.cpp`, `TextBaker.cpp` | `parse_text_pack`, `read_text_pack`, `project_text_packs`, `parse_bake_languages`, `normalize_language_packs` |
 | `///@` tags and `MigrationRule` | `MetadataBaker.cpp`, `EngineBase.cpp` | `iter_metadata_tags`, `parse_migration_rule`, `MigrationRules` |
 
 The module is standard-library Python 3.12+. It reports and never writes content. `BuildTools/foconfig.py`, which packaging uses, parses through the same grammar.
@@ -75,8 +76,8 @@ python3 Engine/BuildTools/fo_formats.py text Texts/Dialogs.engl.fotxt
 On a standalone Engine checkout, `py -3 BuildTools\fo_formats.py protos Examples\MinimalMultiplayer\FOnlineMinimalMultiplayer.fomain` prints the example's prototypes. macOS is unobserved.
 
 - `config` prints the settings the files assign after directive resolution, the resource packs in effect, the sub-configs and the directive warnings. `--files` adds each pack's input files.
-- `protos` collects every prototype of the `Proto` baker packs, applies the project's `MigrationRule` declarations from the `Metadata` packs and prints effective `properties` and `texts` per `<Type> <Name>`.
-- `text` prints the entries of one `<TextPack>.<Language>.fotxt` file.
+- `protos` collects every prototype of the `Proto` baker packs, applies the project's `MigrationRule` declarations from the `Metadata` packs and prints effective `properties` and `texts` per `<Type> <Name>`. `texts` maps each language to the entries the prototype contributes after inheritance (`key2`, `key3`, decoded `text` and the `path` and `line` of the declaring `$Text` field or raw pack entry). Bake-failing text findings join `issues` and make the exit code 1; unsupported languages are listed under `warnings`.
+- `text` prints the entries (`key1`, `key2`, `key3`, decoded `text`, `line`) and findings of one `<TextPack>.<Language>.fotxt` file.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -146,13 +147,13 @@ Prototypes:
 - Parents apply left to right, each after its own ancestors, and the child applies last, so the rightmost parent wins. A later write replaces the whole value; lists are not merged.
 - An ancestor reached through two parents contributes only where it is first reached. With `Baking.AllowRepeatedProtoParents = False` it is a `REPEATED_PARENT` finding.
 - A parent cycle, a missing parent and a parent of another type fail the prototype under every setting.
-- `$Text [Language] [Key2] [Key3] = Value` keys inherit like properties. The value is decoded: `\n`, `\"` and `\\` decode, `\r` is dropped, other escapes stay literal, and a value starting with `"` must end with its closing quote.
+- `Baking.ProtoTextPacks` routes each prototype type to its text pack (`parse_proto_text_packs`, `project_proto_text_packs`; `ENGINE_SETTING_DEFAULTS` holds the Engine default). Prototype texts come from `$Text [Language] [Key2] [Key3] = Value` fields and from typed entries `Type Proto [Key2 [Key3]]` of any raw `<Pack>.<Language>.fotxt` file of the ProtoText packs (`collect_prototype_texts`); untyped entries of a file whose pack is a mapped pack go to `PrototypeTexts.unbound`, those of other files are ignored. They inherit along `ancestors` like properties, a key replacing every inherited variant (`prototype_text_entries`). The value is decoded: `\n`, `\"` and `\\` decode, `\r` is dropped, other escapes stay literal, and a value starting with `"` must end with its closing quote. `TEXT_COLLISION` (the same prototype, language and keys in `$Text` and a typed entry), `UNKNOWN_TEXT_PROTO` (a typed entry naming no prototype of its type), `MISSING_TEXT_PACK` (an entity prototype with texts whose type has no pack) and, from `bake_prototype_text_packs`, `PROTO_TEXT_INTERSECTION` and `RAW_TEXT_INTERSECTION` fail the bake; FixedType sections contribute no text. Whether a mapped type is an entity type with prototypes needs baked metadata and is not checked.
 
 Text packs:
 
-- Each entry is `{Key1}{Key2}{Text}`. A line without `{` is skipped; there is no comment syntax, so a comment containing brace fields is an entry.
-- Only the text continues over lines and keeps the newlines, including carriage returns of a CRLF file. The first `}` ends it; there is no escape for `}`.
-- A line whose first field never closes is skipped silently. A missing second field, an unclosed text or an empty first key is a finding and makes the baker reject the file; valid entries are still returned.
+- A text file is a configuration file without sections, read through the same `iter_config_lines` and `parse_config_key_value` port as `parse_config_text`. Each logical line is an entry `Key1 [Key2 [Key3]] = Value` (`parse_text_pack`; `parse_fotxt` also keeps the fourth part of a typed prototype entry in `TextEntry.key4`) with the [raw syntax](../content/text-and-localization.md#raw-fotxt-syntax): `#` comments, a trailing ` \` joining the next line with one space, quoted values closed on their own logical line, unquoted values trimmed at `#`, `$Text` escapes such as `\n` for a line break, a skipped BOM and dropped line-end carriage returns. A `[Section]` header and `+=` are findings.
+- The Engine rejects the file at its first malformed entry. The library lists every malformed entry as `MALFORMED_ENTRY` with the Engine diagnostic and line and still returns the valid entries; an unclosed quoted value is a finding of its own line only.
+- `project_text_packs` lists the raw files `TextBaker` bakes. In a resource pack that also requests `ProtoText`, the files of the `Baking.ProtoTextPacks` packs go to `project_prototype_text_packs` instead. `project_text_baker_packs` (`text_baker_entries`) returns the entries `TextBaker` loads: typed entries are dropped where ProtoText bakes them and are `PROTO_TEXT_WITHOUT_BAKER` otherwise.
 - Duplicate keys are ordered variants. `normalize_language_packs` gives a language without a key the first variant of its fallback language and drops keys the fallback lacks.
 
 ## Limits

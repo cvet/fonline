@@ -64,8 +64,10 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
         english = self._text(CONFIG_EN)
         russian = self._text(CONFIG_RU)
 
-        for marker in ("CollectContent", "SkipNestedSections"):
+        for marker in ("CollectContent", "SkipNestedSections", "CollectEntries", "GetEntries"):
             self.assertIn(marker, config_header)
+            self.assertIn(f"`{marker}", english)
+            self.assertIn(f"`{marker}", russian)
         for marker in (
             "ResourcePackInfo",
             "SubConfigInfo",

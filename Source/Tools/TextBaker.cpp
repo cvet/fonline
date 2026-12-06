@@ -4,6 +4,7 @@
 #include "TextBaker.h"
 
 #include "ConfigFile.h"
+#include "ProtoTextBaker.h"
 #include "ResourceDefaults.h"
 #include "TextPack.h"
 
@@ -30,6 +31,17 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     }
 
     BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Baking.BakeLanguages)};
+    map<string, string> type_text_packs {ProtoTextBaker::ParseTextPacks(_context->GetSettings()->Baking.ProtoTextPacks)};
+    bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};
+    set<string> delegated_packs {};
+
+    if (proto_texts_delegated) {
+        for (const auto& type_pack : type_text_packs) {
+            delegated_packs.emplace(type_pack.second);
+        }
+    }
+
+    auto is_delegated_pack {[&](const string& text_pack_name) { return delegated_packs.contains(text_pack_name); }};
 
     // Collect files
     vector<File> filtered_files {};
@@ -48,6 +60,10 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         const auto& text_pack_name {name_pair[0]};
         const auto& lang_name {name_pair[1]};
 
+        // ProtoTextBaker owns the output of these packs and merges their raw files with prototype text
+        if (is_delegated_pack(text_pack_name)) {
+            continue;
+        }
         if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), file_header.GetWriteTime())) {
             continue;
         }
@@ -126,12 +142,21 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
             const auto& lang_name {name_pair[1]};
 
             if (lang_name == target_lang) {
-                TextPack text_pack {&hashes};
+                vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
+                vector<FotxtEntry> pack_entries {};
 
-                if (!text_pack.LoadFromString(file.GetStr(), text_pack_name)) {
-                    throw TextPackException("Invalid text file", file.GetPath());
+                // An entry naming a prototype type first is a prototype text, which ProtoTextBaker bakes
+                for (auto& entry : entries) {
+                    if (!type_text_packs.contains(entry.Key1)) {
+                        pack_entries.emplace_back(std::move(entry));
+                    }
+                    else if (!proto_texts_delegated) {
+                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, entry.Key1, entry.Key2);
+                    }
                 }
 
+                TextPack text_pack {&hashes};
+                text_pack.LoadFromFotxtEntries(std::move(pack_entries), text_pack_name, file.GetPath());
                 lang_pack.emplace(text_pack_name, std::move(text_pack));
             }
         }

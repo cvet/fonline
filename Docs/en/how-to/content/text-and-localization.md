@@ -8,7 +8,8 @@ permalink: /Docs/en/how-to/content/text-and-localization.html
 
 # Text And Localization
 
-Engine owns raw `.fotxt`, prototype `$Text`, baking, lookup and inline color tags.
+Engine owns raw `.fotxt`, prototype `$Text` and typed prototype entries in raw
+files, baking, lookup and inline color tags.
 Exact rules: [text-format reference](../../reference/text-format/index.md) and
 [JSON](../../../generated/text-format.json). [Font Formats And Text Layout](font-format.md)
 owns bitmap descriptors, slots, glyphs, measurement, wrapping and render flags.
@@ -46,42 +47,95 @@ Name every source:
 Require exactly two basename segments. Language is opaque, with no four-character
 restriction; additional naming conventions are project-owned.
 
-Each logical entry has three brace-delimited fields:
+### Raw `.fotxt` syntax
+
+A `.fotxt` file is an ordinary config file without sections: `ParseFotxt` in
+`Source/Common/TextPack.cpp` reads it with the Engine `ConfigFile`, the same parser
+as `.fomain` and prototype files, and keeps every entry in file order. Each entry
+is one logical line that assigns a value to one to three key parts:
 
 ```text
-{Key1}{Key2}{Text}
+Key1 [Key2 [Key3]] = "Text"
 ```
 
 For example:
 
 ```text
-{Welcome}{}{Welcome to the wasteland.}
-{QuestName}{Short}{A difficult choice}
-{LongMessage}{}{First line
-Second line}
+# Greetings shown on the first visit
+Welcome = "Welcome to the wasteland."
+QuestName Short = "A difficult choice"   # trailing comment
+LaserRifle Desc Short = "Compact rifle"
+LongMessage = "First line\nSecond line"
+WrappedMessage = "A long text may be wrapped \
+    over several source lines."
+Hint = Press \"Use\" to open the door
 ```
 
-The filename supplies `Collection`; raw entries supply `Key1`, `Key2`, and the
-value. `Key3` remains empty. `Collection` and `Key1` must be non-empty. `Key2`
-and the text value may be empty.
+An entry whose first part names a prototype type is a typed prototype text,
+`Type Proto [Key2 [Key3]]`, the only entry with a fourth key part; see
+[Prototype texts in raw files](#prototype-texts-in-raw-files).
 
-Only Text spans lines: append newlines until its first closing brace. There is no
-closing-brace escape; data after the third field is ignored.
+The filename supplies `Collection`; an entry supplies `Key1`, the optional `Key2`
+and `Key3`, and the value. The rules:
 
-### Comment boundary
+- **Keys.** Everything before the first `=` is the key. Its parts are separated by
+  spaces; extra spaces around them are ignored. `Key1` is required, at most three
+  parts are allowed (four for a typed prototype text), unused parts stay empty, and
+  a part must not contain `"` or a tab. A `#` cannot be part of a key because it starts a comment.
+- **Quoted values.** A value that starts with `"` ends at the first unescaped `"`,
+  which must be the last character of the line once a comment is removed. It keeps
+  its leading and trailing spaces and any `#`. A quoted value never spans a physical
+  line break: write a line break inside a text as `\n`.
+- **Unquoted values.** Any other value runs to the first unescaped `#` and is
+  trimmed. Quotes are optional, but only a quoted value can keep `#` or edge spaces;
+  write quotes when in doubt. An empty value (`Key =` or `Key = ""`) is valid.
+- **Line wrapping.** A physical line that ends with a backslash preceded by a space
+  or tab continues on the next line, inside quotes as well as outside. The text
+  before the backslash and the next line are both trimmed and joined with exactly
+  one space, so `"wrapped \` + `over"` reads as `"wrapped over"`. Errors report the
+  first physical line of the entry. The continuation applies to every line, a
+  comment line included: a comment ending with ` \` also swallows the next line.
+- **Escapes.** Values decode with `StringEscaping::DecodeString`, exactly like
+  prototype `$Text` values: `\n` is a newline, `\"` a quote, `\\` a backslash,
+  `\r` is dropped, and any other `\x` is kept as the two characters `\x`.
+- **Comments.** Blank lines and lines whose first non-blank character is `#` are
+  skipped. An unescaped `#` outside double quotes starts a comment anywhere else
+  too, so a comment may follow an entry; inside a quoted value `#` is ordinary text.
+- **Variants.** A repeated complete key adds a variant in file order; it does not
+  replace the earlier value as a repeated key does in other config files.
+- **No sections, no appends.** A `[Section]` header and a `Key += Value` line are
+  errors: a text file is one flat list of entries, and a text is written whole in
+  one entry.
+- **Encoding.** Files are UTF-8. A leading byte-order mark is skipped and a carriage
+  return that ends a physical line is dropped, so CRLF files read like LF files.
 
-There is no comment-token grammar. Only lines without an opening brace are skipped.
-Use brace-free headings/comments; brace groups in a supposed comment can create
-an entry or fail baking. Keep key examples in fenced docs and reject tools that
-insert annotation braces into `.fotxt` comments.
+Errors fail the bake with `TextPackException` naming the file and the 1-based line
+of the entry (a section error names the section instead); the file contributes no
+entries:
+
+| Input | Diagnostic |
+|---|---|
+| A `[Section]` header | `Text file declares a section, text files have no sections` |
+| A line starting with `{` | `Text entry uses the removed brace syntax, write it as 'Key1 Key2 Key3 = "Text"'` |
+| A line without a key and `=`, nothing before `=`, or a `[` header without `]` or a name | `Text entry is not a 'Key1 Key2 Key3 = "Text"' line` |
+| `Key += Value` | `Text entry appends with '+=', write the whole text in one entry` |
+| Five or more key parts | `Text entry key has more than four parts` |
+| Four key parts in an entry that is not a typed prototype text | `Text entry key has more than three parts` |
+| `"` or a tab inside a key part | `Text entry key part contains a quote or tab` |
+| A quoted value without its closing quote on its line, such as a literal line break inside quotes | `Quoted text value is not closed, a line break inside a text is written as \n` |
+| Text after the closing quote that is not a `#` comment | `Unexpected characters after the closing quote of a text value` |
+| An unquoted value ending with an odd number of backslashes | `Unquoted text value ends with an unfinished escape sequence` |
+
+A section header fails the file before any other entry is checked; otherwise the
+first failing entry in file order is reported.
 
 ### Variants
 
-Duplicate complete keys remain separate variants:
+Duplicate complete keys remain separate variants in file order:
 
 ```text
-{Ambient}{Dust}{The wind scrapes across the road.}
-{Ambient}{Dust}{A sheet of dust hides the horizon.}
+Ambient Dust = "The wind scrapes across the road."
+Ambient Dust = "A sheet of dust hides the horizon."
 ```
 
 `Game.GetText(key)` selects a uniformly random variant; explicit-language lookup
@@ -90,6 +144,34 @@ does so too. Use `Game.GetText(key, index)` for stable zero-based selection; que
 
 Do not assume that every language has the same number or ordering of variants.
 Language normalization aligns key presence, not duplicate cardinality.
+
+### Migrating from the brace syntax
+
+The previous `{Key1}{Key2}{Text}` syntax is removed: a line that starts with `{`
+fails the bake instead of being read with another meaning. Convert old files with
+the Engine helper, which rewrites each entry as a single-line `Key1 Key2 = "Text"`,
+escapes `\` and `"`, writes every line break of a multiline value as `\n` (dropping
+carriage returns inside it), keeps blank and `#` lines, and leaves already converted
+files untouched:
+
+```powershell
+python Engine\BuildTools\convert_fotxt_syntax.py --check Texts
+python Engine\BuildTools\convert_fotxt_syntax.py Texts
+```
+
+`--check` lists files that still use the brace syntax and exits with 1. Lines the old
+parser skipped (text without `{`) become `#` comments, and text outside the braces of
+an entry, which the old parser ignored, is dropped; both are reported per line. Text
+that a brace value could never contain (a key with spaces, an unclosed field) stops
+the conversion of that file with an error. Values were not escape-decoded before,
+so a literal `\n` in an old value becomes `\\n` and still bakes as backslash and
+`n`. Kept comment lines are copied verbatim, except that a trailing continuation
+backslash is removed and reported: such a comment would now swallow the next entry. See the
+[changelog migration record](../../reference/changelog.md) for the complete procedure.
+
+The converter, its tests and the dedicated brace-syntax diagnostic of the reader are temporary
+compatibility `FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31")` and are removed after that date
+under the [temporary-compatibility removal gate](../../reference/native/essentials.md#temporary-compatibility).
 
 ## Language normalization
 
@@ -157,24 +239,101 @@ becomes `Key1`. When `Language` is omitted, the field uses the first
 `StringEscaping::DecodeString`, so sequences such as `\n` become actual
 newlines.
 
-Parent `$Text` fields are collected recursively before child fields. A child
-inherits missing exact keys and replaces an inherited value when it defines the
-same `$Text Language Key2 Key3` key.
+Parent texts are collected recursively before child texts. A child inherits
+missing exact keys and replaces an inherited value when it defines the same
+`Language Key2 Key3` key.
 
-`ProtoTextBaker` emits five packs for every configured language:
+### Prototype text packs
 
-| Prototype type | Generated pack |
+`Baking.ProtoTextPacks` names the text pack of every prototype type as `Type:Pack`
+entries. `ProtoTextBaker` bakes a prototype's texts into the pack of its type and
+emits every named pack for every configured language, empty packs included. The
+Engine default is:
+
+```ini
+Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
+```
+
+| Prototype type | Text pack by default |
 |---|---|
 | Item | `Items` |
 | Critter | `Critters` |
 | Map | `Maps` |
 | Location | `Locations` |
-| Other non-exported entity or fixed type with `HasProtos` | `Protos` |
 
-All five outputs exist even when some are empty. Unsupported `$Text` languages
-are warned and omitted. If multiple prototype sources would generate the same
-complete key in one pack and language, baking fails instead of depending on
-iteration order.
+A project adds its own prototype types, or routes several types to one pack, in its
+config: `Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations Gizmo:Protos`.
+There is no implicit fallback pack. Each entry is split at its first `=` and both
+sides are trimmed; an entry that is not `Type:Pack`, a type named twice, or a type
+that is not an entity type with prototypes fails the bake. An entity prototype
+whose type has no pack fails the bake once it has any own or inherited text
+(`Prototype <Type> <Name> has texts but Baking.ProtoTextPacks names no text pack for its type`);
+prototypes of an unmapped type without texts are accepted.
+
+Fixed types (`[TypeName]` sections without the `Proto` prefix) contribute no
+prototype text. Unsupported `$Text` languages are warned and omitted. If prototypes
+of several types that share a pack generate the same complete key in one language,
+baking fails instead of depending on iteration order.
+
+### Prototype texts in raw files
+
+The texts of a prototype may also live in any raw `<Pack>.<Language>.fotxt` file of
+the resource pack that bakes the prototypes, as typed entries: the prototype type
+and the prototype name come first, then the optional `Key2` and `Key3`:
+
+```text
+Type Proto [Key2 [Key3]] = "Text"
+```
+
+```text
+# Game.engl.fotxt
+Item LaserRifle Name = "Laser rifle"
+Item LaserRifle Desc Short = "Compact description"
+Item Knife Desc = "A plain knife."
+Location Camp Entrance Name = "Camp gate"
+```
+
+`Item LaserRifle Name` is the same text as `$Text engl Name = Laser rifle` on
+`[ProtoItem] LaserRifle`, and the four-part `Location Camp Entrance Name` is
+`$Text engl Entrance Name` of `[ProtoLocation] Camp`. A typed entry is the only
+entry with four key parts. The runtime key does not change: both bake to
+`{Items}{LaserRifle}{Name}` and `{Locations}{Camp}{Entrance}{Name}`, the pack being
+the one `Baking.ProtoTextPacks` names for the type, whichever file holds the entry.
+The merge contract:
+
+- **Typed entries.** An entry whose first key part is a type named by
+  `Baking.ProtoTextPacks` binds to the prototype of that type named by its second
+  part, after proto `MigrationRule` renames, wherever the file is and whatever its
+  pack. The file's language replaces the `$Text` language token, the third and
+  fourth parts are the `$Text` sub keys, and a repeated key adds a variant in file
+  order. A typed entry that names no loaded prototype of that type fails the bake
+  with `Text file <file> line <n> names unknown prototype <Type> <Name>`.
+- **Inheritance.** Typed entries inherit along `$Parent` exactly like `$Text`: a
+  child without its own value for a language and key receives the parent's value
+  (all its variants), whichever source declared it, and the child's own text from
+  either source replaces it.
+- **Collision.** The same prototype declaring the same language, `Key2` and `Key3`
+  both in `$Text` and in a typed entry fails the bake with
+  `Text file <file> line <n> repeats text <language> <Key2> <Key3> already declared by prototype <name> as $Text`.
+  Overriding an inherited parent value is not a collision.
+- **Untyped entries.** An entry without a type prefix in a file whose pack is one
+  of the `Baking.ProtoTextPacks` packs (`Items.engl.fotxt` by default) is added to
+  that pack unchanged in the file's language. It must not repeat a complete key a
+  prototype text already has in that pack and language:
+  `Raw text entries of pack <Pack> language <language> repeat prototype text keys`.
+  Untyped entries of other files belong to `TextBaker`.
+- **Languages and rebakes.** A raw file of a language outside
+  `Baking.BakeLanguages` is warned and skipped. The write time of every raw file
+  of the resource pack takes part in the incremental output check, so editing only
+  a raw file rebakes the prototype text packs.
+- **Ownership.** When one resource pack requests both `Text` and `ProtoText`,
+  `TextBaker` skips the raw files of the `Baking.ProtoTextPacks` packs, which
+  `ProtoTextBaker` alone writes, and leaves the typed entries of every other file
+  to `ProtoTextBaker`. A resource pack that requests `Text` without `ProtoText`
+  bakes those packs as ordinary raw packs, and a typed entry in it fails the bake
+  with `Prototype text needs the ProtoText baker in the same resource pack`: keep
+  prototype texts in the resource pack that bakes the prototypes.
+
 
 ## Runtime script API
 
@@ -280,9 +439,11 @@ nested lookups, escaping/invalid input, random-choice owner and color-tag intera
 
 1. Choose the owning pack and semantic complete key.
 2. Author the base language, then configured translations using its keys.
-3. Use duplicates only for deliberate variants; keep `.fotxt` comments brace-free.
-4. Use `$Text` for prototype-owned names/descriptions.
-5. Bake; repair parser, missing-base and intersection failures in sources.
+3. Use duplicates only for deliberate variants; quote values that contain `#`,
+   edge spaces or line breaks.
+4. Keep prototype-owned names and descriptions in `$Text` or in typed raw entries
+   (`Item Knife Desc = "..."`), never the same key in both.
+5. Bake; repair parser, missing-base, collision and intersection failures in sources.
 6. Visually check language switching and every project formatter.
 
 ## Validation workflow
@@ -305,12 +466,17 @@ Project-owned pack catalogs, translation guards, lexem formatters, and GUI
 refresh behavior require project tests rather than Engine fixtures.
 
 Before baking, an embedding project lints its raw `.fotxt` files with
-`BuildTools/check_text_packs.py`. It parses each file as `TextPack::LoadFromString`
-does, simulates the language normalization above for the ordered
+`BuildTools/check_text_packs.py`. It parses each file as `ParseFotxt` does,
+simulates the language normalization above for the ordered
 `Baking.BakeLanguages` list, and reports parse errors, unknown languages,
 duplicates, letters of a disallowed script, and keys or packs that the fallback
 would drop or copy; see
 [Text Pack, Move Sync and Managed Project Tools](../project/content-and-diagnostics-tools.md#lint-text-packs-before-baking).
+Project tools that read raw packs or prototype texts use `BuildTools/fo_formats.py`
+(`parse_fotxt`, `parse_text_pack`, `collect_prototype_texts`,
+`bake_prototype_text_packs`), which ports the parser, `Baking.ProtoTextPacks` and the
+typed-entry merge; see
+[Reading Engine Formats](../project/reading-engine-formats.md).
 
 ## Maintenance routing
 
@@ -318,8 +484,10 @@ would drop or copy; see
   `Source/Common/TextPack.*`;
 - filename selection, incremental pack completion, or raw output:
   `Source/Tools/TextBaker.cpp`;
-- prototype `$Text`, inheritance, pack routing, or intersections:
-  `Source/Tools/ProtoTextBaker.cpp`;
+- prototype `$Text`, typed raw entries, inheritance, `Baking.ProtoTextPacks`
+  routing, collisions, or intersections: `Source/Tools/ProtoTextBaker.*`;
+- which baker owns a raw pack in a shared resource pack:
+  `Source/Tools/TextBaker.cpp` and `BakingContext::IsBakerRequested`;
 - script lookup and switching: `Source/Scripting/*GlobalScriptMethods.cpp` plus
   `Source/Client/Client.cpp` or `Source/Server/Server.cpp`;
 - inline color tags and all font layout/rendering behavior:

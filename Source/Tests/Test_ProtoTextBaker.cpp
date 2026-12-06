@@ -68,6 +68,7 @@ $Text engl Name = Ignored
         TestRig local_rig {};
         OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
         OverrideSetting(local_rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
+        OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations", "Gizmo:Protos"});
         local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}}}}));
         local_rig.AddSourceFile("Items/TextItems.fopro", R"([ProtoItem]
 $Name = BaseItem
@@ -218,8 +219,8 @@ $Text engl Name = Blueprint name
         ProtoTextBaker baker {local_rig.MakeContext("ProtoTextFixed")};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
-        CHECK(local_rig.Outputs.size() == 5);
-        CHECK(local_rig.Outputs.contains("ProtoTextFixed.Protos.engl.fotxt-bin"));
+        CHECK(local_rig.Outputs.size() == 4);
+        CHECK(local_rig.Outputs.contains("ProtoTextFixed.Items.engl.fotxt-bin"));
     }
 
     SECTION("BakeCheckerCanSkipAllProtoTextTargets")
@@ -241,10 +242,206 @@ $Text engl Name = Checked
         baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
 
         CHECK(local_rig.Outputs.empty());
-        REQUIRE(checks.size() == 10);
+        REQUIRE(checks.size() == 8);
         CHECK(checks.front().second == 77);
         CHECK(std::ranges::any_of(checks, [](const auto& check) { return check.first == "ProtoTextSkip.Items.engl.fotxt-bin"; }));
-        CHECK(std::ranges::any_of(checks, [](const auto& check) { return check.first == "ProtoTextSkip.Protos.russ.fotxt-bin"; }));
+        CHECK(std::ranges::any_of(checks, [](const auto& check) { return check.first == "ProtoTextSkip.Locations.russ.fotxt-bin"; }));
+    }
+
+    SECTION("MergesRawTextFilesWithPrototypeText")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Items/MergedItems.fopro", R"([ProtoItem]
+$Name = MergedItem
+$Text engl Name = Proto name
+)");
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "Item MergedItem Desc = \"Raw description\"\nRawOnly = \"First\"\nRawOnly = \"Second\"\nRawOnly Desc Short = \"Short\"\n");
+        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "Item MergedItem Desc = \"Raw ru\"\n");
+        local_rig.AddSourceFile("Texts/Critters.engl.fotxt", "RawCritter = \"Raw critter\"\n");
+        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Ignored = \"Not a prototype pack\"\nItem MergedItem Short = \"From another file\"\n");
+
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextMerge")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        CHECK(local_rig.Outputs.size() == 8);
+        CHECK_FALSE(local_rig.Outputs.contains("ProtoTextMerge.Game.engl.fotxt-bin"));
+
+        hash_storage hashes {};
+        auto items_engl {LoadOutputTextPack(local_rig, "ProtoTextMerge.Items.engl.fotxt-bin", hashes)};
+        auto items_russ {LoadOutputTextPack(local_rig, "ProtoTextMerge.Items.russ.fotxt-bin", hashes)};
+        auto critters_russ {LoadOutputTextPack(local_rig, "ProtoTextMerge.Critters.russ.fotxt-bin", hashes)};
+
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Name"), 0) == "Proto name");
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Desc"), 0) == "Raw description");
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Short"), 0) == "From another file");
+        CHECK(items_engl.GetStrCount(MakeTextKey(hashes, "Items", "RawOnly")) == 2);
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "RawOnly"), 1) == "Second");
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "RawOnly", "Desc", "Short"), 0) == "Short");
+        CHECK(items_russ.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Desc"), 0) == "Raw ru");
+        CHECK(items_russ.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Name"), 0) == "Proto name");
+        CHECK(items_russ.GetStrCount(MakeTextKey(hashes, "Items", "RawOnly")) == 1);
+        CHECK(critters_russ.GetStr(MakeTextKey(hashes, "Critters", "RawCritter"), 0) == "Raw critter");
+    }
+
+    SECTION("BakesRawTextFilesWithoutPrototypes")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Texts/Locations.engl.fotxt", "Outpost = \"Outpost\"\n");
+
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextRawOnly")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        CHECK(local_rig.Outputs.size() == 4);
+
+        hash_storage hashes {};
+        auto locations_engl {LoadOutputTextPack(local_rig, "ProtoTextRawOnly.Locations.engl.fotxt-bin", hashes)};
+        CHECK(locations_engl.GetStr(MakeTextKey(hashes, "Locations", "Outpost"), 0) == "Outpost");
+    }
+
+    SECTION("RejectsRawTextRepeatingPrototypeKey")
+    {
+        auto bake_collision {[](string_view raw_text) {
+            TestRig local_rig {};
+            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+            local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+            local_rig.AddSourceFile("Items/Collision.fopro", R"([ProtoItem]
+$Name = CollisionBase
+$Text engl Name = Base
+)");
+            local_rig.AddSourceFile("Texts/Items.engl.fotxt", string(raw_text));
+
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextCollision")};
+            baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
+        }};
+
+        CHECK_THROWS_AS(bake_collision("Item CollisionBase Name = \"Raw\"\n"), ProtoTextBakerException);
+        CHECK_NOTHROW(bake_collision("Item CollisionBase Desc = \"Raw\"\nItem CollisionBase Desc = \"Raw variant\"\n"));
+
+        // An untyped entry of the pack may not take a key a prototype text already has
+        CHECK_THROWS_AS(bake_collision("CollisionBase Name = \"Untyped\"\n"), ProtoTextBakerException);
+        CHECK_NOTHROW(bake_collision("CollisionBase Other = \"Untyped\"\n"));
+
+        // A typed entry must name a loaded prototype of that type
+        CHECK_THROWS_AS(bake_collision("Item MissingProto = \"Nobody\"\n"), ProtoTextBakerException);
+        CHECK_THROWS_AS(bake_collision("Critter CollisionBase = \"Wrong type\"\n"), ProtoTextBakerException);
+    }
+
+    SECTION("RawTextInheritsAlongPrototypeParents")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Items/Inherit.fopro", R"([ProtoItem]
+$Name = InheritBase
+
+[ProtoItem]
+$Name = InheritChild
+$Parent = InheritBase
+
+[ProtoItem]
+$Name = InheritOverride
+$Parent = InheritBase
+$Text engl = Proto override
+)");
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", R"(Item InheritBase = "Base name"
+Item InheritBase Desc = "First"
+Item InheritBase Desc = "Second"
+Item InheritChild Desc = "Child description"
+)");
+
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextInherit")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        hash_storage hashes {};
+        auto items {LoadOutputTextPack(local_rig, "ProtoTextInherit.Items.engl.fotxt-bin", hashes)};
+
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "InheritChild"), 0) == "Base name");
+        CHECK(items.GetStrCount(MakeTextKey(hashes, "Items", "InheritChild", "Desc")) == 1);
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "InheritChild", "Desc"), 0) == "Child description");
+        CHECK(items.GetStrCount(MakeTextKey(hashes, "Items", "InheritOverride", "Desc")) == 2);
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "InheritOverride", "Desc"), 1) == "Second");
+        CHECK(items.GetStrCount(MakeTextKey(hashes, "Items", "InheritOverride")) == 1);
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "InheritOverride"), 0) == "Proto override");
+    }
+
+    SECTION("BakeCheckerSeesRawTextWriteTime")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Items/Timed.fopro", R"([ProtoItem]
+$Name = TimedItem
+$Text engl Name = Timed
+)",
+            77);
+        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Item TimedItem Desc = \"Newer\"\n", 99);
+
+        vector<pair<string, uint64_t>> checks {};
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextTimed", [&checks](string_view path, uint64_t write_time) {
+            checks.emplace_back(string(path), write_time);
+            return false;
+        })};
+        baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
+
+        CHECK(local_rig.Outputs.empty());
+        REQUIRE(checks.size() == 4);
+        CHECK(std::ranges::all_of(checks, [](const auto& check) { return check.second == 99; }));
+    }
+
+    SECTION("RoutesTypedTextsByConfiguredPacks")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Item : Gear", "Location:World", "Map:World"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Content/Routed.fopro", R"([ProtoItem]
+$Name = RoutedItem
+$Text engl Name = Routed item
+
+[ProtoLocation]
+$Name = RoutedLocation
+)");
+        local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "Location RoutedLocation RoutedMap Name = \"Map in location\"\nNote = \"Stays in its own pack\"\n");
+
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextRouted")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        CHECK(local_rig.Outputs.size() == 2);
+        CHECK_FALSE(local_rig.Outputs.contains("ProtoTextRouted.Notes.engl.fotxt-bin"));
+
+        hash_storage hashes {};
+        auto gear {LoadOutputTextPack(local_rig, "ProtoTextRouted.Gear.engl.fotxt-bin", hashes)};
+        auto world {LoadOutputTextPack(local_rig, "ProtoTextRouted.World.engl.fotxt-bin", hashes)};
+
+        CHECK(gear.GetStr(MakeTextKey(hashes, "Gear", "RoutedItem", "Name"), 0) == "Routed item");
+        CHECK(world.GetStr(MakeTextKey(hashes, "World", "RoutedLocation", "RoutedMap", "Name"), 0) == "Map in location");
+    }
+
+    SECTION("RejectsInvalidProtoTextPacks")
+    {
+        auto bake_with_packs {[](vector<string> packs, string_view proto_source) {
+            TestRig local_rig {};
+            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, std::move(packs));
+            local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}}}}));
+            local_rig.AddSourceFile("Content/Packs.fopro", string(proto_source));
+
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextPacksConfig")};
+            baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
+        }};
+
+        string gizmo_with_text {"[ProtoGizmo]\n$Name = PackGizmo\n$Text engl Name = Gizmo\n"};
+
+        CHECK_THROWS_AS(bake_with_packs({"Item"}, gizmo_with_text), ProtoTextBakerException);
+        CHECK_THROWS_AS(bake_with_packs({"Item:Items", "Item:Gear"}, gizmo_with_text), ProtoTextBakerException);
+        CHECK_THROWS_AS(bake_with_packs({"Item:Items", "Unknown:Items"}, gizmo_with_text), ProtoTextBakerException);
+        CHECK_THROWS_AS(bake_with_packs({"Item:Items"}, gizmo_with_text), ProtoTextBakerException);
+        CHECK_NOTHROW(bake_with_packs({"Item:Items", "Gizmo:Protos"}, gizmo_with_text));
+        CHECK_NOTHROW(bake_with_packs({"Item:Items"}, "[ProtoGizmo]\n$Name = SilentGizmo\n"));
     }
 
     SECTION("RejectsInvalidProtoTextInputs")
@@ -376,6 +573,7 @@ $Text engl Name = Child
         {
             TestRig local_rig {};
             OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Gizmo:Protos", "Widget:Protos"});
             local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}, {"Widget", "HasProtos"}}}}));
             local_rig.AddSourceFile("Custom/Intersections.fopro", R"([ProtoGizmo]
 $Name = SharedCustomProto

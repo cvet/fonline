@@ -161,7 +161,7 @@
         "path": "Source/Tools/ProtoTextBaker.cpp",
         "anchors": [
           "starts_with(\"$Text\")",
-          "Proto text key must start with $Text"
+          "Prototype text key has too many tokens"
         ]
       }
     },
@@ -3732,5 +3732,5 @@
       "Map": 15
     }
   },
-  "contract_digest": "6973e4d4768f01512ae0219779d5e82245a09356f7b437e6d2fbc47a60e44149"
+  "contract_digest": "a11c5605574c36bdf75ccfba8c17583d26261ed0cedfa646e2f77cf517a0beb7"
 }
