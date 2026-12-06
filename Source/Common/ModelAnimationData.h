@@ -69,13 +69,30 @@ enum class ModelCutShapeKind : uint8_t
     Box = 1,
 };
 
-// Stable schema-1 wire identifiers; preserve their bytes for baked-resource compatibility
+// Stable wire identifier; preserve its bytes for baked-resource compatibility
 inline constexpr array<uint8_t, 8> MODEL_ANIMATION_RIG_DATA_MAGIC {'L', 'F', 'O', 'Z', 'Z', 'R', 'I', 'G'};
-inline constexpr uint16_t MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION {1};
+inline constexpr uint16_t MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION {2};
 inline constexpr uint16_t MODEL_ANIMATION_RIG_DATA_SUPPORTED_FLAGS {0};
 inline constexpr uint32_t MODEL_ANIMATION_RIG_MAX_JOINTS {1024};
 inline constexpr uint32_t MODEL_ANIMATION_RIG_MAX_CLIPS {std::numeric_limits<uint16_t>::max()};
 inline constexpr uint32_t MODEL_ANIMATION_RIG_MAX_BINDINGS {std::numeric_limits<uint16_t>::max()};
+inline constexpr uint32_t MODEL_ANIMATION_MAX_CLIP_EVENTS {1024};
+
+// Authored moment of a clip. Time counts seconds from the clip start in its authored direction; an empty bone
+// means the event has no point of its own
+struct ModelAnimationEvent
+{
+    string Name {};
+    string Bone {};
+    float32_t Time {};
+};
+
+// Event names and bones are UTF-8 tokens without whitespace, control characters or the ':', '@', ';' and '|'
+// separators of the FBX property and model-info grammars
+auto IsValidModelAnimationEventToken(string_view value) noexcept -> bool;
+void ValidateModelAnimationEvents(const_span<ModelAnimationEvent> events, float32_t duration, string_view context);
+// Events in the order a binding plays them: a reversed binding meets an authored time t at duration - t
+auto GetModelAnimationPlaybackEvents(const_span<ModelAnimationEvent> events, float32_t duration, bool reversed) -> vector<ModelAnimationEvent>;
 inline constexpr float32_t MODEL_ANIMATION_RIG_MATRIX_ABSOLUTE_TOLERANCE {1.0e-4f};
 inline constexpr float32_t MODEL_ANIMATION_RIG_MATRIX_RELATIVE_TOLERANCE {1.0e-4f};
 
@@ -101,6 +118,7 @@ struct ModelAnimationRigClipData
 {
     ModelAnimationRigArchiveData Animation {};
     ModelAnimationRigArchiveData JointRemap {};
+    vector<ModelAnimationEvent> Events {};
 };
 
 struct ModelAnimationRigBinding
@@ -128,8 +146,9 @@ auto WriteModelAnimationJointRemapPayload(const ModelAnimationJointRemap& remap,
 auto ReadModelAnimationJointRemapPayload(const_span<uint8_t> payload, string_view context) -> ModelAnimationJointRemap;
 void ValidateModelAnimationJointRemap(const ModelAnimationJointRemap& remap, string_view context);
 
-// Wire order: magic[8], schema:u16, flags:u16, signatures:u64, counts:u32, skeleton and base-remap
-// manifests, sorted clip manifests, sorted bindings; a manifest precedes its length-prefixed LF archive
+// Wire order: magic[8], schema:u16, flags:u16, signatures:u64, counts:u32, skeleton and base-remap manifests,
+// sorted clips (animation and remap manifests, event count:u32, events as name, bone, time:f32 bits), sorted bindings;
+// a manifest precedes its length-prefixed LF archive
 auto WriteModelAnimationRigData(const ModelAnimationRigData& rig, string_view context) -> vector<uint8_t>;
 auto ReadModelAnimationRigData(const_span<uint8_t> data, string_view context) -> ModelAnimationRigData;
 

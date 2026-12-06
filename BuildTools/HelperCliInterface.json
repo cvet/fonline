@@ -198,6 +198,17 @@
       "description": "Write or verify SHA-256 sidecars and an optional manifest for finished release packages."
     },
     {
+      "id": "helper-cli.symbolize-stack",
+      "name": "Stack trace symbolization",
+      "source": "BuildTools/symbolize_stack.py",
+      "factory": "create_parser",
+      "program": "symbolize_stack.py",
+      "owner": "build-release",
+      "audiences": ["release-operator", "game-developer", "engine-contributor"],
+      "invocation_owner": "release operators and developers reading player reports, against the ClientSymbols directory of the matching server package",
+      "description": "Resolve the module-offset and metadata-token frames a client without symbols reports, using the symbols kept for its build."
+    },
+    {
       "id": "helper-cli.project-version",
       "name": "Project version generator",
       "source": "BuildTools/project_version.py",

@@ -1701,7 +1701,7 @@
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
-      "requirement": "LFMODINF description schema 6 stores texture name, mesh and slot without an animation flag, each link stores cut volumes as baked primitives plus severs, and IK chains, seats, seat IK targets and steer bones follow the animation aliases. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.94. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
+      "requirement": "LFMODINF description schema 6 stores texture name, mesh and slot without an animation flag, each link stores cut volumes as baked primitives plus severs, and IK chains, seats, seat IK targets and steer bones follow the animation aliases. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.95. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
       "rationale": "Model textures are static; multi-frame images and the TextureAnimation directive are rejected instead of selecting an implicit first frame.",
       "source": [
         {
@@ -1785,5 +1785,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "8ff0858f5d8ab81e948ad6e5a885f0713f1d2f8f1f406a72acd3ea1cfd7ed83c"
+  "contract_digest": "535a2c9d87e282c46efea14980b93776bf60ddf9ae3a10f8d670cde3a554acb8"
 }

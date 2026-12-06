@@ -145,7 +145,6 @@ private:
 #if FO_ENABLE_3D
     shared_ptr<ModelSprite> _modelSpr {};
     nptr<ModelInstance> _model {};
-    vector<ModelAnimationCallback> _releasedAnimCallbacks {};
 
     // A mounted rider's model is owned by its master's model; both sides keep ids, never pointers
     ident_t _mountMaster {};

@@ -348,37 +348,6 @@ FO_SCRIPT_API void Client_Critter_RunParticle(ptr<CritterView> self, string_view
     }
 }
 
-// Registers a deferred callback at the clamped normalized time of the selected 3D animation tuple; does nothing without a model, skips destroyed critters, and throws off-map
-///@ ExportMethod
-FO_SCRIPT_API void Client_Critter_AddAnimCallback(ptr<CritterView> self, CritterStateAnim stateAnim, CritterActionAnim actionAnim, float32_t normalizedTime, ScriptFunc<void, ptr<CritterView>> animCallback)
-{
-    auto hex_cr {RequireHexCritter(self)};
-
-#if FO_ENABLE_3D
-    if (auto model {hex_cr->GetModel()}; model) {
-        ModelAnimationCallback anim_callback {};
-        anim_callback.StateAnim = stateAnim;
-        anim_callback.ActionAnim = actionAnim;
-        anim_callback.NormalizedTime = std::clamp(normalizedTime, 0.0f, 1.0f);
-        anim_callback.Callback = [self, animCallback = safe_alloc::make_shared<ScriptFunc<void, ptr<CritterView>>>(std::move(animCallback))]() mutable FO_DEFERRED {
-            if (!self->IsDestroyed()) {
-                animCallback->Call(self);
-            }
-        };
-
-        model->AddAnimationCallback(std::move(anim_callback));
-    }
-    else
-#endif
-    {
-        ignore_unused(hex_cr);
-        ignore_unused(stateAnim);
-        ignore_unused(actionAnim);
-        ignore_unused(normalizedTime);
-        ignore_unused(animCallback);
-    }
-}
-
 // Writes the screen-space position of a named bone and returns true; returns false for a 2D critter or missing bone and throws when 3D support is disabled
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_GetBonePos(ptr<CritterView> self, hstring boneName, ipos32& boneOffset)
@@ -668,7 +637,7 @@ FO_SCRIPT_API void Client_Critter_StopMove(ptr<CritterView> self)
     engine->CritterMoveTo(hex_cr, mdir {0}, 0);
 }
 
-// Returns the rendered 3D body angle in degrees when a model is available, otherwise the critter's discrete direction angle
+// Returns the rendered 3D body angle in degrees when a model is available, turned around while the model walks backwards, otherwise the critter's discrete direction angle
 ///@ ExportMethod
 FO_SCRIPT_API int16_t Client_Critter_GetBodyAngle(ptr<CritterView> self)
 {
@@ -679,7 +648,7 @@ FO_SCRIPT_API int16_t Client_Critter_GetBodyAngle(ptr<CritterView> self)
         auto model {hex_cr->GetModel()};
 
         if (model) {
-            float32_t a {180.0f - model->GetMoveDirAngle()};
+            float32_t a {180.0f - model->GetBodyDirAngle()};
             a = std::fmod(a, 360.0f);
 
             if (a < 0.0f) {

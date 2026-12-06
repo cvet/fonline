@@ -1094,25 +1094,9 @@ void ModelInstance::SetAnimInitCallback(function<void(CritterAnimationContext, i
     _animInitCallback = std::move(anim_init);
 }
 
-void ModelInstance::AddAnimationCallback(ModelAnimationCallback callback)
+void ModelInstance::SetAnimationEventCallback(function<void(hstring, hstring)> anim_event)
 {
-    _animationCallbacks.emplace_back(std::move(callback));
-}
-
-void ModelInstance::SetAnimationCallbacks(vector<ModelAnimationCallback> callbacks)
-{
-    _animationCallbacks = std::move(callbacks);
-}
-
-auto ModelInstance::TakeAnimationCallbacks() -> vector<ModelAnimationCallback>
-{
-    return std::move(_animationCallbacks);
-}
-
-void ModelInstance::ClearAnimationCallbacks()
-{
-    _animationCallbacks.clear();
-    RequestRedraw();
+    _animEventCallback = std::move(anim_event);
 }
 
 auto ModelInstance::HasAnimation(CritterStateAnim state_anim, CritterActionAnim action_anim) const noexcept -> bool
@@ -1790,13 +1774,26 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
     timespan prev_track_pos {};
     timespan new_track_pos {};
     bool looping {true};
+    int32_t body_event_track {-1};
+    int32_t body_event_anim {-1};
+    int32_t move_event_track {-1};
+    int32_t move_event_anim {-1};
+    timespan prev_move_pos {};
 
     if (_bodyAnimController && elapsed >= timespan::zero) {
         prev_track_pos = _bodyAnimController->GetTrackPosition(_curTrack);
+        body_event_track = _curTrack;
+        body_event_anim = _bodyAnimController->GetTrackAnimation(_curTrack);
 
         _bodyAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetSpeed()));
 
         if ((_isMoving || _turnAnimPlaying) && _moveAnimController) {
+            if (_moveAnimController->GetTrackEnable(_curMoveTrack)) {
+                move_event_track = _curMoveTrack;
+                move_event_anim = _moveAnimController->GetTrackAnimation(_curMoveTrack);
+                prev_move_pos = _moveAnimController->GetTrackPosition(_curMoveTrack);
+            }
+
             _moveAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetMovementSpeed()));
 
             if (_turnAnimPlaying && !_moveAnimController->GetTrackEnable(_curMoveTrack)) {
@@ -1926,20 +1923,54 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         RefreshConfigurationLayout();
     }
 
-    // Animation callbacks
-    if (_bodyAnimController && elapsed >= timespan::zero && _animDuration > timespan::zero) {
-        for (auto& callback : _animationCallbacks) {
-            if ((callback.StateAnim == CritterStateAnim::None || callback.StateAnim == _curStateAnim) && (callback.ActionAnim == CritterActionAnim::None || callback.ActionAnim == _curActionAnim)) {
-                if (IsModelAnimationCallbackReached(prev_track_pos, new_track_pos, _animDuration, callback.NormalizedTime, looping)) {
-                    callback.Callback();
-                }
-            }
+    // Authored clip events. While the movement layer plays, a leg event comes from it, as the legs follow its pose
+    if (_animEventCallback) {
+        bool movement_layer {move_event_anim != -1};
+
+        if (body_event_anim != -1) {
+            EmitAnimationEvents(*_bodyAnimController, body_event_track, body_event_anim, prev_track_pos, false, movement_layer);
+        }
+        if (movement_layer) {
+            EmitAnimationEvents(*_moveAnimController, move_event_track, move_event_anim, prev_move_pos, true, true);
         }
     }
 
     // A callback may add particles anywhere in the posed hierarchy, after its ordinary update has finished
     if (!_parent) {
         InitializePendingParticles();
+    }
+}
+
+void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer)
+{
+    // A restarted or replaced track has no continuous window from the previous update
+    if (controller.GetTrackAnimation(track) != anim_index) {
+        return;
+    }
+
+    ModelAnimationController::TrackState state {controller.GetTrackState(track)};
+    timespan duration {controller.GetAnimDuration(anim_index)};
+    const_span<ModelAnimationPlaybackEvent> events {controller.GetAnimEvents(anim_index)};
+
+    // Callbacks run scripts that may replay this model, so the reached events are chosen before the first one fires
+    vector<ModelAnimationPlaybackEvent> reached {};
+
+    for (const ModelAnimationPlaybackEvent& event : events) {
+        bool leg_event {event.Bone && _modelMngr->_legBones.count(event.Bone) != 0};
+
+        if (movement_layer && leg_event != movement_track) {
+            continue;
+        }
+
+        if (IsModelAnimationTimeReached(previous, state.Position, duration, event.Time, state.Looping)) {
+            reached.emplace_back(event);
+        }
+    }
+
+    for (const ModelAnimationPlaybackEvent& event : reached) {
+        if (_animEventCallback) {
+            _animEventCallback(event.Name, event.Bone);
+        }
     }
 }
 
@@ -2591,7 +2622,7 @@ auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale, bool dir
 {
     vec3 pos3d {direct_scene ? vec3 {} : Convert2dTo3d(pos)};
     mat44 mat_scale {glm::scale(mat44 {1.0f}, vec3 {scale, scale, scale})};
-    mat44 mat_rot_y {glm::rotate(mat44 {1.0f}, (_moveDirAngle + (_isMovingBack ? 180.0f : 0.0f)) * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f})};
+    mat44 mat_rot_y {glm::rotate(mat44 {1.0f}, GetBodyDirAngle() * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f})};
     mat44 mat_trans {glm::translate(mat44 {1.0f}, pos3d)};
     mat44 mat_camera_tilt {direct_scene ? mat44 {1.0f} : _matRot};
     return mat_trans * _matTransBase * mat_camera_tilt * mat_rot_y * _matRotBase * mat_scale * _matScale * _matScaleBase;

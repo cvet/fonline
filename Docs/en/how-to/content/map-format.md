@@ -178,14 +178,13 @@ Choose deliberately:
 - the client binary contains string hashes and visible static item records;
 - dynamic entities are synchronized through the normal runtime entity path, not embedded in the client static layer.
 
-Hidden static items are omitted as client item records, but their client property strings are still collected into the hash dictionary. This lets server-only static logic retain identifiers needed by the client-side hash resolver without exposing a visible map entity.
+Hidden static items are omitted from the client binary together with their property strings.
 
 Client static records use the placement's effective server-side `Static` and `Hidden`, after overrides. Thus `Static = True` can make a dynamic prototype static, `Static = False` excludes a static prototype from this layer, and `Hidden` overrides decide visibility. When adopting this fix, rebuild Baker and rebake maps as matched server/client pairs.
 
-The client dictionary also contains all strings collected for the server map blob: authored `Server`
-property values and critter/dynamic-item overrides included. Only strings are added, not server entities
-or property records. They enter the client's pool only when this map loads; sending a map-only hash
-earlier still requires another declared receiving source. See [networking](../../explanation/authority-and-networking/index.md#unresolved-hash-recovery).
+The client dictionary holds only the strings of the visible static items it carries. Strings of critters,
+dynamic items and server-only values reach a client with the synced data that carries them; see
+[networking](../../explanation/authority-and-networking/index.md#hashed-string-delivery).
 
 Always regenerate and package both outputs after changing a map or a referenced prototype. Treat a one-sided stale result as invalid even when only one runtime role appears affected.
 

@@ -84,6 +84,8 @@ def make_windows_client_package_fixture(
         "LF_ClientHeadless.dll",
         "LF_ClientLibHeadless.dll",
         "SDL3.dll",
+        "LF_Client.pdb",
+        "LF_ClientLib.pdb",
     ):
         (bin_path / name).write_bytes(name.encode())
 
@@ -95,8 +97,7 @@ def make_windows_client_package_fixture(
     packager.target_output_path = str(output_path)
     packager.resolve_binary_input_dir = lambda arch, variant, bin_name: str(bin_path)
     packager.patch_packaged_binary = lambda *args, **kwargs: None
-    packager.copy_runtime_pdb = lambda *args, **kwargs: None
-    packager.copy_pdb = lambda *args, **kwargs: None
+    packager.copy_pdb = lambda *args, **kwargs: pytest.fail("A client package carries no PDB")
     monkeypatch.setattr(_package, "patch_pe_pdb_path", lambda *args, **kwargs: True)
 
     return packager, bin_path, output_path
@@ -112,6 +113,7 @@ def test_windows_client_package_excludes_unrequested_headless_runtimes(
     assert (output_path / "LastFrontier.exe").is_file()
     assert (output_path / "LastFrontier.dll").is_file()
     assert (output_path / "SDL3.dll").is_file()
+    assert not list(output_path.glob("*.pdb"))
     assert not (output_path / "LF_ClientHeadless.dll").exists()
     assert not (output_path / "LF_ClientLibHeadless.dll").exists()
     assert (bin_path / "LF_ClientHeadless.dll").is_file()

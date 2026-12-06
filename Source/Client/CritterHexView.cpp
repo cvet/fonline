@@ -47,7 +47,7 @@ void CritterHexView::OnDestroySelf()
             std::erase(master->_mountedCritters, GetId());
 
             if (master->_model && _model && _model->IsMounted()) {
-                _model->ClearAnimationCallbacks();
+                _model->SetAnimationEventCallback({});
                 _model->SetAnimInitCallback({});
                 master->_model->UnmountModel(_model);
             }
@@ -72,7 +72,7 @@ void CritterHexView::OnDestroySelf()
 
 #if FO_ENABLE_3D
     if (_model) {
-        _model->ClearAnimationCallbacks();
+        _model->SetAnimationEventCallback({});
         _model->SetAnimInitCallback({});
     }
 
@@ -453,13 +453,6 @@ void CritterHexView::RefreshModel()
 {
     FO_TRACE_ZONE(Model);
 
-    vector<ModelAnimationCallback> animCallbacks {std::move(_releasedAnimCallbacks)};
-    _releasedAnimCallbacks.clear();
-
-    if (_model) {
-        animCallbacks = _model->TakeAnimationCallbacks();
-    }
-
     DetachMountedRiders();
 
     // A mounted model belongs to the master's model and leaves it explicitly
@@ -488,7 +481,9 @@ void CritterHexView::RefreshModel()
         _model = mount_master->_model->MountModel(model_name, _mountSeat);
         _spr = _engine->ResMngr.GetCritterDummyFrames();
 
-        _model->SetAnimationCallbacks(std::move(animCallbacks));
+        _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
+            _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
+        });
         _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
             _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
         });
@@ -504,7 +499,9 @@ void CritterHexView::RefreshModel()
             _model = _modelSpr->GetModel();
             FO_VERIFY_AND_THROW(_model, "Model sprite is missing its model instance");
 
-            _model->SetAnimationCallbacks(std::move(animCallbacks));
+            _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
+                _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
+            });
             _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
                 _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
             });
@@ -583,7 +580,7 @@ void CritterHexView::ReleaseMountedModel()
 {
     // The owner's model is about to go away together with this mounted model
     if (_model && _model->IsMounted()) {
-        _releasedAnimCallbacks = _model->TakeAnimationCallbacks();
+        _model->SetAnimationEventCallback({});
         _model->SetAnimInitCallback({});
         _model = nullptr;
     }

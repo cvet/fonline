@@ -95,6 +95,7 @@ namespace ResourceExtensions
     inline constexpr string FomapBinServer {"fomap-bin-server"};
     inline constexpr string FomapBinClient {"fomap-bin-client"};
     inline constexpr string FotxtBin {"fotxt-bin"};
+    inline constexpr string FotxtBinServer {"fotxt-bin-server"};
 
     // Baked output of one pack: the pack name, a dot and the extension
     auto MakePackOutputName(string_view pack_name, string_view extension) -> string;

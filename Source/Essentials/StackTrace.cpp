@@ -21,6 +21,8 @@
 #if FO_LINUX
 #include "backtrace.h"
 #include "libunwind.h"
+#include <elf.h>
+#include <link.h>
 #include <sys/auxv.h>
 #include <unistd.h>
 #elif FO_MAC
@@ -61,6 +63,16 @@ struct stack_trace_state
 #endif
 };
 
+#if HAS_NATIVE_TRACE && FO_LINUX
+// The module that maps an address: its load bias, which turns the address into an ELF virtual address, and its GNU build id
+struct elf_module_query
+{
+    uintptr_t addr {};
+    uintptr_t load_bias {};
+    std::string build_id {};
+};
+#endif
+
 #if HAS_NATIVE_TRACE && !FO_WINDOWS
 enum class native_first_frame : uint8_t
 {
@@ -70,6 +82,9 @@ enum class native_first_frame : uint8_t
 };
 #endif
 
+static auto format_header(const stack_trace::data& st) -> std::string;
+static auto format_frame_lines(const std::vector<stack_trace::frame>& frames) -> std::string;
+static auto format_module_lines(const std::vector<stack_trace::frame>& frames) -> std::string;
 static void attach_script_layers(stack_trace::data& st) noexcept;
 static void drop_requesting_constructors(const stack_trace::data& st, std::vector<stack_trace::frame>& frames) noexcept;
 static void collect_script_layers(const stack_trace::data& st, std::vector<stack_trace::script_layer>& out_layers) noexcept;
@@ -98,19 +113,26 @@ static void load_resume_registers(const stack_trace::resume_point& point, CONTEX
 static void walk_native_cursor(unw_cursor_t& cursor, native_first_frame first, bool from_signal_frame, uint32_t skip, std::array<stack_trace::native_frame_address, stack_trace::MAX_NATIVE_FRAMES>& out_frames, uint32_t& out_count, bool& out_truncated) noexcept;
 static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::native_frame_address, stack_trace::MAX_NATIVE_FRAMES>& out_frames, uint32_t& out_count, bool& out_truncated) noexcept -> bool;
 static void resolve_posix_frames(stack_trace_state& state, stack_trace::native_frame_address addr, std::vector<stack_trace::frame>& out_frames);
+#if FO_MAC
 static auto resolve_dynamic_symbol(stack_trace::native_frame_address addr) -> std::string;
+#endif
 static auto demangle_native_name(const char* name) -> std::string;
 #endif
 #if HAS_NATIVE_TRACE && FO_LINUX
 static auto get_backtrace_state(stack_trace_state& state) noexcept -> backtrace_state*;
 static auto on_backtrace_frame(void* data, uintptr_t pc, const char* filename, int32_t lineno, const char* function) -> int32_t;
-static void on_backtrace_symbol(void* data, uintptr_t pc, const char* symname, uintptr_t symval, uintptr_t symsize);
 static void on_backtrace_error(void* data, const char* msg, int32_t errnum);
 #endif
 static auto try_get_resolved_native_frame_from_cache(stack_trace::native_frame_address addr) -> std::optional<resolved_native_frame_cache_entry>;
 static void store_resolved_native_frame_in_cache(stack_trace::native_frame_address addr, const resolved_native_frame_cache_entry& entry) noexcept;
 static auto make_native_address_cache_entry(stack_trace::native_frame_address addr) noexcept -> resolved_native_frame_cache_entry;
 static auto make_native_address_frame(stack_trace::native_frame_address addr) noexcept -> stack_trace::frame;
+static auto describe_native_module(stack_trace::native_frame_address addr, stack_trace::frame& out_frame) -> bool;
+#if HAS_NATIVE_TRACE && FO_WINDOWS
+static auto read_pe_build_id(uintptr_t module_base) noexcept -> std::string;
+#elif HAS_NATIVE_TRACE && FO_LINUX
+static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept -> int32_t;
+#endif
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t;
 static auto make_native_address_key(stack_trace::native_frame_address addr) noexcept -> uintptr_t;
 static auto is_low_native_address(stack_trace::native_frame_address addr) noexcept -> bool;
@@ -241,32 +263,31 @@ auto stack_trace::resolve(const stack_trace::data& st) -> std::vector<stack_trac
     return frames;
 }
 
+auto stack_trace::format_modules(const std::vector<stack_trace::frame>& frames) -> std::string
+{
+    std::string table {};
+    std::vector<std::string_view> listed_modules {};
+
+    for (const auto& frame : frames) {
+        if (frame.module.empty() || std::ranges::find(listed_modules, frame.module) != listed_modules.end()) {
+            continue;
+        }
+
+        listed_modules.emplace_back(frame.module);
+        table.append("\n- ").append(frame.module).append(" ").append(frame.module_id.empty() ? "?" : frame.module_id);
+    }
+
+    if (!table.empty()) {
+        table.insert(0, "Modules:");
+    }
+
+    return table;
+}
+
 auto stack_trace::format(const stack_trace::data& st) -> std::string
 {
-    std::ostringstream ss {};
-    ss << "Stack trace (most recent call first";
-
-    if (st.native_truncated) {
-        ss << ", truncated at " << stack_trace::MAX_NATIVE_FRAMES << " frames";
-    }
-
-    ss << "):";
-
-    for (const auto& frame : stack_trace::resolve(st)) {
-        ss << "\n- [" << (frame.type == stack_trace::frame::frame_type::script ? "Script" : "Native") << "] " << frame.function;
-
-        if (!frame.file.empty()) {
-            std::string_view file_name {frame.file};
-
-            if (auto pos {file_name.find_last_of("/\\")}; pos != std::string_view::npos) {
-                file_name = file_name.substr(pos + 1);
-            }
-
-            ss << " (" << file_name << " line " << frame.line << ")";
-        }
-    }
-
-    return ss.str();
+    std::vector<stack_trace::frame> frames {stack_trace::resolve(st)};
+    return format_header(st).append(format_frame_lines(frames)).append(format_module_lines(frames));
 }
 
 auto stack_trace::format(const stack_trace::catched_data& st) -> std::string
@@ -275,26 +296,25 @@ auto stack_trace::format(const stack_trace::catched_data& st) -> std::string
         return "Catched at: " + stack_trace::format(st.catched);
     }
 
-    auto origin_formatted {stack_trace::format(*st.origin)};
-    auto catched_st {stack_trace::format(st.catched)};
+    std::vector<stack_trace::frame> origin_frames {stack_trace::resolve(*st.origin)};
+    std::string origin_formatted {format_header(*st.origin).append(format_frame_lines(origin_frames))};
+    std::string catched_lines {format_frame_lines(stack_trace::resolve(st.catched))};
+    std::string module_lines {format_module_lines(origin_frames)};
 
-    // Skip 'Stack trace (most recent ...'
-    auto pos {catched_st.find('\n')};
-
-    if (pos == std::string::npos) {
-        return origin_formatted;
+    if (catched_lines.empty()) {
+        return origin_formatted.append(module_lines);
     }
 
-    // Find stack traces intersection
-    pos = origin_formatted.find(catched_st.substr(pos + 1));
+    // Find stack traces intersection, the catched lines without their leading line break
+    auto pos {origin_formatted.find(catched_lines.substr(1))};
 
     if (pos == std::string::npos) {
-        return origin_formatted;
+        return origin_formatted.append(module_lines);
     }
 
     // Insert at end of line
     pos = origin_formatted.find('\n', pos);
-    return origin_formatted.substr(0, pos).append(" <- Catched here").append(pos != std::string::npos ? origin_formatted.substr(pos) : "");
+    return origin_formatted.substr(0, pos).append(" <- Catched here").append(pos != std::string::npos ? origin_formatted.substr(pos) : "").append(module_lines);
 }
 
 auto stack_trace::get_entry(uint32_t deep) noexcept -> std::optional<stack_trace::frame>
@@ -311,6 +331,28 @@ auto stack_trace::get_entry(uint32_t deep) noexcept -> std::optional<stack_trace
     }
 
     return std::nullopt;
+}
+
+// Kept out of line, so the first frame of the walk is code of this module
+FO_NO_INLINE auto stack_trace::has_own_symbols() noexcept -> bool
+{
+    try {
+        std::array<stack_trace::native_frame_address, stack_trace::MAX_NATIVE_FRAMES> frames {};
+        uint32_t frame_count {};
+        bool truncated {};
+        stack_trace::capture_native_frames(frames, frame_count, truncated);
+
+        if (frame_count == 0) {
+            return false;
+        }
+
+        resolved_native_frame_cache_entry entry {resolve_native_frame(frames[0])};
+        return entry.function_key != make_native_address_key(frames[0]);
+    }
+    catch (...) {
+        break_into_debugger();
+        return false;
+    }
 }
 
 // Kept out of line: the walk starts in this frame, and the frames skipped are counted from its caller
@@ -543,6 +585,51 @@ auto stack_trace::get_resolved_cache_size() noexcept -> size_t
     }
 
     return 0;
+}
+
+static auto format_header(const stack_trace::data& st) -> std::string
+{
+    std::ostringstream ss {};
+    ss << "Stack trace (most recent call first";
+
+    if (st.native_truncated) {
+        ss << ", truncated at " << stack_trace::MAX_NATIVE_FRAMES << " frames";
+    }
+
+    ss << "):";
+    return ss.str();
+}
+
+static auto format_frame_lines(const std::vector<stack_trace::frame>& frames) -> std::string
+{
+    std::ostringstream ss {};
+
+    for (const auto& frame : frames) {
+        ss << "\n- [" << (frame.type == stack_trace::frame::frame_type::script ? "Script" : "Native") << "] " << frame.function;
+
+        if (!frame.file.empty()) {
+            std::string_view file_name {frame.file};
+
+            if (auto pos {file_name.find_last_of("/\\")}; pos != std::string_view::npos) {
+                file_name = file_name.substr(pos + 1);
+            }
+
+            ss << " (" << file_name << " line " << frame.line << ")";
+        }
+    }
+
+    return ss.str();
+}
+
+static auto format_module_lines(const std::vector<stack_trace::frame>& frames) -> std::string
+{
+    std::string table {stack_trace::format_modules(frames)};
+
+    if (!table.empty()) {
+        table.insert(0, "\n");
+    }
+
+    return table;
 }
 
 static void attach_script_layers(stack_trace::data& st) noexcept
@@ -893,12 +980,226 @@ static auto make_native_address_frame(stack_trace::native_frame_address addr) no
     stack_trace::frame frame {};
     frame.type = stack_trace::frame::frame_type::native;
 
+    try {
+        if (!is_low_native_address(addr) && describe_native_module(addr, frame)) {
+            return frame;
+        }
+    }
+    catch (...) {
+        break_into_debugger();
+    }
+
     char hex_buf[32] {};
     (void)std::snprintf(hex_buf, sizeof(hex_buf), "%p", std::bit_cast<void*>(addr));
     frame.function = hex_buf;
 
     return frame;
 }
+
+// The offset is the one the module's symbols use: an image-relative address on Windows, an ELF virtual address on Linux
+static auto describe_native_module(stack_trace::native_frame_address addr, stack_trace::frame& out_frame) -> bool
+{
+#if HAS_NATIVE_TRACE && FO_WINDOWS
+    HMODULE module {nullptr};
+
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, std::bit_cast<LPCWSTR>(addr), &module) == FALSE) {
+        return false;
+    }
+
+    std::array<wchar_t, 4096> file_name {};
+    DWORD length {GetModuleFileNameW(module, file_name.data(), static_cast<DWORD>(file_name.size()))};
+
+    if (length == 0 || length >= file_name.size()) {
+        return false;
+    }
+
+    std::wstring_view path {file_name.data(), length};
+    std::wstring_view name {path.substr(path.find_last_of(L"\\/") + 1)};
+    int32_t name_size {WideCharToMultiByte(CP_UTF8, 0, name.data(), static_cast<int32_t>(name.size()), nullptr, 0, nullptr, nullptr)};
+
+    if (name_size <= 0) {
+        return false;
+    }
+
+    std::string module_name(static_cast<size_t>(name_size), '\0');
+    (void)WideCharToMultiByte(CP_UTF8, 0, name.data(), static_cast<int32_t>(name.size()), module_name.data(), name_size, nullptr, nullptr);
+
+    uintptr_t module_base {std::bit_cast<uintptr_t>(module)};
+    uintptr_t offset {addr - module_base};
+    std::string module_id {read_pe_build_id(module_base)};
+
+#elif HAS_NATIVE_TRACE && FO_LINUX
+    Dl_info info {};
+
+    if (dladdr(std::bit_cast<const void*>(addr), &info) == 0 || info.dli_fname == nullptr) {
+        return false;
+    }
+
+    std::string_view path {info.dli_fname};
+    std::string module_name {path.substr(path.find_last_of('/') + 1)};
+    elf_module_query query {.addr = addr};
+
+    if (dl_iterate_phdr(&on_elf_module, &query) == 0) {
+        return false;
+    }
+
+    uintptr_t offset {addr - query.load_bias};
+    std::string module_id {std::move(query.build_id)};
+
+#elif HAS_NATIVE_TRACE
+    Dl_info info {};
+
+    if (dladdr(std::bit_cast<const void*>(addr), &info) == 0 || info.dli_fname == nullptr || info.dli_fbase == nullptr) {
+        return false;
+    }
+
+    std::string_view path {info.dli_fname};
+    std::string module_name {path.substr(path.find_last_of('/') + 1)};
+    uintptr_t offset {addr - std::bit_cast<uintptr_t>(info.dli_fbase)};
+    std::string module_id {};
+
+#else
+    (void)addr;
+    (void)out_frame;
+    return false;
+#endif
+
+#if HAS_NATIVE_TRACE
+    if (module_name.empty()) {
+        return false;
+    }
+
+    std::array<char, 32> offset_text {};
+    (void)std::snprintf(offset_text.data(), offset_text.size(), "+0x%zx", static_cast<size_t>(offset));
+
+    out_frame.function = module_name + offset_text.data();
+    out_frame.module = std::move(module_name);
+    out_frame.module_id = std::move(module_id);
+    return true;
+#endif
+}
+
+#if HAS_NATIVE_TRACE && FO_WINDOWS
+// The CodeView record names the PDB built with the module: its GUID and age, written the way symbol stores key them
+static auto read_pe_build_id(uintptr_t module_base) noexcept -> std::string
+{
+    const IMAGE_DOS_HEADER* dos_header {reinterpret_cast<const IMAGE_DOS_HEADER*>(module_base)};
+
+    if (dos_header->e_magic != IMAGE_DOS_SIGNATURE) {
+        return {};
+    }
+
+    const IMAGE_NT_HEADERS* nt_headers {reinterpret_cast<const IMAGE_NT_HEADERS*>(module_base + static_cast<uintptr_t>(dos_header->e_lfanew))};
+
+    if (nt_headers->Signature != IMAGE_NT_SIGNATURE) {
+        return {};
+    }
+
+    const IMAGE_DATA_DIRECTORY& debug_dir {nt_headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG]};
+    const IMAGE_DEBUG_DIRECTORY* entries {reinterpret_cast<const IMAGE_DEBUG_DIRECTORY*>(module_base + debug_dir.VirtualAddress)};
+    size_t entry_count {debug_dir.VirtualAddress != 0 ? debug_dir.Size / sizeof(IMAGE_DEBUG_DIRECTORY) : 0};
+
+    for (size_t i {0}; i < entry_count; i++) {
+        const IMAGE_DEBUG_DIRECTORY& entry {entries[i]};
+        constexpr DWORD CODEVIEW_RECORD_SIZE {24};
+
+        if (entry.Type != IMAGE_DEBUG_TYPE_CODEVIEW || entry.SizeOfData < CODEVIEW_RECORD_SIZE || entry.AddressOfRawData == 0) {
+            continue;
+        }
+
+        const uint8_t* record {reinterpret_cast<const uint8_t*>(module_base + entry.AddressOfRawData)};
+
+        if (std::memcmp(record, "RSDS", 4) != 0) {
+            continue;
+        }
+
+        GUID guid {};
+        DWORD age {};
+        std::memcpy(&guid, record + 4, sizeof(guid));
+        std::memcpy(&age, record + 20, sizeof(age));
+
+        std::array<char, 48> id {};
+        (void)std::snprintf(id.data(), id.size(), "%08lX%04X%04X%02X%02X%02X%02X%02X%02X%02X%02X%lX", guid.Data1, guid.Data2, guid.Data3, guid.Data4[0], guid.Data4[1], guid.Data4[2], guid.Data4[3], guid.Data4[4], guid.Data4[5], guid.Data4[6], guid.Data4[7], age);
+        return id.data();
+    }
+
+    return {};
+}
+
+#elif HAS_NATIVE_TRACE && FO_LINUX
+// Stops the walk at the module that maps the queried address, a module without a build id included
+static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept -> int32_t
+{
+    (void)size;
+
+    elf_module_query& query {*static_cast<elf_module_query*>(data)};
+    bool contains {};
+
+    for (ElfW(Half) i {0}; i < info->dlpi_phnum; i++) {
+        const auto& header {info->dlpi_phdr[i]};
+        uintptr_t start {info->dlpi_addr + header.p_vaddr};
+
+        if (header.p_type == PT_LOAD && query.addr >= start && query.addr < start + header.p_memsz) {
+            contains = true;
+            break;
+        }
+    }
+
+    if (!contains) {
+        return 0;
+    }
+
+    query.load_bias = info->dlpi_addr;
+
+    try {
+        for (ElfW(Half) i {0}; i < info->dlpi_phnum; i++) {
+            const auto& header {info->dlpi_phdr[i]};
+
+            if (header.p_type != PT_NOTE) {
+                continue;
+            }
+
+            const uint8_t* note {reinterpret_cast<const uint8_t*>(info->dlpi_addr + header.p_vaddr)};
+            const uint8_t* notes_end {note + header.p_memsz};
+            // Each note pads its name and descriptor to the alignment of its segment, four or eight bytes
+            uint32_t padding_mask {header.p_align == 8 ? 7U : 3U};
+
+            while (note + sizeof(ElfW(Nhdr)) <= notes_end) {
+                ElfW(Nhdr) note_header {};
+                std::memcpy(&note_header, note, sizeof(note_header));
+
+                const uint8_t* name {note + sizeof(note_header)};
+                const uint8_t* desc {name + ((note_header.n_namesz + padding_mask) & ~padding_mask)};
+                const uint8_t* next {desc + ((note_header.n_descsz + padding_mask) & ~padding_mask)};
+
+                if (next > notes_end) {
+                    break;
+                }
+
+                if (note_header.n_type == NT_GNU_BUILD_ID && note_header.n_namesz == 4 && std::memcmp(name, "GNU", 4) == 0) {
+                    std::string build_id {};
+
+                    for (uint32_t j {0}; j < note_header.n_descsz; j++) {
+                        std::array<char, 3> byte_text {};
+                        (void)std::snprintf(byte_text.data(), byte_text.size(), "%02x", static_cast<uint32_t>(desc[j]));
+                        build_id.append(byte_text.data());
+                    }
+
+                    query.build_id = std::move(build_id);
+                    return 1;
+                }
+
+                note = next;
+            }
+        }
+    }
+    catch (...) {
+        break_into_debugger();
+    }
+
+    return 1;
+}
+#endif
 
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t
 {
@@ -1096,6 +1397,11 @@ static auto resolve_windows_symbol(stack_trace_state& state, stack_trace::native
         if (!in_module || SymRefreshModuleList(process) == FALSE || SymFromAddr(process, addr, &displacement, symbol) == FALSE) {
             return false;
         }
+    }
+
+    // An export table name is the nearest exported function, not the one that owns the address
+    if ((symbol->Flags & SYMFLAG_EXPORT) != 0) {
+        return false;
     }
 
     try {
@@ -1473,31 +1779,17 @@ static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::
 #endif
 }
 
+// Linux names code only from its debug info, so a stripped module stays a module offset even where its symbol tables
+// survive. macOS reads no debug info and names code from the dynamic symbol table
 static void resolve_posix_frames(stack_trace_state& state, stack_trace::native_frame_address addr, std::vector<stack_trace::frame>& out_frames)
 {
 #if FO_LINUX
     if (backtrace_state* backtrace {get_backtrace_state(state)}; backtrace != nullptr) {
         (void)backtrace_pcinfo(backtrace, addr, &on_backtrace_frame, &on_backtrace_error, &out_frames);
-
-        // Code without debug info still has its symbol table entry
-        if (out_frames.empty() || out_frames.back().function.empty()) {
-            std::string symbol {};
-            (void)backtrace_syminfo(backtrace, addr, &on_backtrace_symbol, &on_backtrace_error, &symbol);
-
-            if (!symbol.empty()) {
-                if (out_frames.empty()) {
-                    out_frames.emplace_back();
-                }
-
-                out_frames.back().function = std::move(symbol);
-            }
-        }
     }
 #else
     (void)state;
-#endif
 
-    // The dynamic linker knows every loaded module, those loaded after the debug info was read included
     if (out_frames.empty() || out_frames.back().function.empty()) {
         std::string symbol {resolve_dynamic_symbol(addr)};
 
@@ -1509,35 +1801,22 @@ static void resolve_posix_frames(stack_trace_state& state, stack_trace::native_f
             out_frames.back().function = std::move(symbol);
         }
     }
+#endif
 }
 
+#if FO_MAC
+// Code outside the dynamic symbol table stays unnamed and becomes a module offset
 static auto resolve_dynamic_symbol(stack_trace::native_frame_address addr) -> std::string
 {
     Dl_info info {};
 
-    if (dladdr(std::bit_cast<const void*>(addr), &info) == 0) {
+    if (dladdr(std::bit_cast<const void*>(addr), &info) == 0 || info.dli_sname == nullptr) {
         return {};
     }
 
-    if (info.dli_sname != nullptr) {
-        return demangle_native_name(info.dli_sname);
-    }
-
-    // Without a symbol the module and the offset into it still locate the code for an offline lookup
-    if (info.dli_fname == nullptr || info.dli_fbase == nullptr) {
-        return {};
-    }
-
-    std::string_view module_name {info.dli_fname};
-
-    if (size_t separator {module_name.find_last_of('/')}; separator != std::string_view::npos) {
-        module_name = module_name.substr(separator + 1);
-    }
-
-    std::array<char, 32> offset {};
-    (void)std::snprintf(offset.data(), offset.size(), "+0x%zx", static_cast<size_t>(addr - std::bit_cast<uintptr_t>(info.dli_fbase)));
-    return std::string {module_name}.append(offset.data());
+    return demangle_native_name(info.dli_sname);
 }
+#endif
 
 static auto demangle_native_name(const char* name) -> std::string
 {
@@ -1597,14 +1876,15 @@ static auto on_backtrace_frame(void* data, uintptr_t pc, const char* filename, i
 {
     (void)pc;
 
-    if (filename == nullptr && function == nullptr) {
+    // Without a file the name comes from a symbol table, not from debug info
+    if (filename == nullptr || function == nullptr) {
         return 0;
     }
 
     try {
         stack_trace::frame frame {};
         frame.function = demangle_native_name(function);
-        frame.file = filename != nullptr ? filename : "";
+        frame.file = filename;
         frame.line = lineno > 0 ? static_cast<uint32_t>(lineno) : 0;
         static_cast<std::vector<stack_trace::frame>*>(data)->emplace_back(std::move(frame));
         return 0;
@@ -1615,21 +1895,7 @@ static auto on_backtrace_frame(void* data, uintptr_t pc, const char* filename, i
     }
 }
 
-static void on_backtrace_symbol(void* data, uintptr_t pc, const char* symname, uintptr_t symval, uintptr_t symsize)
-{
-    (void)pc;
-    (void)symval;
-    (void)symsize;
-
-    try {
-        *static_cast<std::string*>(data) = demangle_native_name(symname);
-    }
-    catch (...) {
-        break_into_debugger();
-    }
-}
-
-// Missing debug info is an ordinary answer here, the fallbacks after libbacktrace cover it
+// Missing debug info is an ordinary answer here: the frame becomes a module offset
 static void on_backtrace_error(void* data, const char* msg, int32_t errnum)
 {
     (void)data;

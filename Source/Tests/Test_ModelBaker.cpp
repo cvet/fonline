@@ -133,6 +133,14 @@ static auto WriteTestModelSourceFixture(const ModelSourceAsset& asset) -> vector
             WriteTestModelSourceQuaternionTrack(writer, joint.Rotation);
             WriteTestModelSourceVec3Track(writer, joint.Scale);
         }
+
+        writer.write<uint32_t>(numeric_cast<uint32_t>(animation.Events.size()));
+
+        for (const ModelAnimationEvent& event : animation.Events) {
+            writer.write_string(event.Name);
+            writer.write_string(event.Bone);
+            writer.write<float32_t>(event.Time);
+        }
     }
 
     return data;
@@ -170,6 +178,14 @@ static auto LoadTestModelSourceFixture(string_view path, const File& file) -> Mo
             joint.Translation = ReadTestModelSourceVec3Track(reader);
             joint.Rotation = ReadTestModelSourceQuaternionTrack(reader);
             joint.Scale = ReadTestModelSourceVec3Track(reader);
+        }
+
+        animation.Events.resize(reader.read<uint32_t>());
+
+        for (ModelAnimationEvent& event : animation.Events) {
+            event.Name = reader.read_string();
+            event.Bone = reader.read_string();
+            event.Time = reader.read<float32_t>();
         }
     }
 
@@ -1490,6 +1506,43 @@ TEST_CASE("ModelInfoBakerOrchestration")
         CHECK(config.find("ActionAnimations = 1 3\n") != string::npos);
         CHECK(config.find("DurationsMs = 500 250\n") != string::npos);
         CHECK(config.find("[Critters/NoAnim.fo3d]\n") != string::npos);
+    }
+
+    SECTION("Writes clip events per pair in playback phase, mirrored for a reversed binding")
+    {
+        TestRig rig {};
+        AddModelInfoMetadata(rig);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 0 1 ModelFile Walk\nAnim 0 3 ModelFile ~Walk\nAnimSpeed 0 1 2\n", 7);
+
+        ModelSourceAsset asset {MakeTestModelSource("Critters/Body.fbx", "Body", {"Walk"})};
+        asset.Animations[0].Events = {
+            ModelAnimationEvent {.Name = "FootstepL", .Bone = "Body", .Time = 0.25f},
+            ModelAnimationEvent {.Name = "Mark", .Bone = {}, .Time = 0.75f},
+        };
+        AddTestModelSource(rig, asset);
+        rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModel("Body", true), 1);
+
+        ModelInfoBaker baker {rig.MakeContext("ArbitraryPack"), LoadTestModelSourceFixture};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        // Playback speed changes the pair duration, not the phase; the reversed pair meets the events backwards
+        string config {rig.GetOutputText("ModelAnimationInfo.foinfo")};
+        CHECK(config.find("Events = 0|1|0.25|FootstepL|Body 0|1|0.75|Mark| 0|3|0.25|Mark| 0|3|0.75|FootstepL|Body\n") != string::npos);
+    }
+
+    SECTION("Rejects an event bone absent from its clip file")
+    {
+        TestRig rig {};
+        AddModelInfoMetadata(rig);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 0 1 ModelFile Walk\n", 7);
+
+        ModelSourceAsset asset {MakeTestModelSource("Critters/Body.fbx", "Body", {"Walk"})};
+        asset.Animations[0].Events = {ModelAnimationEvent {.Name = "FootstepL", .Bone = "MissingToe", .Time = 0.25f}};
+        AddTestModelSource(rig, asset);
+        rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModel("Body", true), 1);
+
+        ModelInfoBaker baker {rig.MakeContext("ArbitraryPack"), LoadTestModelSourceFixture};
+        CHECK_THROWS(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     }
 
     SECTION("CollectsDependenciesAfterAnimatedAttachmentBounds")
