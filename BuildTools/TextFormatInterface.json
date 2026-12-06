@@ -699,7 +699,8 @@
           "anchors": [
             "void ClientEngine::ChangeLanguage(string_view lang_name)",
             "SetCurLangName(lang_name);",
-            "void ClientEngine::Net_ReportLanguageChange()"
+            "GetCurLangName() != _reportedLangName",
+            "void ClientEngine::Net_SendLanguage()"
           ]
         }
       ]

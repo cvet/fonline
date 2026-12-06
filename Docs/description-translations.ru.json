@@ -10030,6 +10030,10 @@
           "source_sha256": "d1d836d1e82da73d766192ee1c4cb7d2b619602fb86a6ace264445adc5261cec",
           "translation": "Позиция информации updater-а (<1 — сверху, 0 — по центру, >1 — снизу)"
         },
+        "/symbols/@id=setting.client.Client.UpdaterSplashLayout/description": {
+          "source_sha256": "92867bcf406860181cc3f82b4a4204fd3bd195da0b61423ed71ff172bb666aa8",
+          "translation": "Раскладка заставки апдейтера: Fit, Stretch, Fill или Center"
+        },
         "/symbols/@id=setting.client.ClientNetwork.ChannelServerKeys/description": {
           "source_sha256": "c9ccb9ff8f98e133dd1c4f900beb35a62d126f2b2bc8788d156ce271ccc4a297",
           "translation": "Закреплённые публичные ключи сервера защищённого канала, по 64 шестнадцатеричных знака; все предлагаются одновременно, поэтому следующий ключ можно добавить до ротации"

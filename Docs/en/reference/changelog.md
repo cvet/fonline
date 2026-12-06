@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-05
+## Current - 2026-12-06
 
 ### Added
 
@@ -46,6 +46,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Keep the `ClientSymbols/` directory of every server package whose clients reach players: their reports resolve only with the symbols of the same build. Linux and Android client packaging needs `llvm-strip` or `strip` on `PATH`, or `FO_STRIP`. To debug a packaged client, place the matching PDB from `ClientSymbols/` beside its binary. A project setting `ManagedScript.ClientDebugSymbols = False` rebakes resources; packaging moves the client symbols out of every pack by itself.
 - The compatibility marker is bumped: server and clients must come from the same bake, because a client pack without server strings relies on the server delivering them, and a client reports its language with `NetMessage::SendLanguage` and reads server texts from `NetMessage::TextList`. Rebake resources. The `HashReports` database collection is no longer read and can be dropped. A project that declared server-sent script literals on the client only so that the client could resolve their hashes may keep or remove those declarations.
 - Before listing a collection in `Baking.ServerTextCollections`, make the server send each of its keys as a typed `TextPackKey`: a remote-call argument, a synced property or a value nested in them. A key the client builds from identifiers or reads from inside a string finds no text. Resolve delivered texts again in `OnServerTextsReplaced` where a script keeps them across a language change. Native code calling `OutboundHashCollector` passes the server text collections to its constructor and uses the `Collect*Refs` methods with `NoteOutboundRefs`.
+
+## 2026.1.194-dev - 2026-12-05
+
+### Fixed
+
+- The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.
+- `ServerAttachedMasterMovementAuthority` waited for exactly one direction event after the turn request at rest, but the stop reconciliation of the preceding stop fires the same event, so the count was already one or two and the wait timed out in every unit test job. The turn is now awaited by its effect, the master reaching the requested facing, which no earlier event produces.
+- The step that added `Client.UpdaterSplashLayout` left five gates red. The exception-safety baseline did not cover `GetUpdaterSplashRect` and `Updater::DrawSplash` and still carried the old hashes of `Updater::Process` and `Updater::Updater`; the two new rows are classified as `Strong` and `Basic`, and the two refreshed rows keep their levels. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` lacked the new setting and are regenerated with their `generate_config.py`, which also fixes the stale-config check of the Windows and Linux example jobs, the packaging matrix test and the Mechanics Sandbox test. `test_docs_api.py` expected one explicit contract symbol and one experimental symbol fewer than the setting adds.
+
+### Migration
+
+- One native formatting change, unit test changes, the audit baseline rows and the regenerated example configs; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.193-dev - 2026-12-05
+
+### Added
+
+- `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.
+
+### Migration
+
+- Existing configurations keep the proportional `Fit` default. To cover the updater viewport with a proportional crop, set `Client.UpdaterSplashLayout = Fill`. Saved data and updater protocol versions are unaffected.
 
 ## 2026.1.192-dev - 2026-12-05
 

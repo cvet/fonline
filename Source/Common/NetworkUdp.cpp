@@ -382,13 +382,11 @@ auto TryParseUdpPacket(const_span<uint8_t> data, UdpPacketInfo& packet) -> bool
     }
 
     if (packet.Type == UdpPacketType::Connect) {
-        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 &&
-            (packet.Payload.empty() || packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE);
+        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 && (packet.Payload.empty() || packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE);
     }
 
     if (packet.Type == UdpPacketType::Challenge) {
-        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 &&
-            packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE;
+        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 && packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE;
     }
 
     if (packet.Type == UdpPacketType::Accept) {

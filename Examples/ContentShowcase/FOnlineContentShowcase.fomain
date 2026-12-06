@@ -310,6 +310,7 @@ Client.UpdaterInfoDelay = 1000
 Client.UpdaterInfoPos = 0
 Client.DefaultSplash =
 Client.DefaultSplashPack =
+Client.UpdaterSplashLayout = Fit
 Client.ClientPropertiesPackData = True
 Client.ForceEmbeddedRuntime = False
 Client.Language = engl

@@ -733,7 +733,8 @@
           "anchors": [
             "void ClientEngine::ChangeLanguage(string_view lang_name)",
             "SetCurLangName(lang_name);",
-            "void ClientEngine::Net_ReportLanguageChange()"
+            "GetCurLangName() != _reportedLangName",
+            "void ClientEngine::Net_SendLanguage()"
           ]
         }
       ]
@@ -997,5 +998,5 @@
       "internal": 1
     }
   },
-  "contract_digest": "0660239c1d6401c82d151932b3e43d9cd3f7d72123861b3d35a8f48c0c589c9e"
+  "contract_digest": "b8cf62b27cac5a546ef2fffa9ae8896a14621f5d7d4b141c93b10a2f7e5bb5a7"
 }
