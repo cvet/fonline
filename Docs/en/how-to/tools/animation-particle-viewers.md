@@ -369,10 +369,8 @@ its rows and warnings:
 - the prototype `Offset` moves the sprite and enters the sprite-overflow
   warning;
 - a manual prototype `MultihexLines` footprint replaces the footprint of the box
-  (`Footprint source` reads `MultihexLines override`) and raises a warning,
-  because the mechanics then ignore the box while the strips still follow it.
-  The tools name this route a `MultihexLines` override in their labels and
-  warning;
+  (`Footprint source` reads `Manual MultihexLines`) and raises a warning,
+  because the mechanics then ignore the box while the strips still follow it;
 - the strip rule: a tile and a flattened item are not cut into strips, which
   the `Strips` row names (`Whole (tile)`, `Whole (flattened)`,
   `Cut into N strips`, `Whole (single strip)`), and the strips layers follow it.

@@ -425,7 +425,7 @@ auto SpriteGeometryOverlay::GetAngleWarnings(const SpriteGeometryBox& box, const
     vector<string> warnings {};
 
     if (is_footprint_override) {
-        warnings.emplace_back("MultihexLines override the sprite-geometry footprint, so the mechanics ignore the box");
+        warnings.emplace_back("Manual MultihexLines replace the sprite-geometry footprint, so the mechanics ignore the box");
     }
 
     if (sprite) {
@@ -541,7 +541,7 @@ auto SpriteGeometryOverlay::GetGeometryInfoRows(const SpriteGeometry& geometry, 
     rows.emplace_back("Angles", std::move(angles));
     rows.emplace_back("Set angle", strex("{}", dir).str());
     rows.emplace_back("Effective angle", strex("{}", angle.Angle).str());
-    rows.emplace_back("Footprint source", is_footprint_override ? "MultihexLines override" : "Box");
+    rows.emplace_back("Footprint source", is_footprint_override ? "Manual MultihexLines" : "Box");
 
     if (geometry.Box.Yaw != 0.0f) {
         rows.emplace_back("Box yaw", strex("{:.1f}", numeric_cast<float64_t>(geometry.Box.Yaw)).str());

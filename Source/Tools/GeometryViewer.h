@@ -76,7 +76,7 @@ public:
     static constexpr ucolor AddedHexColor {80, 200, 255};
     static constexpr ucolor RemovedHexColor {255, 70, 200};
     static constexpr ucolor InspectedHexColor {255, 255, 90};
-    static constexpr string_view FootprintOverrideNote {"The footprint of this prototype comes from its MultihexLines override, so a box try-on changes only the picture-level geometry"};
+    static constexpr string_view FootprintOverrideNote {"The footprint of this prototype comes from its manual MultihexLines, so a box try-on changes only the picture-level geometry"};
 
     // The longest directory (with its trailing slash) that every name starts with, or empty when they share none
     static auto GetCommonDirectory(const vector<hstring>& names) -> string;

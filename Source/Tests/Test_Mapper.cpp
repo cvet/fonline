@@ -5383,7 +5383,7 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
 
     item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
 
-    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "MultihexLines override");
+    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "Manual MultihexLines");
 
     // Only a turned box reports its yaw
     CHECK(find_row(rows, "Box yaw") == "<missing>");
@@ -5686,7 +5686,7 @@ TEST_CASE("SpriteGeometryOverlayDescribesAPrototype")
 
         auto changed_rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *item, mdir {100})};
 
-        CHECK(FindInfoRow(changed_rows, "Footprint source") == "MultihexLines override");
+        CHECK(FindInfoRow(changed_rows, "Footprint source") == "Manual MultihexLines");
         CHECK(FindInfoRow(changed_rows, "Offset") == "7, -2");
     }
 

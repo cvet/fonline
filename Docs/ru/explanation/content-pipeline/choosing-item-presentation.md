@@ -7,13 +7,13 @@ permalink: /Docs/ru/explanation/content-pipeline/choosing-item-presentation.html
 ---
 
 # Выбор способа построения предметов карты
-<!-- docs-translation: {"document_id":"choosing-item-presentation","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/choosing-item-presentation.md","source_sha256":"d184664ab2106445bef2f2d293859640a1b3647489d4046015b88373793f1019"} -->
+<!-- docs-translation: {"document_id":"choosing-item-presentation","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/choosing-item-presentation.md","source_sha256":"7dcddbb425ad03ed64f1165e1f02ca165cc45c84d492f43c20f689c3b4f7e232"} -->
 Предмету карты (мебель, контейнер, стена, проп, припаркованная машина) нужны картинка, футпринт (гексы, которые он занимает), порядок отрисовки относительно существ и других предметов и поддержка в Mapper. Engine поддерживает два полноценных способа их задать. Ни один не устарел и ни один не является ступенью к другому: они подходят разным предметам, и одна игра обычно использует оба. Страница ставит способы рядом, чтобы выбрать способ для семейства предметов до того, как нарисована первая картинка. Синтаксис и контракты описывают связанные руководства.
 
 - **Без геометрии.** Одна простая картинка на прототип, прототип на каждую сторону, ручной футпринт `MultihexLines` или `MultihexMesh`, `Offset` прототипа и предмет, нарисованный одним спрайтом; там, где это помогает, добавляются `DrawFlatten`, тайлы и нарисованные копии футпринта.
 - **С геометрией.** Картинка `.fofrm` с `Box = Width Depth Height [Yaw]` и секцией `[Angle N]` на каждый вид. `Dir` предмета выбирает вид, движок считает футпринт и полосы отрисовки, Mapper поворачивает предмет и показывает слои геометрии, а GeometryViewer проверяет результат.
 
-Mapper и GeometryViewer подписывают ручной футпринт предмета с геометрией как `MultihexLines override`; эта страница и руководства называют весь способ ручным футпринтом `MultihexLines`.
+Mapper и GeometryViewer показывают ручной футпринт предмета с геометрией строкой `Footprint source`: `Manual MultihexLines`.
 
 ## Проверенные исходные пути
 

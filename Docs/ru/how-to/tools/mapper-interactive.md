@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"b042dbc9945b8f373d2cc867b337834deaf622bb1813f759d3d96020ea6d03ed"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"7723fd809db91d4f2b014133b4c8a87b78ee3f6398c8c8c823e3b05312b43bf2"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -297,8 +297,8 @@ direction in placement mode (R / Shift+R)`. Клавишам не нужен м�
 
 Inspector выбранного предмета с геометрией добавляет после `ProtoId` строки:
 `Angles` (выпеченные углы), `Set angle` (`Dir`), `Effective angle` (выпеченный
-угол, который его обслуживает), `Footprint source` (`Box` либо `MultihexLines
-override` для ручного футпринта), `Shift` (наземный и экранный сдвиг угла) и, только для бокса с ненулевым
+угол, который его обслуживает), `Footprint source` (`Box` либо `Manual
+MultihexLines` для ручного футпринта), `Shift` (наземный и экранный сдвиг угла) и, только для бокса с ненулевым
 yaw, `Box yaw` (yaw в градусах). Строка `Geometry viewer` под ними содержит
 кнопку **Open in Geometry Viewer** из раздела
 [Geometry viewer](#geometry-viewer).
@@ -306,9 +306,8 @@ yaw, `Box yaw` (yaw в градусах). Строка `Geometry viewer` под 
 Предупреждение вызывают две ситуации; оно показывается оранжевой строкой
 `Warning` и сообщается при выборе предмета:
 
-- у предмета есть ручной футпринт `MultihexLines`, который предупреждение
-  называет переопределением бокса, поэтому механика игнорирует бокс, а полосы
-  продолжают ему следовать;
+- у предмета есть ручной футпринт `MultihexLines`, который заменяет футпринт
+  бокса, поэтому механика игнорирует бокс, а полосы продолжают ему следовать;
 - спрайт выходит за проекцию бокса больше чем на 25 процентов её ширины по
   горизонтали или высоты по вертикали. Прямоугольник спрайта — это его обрезанный
   прямоугольник вида, если он у спрайта есть, поэтому прозрачные поля не

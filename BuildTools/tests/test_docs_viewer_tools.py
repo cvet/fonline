@@ -229,7 +229,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             "`Windows -> Geometry viewer`",
             "`Baking.FootprintCoverage`",
             "`<name>.Tests`",
-            "`MultihexLines` override",
+            "`Manual MultihexLines`",
             "instance `MultihexLines` or `Offset`",
             "`SpriteGeometry` baker",
         ):

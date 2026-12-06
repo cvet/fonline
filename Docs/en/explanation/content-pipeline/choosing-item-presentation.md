@@ -13,7 +13,7 @@ A map item such as furniture, a container, a wall, a prop or a parked vehicle ne
 - **Without geometry.** One plain picture per prototype, one prototype per facing, a manual `MultihexLines` or `MultihexMesh` footprint, the prototype `Offset`, and the item drawn as one sprite, with `DrawFlatten`, tiles and drawn footprint copies where they help.
 - **With geometry.** A `.fofrm` picture with `Box = Width Depth Height [Yaw]` and one `[Angle N]` section per view. The item `Dir` selects the view, the engine computes the footprint and the draw strips, the Mapper rotates the item and shows geometry layers, and GeometryViewer reviews the result.
 
-The Mapper and GeometryViewer label a manual footprint on a geometry item `MultihexLines override`; this page and the guides call the whole route a manual `MultihexLines` footprint.
+The Mapper and GeometryViewer show a manual footprint on a geometry item as `Footprint source`: `Manual MultihexLines`.
 
 ## Source paths inspected
 

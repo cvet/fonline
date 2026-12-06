@@ -853,7 +853,7 @@ TEST_CASE("GeometryViewerUsesTheEffectiveFootprintOfAPrototype")
 
         REQUIRE(viewer.GetTryOnError().empty());
         CHECK(viewer.IsFootprintOverridden());
-        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "MultihexLines override");
+        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "Manual MultihexLines");
 
         // The recomputed angles differ, yet the game claims the override hexes either way
         CHECK_FALSE(SameAngle(viewer.GetResolvedGeometry()->Angles[0], bench_geometry->Angles[0]));
@@ -1365,7 +1365,7 @@ TEST_CASE("GeometryViewerShowsAPrototypeWithAPictureOfItsOwn")
         CHECK(viewer.GetAngleIndex() == 1);
         CHECK(viewer.GetBakedGeometry() == angle_geometry);
         CHECK(viewer.IsFootprintOverridden());
-        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "MultihexLines override");
+        CHECK(FindRow(viewer.GetInfoRows(), "Footprint source") == "Manual MultihexLines");
 
         // The override claims two hexes at every angle, where the picture claims one at its first angle
         REQUIRE(viewer.GetAngleHexCounts().size() == 3);

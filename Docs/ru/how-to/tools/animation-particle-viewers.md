@@ -5,7 +5,7 @@ locale: ru
 document_id: viewer-tools
 permalink: /Docs/ru/how-to/tools/animation-particle-viewers.html
 ---
-<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"500a005e8e161e9cb48b3ae6ff81dcc044c857cec67af46f66fe5a0c88e4b8fa"} -->
+<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"88db342c12e5f97a1cb880039f6eff937bc28c169acdb38b81dc3a88c16aec6d"} -->
 # Просмотр анимации и частиц
 
 > Документация движка по специализированным инструментам AnimationViewer,
@@ -342,10 +342,9 @@ Viewer перечисляет картинки с геометрией и исп
 - `Offset` прототипа сдвигает спрайт и входит в предупреждение о выходе спрайта
   за бокс;
 - ручной футпринт `MultihexLines` прототипа заменяет футпринт бокса
-  (`Footprint source` показывает `MultihexLines override`) и вызывает
+  (`Footprint source` показывает `Manual MultihexLines`) и вызывает
   предупреждение: механика тогда игнорирует бокс, а полосы по-прежнему следуют
-  ему. В подписях и предупреждении инструменты называют этот способ
-  `MultihexLines` override;
+  ему;
 - правило полос: тайл и сплющенный предмет не режутся на полосы, что называет
   строка `Strips` (`Whole (tile)`, `Whole (flattened)`, `Cut into N strips`,
   `Whole (single strip)`), и слои полос следуют ему.

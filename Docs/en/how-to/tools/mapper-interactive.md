@@ -291,8 +291,8 @@ that the method excludes.
 
 The Inspector of a selected item with geometry adds rows after `ProtoId`:
 `Angles` (the baked angles), `Set angle` (the `Dir`), `Effective angle` (the
-baked angle that serves it), `Footprint source` (`Box`, or `MultihexLines
-override` for a manual footprint), `Shift` (the ground and screen shift of the angle) and, only for a
+baked angle that serves it), `Footprint source` (`Box`, or `Manual
+MultihexLines` for a manual footprint), `Shift` (the ground and screen shift of the angle) and, only for a
 box turned by a non-zero yaw, `Box yaw` (the yaw in degrees). A `Geometry
 viewer` row below them has the **Open in Geometry Viewer** button of the
 [Geometry viewer](#geometry-viewer) section.
@@ -300,9 +300,9 @@ viewer` row below them has the **Open in Geometry Viewer** button of the
 Two situations raise a warning, shown as an orange `Warning` row and reported
 when the item is selected:
 
-- the item has a manual `MultihexLines` footprint, which the warning calls an
-  override of the box, so the mechanics ignore the box while the strips still
-  follow it;
+- the item has a manual `MultihexLines` footprint, which replaces the footprint
+  of the box, so the mechanics ignore the box while the strips still follow
+  it;
 - the sprite extends beyond the projection of the box by more than 25 percent of
   the projection's width horizontally, or of its height vertically. The sprite
   rectangle is its trimmed view rectangle when the sprite has one, so
