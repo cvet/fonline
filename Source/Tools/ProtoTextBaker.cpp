@@ -63,11 +63,11 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         bool check_result {false};
 
         for (const auto& lang_name : bake_languages.Languages) {
-            check_result |= _context->CheckOutput(strex("{}.Protos.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Items.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Critters.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Maps.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
-            check_result |= _context->CheckOutput(strex("{}.Locations.{}.fotxt-bin", _context->GetPackName(), lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Protos", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Items", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Critters", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Maps", lang_name), max_write_time);
+            check_result |= _context->CheckOutput(_context->GetTextOutputName("Locations", lang_name), max_write_time);
         }
 
         if (!check_result) {
@@ -76,6 +76,8 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     }
 
     auto engine {BakerServerEngine(*_context->GetBakedFiles())};
+    // Texts of a type the server does not declare belong to the sides that do; read only when such a section appears
+    optional<unordered_set<string>> all_side_sections {};
     hstring proto_rule_name {engine.Hashes.to_hashed_string("Proto")};
     hstring item_type_name {engine.Hashes.to_hashed_string("Item")};
     hstring critter_type_name {engine.Hashes.to_hashed_string("Critter")};
@@ -104,6 +106,14 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
                 type_name = section_type;
             }
             else {
+                if (!all_side_sections.has_value()) {
+                    all_side_sections = GetAllSidesProtoSectionNames();
+                }
+
+                if (all_side_sections->contains(section_name)) {
+                    continue;
+                }
+
                 throw ProtoTextBakerException("Invalid proto section name", section_name, file.GetPath());
             }
 
@@ -307,7 +317,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     // Save packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
         }
     }
 }

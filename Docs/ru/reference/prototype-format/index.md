@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-prototype-format-index","locale":"ru","source_path":"Docs/en/reference/prototype-format/index.md","source_sha256":"46bb35ac2f310b898cae7c6431a0211d05fb71282ec77406908b11f28a204c7a"} -->
+<!-- docs-translation: {"document_id":"generated-prototype-format-index","locale":"ru","source_path":"Docs/en/reference/prototype-format/index.md","source_sha256":"854b3036f56d1ca5d432d68489541dc3372d329c83aa3f48382f7524547eb7b2"} -->
 
 # Справочник формата прототипов
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Грамматика документируется для закреплённой ревизии движка. Конкретные типы сущностей, свойства, расширения файлов, ID и игровая семантика принадлежат проекту. |
 | Исходный манифест | [BuildTools/PrototypeFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PrototypeFormatInterface.json) |
-| Дайджест контракта | <code>0e21c70e07aaf1e795371516db2517e24a82faa27a9df4ca0732b1cbde2a1350</code> |
+| Дайджест контракта | <code>60e50438c497f09ebcc3d24ed9f244b4f0eaa1291facbc42785e4e960437276e</code> |
 
 | Справочник | Записей | Назначение |
 | --- | --- | --- |

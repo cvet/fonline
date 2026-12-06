@@ -63,10 +63,10 @@
       "syntax": "[<FixedType>]",
       "resolves_to": "A metadata type declared with ///@ FixedType",
       "stability": "experimental",
-      "description": "Declares a prototype-like fixed value defined by embedding-project metadata.",
+      "description": "Declares a prototype-like fixed value defined by embedding-project metadata. A section of a type declared only for other sides is skipped in this side's pack; a type no side declares is rejected.",
       "source": {
         "path": "Source/Tools/ProtoBaker.cpp",
-        "anchors": ["meta->IsFixedType(section_name)"]
+        "anchors": ["meta->IsFixedType(section_name)", "all_side_sections.contains(section_name)"]
       }
     },
     {

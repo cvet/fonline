@@ -206,6 +206,7 @@ void EquipResult(ident itemId, bool accepted)
 - The handler enters with the player and its controlled critter covered, which covers the critter's inventory, and `ChangeItemSlot` touches only that critter and its items. No `Game.Sync` is needed; a rule that reads another entity needs one ([Lock several entities for one action](cover-transactions.md)).
 - The client's check is a convenience. It runs on data the client owns, and a modified client can skip it, which is why the server repeats it on its own data.
 - Observers see an equipped item only when `Critter.CritterSlotSendData` has `true` at its index; the owner receives every enabled slot.
+- The same rule covers an item that travels with an observed event: `Player::Send_MoveItem` and `Player::Send_Action` give an observer the moved or context item only when `Item::CanSendItem(true)` holds for it, and send the slot change or action without the item otherwise.
 
 ## Persistence and migration
 

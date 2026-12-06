@@ -82,6 +82,8 @@ public:
     [[nodiscard]] auto GetGlobalMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _globalMapCritters; }
     [[nodiscard]] auto GetGlobalMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _globalMapCritters; }
     [[nodiscard]] auto GetCurLang() const noexcept -> const TextPack& { return _curLang; }
+    [[nodiscard]] auto GetDeliveredTexts() const noexcept -> const TextPack& { return _deliveredTexts; }
+    [[nodiscard]] auto GetCurLangPack(TextPackKey key) const -> const TextPack&;
     [[nodiscard]] auto GetLangPack(string_view lang_name) -> const TextPack&;
     [[nodiscard]] auto IsVideoPlaying() const noexcept -> bool { return !!_video || !_videoQueue.empty(); }
     [[nodiscard]] auto GetCurPlayer() noexcept -> nptr<PlayerView> { return _curPlayer; }
@@ -155,6 +157,10 @@ public:
     // Runs after the client transport connection closes
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnDisconnected);
+    // Runs when the server has replaced the texts it delivered with their translation into the language the client
+    // switched to; text resolved from them earlier is in the previous language
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnServerTextsReplaced);
     // Runs when the server accepts login and the client receives the login-success message
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLoginSuccess);
@@ -399,6 +405,7 @@ protected:
     void HandleUnresolvedHash(hstring::hash_t hash);
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
+    void Net_SendLanguage();
     void Net_SendDir(ptr<CritterHexView> cr);
     void Net_SendMove(ptr<CritterHexView> cr);
     void Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, float32_t lease_distance);
@@ -409,6 +416,7 @@ protected:
     void Net_OnDisconnect();
     void Net_OnInitData();
     void Net_OnHashList();
+    void Net_OnTextList();
     void Net_OnLoginSuccess();
     void Net_OnAddCritter();
     void Net_OnRemoveCritter();
@@ -470,6 +478,9 @@ protected:
     bool _connectionRequest {};
     EventUnsubscriber _eventUnsubscriber {};
     TextPack _curLang {make_ptr(&Hashes)};
+    string _reportedLangName {};
+    // Entries of the collections the server keeps to itself, in the language this connection reads
+    TextPack _deliveredTexts {make_ptr(&Hashes)};
     vector<pair<string, TextPack>> _langPackCache {};
 
     atomic_mutex _allEntitiesLocker {};

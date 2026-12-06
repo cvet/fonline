@@ -46,6 +46,26 @@ TEST_CASE("TextBaker")
         CHECK_FALSE(rig.Outputs.at("CorePack.Game.engl.fotxt-bin").empty());
     }
 
+    SECTION("BakesServerTextCollectionsForTheServerAlone")
+    {
+        TestRig rig {};
+        OverrideSetting(rig.Settings.Baking.ServerTextCollections, vector<string> {"Dialogs"});
+        rig.AddSourceFile("Game.engl.fotxt", "{1}{}{Hello wasteland}\n", 7);
+        rig.AddSourceFile("Dialogs.engl.fotxt", "{Speech 1}{}{Halt}\n", 7);
+
+        TextBaker baker {rig.MakeContext("CorePack")};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        REQUIRE(rig.Outputs.size() == 2);
+        CHECK(rig.Outputs.contains("CorePack.Game.engl.fotxt-bin"));
+        CHECK(rig.Outputs.contains("CorePack.Dialogs.engl.fotxt-bin-server"));
+
+        // Only the server reads the second extension, so the client never loads those entries
+        auto context {rig.MakeContext("CorePack")};
+        CHECK(context->GetTextOutputName("Dialogs", "russ") == "CorePack.Dialogs.russ.fotxt-bin-server");
+        CHECK(context->GetTextOutputName("Game", "russ") == "CorePack.Game.russ.fotxt-bin");
+    }
+
     SECTION("SetupBakersReturnsRequestedBaker")
     {
         TestRig rig {};

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"8e67473174945e2e5117b2588bbd8ceb15c95d74c5fbf2dc7c6c77aeee517780"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"d5d1e199627254805b427937fbc92aa94acaaba2fa23d1f39e3bc26d37ce05dc"} -->
 
 # Команды вспомогательных CLI
 
@@ -1736,6 +1736,43 @@ options:
   --manifest FILENAME   also write (or verify) one manifest of every selected file at the directory root, for example SHA256SUMS
   --no-sidecars         write or verify only the manifest; requires --manifest
   --verify              compare existing sidecars and manifest with the current file bytes instead of writing them
+```
+
+<a id="entry-helper-cli-symbolize-stack-3fc5a73901"></a>
+## Символизация стеков
+
+Разрешает кадры «модуль+смещение» и «токен метаданных», которые присылает клиент без символов, по символам его сборки.
+
+- Стабильный ID: `helper-cli.symbolize-stack`
+- Программа: `symbolize_stack.py`
+- Владелец: `build-release`
+- Аудитория: `release-operator`, `game-developer`, `engine-contributor`
+- Владелец вызова: операторы релизов и разработчики, разбирающие отчёты игроков, по каталогу ClientSymbols серверного пакета той же сборки
+- Исходный парсер: [BuildTools/symbolize_stack.py](https://github.com/cvet/fonline/blob/master/BuildTools/symbolize_stack.py)
+
+### Аргументы верхнего уровня
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-symbolize-stack-argument-trace-b73477c859"></a><code>helper-cli.symbolize-stack.argument.trace</code> | <code>trace</code> | <code>positional</code> | нет | <code>?</code> | - | - | текст с одним или несколькими стеками, например лог клиента; без параметра читается стандартный ввод |
+| <a id="entry-helper-cli-symbolize-stack-argument-symbols-ed8dc7fdad"></a><code>helper-cli.symbolize-stack.argument.symbols</code> | <code>--symbols</code> | <code>option</code> | да | <code>1</code> | - | - | каталог, в котором рекурсивно ищутся бинарники, PDB и сборки, например ClientSymbols серверного пакета; можно повторять |
+| <a id="entry-helper-cli-symbolize-stack-argument-llvm-symbolizer-418757c796"></a><code>helper-cli.symbolize-stack.argument.llvm_symbolizer</code> | <code>--llvm-symbolizer</code> | <code>option</code> | нет | <code>1</code> | - | - | исполняемый файл llvm-symbolizer для нативных кадров; без параметра ищется в PATH |
+
+### Точный вывод `--help` верхнего уровня
+
+```text
+usage: symbolize_stack.py [-h] --symbols DIRECTORY [--llvm-symbolizer PATH] [trace]
+
+Resolve module-offset and metadata-token frames of a stack trace with the symbols of its build.
+
+positional arguments:
+  trace                 text holding one or more stack traces, such as a client log; standard input when omitted
+
+options:
+  -h, --help            show this help message and exit
+  --symbols DIRECTORY   directory searched recursively for binaries, PDBs and assemblies, such as ClientSymbols of a server package; repeatable
+  --llvm-symbolizer PATH
+                        llvm-symbolizer executable for native frames; found on PATH when omitted
 ```
 
 <a id="entry-helper-cli-project-version-52ce8849a0"></a>

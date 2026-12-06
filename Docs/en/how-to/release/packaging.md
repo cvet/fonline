@@ -167,7 +167,7 @@ cmake --build Build/release-host --config Release --target MakePackage-ReleaseWi
 
 Do not run several platform entries from one package ID unless all of their compiled inputs are available in the same `FO_OUTPUT_PATH`. Separate package IDs make cross-build ownership and failures easier to audit.
 
-The packager patches reserved data regions after linking. It embeds resources and the selected baked config, writes the packaged build name, and may adjust PE PDB paths. It does not generate or execute code in those reserved regions. Signing, when configured, happens after patching and before archives or installers are emitted.
+The packager patches reserved data regions after linking. It embeds resources and the selected baked config, writes the packaged build name, and points PE images at a sibling PDB by name, without the build-machine path. It does not generate or execute code in those reserved regions. Signing, when configured, happens after patching and before archives or installers are emitted.
 
 Each embedded-data or configuration patch locates the first matching marker, checks the payload size and reservation bounds, and writes only that fixed-size region in place. The binary length and surrounding bytes stay unchanged; missing markers, oversized payloads and truncated reservations fail before that field is modified. This is a per-field guard, not an atomic transaction across all package patches. The packaged-name field uses its own fixed-size write and NUL padding. `BuildTools/tests/test_package_internal_config.py` checks the combined three-field result, variant configuration, first-marker selection and invalid fields that leave the input intact.
 
@@ -311,6 +311,8 @@ and absence of unrequested sibling names before signing or publishing.
 ### Server, service, and daemon
 
 A server package includes server resources and client update resource packs. When matching client runtime libraries are available, it also stages platform runtime payloads used by the updater. Review [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md) before publishing a server whose clients self-update.
+
+Client packages and the staged payloads carry no symbols: the packager leaves PDBs out and strips ELF client binaries with `llvm-strip`, `strip` or the tool named by `FO_STRIP`. The server package keeps the unstripped client binaries, their PDBs and the client script symbols in `ClientSymbols/`, which no process loads. Archive that directory with the package: a player's report resolves only against the symbols of the same build, through [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).
 
 `Service` and `Daemon` are binary variants, not deployment systems. The game must version and test:
 

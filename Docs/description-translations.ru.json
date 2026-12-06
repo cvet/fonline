@@ -4266,6 +4266,10 @@
           "source_sha256": "703454eeb2bdac4758a34b562edb007118082de1299e501ada2577202223b960",
           "translation": "Перед следующим OnLoop сообщает ограниченную сводку превышений времени выполнения скрипта."
         },
+        "/symbols/@id=script.event.client.Game.OnServerTextsReplaced/description": {
+          "source_sha256": "908a178a5b480d9afa56c1eeeaa009fc25e860594d7c1c126e18e075237d055e",
+          "translation": "Выполняется, когда сервер заменил доставленные им тексты переводом на язык, на который переключился клиент; текст, полученный из них раньше, остался на прежнем языке"
+        },
         "/symbols/@id=script.event.client.Game.OnStart/description": {
           "source_sha256": "bd39c95ba2234ac90659a7e31caaaf51eb531d813d9c370813a7d27b32894f90",
           "translation": "Однократно выполняется после завершения инициализации клиента."
@@ -5095,16 +5099,16 @@
           "translation": "Возвращает вариант текста текущего языка для ключа по индексу с нуля; выход за диапазон даёт пустую строку, а отрицательный индекс вызывает исключение."
         },
         "/symbols/@id=script.method.client.Game.GetText%23513ec7ba7fb47b7c/description": {
-          "source_sha256": "338bec2f0a1d0690dd6440a71307f7b2cfe4fa41a58f807ea2683c3fc6664a05",
-          "translation": "Возвращает равномерно случайный текстовый вариант запрошенного языкового пакета; при пустом или текущем имени использует текущий пакет, остальные загруженные пакеты кеширует"
+          "source_sha256": "453805beb3c1087a3c00c73455de3633aa5e5ace70cc645702b9c40d36930d26",
+          "translation": "Возвращает равномерно случайный текстовый вариант запрошенного языкового пакета; при пустом или текущем имени использует текущий пакет, остальные загруженные пакеты кеширует; тексты, доставленные сервером, есть только в текущем языке"
         },
         "/symbols/@id=script.method.client.Game.GetText%236f20bf83e45a6a6d/description": {
-          "source_sha256": "49e91617f797ba32c2fe9ae0c0702ab9932d091de3e08840a755f7fd377f0d2e",
-          "translation": "Возвращает равномерно случайный текстовый вариант текущего языка для ключа"
+          "source_sha256": "52e46371ff1a275c1275141ac618f3e641f4e8face33c3cc635d8d2f844f6d21",
+          "translation": "Возвращает равномерно случайный текстовый вариант текущего языка для ключа из запечённых пакетов или текстов, доставленных сервером"
         },
         "/symbols/@id=script.method.client.Game.GetTextCount/description": {
-          "source_sha256": "bed40a8bb69089c09427df69b85702110e0ab2326ca4cc425d44cdbfde5f5461",
-          "translation": "Возвращает число вариантов текста текущего языка, зарегистрированных для ключа."
+          "source_sha256": "73fad5bd38ea6611270ac5e03bf271a676bdb038df668d319c2e2eb4b9ea53e1",
+          "translation": "Возвращает число вариантов текста текущего языка, зарегистрированных для ключа, в запечённых пакетах или текстах, доставленных сервером"
         },
         "/symbols/@id=script.method.client.Game.GetTextInfo/description": {
           "source_sha256": "c005313589906fc1921552bc16cc64c6a4cf7e962d3465b47c19d144ab055966",
@@ -5159,8 +5163,8 @@
           "translation": "Проверяет попадание клиентской позиции в текущий кадр спрайта и возвращает false для неизвестного дескриптора."
         },
         "/symbols/@id=script.method.client.Game.IsTextPresent/description": {
-          "source_sha256": "af8a55b27a5e4e304e8c95a9077a962236e80a660be9be817d90cb3af26acf86",
-          "translation": "Возвращает, содержит ли текущий языковой пакет переданный текстовый ключ."
+          "source_sha256": "1baee97af1b8392cd7680c4f49af8f963771ad41114b1b7bfd48817f986d285a",
+          "translation": "Возвращает, содержит ли текущий язык переданный текстовый ключ в запечённых пакетах или текстах, доставленных сервером"
         },
         "/symbols/@id=script.method.client.Game.IsVideoPlaying/description": {
           "source_sha256": "799c817ea36342d83f9df6f25cb79c1a78b388807217ae39dbc5d848ff4da961",
@@ -10306,6 +10310,10 @@
           "source_sha256": "c5f0bcdce449a6108e365ad6a097523424836f7fc952d408a832cef7b52b0d7b",
           "translation": "Если true, эффекты Direct3D, кроме модельных, также содержат код для уровня 9.3, а сборка без 3D принимает устройства feature level 9.3; эффект, не укладывающийся в уровень 9.3, прерывает запекание"
         },
+        "/symbols/@id=setting.common.Baking.ExcludeContent/description": {
+          "source_sha256": "85e72826fc2f6261e33555ad03d99838abdbd378bbf92b0df2cfd34d830fac7d",
+          "translation": "Шаблоны glob входных файлов ресурсных пакетов, исключаемых из всех пакетов и сторон, относительно конфигурации, объявившей пакет; каждый должен совпасть с входным файлом, а включённый контент не должен ссылаться на исключённый."
+        },
         "/symbols/@id=setting.common.Baking.FilterResources/description": {
           "source_sha256": "c5c4c0f81be21df276e88fb9bc934209ee82be2a95fc4012acc3b597bcf49a78",
           "translation": "Если true, пакеты включают только необходимые ресурсы по типизированным корням и runtime-зависимостям; если false, включаются все доступные выходы текущих baker-ов"
@@ -10353,6 +10361,10 @@
         "/symbols/@id=setting.common.Baking.ResourcePackMinCompressGain/description": {
           "source_sha256": "1121119449f0a3a821492bc433765e465befe0c69c14be557d7fa808edac656f",
           "translation": "Минимальный процент уменьшения размера блока, при котором он сжимается вместо хранения без сжатия"
+        },
+        "/symbols/@id=setting.common.Baking.ServerTextCollections/description": {
+          "source_sha256": "ad219e230f4fadfbea9c58e57301a8cecf0be22d6ab4b10bb844eff86c6eb8c3",
+          "translation": "Коллекции текстов, запекаемые только для сервера; сервер доставляет их записи каждому клиенту на его языке перед первым сообщением, которое несёт их ключ"
         },
         "/symbols/@id=setting.common.Baking.SingleThreadBaking/description": {
           "source_sha256": "512a88fdecba368e21484023c0027693dde8b95bef2435c3c0f6c5506109502d",
@@ -10498,6 +10510,10 @@
           "source_sha256": "d00367ffd07cb131f486ae411542a076d6c09eb00338f2414c5da519bb426558",
           "translation": "Заставляет managed baker записывать stub-маркеры вместо компиляции сборок."
         },
+        "/symbols/@id=setting.common.ManagedScript.ClientDebugSymbols/description": {
+          "source_sha256": "27f1a7406aba341bff8e6ca636f1672ec8fd5d99dd56e67c5c1b9384eb5c52e2",
+          "translation": "Если false, клиентская сборка скриптов поставляется без отладочных символов, и игроки не получают путей к исходникам, имён локальных переменных и номеров строк; переносимый PDB остаётся в бейке для символизации вне клиента."
+        },
         "/symbols/@id=setting.common.ManagedScript.ClientPatchesEnabled/description": {
           "source_sha256": "3abbca1aa2f68a82b6ff63909121efa573e271d84c23b13af7f4ec4d817f5fdf",
           "translation": "Если true, клиент применяет патчи скриптов, присланные его сервером; каждый клиент читает собственную конфигурацию."
@@ -10505,6 +10521,10 @@
         "/symbols/@id=setting.common.ManagedScript.DeepTrackEntityWrappers/description": {
           "source_sha256": "45e85cf0088313e8edd5772f232059f2c27f5bdef65e9baf64262b418c41f5bd",
           "translation": "Дополнительно отслеживает каждую managed-обёртку сущности слабой ссылкой, чтобы при завершении назвать обёртки, всё ещё удерживающие нативную сущность; это стоит одной записи в словарь на обёртку, а число живых обёрток для отчёта сохраняется всегда."
+        },
+        "/symbols/@id=setting.common.ManagedScript.DefineConstants/description": {
+          "source_sha256": "0de9524f06f9be1c3830660c0732deb2e5ceabfc1b03842b9c1b9172f0ddd6e8",
+          "translation": "Символы условной компиляции, которые определяет каждая цель скриптов помимо TRACE и символа своей роли, например символ, не пускающий инструменты разработки в поставочную сборку."
         },
         "/symbols/@id=setting.common.ManagedScript.Dirs/description": {
           "source_sha256": "6671ace21111298582b86636c049bb7437a0c1c1ea13d835c53701f08f06b3ba",
@@ -15211,6 +15231,30 @@
           "source_sha256": "6aeee2d3b4305ee7df0f667dcb6167995fc56f1d323f672a021ced54ecbbf258",
           "translation": "Локальный Web-сервер"
         },
+        "/helpers/@id=helper-cli.symbolize-stack/description": {
+          "source_sha256": "388baf30470d341a10788304d71bd9b953587fc352782c961d881c0ae7ca9f20",
+          "translation": "Разрешает кадры «модуль+смещение» и «токен метаданных», которые присылает клиент без символов, по символам его сборки."
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.llvm_symbolizer/description": {
+          "source_sha256": "e9517fb41dcc69d478bac665740126c92f839c3c28cf3d658155a40f72bd58df",
+          "translation": "исполняемый файл llvm-symbolizer для нативных кадров; без параметра ищется в PATH"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.symbols/description": {
+          "source_sha256": "bd4c9f246e6f3112030076f0f80f9ac70223ea67f698d9171706b0031af81036",
+          "translation": "каталог, в котором рекурсивно ищутся бинарники, PDB и сборки, например ClientSymbols серверного пакета; можно повторять"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/global_arguments/@id=helper-cli.symbolize-stack.argument.trace/description": {
+          "source_sha256": "2543314ca086d3e745dfdc741ad21201b0f147aed5397c5628842d7da1554404",
+          "translation": "текст с одним или несколькими стеками, например лог клиента; без параметра читается стандартный ввод"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/invocation_owner": {
+          "source_sha256": "92d09d46df4c4c752076839aac1184e3b422db4758b52e4aab755fa37f3902fd",
+          "translation": "операторы релизов и разработчики, разбирающие отчёты игроков, по каталогу ClientSymbols серверного пакета той же сборки"
+        },
+        "/helpers/@id=helper-cli.symbolize-stack/name": {
+          "source_sha256": "c413e69a81a442e09995b083c7e9a572774a9a6bb95685595a6ca178984533e4",
+          "translation": "Символизация стеков"
+        },
         "/helpers/@id=helper-cli.windows7-import-check/description": {
           "source_sha256": "ba820e17a98ac121a047225dfce65e7b4649a494414fa69d5dfdaf4e227edc12",
           "translation": "Проверяет совместимость импортов слинкованных PE-файлов с Windows 7 и по запросу требует флаг большого адресного пространства у исполняемых файлов."
@@ -16975,8 +17019,8 @@
           "translation": "Считайте любую накопленную ошибку загрузки сущности или проверки свойства или ресурса ошибкой запекания карты."
         },
         "/rules/@id=map-format.rule.hidden-static-items/description": {
-          "source_sha256": "0bac9922946055b4f9b2231ac50e92f018e2129135a4afe3b0408102f7f86884",
-          "translation": "Строки его клиентских свойств всё равно хешируются, но запись предмета не создаётся."
+          "source_sha256": "34ca4b86ddf5f145d44b4b98e2db42372fb9dd95d60270811a3daae192d47c52",
+          "translation": "Ни запись предмета, ни строки его свойств не попадают в клиентские данные карты."
         },
         "/rules/@id=map-format.rule.hidden-static-items/name": {
           "source_sha256": "310ee1c291a83e22bf72a490f0a0bff9c37dbf816c4dffb8a4a0ca950870da61",
@@ -17107,8 +17151,8 @@
           "translation": "Используйте явные положительные ID, уникальные для всех секций Critter и Item одной карты."
         },
         "/rules/@id=map-format.rule.side-specific-bake/description": {
-          "source_sha256": "3c2e242bafc2f6a462e6ba110323e5b8ec4ae9ffe7bfd610f8c62232632454b9",
-          "translation": "Сервер получает существ и все предметы; клиент получает видимые статические предметы и все авторские строки серверной карты, без записей server entities или properties."
+          "source_sha256": "9d9d6a9a69db43488806a69bedb24548a4f86cca157bd0d2c9a4399ce9a103fd",
+          "translation": "Сервер получает существ и все предметы; клиент получает видимые статические предметы и только их строки, без server entities, записей properties и серверных строк."
         },
         "/rules/@id=map-format.rule.side-specific-bake/name": {
           "source_sha256": "8e528fa22cb6f1e762b5289f2b11ee8a514606ffab20f96a1a6cb3cdb295e42c",
@@ -20634,8 +20678,8 @@
           "translation": "Грамматика документируется для закреплённой ревизии движка. Конкретные типы сущностей, свойства, расширения файлов, ID и игровая семантика принадлежат проекту."
         },
         "/section_forms/@id=prototype-format.section.fixed-type/description": {
-          "source_sha256": "29c9e17a770c9a7a9ff99e70332683767a9201f3cdeadec53ed79537504ff005",
-          "translation": "Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта."
+          "source_sha256": "9c4e64e2c57bc9f9ae61dd06925de58406c922567256e64c8fab073e658742fc",
+          "translation": "Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта. Секция типа, объявленного только для других сторон, пропускается в pack этой стороны; тип, который не объявляет ни одна сторона, отклоняется."
         },
         "/section_forms/@id=prototype-format.section.fixed-type/resolves_to": {
           "source_sha256": "5dd8ca76c3e4b7d74b46e3e6411639bb3a722451740ffb16c7976f67a63e65eb",
@@ -21114,12 +21158,12 @@
           "translation": "Имя запечённого файла"
         },
         "/language_rules/@id=text-format.language.binary-name/rationale": {
-          "source_sha256": "3a681619472364a96a0feaba65cbc6c0be8f6d7fbf6dd2e9983abf453853628e",
-          "translation": "Позднее TextPack::LoadFromResources требует ровно три таких сегмента базового имени."
+          "source_sha256": "bf28888e88a143aa2f4e95f5d4261feb9fa801b30c4ba8ae4f3c63b446304d69",
+          "translation": "Позднее TextPack::LoadFromResources требует ровно три таких сегмента базового имени и загружает одно расширение; суффикс -server не пускает серверные коллекции текстов в пакеты клиента и маппера."
         },
         "/language_rules/@id=text-format.language.binary-name/requirement": {
-          "source_sha256": "442fb7d774c680ad1aacca9a0e92f6519d56080a7a640ebd553d72a0af8f0a56",
-          "translation": "Baker-ы исходного текста и текста прототипов создают <ResourcePack>.<TextPack>.<Language>.fotxt-bin."
+          "source_sha256": "db47cca50000e4c3719ea5bdb7a1d8f8e3b570c7975c60811079256db5e53043",
+          "translation": "Baker-ы исходного текста и текста прототипов называют каждый выход через BakingContext::GetTextOutputName: <ResourcePack>.<TextPack>.<Language>.fotxt-bin или с расширением fotxt-bin-server для пакета из Baking.ServerTextCollections."
         },
         "/language_rules/@id=text-format.language.default-source-required/name": {
           "source_sha256": "f5afde55d0d66e54c99b400d5e477a00d68484fe7ef211b6d7b1d72a848c7864",
@@ -21327,40 +21371,40 @@
           "translation": "FontFlag.NoColorize удаляет допустимые встроенные цветовые теги, отрисовывая все глифы базовым цветом."
         },
         "/runtime_methods/@id=text-format.runtime.change-language/behavior": {
-          "source_sha256": "67ea5e78e3b5084452126c0ca155774dd1153d66f0eb15bd4b0a3ba4ec5aac73",
-          "translation": "Загружает langName в текущий пакет клиента и обновляет текущее состояние языка, принадлежащее движку, не изменяя настроенную стартовую настройку Client.Language."
+          "source_sha256": "7e855f6fbeb152d2ec470bdbc1ae17074c439ae10aa81b008fd460a8ce90bb9f",
+          "translation": "Загружает langName в текущий пакет клиента и обновляет текущее состояние языка, принадлежащее движку, не изменяя настроенную стартовую настройку Client.Language. Во время соединения клиент сообщает серверу язык, на котором закончился кадр, и тот заново отправляет на нём все доставленные записи."
         },
         "/runtime_methods/@id=text-format.runtime.change-language/missing_behavior": {
           "source_sha256": "a6e187e4ae5c531fa7894033116e8ec7279c3e206bf696897eabffc17fac55df",
           "translation": "Engine не проверяет идентификатор, не применяет другой fallback и не вызывает callback проекта для обновления GUI."
         },
         "/runtime_methods/@id=text-format.runtime.get-count/behavior": {
-          "source_sha256": "3003287dc1387e4c24663f441f5fefafd8ccf254b4ab73052f85150394c2989e",
-          "translation": "Возвращает число вариантов, сохранённых под полным ключом."
+          "source_sha256": "4736ddd322cc81b50ce2ec7f118f4d44d236ded1344649d324baa7cfdab07f72",
+          "translation": "Возвращает число вариантов, сохранённых под полным ключом; на клиенте для ключа, которого нет в запечённых пакетах, учитывается запись, доставленная сервером."
         },
         "/runtime_methods/@id=text-format.runtime.get-count/missing_behavior": {
           "source_sha256": "28b3f381dc044a0eaabdcb945f72b5f98d65daf6a5ce0bba138b8fb5defd0750",
           "translation": "Возвращает ноль при отсутствии ключа."
         },
         "/runtime_methods/@id=text-format.runtime.get-current-text/behavior": {
-          "source_sha256": "8bdb4c238619b78eb9a5d1bca6cf7f565c69cd3305f7bb5e7ad90f8f3cc3e7fa",
-          "translation": "Возвращает случайный вариант текущего клиентского языка с равными вероятностями; единственный вариант возвращается непосредственно."
+          "source_sha256": "f0851576a4408ecb1d78eb18f0648a92caa0c1ad3cebc178c6e2aa71861a2946",
+          "translation": "Возвращает случайный вариант текущего клиентского языка с равными вероятностями; единственный вариант возвращается непосредственно. Ключ, которого нет в запечённых пакетах текущего языка, читается из записей, доставленных сервером."
         },
         "/runtime_methods/@id=text-format.runtime.get-current-text/missing_behavior": {
           "source_sha256": "ff62b56c2cd974242c614b4579c9c1ec2e8a306601577182a4b463a62d48f247",
           "translation": "Отсутствующий ключ возвращает пустую строку."
         },
         "/runtime_methods/@id=text-format.runtime.get-indexed-text/behavior": {
-          "source_sha256": "647c6f2a539ff22c2fdf51472b07e0bc4e89fd14740103f58f0837300a1d9f88",
-          "translation": "Возвращает вариант из текущего языка клиента, выбранный textIndex по индексу с нуля."
+          "source_sha256": "f86c9ab5c4b43bc34e3a41a8d1fef026bddac48583a9bc1cf6e0b6e39f38d064",
+          "translation": "Возвращает вариант из текущего языка клиента, выбранный textIndex по индексу с нуля, а для ключа, которого нет в запечённых пакетах, — из записей, доставленных сервером."
         },
         "/runtime_methods/@id=text-format.runtime.get-indexed-text/missing_behavior": {
           "source_sha256": "54eee424a2977efb7666049f37c687d97f7b4dabc4ed3b0856413ffe7383d01c",
           "translation": "Отсутствующий ключ или выход за диапазон возвращает пустую строку; отрицательный индекс вызывает исключение."
         },
         "/runtime_methods/@id=text-format.runtime.get-language-text/behavior": {
-          "source_sha256": "839954b4e1f7631a8735e345a15d42b088bf8598a68c4494d58828886f541eec",
-          "translation": "Пустой langName или текущий язык используют текущий пакет; другой langName загружает и кеширует указанный пакет. Его варианты выбираются случайно с равными вероятностями."
+          "source_sha256": "e0617d7505c786b388c801242ef1e98bf52167e349a327b953dbda34541d7ba2",
+          "translation": "Пустой langName или текущий язык используют текущий пакет и записи, доставленные сервером; другой langName загружает и кеширует указанный пакет без доставленных записей. Его варианты выбираются случайно с равными вероятностями."
         },
         "/runtime_methods/@id=text-format.runtime.get-language-text/missing_behavior": {
           "source_sha256": "b00677854a19946bff0e20f017fc8cd74f9c35a646e4bb8c5317cc6f055e8e0b",
@@ -21375,20 +21419,28 @@
           "translation": "Неприменимо."
         },
         "/runtime_methods/@id=text-format.runtime.is-present/behavior": {
-          "source_sha256": "327d1896ea7b6b88a4b949ff73f2ca4c6ba854ed5c874227663b53468d65d630",
-          "translation": "Сообщает, существует ли хотя бы один вариант под полным ключом."
+          "source_sha256": "0178191b36a060bff8ceea96be3842b10169add6a6ab34531cb9ae5a79bf85b0",
+          "translation": "Сообщает, существует ли хотя бы один вариант под полным ключом; на клиенте — в запечённых пакетах или в записях, доставленных сервером."
         },
         "/runtime_methods/@id=text-format.runtime.is-present/missing_behavior": {
           "source_sha256": "3734e4e75ad3686ed176db9deb245e3ca98264ed8d237f309bebcbedab719e19",
           "translation": "Возвращает false при отсутствии ключа."
         },
         "/runtime_methods/@id=text-format.runtime.server-boundary/behavior": {
-          "source_sha256": "3454ae43ddcafaaab70d9b4bb5be1037595305b2b9962bef1a53d619e499f648",
-          "translation": "Сервер загружает один пакет из настроенного стартового значения Client.Language и предоставляет запросы наличия и количества."
+          "source_sha256": "510db6cf7ad86cc5cbbd29de560c073955cac9189af166555b4c5439c56e4381",
+          "translation": "Сервер загружает один пакет из настроенного стартового значения Client.Language, объединённый с серверными коллекциями текстов этого языка, и предоставляет запросы наличия и количества."
         },
         "/runtime_methods/@id=text-format.runtime.server-boundary/missing_behavior": {
           "source_sha256": "f1350da944cd659524deffe68cc4a32a2618d6dfaccce27632b88881c47563a9",
           "translation": "В API Engine нет server script overload Game.GetText."
+        },
+        "/runtime_methods/@id=text-format.runtime.server-text-delivery/behavior": {
+          "source_sha256": "adc5d480ae3fafaa7467fd90986c5d0dad8fc7fcf01de8ec041e7a126bde5e5a",
+          "translation": "Сервер загружает пакеты Baking.ServerTextCollections для каждого языка бейка и отправляет соединению каждую запись один раз, на сообщённом им языке, в NetMessage::TextList перед первым сообщением, аргументы удалённого вызова, синхронизируемые свойства или обновления свойств которого несут её TextPackKey. Клиент сообщает язык через NetMessage::SendLanguage после рукопожатия и в начале кадра, следующего за ChangeLanguage на другой язык; сервер отвечает одним заменяющим списком, после которого клиент вызывает OnServerTextsReplaced. Соединению доступно десять смен в минуту; запрос сверх них ждёт следующей минуты, а более поздний запрос заменяет ждущий."
+        },
+        "/runtime_methods/@id=text-format.runtime.server-text-delivery/missing_behavior": {
+          "source_sha256": "41a36ed6180f48c9cffba960cd9f67a3f5fa1754586f27b2f3cceeeca666fb7d",
+          "translation": "Ключ, который сервер ни разу не отправил типизированным, пакет другого языка и маппер доставленных записей не видят; запись без текста на языке соединения приходит пустой; доставленные записи очищаются при разрыве соединения."
         },
         "/scope/excluded": {
           "source_sha256": "b9ad4823d09d0268b4086bcca46bc5f03b7de00db2a5a92a1fe62d9df86dfcc4",
@@ -21400,12 +21452,13 @@
           ]
         },
         "/scope/included": {
-          "source_sha256": "f5be3e628876976a93afae151be0797f3f6b5126ad4a6d140355d55321fb41e9",
+          "source_sha256": "428f19362ae643ada7adc07ad459d9f14926aa315769816417439c317f7654f7",
           "translation": [
             "имена файлов .fotxt, синтаксис полей в фигурных скобках, многострочные значения, структурированные ключи и повторяющиеся варианты",
             "порядок BakeLanguages, инкрементальное повторное запекание, нормализация языков при запекании и имена бинарных выходов",
             "поля $Text прототипов, наследование, маршрутизация выходных пакетов, декодирование escape-последовательностей и валидация",
-            "клиентские и серверные поверхности script lookup, переключение языка и встроенные цветовые теги рендерера"
+            "клиентские и серверные поверхности script lookup, переключение языка и встроенные цветовые теги рендерера",
+            "серверные коллекции текстов, которые запекаются только для сервера, и их доставка клиентам по соединениям"
           ]
         },
         "/scope/support_note": {
