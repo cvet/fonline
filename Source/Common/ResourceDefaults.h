@@ -95,8 +95,6 @@ namespace ResourceExtensions
     inline constexpr string FomapBinServer {"fomap-bin-server"};
     inline constexpr string FomapBinClient {"fomap-bin-client"};
     inline constexpr string FotxtBin {"fotxt-bin"};
-
-    // A collection listed in Baking.ServerTextCollections takes this extension, which packages leave out of the client
     inline constexpr string FotxtBinServer {"fotxt-bin-server"};
 
     // Baked output of one pack: the pack name, a dot and the extension

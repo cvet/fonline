@@ -142,7 +142,6 @@ private:
     auto EqualRange(TextPackKey key) const -> pair<size_t, size_t>;
 
     ptr<hash_resolver> _hashResolver;
-
     // Kept in key order so serialization and iteration match what the node tree produced, but as one block:
     // a lookup is a binary search over contiguous memory rather than two walks down a tree of separate nodes
     vector<pair<TextPackKey, string>> _strData {};
