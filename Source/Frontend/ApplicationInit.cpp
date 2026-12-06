@@ -221,7 +221,13 @@ static void SetupExceptionCallback(bool show_message_on_exception)
         }
 
         if (show_message_on_exception || (!packaged && (fatal_error || !IsAppInitialized()))) {
-            Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
+            // A stripped build shows the error alone: its stack is module offsets, which only the log needs
+            if (stack_trace::has_own_symbols()) {
+                Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
+            }
+            else {
+                Application::ShowErrorMessage(message, "", fatal_error);
+            }
         }
     });
 }

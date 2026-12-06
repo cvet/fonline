@@ -8,11 +8,11 @@ permalink: /Docs/en/how-to/content/model-animation.html
 
 # Model Animation Metadata and Duration
 
-This guide documents the reusable FOnline contract that maps authored model-animation sources and `(state, action)` pairs into the client runtime rig and common effective-cycle metadata. It follows the current source loader, converter, `ModelInfoBaker`, client lookup, common metadata registration, script exports, and engine tests. An embedding project may define its own model names, animation enum usage, gameplay timing, and fallback policy, but it should not reimplement the engine lookup or parse private baked payloads.
+This guide documents the reusable FOnline contract that maps authored model-animation sources, their clip events and `(state, action)` pairs into the client runtime rig and common effective-cycle metadata. It follows the current source loader, converter, `ModelInfoBaker`, client lookup, common metadata registration, script exports, and engine tests. An embedding project may define its own model names, animation enum usage, gameplay timing, and fallback policy, but it should not reimplement the engine lookup or parse private baked payloads.
 
 ## Contract status
 
-This is the Engine-owned production contract for `.fo3d` animation tuples, authored playback speed, one-step aliases, canonical rig conversion, effective-duration metadata, and typed duration lookup. Engine source and tests are normative. Last Frontier and FOnline TLA are discovery and compatibility evidence only; their assets, enum policy, timing policy, and historical tokens do not extend the grammar.
+This is the Engine-owned production contract for `.fo3d` animation tuples, authored playback speed, one-step aliases, canonical rig conversion, authored clip events, effective-duration metadata, and typed duration and event lookup. Engine source and tests are normative. Last Frontier and FOnline TLA are discovery and compatibility evidence only; their assets, enum policy, timing policy, and historical tokens do not extend the grammar.
 
 The contract is independently usable without either project checkout. Project evidence is recorded in `BuildTools/ExternalProjectEvidence.json`, while this page re-derives every promoted claim from current Engine source and tests.
 
@@ -20,7 +20,7 @@ The contract is independently usable without either project checkout. Project ev
 
 The owning sources are:
 
-- `Source/Tools/ModelSourceLoader.*` for source skeleton/TRS/clip extraction, validation, and per-bake single-flight caching;
+- `Source/Tools/ModelSourceLoader.*` for source skeleton/TRS/clip/event extraction, validation, and per-bake single-flight caching;
 - `Source/Tools/ModelAnimationConverter.*` and `Source/Common/ModelAnimationData.*` for canonical compatibility analysis, Ozz conversion, and the versioned runtime-rig wire contract;
 - `Source/Tools/ModelInfoBaker.cpp` for `.fo3d` animation tokens, dependency and geometry validation, effective-duration calculation, alias materialization, `LFMODINF`/`LFOZZRIG`, and `ModelAnimationInfo.foinfo` output;
 - `Source/Client/ModelInformation.*`, `ModelAnimation.*`, and `ModelInstance.*` for strict rig loading, one-step alias lookup, timeline/sampling/pose ownership, and loaded-instance duration queries;
@@ -48,6 +48,28 @@ A non-frozen turn completes after the remaining clip duration from its selected 
 
 `Animation.PreviewStateAnim` and `Animation.PreviewActionAnim` default to 0/0. Mapper and AnimationViewer use this exact pair. `ModelInfoBaker` prefers its bounds, then the first available clip bounds (or static bounds without clips); no numeric pair is recognized as an idle posture. The baking report counts exact selections as `viewBoundsPreview`. Projects that require a familiar preview must configure its pair explicitly.
 
+## Authored clip events
+
+An animation clip may carry named moments: a foot touching the ground, a muzzle flash, a sound cue. They belong to
+the clip, so every state/action pair that plays it, every playback speed and every reversed binding meets them at
+the right pose without per-model constants in scripts.
+
+The source is the user string property `AnimationEvents` of an FBX animation stack. Its value lists entries
+`Name[:Bone]@Seconds` separated by `;`; seconds count from the start of the stack. The name and the optional bone
+are UTF-8 tokens without whitespace, control characters or the `:`, `@`, `;` and `|` separators. The bone names the
+node that gives the event its point and must exist in the same source file; an event without a bone has no point.
+Whitespace around entries and empty entries are ignored, and entries are sorted by time.
+
+```text
+FootstepL:L_Toes@0.4;FootstepR:R_Toes@0.833;Shot@0.25
+```
+
+`ModelSourceLoader` rejects a malformed entry, a time outside `[0, duration]` and an unknown bone. The converter
+keeps the events with their clip in the runtime rig (schema 2 of `LFOZZRIG`), and `ModelInfoBaker` writes every
+materialized pair's events into `ModelAnimationInfo.foinfo` as a phase of the pair's cycle in playback order. A
+reversed binding (`~clip`) meets an authored time `t` at `duration - t`; `AnimSpeed` changes the pair duration but
+not the phase. How a project authors the property belongs to its export pipeline.
+
 ## Runtime timeline and phase callbacks
 
 For a non-negative elapsed step, each enabled controller track advances by the
@@ -65,15 +87,26 @@ the final pose instead of wrapping to the first. Reverse playback holds the oppo
 authored endpoint. `Freeze` at normalized time 1 selects that exact endpoint. The
 looping choice follows each track through transitions and into the runtime pose.
 
-Callbacks use the interval strictly after the previous position through the new
+Clip events use the interval strictly after the previous position through the new
 position, including its endpoint. Seeking to a later start does not replay earlier
-phases. A completed one-shot may fire phase 1, but it does not fire phase 0 as a new
-cycle. Re-posing an unchanged position does not repeat callbacks. A looping callback
-fires once per displayed advance if its phase was crossed, even when that advance
-spans several cycles; it does not synthesize one invocation per missed cycle.
+events. A completed one-shot may reach an event at its end, but it does not reach an
+event at time 0 as a new cycle. Re-posing an unchanged position does not repeat
+events. A looping event fires once per displayed advance if its time was crossed,
+even when that advance spans several cycles; it does not synthesize one invocation
+per missed cycle.
+
+Only the current track of a controller reaches events; a track fading out during a
+transition does not, so a clip change never repeats an event. While the movement
+overlay plays (a model with `RotationBone`), an event whose bone is one of
+`Render.LegBones` comes from the movement track, because the legs follow its pose;
+every other event comes from the body track. The same leg event of a body clip is
+therefore not repeated, and a step still arrives while the body plays another
+action. A model instance reports the reached events of its own clips through its
+animation-event callback; the client forwards those of critter models to the
+script event `OnCritterAnimationEvent`.
 
 A negative elapsed step retains the existing backward clock and endpoint event
-evaluation; it does not reconstruct removed events or fire forward phase callbacks.
+evaluation; it does not reconstruct removed events or reach clip events.
 Timeline and track times retain nanosecond precision, and an invalid advance leaves
 all tracks and their event clock unchanged. These presentation contracts do not
 define server attack timing, damage or visibility policy.
@@ -167,7 +200,7 @@ With a 1-second base clip, input `(0, 3)` resolves once to `(1, 5)` and therefor
 4. materializes input tuples with the one-step alias rules above;
 5. writes model sections in deterministic source-path order.
 
-The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations. Bounds schema version 2 also carries aggregate model bounds, project-selected preview view bounds, and parallel per-animation bounds arrays. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
+The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations, and `Events` carries the clip events of each pair with their cycle phases. Bounds schema version 2 also carries aggregate model bounds, project-selected preview view bounds, and parallel per-animation bounds arrays. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
 
 The behavior does not branch on resource `PackName`: any resource pack that selects `ModelInfo` can produce the table. Put the resulting pack on every runtime side that calls the common duration API. A common setup ships model metadata to server and client while keeping client-only mesh, texture, and rendering assets in client packs.
 
@@ -177,11 +210,11 @@ If the selected source set contains no concrete `.fo3d` files, no duration metad
 
 `ModelInformation` strictly loads one immutable canonical skeleton, clip set, binding table, remaps, presence/nearest data, and rest-pose contract from the required rig payload. It rejects old unversioned model-info data, missing/partial rigs, identity mismatches, malformed counts, and trailing data; there is no fallback to a legacy pose evaluator. `ModelAnimation` keeps Ozz objects behind the Engine-owned runtime interface, while each `ModelInstance` owns mutable controller timelines, sampled pose buffers, world matrices, linked children, and procedural overrides. Shared `ModelHierarchy` data remains physical mesh topology and never receives mutable pose output.
 
-Controller durations, positions, event times and instance elapsed time use `timespan`. Advance validates all tracks before mutation and keeps end-of-step speed/event ordering. Callbacks retain the two endpoint-cycle checks, at most once per update; they do not replay skipped middle cycles. Runtime clip/Ozz sampling DTOs and GPU absolute time use seconds only at their adapters. Instance duration queries preserve nanoseconds; common baked metadata retains whole milliseconds.
+Controller durations, positions, event times and instance elapsed time use `timespan`. Advance validates all tracks before mutation and keeps end-of-step speed/event ordering. Clip events retain the two endpoint-cycle checks, at most once per update; they do not replay skipped middle cycles. Runtime clip/Ozz sampling DTOs and GPU absolute time use seconds only at their adapters. Instance duration queries preserve nanoseconds; common baked metadata retains whole milliseconds.
 
 At the sampling adapter, track position retains double precision until cycle wrapping. Only the wrapped sample time converts to float precision for Ozz. This keeps a frozen position just before the clip endpoint from rounding up to a full cycle and wrapping to the first pose.
 
-`BaseEngine` registers `ModelAnimationInfo.foinfo` during startup after prototypes and before metadata registration is finalized. Registration validates the versioned duration and bounds payload, unique model sections, and unique tuples. Each section path is registered in the engine hash storage and becomes the model key used by scripts.
+`BaseEngine` registers `ModelAnimationInfo.foinfo` during startup after prototypes and before metadata registration is finalized. Registration validates the versioned duration, event and bounds payload, unique model sections, and unique tuples; an event must belong to a pair with a duration and keep its phase in `[0, 1]` and in order. Each section path is registered in the engine hash storage and becomes the model key used by scripts.
 
 The common API is available on server, client, and mapper runtimes:
 
@@ -193,6 +226,15 @@ timespan cycle = Game.GetModelAnimDuration(
 ```
 
 It returns the baked effective duration for the exact input tuple after aliases were materialized. It returns a zero `timespan` when the metadata file, model, or tuple is absent. A game that uses the value for authoritative timing should define and test its own explicit zero-duration fallback.
+
+`Game.GetModelAnimEventPhases(modelName, state, action, eventName)` returns the cycle phases at which the same
+baked pair reaches events of one name, in playback order, so a server can pace its own logic by the authored
+moments. It returns an empty list when the metadata, model, pair or event is absent.
+
+On the client, `Game.OnCritterAnimationEvent(cr, eventName, boneName)` runs when a rendered critter model reaches an
+authored event; `boneName` is empty for an event without a point. Use `Critter.GetBonePos` with that bone for the
+event position, and `Critter.GetBodyAngle` for the drawn body direction, which already includes the turn of a model
+walking backwards.
 
 The client/mapper-only `Critter.GetModelAnimDuration(state, action)` is a different boundary. It asks the currently loaded 3D model instance, uses the converted runtime clip/controller metadata, and may continue through the client's configured cross-model animation-substitute path. It returns zero for a non-model critter or unresolved animation and throws when 3D support is not built. Use the common `Game` method when server and client need the same baked local-model duration; use the `Critter` method when code specifically needs the rendered instance's client result.
 
@@ -220,6 +262,7 @@ A successful bake proves grammar, source compatibility, conversion, and metadata
 | External animation source contains drawable geometry | Model bake fails unless that exact selected source has a temporary `AllowAnimationGeometry` line. |
 | Geometry exception is duplicate, non-selected, duplicate-resolved, or stale | Model bake fails; narrow or remove the exception. |
 | Source clip duration is not positive or finite | Source/model validation fails before output. |
+| An `AnimationEvents` entry is malformed, lies outside its clip or names a bone absent from its source | Source validation fails before output. |
 | Alias expansion would produce a duplicate output tuple | Model bake fails. |
 | No concrete model or no positive tuple | File or model section is omitted. |
 | `ModelAnimationInfo.foinfo` is absent at startup | Engine logs an informational message; common lookups return zero. |
@@ -263,6 +306,7 @@ Update this guide, its focused test, the documentation manifest, and external ev
 - source loading, skeleton compatibility, Ozz conversion, rig or model-info wire contracts;
 - one-step alias lookup, duration materialization, bounds output, pack distribution, or startup registration;
 - `Game.GetModelAnimDuration`, `Critter.GetModelAnimDuration`, substitutions, or zero-result behavior;
+- the `AnimationEvents` grammar, event storage in the rig or metadata, event emission or `OnCritterAnimationEvent`;
 - a pinned Last Frontier or TLA revision that changes the cited evidence files.
 
 Re-run the source-derived checks before editing prose. An incoming project commit may be evidence of a practice or migration need, but it is never sufficient proof of Engine behavior by itself.

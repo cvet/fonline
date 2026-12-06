@@ -12,9 +12,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-04
+## Current - 2026-12-06
 
-Merge the preserved local engine history with the upstream 2026.1.182-dev update.
+Merge the preserved local engine history with the upstream 2026.1.196-dev update.
 
 ### Added
 
@@ -52,17 +52,232 @@ Merge the preserved local engine history with the upstream 2026.1.182-dev update
 ### Migration
 
 - Preserve the committed `Since=2026.1.64-dev` provenance of `Critter.ReleaseExplicitPersistence` from retained checkpoint `f4306ab356b205b06847645440038fb5f61080f7`. That checkpoint kept VERSION `.61` and explicitly left the feature under Unreleased; it did not publish a `.64` release. The retained local reconciliation used `.91`; that is distinct from the published `.91` history. The retained annotation does not claim availability in the unrelated published-master `.64` entry, whose history remains unchanged.
-- Native declarations and explicit result locals for `Server_Game_GetCritters`, all three `Server_Game_GetMaps` overloads, all four `Server_Game_GetLocations` overloads, both `Server_Game_GetAllItems` overloads and `Server_Game_GetOnlinePlayers` now use `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`, with the corresponding entity type `T`. Keep the returned snapshot owners until result consumption; script array signatures on both backends remain unchanged. The native bridge retains those owners through array insertion, including exception cleanup, without acquiring entity cover. Rebuild generated native glue and all consuming native roles together; the combined runtime marker `0.0.93` covers this integration and no additional stored-data conversion is introduced.
+- Native declarations and explicit result locals for `Server_Game_GetCritters`, all three `Server_Game_GetMaps` overloads, all four `Server_Game_GetLocations` overloads, both `Server_Game_GetAllItems` overloads and `Server_Game_GetOnlinePlayers` now use `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`, with the corresponding entity type `T`. Keep the returned snapshot owners until result consumption; script array signatures on both backends remain unchanged. The native bridge retains those owners through array insertion, including exception cleanup, without acquiring entity cover. Rebuild generated native glue and all consuming native roles together; the combined runtime marker `0.0.95` covers this integration and no additional stored-data conversion is introduced.
 
 - Review `Game.OnCritterUnload` handlers: only synchronous writes to the covered critter are retained in its existing record; suspended continuations and teardown changes are outside this boundary. Verify unload/reload and ordinary destruction with the Engine lifetime tests; no data conversion is introduced.
 
 - This additive API needs no stored-property conversion, renamed symbol or gameplay-data migration. Existing callers keep their meanings; callers adopting the new operation must independently prove ownership of the explicit request. Its normal `void` return also covers an already-absent request. Property callbacks retain their ordinary lifecycle effects; an exception after mutation has the documented `Basic` guarantee and does not promise rollback.
 - Global critter enumeration callers must distinguish the unfiltered registry snapshot from property-based filtering. Use `Any` to obtain handles before explicit acquisition; filtered scans require every snapshot candidate covered. No stored data, API signature, numeric identifier, filter value or compatibility marker changes for this correction.
 - Treat explicit persistence changes in either direction as callback-bearing lifecycle boundaries. Before continuing or retrying, recheck the surviving entity, its current parent graph and the complete caller cover. Do not interpret a failure as rollback or retry a destroyed handle; valid callback effects remain, and missing cover must be acquired explicitly by the caller.
-- From published `9e478b22495dcd43b2be361e5b9a970dd35556bd` (`2026.1.122-dev`), regenerate both script backends, rebuild native roles and rebake matching assemblies and resources. The combined runtime marker advances from `0.0.90` to `0.0.93`: the preserved local history used `0.0.91`, the published 2026.1.182-dev uses `0.0.92`, and this integration advances past both so neither value is reused for a different build; Managed ABI `9` is unchanged by this integration. Preserve matching binaries, bindings, metadata and resources together for rollback.
+- From published `9e478b22495dcd43b2be361e5b9a970dd35556bd` (`2026.1.122-dev`), regenerate both script backends, rebuild native roles and rebake matching assemblies and resources. The combined runtime marker advances from `0.0.90` to `0.0.95`: the preserved local history used `0.0.93`, the published 2026.1.196-dev uses `0.0.94`, and this integration advances past both so neither value is reused for a different build; Managed ABI `9` is unchanged by this integration. Preserve matching binaries, bindings, metadata and resources together for rollback.
 - From the previous local integration (the local `2026.1.141-dev`, distinct from the published `2026.1.141-dev` record), apply the published 2026.1.141-dev through 2026.1.177-dev records in order. None of them requires a project migration beyond their own notes; rebuild native roles, regenerate bindings and rebake resources together with this integration.
-- From the latest local integration (the local `2026.1.179-dev`, distinct from the published `2026.1.179-dev` record), apply the published 2026.1.178-dev through 2026.1.182-dev records in order. The 2026.1.182-dev sprite resource version 4 and its `Item.SpriteEffect` property need the force-rebake and managed API regeneration its own notes require. The database key listing keeps the local rule that an unreadable collection directory is an error rather than an empty collection, and uses the `ResourceExtensions::Json` constant.
+- From the next local integration (the local `2026.1.179-dev`, distinct from the published `2026.1.179-dev` record), apply the published 2026.1.178-dev through 2026.1.182-dev records in order. The 2026.1.182-dev sprite resource version 4 and its `Item.SpriteEffect` property need the force-rebake and managed API regeneration its own notes require. The database key listing keeps the local rule that an unreadable collection directory is an error rather than an empty collection, and uses the `ResourceExtensions::Json` constant.
 - The database committer keeps the local deferred panic delivery (the panic callback runs after the state lock is released) and gains the published stop-request grace: it waits up to the poll interval for a stop request or an active commit period before claiming the panic. No API, persisted data or compatibility marker changes.
+- From the latest local integration (the local `2026.1.184-dev`, distinct from the published `2026.1.184-dev` record), apply the published 2026.1.183-dev through 2026.1.196-dev records in order. Their settings, the client data minimization protocol, server text collections and model clip events need the configuration, regeneration and force-rebake steps their own notes require. `NetOutBuffer::ResetBuf` keeps the local reset of the outgoing frame state and also discards pending hash and text deliveries, as `AbortMsg` does. `ModelInstance` keeps the local shared animation-init callback beside the published cut volumes, severs and clip event callback. The local updater test of the handshake hash push is removed together with the push it exercised.
+
+## 2026.1.196-dev - 2026-12-06
+
+### Added
+
+- `Baking.ExcludeContent` selects a profile's content at file granularity. Each entry is a resource glob matched against an input file's path relative to the config declaring its pack; a matched file reaches no baker, so no side receives an output of it. An entry that matches no input fails the bake, and after the bakers finish `MasterBaker` fails with `Included content references content the profile excludes` when a string of a baked server proto or map pack names an excluded prototype or file. A shipping sub-config can now leave test and authoring content out without moving it into a separate input directory. A bake records the effective pack inputs and exclusions in `Resources.content-selection` and rebuilds everything, with the `content_selection_changed` reason, when the next run selects differently.
+- `ManagedScript.ClientDebugSymbols` (default `True`). `False` builds the Client script assembly with a separate portable PDB that no resource pack carries, so a shipped client carries no source paths, local names or line numbers; Server and Mapper keep their embedded PDB. The bake writes that PDB and a copy of the assembly to `Assemblies/ClientSymbols-server/` for offline symbolization.
+- `ManagedScript.DefineConstants` lists conditional compilation symbols that every script target defines besides `TRACE` and its role symbol. A shipping sub-config can clear a symbol that guards development tools and leave that code out of the Server, Client and Mapper assemblies. An entry that is not a C# identifier, or that repeats `TRACE`, `SERVER`, `CLIENT` or `MAPPER`, fails the bake; the managed host never receives these symbols.
+- A stack trace from a build without symbols stays resolvable offline. A native frame without symbols reads `<module>+0x<offset>`, a managed frame of an assembly without debug information `<assembly>!0x<token>+IL_0x<offset>`, and a `Modules:` table after the trace lists each such module once with its CodeView GUID and age, GNU build id or MVID. `stack_trace::has_own_symbols()` reports whether the running binary resolves its own code; without symbols the error message box shows the message alone, while the log and the exception callback keep the trace.
+- `BuildTools/symbolize_stack.py` resolves such a report against directories of binaries, PDBs and assemblies of the same build and prints function, file and line frames: native frames through `llvm-symbolizer`, inlined calls included, managed frames from the portable PDB of the assembly with the reported MVID.
+- Server packages keep client symbols in `ClientSymbols/`. `ClientSymbols/<entry>/` holds the unstripped binaries and PDBs of each client build entry the package stages, and `ClientSymbols/Managed/` holds the client assembly and its PDB from `Assemblies/ClientSymbols-server/`. No process loads the directory and no update channel serves it.
+- `Baking.ServerTextCollections` lists text collections baked for the server alone, such as dialog lines and story text a player has not reached. A listed collection is written as `<ResourcePack>.<TextPack>.<Language>.fotxt-bin-server`, which no client or mapper package carries. The server sends a client each entry right before the first message whose remote-call arguments, synced properties or property updates carry its `TextPackKey`, in the language the client reports, and once per connection. The client resolves delivered entries through the ordinary `Game.GetText`, `GetTextCount` and `IsTextPresent`, and fires `OnServerTextsReplaced` after a language change has re-sent them. A client reports the language a frame ends in, and a connection gets ten changes a minute; a request over that waits for the next minute instead of dropping the client. `NetMessage::SendLanguage`, `NetMessage::TextList` and `NetTextDelivery` carry the exchange; text bakers name their outputs through `BakingContext::GetTextOutputName`, and `TextPack::LoadFromResources` takes the extension to load, `TEXT_PACK_EXT` by default. Changing the list rebuilds every resource, like a change of `Baking.ExcludeContent`. See [server text collections](../how-to/content/text-and-localization.md#server-text-collections).
+
+### Changed
+
+- A `FixedType` declared for one side keeps its rows on that side. `ProtoBaker` skips its sections in the other sides' packs and `ProtoTextBaker` skips them when the server does not declare the type; a section whose type no side declares still fails with `Invalid proto section name`. `MetadataBaker` stores a property or `RefType` field of the declaring side that references such a type as `hstring` in the other sides' metadata, so the type name does not reach them; a `Common` property typed by a side-only `FixedType` fails with `property type is not declared for the property side`.
+- The Client script assembly no longer carries SourceLink repository links, embedded untracked sources or the source revision in its informational version.
+- Client packages and server-staged `PlatformBinaries` payloads carry no PDB, and `package.py` strips every ELF client binary with `llvm-strip`, `strip` or the tool named by `FO_STRIP`. Executables and runtime DLLs keep a CodeView record that names their PDB without the build-machine path.
+- The client updater fetches native files only in binaries mode. It no longer recovers a missing host PDB on a resource-sync connect, and a native update stages nothing beside the runtime.
+- Linux symbolization reads only debug information, so a stripped module stays `<module>+0x<offset>` instead of taking the nearest name from its dynamic symbol table; Windows rejects DbgHelp names from export tables for the same reason. Linux links with `--build-id`.
+- A Managed C# remote call records `cs` instead of its source file name as the subsystem hint, so client metadata no longer lists the script file of each call. AngelScript declarations keep the file name their binder needs.
+- Client packs no longer carry server strings. `ProtoBaker` writes a client pack with the strings of client-side property values only, and `MapBaker` leaves the strings of critters, dynamic items, server-only values and hidden static items out of `fomap-bin-client`. The server delivers every other string instead: `OutboundHashCollector` finds the hashes in synced entity properties, property updates and outbound remote-call arguments, and `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings the connection has not received yet ahead of the message that needs them. Each string reaches a connection once.
+- `NetMessage::UnresolvedHash` is answered only for a hash the reporting connection was sent or resolves by itself, with that one string sent to the reporter alone. A hash the server never sent is logged and left unanswered, so a client can no longer read server strings by reporting arbitrary hashes. The `HashReports` collection, its broadcast to connected clients and the handshake-time push of reported strings are removed.
+- `OutboundHashCollector` takes the server text collections and fills `OutboundRefs`, the hashes and server text keys of a message: `CollectEntityRefs`, `CollectPropertyRefs` and `CollectRemoteCallRefs` replace the `Collect*Hashes` methods, and `NoteOutboundRefs` notes both into the started message.
+
+### Fixed
+
+- An observer no longer receives an item it cannot see on a critter. `Player::Send_MoveItem` and `Player::Send_Action` send the moved or context item only when `Item::CanSendItem(true)` holds for it, so quick slots, gadgets and items turning hidden are not disclosed through slot changes and actions. The message layout is unchanged; the item flag is simply false.
+
+### Migration
+
+- Add `Baking.ExcludeContent =`, `Baking.ServerTextCollections =`, `ManagedScript.ClientDebugSymbols = True` and `ManagedScript.DefineConstants =` to the main config: the config baker reports a setting the main config does not initialize. Rebake resources. A project may now declare side-only `FixedType` catalogs that its side-only properties reference. These settings change neither the ABI nor a resource format.
+- Keep the `ClientSymbols/` directory of every server package whose clients reach players: their reports resolve only with the symbols of the same build. Linux and Android client packaging needs `llvm-strip` or `strip` on `PATH`, or `FO_STRIP`. To debug a packaged client, place the matching PDB from `ClientSymbols/` beside its binary. A project setting `ManagedScript.ClientDebugSymbols = False` rebakes resources; packaging moves the client symbols out of every pack by itself.
+- The compatibility marker is bumped: server and clients must come from the same bake, because a client pack without server strings relies on the server delivering them, and a client reports its language with `NetMessage::SendLanguage` and reads server texts from `NetMessage::TextList`. Rebake resources. The `HashReports` database collection is no longer read and can be dropped. A project that declared server-sent script literals on the client only so that the client could resolve their hashes may keep or remove those declarations.
+- Before listing a collection in `Baking.ServerTextCollections`, make the server send each of its keys as a typed `TextPackKey`: a remote-call argument, a synced property or a value nested in them. A key the client builds from identifiers or reads from inside a string finds no text. Resolve delivered texts again in `OnServerTextsReplaced` where a script keeps them across a language change. Native code calling `OutboundHashCollector` passes the server text collections to its constructor and uses the `Collect*Refs` methods with `NoteOutboundRefs`.
+
+## 2026.1.195-dev - 2026-12-05
+
+### Added
+
+- Authored animation clip events. An FBX animation stack may carry the user string property `AnimationEvents` with `Name[:Bone]@Seconds` entries; `ModelSourceLoader` validates them (token grammar, time inside the clip, bone present in the source), the runtime rig stores them with their clip and `ModelAnimationInfo.foinfo` stores the events of every pair as cycle phases in playback order, mirrored for a reversed binding. See [Model Animation](../how-to/content/model-animation.md#authored-clip-events).
+- Client script event `OnCritterAnimationEvent(cr, eventName, boneName)`: a rendered critter model reached an authored clip event. Only the current track reaches events; while the movement overlay plays, an event whose bone is one of `Render.LegBones` comes from the movement track and every other event from the body track.
+- Common script method `Game.GetModelAnimEventPhases(modelName, state, action, eventName)`: the cycle phases of the baked pair's events of one name.
+
+### Changed
+
+- `Critter.GetBodyAngle` returns the angle the model is drawn at, including the turn of a model walking backwards. It used to return the movement direction, against its documented contract.
+- The runtime rig (`LFOZZRIG`) moves to schema 2: every clip carries its event list after its animation and remap archives. Model-info data of schema 1 is rejected and must be rebaked.
+
+### Removed
+
+- `Critter.AddAnimCallback`, the `AnimCallback` script attribute in both backends and the native `ModelAnimationCallback`/`ModelInstance::AddAnimationCallback`/`SetAnimationCallbacks`/`TakeAnimationCallbacks`/`ClearAnimationCallbacks`. The moment a script reacts to belongs to the clip: author it as an event and subscribe `OnCritterAnimationEvent`. Native code that needs the events of one model uses `ModelInstance::SetAnimationEventCallback`. `IsModelAnimationCallbackReached` is replaced by `IsModelAnimationTimeReached`, which takes the event time instead of a normalized phase.
+
+### Migration
+
+- Rebake all model resources: model-info files baked before this change are rejected by the schema check.
+- Replace every `cr.AddAnimCallback(state, action, normalizedTime, Func)` with an event authored in the clip at that moment: add `AnimationEvents` to the FBX animation stack (for a Blender pipeline, an Action marker the exporter writes), then subscribe `Game.OnCritterAnimationEvent` and dispatch on the event name. Remove `[AnimCallback]` from the former callbacks; a remaining attribute or call fails to compile. A time that was given per state/action pair becomes a time of the clip that pair plays; a reversed binding meets it at `duration - time` without a separate value.
+- Code that used `Critter.GetBodyAngle` as the movement direction of a critter walking backwards must add the turn back itself (`+180`) or use the hex direction of its movement; code that used it as the drawn body angle needs no change.
+- Native callers of the removed `ModelInstance` callback methods move to `SetAnimationEventCallback(function<void(hstring, hstring)>)`; the callback receives the event name and bone instead of a closure per state/action pair.
+
+## 2026.1.194-dev - 2026-12-05
+
+### Fixed
+
+- The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.
+- `ServerAttachedMasterMovementAuthority` waited for exactly one direction event after the turn request at rest, but the stop reconciliation of the preceding stop fires the same event, so the count was already one or two and the wait timed out in every unit test job. The turn is now awaited by its effect, the master reaching the requested facing, which no earlier event produces.
+- The step that added `Client.UpdaterSplashLayout` left five gates red. The exception-safety baseline did not cover `GetUpdaterSplashRect` and `Updater::DrawSplash` and still carried the old hashes of `Updater::Process` and `Updater::Updater`; the two new rows are classified as `Strong` and `Basic`, and the two refreshed rows keep their levels. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` lacked the new setting and are regenerated with their `generate_config.py`, which also fixes the stale-config check of the Windows and Linux example jobs, the packaging matrix test and the Mechanics Sandbox test. `test_docs_api.py` expected one explicit contract symbol and one experimental symbol fewer than the setting adds.
+
+### Migration
+
+- One native formatting change, unit test changes, the audit baseline rows and the regenerated example configs; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.193-dev - 2026-12-05
+
+### Added
+
+- `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.
+
+### Migration
+
+- Existing configurations keep the proportional `Fit` default. To cover the updater viewport with a proportional crop, set `Client.UpdaterSplashLayout = Fill`. Saved data and updater protocol versions are unaffected.
+
+## 2026.1.192-dev - 2026-12-05
+
+### Fixed
+
+- `FO_CI_TOKEN` could leave the CI mirror and workspace cache through a redirect. `BuildTools/buildtools.py` attached the bearer token with an ordinary request header, and urllib's default redirect handler copies such headers to every redirect target, so a mirror or cache answering with a redirect to an upstream or a foreign host sent the token there. The token is now attached as an unredirected header and only when the request's origin (scheme, host and port) equals the origin of `FO_DOWNLOAD_MIRROR` or `FO_WORKSPACE_CACHE`. The comparison ignores letter case and credentials in the address and treats an omitted default port as explicit, so `https://Mirror:443/` and `https://mirror/` are one origin, while another port or scheme on the same host is not. A redirect handler used by every download and upload drops `Authorization` from a redirected request and restores it only when the redirect stays on the same origin. `BuildTools/test_buildtools.py` covers the origin comparison and both redirect cases, and the validate workflow now runs it with the packaging and build tooling regressions; it was not executed by CI before. The build, continuous integration and workstation setup guides describe the exact-origin rule.
+
+### Migration
+
+- Projects require no migration. A mirror or workspace cache that redirects to a different origin and relied on receiving `FO_CI_TOKEN` there must accept requests without it or serve the content from its own origin.
+
+## 2026.1.191-dev - 2026-12-04
+
+### Changed
+
+- The `documentation-site` and `documentation-publish` jobs of the validate workflow pin every external action to a full commit SHA with its exact release tag in an inline comment: `actions/checkout` v6.1.0, `ruby/setup-ruby` v1.348.0, `actions/setup-node` v4.4.0, `actions/upload-artifact` v4.6.2, `actions/upload-pages-artifact` v3.0.1 and `actions/deploy-pages` v4.0.5. A moved upstream tag can no longer change the code that builds and deploys the documentation site with Pages write permission. `BuildTools/docs_validate.py` rejects an action in those jobs without a full commit SHA or without a `vX.Y.Z` tag comment, and the site publication guide describes how to take a pin from the upstream tag.
+
+### Migration
+
+- Projects require no migration: only the Engine's own CI workflow, its documentation validator and the publication guide changed. A pinned action is updated by editing its SHA and tag comment together.
+
+## 2026.1.190-dev - 2026-12-04
+
+### Fixed
+
+- The Linux server did not compile after the UDP reachability check: `NetworkServer_UdpSockets::CanCreateSession` carried its `FO_TSA_REQUIRES(_connectionsLocker)` after a trailing return type, where Clang resolves the attribute argument before the class members are visible and reports `use of undeclared identifier '_connectionsLocker'`. Every validate job that builds the server, the unit tests and the sanitizers stopped there. The declaration now returns `bool` in the leading position that `GenerateSessionId` already uses, and the definition keeps its trailing return type.
+- The exception-safety baseline follows the changes that moved function bodies without refreshing their classification: the loopback binding merge (8583efc091), the animation viewer commit (eeb5746707), the UDP reachability check (9a543c9d17) and the Ogg stream bound (574006fa18). The first two were published by c7065a60bd without a version step, and this step records them. The debugger constructor keeps `Basic` with its reason, because only the fallback literal moved to the loopback. The five changed animation viewer functions keep their levels and reasons, and the new `MakeAnimationListOrder` is `Strong`: it builds a local result from const inputs, and its index `numeric_cast`s are the only throw points. In the UDP code the seven changed bodies keep their levels, and the new or re-signed `MakeUdpConnectPacket`, `MakeUdpChallengePacket`, `MakeConnectCookie`, `IsConnectCookieValid`, `CanCreateSession` and the server constructor are `Strong`: each validates its inputs or builds a local result before it mutates anything. The two changed `VideoClip` bodies keep their levels: `DecodePacket` stays `Basic` and the constructor stays `Strong`.
+- The contract disposition for the UDP compatibility marker (`MigrationRule Version` 92 to 93) was missing, so the `Classify generated contract changes` step of the documentation job blocked. `Docs/contract-change-dispositions.json` now records it.
+- `ServerAttachedMasterMovementAuthority` no longer reads the facing and the hex of a moving master after an event. The moving pass of the server turns a critter that no player controls back along its route on every pass and advances it along the route, so under load the test read the master after the next pass: 78 of 2000 runs of the unmodified test failed on these two checks. The turn is now requested at rest, at a value that is neither the default facing nor the route, and a refused arrival report is witnessed by the unchanged moving revision.
+
+### Migration
+
+- The audit baseline, the contract dispositions, one declaration attribute position and one unit test change; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.189-dev - 2026-12-04
+
+### Fixed
+
+- A video clip with more than ten Ogg logical streams fails construction with `VideoClipException` instead of initializing a stream state past the decoder's fixed ten-entry table. The table is now a fixed array whose stream states are released with the clip, so a clip no longer leaks the buffers of its logical streams. `Test_VideoClip.cpp`, the first native video test, pins the rejection of an eleventh logical stream and of a file without Theora headers.
+
+### Migration
+
+- Projects require no migration: a valid clip already had at most ten logical streams. The video guide states the limit, and the video contract lists `Test_VideoClip.cpp` while still treating decoding and playback as uncovered by native tests.
+
+## 2026.1.188-dev - 2026-12-04
+
+### Changed
+
+- The UDP transport admits a session only after a stateless reachability check. An initial `Connect` carries no cookie, and the server answers with a `Challenge` holding a 16-byte HMAC cookie bound to the source host and port, the client salt and a ten-second monotonic-time bucket; the client echoes it in its next `Connect`. The server accepts the current and previous bucket and allocates a session only after validation, so a spoofed source address can no longer create session or pre-login application state. The client follows the server address that answered the challenge and accepts `Accept` only from it. The packet parser rejects unknown flags, a non-zero reserved field and `Connect`, `Challenge` and `Accept` packets with fields their type does not use. The UDP packet version is 2 and the compatibility marker is raised.
+
+- The UDP server bounds allocation before it happens: at most 4096 sessions (or a lower positive `ServerNetwork.MaxConnections`), 256 sessions per source host and 256 datagrams per receive pass. An application-rejected connection is never inserted into the session maps. These ceilings stay active when `ServerNetwork.MaxConnections` is `0`.
+
+### Migration
+
+- Rebuild the client and the server together: the compatibility marker changed, and a UDP peer with the previous packet version times out and uses the existing TCP fallback. Projects require no data, script or configuration migration. A server that expects more than 4096 simultaneous UDP sessions, or more than 256 from one source host such as a shared NAT address, now rejects the excess.
+
+## 2026.1.187-dev - 2026-12-04
+
+### Fixed
+
+- The `Examples/MinimalProject` and `Examples/NativeExtensionSample` smoke servers failed at startup on a clean checkout. An unpackaged server starts from zero-valued settings, and both configs lacked `ServerNetwork.ChannelSecretKey` (every server needs it, in-process connections included, even with `ServerNetwork.DisableNetworking = True`) as well as `Server.ProtoMapGridType` and `Server.MapInstanceGridType`, which have no valid zero value. Both configs now author them, and the `ProvisionStarterChannelKey` and `ProvisionNativeExtensionChannelKey` targets create a throwaway local channel key in the ignored `Workspace/` before every bake. Their smoke runners stop with an instruction when the key is missing.
+- `Examples/MinimalProject/run_starter_smoke.py` decoded `Metadata.fometa-*` without skipping the fixed file header and failed with `truncated metadata while reading section 0 name`. It now checks the file marker and skips the header before reading sections.
+
+### Documentation
+
+- The project-creation guide, the first-project tutorial and the example READMEs state that an unpackaged server starts from zero-valued settings, list the map-grid and channel-key settings a minimal config needs, describe the local channel key and note that the Engine repository has no `.gitmodules`.
+
+### Migration
+
+1. Introduced in 2026.1.187-dev; the previous revision range is 2026.1.186-dev and earlier. Affects only the Engine example projects and the project-creation guide; no engine API, file format or runtime behavior changed.
+2. Nothing is removed or replaced.
+3. Detection: a project config copied from the old examples fails server startup with `Secure channel key must be 64 hexadecimal digits` (`ServerNetwork.ChannelSecretKey`) or `Unknown server map grid type` (`Server.ProtoMapGridType`).
+4. Transformation: add `Server.ProtoMapGridType = Dynamic`, `Server.MapInstanceGridType = Dynamic` and `ServerNetwork.ChannelSecretKey = $TARGET_FILE{<secret file>}`, and create the secret with `python BuildTools/secure_channel_key.py ensure-pair <secret file> <public file>` before the first run.
+5. No rebake or rebuild is required beyond the normal one.
+6. No persisted data migration is needed.
+7. No network compatibility marker change.
+8. Acceptance: `python validate.py` in `Examples/MinimalProject`, the documentation checks and `BuildTools/tests/test_docs_examples.py`.
+
+## 2026.1.186-dev - 2026-12-04
+
+### Added
+
+- The animation viewer list gets a `Sort by name` checkbox and a `Search` input. Sorting is stable and case-insensitive on the displayed `State / Action` label; search keeps the animations whose label contains the typed text (case-insensitive, surrounding spaces ignored) and shows `No animations match` when none do. Both only reorder or hide rows: the animation index used for playback and for highlighting the playing row is unchanged. The sort flag is saved with the other viewer toggles (`SortAnimations`); the search text is not saved.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: the change is limited to the `AnimationViewer` tool and its settings file gains one optional key that older files simply lack, so the project needs no migration.
+
+
+## 2026.1.185-dev - 2026-12-04
+
+### Fixed
+
+- An empty `AngelScript.DebuggerBindHost` binds the AngelScript debugger endpoint to loopback instead of all interfaces. The debugger protocol has no authentication, so a blank override no longer exposes the TCP endpoint and UDP discovery to the network. The Engine default remains `127.0.0.1`; only an explicit `0.0.0.0` or `*` listens on every interface.
+
+### Migration
+
+- Projects keeping the default or an explicit bind host require no migration. A configuration that relied on an empty `AngelScript.DebuggerBindHost` to accept remote debugger connections must set `0.0.0.0` explicitly, within the trusted-network boundary of the debugging guide.
+
+## 2026.1.184-dev - 2026-12-04
+
+### Fixed
+
+- The documentation gates follow the model cutting change, whose merge left two build-tool test modules behind. `test_docs_model_format.py` pinned the parser counts from before `CutVolume` and `Sever` (32 token groups and 59 parser tokens instead of 33 and 60), omitted the retired `Cut` from the removed legacy directives and quoted the `## Cut volumes` heading and the 36-vertex rule that the rewritten guide no longer contains. `test_docs_description_translations.py` pinned the description inventory at 5393 entries with 147 in the model-format domain instead of 5396 and 150. The `Validate documentation` job of the push validation stopped on the first of these tests.
+
+### Migration
+
+- The Engine API, formats and resources are unchanged: only the expected values of build-tool tests change, so the project needs no migration.
+
+## 2026.1.183-dev - 2026-12-03
+
+### Changed
+
+- Model cuts are rebuilt around two new `.fo3d` directives. `CutVolume <volume> <layer-list|All> <shape-list|All>` (a `~` layer prefix removes a layer from the list, as in `All-~Layers::Backpack`) removes geometry inside baked primitives: `ModelInfoBaker` classifies every selected shape as a box (all vertices on the corners of its local bounds) or an axis-aligned ellipsoid and writes the primitive into the baked description, so the client no longer loads cut files. `Sever <bone> <layer-list|All>` separates the skin of a bone subtree: a vertex belongs to the subtree when at least half of its skin weight does, crossing triangles are split along that boundary into coincident vertices of both sides, and every vertex keeps only the influences of its own side. A cut mesh stays indexed, gains one interpolated vertex per cut edge, is cached per composition in `ModelManager`, and only an opened batch is drawn without back-face culling. The default `3D_Skinned` and `3D_NormalMapping` effects shade back faces as the inner side and discard body and shadow fragments that lie below the ground plane of a model with an active cut or sever (`GroundPosition.w` carries the tolerance, `0.04` model units).
+- `MODEL_DESCRIPTION_SCHEMA_VERSION` is 6: a link stores cut-volume primitives and severs instead of cut entries.
+
+### Fixed
+
+- Box cut shapes never removed anything: the bounds were computed with minimum and maximum swapped, one vertex test compared `z > BBoxMax.z`, and the shape transform was ignored. A box exported with 24 vertices was treated as a sphere of half its X extent.
+- Unskin left a vertex whose every influence lay on the other side bound to that side, because the reassignment branch was unreachable; the vertex stretched after the parts separated. It also skipped a whole batch that lacked one of the bone pair.
+- A volume that crosses only the middle of a triangle cut nothing because the test looked at triangle vertices alone; such a triangle is now subdivided until a vertex falls inside.
+- A cut no longer de-indexes every batched mesh and no longer multiplies the vertex count by three to four.
+
+### Migration
+
+1. Introduced in 2026.1.183-dev; the previous revision range is 2026.1.182-dev and earlier. Affects every `.fo3d` that uses `Cut`, the baked model description format, and client resources baked by an older Engine.
+2. Removed: `Cut <file> <layers> <shapes> <unskin-bone-1|-> <unskin-bone-2|-> <unskin-shape|~shape|->`. Its shape kind came from the baked vertex count (36 vertices meant a box, anything else a sphere of half the X extent), and two bones with a sphere moved influences across a boundary. Replacements: `CutVolume <file> <layers> <shapes>` for geometry removal and `Sever <bone> <layers>` for skin separation. File paths, `All` layer expansion (every layer except the declaring one), hyphen lists and shape names keep their meaning.
+3. Detection: `rg -n "^\s*(Root\s+)?Cut\s" --glob "*.fo3d"`; an unmigrated description fails `BakeResources` in `ModelInfoBaker` as an unknown token. Shapes that are neither a box nor an ellipsoid fail with `Cut shape is neither a box nor an ellipsoid`, flat ones with `Cut shape is flat along an axis`, skinned ones with `Cut shape must be a static mesh`, an unknown sever bone with `Bone for token not found in model`.
+4. Transformation: `Cut F L S - - -` becomes `CutVolume F L S`. `Cut F L S B1 B2 U` becomes `CutVolume F L S` plus `Sever <subtree bone> L`, where the subtree bone is the root of the part that the unskin shape moved away; remove the unskin shape from the volume file or list the cut shapes explicitly, because `All` now includes every drawable shape. Re-check box shapes that were authored for the old box path: they now remove geometry.
+5. Rebake resources (`BakeResources`); the `MODEL_DESCRIPTION_SCHEMA_VERSION` change rejects older baked descriptions with `Unsupported baked model description schema`. Rebuild the client.
+6. No persisted data migration is needed.
+7. No network compatibility marker change: server and client already require resources from one bake. Mixed old-client and new-resource sets are rejected by the schema check.
+8. Acceptance: `RunUnitTests` (`[cut]` and the model baker cases), a clean `BakeResources`, and a visible check of every cut animation with and without attachments.
 
 ## 2026.1.182-dev - 2026-12-03
 

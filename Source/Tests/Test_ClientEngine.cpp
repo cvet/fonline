@@ -939,7 +939,7 @@ f 1 2 3
 #if (FO_ENABLE_3D)
 TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
 {
-    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 5);
+    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 6);
 
     vector<pair<string, vector<uint8_t>>> malformed_resources {};
 
@@ -1075,6 +1075,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint8_t>(uint8_t {1});
         malformed_resources.emplace_back("Models/DescriptionGeometryFlagMismatch.fo3d", std::move(data));
     }
@@ -1084,6 +1085,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         data_writer writer {data};
         WriteRuntimeModelDescriptionPrefix(writer);
         WriteRuntimeModelDescriptionLinkPrefix(writer);
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
@@ -2058,16 +2060,15 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
         client->GameTime.FrameAdvance(false);
         model->PoseSpriteFrame(true);
 
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback =
-                [&model, particle_path, bone, offset, &callbacks] {
-                    callbacks++;
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        model->SetAnimationEventCallback([&model, particle_path, bone, offset, &callbacks, middle_event](hstring event_name, hstring event_bone) {
+            ignore_unused(event_bone);
 
-                    model->RunParticle(particle_path, bone, offset);
-                },
+            if (event_name == middle_event) {
+                callbacks++;
+
+                model->RunParticle(particle_path, bone, offset);
+            }
         });
         model->SetSpeed(10.0f);
         (void)model->PlayAnim(state, action, nullptr, 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
@@ -2418,7 +2419,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
             CHECK(root_axes->Origin == *root_pos);
         }
 
-        REQUIRE_NOTHROW(model->ClearAnimationCallbacks());
+        REQUIRE_NOTHROW(model->SetAnimationEventCallback({}));
         REQUIRE_NOTHROW(model->SetAnimInitCallback([](CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&) { }));
     }
 
@@ -2531,15 +2532,14 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         model->PoseSpriteFrame(true);
 
         int32_t callbacks {0};
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback =
-                [&model, &callbacks] {
-                    callbacks++;
-                    model->SetDir(mdir {int16_t {90}}, false);
-                },
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        model->SetAnimationEventCallback([&model, &callbacks, middle_event](hstring event_name, hstring event_bone) {
+            ignore_unused(event_bone);
+
+            if (event_name == middle_event) {
+                callbacks++;
+                model->SetDir(mdir {int16_t {90}}, false);
+            }
         });
         model->SetSpeed(10.0f);
         (void)model->PlayAnim(state, action, nullptr, 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
@@ -4556,23 +4556,23 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         int32_t middle_callbacks {0};
         int32_t end_callbacks {0};
 
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.0f,
-            .Callback = [&zero_callbacks] { zero_callbacks++; },
-        });
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback = [&middle_callbacks] { middle_callbacks++; },
-        });
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 1.0f,
-            .Callback = [&end_callbacks] { end_callbacks++; },
+        hstring start_event {client->Hashes.to_hashed_string("TestStart")};
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        hstring end_event {client->Hashes.to_hashed_string("TestEnd")};
+        hstring root_bone {client->Hashes.to_hashed_string("Root")};
+        model->SetAnimationEventCallback([&](hstring event_name, hstring event_bone) {
+            if (event_name == start_event) {
+                zero_callbacks++;
+            }
+            else if (event_name == middle_event) {
+                // The authored point travels with its event
+                CHECK(event_bone == root_bone);
+                middle_callbacks++;
+            }
+            else if (event_name == end_event) {
+                CHECK_FALSE(event_bone);
+                end_callbacks++;
+            }
         });
 
         model->SetSpeed(10.0f);
@@ -4602,7 +4602,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(middle_callbacks == expected_middle_callbacks);
         CHECK(end_callbacks == 1);
 
-        model->ClearAnimationCallbacks();
+        model->SetAnimationEventCallback({});
     }
 
     SECTION("TurnSelectionExceptionRecoveryMatchesCleanModel")

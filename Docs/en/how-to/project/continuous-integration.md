@@ -132,7 +132,7 @@ macOS preparation is wrapped by `BuildTools/prepare-mac-workspace.sh`. macOS run
 |---|---|
 | `FO_DOWNLOAD_MIRROR` | Fetches `https://host/path` as `<mirror>/host/path` |
 | `FO_WORKSPACE_CACHE` | Base URL for prepared workspaces (Emscripten, MSVC SDK tree), built once and downloaded whole |
-| `FO_CI_TOKEN` | Bearer token sent only to the scheme and host of the two addresses above, never to an upstream host |
+| `FO_CI_TOKEN` | Bearer token sent only to the exact origin (scheme, host and port) of the two addresses above, never to an upstream host; a redirect to another origin drops it |
 | `FO_CI_CA` | Path to a PEM file of extra trust anchors, added to the system store |
 
 Behavior to rely on: a download is checked against the upstream `Content-Length`; an empty, unreachable or refusing workspace cache is a miss, not a failure; a corrupt Emscripten cache object is discarded and rebuilt. `FO_CI_CA` is used only when the path names an existing file.

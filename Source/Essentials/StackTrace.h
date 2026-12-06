@@ -40,6 +40,9 @@ namespace stack_trace
         std::string function {};
         std::string file {};
         uint32_t line {};
+        // A frame without symbols names its module and the build identity of that module, which locate it offline
+        std::string module {};
+        std::string module_id {};
     };
 
     struct script_layer
@@ -109,6 +112,10 @@ namespace stack_trace
     [[nodiscard]] auto get_resolved_cache_size() noexcept -> size_t;
     [[nodiscard]] auto resolve(const data& st) -> std::vector<frame>;
     [[nodiscard]] auto get_entry(uint32_t deep) noexcept -> std::optional<frame>;
+    // Whether the calling module resolves its own code to functions; a stripped build reports module offsets instead
+    [[nodiscard]] auto has_own_symbols() noexcept -> bool;
+    // The "Modules:" table that follows a trace: each module a frame without symbols points into, once, with its build identity
+    [[nodiscard]] auto format_modules(const std::vector<frame>& frames) -> std::string;
     auto format(const data& st) -> std::string;
     auto format(const catched_data& st) -> std::string;
 }

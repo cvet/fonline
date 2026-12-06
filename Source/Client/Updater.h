@@ -32,6 +32,17 @@ enum class UpdaterResult : uint8_t
     SettingsRestartRequired = 8, // Resources are synchronized; changed engine settings require restart before creating game subsystems
 };
 
+enum class UpdaterSplashLayout : uint8_t
+{
+    Fit,
+    Stretch,
+    Fill,
+    Center,
+};
+
+auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>;
+auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout layout) -> frect32;
+
 auto GetCurrentUpdatePlatform() noexcept -> UpdatePlatform;
 auto GetUpdatePlatformName(UpdatePlatform platform) noexcept -> string_view;
 auto CanSelfUpdateNativeModules(UpdatePlatform platform) noexcept -> bool;
@@ -128,6 +139,7 @@ private:
         unique_nptr<ResourcePairVerifier> Verifier {};
     };
 
+    void DrawSplash();
     void AddText(string_view text);
     void Abort(UpdaterResult result, string_view text);
     void TryStart();
@@ -170,6 +182,7 @@ private:
     static auto ReplaceFileSafely(string_view temp_path, string_view final_path) -> bool;
 
     ptr<GlobalSettings> _settings;
+    UpdaterSplashLayout _splashLayout {UpdaterSplashLayout::Fit};
     ClientConnection _conn;
     CacheStorage _cache;
     string _binaryDir {};

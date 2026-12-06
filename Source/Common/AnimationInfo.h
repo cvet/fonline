@@ -45,12 +45,22 @@ struct SpriteInfoFileEntry
 
 #if FO_ENABLE_3D
 
+// Authored clip event of a state/action pair; the phase is the share of the pair cycle in playback order, so it
+// already follows a reversed binding and does not depend on playback speed
+struct ModelAnimationInfoEvent
+{
+    hstring Name {};
+    hstring Bone {};
+    float32_t Phase {};
+};
+
 struct ModelAnimationInfo
 {
     ModelBounds3D ModelBounds {};
     ModelBounds3D ViewBounds {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, timespan> AnimationDurations {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, ModelBounds3D> AnimationBounds {};
+    unordered_map<pair<CritterStateAnim, CritterActionAnim>, vector<ModelAnimationInfoEvent>> AnimationEvents {};
 };
 
 auto ReadModelAnimationInfo(const FileSystem& resources, hash_resolver& hashes) -> unordered_map<hstring, ModelAnimationInfo>;

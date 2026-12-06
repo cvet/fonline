@@ -108,7 +108,7 @@ Names are registered in inbound and outbound maps and must be unique within each
 
 ## AngelScript file and namespace contract
 
-The baker stores only the declaration source file name, such as `AccountUi.fos`, as the subsystem hint. The AngelScript binder removes the extension and resolves the receiving function in the matching namespace:
+For an AngelScript declaration the baker stores only the source file name, such as `AccountUi.fos`, as the subsystem hint. The AngelScript binder removes the extension and resolves the receiving function in the matching namespace. A Managed C# declaration is bound by name, so its hint is just `cs` and no source file name reaches either side's metadata:
 
 ```angelscript
 // AccountUi.fos
@@ -281,7 +281,7 @@ name, source-file hint, In|Out, type, nullable marker, argument name, ..., Limit
 
 For a `Server` target, server metadata records `In` and client metadata records `Out`. For a `Client` target, those directions are reversed. Every record has the mandatory three-token `Limits` trailer, including `Limits 0 0` when the declaration omits both options; dynamic registration rejects the older trailer-less shape. Registration turns valid records into `RemoteCallDesc` entries. AngelScript registers caller methods and binds the file/namespace handlers; the Managed baker generates typed caller methods and the Managed runtime binds attributed assembly methods by name.
 
-The baked format retains the source file name but not a repository-relative path or declaration line. Documentation generated from `.fometa` must therefore expose that field as a source hint, not fabricate full provenance.
+The baked format retains an AngelScript source file name, or `cs` for a Managed declaration, but not a repository-relative path or declaration line. Documentation generated from `.fometa` must therefore expose that field as a source hint, not fabricate full provenance.
 
 ## Generate a project catalog
 

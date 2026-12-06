@@ -88,6 +88,31 @@ TEST_CASE("NetworkUdp::Packets")
         CHECK(accept_info.Payload.empty());
     }
 
+    SECTION("ChallengeAndCookieResponseRoundTrip")
+    {
+        array<uint8_t, UDP_CONNECT_COOKIE_SIZE> cookie {};
+
+        for (size_t i {0}; i < cookie.size(); ++i) {
+            cookie[i] = numeric_cast<uint8_t>(i + 1);
+        }
+
+        auto challenge {MakeUdpChallengePacket(0xDEADBEEFU, cookie)};
+        UdpPacketInfo challenge_info {};
+        REQUIRE(TryParseUdpPacket(challenge, challenge_info));
+        CHECK(challenge_info.Type == UdpPacketType::Challenge);
+        CHECK(challenge_info.SessionId == 0U);
+        CHECK(challenge_info.Value == 0xDEADBEEFU);
+        CHECK(std::equal(challenge_info.Payload.begin(), challenge_info.Payload.end(), cookie.begin(), cookie.end()));
+
+        auto connect {MakeUdpConnectPacket(0xDEADBEEFU, challenge_info.Payload)};
+        UdpPacketInfo connect_info {};
+        REQUIRE(TryParseUdpPacket(connect, connect_info));
+        CHECK(connect_info.Type == UdpPacketType::Connect);
+        CHECK(connect_info.SessionId == 0U);
+        CHECK(connect_info.Value == 0xDEADBEEFU);
+        CHECK(std::equal(connect_info.Payload.begin(), connect_info.Payload.end(), cookie.begin(), cookie.end()));
+    }
+
     SECTION("RejectsMalformedPackets")
     {
         UdpPacketInfo info {};
@@ -108,6 +133,25 @@ TEST_CASE("NetworkUdp::Packets")
         auto good {MakeUdpAcceptPacket(7, 11)};
         good.push_back(0xAB);
         CHECK_FALSE(TryParseUdpPacket(good, info));
+
+        // Unknown flag bit and non-zero reserved field
+        auto unknown_flag {MakeUdpAcceptPacket(7, 11)};
+        unknown_flag[7] |= 0x02;
+        CHECK_FALSE(TryParseUdpPacket(unknown_flag, info));
+
+        auto reserved_set {MakeUdpAcceptPacket(7, 11)};
+        reserved_set[30] = 1;
+        CHECK_FALSE(TryParseUdpPacket(reserved_set, info));
+
+        // Connect carries no session id
+        auto connect_with_session {MakeUdpConnectPacket(123)};
+        connect_with_session[8] = 1;
+        CHECK_FALSE(TryParseUdpPacket(connect_with_session, info));
+
+        // Cookie must have its exact size
+        vector<uint8_t> short_cookie(UDP_CONNECT_COOKIE_SIZE - 1, uint8_t {1});
+        CHECK_THROWS(MakeUdpConnectPacket(123, short_cookie));
+        CHECK_THROWS(MakeUdpChallengePacket(123, {}));
     }
 }
 

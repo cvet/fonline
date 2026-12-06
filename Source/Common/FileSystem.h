@@ -20,6 +20,7 @@ auto GetClientResourcePatchPath(const ClientSettings& settings, string_view pack
 auto IsClientResourcePackCurrent(const ClientSettings& settings, string_view pack_name, uint64_t content_hash) -> bool;
 void AddClientPackSource(FileSystem& resources, const ClientSettings& settings, string_view pack_name, bool optional = false);
 void AddClientPackSource(FileSystem& resources, string_view resources_dir, string_view writable_root, string_view pack_name, bool optional = false);
+auto MatchResourcePathGlob(string_view path, string_view pattern) -> bool;
 
 FO_DECLARE_EXCEPTION(FileSystemExeption);
 

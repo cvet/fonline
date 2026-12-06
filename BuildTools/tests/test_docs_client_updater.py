@@ -96,7 +96,7 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
 
         for marker in (
             "package_all_client_runtime_update_payloads",
-            "copy_runtime_pdb",
+            "package_client_symbols",
             "build_runtime_update_target_name",
             "extract_binary_entry_postfix",
         ):

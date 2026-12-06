@@ -5,7 +5,7 @@ permalink: /Source/Tests/README.ru.html
 locale: ru
 document_id: unit-tests-readme
 ---
-<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"aceaf759a02028e3752a89c76a906392e4c9c36c6b1ca76f5292fad2032939ac"} -->
+<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"6ac7306af34c5cb6f91f4c34c3d7bd7ed6e01cb7beb493fe362573bd371c54dd"} -->
 # Модульные тесты
 
 Детерминированные тесты движка; карта, проверки и покрытие ведутся в разделе [Тестирование](../../Docs/ru/contributing/testing/).
@@ -52,6 +52,7 @@ python BuildTools/docs_inventory.py --check
 проверяет очистку клиентского кеша с сохранением живого peer. Они входят в существующие наборы жизненного цикла сущностей сервера и клиента.
 
 - `Source/Tests/Test_AudioBakerAcm.cpp` — опциональный декодер Fallout ACM и некорректные входные данные.
+- `Source/Tests/Test_VideoClip.cpp` — отклонение некорректного видео Ogg: больше логических потоков, чем в таблице декодера, и файл без заголовков Theora. Кадры не декодируются.
 - `Source/Tests/Test_SpriteSheet.cpp` — независимые кадры, явные смещения, направления, кэш обработчика и границы.
 - `Source/Tests/Test_FontRasterizer.cpp` — растеризация FreeType тестовых шрифтов: метрики, хинтинг, кернинг, контур и искусственный полужирный. `FontRasterizerAutoHintAndSyntheticBold` на фикстуре с родным байт-кодом отличает принудительный автохинтинг от инструкций шрифта, проверяет, что режим без хинтинга переопределяет выбор хинтинга, и сверяет покрытие, засечки, продвижение и пробелы искусственного полужирного.
 - `Source/Tests/Test_FontManager.cpp` — компоновка TrueType через `FontManager`: растеризация глифов по требованию, запасные лица, рост листа и перепривязка. Данные фикстур лежат в сгенерированном `Test_FontFixtures.h` (`BuildTools/generate_test_fonts.py`).

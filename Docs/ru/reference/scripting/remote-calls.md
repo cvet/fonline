@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"359f24ab9fce54ea3bbf824d16a85d2a4893a5803fd58abbf4503931414eb6e5"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"b92c3649809d41688da9956732768ce6e24f6340fbc6d437d2ca4c8d4811e5d1"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -108,7 +108,7 @@ Transport contract общий, а authoring syntax и текущее покры�
 
 ## Контракт файла и пространства имён AngelScript
 
-Baker сохраняет в качестве подсказки подсистемы только имя исходного файла объявления, например `AccountUi.fos`. AngelScript binder удаляет расширение и ищет принимающую функцию в одноимённом пространстве имён:
+Для объявления AngelScript baker сохраняет в качестве подсказки подсистемы только имя исходного файла, например `AccountUi.fos`. AngelScript binder удаляет расширение и ищет принимающую функцию в одноимённом пространстве имён. Объявление Managed C# связывается по имени, поэтому его подсказка — просто `cs`, и имя исходного файла не попадает в metadata ни одной стороны:
 
 ```angelscript
 // AccountUi.fos
@@ -283,7 +283,7 @@ name, source-file hint, In|Out, type, nullable marker, argument name, ..., Limit
 
 Для цели `Server` серверные метаданные записывают `In`, а клиентские — `Out`. Для цели `Client` направления меняются местами. Каждая запись заканчивается обязательным трёхтокенным trailer `Limits`, включая `Limits 0 0`, если в declaration нет обоих options; dynamic registration отклоняет прежнюю форму без trailer. Допустимые записи превращаются в `RemoteCallDesc`. AngelScript регистрирует caller methods и связывает file/namespace handlers; Managed baker генерирует typed caller methods, а Managed runtime связывает attributed assembly methods по имени.
 
-Запечённый формат сохраняет имя исходного файла, но не путь относительно репозитория и не строку объявления. Поэтому документация, созданная из `.fometa`, должна показывать это поле как подсказку исходного файла, а не выдумывать полное происхождение.
+Запечённый формат сохраняет имя исходного файла AngelScript или `cs` для объявления Managed, но не путь относительно репозитория и не строку объявления. Поэтому документация, созданная из `.fometa`, должна показывать это поле как подсказку исходного файла, а не выдумывать полное происхождение.
 
 ## Создание проектного каталога
 
