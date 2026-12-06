@@ -438,6 +438,19 @@ static auto MakeRigData() -> ModelAnimationRigData
     first.Animation = MakeRigArchiveData(ModelAnimationArchiveKind::Animation, "Models/A.fbx", "Idle", 3, 0x30);
     first.JointRemap = MakeRigArchiveData(ModelAnimationArchiveKind::JointRemap, "Models/A.fbx", "Idle:JointRemap", 4, 0x40);
 
+    // The events of a clip are bounded by the duration its remap carries, so this clip gets a real remap payload
+    ModelAnimationJointRemap first_remap {};
+    first_remap.Duration = 2.0f;
+    first_remap.CanonicalJointCount = 1;
+    first_remap.SourceToCanonicalJointIndices = {0};
+    first_remap.CanonicalJointPresent = {1};
+    first.JointRemap.Payload = WriteModelAnimationJointRemapPayload(first_remap, "first clip remap");
+    first.Events = {
+        ModelAnimationEvent {.Name = "FootstepL", .Bone = "L_Toes", .Time = 0.25f},
+        ModelAnimationEvent {.Name = "Shot", .Bone = {}, .Time = 1.0f},
+        ModelAnimationEvent {.Name = "FootstepR", .Bone = "R_Toes", .Time = 2.0f},
+    };
+
     ModelAnimationRigClipData& second {result.Clips.emplace_back()};
     second.Animation = MakeRigArchiveData(ModelAnimationArchiveKind::Animation, "Models/B.fbx", "Run", 5, 0x50);
     second.JointRemap = MakeRigArchiveData(ModelAnimationArchiveKind::JointRemap, "Models/B.fbx", "Run:JointRemap", 6, 0x60);
@@ -518,6 +531,13 @@ TEST_CASE("ModelAnimationRigData rig manifest round-trip and corruption rejectio
     REQUIRE(loaded.Clips.size() == 2);
     CHECK(loaded.Clips[0].Animation.Metadata.ObjectName == "Idle");
     CHECK(loaded.Clips[1].Animation.Metadata.ObjectName == "Run");
+    REQUIRE(loaded.Clips[0].Events.size() == 3);
+    CHECK(loaded.Clips[0].Events[0].Name == "FootstepL");
+    CHECK(loaded.Clips[0].Events[0].Bone == "L_Toes");
+    CHECK(loaded.Clips[0].Events[0].Time == 0.25f);
+    CHECK(loaded.Clips[0].Events[1].Bone.empty());
+    CHECK(loaded.Clips[0].Events[2].Time == 2.0f);
+    CHECK(loaded.Clips[1].Events.empty());
     REQUIRE(loaded.Bindings.size() == source.Bindings.size());
 
     for (size_t i {0}; i < loaded.Bindings.size(); i++) {
@@ -529,7 +549,7 @@ TEST_CASE("ModelAnimationRigData rig manifest round-trip and corruption rejectio
 
     CHECK(WriteModelAnimationRigData(loaded, "Models/Test.fo3d") == data);
     CHECK(std::equal(MODEL_ANIMATION_RIG_DATA_MAGIC.begin(), MODEL_ANIMATION_RIG_DATA_MAGIC.end(), data.begin()));
-    CHECK(data[8] == 0x01);
+    CHECK(data[8] == MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION);
     CHECK(data[9] == 0x00);
     CHECK(data[10] == 0x00);
     CHECK(data[11] == 0x00);
@@ -550,8 +570,10 @@ TEST_CASE("ModelAnimationRigData rig manifest round-trip and corruption rejectio
         invalid[0] ^= 0x01;
         CHECK_THROWS_AS(ReadModelAnimationRigData(invalid, "bad magic"), ModelAnimationRigDataException);
         invalid = data;
-        invalid[8] = 2;
-        CHECK_THROWS_AS(ReadModelAnimationRigData(invalid, "bad schema"), ModelAnimationRigDataException);
+        invalid[8] = static_cast<uint8_t>(MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION - 1);
+        CHECK_THROWS_AS(ReadModelAnimationRigData(invalid, "previous schema"), ModelAnimationRigDataException);
+        invalid[8] = static_cast<uint8_t>(MODEL_ANIMATION_RIG_DATA_SCHEMA_VERSION + 1);
+        CHECK_THROWS_AS(ReadModelAnimationRigData(invalid, "future schema"), ModelAnimationRigDataException);
         invalid = data;
         invalid[10] = 1;
         CHECK_THROWS_AS(ReadModelAnimationRigData(invalid, "bad flags"), ModelAnimationRigDataException);
@@ -605,6 +627,45 @@ TEST_CASE("ModelAnimationRigData rig manifest round-trip and corruption rejectio
         invalid = MakeRigData();
         invalid.Bindings.pop_back();
         CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "unreferenced clip"), ModelAnimationRigDataException);
+    }
+
+    SECTION("Invalid events")
+    {
+        ModelAnimationRigData invalid {MakeRigData()};
+        invalid.Clips[0].Events[2].Time = 2.5f;
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "event after the clip"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        invalid.Clips[0].Events[0].Time = -0.1f;
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "event before the clip"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        std::swap(invalid.Clips[0].Events[0], invalid.Clips[0].Events[1]);
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "unordered events"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        invalid.Clips[0].Events[1].Name.clear();
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "unnamed event"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        invalid.Clips[0].Events[1].Name = "Two words";
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "event name with a space"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        invalid.Clips[0].Events[0].Bone = "L:Toes";
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "event bone with a separator"), ModelAnimationRigDataException);
+        invalid = MakeRigData();
+        invalid.Clips[0].Events[1].Time = std::numeric_limits<float32_t>::quiet_NaN();
+        CHECK_THROWS_AS(WriteModelAnimationRigData(invalid, "non-finite event time"), ModelAnimationRigDataException);
+    }
+
+    SECTION("Event count bomb is rejected before reserve")
+    {
+        ModelAnimationRigData no_events {MakeRigData()};
+        no_events.Clips[0].Events.clear();
+        vector<uint8_t> clean {WriteModelAnimationRigData(no_events, "no events")};
+        vector<uint8_t> with_event_marker {clean};
+        size_t binding_bytes {no_events.Bindings.size() * sizeof(uint32_t) * 4};
+
+        // The second clip's empty event count sits right before the bindings
+        size_t count_pos {clean.size() - binding_bytes - sizeof(uint32_t)};
+        OverwriteLittleEndian<uint32_t>(with_event_marker, count_pos, std::numeric_limits<uint32_t>::max());
+        CHECK_THROWS_AS(ReadModelAnimationRigData(with_event_marker, "event count bomb"), ModelAnimationRigDataException);
     }
 
     SECTION("Embedded NUL identity")

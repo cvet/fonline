@@ -45,9 +45,6 @@ namespace FOnline
     public sealed class PropertyGetterAttribute : System.Attribute { }
 
     [System.AttributeUsage(System.AttributeTargets.Method)]
-    public sealed class AnimCallbackAttribute : System.Attribute { }
-
-    [System.AttributeUsage(System.AttributeTargets.Method)]
     public sealed class ScriptFuncRegistrarAttribute : System.Attribute { }
 
     [System.AttributeUsage(System.AttributeTargets.Method)]
@@ -227,9 +224,6 @@ namespace Sample
         [PropertyGetter]
         internal static int Getter(Critter cr) { return 0; }
 
-        [AnimCallback]
-        internal static void Anim(Critter cr) { }
-
         [ScriptFuncRegistrar]
         internal static void Register() { }
 
@@ -243,13 +237,11 @@ namespace Sample
             InitItem(cr);
             Init();
             _ = Getter(cr);
-            Anim(cr);
             Register();
             _ = Demand(cr);
         }
     }
 }",
-              "FOENTRY001",
               "FOENTRY001",
               "FOENTRY001",
               "FOENTRY001",

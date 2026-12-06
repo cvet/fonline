@@ -336,7 +336,15 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
 
             unordered_set<hstring> bound_bones {BuildModelAnimationBoundBones(_poseJointCanonicalNames, _poseJointRuntimeNames, runtime_clip.GetJointPresence(), name)};
             timespan duration {iround<int64_t>(numeric_cast<float64_t>(runtime_clip.GetDuration()) * 1e9)};
-            int32_t anim_index {_animController->RegisterAnimation(binding->ClipIndex, duration, reversed, std::move(bound_bones))};
+            vector<ModelAnimationPlaybackEvent> playback_events {};
+
+            for (const ModelAnimationEvent& event : GetModelAnimationPlaybackEvents(runtime_clip.GetEvents(), runtime_clip.GetDuration(), reversed)) {
+                timespan event_time {iround<int64_t>(numeric_cast<float64_t>(event.Time) * 1e9)};
+                hstring event_bone {!event.Bone.empty() ? _modelMngr->GetBoneHashedString(event.Bone) : hstring {}};
+                playback_events.emplace_back(ModelAnimationPlaybackEvent {.Name = _modelMngr->GetBoneHashedString(event.Name), .Bone = event_bone, .Time = event_time});
+            }
+
+            int32_t anim_index {_animController->RegisterAnimation(binding->ClipIndex, duration, reversed, std::move(bound_bones), std::move(playback_events))};
             _animIndexes.emplace(anim_pair, anim_index);
         }
 
