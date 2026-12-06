@@ -51,10 +51,14 @@ Read this page together with:
 - `Source/Scripting/Managed/ManagedRuntime.*`
 - `Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs`
 - `Source/Tools/ManagedScriptBaker.*`
-- `Source/Scripting/Native/NativeScriptCore.*`
+- `Source/Scripting/Native/Sdk/NativeScriptAbi.h`
+- `Source/Scripting/Native/Sdk/NativeScriptSdk.h`
+- `Source/Scripting/Native/NativeScriptManifest.*`
+- `Source/Scripting/Native/NativeScriptHost.*`
+- `Source/Scripting/Native/NativeScriptValues.*`
 - `Source/Scripting/Native/NativeScriptBackend.*`
 - `Source/Scripting/Native/NativeScripting.*`
-- `Source/Tools/NativeScriptSynth.*`
+- `Source/Tools/NativeScriptBaker.*`
 - `BuildTools/cmake/stages/ScriptsAndBaking.cmake`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
@@ -62,6 +66,7 @@ Read this page together with:
 - `Source/Tests/Test_AngelScriptCall.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptRuntime.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_AngelScriptCommonScriptMethods.cpp`
 - `Source/Tests/Test_EntityLifecycle.cpp`
@@ -289,13 +294,19 @@ Script compilation and resource baking are adjacent but not identical. Script co
 
 `Source/Scripting/Managed/` is the implemented C# backend; its complete operational contract is in [Managed C# Scripting](../../how-to/scripting/managed-csharp.md). The obsolete `Source/Scripting/Mono/`, `FO_MONO_SCRIPTING`, `CompileMonoScripts`, and `BuildTools/compile-mono-scripts.py` interfaces no longer exist.
 
-`Source/Scripting/Native/` implements the optional C++20-module backend under `FO_NATIVE_SCRIPTING`. `NativeScriptCore.h` owns wrappers, event proxies, callback factories, remote-call codecs and the target-neutral `ModuleInitContextBase`. `NativeScriptBackend` registers at `ScriptSystemBackend::NATIVE_BACKEND_INDEX`. Startup invokes Common initialization followed by the runtime role; a bake session that includes the Metadata baker invokes Common and Baker once, without a `BaseEngine` pointer. Pipelines without Metadata, such as standalone raw-copy or image conversion, do not initialize native scripting.
+`Source/Scripting/Native/` implements the optional C++20-module backend under `FO_NATIVE_SCRIPTING` on the Managed model: the baker compiles project modules into one library per role, and the engine loads that library instead of containing the scripts.
 
-`<FO_DEV_NAME>_NativeScriptSynth` generates five `NativeApi.<Role>` interfaces and role dispatchers from registered metadata. Project modules live in `FO_NATIVE_SCRIPTS_DIR/<Role>/` as `.cppm` or `.ixx`, declare `export module NativeScripts.User.<Role>.<Name>;`, import `NativeApi.<Role>`, and export `void <Name>Init(const NativeScripts::ModuleInitContext&)`. Generated role contexts derive from the shared base and add their role's `GetGame()` wrapper. Module libraries link into the matching runtime library. There is no public generated `NativeApi.h` or hot reload.
+- **Boundary.** `Sdk/NativeScriptAbi.h` is a standalone C header: the host function table `FONativeScriptHostApi`, the library description `FONativeScriptModuleInfo` and the entry point `FONativeScriptGetModuleInfo`. Values cross it in the remote-call wire format, entities as reference-counted handles. A library never includes an engine header or depends on an engine layout. `FO_NATIVE_SCRIPT_ABI_VERSION` is hashed into `FO_COMPATIBILITY_VERSION`.
+- **Values.** Encoded value lists use the remote-call wire format: little-endian primitives, `bool` as one byte, enums as their underlying integer, `hstring` as a `uint64` hash, strings as an `int32` length plus bytes, value types as their fields in declaration order, arrays as an `int32` count plus elements and dictionaries as an `int32` count plus key/value pairs. Entities, prototypes and fixed-type references travel as `uint64` entity handles inside calls and as name hashes inside properties; script functions travel as `uint64` descriptor handles. An entity handle the host writes into a result sink carries a reference the library adopts; one in callback arguments is borrowed for the duration of the callback.
+- **Manifest.** `BuildNativeScriptManifest(meta, role)` lists in deterministic order the entities, properties, methods, events, remote calls, settings, enums and value types a role library can reach, and hashes their names and signatures. Script-declared settings are writable, engine settings read-only. The Baker role carries only enums and value types, because the baker has no `BaseEngine`.
+- **Library side.** `Sdk/NativeScriptSdk.h` depends only on the standard library and implements value encoding, entity references, events, script functions, remote calls and the module context. `NativeScriptHost` serves the table on the engine side through `NativeScriptValues`.
+- **Baker.** `NativeScriptBaker` (order 3, after Metadata) collects the `NativeScripts/<Dir>/*.cppm` and `*.ixx` files of its pack, which may be the Managed script pack because a build without the backend skips the baker, where `<Dir>` is `Common`, `Server`, `Client`, `Mapper` or `Baker`. From the baked metadata of each role it generates `<Role>/NativeApi.cppm` (module `NativeApi`), `<Role>/NativeScriptEntry.cpp` and one `CMakeLists.txt`, builds the libraries with the toolchain of the engine build and writes `NativeScripts/NativeScripts-<role>/<Pack>.<Role>.<Platform>.<dll|so|dylib>`. The `NativeScript` settings group overrides the CMake command, configure arguments, configuration and directories. A module `<Stem>.cppm` exports `void <Stem>Init(NativeApi::ModuleContext&)`; Common modules join every runtime role. With any module present the Server, Client and Mapper libraries are built, the Baker library only for Baker modules.
+- **Loading.** Server, Client and Mapper call `InitNativeScripting` after the other backends; the baker loads its Baker library once the order-3 pass is done. The library is copied into `<cache>/NativeScripts/<content hash>/` so a running process never blocks the next bake, then loaded with `platform::load_module` and never unloaded. `NativeScriptBackend::Start` refuses another ABI version, compatibility version, role or manifest hash before any module code runs. A role without a baked library runs no native scripts.
+- **Static client.** Web, iOS and Android load no libraries, so `FO_NATIVE_SCRIPTING_STATIC` (forced there) links the client library from the generated project into `ClientLib`; `FO_NATIVE_SCRIPTS_GENERATED_DIR` names that project, by default `GeneratedSource/NativeScripts` of the build. Bake on a desktop host first, then build the client. Only the client links statically: two `NativeApi` modules cannot share one executable. The same compatibility checks apply.
 
-Native and language backends share event and global-function registries. A remote handler registered as `Fallback` can be claimed with `BaseEngine::RemoteCallHandlerMode::OverrideFallback`; a second authoritative claim fails. Native metadata uses the unqualified script tags, while `Export*` is reserved for engine sources. Codegen preserves source locations for both.
+Native and language backends share event and global-function registries. A remote handler registered as `Fallback` can be claimed with `BaseEngine::RemoteCallHandlerMode::OverrideFallback`; a second authoritative claim fails. Native modules declare metadata with the unqualified script tags, which the Metadata baker reads from `.cppm` and `.ixx` sources like any script source; `Export*` stays reserved for engine sources.
 
-CMake 3.28+ and supported named-module scanning are required: MSVC with Visual Studio, Clang with Ninja, or GCC 14+ with Ninja. Engine-owned `Test_NativeScriptSynth.cpp` covers role/folder agreement, imports, initializers and dispatchers. Validation explicitly enables the backend and compiles all five role libraries; a default-disabled build does not exercise them. The embedding project owns gameplay interop acceptance. Fresh validation and toolchain limits belong in the documentation verification report.
+Script libraries need CMake 3.28+ and supported named-module scanning: MSVC with Visual Studio, Clang with Ninja, or GCC 14+ with Ninja. The baker's own configure step checks the toolchain of a shared library; the engine configure checks it for a static client. A Ninja build with MSVC runs the baker in the same developer environment as the build, or names its own arguments in `NativeScript.ConfigureArgs`. Engine-owned `Test_NativeScripting.cpp` covers the manifest, the generator, the SDK against the host in-process and the refusal of incompatible libraries. The embedding project owns gameplay interop acceptance.
 
 ## Tests to inspect
 

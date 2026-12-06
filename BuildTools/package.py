@@ -69,9 +69,10 @@ MANAGED_RUNTIME_DIRECTORY = 'ManagedRuntime'
 MANAGED_ASSEMBLIES_DIRECTORY = 'Assemblies'
 MANAGED_RUNTIME_MANIFEST = 'runtime.manifest'
 MANAGED_CORELIB_RELATIVE_PATH = os.path.join('lib', 'netcoreapp', 'System.Private.CoreLib.dll')
+# A role-suffixed resource directory serves one role only; the native script library of the baker runs where baking does
 RESOURCE_TARGET_EXCLUDED_SUFFIXES = {
-	'Server': ('-client', '-mapper'),
-	'Client': ('-server', '-mapper'),
+	'Server': ('-client', '-mapper', '-baker'),
+	'Client': ('-server', '-mapper', '-baker'),
 	'Mapper': ('-server',),
 }
 CLIENT_RESOURCE_DIRECTORY = 'Client'

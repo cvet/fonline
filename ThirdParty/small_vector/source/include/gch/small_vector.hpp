@@ -1886,7 +1886,7 @@ namespace gch
 
       template <typename ForwardIt,
                 typename ItDiffT = typename std::iterator_traits<ForwardIt>::difference_type,
-                typename std::enable_if<((std::numeric_limits<size_ty>::max) () < (std::numeric_limits<ItDiffT>::max) ()), // (FOnline Patch) numeric_max cannot be imported under the MSVC module implementation.
+                typename std::enable_if<(numeric_max<size_ty> () < numeric_max<ItDiffT> ()),
                                         bool>::type = true>
       GCH_NODISCARD
       static GCH_CPP17_CONSTEXPR
@@ -1899,7 +1899,7 @@ namespace gch
 
       template <typename ForwardIt,
                 typename ItDiffT = typename std::iterator_traits<ForwardIt>::difference_type,
-                typename std::enable_if<! ((std::numeric_limits<size_ty>::max) () < (std::numeric_limits<ItDiffT>::max) ()), // (FOnline Patch) numeric_max cannot be imported under the MSVC module implementation.
+                typename std::enable_if<! (numeric_max<size_ty> () < numeric_max<ItDiffT> ()),
                                         bool>::type = false>
       GCH_NODISCARD
       static GCH_CPP17_CONSTEXPR

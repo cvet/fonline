@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2643 InventorySha256=3b61b7a21513f645cf6e79197f6bc3fe1c29fbc248dde2e37a3176c8a2e737b7
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2648 InventorySha256=53ae483f3ab09b2e265022a78c838a299bb4ec27821ec8980da00c40fa85444a
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 93
@@ -667,9 +667,6 @@ struct MethodDesc
     bool Getter {};
     bool Setter {};
     bool PassOwnership {};
-    // The `///@ ExportMethod <Target>` qualifier (`Common` / `Server` / `Client` / `Mapper`); NativeScriptSynth gates per-target wrapper bodies on it, since a `Server`-tagged method
-    // must not appear in the Common / Client / Mapper wrapper, whose engine class does not expose the method's `_self` member. Empty for methods not sourced from such a tag
-    string Target {};
     bool ReturnNullable {};
     bool Async {};
 
@@ -696,9 +693,6 @@ struct StructLayoutDesc
     size_t NativeSize {};
     vector<FieldDesc> Fields {};
     size_t Size {};
-    // C++ alias name from `///@ ExportValueType Name = <meta> Layout = ...`; differs from the map key (the meta name) when engine source declares the type as a `using` alias (meta
-    // `ident` / C++ `ident_t`), so NativeScriptSynth emits `using ::fo::ident_t;` rather than `using ::fo::ident;`. Empty without a native-type override: fall back to the meta name
-    string NativeType {};
 };
 
 struct RefTypeDesc
@@ -706,9 +700,6 @@ struct RefTypeDesc
     vector<MethodDesc> Methods {};
     nptr<const PropertyRegistrar> FieldsRegistrar {};
     bool IsDynamicLayout {};
-    // Target role from `///@ ExportRefType <Target> <Name>` (Common / Server / Client / Mapper); NativeScriptSynth uses it to filter ref-type re-exports per cppm target,
-    // so Server-only ref types like `DialogAnswerReq` stay out of the Client/Mapper stubs
-    string Target {};
 };
 
 struct RemoteCallDesc

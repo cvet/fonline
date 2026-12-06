@@ -54,7 +54,6 @@ public:
     [[nodiscard]] auto IsValidEntityType(string_view type_name) const noexcept -> bool;
     [[nodiscard]] auto GetEntityType(hstring type_name) const -> const EntityTypeDesc&;
     [[nodiscard]] auto GetEntityTypes() const noexcept -> const map<hstring, EntityTypeDesc>&;
-    [[nodiscard]] auto IsEntityRelative(string_view type_name) const noexcept -> bool { return _entityRelatives.contains(string(type_name)); }
     [[nodiscard]] auto IsFixedType(hstring type_name) const noexcept -> bool;
     [[nodiscard]] auto IsFixedType(string_view type_name) const noexcept -> bool;
     [[nodiscard]] auto GetFixedType(hstring type_name) const -> const EntityTypeDesc&;
@@ -63,35 +62,14 @@ public:
     [[nodiscard]] auto GetAllEnums() const noexcept -> const auto& { return _enums; }
     [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
     {
-        const auto it = _enumsUnderlyingType.find(string(name));
+        auto it {_enumsUnderlyingType.find(string(name))};
         return it != _enumsUnderlyingType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
     }
     [[nodiscard]] auto GetOutboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_outboundRemoteCalls; }
     [[nodiscard]] auto GetInboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_inboundRemoteCalls; }
     [[nodiscard]] auto GetGameSetting(string_view name) const -> const BaseTypeDesc&;
     [[nodiscard]] auto GetGameSettings() const noexcept -> const auto& { return _gameSettings; }
-    // Exported = declared in engine source via the `///@ Export*` tag family (`ExportEnum`, `ExportSettings`, ...), as opposed to script-declared via the unqualified `///@ Enum` / `///@ Setting`
-    // NativeScriptSynth emits a direct-field getter (`engine->Settings.<Field>`) for exported settings; script-declared ones use `GetCustomSetting`/`SetCustomSetting` and a `Set_<Group_Key>` setter
-    [[nodiscard]] auto IsExportedEnum(string_view name) const noexcept -> bool { return _exportedEnums.contains(string(name)); }
-    [[nodiscard]] auto IsExportedGameSetting(string_view name) const noexcept -> bool { return _exportedGameSettings.contains(string(name)); }
-    [[nodiscard]] auto GetExportedGameSettings() const noexcept -> const auto& { return _exportedGameSettings; }
-    // `BaseTypeDesc` recorded for an engine-exported setting; present only when the value type is a primitive base, since complex types (`arr.string`, `dict.string.string`, ...) skip the annotation
-    // Callers fall through to `FindExportedGameSettingTypeName` for those
-    [[nodiscard]] auto FindExportedGameSettingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
-    {
-        const auto it = _exportedGameSettingsType.find(string(name));
-        return it != _exportedGameSettingsType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
-    }
-    // Raw value-type string (`int32`, `arr.string`, `dict.string.string`, ...) recorded for an engine-exported setting, including the complex types `_exportedGameSettingsType` cannot represent
-    // NativeScriptSynth feeds it through `MetaToCpp` to emit the matching `vector<X>` / `map<K, V>` accessor
-    [[nodiscard]] auto FindExportedGameSettingTypeName(string_view name) const noexcept -> nptr<const string>
-    {
-        const auto it = _exportedGameSettingsTypeName.find(string(name));
-        return it != _exportedGameSettingsTypeName.end() ? make_nptr(&it->second) : nullptr;
-    }
-    [[nodiscard]] auto GetGameSettingsInitialValues() const noexcept -> const auto& { return _gameSettingsInitialValues; }
     [[nodiscard]] auto CheckMigrationRule(hstring rule_name, hstring extra_info, hstring target) const noexcept -> optional<hstring> override;
-    [[nodiscard]] auto GetRefTypes() const noexcept -> const auto& { return _refTypes; }
     [[nodiscard]] auto GetStructLayouts() const noexcept -> const auto& { return _structLayouts; }
     [[nodiscard]] auto GetAllProtos() const noexcept -> const auto& { return _protoMngr.GetAllProtos(); }
     [[nodiscard]] auto GetProtoItems() const noexcept -> const auto& { return _protoMngr.GetProtoItems(); }
@@ -111,9 +89,6 @@ public:
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
-    // Per-role C++ class names of a registered entity type (from `///@ ExportEntity <Name> <Server> <Client>`), so NativeScriptSynth can emit `using ::fo::<Server>;` / `using ::fo::<Client>;`
-    // in `NativeApi.<Target>.cppm`; an empty name means no re-export for that role
-    void SetEntityClassNames(string_view name, string_view server_class, string_view client_class);
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
     void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
     void RegisterEnumGroup(string_view name, string_view underlying_type, unordered_map<string, int32_t>&& key_values);
@@ -121,30 +96,17 @@ public:
     void RegisterValueType(string_view name);
     void RegisterValueType(string_view name, size_t native_size);
     void RegisterValueTypeLayout(string_view name, const vector<pair<string_view, string_view>>& layout);
-    // C++ alias name for a registered ValueType whose meta name differs from the source name (meta `ident` / C++ `ident_t`, meta `ipos` / C++ `ipos32`), from `///@ ExportValueType`
-    // NativeScriptSynth emits `using ::fo::*` re-exports in `NativeApi.<Target>.cppm` through it, so the cppm references the actual engine-source alias
-    void SetValueTypeNativeType(string_view name, string_view native_type);
     void RegisterRefType(string_view name);
     void RegisterRefTypeLayout(string_view name, const vector<vector<string_view>>& layout);
     void RegisterRefTypeMethods(string_view name, vector<MethodDesc>&& methods);
     void RegisterRefTypeMethod(string_view name, MethodDesc&& method);
-    // Target role (`Common` / `Server` / `Client` / `Mapper`) of a registered RefType, taken from the first token of `///@ ExportRefType <Target> <Name>`
-    // NativeScriptSynth uses it to skip server-only / client-only ref types when emitting `NativeApi.<Target>.cppm`
-    void SetRefTypeTarget(string_view name, string_view target);
     void RegisterEntityMethods(string_view entity_name, vector<MethodDesc>&& methods);
     void RegisterEntityMethod(string_view entity_name, MethodDesc&& method);
     void RegisterEntityEvents(string_view entity_name, vector<EntityEventDesc>&& events);
     void RegisterEntityEvent(string_view entity_name, EntityEventDesc&& event);
     void RegisterOutboundRemoteCall(RemoteCallDesc&& remote_call);
     void RegisterInboundRemoteCall(RemoteCallDesc&& remote_call);
-    void RegisterGameSetting(string_view name, const BaseTypeDesc& type, string_view initial_value = {});
-    void MarkGameSettingAsExported(string_view name);
-    // `BaseTypeDesc` for an engine-exported setting whose value type resolves to a primitive base, so the synth can emit `engine->Settings.<Field>` accessors
-    // with the right return type; skipped for complex types (`arr.*` / `dict.*`), which `SetExportedGameSettingTypeName` records instead
-    void SetExportedGameSettingType(string_view name, const BaseTypeDesc& type);
-    // Raw value-type string (`int32`, `arr.string`, `dict.string.string`, ...) of an engine-exported setting; recorded for every exported setting, the complex ones included
-    void SetExportedGameSettingTypeName(string_view name, string_view type_name);
-    void MarkEnumAsExported(string_view name);
+    void RegisterGameSetting(string_view name, const BaseTypeDesc& type);
     void RegisterMigrationRules(unordered_map<hstring, unordered_map<hstring, unordered_map<hstring, hstring>>>&& migration_rules);
     void RegisterMigrationRule(string_view rule_name, string_view extra_info, string_view target, string_view replacement);
     void RegisterPropertyMigrationRule(string_view owner, string_view action, string_view target, string_view replacement = {});
@@ -182,11 +144,6 @@ private:
     unordered_map<hstring, RemoteCallDesc> _outboundRemoteCalls {};
     unordered_map<hstring, RemoteCallDesc> _inboundRemoteCalls {};
     unordered_map<string, ptr<const BaseTypeDesc>> _gameSettings {};
-    unordered_set<string> _exportedGameSettings {};
-    unordered_map<string, ptr<const BaseTypeDesc>> _exportedGameSettingsType {};
-    unordered_map<string, string> _exportedGameSettingsTypeName {};
-    unordered_set<string> _exportedEnums {};
-    map<string, string> _gameSettingsInitialValues {};
     unordered_map<hstring, unordered_map<hstring, unordered_map<hstring, hstring>>> _migrationRules {};
     map<hstring, map<hstring, ProtoMigrator>> _protoMigrators {};
     string _emptyStr {};

@@ -174,48 +174,6 @@ namespace BakerTests
         config += strex("{} = {}\n", name, FormatConfigBakerSettingValue(value));
     }
 
-    // Standalone metadata with the embedding project's static registrations; baked metadata is not loaded
-    class RegisteredServerMetadata final : public EngineMetadata
-    {
-    public:
-        RegisteredServerMetadata() :
-            EngineMetadata([this] { RegisterServerStubMetadata(this, nullptr); })
-        {
-        }
-    };
-
-    class RegisteredClientMetadata final : public EngineMetadata
-    {
-    public:
-        RegisteredClientMetadata() :
-            EngineMetadata([this] { RegisterClientStubMetadata(this, nullptr); })
-        {
-        }
-    };
-
-    // Appends the game settings the embedding project registers through its metadata, so a fixture config leaves
-    // none of them uninitialized; the empty value is the zero the config baker omits from its output
-    inline void AppendRegisteredGameSettings(string& config)
-    {
-#if FO_ANGELSCRIPT_SCRIPTING || FO_MANAGED_SCRIPTING
-        RegisteredServerMetadata server_metadata;
-        RegisteredClientMetadata client_metadata;
-        auto append_settings {[&config](ptr<const EngineMetadata> meta) {
-            for (const auto& setting : meta->GetGameSettings()) {
-                string prefix {strex("{} =", setting.first).str()};
-                bool present {config.starts_with(prefix) || config.find(strex("\n{}", prefix).str()) != string::npos};
-
-                if (!present) {
-                    config += strex("{} = \n", setting.first);
-                }
-            }
-        }};
-
-        append_settings(&server_metadata);
-        append_settings(&client_metadata);
-#endif
-    }
-
     // Writes every declared setting, so a root config fixture carries the native reference values instead of
     // inheriting them from defaults
     inline auto MakeCompleteConfigBakerConfig() -> string
@@ -226,8 +184,6 @@ namespace BakerTests
 #define SETTING_GROUP(group, ...)
 #define SETTING_GROUP_END(group)
 #include "Settings.inc"
-
-        AppendRegisteredGameSettings(config);
 
         return config;
     }

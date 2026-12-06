@@ -18396,6 +18396,30 @@
       "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry document the setting and its default.",
       "compatibility": "The strict native-codegen inventory changes. Existing configurations, data formats, and updater protocol versions retain their semantics.",
       "owner": "client-updater"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.04ae5399fd239306",
+      "baseline_contract_sha256": "fa9f797db5448e9dc86edd35e17ca5e8f667dc3257f1494afd0c522e566be6e0",
+      "current_contract_sha256": "5ca379fb5a324121c9693c800e612dedd6cb578e7f6ca88da3e1411f963d347d",
+      "classification": "breaking",
+      "rationale": "The reviewed API inventory expands by the five read-only NativeScript settings (CMake, ConfigureArgs, BuildConfig, GeneratedDir, SdkDir) that configure the baker building native script libraries, from 2643 to 2648 symbols. Every existing symbol retains its signature and meaning.",
+      "migration": "Every main config that initializes all Engine settings adds the five NativeScript settings; the shipped examples are regenerated with their generate_config.py. See the Migration section of the Current changelog entry.",
+      "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry document the NativeScript settings group, the baker and the required config lines.",
+      "compatibility": "The strict native-codegen inventory changes and the compatibility version hashes the new settings group, so clients and servers are rebuilt and rebaked together. Data formats and saved data retain their semantics.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "cmake",
+      "change_id": "cmake-change.removed.b14b0d97f4b154a2",
+      "baseline_contract_sha256": "23b3cdde46bebeeaba118b24949ed05e55f72f7551d5414c67c29e1c11902a40",
+      "current_contract_sha256": "f7c7dfef98a8f34c7cf07fd72701a3b469710932f786161c4f6f9fcad663d05f",
+      "classification": "breaking",
+      "rationale": "Native script modules are no longer compiled into the engine applications from a configure-time directory. The NativeScript baker builds them from the NativeScripts folders of a resource pack into per-role libraries, so FO_NATIVE_SCRIPTS_DIR describes an input that no longer exists.",
+      "migration": "Remove FO_NATIVE_SCRIPTS_DIR from project option declarations and presets, add the NativeScripts/<Dir> folders to the Metadata pack and list the NativeScript baker in a pack over the same folders. Web, iOS and Android clients name the generated project with FO_NATIVE_SCRIPTS_GENERATED_DIR.",
+      "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry record the removal and the baker-built library model.",
+      "compatibility": "Coordinated build change without an alias: a project that still sets the option configures without native modules until it lists the NativeScript baker. The backend stays disabled by default.",
+      "owner": "cmake-project-interface"
     }
   ]
 }

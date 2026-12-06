@@ -56,6 +56,8 @@ public:
 
 static const NativeScriptDataAccessor NATIVE_SCRIPT_DATA_ACCESSOR {};
 
+static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination);
+
 // Handles are addresses this process gave the library earlier; turning one back is the boundary conversion
 template<typename T>
 static auto NativeScriptHandleToPointer(uint64_t handle) -> nptr<T>
@@ -270,10 +272,15 @@ void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const Bas
     }
 }
 
-void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type)
+void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, bool add_entity_refs)
 {
     if (IsNativeScriptHandleType(type)) {
         nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(data)};
+
+        if (add_entity_refs && entity) {
+            entity->AddRef();
+        }
+
         writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
         return;
     }
@@ -282,18 +289,18 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
     WriteRemoteCallSimple(writer, data, type, RemoteCallWireHooks {});
 }
 
-void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor)
+void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, bool add_entity_refs)
 {
     switch (type.Kind) {
     case ComplexTypeKind::Simple:
-        EncodeNativeScriptSimpleValue(writer, data, type.BaseType);
+        EncodeNativeScriptSimpleValue(writer, data, type.BaseType, add_entity_refs);
         return;
     case ComplexTypeKind::Array: {
         size_t count {accessor.GetArraySize(data)};
         writer.write<int32_t>(numeric_cast<int32_t>(count));
 
         for (size_t i {0}; i < count; i++) {
-            EncodeNativeScriptSimpleValue(writer, accessor.GetArrayElement(data, i), type.BaseType);
+            EncodeNativeScriptSimpleValue(writer, accessor.GetArrayElement(data, i), type.BaseType, add_entity_refs);
         }
 
         return;
@@ -305,8 +312,8 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
 
         for (size_t i {0}; i < count; i++) {
             auto [key, value] {accessor.GetDictElement(data, i)};
-            EncodeNativeScriptSimpleValue(writer, key, *type.KeyType);
-            EncodeNativeScriptSimpleValue(writer, value, type.BaseType);
+            EncodeNativeScriptSimpleValue(writer, key, *type.KeyType, add_entity_refs);
+            EncodeNativeScriptSimpleValue(writer, value, type.BaseType, add_entity_refs);
         }
 
         return;
@@ -318,6 +325,60 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
     }
 
     throw NativeScriptValueException("Native script value type is not supported", MakeNativeScriptTypeSignature(type));
+}
+
+void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage)
+{
+    switch (type.Kind) {
+    case ComplexTypeKind::Simple:
+        AssignNativeScriptSimpleValue(type.BaseType, storage.Decode(reader, type), destination);
+        return;
+    case ComplexTypeKind::Array: {
+        auto array {storage.Decode(reader, type).reinterpret_as<NativeScriptArrayData>()};
+        accessor.ClearArray(destination);
+
+        for (ptr<void> element : array->Elements) {
+            accessor.AddArrayElement(destination, element);
+        }
+
+        return;
+    }
+    case ComplexTypeKind::Dict: {
+        auto dict {storage.Decode(reader, type).reinterpret_as<NativeScriptDictData>()};
+        accessor.ClearDict(destination);
+
+        for (const auto& [key, value] : dict->Entries) {
+            accessor.AddDictElement(destination, key, value);
+        }
+
+        return;
+    }
+    case ComplexTypeKind::DictOfArray:
+    case ComplexTypeKind::Callback:
+    case ComplexTypeKind::None:
+        break;
+    }
+
+    throw NativeScriptValueException("Native script result type is not supported", MakeNativeScriptTypeSignature(type));
+}
+
+static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination)
+{
+    if (IsNativeScriptHandleType(type)) {
+        NativeDataProvider::WriteTypedHandleSlot<Entity>(destination, NativeDataProvider::ReadTypedHandleSlot<Entity>(source));
+    }
+    else if (type.IsString) {
+        *destination.reinterpret_as<string>() = std::move(*source.reinterpret_as<string>());
+    }
+    else if (type.IsHashedString) {
+        *destination.reinterpret_as<hstring>() = *source.reinterpret_as<hstring>();
+    }
+    else if (type.IsPrimitive || type.IsEnum || type.IsStruct) {
+        memory::copy(destination, source, type.Size);
+    }
+    else {
+        throw NativeScriptValueException("Native script result type is not supported", type.Name);
+    }
 }
 
 FO_END_NAMESPACE

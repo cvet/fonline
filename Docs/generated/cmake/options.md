@@ -99,8 +99,11 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-cmake-option-fo-native-scripting-a1e2650595"></a>
 - [`entry-cmake-option-fo-native-scripting-a1e2650595`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripting-a1e2650595)
 
-<a id="entry-cmake-option-fo-native-scripts-dir-83d37941e5"></a>
-- [`entry-cmake-option-fo-native-scripts-dir-83d37941e5`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripts-dir-83d37941e5)
+<a id="entry-cmake-option-fo-native-scripting-static-463ccfd471"></a>
+- [`entry-cmake-option-fo-native-scripting-static-463ccfd471`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripting-static-463ccfd471)
+
+<a id="entry-cmake-option-fo-native-scripts-generated-dir-774609a467"></a>
+- [`entry-cmake-option-fo-native-scripts-generated-dir-774609a467`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripts-generated-dir-774609a467)
 
 <a id="entry-cmake-option-fo-angelscript-scripting-e9acfd5025"></a>
 - [`entry-cmake-option-fo-angelscript-scripting-e9acfd5025`](../../en/reference/cmake/options.md#entry-cmake-option-fo-angelscript-scripting-e9acfd5025)

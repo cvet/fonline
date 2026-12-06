@@ -1,0 +1,1293 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+// Library side of the native script C boundary, which the generated NativeApi module builds on. It depends only on
+// NativeScriptAbi.h and the standard library, so a script library never sees an engine layout
+
+#pragma once
+
+// The generated module defines FO_NATIVE_SDK_EXPORT as `export` and includes the dependencies itself
+#ifndef FO_NATIVE_SDK_EXPORT
+#include "NativeScriptSdkDeps.h"
+#define FO_NATIVE_SDK_EXPORT
+#endif
+
+FO_NATIVE_SDK_EXPORT namespace NativeApi
+{
+    // Every failure inside the library and every failed host call surfaces as this exception
+    class ScriptError : public std::runtime_error
+    {
+    public:
+        using std::runtime_error::runtime_error;
+    };
+
+    // The event enumerations mirror the engine exports of the same names, which the baker checks and leaves out of
+    // the generated API. A handler returning EventResult decides whether lower-priority handlers still run
+    enum class EventResult : int32_t
+    {
+        ContinueChain = 0,
+        StopChain = 1,
+    };
+
+    enum class EventPriority : int32_t
+    {
+        Lowest = 0,
+        Low = 1000000,
+        Normal = 2000000,
+        High = 3000000,
+        Highest = 4000000,
+    };
+
+    class Entity;
+    template<typename Signature>
+    class ScriptFunc;
+
+    class HString
+    {
+    public:
+        constexpr HString() noexcept = default;
+        constexpr explicit HString(uint64_t hash) noexcept :
+            _hash {hash}
+        {
+        }
+
+        [[nodiscard]] constexpr auto GetHash() const noexcept -> uint64_t { return _hash; }
+        [[nodiscard]] constexpr auto IsEmpty() const noexcept -> bool { return _hash == 0; }
+        constexpr explicit operator bool() const noexcept { return _hash != 0; }
+
+        friend constexpr auto operator<=>(const HString& left, const HString& right) noexcept = default;
+
+    private:
+        uint64_t _hash {};
+    };
+
+    namespace Detail
+    {
+        static_assert(std::endian::native == std::endian::little, "Native script values travel little-endian");
+        static_assert(sizeof(uintptr_t) <= sizeof(uint64_t), "Native script handles travel as 64-bit values");
+
+        template<typename T>
+        struct TypeTag
+        {
+        };
+
+        // Selects the signature from the callable passed to a script function factory
+        struct DeduceSignature
+        {
+        };
+
+        class InstanceState;
+
+        class Writer
+        {
+        public:
+            [[nodiscard]] auto GetData() const noexcept -> const std::vector<uint8_t>& { return _data; }
+            [[nodiscard]] auto GetBuffer() const noexcept -> FONativeBuffer { return FONativeBuffer {_data.data(), static_cast<uint64_t>(_data.size())}; }
+
+            void WriteBytes(const void* data, size_t size)
+            {
+                if (size != 0) {
+                    const uint8_t* bytes {static_cast<const uint8_t*>(data)};
+                    _data.insert(_data.end(), bytes, bytes + size);
+                }
+            }
+
+            template<typename T>
+            void WritePod(T value)
+            {
+                static_assert(std::is_trivially_copyable_v<T>);
+                WriteBytes(&value, sizeof(T));
+            }
+
+            void WriteCount(size_t count)
+            {
+                if (count > static_cast<size_t>(INT32_MAX)) {
+                    throw ScriptError("Native script collection is too large");
+                }
+
+                WritePod<int32_t>(static_cast<int32_t>(count));
+            }
+
+        private:
+            std::vector<uint8_t> _data {};
+        };
+
+        // Reads one encoded value list; entity handles in host results carry a reference the reader adopts,
+        // handles in callback arguments are only lent
+        class Reader
+        {
+        public:
+            Reader(InstanceState* instance, const uint8_t* data, size_t size, bool adopt_entities) noexcept :
+                _instance {instance},
+                _data {data},
+                _size {size},
+                _adoptEntities {adopt_entities}
+            {
+            }
+
+            [[nodiscard]] auto GetInstance() const noexcept -> InstanceState* { return _instance; }
+            [[nodiscard]] auto AdoptsEntities() const noexcept -> bool { return _adoptEntities; }
+
+            void ReadBytes(void* destination, size_t size)
+            {
+                if (size > _size - _pos) {
+                    throw ScriptError("Native script value is truncated");
+                }
+
+                if (size != 0) {
+                    std::memcpy(destination, _data + _pos, size);
+                    _pos += size;
+                }
+            }
+
+            template<typename T>
+            auto ReadPod() -> T
+            {
+                static_assert(std::is_trivially_copyable_v<T>);
+                T value {};
+                ReadBytes(&value, sizeof(T));
+                return value;
+            }
+
+            auto ReadCount() -> size_t
+            {
+                int32_t count {ReadPod<int32_t>()};
+
+                // Every encoded element takes at least one byte, so a count beyond the rest is malformed
+                if (count < 0 || static_cast<size_t>(count) > _size - _pos) {
+                    throw ScriptError("Native script collection length is invalid");
+                }
+
+                return static_cast<size_t>(count);
+            }
+
+            auto ReadText(size_t size) -> std::string
+            {
+                if (size > _size - _pos) {
+                    throw ScriptError("Native script text is truncated");
+                }
+
+                std::string text(reinterpret_cast<const char*>(_data + _pos), size);
+                _pos += size;
+                return text;
+            }
+
+            void VerifyEnd() const
+            {
+                if (_pos != _size) {
+                    throw ScriptError("Native script value has trailing data");
+                }
+            }
+
+        private:
+            InstanceState* _instance;
+            const uint8_t* _data;
+            size_t _size;
+            size_t _pos {};
+            bool _adoptEntities;
+        };
+
+        // Caller-owned storage for one host result
+        class BufferSink
+        {
+        public:
+            BufferSink() noexcept
+            {
+                _sink.Context = this;
+                _sink.Reserve = &Reserve;
+            }
+
+            BufferSink(const BufferSink&) = delete;
+            BufferSink(BufferSink&&) = delete;
+            auto operator=(const BufferSink&) -> BufferSink& = delete;
+            auto operator=(BufferSink&&) -> BufferSink& = delete;
+            ~BufferSink() = default;
+
+            [[nodiscard]] auto Get() noexcept -> FONativeSink* { return &_sink; }
+            [[nodiscard]] auto GetData() const noexcept -> const std::vector<uint8_t>& { return _data; }
+            [[nodiscard]] auto GetText() const -> std::string { return std::string(_data.begin(), _data.end()); }
+
+        private:
+            static auto Reserve(void* context, uint64_t size) noexcept -> uint8_t*
+            {
+                try {
+                    BufferSink* self {static_cast<BufferSink*>(context)};
+                    self->_data.resize(static_cast<size_t>(size));
+                    return self->_data.data();
+                }
+                catch (...) {
+                    return nullptr;
+                }
+            }
+
+            FONativeSink _sink {};
+            std::vector<uint8_t> _data {};
+        };
+
+        inline auto ToBuffer(std::string_view text) noexcept -> FONativeBuffer
+        {
+            return FONativeBuffer {reinterpret_cast<const uint8_t*>(text.data()), static_cast<uint64_t>(text.size())};
+        }
+
+        inline void WriteSink(FONativeSink* sink, const void* data, size_t size)
+        {
+            if (sink == nullptr || sink->Reserve == nullptr) {
+                if (size == 0) {
+                    return;
+                }
+
+                throw ScriptError("Native script result has no sink");
+            }
+
+            uint8_t* destination {sink->Reserve(sink->Context, static_cast<uint64_t>(size))};
+
+            if (size != 0) {
+                if (destination == nullptr) {
+                    throw ScriptError("Native script result sink returned no storage");
+                }
+
+                std::memcpy(destination, data, size);
+            }
+        }
+
+        inline void WriteSinkText(FONativeSink* sink, std::string_view text) noexcept
+        {
+            try {
+                WriteSink(sink, text.data(), text.size());
+            }
+            catch (...) {
+                // The host reports a failure without a message when even the message cannot be stored
+                (void)0;
+            }
+        }
+
+        [[noreturn]] inline void ThrowHostError(const FONativeScriptHostApi* host)
+        {
+            BufferSink message {};
+
+            if (host->GetLastError(host->Host, message.Get()) == FO_NATIVE_SCRIPT_OK && !message.GetData().empty()) {
+                throw ScriptError(message.GetText());
+            }
+
+            throw ScriptError("Native script host call failed");
+        }
+
+        inline void CheckHost(const FONativeScriptHostApi* host, int32_t status)
+        {
+            if (status != FO_NATIVE_SCRIPT_OK) {
+                ThrowHostError(host);
+            }
+        }
+
+        using CallbackFunc = std::function<void(Reader&, Writer&)>;
+
+        struct CallbackShell
+        {
+            std::shared_ptr<InstanceState> Owner {};
+            CallbackFunc Func {};
+        };
+
+        // State of one engine the library serves. Callback shells handed to the host stay alive until the host
+        // releases them, while Shutdown drops their captures as long as the host can still take back references
+        class InstanceState final : public std::enable_shared_from_this<InstanceState>
+        {
+        public:
+            explicit InstanceState(const FONativeScriptHostApi* host) noexcept :
+                _host {host}
+            {
+            }
+
+            InstanceState(const InstanceState&) = delete;
+            InstanceState(InstanceState&&) = delete;
+            auto operator=(const InstanceState&) -> InstanceState& = delete;
+            auto operator=(InstanceState&&) -> InstanceState& = delete;
+            ~InstanceState() = default;
+
+            [[nodiscard]] auto GetHost() const noexcept -> const FONativeScriptHostApi* { return _host; }
+
+            // The host owns the returned shell once a call receives it and gives it back through ReleaseShell
+            auto MakeShell(CallbackFunc func) -> CallbackShell*
+            {
+                auto shell {std::make_unique<CallbackShell>()};
+                shell->Owner = shared_from_this();
+                shell->Func = std::move(func);
+
+                std::scoped_lock locker {_locker};
+
+                if (!_alive) {
+                    throw ScriptError("Native script library instance is shut down");
+                }
+
+                _shells.emplace(shell.get());
+                return shell.release();
+            }
+
+            void ForgetShell(CallbackShell* shell) noexcept
+            {
+                std::scoped_lock locker {_locker};
+                _shells.erase(shell);
+            }
+
+            void Shutdown() noexcept
+            {
+                std::vector<CallbackFunc> funcs {};
+
+                {
+                    std::scoped_lock locker {_locker};
+                    _alive = false;
+                    funcs.reserve(_shells.size());
+
+                    for (CallbackShell* shell : _shells) {
+                        funcs.emplace_back(std::move(shell->Func));
+                        shell->Func = nullptr;
+                    }
+                }
+
+                // Captured entities return their references here, while the host still accepts them
+                funcs.clear();
+            }
+
+        private:
+            const FONativeScriptHostApi* _host;
+            std::mutex _locker {};
+            std::unordered_set<CallbackShell*> _shells {};
+            bool _alive {true};
+        };
+
+        inline auto InvokeShell(void* context, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
+        {
+            CallbackShell* shell {static_cast<CallbackShell*>(context)};
+
+            try {
+                if (!shell->Func) {
+                    throw ScriptError("Native script callback runs after its library instance shut down");
+                }
+
+                Reader reader {shell->Owner.get(), args.Data, static_cast<size_t>(args.Size), false};
+                Writer writer {};
+                shell->Func(reader, writer);
+                WriteSink(result, writer.GetData().data(), writer.GetData().size());
+                return FO_NATIVE_SCRIPT_OK;
+            }
+            catch (const std::exception& ex) {
+                WriteSinkText(result, ex.what());
+                return FO_NATIVE_SCRIPT_ERROR;
+            }
+            catch (...) {
+                WriteSinkText(result, "Native script callback threw a non-standard exception");
+                return FO_NATIVE_SCRIPT_ERROR;
+            }
+        }
+
+        inline void ReleaseShell(void* context) noexcept
+        {
+            CallbackShell* shell {static_cast<CallbackShell*>(context)};
+            std::shared_ptr<InstanceState> owner {std::move(shell->Owner)};
+            owner->ForgetShell(shell);
+            delete shell;
+        }
+
+        inline auto GetHostOf(InstanceState* instance) -> const FONativeScriptHostApi*
+        {
+            if (instance == nullptr) {
+                throw ScriptError("Native script value is not bound to a library instance");
+            }
+
+            return instance->GetHost();
+        }
+    }
+
+    constexpr auto NativeTypeName(Detail::TypeTag<EventResult> /*tag*/) noexcept -> std::string_view
+    {
+        return "EventResult";
+    }
+
+    constexpr auto NativeTypeName(Detail::TypeTag<EventPriority> /*tag*/) noexcept -> std::string_view
+    {
+        return "EventPriority";
+    }
+
+    // Reference to an engine entity; a non-null wrapper holds one engine reference. Wrappers must not outlive the
+    // library instance: keep them in locals and callback captures, never in static storage
+    class Entity
+    {
+    public:
+        Entity() noexcept = default;
+
+        Entity(const Entity& other) noexcept :
+            _instance {other._instance},
+            _handle {other._handle}
+        {
+            AddRef();
+        }
+
+        Entity(Entity&& other) noexcept :
+            _instance {std::exchange(other._instance, nullptr)},
+            _handle {std::exchange(other._handle, nullptr)}
+        {
+        }
+
+        auto operator=(const Entity& other) noexcept -> Entity&
+        {
+            Entity copy {other};
+            Swap(copy);
+            return *this;
+        }
+
+        auto operator=(Entity&& other) noexcept -> Entity&
+        {
+            Entity moved {std::move(other)};
+            Swap(moved);
+            return *this;
+        }
+
+        ~Entity() { Release(); }
+
+        // Takes over the reference the host handed out together with the handle
+        static auto Adopt(Detail::InstanceState* instance, FONativeEntity handle) noexcept -> Entity
+        {
+            Entity entity {};
+
+            if (handle != nullptr) {
+                entity._instance = instance;
+                entity._handle = handle;
+            }
+
+            return entity;
+        }
+
+        // Adds an own reference to a handle the host only lends
+        static auto Borrow(Detail::InstanceState* instance, FONativeEntity handle) noexcept -> Entity
+        {
+            Entity entity {Adopt(instance, handle)};
+            entity.AddRef();
+            return entity;
+        }
+
+        explicit operator bool() const noexcept { return _handle != nullptr; }
+        [[nodiscard]] auto GetHandle() const noexcept -> FONativeEntity { return _handle; }
+        [[nodiscard]] auto GetInstance() const noexcept -> Detail::InstanceState* { return _instance; }
+
+        [[nodiscard]] auto GetHost() const -> const FONativeScriptHostApi*
+        {
+            if (_handle == nullptr) {
+                throw ScriptError("Native script entity is null");
+            }
+
+            return Detail::GetHostOf(_instance);
+        }
+
+        [[nodiscard]] auto GetInfo() const -> FONativeEntityInfo
+        {
+            const FONativeScriptHostApi* host {GetHost()};
+            FONativeEntityInfo info {};
+            Detail::CheckHost(host, host->GetEntityInfo(host->Host, _handle, &info));
+            return info;
+        }
+
+        [[nodiscard]] auto GetId() const -> uint64_t { return GetInfo().Id; }
+        [[nodiscard]] auto GetProtoId() const -> HString { return HString {GetInfo().ProtoId}; }
+        [[nodiscard]] auto GetTypeName() const -> HString { return HString {GetInfo().TypeName}; }
+        [[nodiscard]] auto IsDestroying() const -> bool { return GetInfo().IsDestroying != 0; }
+        [[nodiscard]] auto IsDestroyed() const -> bool { return GetInfo().IsDestroyed != 0; }
+
+        friend auto operator==(const Entity& left, const Entity& right) noexcept -> bool { return left._handle == right._handle; }
+
+    private:
+        void AddRef() const noexcept
+        {
+            if (_handle != nullptr && _instance != nullptr) {
+                const FONativeScriptHostApi* host {_instance->GetHost()};
+                host->AddEntityRef(host->Host, _handle);
+            }
+        }
+
+        void Release() noexcept
+        {
+            if (_handle != nullptr && _instance != nullptr) {
+                const FONativeScriptHostApi* host {_instance->GetHost()};
+                host->ReleaseEntityRef(host->Host, _handle);
+            }
+
+            _instance = nullptr;
+            _handle = nullptr;
+        }
+
+        void Swap(Entity& other) noexcept
+        {
+            std::swap(_instance, other._instance);
+            std::swap(_handle, other._handle);
+        }
+
+        Detail::InstanceState* _instance {};
+        FONativeEntity _handle {};
+    };
+
+    namespace Detail
+    {
+        template<typename T>
+        struct IsVector : std::false_type
+        {
+        };
+
+        template<typename T, typename Alloc>
+        struct IsVector<std::vector<T, Alloc>> : std::true_type
+        {
+        };
+
+        template<typename T>
+        struct IsMap : std::false_type
+        {
+        };
+
+        template<typename K, typename V, typename Compare, typename Alloc>
+        struct IsMap<std::map<K, V, Compare, Alloc>> : std::true_type
+        {
+        };
+
+        template<typename T>
+        struct IsScriptFunc : std::false_type
+        {
+        };
+
+        template<typename Signature>
+        struct IsScriptFunc<ScriptFunc<Signature>> : std::true_type
+        {
+        };
+
+        template<typename T>
+        void Encode(Writer& writer, const T& value);
+
+        template<typename T>
+        void Decode(Reader& reader, T& value);
+
+        template<typename T>
+        auto Read(Reader& reader) -> T
+        {
+            T value {};
+            Decode(reader, value);
+            return value;
+        }
+
+        inline auto HandleToWire(const void* handle) noexcept -> uint64_t
+        {
+            return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(handle));
+        }
+
+        template<typename Handle>
+        auto WireToHandle(uint64_t value) -> Handle
+        {
+            if (value > static_cast<uint64_t>(UINTPTR_MAX)) {
+                throw ScriptError("Native script handle does not fit this process");
+            }
+
+            return reinterpret_cast<Handle>(static_cast<uintptr_t>(value));
+        }
+
+        template<typename T>
+        void Encode(Writer& writer, const T& value)
+        {
+            if constexpr (std::is_same_v<T, bool>) {
+                writer.WritePod<uint8_t>(static_cast<uint8_t>(value ? 1 : 0));
+            }
+            else if constexpr (std::is_enum_v<T>) {
+                writer.WritePod(static_cast<std::underlying_type_t<T>>(value));
+            }
+            else if constexpr (std::is_arithmetic_v<T>) {
+                writer.WritePod(value);
+            }
+            else if constexpr (std::is_same_v<T, std::string>) {
+                writer.WriteCount(value.size());
+                writer.WriteBytes(value.data(), value.size());
+            }
+            else if constexpr (std::is_same_v<T, HString>) {
+                writer.WritePod<uint64_t>(value.GetHash());
+            }
+            else if constexpr (std::is_base_of_v<Entity, T>) {
+                writer.WritePod<uint64_t>(HandleToWire(value.GetHandle()));
+            }
+            else if constexpr (IsScriptFunc<T>::value) {
+                writer.WritePod<uint64_t>(HandleToWire(value.GetHandle()));
+            }
+            else if constexpr (IsVector<T>::value) {
+                writer.WriteCount(value.size());
+
+                for (const auto& element : value) {
+                    Encode<typename T::value_type>(writer, element);
+                }
+            }
+            else if constexpr (IsMap<T>::value) {
+                writer.WriteCount(value.size());
+
+                for (const auto& [key, mapped] : value) {
+                    Encode(writer, key);
+                    Encode(writer, mapped);
+                }
+            }
+            else {
+                // Generated value types
+                EncodeValue(writer, value);
+            }
+        }
+
+        template<typename T>
+        void Decode(Reader& reader, T& value)
+        {
+            if constexpr (std::is_same_v<T, bool>) {
+                value = reader.ReadPod<uint8_t>() != 0;
+            }
+            else if constexpr (std::is_enum_v<T>) {
+                value = static_cast<T>(reader.ReadPod<std::underlying_type_t<T>>());
+            }
+            else if constexpr (std::is_arithmetic_v<T>) {
+                value = reader.ReadPod<T>();
+            }
+            else if constexpr (std::is_same_v<T, std::string>) {
+                size_t size {reader.ReadCount()};
+                value = reader.ReadText(size);
+            }
+            else if constexpr (std::is_same_v<T, HString>) {
+                value = HString {reader.ReadPod<uint64_t>()};
+            }
+            else if constexpr (std::is_base_of_v<Entity, T>) {
+                auto handle {WireToHandle<FONativeEntity>(reader.ReadPod<uint64_t>())};
+                Entity entity {reader.AdoptsEntities() ? Entity::Adopt(reader.GetInstance(), handle) : Entity::Borrow(reader.GetInstance(), handle)};
+                value = T {std::move(entity)};
+            }
+            else if constexpr (IsScriptFunc<T>::value) {
+                value = T {reader.GetInstance(), WireToHandle<FONativeScriptFunc>(reader.ReadPod<uint64_t>())};
+            }
+            else if constexpr (IsVector<T>::value) {
+                size_t count {reader.ReadCount()};
+                value.clear();
+                value.reserve(count);
+
+                for (size_t i = 0; i < count; i++) {
+                    value.emplace_back(Read<typename T::value_type>(reader));
+                }
+            }
+            else if constexpr (IsMap<T>::value) {
+                size_t count {reader.ReadCount()};
+                value.clear();
+
+                for (size_t i = 0; i < count; i++) {
+                    auto key = Read<typename T::key_type>(reader);
+                    auto mapped = Read<typename T::mapped_type>(reader);
+                    value.insert_or_assign(std::move(key), std::move(mapped));
+                }
+            }
+            else {
+                DecodeValue(reader, value);
+            }
+        }
+
+        // Metadata spelling of a type, as script function signatures name it
+        template<typename T>
+        auto TypeSignature() -> std::string
+        {
+            if constexpr (std::is_same_v<T, bool>) {
+                return "bool";
+            }
+            else if constexpr (std::is_same_v<T, int8_t>) {
+                return "int8";
+            }
+            else if constexpr (std::is_same_v<T, int16_t>) {
+                return "int16";
+            }
+            else if constexpr (std::is_same_v<T, int32_t>) {
+                return "int32";
+            }
+            else if constexpr (std::is_same_v<T, int64_t>) {
+                return "int64";
+            }
+            else if constexpr (std::is_same_v<T, uint8_t>) {
+                return "uint8";
+            }
+            else if constexpr (std::is_same_v<T, uint16_t>) {
+                return "uint16";
+            }
+            else if constexpr (std::is_same_v<T, uint32_t>) {
+                return "uint32";
+            }
+            else if constexpr (std::is_same_v<T, uint64_t>) {
+                return "uint64";
+            }
+            else if constexpr (std::is_same_v<T, float>) {
+                return "float32";
+            }
+            else if constexpr (std::is_same_v<T, double>) {
+                return "float64";
+            }
+            else if constexpr (std::is_same_v<T, std::string>) {
+                return "string";
+            }
+            else if constexpr (std::is_same_v<T, HString>) {
+                return "hstring";
+            }
+            else if constexpr (IsVector<T>::value) {
+                return TypeSignature<typename T::value_type>() + "[]";
+            }
+            else if constexpr (IsMap<T>::value) {
+                return TypeSignature<typename T::key_type>() + "=>" + TypeSignature<typename T::mapped_type>();
+            }
+            else {
+                // Generated entities, enums and value types
+                return std::string(NativeTypeName(TypeTag<T> {}));
+            }
+        }
+
+        template<typename R, typename... Args>
+        auto CallbackSignature() -> std::string
+        {
+            std::string signature {"callback("};
+
+            if constexpr (std::is_void_v<R>) {
+                signature += "void";
+            }
+            else {
+                signature += TypeSignature<R>();
+            }
+
+            ((signature += ",", signature += TypeSignature<Args>()), ...);
+            signature += ")";
+            return signature;
+        }
+
+        template<typename T>
+        struct FunctionTraits : FunctionTraits<decltype(&T::operator())>
+        {
+        };
+
+        template<typename R, typename... Args>
+        struct FunctionTraits<R (*)(Args...)>
+        {
+            using Signature = R(std::remove_cvref_t<Args>...);
+        };
+
+        template<typename C, typename R, typename... Args>
+        struct FunctionTraits<R (C::*)(Args...)>
+        {
+            using Signature = R(std::remove_cvref_t<Args>...);
+        };
+
+        template<typename C, typename R, typename... Args>
+        struct FunctionTraits<R (C::*)(Args...) const>
+        {
+            using Signature = R(std::remove_cvref_t<Args>...);
+        };
+
+        template<typename C, typename R, typename... Args>
+        struct FunctionTraits<R (C::*)(Args...) noexcept>
+        {
+            using Signature = R(std::remove_cvref_t<Args>...);
+        };
+
+        template<typename C, typename R, typename... Args>
+        struct FunctionTraits<R (C::*)(Args...) const noexcept>
+        {
+            using Signature = R(std::remove_cvref_t<Args>...);
+        };
+
+        // Calls `fn` with the arguments decoded in declaration order; the braced list keeps that order
+        template<typename... Args, typename Fn>
+        auto ApplyDecoded(Reader& reader, Fn& fn) -> decltype(auto)
+        {
+            std::tuple<Args...> args {Read<Args>(reader)...};
+            reader.VerifyEnd();
+            return std::apply(fn, std::move(args));
+        }
+    }
+
+    // Engine script function: one the library created lives until engine shutdown, one received as a callback
+    // argument only for that call
+    template<typename R, typename... Args>
+    class ScriptFunc<R(Args...)>
+    {
+    public:
+        ScriptFunc() noexcept = default;
+
+        ScriptFunc(Detail::InstanceState* instance, FONativeScriptFunc func) noexcept :
+            _instance {instance},
+            _func {func}
+        {
+        }
+
+        explicit operator bool() const noexcept { return _func != nullptr; }
+        [[nodiscard]] auto GetHandle() const noexcept -> FONativeScriptFunc { return _func; }
+
+        static auto GetSignature() -> std::string { return Detail::CallbackSignature<R, std::remove_cvref_t<Args>...>(); }
+
+        auto operator()(const std::remove_cvref_t<Args>&... args) const -> R
+        {
+            if (_func == nullptr) {
+                throw ScriptError("Native script function is null");
+            }
+
+            const FONativeScriptHostApi* host {Detail::GetHostOf(_instance)};
+            Detail::Writer writer {};
+            (Detail::Encode(writer, args), ...);
+
+            Detail::BufferSink sink {};
+            Detail::CheckHost(host, host->CallScriptFunc(host->Host, _func, writer.GetBuffer(), sink.Get()));
+
+            if constexpr (!std::is_void_v<R>) {
+                Detail::Reader reader {_instance, sink.GetData().data(), sink.GetData().size(), true};
+                R result = Detail::Read<R>(reader);
+                reader.VerifyEnd();
+                return result;
+            }
+        }
+
+    private:
+        Detail::InstanceState* _instance {};
+        FONativeScriptFunc _func {};
+    };
+
+    namespace Detail
+    {
+        template<typename T>
+        void EncodeArg(Writer& writer, const T& value)
+        {
+            Encode(writer, value);
+        }
+
+        template<typename T>
+        void EncodeArg(Writer& writer, const std::reference_wrapper<T>& value)
+        {
+            Encode(writer, value.get());
+        }
+
+        template<typename T>
+        void DecodeMutable(Reader& reader, const T& value) noexcept
+        {
+            (void)reader;
+            (void)value;
+        }
+
+        template<typename T>
+        void DecodeMutable(Reader& reader, const std::reference_wrapper<T>& value)
+        {
+            Decode(reader, value.get());
+        }
+
+        template<typename T>
+        auto GetProperty(const Entity& entity, int32_t property_id) -> T
+        {
+            const FONativeScriptHostApi* host {entity.GetHost()};
+            BufferSink sink {};
+            CheckHost(host, host->GetProperty(host->Host, entity.GetHandle(), property_id, sink.Get()));
+
+            Reader reader {entity.GetInstance(), sink.GetData().data(), sink.GetData().size(), true};
+            T value = Read<T>(reader);
+            reader.VerifyEnd();
+            return value;
+        }
+
+        template<typename T>
+        void SetProperty(const Entity& entity, int32_t property_id, const T& value)
+        {
+            const FONativeScriptHostApi* host {entity.GetHost()};
+            Writer writer {};
+            Encode(writer, value);
+            CheckHost(host, host->SetProperty(host->Host, entity.GetHandle(), property_id, writer.GetBuffer()));
+        }
+
+        // Mutable arguments arrive as std::reference_wrapper and receive the values the engine wrote back
+        template<typename R, typename... Args>
+        auto CallMethod(const Entity& self, int32_t method_id, const Args&... args) -> R
+        {
+            const FONativeScriptHostApi* host {self.GetHost()};
+            Writer writer {};
+            (EncodeArg(writer, args), ...);
+
+            BufferSink sink {};
+            CheckHost(host, host->CallMethod(host->Host, method_id, self.GetHandle(), writer.GetBuffer(), sink.Get()));
+
+            Reader reader {self.GetInstance(), sink.GetData().data(), sink.GetData().size(), true};
+
+            if constexpr (std::is_void_v<R>) {
+                (DecodeMutable(reader, args), ...);
+                reader.VerifyEnd();
+            }
+            else {
+                R result = Read<R>(reader);
+                (DecodeMutable(reader, args), ...);
+                reader.VerifyEnd();
+                return result;
+            }
+        }
+
+        template<typename... HandlerArgs, typename Fn>
+        auto SubscribeEvent(const Entity& owner, int32_t event_id, EventPriority priority, Fn fn) -> uint64_t
+        {
+            using Result = std::invoke_result_t<Fn&, HandlerArgs...>;
+            static_assert(std::is_void_v<Result> || std::is_same_v<Result, EventResult>, "Native event handlers return void or EventResult");
+
+            const FONativeScriptHostApi* host {owner.GetHost()};
+            CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                if constexpr (std::is_void_v<Result>) {
+                    (void)writer;
+                    ApplyDecoded<HandlerArgs...>(reader, fn);
+                }
+                else {
+                    writer.WritePod<int32_t>(static_cast<int32_t>(ApplyDecoded<HandlerArgs...>(reader, fn)));
+                }
+            }};
+
+            CallbackShell* shell {owner.GetInstance()->MakeShell(std::move(func))};
+            uint64_t subscription {0};
+            int32_t has_result {std::is_void_v<Result> ? 0 : 1};
+            CheckHost(host, host->SubscribeEvent(host->Host, owner.GetHandle(), event_id, static_cast<int32_t>(priority), has_result, &InvokeShell, shell, &ReleaseShell, &subscription));
+            return subscription;
+        }
+
+        template<typename... Args>
+        auto FireEvent(const Entity& owner, int32_t event_id, const Args&... args) -> bool
+        {
+            const FONativeScriptHostApi* host {owner.GetHost()};
+            Writer writer {};
+            (Encode(writer, args), ...);
+
+            int32_t stopped {0};
+            CheckHost(host, host->FireEvent(host->Host, owner.GetHandle(), event_id, writer.GetBuffer(), &stopped));
+            return stopped != 0;
+        }
+
+        inline void UnsubscribeEvent(const Entity& owner, int32_t event_id, uint64_t subscription)
+        {
+            const FONativeScriptHostApi* host {owner.GetHost()};
+            CheckHost(host, host->UnsubscribeEvent(host->Host, owner.GetHandle(), event_id, subscription));
+        }
+
+        inline auto GetSettingText(InstanceState* instance, int32_t setting_id) -> std::string
+        {
+            const FONativeScriptHostApi* host {GetHostOf(instance)};
+            BufferSink sink {};
+            CheckHost(host, host->GetSetting(host->Host, setting_id, sink.Get()));
+            return sink.GetText();
+        }
+
+        inline void SetSettingText(InstanceState* instance, int32_t setting_id, std::string_view text)
+        {
+            const FONativeScriptHostApi* host {GetHostOf(instance)};
+            CheckHost(host, host->SetSetting(host->Host, setting_id, ToBuffer(text)));
+        }
+
+        // Settings travel as their configuration text
+        template<typename T>
+        auto ParseSetting(const std::string& text) -> T
+        {
+            if constexpr (std::is_same_v<T, std::string>) {
+                return text;
+            }
+            else if constexpr (std::is_same_v<T, bool>) {
+                if (text == "True" || text == "true" || text == "1") {
+                    return true;
+                }
+                if (text == "False" || text == "false" || text == "0" || text.empty()) {
+                    return false;
+                }
+
+                throw ScriptError("Native script setting is not a boolean: " + text);
+            }
+            else {
+                static_assert(std::is_arithmetic_v<T>);
+
+                try {
+                    size_t parsed {0};
+                    T value {};
+
+                    if constexpr (std::is_floating_point_v<T>) {
+                        value = static_cast<T>(std::stod(text, &parsed));
+                    }
+                    else if constexpr (std::is_signed_v<T>) {
+                        long long number {std::stoll(text, &parsed)};
+
+                        if (number < static_cast<long long>(std::numeric_limits<T>::min()) || number > static_cast<long long>(std::numeric_limits<T>::max())) {
+                            throw ScriptError("Native script setting is out of range: " + text);
+                        }
+
+                        value = static_cast<T>(number);
+                    }
+                    else {
+                        unsigned long long number {std::stoull(text, &parsed)};
+
+                        if (number > static_cast<unsigned long long>(std::numeric_limits<T>::max())) {
+                            throw ScriptError("Native script setting is out of range: " + text);
+                        }
+
+                        value = static_cast<T>(number);
+                    }
+
+                    if (parsed != text.size()) {
+                        throw ScriptError("Native script setting has trailing text: " + text);
+                    }
+
+                    return value;
+                }
+                catch (const std::logic_error&) {
+                    throw ScriptError("Native script setting is not a number: " + text);
+                }
+            }
+        }
+
+        template<typename T>
+        auto FormatSetting(const T& value) -> std::string
+        {
+            if constexpr (std::is_same_v<T, std::string>) {
+                return value;
+            }
+            else if constexpr (std::is_same_v<T, bool>) {
+                return value ? "True" : "False";
+            }
+            else {
+                static_assert(std::is_arithmetic_v<T>);
+                return std::to_string(value);
+            }
+        }
+    }
+
+    // Event of the global entity; handlers receive the declared arguments
+    template<typename... Args>
+    class GlobalEvent
+    {
+    public:
+        GlobalEvent(Entity owner, int32_t event_id) noexcept :
+            _owner {std::move(owner)},
+            _eventId {event_id}
+        {
+        }
+
+        template<typename Fn>
+        auto Subscribe(Fn fn, EventPriority priority = EventPriority::Normal) const -> uint64_t
+        {
+            return Detail::SubscribeEvent<Args...>(_owner, _eventId, priority, std::move(fn));
+        }
+
+        void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
+
+        // Returns whether a handler stopped the chain
+        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent(_owner, _eventId, args...); }
+
+    private:
+        Entity _owner;
+        int32_t _eventId;
+    };
+
+    // Event of one entity; handlers receive the entity first, then the declared arguments
+    template<typename Owner, typename... Args>
+    class EntityEvent
+    {
+    public:
+        EntityEvent(Entity owner, int32_t event_id) noexcept :
+            _owner {std::move(owner)},
+            _eventId {event_id}
+        {
+        }
+
+        template<typename Fn>
+        auto Subscribe(Fn fn, EventPriority priority = EventPriority::Normal) const -> uint64_t
+        {
+            return Detail::SubscribeEvent<Owner, Args...>(_owner, _eventId, priority, std::move(fn));
+        }
+
+        void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
+
+        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent(_owner, _eventId, args...); }
+
+    private:
+        Entity _owner;
+        int32_t _eventId;
+    };
+
+    namespace Detail
+    {
+        // Services every role shares; the generated ModuleContext adds the role surface
+        class ContextBase
+        {
+        public:
+            explicit ContextBase(std::shared_ptr<InstanceState> state) noexcept :
+                _state {std::move(state)}
+            {
+            }
+
+            [[nodiscard]] auto GetInstance() const noexcept -> InstanceState* { return _state.get(); }
+            [[nodiscard]] auto GetHost() const noexcept -> const FONativeScriptHostApi* { return _state->GetHost(); }
+
+            void Log(std::string_view message) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                host->Log(host->Host, ToBuffer(message));
+            }
+
+            auto Hash(std::string_view text) const -> HString
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                return HString {host->ToHash(host->Host, ToBuffer(text))};
+            }
+
+            auto ResolveHash(HString hash) const -> std::string
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                BufferSink sink {};
+                CheckHost(host, host->ResolveHash(host->Host, hash.GetHash(), sink.Get()));
+                return sink.GetText();
+            }
+
+            // Engine-owned function that calls `fn`; the signature comes from `fn` unless given explicitly
+            template<typename Signature = DeduceSignature, typename Fn>
+            auto MakeScriptFunc(std::string_view name, Fn fn) const
+            {
+                return CreateScriptFunc<Signature>(name, std::move(fn), false);
+            }
+
+            // Same, also registered by name so scripts of every backend can find and call it
+            template<typename Signature = DeduceSignature, typename Fn>
+            auto MakeGlobalScriptFunc(std::string_view name, Fn fn) const
+            {
+                return CreateScriptFunc<Signature>(name, std::move(fn), true);
+            }
+
+            // Null when no script function of that name and signature is registered
+            template<typename Signature>
+            auto FindScriptFunc(std::string_view name) const -> ScriptFunc<Signature>
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                std::string signature {ScriptFunc<Signature>::GetSignature()};
+                FONativeScriptFunc func {};
+                CheckHost(host, host->FindScriptFunc(host->Host, ToBuffer(name), ToBuffer(signature), &func));
+                return ScriptFunc<Signature> {_state.get(), func};
+            }
+
+            // Inbound call handler; `fn` receives the nullable caller entity, then the declared arguments
+            template<typename... Args, typename Fn>
+            void BindRemoteCall(std::string_view name, Fn fn) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                    (void)writer;
+                    ApplyDecoded<Entity, Args...>(reader, fn);
+                }};
+
+                CallbackShell* shell {_state->MakeShell(std::move(func))};
+                CheckHost(host, host->BindRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), &InvokeShell, shell, &ReleaseShell));
+            }
+
+            template<typename... Args>
+            void SendRemoteCall(std::string_view name, const Entity& caller, const Args&... args) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                Writer writer {};
+                (Encode(writer, args), ...);
+                CheckHost(host, host->SendRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), caller.GetHandle(), writer.GetBuffer()));
+            }
+
+            // Runs the bound handler of an inbound call in-process, as if the network delivered it
+            template<typename... Args>
+            void LoopbackRemoteCall(std::string_view name, const Entity& caller, const Args&... args) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                Writer writer {};
+                (Encode(writer, args), ...);
+                CheckHost(host, host->LoopbackRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), caller.GetHandle(), writer.GetBuffer()));
+            }
+
+        protected:
+            auto AcquireGlobalEntity() const -> Entity
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                FONativeEntity handle {};
+                CheckHost(host, host->GetGlobalEntity(host->Host, &handle));
+                return Entity::Adopt(_state.get(), handle);
+            }
+
+        private:
+            template<typename Signature, typename Fn>
+            auto CreateScriptFunc(std::string_view name, Fn fn, bool register_globally) const
+            {
+                if constexpr (std::is_same_v<Signature, DeduceSignature>) {
+                    return CreateScriptFunc<typename FunctionTraits<Fn>::Signature>(name, std::move(fn), register_globally);
+                }
+                else {
+                    return CreateTypedScriptFunc(TypeTag<Signature> {}, name, std::move(fn), register_globally);
+                }
+            }
+
+            template<typename R, typename... Args, typename Fn>
+            auto CreateTypedScriptFunc(TypeTag<R(Args...)> tag, std::string_view name, Fn fn, bool register_globally) const -> ScriptFunc<R(Args...)>
+            {
+                (void)tag;
+
+                const FONativeScriptHostApi* host {GetHost()};
+                CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                    if constexpr (std::is_void_v<R>) {
+                        (void)writer;
+                        ApplyDecoded<std::remove_cvref_t<Args>...>(reader, fn);
+                    }
+                    else {
+                        R result = ApplyDecoded<std::remove_cvref_t<Args>...>(reader, fn);
+                        Encode(writer, result);
+                    }
+                }};
+
+                std::string signature {ScriptFunc<R(Args...)>::GetSignature()};
+                CallbackShell* shell {_state->MakeShell(std::move(func))};
+                FONativeScriptFunc handle {};
+                CheckHost(host, host->CreateScriptFunc(host->Host, ToBuffer(name), ToBuffer(signature), register_globally ? 1 : 0, &InvokeShell, shell, &ReleaseShell, &handle));
+                return ScriptFunc<R(Args...)> {_state.get(), handle};
+            }
+
+            std::shared_ptr<InstanceState> _state;
+        };
+
+        struct InstanceHandle
+        {
+            std::shared_ptr<InstanceState> State {};
+        };
+
+        // Entry glue of the generated library: validates the host table, then runs every module initializer
+        template<typename Context, typename InitFn>
+        auto InitInstance(const FONativeScriptHostApi* host, void** instance, FONativeSink* error, InitFn init) noexcept -> int32_t
+        {
+            InstanceHandle* handle {nullptr};
+
+            try {
+                if (host == nullptr || instance == nullptr) {
+                    throw ScriptError("Native script library init received no host");
+                }
+                if (host->AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION || host->StructSize < sizeof(FONativeScriptHostApi)) {
+                    throw ScriptError("Native script host uses another ABI version");
+                }
+
+                handle = new InstanceHandle {std::make_shared<InstanceState>(host)};
+                Context context {handle->State};
+                init(context);
+                *instance = handle;
+                return FO_NATIVE_SCRIPT_OK;
+            }
+            catch (const std::exception& ex) {
+                WriteSinkText(error, ex.what());
+            }
+            catch (...) {
+                WriteSinkText(error, "Native script library init threw a non-standard exception");
+            }
+
+            if (handle != nullptr) {
+                handle->State->Shutdown();
+                delete handle;
+            }
+
+            return FO_NATIVE_SCRIPT_ERROR;
+        }
+
+        inline void ShutdownInstance(void* instance) noexcept
+        {
+            InstanceHandle* handle {static_cast<InstanceHandle*>(instance)};
+
+            if (handle != nullptr) {
+                handle->State->Shutdown();
+                delete handle;
+            }
+        }
+    }
+}

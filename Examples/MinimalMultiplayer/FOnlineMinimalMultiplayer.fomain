@@ -43,6 +43,13 @@ ManagedScript.PatchPointWeaver =
 ManagedScript.ServerPatchesEnabled = False
 ManagedScript.ClientPatchesEnabled = False
 
+# NativeScript
+NativeScript.CMake =
+NativeScript.ConfigureArgs =
+NativeScript.BuildConfig = RelWithDebInfo
+NativeScript.GeneratedDir =
+NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk
+
 # Network
 Network.ServerPort = 4010
 Network.WebSocketPort = 4011

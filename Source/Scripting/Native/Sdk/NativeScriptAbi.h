@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-// Borrowed engine entity; the host keeps it alive while the library holds a reference through AddEntityRef
+// Engine entity handle; a handle the library keeps beyond one call holds a reference through AddEntityRef
 typedef struct FONativeEntityOpaque* FONativeEntity;
 
 // Engine script function descriptor; owned by the host until engine shutdown
@@ -36,22 +36,22 @@ typedef struct FONativeBuffer
     uint64_t Size;
 } FONativeBuffer;
 
-// Library-owned output storage: the host reserves the exact encoded size once and fills it before returning
+// Output storage owned by the caller: the writer reserves the exact encoded size once and fills it before returning
 typedef struct FONativeSink
 {
     void* Context;
     uint8_t* (*Reserve)(void* context, uint64_t size);
 } FONativeSink;
 
-// Encoded value lists use the remote-call wire format: little-endian primitives, bool as one byte, enums as
-// their underlying integer, hstring as uint64 hash, string as int32 length plus bytes, value types as their
-// fields in declaration order, arrays as int32 count plus elements and dictionaries as int32 count plus
-// key/value pairs. Entities, script functions and fixed-type references travel as uint64 handles or hashes
+// Values travel in the remote-call wire format, entities as reference-counted handles; the encoding is in
+// Docs/en/explanation/scripting-runtime/index.md (Managed and native scripting roots)
 
-// Library callback; `args` holds the encoded arguments, an optional `result` receives the encoded return value
+// Library callback; `args` holds the encoded arguments. On success `result` receives the encoded return value
+// (an event callback may write an int32 chain result), on failure the UTF-8 error message
 typedef int32_t (*FONativeCallback)(void* context, FONativeBuffer args, FONativeSink* result);
 
-// Releases a callback context when the host drops the subscription, handler or script function
+// Releases a callback context when the host drops the subscription, handler or script function. The host owns a
+// context from the call that receives it and releases it exactly once, also when that call fails
 typedef void (*FONativeContextRelease)(void* context);
 
 typedef struct FONativeEntityInfo
@@ -63,21 +63,21 @@ typedef struct FONativeEntityInfo
     int32_t IsDestroyed;
 } FONativeEntityInfo;
 
-// Every function returns FO_NATIVE_SCRIPT_OK or FO_NATIVE_SCRIPT_ERROR; GetLastError reads the failure message
-// of the last failed call on the calling thread. Identifiers refer to the manifest the library was generated for
+// Every function returning int32_t returns FO_NATIVE_SCRIPT_OK or FO_NATIVE_SCRIPT_ERROR; GetLastError copies
+// the message of the last failed call on the calling thread. Identifiers index the manifest of the library role
 typedef struct FONativeScriptHostApi
 {
     uint32_t StructSize;
     uint32_t AbiVersion;
     void* Host;
 
-    FONativeBuffer (*GetLastError)(void* host);
-    void (*SetError)(void* host, FONativeBuffer message);
+    int32_t (*GetLastError)(void* host, FONativeSink* message);
     void (*Log)(void* host, FONativeBuffer message);
 
     uint64_t (*ToHash)(void* host, FONativeBuffer text);
-    int32_t (*ResolveHash)(void* host, uint64_t hash, FONativeBuffer* text);
+    int32_t (*ResolveHash)(void* host, uint64_t hash, FONativeSink* text);
 
+    // The returned handle carries a reference the library adopts
     int32_t (*GetGlobalEntity)(void* host, FONativeEntity* entity);
     void (*AddEntityRef)(void* host, FONativeEntity entity);
     void (*ReleaseEntityRef)(void* host, FONativeEntity entity);
@@ -86,27 +86,32 @@ typedef struct FONativeScriptHostApi
     int32_t (*GetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result);
     int32_t (*SetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value);
 
-    // Writes the encoded mutable arguments in declaration order, then the return value
+    // Writes the return value, then the mutable arguments in declaration order
     int32_t (*CallMethod)(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result);
 
-    int32_t (*SubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription);
+    // Arguments of an entity event start with the owner entity; a global event passes only its declared arguments
+    int32_t (*SubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription);
     int32_t (*UnsubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription);
     int32_t (*FireEvent)(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped);
 
-    // `signature` is the metadata spelling `ret(arg0,arg1,...)`
+    // `signature` is the metadata callback spelling `callback(ret,arg0,arg1,...)`, with `void` for no result
     int32_t (*CreateScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func);
     int32_t (*FindScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func);
     int32_t (*CallScriptFunc)(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result);
 
-    // Handler arguments start with the caller entity handle, followed by the remote-call payload
+    // Handler arguments start with the nullable caller entity handle, followed by the remote-call payload
     int32_t (*SendRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
     int32_t (*BindRemoteCall)(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release);
+    // Dispatches an inbound call of this role through the engine inbound path in-process, as the network would
+    int32_t (*LoopbackRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
 
     // Settings travel as their configuration text
     int32_t (*GetSetting)(void* host, int32_t setting_id, FONativeSink* result);
     int32_t (*SetSetting)(void* host, int32_t setting_id, FONativeBuffer value);
 } FONativeScriptHostApi;
 
+// One library serves every engine of the process: Init creates the state of one engine and Shutdown releases it
+// while the host is still alive. An Init failure writes the UTF-8 message into `error`
 typedef struct FONativeScriptModuleInfo
 {
     uint32_t StructSize;
@@ -114,8 +119,8 @@ typedef struct FONativeScriptModuleInfo
     const char* CompatibilityVersion;
     const char* Role;
     uint64_t ManifestHash;
-    int32_t (*Init)(const FONativeScriptHostApi* host, int32_t is_baker);
-    void (*Shutdown)(void);
+    int32_t (*Init)(const FONativeScriptHostApi* host, void** instance, FONativeSink* error);
+    void (*Shutdown)(void* instance);
 } FONativeScriptModuleInfo;
 
 typedef const FONativeScriptModuleInfo* (*FONativeScriptGetModuleInfoFunc)(void);

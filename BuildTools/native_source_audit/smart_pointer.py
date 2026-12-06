@@ -50,13 +50,18 @@ DIRECT_UNIQUE_OWNER_WRAPPER_GET_ALLOWED_FILES = {
     'Source/Essentials/SmartPointers.h',
     'Source/Tests/Test_SmartPointers.cpp',
 }
+# PtrRule: DirectStdUniquePtr, DirectStdSharedPtr, RawPointerRangeFor — library side of the native script C ABI:
+# script libraries compile it with the standard library alone, where engine owners and wrappers do not exist
+NATIVE_SCRIPT_LIBRARY_FILES = {
+    'Source/Scripting/Native/Sdk/NativeScriptSdk.h',
+}
 DIRECT_STD_UNIQUE_PTR_ALLOWED_FILES = {
     'Source/Essentials/SmartPointers.h',
     'Source/Essentials/MemorySystem.cpp',
     # PtrRule: DirectStdUniquePtr — Essentials signal handler alt-stack: the engine allocator
     # is unavailable during signal handling, so a raw std::unique_ptr<uint8_t[]> is required
     'Source/Essentials/Posix.cpp',
-}
+} | NATIVE_SCRIPT_LIBRARY_FILES
 DIRECT_STD_SHARED_PTR_ALLOWED_FILES = {
     'Source/Essentials/MemorySystem.h',
     'Source/Essentials/SmartPointers.h',
@@ -68,7 +73,7 @@ DIRECT_STD_SHARED_PTR_ALLOWED_FILES = {
     # std::make_shared, which is permitted for Essentials per AGENTS.md
     'Source/Tests/Test_StackTrace.cpp',
     'Source/Tests/Test_ExceptionHandling.cpp',
-}
+} | NATIVE_SCRIPT_LIBRARY_FILES
 STRICT_NULL_STYLE_PREFIXES = (
     'Source/Essentials/',
     'Source/Common/',
@@ -1567,7 +1572,7 @@ def audit_text(rel: str, text: str, options: SmartPointerOptions = DEFAULT_OPTIO
         if rel == 'Source/Server/ClientDataValidation.cpp' and CLIENT_DATA_VALIDATION_INLINE_BYTE_EDGE_RE.search(code):
             issues.append(Issue(rel, line_no, 'error', 'ClientDataValidationInlineByteEdge', 'Use local span-read helpers instead of inline data.data() + offset or string reinterpret_cast byte edges.'))
 
-        if RAW_POINTER_RANGE_FOR_RE.search(code):
+        if rel not in NATIVE_SCRIPT_LIBRARY_FILES and RAW_POINTER_RANGE_FOR_RE.search(code):
             issues.append(Issue(rel, line_no, 'error', 'RawPointerRangeFor', 'Range-for over raw pointers is no longer allowed; use nptr<T> for nullable script/container input or ptr<T> for proven non-null wrapper containers.'))
 
         if 'CommandLineArgs' in text and DIRECT_COMMAND_LINE_ARG_RAW_USE_RE.search(code):

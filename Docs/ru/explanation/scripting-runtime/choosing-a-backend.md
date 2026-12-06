@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/choosing-a-backend.html
 ---
 
 # Выбор backend для скриптов
-<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"953a4909b2ababf833250bc0c8c0338b8e6d2d85a6bc9b4613fbbd4d5bc833cb"} -->
+<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"45ac68a8e96849b5c16b9d7a1197c099843cfd00e6192896af7f1622d751624a"} -->
 Встраивающий игровой проект выбирает backend игровых скриптов при настройке
 сборки: AngelScript (модули `.fos`) или Managed C# (модули `.cs` на встроенном
 Mono). Выбор меняет требования к toolchain, sanitizer-линии, отладку,
@@ -48,10 +48,10 @@ Mono). Выбор меняет требования к toolchain, sanitizer-ли
 
 Оба реализованных backend используют одни и те же метаданные, модель
 сущностей, события, удалённые вызовы и native export surface, поэтому игровой
-дизайн не зависит от выбора. Native scripting (`FO_NATIVE_SCRIPTING`) пока
-только зарезервированная опция: в её корневом каталоге исходников лежит один
-файл-заглушка, а описание в CMake сообщает, что Native backend не реализован.
-Не выбирайте его.
+дизайн не зависит от выбора. Native scripting (`FO_NATIVE_SCRIPTING`) — не
+третий вариант того же рода: это опциональный backend для модулей C++20,
+который работает рядом с одним из этих двух и обращается к движку только через
+узкую C-границу, см. [Корни Managed и native scripting](index.md#корни-managed-и-native-scripting).
 
 | Если проекту нужно | Предпочтительно | Почему (источник утверждения) |
 | --- | --- | --- |

@@ -57,6 +57,15 @@ SETTING(bool, ManagedScript, ClientPatchesEnabled, false); // If true, a client 
 SETTING_GROUP_END(ManagedScript);
 
 ///@ ExportSettings Common
+SETTING_GROUP(NativeScript, virtual BaseSettings)
+SETTING(string, NativeScript, CMake); // CMake command that builds the native script libraries (empty uses the CMake that configured the engine)
+SETTING(vector<string>, NativeScript, ConfigureArgs); // Configure arguments of the native script project replacing the defaults (empty repeats the generator, platform, toolset and compiler of the engine build)
+SETTING(string, NativeScript, BuildConfig, "RelWithDebInfo"); // Build configuration of the native script libraries
+SETTING(string, NativeScript, GeneratedDir); // Directory for the generated native script project and its build tree (empty targets the build GeneratedSource/NativeScripts directory)
+SETTING(string, NativeScript, SdkDir, "Engine/Source/Scripting/Native/Sdk"); // Native script SDK directory the generated project compiles against, relative to the main config
+SETTING_GROUP_END(NativeScript);
+
+///@ ExportSettings Common
 SETTING_GROUP(Network, virtual BaseSettings)
 SETTING(int32_t, Network, ServerPort, 4000); // Server port number
 SETTING(int32_t, Network, WebSocketPort, 4001); // WebSockets port for server listen and client connect
@@ -283,7 +292,7 @@ SETTING(int32_t, Timer, DeltaTimeCap, 100); // Frame delta time cap in milliseco
 SETTING_GROUP_END(Timer);
 
 ///@ ExportSettings Common
-SETTING_GROUP(Baking, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual SpriteMeshSettings, virtual AnimationSettings, virtual BaseSettings)
+SETTING_GROUP(Baking, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual NativeScriptSettings, virtual SpriteMeshSettings, virtual AnimationSettings, virtual BaseSettings)
 SETTING(bool, Baking, ForceBaking, false); // If true, baking of all packs are forced
 SETTING(bool, Baking, FilterResources, false); // If true, resource packs contain only outputs reachable from authored resource references instead of every baked output
 SETTING(bool, Baking, SingleThreadBaking, false); // If true, single-threaded baking is enabled

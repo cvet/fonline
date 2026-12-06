@@ -14,7 +14,10 @@
     "Source/Tests/Test_ServerItemsHelpers.h": "Shared test fixture utility; no independent runtime module.",
     "Source/Tests/Test_ServerEngineHelpers.h": "Shared test fixture utility; no independent runtime module.",
     "Source/Tests/Test_ServerMapOperationsHelpers.h": "Shared test fixture utility; no independent runtime module.",
-    "Source/Common/ImGuiExt/ImGuiConfig.h": "Dear ImGui configuration header; preprocessor settings only."
+    "Source/Common/ImGuiExt/ImGuiConfig.h": "Dear ImGui configuration header; preprocessor settings only.",
+    "Source/Scripting/Native/Sdk/NativeScriptAbi.h": "C boundary of native script libraries; compiled by script libraries without engine headers.",
+    "Source/Scripting/Native/Sdk/NativeScriptSdk.h": "Library-side runtime of native script libraries; compiled into the generated script module.",
+    "Source/Scripting/Native/Sdk/NativeScriptSdkDeps.h": "Standard library dependencies of the native script SDK for the generated module fragment."
   },
   "ImplementationOnly": {
     "Source/Applications/TestingApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
@@ -25,7 +28,6 @@
     "Source/Applications/ParticleViewerApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/MapperApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ManagedScriptBakerApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
-    "Source/Applications/NativeScriptSynthApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ClientApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/BakerApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ASCompilerApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",

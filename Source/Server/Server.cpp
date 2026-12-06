@@ -351,14 +351,7 @@ auto ServerEngine::InitScriptSystemJob() -> std::optional<timespan>
 #endif
 
 #if FO_NATIVE_SCRIPTING
-    // `LF_NativeScriptSynth` emits these per-role dispatchers from the exported module init functions under FO_NATIVE_SCRIPTS_DIR/{Common,Server}/
-    // A role without user modules still gets an empty dispatcher, so the symbols resolve
-    extern void RegisterNativeScriptModules_Common(const NativeScripts::ModuleInitContextBase&);
-    extern void RegisterNativeScriptModules_Server(const NativeScripts::ModuleInitContextBase&);
-    InitNativeScripting(this, Resources, [](const NativeScripts::ModuleInitContextBase& ctx) {
-        RegisterNativeScriptModules_Common(ctx);
-        RegisterNativeScriptModules_Server(ctx);
-    });
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Server", nullptr);
 #endif
 
     return std::nullopt;

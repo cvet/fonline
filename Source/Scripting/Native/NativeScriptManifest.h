@@ -16,7 +16,15 @@ FO_DECLARE_EXCEPTION(NativeScriptManifestException);
 class Property;
 
 // Roles a native script library can be built for; Common modules are compiled into every runtime role
-[[nodiscard]] auto GetNativeScriptLibraryRoles() -> const vector<string>&;
+auto GetNativeScriptLibraryRoles() -> const vector<string>&;
+
+// Platform whose libraries this process loads (`Windows`, `Linux`, `macOS`); empty where nothing loads dynamically
+auto GetNativeScriptHostPlatform() noexcept -> string_view;
+auto GetNativeScriptLibraryExtension(string_view platform) -> string_view;
+
+// Baked libraries live in `NativeScripts/NativeScripts-<role>/` as `<Pack>.<Role>.<Platform>.<extension>`
+auto MakeNativeScriptResourceDir(string_view role) -> string;
+auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view platform) -> string;
 
 struct NativeScriptManifestProperty
 {
@@ -49,6 +57,7 @@ struct NativeScriptManifestSetting
     int32_t Id {};
     string Name {};
     string TypeName {};
+    bool Writable {};
 };
 
 struct NativeScriptManifestEntity
@@ -81,17 +90,17 @@ struct NativeScriptManifest
     vector<string> ValueTypes {};
 };
 
-[[nodiscard]] auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> NativeScriptManifest;
+auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> NativeScriptManifest;
 
 // Whether a value of this type can cross the script library boundary
-[[nodiscard]] auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
-[[nodiscard]] auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool;
-[[nodiscard]] auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool;
-[[nodiscard]] auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool;
+auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
+auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool;
+auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool;
+auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool;
 
 // Metadata spelling of a type: `int32`, `string[]`, `hstring=>int32[]`, `callback(void,int32)`
-[[nodiscard]] auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
-[[nodiscard]] auto MakeNativeScriptPropertyType(ptr<const Property> prop) -> ComplexTypeDesc;
+auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
+auto MakeNativeScriptPropertyType(ptr<const Property> prop) -> ComplexTypeDesc;
 
 FO_END_NAMESPACE
 

@@ -1,35 +1,5 @@
-//      __________        ___               ______            _
-//     / ____/ __ \____  / (_)___  ___     / ____/___  ____ _(_)___  ___
-//    / /_  / / / / __ \/ / / __ \/ _ \   / __/ / __ \/ __ `/ / __ \/ _ `
-//   / __/ / /_/ / / / / / / / / /  __/  / /___/ / / / /_/ / / / / /  __/
-//  /_/    \____/_/ /_/_/_/_/ /_/\___/  /_____/_/ /_/\__, /_/_/ /_/\___/
-//                                                  /____/
 // FOnline Engine
-// https://fonline.ru
-// https://github.com/cvet/fonline
-//
-// MIT License
-//
-// Copyright (c) 2006 - 2026, Anton Tsvetinskiy aka cvet <cvet@tut.by>
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
+// SPDX-License-Identifier: MIT
 
 #pragma once
 
@@ -38,14 +8,22 @@
 #if FO_NATIVE_SCRIPTING
 
 #include "EngineBase.h"
-#include "NativeScriptCore.h"
-#include "ScriptSystem.h"
+#include "NativeScriptAbi.h"
+
+// Entry of the client library linked into the executable, null where the client loads it from the baked resources.
+// Only the client links statically, so one executable never carries two NativeApi modules
+#if FO_NATIVE_SCRIPTING_STATIC
+extern "C" auto FONativeScriptGetModuleInfo_Client() -> const FONativeScriptModuleInfo*;
+#define FO_NATIVE_SCRIPT_CLIENT_STATIC_ENTRY (&FONativeScriptGetModuleInfo_Client)
+#else
+#define FO_NATIVE_SCRIPT_CLIENT_STATIC_ENTRY (static_cast<FONativeScriptGetModuleInfoFunc>(nullptr))
+#endif
 
 FO_BEGIN_NAMESPACE
 
-// Registers the Native scripting backend on the engine and runs `registerModules`, the per-role dispatcher `LF_NativeScriptSynth` emits as `RegisterNativeScriptModules_<Role>`
-// into each `NativeBindings-<Role>.cpp` (nullptr when no user code is linked in); `isBaker` marks the MasterBaker-owned context, which exposes Meta and ScriptSys but a null Engine
-void InitNativeScripting(ptr<EngineMetadata> meta, const FileSystem& resources, NativeScripts::Detail::RegisterModulesFn registerModules, bool isBaker = false);
+// Starts the native script library of `role` and registers its backend; a statically linked `static_entry` wins,
+// otherwise the baked library is restored into `cache_dir` first. A role without a library runs no native scripts
+void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, const FileSystem& resources, string_view cache_dir, string_view role, FONativeScriptGetModuleInfoFunc static_entry);
 
 FO_END_NAMESPACE
 

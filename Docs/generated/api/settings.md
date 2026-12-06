@@ -574,6 +574,28 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-managedscript-targetframework-daea779031"></a>
 - [`symbol-setting-common-managedscript-targetframework-daea779031`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-targetframework-daea779031)
 
+<a id="group-setting-common-nativescript-7afb647386"></a>
+- [`group-setting-common-nativescript-7afb647386`](../../en/reference/script-api/settings.md#group-setting-common-nativescript-7afb647386)
+
+## <code>NativeScript</code> (common)
+
+Continue with the [canonical reference](../../en/reference/script-api/settings.md).
+
+<a id="symbol-setting-common-nativescript-buildconfig-55eedbefaa"></a>
+- [`symbol-setting-common-nativescript-buildconfig-55eedbefaa`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-buildconfig-55eedbefaa)
+
+<a id="symbol-setting-common-nativescript-cmake-c9d8317a1d"></a>
+- [`symbol-setting-common-nativescript-cmake-c9d8317a1d`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-cmake-c9d8317a1d)
+
+<a id="symbol-setting-common-nativescript-configureargs-41527c7eb0"></a>
+- [`symbol-setting-common-nativescript-configureargs-41527c7eb0`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-configureargs-41527c7eb0)
+
+<a id="symbol-setting-common-nativescript-generateddir-add002cfa0"></a>
+- [`symbol-setting-common-nativescript-generateddir-add002cfa0`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-generateddir-add002cfa0)
+
+<a id="symbol-setting-common-nativescript-sdkdir-f41afde8c4"></a>
+- [`symbol-setting-common-nativescript-sdkdir-f41afde8c4`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-sdkdir-f41afde8c4)
+
 <a id="group-setting-common-network-2eb56a077e"></a>
 - [`group-setting-common-network-2eb56a077e`](../../en/reference/script-api/settings.md#group-setting-common-network-2eb56a077e)
 

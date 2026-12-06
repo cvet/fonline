@@ -149,9 +149,8 @@ AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
 
 MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_SCRIPTING=OFF')
 
-# An embedder that ships the native backend disabled still needs it compiled somewhere, or the C++20 module
-# surface rots unnoticed. Clang with Ninja is the CI-reachable combination CMake can scan modules for; the
-# clang-cl cross toolchain the Windows jobs use is rejected by the native scripting configure gate
+# An embedder that ships the native backend disabled still needs its host side compiled somewhere, or the loader,
+# manifest and baker rot unnoticed. Script libraries are C++20 modules the baker builds in its own CMake project
 NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS = ('-DFO_NATIVE_SCRIPTING=ON',)
 
 VALIDATION_TARGETS: dict[str, ValidationTarget] = {

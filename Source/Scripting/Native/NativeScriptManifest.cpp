@@ -10,6 +10,11 @@
 
 FO_BEGIN_NAMESPACE
 
+auto GetServerSettingsTyped() -> vector<pair<string, string>>;
+auto GetClientSettingsTyped() -> vector<pair<string, string>>;
+auto GetMapperSettingsTyped() -> vector<pair<string, string>>;
+
+static auto GetEngineSettingsTyped(string_view role) -> vector<pair<string, string>>;
 static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool;
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
 static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
@@ -20,6 +25,44 @@ auto GetNativeScriptLibraryRoles() -> const vector<string>&
 {
     static const vector<string> roles {"Server", "Client", "Mapper", "Baker"};
     return roles;
+}
+
+auto GetNativeScriptHostPlatform() noexcept -> string_view
+{
+#if FO_WINDOWS
+    return "Windows";
+#elif FO_LINUX
+    return "Linux";
+#elif FO_MAC
+    return "macOS";
+#else
+    return {};
+#endif
+}
+
+auto GetNativeScriptLibraryExtension(string_view platform) -> string_view
+{
+    if (platform == "Windows") {
+        return "dll";
+    }
+    if (platform == "Linux") {
+        return "so";
+    }
+    if (platform == "macOS") {
+        return "dylib";
+    }
+
+    throw NativeScriptManifestException("Native script libraries are not loaded dynamically on this platform", platform);
+}
+
+auto MakeNativeScriptResourceDir(string_view role) -> string
+{
+    return strex("NativeScripts/NativeScripts-{}", strex(role).lower()).str();
+}
+
+auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view platform) -> string
+{
+    return strex("{}.{}.{}.{}", pack_name, role, platform, GetNativeScriptLibraryExtension(platform)).str();
 }
 
 auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
@@ -58,7 +101,7 @@ auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noe
 
 auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool
 {
-    if (!method.Call || method.Async || method.IsCoverPrimitive || method.IsCoverProbe || method.IsSingletonLock) {
+    if (method.Async || method.IsCoverPrimitive || method.IsCoverProbe || method.IsSingletonLock) {
         return false;
     }
     if (IsTypeDefined(method.Ret) && !IsNativeScriptCallType(method.Ret, false)) {
@@ -184,7 +227,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
 
         for (const auto& [entry_name, entry_value] : entries) {
             MixManifestHash(hash, entry_name);
-            MixManifestHash(hash, numeric_cast<uint64_t>(numeric_cast<int64_t>(entry_value)));
+            MixManifestHash(hash, std::bit_cast<uint64_t>(numeric_cast<int64_t>(entry_value)));
         }
     }
 
@@ -207,140 +250,164 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         }
     }
 
-    vector<pair<string, string>> settings {};
-
-    for (const auto& [setting_name, setting_type] : meta.GetGameSettings()) {
-        nptr<const string> exported_type {meta.FindExportedGameSettingTypeName(setting_name)};
-        settings.emplace_back(setting_name, exported_type ? *exported_type : setting_type->Name);
+    // The baker library runs without an engine instance or game settings, so it reaches only constants and layouts
+    if (role == "Baker") {
+        manifest.Hash = hash;
+        return manifest;
     }
 
-    std::ranges::sort(settings);
+    // Script settings change at runtime; engine settings of the role are read-only configuration
+    map<string, pair<string, bool>> settings {};
 
-    for (const auto& [setting_name, type_name] : settings) {
+    for (const auto& [setting_name, setting_type] : meta.GetGameSettings()) {
+        settings.emplace(setting_name, pair {setting_type->Name, true});
+    }
+
+    for (const auto& [setting_name, type_name] : GetEngineSettingsTyped(role)) {
+        settings.emplace(setting_name, pair {type_name, false});
+    }
+
+    for (const auto& [setting_name, setting_info] : settings) {
         NativeScriptManifestSetting setting {};
         setting.Id = numeric_cast<int32_t>(manifest.Settings.size());
         setting.Name = setting_name;
-        setting.TypeName = type_name;
+        setting.TypeName = setting_info.first;
+        setting.Writable = setting_info.second;
         MixManifestHash(hash, "setting");
         MixManifestHash(hash, setting.Name);
         MixManifestHash(hash, setting.TypeName);
+        MixManifestHash(hash, numeric_cast<uint64_t>(setting.Writable ? 1 : 0));
         manifest.Settings.emplace_back(std::move(setting));
     }
 
-    // The baker library has no engine instance, so it reaches only constants and settings
-    if (role != "Baker") {
-        vector<pair<string, ptr<const EntityTypeDesc>>> entity_types {};
+    vector<pair<string, ptr<const EntityTypeDesc>>> entity_types {};
 
-        for (const auto& [type_name, desc] : meta.GetEntityTypes()) {
-            entity_types.emplace_back(string {type_name.as_str()}, &desc);
-        }
-
-        std::ranges::sort(entity_types, {}, [](const auto& entry) -> const string& { return entry.first; });
-
-        for (const auto& [type_name, desc] : entity_types) {
-            NativeScriptManifestEntity entity {};
-            entity.Name = type_name;
-            entity.IsGlobal = desc->IsGlobal;
-            entity.HasProtos = desc->HasProtos;
-            MixManifestHash(hash, "entity");
-            MixManifestHash(hash, entity.Name);
-            MixManifestHash(hash, numeric_cast<uint64_t>(entity.IsGlobal ? 1 : 0));
-            MixManifestHash(hash, numeric_cast<uint64_t>(entity.HasProtos ? 1 : 0));
-            manifest.Entities.emplace_back(std::move(entity));
-
-            ptr<const PropertyRegistrar> registrar {desc->PropRegistrar.get()};
-
-            for (size_t prop_index {0}; prop_index < registrar->GetPropertiesCount(); prop_index++) {
-                nptr<const Property> prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(prop_index))};
-
-                if (!prop || prop->IsDisabled() || prop->IsComponentItself()) {
-                    continue;
-                }
-
-                ComplexTypeDesc prop_type {MakeNativeScriptPropertyType(prop.as_ptr())};
-
-                if (!IsNativeScriptAbiType(prop_type, false) || prop_type.BaseType.IsEntity) {
-                    continue;
-                }
-
-                NativeScriptManifestProperty entry {.Prop = prop.as_ptr()};
-                entry.Id = numeric_cast<int32_t>(manifest.Properties.size());
-                entry.Owner = type_name;
-                entry.Name = prop->GetName();
-                entry.Type = std::move(prop_type);
-                entry.Writable = prop->IsMutable() || prop->IsCoreProperty();
-                MixManifestHash(hash, "property");
-                MixManifestHash(hash, entry.Owner);
-                MixManifestHash(hash, entry.Name);
-                MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
-                MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
-                manifest.Properties.emplace_back(std::move(entry));
-            }
-
-            for (size_t method_index {0}; method_index < desc->Methods.size(); method_index++) {
-                const MethodDesc& method {desc->Methods[method_index]};
-
-                if (!IsNativeScriptAbiMethod(method)) {
-                    continue;
-                }
-
-                NativeScriptManifestMethod entry {.Method = &method};
-                entry.Id = numeric_cast<int32_t>(manifest.Methods.size());
-                entry.Owner = type_name;
-                entry.OwnerIndex = method_index;
-                MixManifestHash(hash, "method");
-                MixManifestHash(hash, entry.Owner);
-                MixManifestHash(hash, method.Name);
-                MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
-                MixManifestHash(hash, MakeArgsSignature(method.Args));
-                manifest.Methods.emplace_back(std::move(entry));
-            }
-
-            for (const EntityEventDesc& event : desc->Events) {
-                if (!IsNativeScriptAbiEvent(event)) {
-                    continue;
-                }
-
-                NativeScriptManifestEvent entry {.Event = &event};
-                entry.Id = numeric_cast<int32_t>(manifest.Events.size());
-                entry.Owner = type_name;
-                entry.IsGlobal = desc->IsGlobal;
-                MixManifestHash(hash, "event");
-                MixManifestHash(hash, entry.Owner);
-                MixManifestHash(hash, event.Name);
-                MixManifestHash(hash, MakeArgsSignature(event.Args));
-                manifest.Events.emplace_back(std::move(entry));
-            }
-        }
-
-        auto append_remote_calls {[&](ptr<const unordered_map<hstring, RemoteCallDesc>> calls, bool inbound) {
-            vector<pair<string, ptr<const RemoteCallDesc>>> sorted_calls {};
-
-            for (const auto& [call_name, call] : *calls) {
-                if (IsNativeScriptAbiRemoteCall(call)) {
-                    sorted_calls.emplace_back(string {call_name.as_str()}, &call);
-                }
-            }
-
-            std::ranges::sort(sorted_calls, {}, [](const auto& entry) -> const string& { return entry.first; });
-
-            for (const auto& [call_name, call] : sorted_calls) {
-                NativeScriptManifestRemoteCall entry {.Call = call};
-                entry.Name = call_name;
-                entry.Inbound = inbound;
-                MixManifestHash(hash, inbound ? "inbound" : "outbound");
-                MixManifestHash(hash, entry.Name);
-                MixManifestHash(hash, MakeArgsSignature(call->Args));
-                manifest.RemoteCalls.emplace_back(std::move(entry));
-            }
-        }};
-
-        append_remote_calls(meta.GetInboundRemoteCalls(), true);
-        append_remote_calls(meta.GetOutboundRemoteCalls(), false);
+    for (const auto& [type_name, desc] : meta.GetEntityTypes()) {
+        entity_types.emplace_back(string {type_name.as_str()}, &desc);
     }
+
+    std::ranges::sort(entity_types, {}, [](const auto& entry) -> const string& { return entry.first; });
+
+    for (const auto& [type_name, desc] : entity_types) {
+        NativeScriptManifestEntity entity {};
+        entity.Name = type_name;
+        entity.IsGlobal = desc->IsGlobal;
+        entity.HasProtos = desc->HasProtos;
+        MixManifestHash(hash, "entity");
+        MixManifestHash(hash, entity.Name);
+        MixManifestHash(hash, numeric_cast<uint64_t>(entity.IsGlobal ? 1 : 0));
+        MixManifestHash(hash, numeric_cast<uint64_t>(entity.HasProtos ? 1 : 0));
+        manifest.Entities.emplace_back(std::move(entity));
+
+        ptr<const PropertyRegistrar> registrar {desc->PropRegistrar.get()};
+
+        for (size_t prop_index {0}; prop_index < registrar->GetPropertiesCount(); prop_index++) {
+            nptr<const Property> prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(prop_index))};
+
+            if (!prop || prop->IsDisabled() || prop->IsComponentItself()) {
+                continue;
+            }
+
+            ComplexTypeDesc prop_type {MakeNativeScriptPropertyType(prop.as_ptr())};
+
+            // A property stores prototypes and fixed types by name, but holds no reference to a live entity
+            if (!IsNativeScriptAbiType(prop_type, false) || (prop_type.BaseType.IsEntity && !prop_type.BaseType.IsEntityProto)) {
+                continue;
+            }
+
+            NativeScriptManifestProperty entry {.Prop = prop.as_ptr()};
+            entry.Id = numeric_cast<int32_t>(manifest.Properties.size());
+            entry.Owner = type_name;
+            entry.Name = prop->GetName();
+            entry.Type = std::move(prop_type);
+            entry.Writable = prop->IsMutable() || prop->IsCoreProperty();
+            MixManifestHash(hash, "property");
+            MixManifestHash(hash, entry.Owner);
+            MixManifestHash(hash, entry.Name);
+            MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
+            MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
+            manifest.Properties.emplace_back(std::move(entry));
+        }
+
+        for (size_t method_index {0}; method_index < desc->Methods.size(); method_index++) {
+            const MethodDesc& method {desc->Methods[method_index]};
+
+            if (!IsNativeScriptAbiMethod(method)) {
+                continue;
+            }
+
+            NativeScriptManifestMethod entry {.Method = &method};
+            entry.Id = numeric_cast<int32_t>(manifest.Methods.size());
+            entry.Owner = type_name;
+            entry.OwnerIndex = method_index;
+            MixManifestHash(hash, "method");
+            MixManifestHash(hash, entry.Owner);
+            MixManifestHash(hash, method.Name);
+            MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
+            MixManifestHash(hash, MakeArgsSignature(method.Args));
+            manifest.Methods.emplace_back(std::move(entry));
+        }
+
+        for (const EntityEventDesc& event : desc->Events) {
+            if (!IsNativeScriptAbiEvent(event)) {
+                continue;
+            }
+
+            NativeScriptManifestEvent entry {.Event = &event};
+            entry.Id = numeric_cast<int32_t>(manifest.Events.size());
+            entry.Owner = type_name;
+            entry.IsGlobal = desc->IsGlobal;
+            MixManifestHash(hash, "event");
+            MixManifestHash(hash, entry.Owner);
+            MixManifestHash(hash, event.Name);
+            MixManifestHash(hash, MakeArgsSignature(event.Args));
+            manifest.Events.emplace_back(std::move(entry));
+        }
+    }
+
+    auto append_remote_calls {[&](ptr<const unordered_map<hstring, RemoteCallDesc>> calls, bool inbound) {
+        vector<pair<string, ptr<const RemoteCallDesc>>> sorted_calls {};
+
+        for (const auto& [call_name, call] : *calls) {
+            if (IsNativeScriptAbiRemoteCall(call)) {
+                sorted_calls.emplace_back(string {call_name.as_str()}, &call);
+            }
+        }
+
+        std::ranges::sort(sorted_calls, {}, [](const auto& entry) -> const string& { return entry.first; });
+
+        for (const auto& [call_name, call] : sorted_calls) {
+            NativeScriptManifestRemoteCall entry {.Call = call};
+            entry.Name = call_name;
+            entry.Inbound = inbound;
+            MixManifestHash(hash, inbound ? "inbound" : "outbound");
+            MixManifestHash(hash, entry.Name);
+            MixManifestHash(hash, MakeArgsSignature(call->Args));
+            manifest.RemoteCalls.emplace_back(std::move(entry));
+        }
+    }};
+
+    append_remote_calls(meta.GetInboundRemoteCalls(), true);
+    append_remote_calls(meta.GetOutboundRemoteCalls(), false);
 
     manifest.Hash = hash;
     return manifest;
+}
+
+// Engine settings live outside the baked metadata, so their typed list comes from the engine codegen
+static auto GetEngineSettingsTyped(string_view role) -> vector<pair<string, string>>
+{
+    if (role == "Server") {
+        return GetServerSettingsTyped();
+    }
+    if (role == "Client") {
+        return GetClientSettingsTyped();
+    }
+    if (role == "Mapper") {
+        return GetMapperSettingsTyped();
+    }
+
+    return {};
 }
 
 static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
@@ -348,7 +415,8 @@ static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
     if (type.IsPrimitive || type.IsEnum || type.IsString || type.IsHashedString || type.IsFixedType || type.IsEntityProto || type.IsEntity) {
         return true;
     }
-    if (type.IsStruct && type.StructLayout) {
+    // A value type without fields has no wire representation the library could mirror
+    if (type.IsStruct && type.StructLayout && !type.StructLayout->Fields.empty()) {
         return std::ranges::all_of(type.StructLayout->Fields, [](const FieldDesc& field) { return field.Type.IsPrimitive || field.Type.IsEnum || field.Type.IsHashedString || (field.Type.IsStruct && IsNativeScriptAbiBaseType(field.Type)); });
     }
 

@@ -40,7 +40,7 @@ An embedding project selects its gameplay scripting backend when it configures t
 
 ## Short answer
 
-Both implemented backends share the same metadata, entity model, events, remote calls and native export surface, so a game design does not depend on the choice. Native scripting (`FO_NATIVE_SCRIPTING`) is only a reserved option: its source root contains a single placeholder file and its CMake description says no Native backend is implemented. Do not select it.
+Both implemented backends share the same metadata, entity model, events, remote calls and native export surface, so a game design does not depend on the choice. Native scripting (`FO_NATIVE_SCRIPTING`) is not a third choice of the same kind: it is an opt-in backend for C++20 modules that runs beside one of these two and reaches the engine only through a narrow C boundary, see [Managed and native scripting roots](index.md#managed-and-native-scripting-roots).
 
 | If the project needs | Prefer | Why (source of the claim) |
 | --- | --- | --- |

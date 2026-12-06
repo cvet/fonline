@@ -1,0 +1,119 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "Common.h"
+
+#if FO_NATIVE_SCRIPTING
+
+#include "EngineBase.h"
+#include "NativeScriptAbi.h"
+#include "NativeScriptManifest.h"
+#include "ScriptSystem.h"
+
+FO_BEGIN_NAMESPACE
+
+FO_DECLARE_EXCEPTION(NativeScriptHostException);
+
+class Entity;
+
+// Sink that stores a library-written result in `output`
+auto MakeNativeScriptSink(vector<uint8_t>& output) noexcept -> FONativeSink;
+
+// A library callback with the context the library handed over; destroying the record releases the context.
+// The host state flag stops invocations once the host is gone, while engine-held copies may still exist
+class NativeScriptCallback final
+{
+public:
+    NativeScriptCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release, shared_ptr<std::atomic_bool> host_alive);
+    NativeScriptCallback(const NativeScriptCallback&) = delete;
+    NativeScriptCallback(NativeScriptCallback&&) noexcept = delete;
+    auto operator=(const NativeScriptCallback&) = delete;
+    auto operator=(NativeScriptCallback&&) noexcept = delete;
+    ~NativeScriptCallback();
+
+    // Throws with the library message when the callback reports a failure
+    auto Invoke(const_span<uint8_t> args) -> vector<uint8_t>;
+
+private:
+    FONativeCallback _func;
+    nptr<void> _context;
+    FONativeContextRelease _release;
+    shared_ptr<std::atomic_bool> _hostAlive;
+};
+
+// Engine side of the native script C boundary for one engine and library role. Operations throw; the C entry
+// points of its function table translate a failure into FO_NATIVE_SCRIPT_ERROR and the per-thread last error
+class NativeScriptHost final
+{
+public:
+    NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, NativeScriptManifest manifest);
+    NativeScriptHost(const NativeScriptHost&) = delete;
+    NativeScriptHost(NativeScriptHost&&) noexcept = delete;
+    auto operator=(const NativeScriptHost&) = delete;
+    auto operator=(NativeScriptHost&&) noexcept = delete;
+    ~NativeScriptHost();
+
+    [[nodiscard]] auto GetApi() const noexcept -> ptr<const FONativeScriptHostApi> { return &_api; }
+    [[nodiscard]] auto GetManifest() const noexcept -> const NativeScriptManifest& { return _manifest; }
+    [[nodiscard]] auto GetMetadata() const noexcept -> ptr<EngineMetadata> { return _meta; }
+
+    void SetLastError(string message);
+    auto TakeLastError() -> string;
+
+    void Log(string_view message) const;
+    auto ToHash(string_view text) const -> uint64_t;
+    auto ResolveHash(uint64_t hash) const -> string;
+
+    auto AcquireGlobalEntity() -> ptr<Entity>;
+    auto GetEntityInfo(ptr<const Entity> entity) const -> FONativeEntityInfo;
+
+    auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
+    void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
+
+    auto CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
+
+    auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
+    void UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, uint64_t subscription);
+    auto FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> bool;
+
+    auto CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>;
+    auto FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>;
+    auto CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>;
+
+    void SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
+    void BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback);
+    void LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
+
+    auto GetSetting(int32_t setting_id) const -> string;
+    void SetSetting(int32_t setting_id, string_view value);
+
+    auto MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>;
+
+private:
+    auto GetEngine() -> ptr<BaseEngine>;
+    auto GetScriptSystem() -> ptr<ScriptSystem>;
+    auto ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&;
+    auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
+    auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
+    auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;
+    auto ResolveRemoteCall(uint64_t name_hash, bool inbound) const -> const NativeScriptManifestRemoteCall&;
+    auto ResolveCallbackSignature(string_view signature) const -> ComplexTypeDesc;
+
+    ptr<EngineMetadata> _meta;
+    nptr<BaseEngine> _engine;
+    nptr<ScriptSystem> _scriptSys;
+    nptr<GlobalSettings> _settings;
+    NativeScriptManifest _manifest;
+    FONativeScriptHostApi _api {};
+    shared_ptr<std::atomic_bool> _alive;
+    mutex _scriptFuncsLocker {};
+    deque<ScriptFuncDesc> _scriptFuncs {};
+    mutex _lastErrorsLocker {};
+    unordered_map<std::thread::id, string> _lastErrors {};
+};
+
+FO_END_NAMESPACE
+
+#endif

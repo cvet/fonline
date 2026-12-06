@@ -1,0 +1,29 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+// Everything NativeScriptSdk.h depends on. The generated NativeApi module includes it in the global module fragment
+// and the SDK itself in the module purview, so the standard library never becomes part of the module
+
+#pragma once
+
+#include "NativeScriptAbi.h"
+
+#include <bit>
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <exception>
+#include <functional>
+#include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <unordered_set>
+#include <utility>
+#include <vector>

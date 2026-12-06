@@ -10550,6 +10550,26 @@
           "source_sha256": "ba83b843eb1acfced86fd1a2fc0ef7ad35468b874125266cdb5845e03c5bc141",
           "translation": "Целевой framework managed-проекта."
         },
+        "/symbols/@id=setting.common.NativeScript.BuildConfig/description": {
+          "source_sha256": "75fdbe914bc992e083b97eb8b1efe05ca36d1a6e3ed71641b752de0aadfda892",
+          "translation": "Конфигурация сборки библиотек нативных скриптов."
+        },
+        "/symbols/@id=setting.common.NativeScript.CMake/description": {
+          "source_sha256": "84c740bee803658be674d594a9d5d48b0da43feae4550fb9548cba07859fbaae",
+          "translation": "Команда CMake, которая собирает библиотеки нативных скриптов (пустое значение берёт CMake, сконфигурировавший движок)."
+        },
+        "/symbols/@id=setting.common.NativeScript.ConfigureArgs/description": {
+          "source_sha256": "82aaf5f04cceb1193888db6cc60d9a0a81aefebf2371b146eafae29fef48f09c",
+          "translation": "Аргументы configure проекта нативных скриптов вместо значений по умолчанию (пустое значение повторяет генератор, платформу, toolset и компилятор сборки движка)."
+        },
+        "/symbols/@id=setting.common.NativeScript.GeneratedDir/description": {
+          "source_sha256": "3582304443b0f912e8726dc3086b237ce7087456d1d2f148e1a23371dac2e654",
+          "translation": "Каталог сгенерированного проекта нативных скриптов и его дерева сборки (пустое значение выбирает каталог GeneratedSource/NativeScripts сборки)."
+        },
+        "/symbols/@id=setting.common.NativeScript.SdkDir/description": {
+          "source_sha256": "3f255ba714f8131d5c59fac8b9a35b0691fbbe4550f889e7cb528565f3be4e11",
+          "translation": "Каталог SDK нативных скриптов, с которым компилируется сгенерированный проект, относительно главного конфига."
+        },
         "/symbols/@id=setting.common.Network.ArtificalLags/description": {
           "source_sha256": "1522d8102c330ba08db15696ea0139bb5d34660e682b408de05e422f1f492745",
           "translation": "Искусственная задержка в миллисекундах, применяемая в обоих направлениях"
@@ -12099,12 +12119,16 @@
           "translation": "Префикс установки инструментированной MSan библиотеки libc++ для конфигураций San_Memory."
         },
         "/options/@id=cmake.option.FO_NATIVE_SCRIPTING/description": {
-          "source_sha256": "5d23521ec22fe6633b6e27599b6659105a5ef0bd89ceb625ba8ea7a4f89314fe",
-          "translation": "Компилирует backend нативных скриптов, исполняющий модули C++20 подключающего проекта."
+          "source_sha256": "c46d7277e164d24e45e33443d70c1c543b558523b86ed4bcfb453eeeae16a1c5",
+          "translation": "Компилирует backend нативных скриптов, который загружает библиотеки модулей C++20 подключающего проекта, собранные бейкером."
         },
-        "/options/@id=cmake.option.FO_NATIVE_SCRIPTS_DIR/description": {
-          "source_sha256": "a3aafd0979e06a0b4262db7272e140d85bfb8a54be442c4d6decfe00fba46171",
-          "translation": "Корень исходников нативных модулей C++20 подключающего проекта с подпапками Common, Server, Client, Mapper и Baker."
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTING_STATIC/description": {
+          "source_sha256": "f5503046011b3d845e1a7cdbf040d0e3cd188e529be35c93dc2933bb6ebd13b7",
+          "translation": "Линкует клиентскую библиотеку нативных скриптов в исполняемый файл вместо загрузки из запечённых ресурсов; принудительно включена на Web, iOS и Android."
+        },
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTS_GENERATED_DIR/description": {
+          "source_sha256": "4585651f19c6eed0dca26823d9710a038bad467f094fa44e249d50f318065c10",
+          "translation": "Сгенерированный бейкером проект нативных скриптов, который линкует статический клиент; пустое значение берёт GeneratedSource/NativeScripts этой сборки."
         },
         "/options/@id=cmake.option.FO_NICE_NAME/description": {
           "source_sha256": "cee64f7ec2cda8e97ec1445746437a731cdd90d0450601a3468b53b605a41b9e",
@@ -15249,10 +15273,6 @@
         "/scope/support_note": {
           "source_sha256": "99d7b560b0dedd294c2239e8f24faab77ee6b2d00926a811e0fb5785ed8ce48b",
           "translation": "Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка."
-        },
-        "/helpers/@id=helper-cli.codegen/global_arguments/@id=helper-cli.codegen.argument.nativescriptsdir/description": {
-          "source_sha256": "11eadf11cb3a94169dd2be80f5b419cba5354604bff5feb1ec3f921e3f22dd12",
-          "translation": "Корневой каталог пользовательских нативных скриптов (FO_NATIVE_SCRIPTS_DIR)"
         }
       }
     },

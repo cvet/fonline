@@ -1,65 +1,66 @@
-//      __________        ___               ______            _
-//     / ____/ __ \____  / (_)___  ___     / ____/___  ____ _(_)___  ___
-//    / /_  / / / / __ \/ / / __ \/ _ \   / __/ / __ \/ __ `/ / __ \/ _ `
-//   / __/ / /_/ / / / / / / / / /  __/  / /___/ / / / /_/ / / / / /  __/
-//  /_/    \____/_/ /_/_/_/_/ /_/\___/  /_____/_/ /_/\__, /_/_/ /_/\___/
-//                                                  /____/
 // FOnline Engine
-// https://fonline.ru
-// https://github.com/cvet/fonline
-//
-// MIT License
-//
-// Copyright (c) 2006 - 2026, Anton Tsvetinskiy aka cvet <cvet@tut.by>
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
+// SPDX-License-Identifier: MIT
 
 #include "NativeScriptBackend.h"
 
 #if FO_NATIVE_SCRIPTING
 
-#include "NativeScriptCore.h"
-
 FO_BEGIN_NAMESPACE
+
+NativeScriptBackend::NativeScriptBackend(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, NativeScriptManifest manifest) :
+    _host {safe_alloc::make_unique<NativeScriptHost>(meta, settings, std::move(manifest))}
+{
+}
 
 NativeScriptBackend::~NativeScriptBackend()
 {
+    // Captured references go back to the host here; engine-held callback records outlive it and refuse to run
+    if (_moduleInfo && _instance) {
+        _moduleInfo->Shutdown(_instance.get());
+    }
 }
 
-void NativeScriptBackend::Attach(ptr<EngineMetadata> meta)
+void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, string_view origin)
 {
     FO_TRACE_ZONE(Script);
 
-    _meta = meta;
-    _engine = meta.dyn_cast<BaseEngine>();
-    _scriptSys = meta.dyn_cast<ScriptSystem>();
-}
+    FO_VERIFY_AND_THROW(!_moduleInfo, "Native script library is already started", _origin);
 
-auto NativeScriptBackend::MakeContext(bool isBaker) noexcept -> NativeScripts::ModuleInitContextBase
-{
-    NativeScripts::ModuleInitContextBase ctx {};
-    ctx.Engine = _engine.get();
-    ctx.ScriptSys = _scriptSys.get();
-    ctx.Meta = _meta.get();
-    ctx.IsBaker = isBaker;
-    return ctx;
+    const NativeScriptManifest& manifest {_host->GetManifest()};
+    string_view compatibility_version {module_info.CompatibilityVersion != nullptr ? string_view {module_info.CompatibilityVersion} : string_view {}};
+    string_view role {module_info.Role != nullptr ? string_view {module_info.Role} : string_view {}};
+
+    if (module_info.StructSize < sizeof(FONativeScriptModuleInfo) || module_info.AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION) {
+        throw NativeScriptHostException("Native script library uses another ABI version", origin, module_info.AbiVersion, FO_NATIVE_SCRIPT_ABI_VERSION);
+    }
+    if (compatibility_version != FO_COMPATIBILITY_VERSION) {
+        throw NativeScriptHostException("Native script library is built for another engine compatibility version", origin, compatibility_version, FO_COMPATIBILITY_VERSION);
+    }
+    if (role != manifest.Role) {
+        throw NativeScriptHostException("Native script library is built for another role", origin, role, manifest.Role);
+    }
+    if (module_info.ManifestHash != manifest.Hash) {
+        throw NativeScriptHostException("Native script library is built from other metadata; rebake it", origin, module_info.ManifestHash, manifest.Hash);
+    }
+
+    FO_VERIFY_AND_THROW(module_info.Init != nullptr && module_info.Shutdown != nullptr, "Native script library has no init or shutdown entry", origin);
+
+    _moduleInfo = &module_info;
+    _origin = origin;
+
+    vector<uint8_t> error {};
+    FONativeSink error_sink {MakeNativeScriptSink(error)};
+
+    void* instance {};
+    int32_t status {module_info.Init(_host->GetApi().get(), &instance, &error_sink)};
+
+    if (status != FO_NATIVE_SCRIPT_OK) {
+        string message {error.begin(), error.end()};
+        throw NativeScriptHostException("Native script library init failed", origin, message);
+    }
+
+    _instance = instance;
+    logging::write("Native scripting: {} library started from {}", manifest.Role, origin);
 }
 
 FO_END_NAMESPACE

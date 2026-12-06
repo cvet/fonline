@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cmake-index","locale":"ru","source_path":"Docs/en/reference/cmake/index.md","source_sha256":"fe397a8dbc45aa8569837be1d132ccd1d30fc3e18dc80abee1b084d301453905"} -->
+<!-- docs-translation: {"document_id":"generated-cmake-index","locale":"ru","source_path":"Docs/en/reference/cmake/index.md","source_sha256":"d36c17e781e1f1c89a9d4adbae97dc1eda22213df058f7f5c3fd8d710fb83345"} -->
 
 # Сгенерированный интерфейс проекта CMake
 
@@ -28,7 +28,7 @@ generated: true
 
 | Справочник | Записи | Назначение |
 | --- | --- | --- |
-| [Параметры проекта](options.md) | 65 | Обязательные входы, значения по умолчанию и приоритет переопределений. |
+| [Параметры проекта](options.md) | 66 | Обязательные входы, значения по умолчанию и приоритет переопределений. |
 | [Стадии и hooks](stages.md) | 10 | Строгий порядок генерации проекта и границы расширения. |
 | [Проектные helper-команды](helpers.md) | 9 | Выбранные команды, предназначенные для подключающих проектов. |
 

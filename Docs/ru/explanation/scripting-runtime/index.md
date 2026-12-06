@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"e04c4c7c7cc8f272947853d73f7b943452f9c5e42ae7325fbc393996207782ad"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"0ad23665d210631d6ee232456744f093999182178f6118557cf77245f818213d"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -52,10 +52,14 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 - `Source/Scripting/Managed/ManagedRuntime.*`
 - `Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs`
 - `Source/Tools/ManagedScriptBaker.*`
-- `Source/Scripting/Native/NativeScriptCore.*`
+- `Source/Scripting/Native/Sdk/NativeScriptAbi.h`
+- `Source/Scripting/Native/Sdk/NativeScriptSdk.h`
+- `Source/Scripting/Native/NativeScriptManifest.*`
+- `Source/Scripting/Native/NativeScriptHost.*`
+- `Source/Scripting/Native/NativeScriptValues.*`
 - `Source/Scripting/Native/NativeScriptBackend.*`
 - `Source/Scripting/Native/NativeScripting.*`
-- `Source/Tools/NativeScriptSynth.*`
+- `Source/Tools/NativeScriptBaker.*`
 - `BuildTools/cmake/stages/ScriptsAndBaking.cmake`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
@@ -63,6 +67,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 - `Source/Tests/Test_AngelScriptCall.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptRuntime.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_AngelScriptCommonScriptMethods.cpp`
 - `Source/Tests/Test_EntityLifecycle.cpp`
@@ -271,13 +276,19 @@ wrapper той же entity.
 
 `Source/Scripting/Managed/` — реализованный backend C#; его полный operational contract описан в [Скриптах Managed C#](../../how-to/scripting/managed-csharp.md). Устаревшие интерфейсы `Source/Scripting/Mono/`, `FO_MONO_SCRIPTING`, `CompileMonoScripts` и `BuildTools/compile-mono-scripts.py` больше не существуют.
 
-`Source/Scripting/Native/` реализует опциональный backend на модулях C++20 под `FO_NATIVE_SCRIPTING`. `NativeScriptCore.h` содержит wrappers, event proxies, callback factories, remote-call codecs и независимый от роли `ModuleInitContextBase`. `NativeScriptBackend` регистрируется с индексом `ScriptSystemBackend::NATIVE_BACKEND_INDEX`. Startup вызывает Common initialization, затем роль runtime; baking session с Metadata baker вызывает Common и Baker один раз, без указателя `BaseEngine`. Пайплайны без Metadata, например отдельное копирование файлов или конвертация изображений, не инициализируют native scripting.
+`Source/Scripting/Native/` реализует опциональный backend на модулях C++20 под `FO_NATIVE_SCRIPTING` по модели Managed: бейкер собирает модули проекта в библиотеку на роль, а движок загружает эту библиотеку, а не содержит скрипты в себе.
 
-`<FO_DEV_NAME>_NativeScriptSynth` генерирует пять интерфейсов `NativeApi.<Role>` и role dispatchers из зарегистрированных метаданных. Модули проекта лежат в `FO_NATIVE_SCRIPTS_DIR/<Role>/` как `.cppm` или `.ixx`, объявляют `export module NativeScripts.User.<Role>.<Name>;`, импортируют `NativeApi.<Role>` и экспортируют `void <Name>Init(const NativeScripts::ModuleInitContext&)`. Generated role contexts наследуют общий base и добавляют wrapper `GetGame()` своей роли. Module libraries линкуются в соответствующую runtime library. Публичного generated `NativeApi.h` и горячей перезагрузки нет.
+- **Граница.** `Sdk/NativeScriptAbi.h` — самостоятельный C-заголовок: таблица функций хоста `FONativeScriptHostApi`, описание библиотеки `FONativeScriptModuleInfo` и точка входа `FONativeScriptGetModuleInfo`. Значения пересекают её в формате провода remote calls, сущности — как дескрипторы со счётчиком ссылок. Библиотека не включает заголовков Engine и не зависит от его раскладок. `FO_NATIVE_SCRIPT_ABI_VERSION` входит в хеш `FO_COMPATIBILITY_VERSION`.
+- **Значения.** Закодированные списки значений используют формат провода remote calls: примитивы little-endian, `bool` одним байтом, перечисления — своим базовым целым, `hstring` — хешем `uint64`, строки — длиной `int32` и байтами, value types — полями в порядке объявления, массивы — счётчиком `int32` и элементами, словари — счётчиком `int32` и парами ключ/значение. Сущности, прототипы и ссылки на fixed types передаются дескрипторами сущностей `uint64` в вызовах и хешами имён в свойствах; script functions — дескрипторами `uint64`. Дескриптор сущности, который хост пишет в приёмник результата, несёт ссылку, которую библиотека принимает на себя; дескриптор в аргументах обратного вызова заимствован на время вызова.
+- **Манифест.** `BuildNativeScriptManifest(meta, role)` в детерминированном порядке перечисляет сущности, свойства, методы, события, remote calls, настройки, перечисления и value types, доступные библиотеке роли, и хеширует их имена и сигнатуры. Объявленные в скриптах настройки записываемые, настройки Engine — только для чтения. Роль Baker получает только перечисления и value types, потому что у бейкера нет `BaseEngine`.
+- **Сторона библиотеки.** `Sdk/NativeScriptSdk.h` зависит только от стандартной библиотеки и реализует кодирование значений, ссылки на сущности, события, script functions, remote calls и контекст модуля. На стороне Engine таблицу обслуживает `NativeScriptHost` через `NativeScriptValues`.
+- **Бейкер.** `NativeScriptBaker` (порядок 3, после Metadata) собирает файлы `NativeScripts/<Dir>/*.cppm` и `*.ixx` своего пакета (это может быть пакет скриптов Managed, ведь сборка без backend бейкер пропускает), где `<Dir>` — `Common`, `Server`, `Client`, `Mapper` или `Baker`. По запечённым метаданным каждой роли он генерирует `<Role>/NativeApi.cppm` (модуль `NativeApi`), `<Role>/NativeScriptEntry.cpp` и общий `CMakeLists.txt`, собирает библиотеки toolchain сборки Engine и пишет `NativeScripts/NativeScripts-<role>/<Pack>.<Role>.<Platform>.<dll|so|dylib>`. Группа настроек `NativeScript` переопределяет команду CMake, аргументы configure, конфигурацию и каталоги. Модуль `<Stem>.cppm` экспортирует `void <Stem>Init(NativeApi::ModuleContext&)`; модули Common входят во все runtime-роли. При наличии модулей собираются библиотеки Server, Client и Mapper, библиотека Baker — только для модулей Baker.
+- **Загрузка.** Server, Client и Mapper вызывают `InitNativeScripting` после остальных backend; бейкер загружает библиотеку Baker после прохода порядка 3. Библиотека копируется в `<cache>/NativeScripts/<content hash>/`, чтобы работающий процесс не блокировал следующий bake, загружается через `platform::load_module` и не выгружается. `NativeScriptBackend::Start` отклоняет другую версию ABI, версию совместимости, роль или хеш манифеста до запуска кода модулей. Роль без запечённой библиотеки работает без native scripts.
+- **Статический клиент.** Web, iOS и Android не загружают библиотек, поэтому `FO_NATIVE_SCRIPTING_STATIC` (там включается принудительно) линкует клиентскую библиотеку из сгенерированного проекта в `ClientLib`; `FO_NATIVE_SCRIPTS_GENERATED_DIR` указывает этот проект, по умолчанию `GeneratedSource/NativeScripts` сборки. Сначала bake на desktop-хосте, затем сборка клиента. Статически линкуется только клиент: два модуля `NativeApi` не уживаются в одном исполняемом файле. Проверки совместимости те же.
 
-Native и языковые backend используют общие реестры событий и global functions. Remote handler, зарегистрированный как `Fallback`, можно занять через `BaseEngine::RemoteCallHandlerMode::OverrideFallback`; повторная authoritative claim завершается ошибкой. Native metadata использует обычные script tags без префикса, а `Export*` зарезервирован для исходников Engine. Codegen сохраняет source locations для обоих.
+Native и языковые backend используют общие реестры событий и global functions. Remote handler, зарегистрированный как `Fallback`, можно занять через `BaseEngine::RemoteCallHandlerMode::OverrideFallback`; повторная authoritative claim завершается ошибкой. Native-модули объявляют metadata обычными script tags без префикса, и Metadata baker читает их из `.cppm` и `.ixx` как любой исходник скриптов; `Export*` остаётся зарезервированным для исходников Engine.
 
-Нужны CMake 3.28+ и поддерживаемое сканирование named modules: MSVC с Visual Studio, Clang с Ninja или GCC 14+ с Ninja. Принадлежащий Engine `Test_NativeScriptSynth.cpp` проверяет согласованность role/folder, imports, initializers и dispatchers. Проверка явно включает backend и компилирует все пять role libraries; сборка с выключенным по умолчанию backend их не проверяет. Подключающий проект отвечает за gameplay interop acceptance. Свежая валидация и ограничения toolchain записываются в documentation verification report.
+Библиотекам скриптов нужны CMake 3.28+ и поддерживаемое сканирование named modules: MSVC с Visual Studio, Clang с Ninja или GCC 14+ с Ninja. Toolchain разделяемой библиотеки проверяет собственный шаг configure бейкера, статического клиента — configure Engine. Сборка Ninja с MSVC запускает бейкер в том же окружении разработчика, что и сборку, или задаёт свои аргументы в `NativeScript.ConfigureArgs`. Принадлежащий Engine `Test_NativeScripting.cpp` проверяет манифест, генератор, SDK против хоста в одном процессе и отказ несовместимым библиотекам. Подключающий проект отвечает за gameplay interop acceptance.
 
 ## Тесты для изучения
 

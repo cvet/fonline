@@ -73,6 +73,10 @@ namespace ResourceExtensions
     inline constexpr string Csproj {"csproj"};
     inline constexpr string Dll {"dll"};
 #endif
+#if FO_NATIVE_SCRIPTING
+    inline constexpr string Cppm {"cppm"};
+    inline constexpr string Ixx {"ixx"};
+#endif
 #if FO_DATABASE_JSON
     inline constexpr string Json {"json"};
 #endif
