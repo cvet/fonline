@@ -303,12 +303,12 @@ LINUX_PACKAGE_GROUPS = {
 		['libc++-dev', 'libc++abi-dev', 'libx11-dev', 'libxcursor-dev', 'libxrandr-dev', 'libxss-dev', 'libxtst-dev', 'libjack-dev', 'libpulse-dev', 'libasound-dev', 'freeglut3-dev', 'libssl-dev', 'libevent-dev', 'libxi-dev', 'libzstd-dev'],
 	),
 	'web-packages': (
-		'2',
-		['nodejs', 'default-jre'],
+		'3',
+		['nodejs', 'default-jre', 'ninja-build'],
 	),
 	'android-packages': (
-		'3',
-		['openjdk-17-jdk'],
+		'4',
+		['openjdk-17-jdk', 'ninja-build'],
 	),
 	'windows-cross-packages': (
 		'3',
@@ -497,22 +497,14 @@ def make_unix_makefiles_configure_cmd(*args: object) -> list[str]:
 	return ['cmake', '-G', 'Unix Makefiles', *stringify_args(*args)]
 
 
+# Web and Android build with Ninja on every host: a statically linked native script library needs C++ modules,
+# which Makefile generators cannot build
 def make_emsdk_configure_cmd(toolchain_file: Path, *args: object) -> list[str]:
-	configure_cmd = ['cmake', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
 
 
 def make_android_configure_cmd(toolchain_file: str, toolchain_settings: Sequence[str], *args: object) -> list[str]:
-	configure_cmd = ['cmake', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
 
 
 def make_xcode_configure_cmd(cmake_bin: str, *args: object) -> list[str]:
@@ -1305,6 +1297,18 @@ def discover_windows_ninja() -> str:
 				return str(candidate)
 
 	raise SystemExit('ninja not found; install Ninja or Visual Studio CMake tools')
+
+
+def discover_ninja() -> str:
+	if os.name == 'nt':
+		return discover_windows_ninja()
+
+	for name in ('ninja', 'ninja-build'):
+		path = shutil.which(name)
+		if path:
+			return path
+
+	raise SystemExit('ninja not found; install Ninja (the web-packages and android-packages host features install it)')
 
 
 def run_in_emsdk_env(command: Sequence[str], workspace: Path, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> None:
@@ -2335,7 +2339,20 @@ def make_android_toolchain_settings(platform_name: str, env: Mapping[str, str]) 
 		f'-DANDROID_ABI={android_abi}',
 		f'-DANDROID_PLATFORM=android-{env["FO_ANDROID_NATIVE_API_LEVEL_NUMBER"]}',
 		'-DANDROID_STL=c++_static',
+		f'-DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS={resolve_android_clang_scan_deps(env)}',
 	]
+
+
+# The NDK toolchain leaves the module scanner to CMake, which prefers a versioned host clang-scan-deps on PATH to the
+# one beside the NDK compiler; a host scanner of another LLVM build cannot read the precompiled headers of the NDK clang
+def resolve_android_clang_scan_deps(env: Mapping[str, str]) -> str:
+	if os.name == 'nt':
+		host_bin = 'windows-x86_64/bin/clang-scan-deps.exe'
+	elif sys.platform == 'darwin':
+		host_bin = 'darwin-x86_64/bin/clang-scan-deps'
+	else:
+		host_bin = 'linux-x86_64/bin/clang-scan-deps'
+	return to_cmake_path(f'{env["FO_ANDROID_NDK_ROOT"]}/toolchains/llvm/prebuilt/{host_bin}')
 
 
 def make_ios_toolchain_settings(env: Mapping[str, str]) -> list[str]:

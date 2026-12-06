@@ -272,6 +272,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(project.find("add_library(NativeScripts_Server ${FO_NATIVE_SCRIPT_LIBRARY_TYPE})") != string::npos);
         CHECK(project.find("add_library(NativeScripts_Client ${FO_NATIVE_SCRIPT_LIBRARY_TYPE})") != string::npos);
         CHECK(project.find("option(FO_NATIVE_SCRIPT_STATIC") != string::npos);
+        CHECK(project.find("COMPILE_WARNING_AS_ERROR ON") != string::npos);
+        CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE /utf-8 /W4)") != string::npos);
     }
 
     SECTION("Module names come from the module declaration")

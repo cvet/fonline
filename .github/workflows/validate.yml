@@ -211,6 +211,7 @@ jobs:
         BuildTools/tests/test_buildtools_android_sdk.py
         BuildTools/tests/test_buildtools_debug_packaging.py
         BuildTools/tests/test_buildtools_emsdk.py
+        BuildTools/tests/test_buildtools_ninja_platforms.py
         BuildTools/tests/test_buildtools_toolset.py
         BuildTools/tests/test_buildtools_windows7.py
         BuildTools/tests/test_buildtools_wix.py

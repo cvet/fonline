@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"6fb1f1a319ef4b70f30c0ebf2edb6b3a80a37f08170f98b35d91ab934cd2cf15"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"1ec0fc1cf88f88f9e210db78690e6420c812aff01d049508ebadfd2e413e6dca"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -76,7 +76,7 @@ bash Engine/BuildTools/prepare-workspace.sh web
 
 На Windows используйте проверенный PowerShell wrapper или прямую host-workspace command с feature `web`. Windows-подготовка устанавливает workspace SDK, но не обеспечивает все host prerequisites. В текущей host map у macOS нет проверенного Web workspace preparer, поэтому он не заявлен как Web build host.
 
-Выбранный toolchain — `Workspace/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake`. BuildTools получает `FO_EMSDK` из выбранного workspace, если этот каталог существует; для другого пересоздаваемого workspace задайте `FO_WORKSPACE`, а не направляйте `FO_EMSDK` на посторонний SDK. Windows использует Ninja Multi-Config, Linux — Unix Makefiles. Считайте SDK и каталоги build/output пересоздаваемыми, но проверяйте pin в исходниках.
+Выбранный toolchain — `Workspace/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake`. BuildTools получает `FO_EMSDK` из выбранного workspace, если этот каталог существует; для другого пересоздаваемого workspace задайте `FO_WORKSPACE`, а не направляйте `FO_EMSDK` на посторонний SDK. Каждый хост настраивает Web с Ninja Multi-Config: статически связанной библиотеке нативных скриптов нужны модули C++, а генераторы Makefile их не собирают. Считайте SDK и каталоги build/output пересоздаваемыми, но проверяйте pin в исходниках.
 
 ## Конфигурации сборки и ограничения Web
 

@@ -61,11 +61,11 @@ AngelScript needs nothing beyond the base set: the compiler is built from Engine
 | Windows toolchain | Visual Studio 2022 17.14 or newer with the C++ build tools (MSVC toolset 14.44, `MSVC_VERSION` 1944). | `py -3 Engine\BuildTools\buildtools.py host-check windows` |
 | Linux toolchain | GCC 13 or newer, or Clang 20 or newer. | `g++ --version` or `clang++ --version` |
 | macOS toolchain | Xcode with its command-line tools (any AppleClang is accepted by the configure check). | `xcode-select -p` |
-| Ninja | Only when a preset selects a Ninja generator. The `linux` preset of `Examples/MinimalProject` uses `Ninja Multi-Config`. Visual Studio's CMake tools ship a copy that BuildTools finds on Windows. | `ninja --version` |
+| Ninja | When a preset selects a Ninja generator, for BuildTools Web and Android builds, and for the native script libraries of a baker configured with another generator. The `linux` preset of `Examples/MinimalProject` uses `Ninja Multi-Config`; the Linux `web-packages` and `android-packages` groups install `ninja-build`. Visual Studio's CMake tools ship a copy that BuildTools finds on Windows. | `ninja --version` |
 | .NET SDK | Managed C# only. The SDK must support the `ManagedScript.TargetFramework` of the project; the examples use `net10.0` and Engine CI installs `10.0.x`. | `dotnet --list-sdks` |
 | `llvm-nm` | Managed C# on Windows. Install the Visual Studio component "C++ Clang tools for Windows" or LLVM, or set `FO_MANAGED_NM`. | `llvm-nm --version` |
-| Node.js and a JDK | Web builds only. The Linux `web-packages` group installs `nodejs` and `default-jre`; the Windows route installs only the SDK. | `node --version`, `java -version` |
-| JDK 17 | Android builds only (`openjdk-17-jdk` in the Linux `android-packages` group). | `java -version` |
+| Node.js and a JDK | Web builds only. The Linux `web-packages` group installs `nodejs`, `default-jre` and `ninja-build`; the Windows route installs only the SDK. | `node --version`, `java -version` |
+| JDK 17 | Android builds only (`openjdk-17-jdk` in the Linux `android-packages` group, which also installs `ninja-build`). | `java -version` |
 | clang-format 20 | Only when the project reuses the Engine formatter wrapper; see [Formatter contract](../scripting/style-and-refactoring.md#formatter-contract). Point `FO_CLANG_FORMAT` at it if it is not on `PATH`. | `clang-format --version` |
 
 Compiler and CMake minimums are enforced at configure time, so a machine that is too old fails with a named message instead of a late compile error; the messages are listed in [Troubleshoot Project Setup](../../troubleshooting/setup.md#toolchain-and-host-tools).

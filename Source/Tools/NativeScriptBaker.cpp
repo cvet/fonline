@@ -268,7 +268,8 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         out += "    PREFIX \"\"\n";
         out += "    CXX_EXTENSIONS OFF\n";
         out += "    CXX_VISIBILITY_PRESET hidden\n";
-        out += "    VISIBILITY_INLINES_HIDDEN ON)\n\n";
+        out += "    VISIBILITY_INLINES_HIDDEN ON\n";
+        out += "    COMPILE_WARNING_AS_ERROR ON)\n\n";
 
         out += "if(NOT FO_NATIVE_SCRIPT_STATIC)\n";
         out += "    # A shared library carries its own C++ runtime: only the C boundary crosses into the engine\n";
@@ -279,8 +280,9 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         out += "        ARCHIVE_OUTPUT_DIRECTORY \"$<1:${CMAKE_CURRENT_BINARY_DIR}/Archive>\")\n";
         out += "endif()\n\n";
 
+        // Modules compile at the engine warning level, and like Managed scripts a warning fails the build
         out += "if(MSVC)\n";
-        out += strex("    target_compile_options({} PRIVATE /utf-8)\n", target).str();
+        out += strex("    target_compile_options({} PRIVATE /utf-8 /W4)\n", target).str();
         out += "endif()\n";
 
         if (role == "Baker") {

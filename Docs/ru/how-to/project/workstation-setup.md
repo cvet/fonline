@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"dfe9ab1618ae262307a22352be57dd02a53f938ba3e3520f9b1243847235ed6d"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"5b372d8d5a5cf69a667680168c43731941e8759c0820af6b327278524d3b869c"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -73,11 +73,11 @@ AngelScript не требует ничего сверх базового наб�
 | Toolchain Windows | Visual Studio 2022 17.14 или новее с инструментами сборки C++ (MSVC toolset 14.44, `MSVC_VERSION` 1944). | `py -3 Engine\BuildTools\buildtools.py host-check windows` |
 | Toolchain Linux | GCC 13 или новее либо Clang 20 или новее. | `g++ --version` или `clang++ --version` |
 | Toolchain macOS | Xcode с инструментами командной строки (проверка configure принимает любой AppleClang). | `xcode-select -p` |
-| Ninja | Только если preset выбирает генератор Ninja. Preset `linux` в `Examples/MinimalProject` использует `Ninja Multi-Config`. Инструменты CMake в Visual Studio поставляют копию, которую BuildTools находит в Windows. | `ninja --version` |
+| Ninja | Если preset выбирает генератор Ninja, для Web- и Android-сборок BuildTools и для библиотек нативных скриптов бейкера, настроенного другим генератором. Preset `linux` в `Examples/MinimalProject` использует `Ninja Multi-Config`; группы Linux `web-packages` и `android-packages` устанавливают `ninja-build`. Инструменты CMake в Visual Studio поставляют копию, которую BuildTools находит в Windows. | `ninja --version` |
 | .NET SDK | Только для Managed C#. SDK должен поддерживать `ManagedScript.TargetFramework` проекта; примеры используют `net10.0`, а CI Engine устанавливает `10.0.x`. | `dotnet --list-sdks` |
 | `llvm-nm` | Managed C# в Windows. Установите компонент Visual Studio «C++ Clang tools for Windows» или LLVM либо задайте `FO_MANAGED_NM`. | `llvm-nm --version` |
-| Node.js и JDK | Только для Web-сборок. Группа Linux `web-packages` устанавливает `nodejs` и `default-jre`; маршрут Windows устанавливает только SDK. | `node --version`, `java -version` |
-| JDK 17 | Только для Android-сборок (`openjdk-17-jdk` в группе Linux `android-packages`). | `java -version` |
+| Node.js и JDK | Только для Web-сборок. Группа Linux `web-packages` устанавливает `nodejs`, `default-jre` и `ninja-build`; маршрут Windows устанавливает только SDK. | `node --version`, `java -version` |
+| JDK 17 | Только для Android-сборок (`openjdk-17-jdk` в группе Linux `android-packages`, которая устанавливает и `ninja-build`). | `java -version` |
 | clang-format 20 | Только если проект переиспользует обёртку форматтера Engine; см. [Контракт форматтера](../scripting/style-and-refactoring.md#контракт-форматтера). Если его нет в `PATH`, укажите на него через `FO_CLANG_FORMAT`. | `clang-format --version` |
 
 Минимальные версии компилятора и CMake проверяются во время configure, поэтому

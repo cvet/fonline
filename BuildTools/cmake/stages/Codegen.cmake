@@ -73,21 +73,39 @@ AppendList(FO_CODEGEN_COMMAND_ARGS
 	-enginedefine "FO_RENDER_32BIT_INDEX=0")
 
 # The baker builds native script libraries with the toolchain of this engine build unless the project names its own.
-# A Visual Studio or Xcode generator selects its compiler and build tool itself, the other generators take them explicitly
+# C++ modules build only with Ninja and Visual Studio generators, so another generator hands the libraries to Ninja
 if(FO_NATIVE_SCRIPTING)
-	if(CMAKE_GENERATOR MATCHES "^Visual Studio" OR CMAKE_GENERATOR STREQUAL "Xcode")
+	if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+		SetValue(foNativeScriptGenerator "${CMAKE_GENERATOR}")
+		SetValue(foNativeScriptPlatform "${CMAKE_GENERATOR_PLATFORM}")
+		SetValue(foNativeScriptToolset "${CMAKE_GENERATOR_TOOLSET}")
 		SetValue(foNativeScriptCxxCompiler "")
 		SetValue(foNativeScriptMakeProgram "")
-	else()
+	elseif(CMAKE_GENERATOR MATCHES "^Ninja")
+		SetValue(foNativeScriptGenerator "${CMAKE_GENERATOR}")
+		SetValue(foNativeScriptPlatform "")
+		SetValue(foNativeScriptToolset "")
 		SetValue(foNativeScriptCxxCompiler "${CMAKE_CXX_COMPILER}")
 		SetValue(foNativeScriptMakeProgram "${CMAKE_MAKE_PROGRAM}")
+	else()
+		find_program(FO_NATIVE_SCRIPT_NINJA NAMES ninja ninja-build)
+
+		if(NOT FO_NATIVE_SCRIPT_NINJA AND FO_BUILD_BAKER)
+			AbortMessage("Native script libraries need Ninja to build C++ modules, which the '${CMAKE_GENERATOR}' generator cannot build; install Ninja or configure with a Ninja or Visual Studio generator")
+		endif()
+
+		SetValue(foNativeScriptGenerator "Ninja")
+		SetValue(foNativeScriptPlatform "")
+		SetValue(foNativeScriptToolset "")
+		SetValue(foNativeScriptCxxCompiler "${CMAKE_CXX_COMPILER}")
+		SetValue(foNativeScriptMakeProgram "${FO_NATIVE_SCRIPT_NINJA}")
 	endif()
 
 	AppendList(FO_CODEGEN_COMMAND_ARGS
 		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_COMMAND=\"${CMAKE_COMMAND}\""
-		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_GENERATOR=\"${CMAKE_GENERATOR}\""
-		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_PLATFORM=\"${CMAKE_GENERATOR_PLATFORM}\""
-		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_TOOLSET=\"${CMAKE_GENERATOR_TOOLSET}\""
+		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_GENERATOR=\"${foNativeScriptGenerator}\""
+		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_PLATFORM=\"${foNativeScriptPlatform}\""
+		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_TOOLSET=\"${foNativeScriptToolset}\""
 		-enginedefine "FO_NATIVE_SCRIPT_CMAKE_MAKE_PROGRAM=\"${foNativeScriptMakeProgram}\""
 		-enginedefine "FO_NATIVE_SCRIPT_CXX_COMPILER=\"${foNativeScriptCxxCompiler}\"")
 endif()
