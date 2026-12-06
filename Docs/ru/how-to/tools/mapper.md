@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"9bd6836103b8faa1c86b429477371ef352c80281c179265689030b2808b75786"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"a993ef51cc377f5c671f6ed9a2cf54030049f2a29d6c26253483f67f6c69e033"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -160,6 +160,9 @@ overlay inputs делают captures сравнимыми, но не обеща�
 футпринт, как правка в Inspector. Поворот, направление размещения и слои
 геометрии интерактивного Mapper описаны в
 [интерактивном руководстве](mapper-interactive.md#предметы-с-геометрией-спрайта).
+Предметы, построенные без геометрии, сливаются по своему ручному футпринту
+`MultihexLines`, как любые другие; [выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+сравнивает два способа.
 
 Не помещайте авторитетную игровую политику в автоматизацию Mapper. Mapper
 создаёт сериализованные входные данные, а авторитет времени выполнения и
@@ -446,6 +449,8 @@ Script method непосредственно создаёт PNG. Конвейе�
   runtime-поведения частиц.
 - [Карты и перемещение](../../explanation/maps-and-movement.md) для координат
   и геометрии игровой области.
+- [Выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+  для построения предметов карты без геометрии спрайта и с ней.
 - [Frontend и рендеринг](../../explanation/rendering/) для владения render
   target, атласами, мешами спрайтов и frontend.
 - [Скриптовая среда](../../explanation/scripting-runtime/) для регистрации

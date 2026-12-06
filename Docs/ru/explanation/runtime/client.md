@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"4e35305efa7a9d3aa7ce6ffd3658911076b3ede7498d38fade5d457bc9d12cfb"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"a01f3e6d63328324cb45bd0b870a7d9a72d9ef382213c11a37ba93745d13c9b9"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -296,9 +296,9 @@ C#; режимы ввода, включающие опцию, принадлеж
 нарисованный [полосами](../rendering/index.md#полосы-предметов-с-геометрией-спрайта),
 считается имеющим видимый sprite на каждом гексе своих полос, где этим sprite
 служит полоса, поэтому запрос и `item.GetSpriteMapAnchor` принимают и эти гексы.
-При переопределении `MultihexLines` полосы по-прежнему следуют линиям бокса, а
-футпринт поля следует переопределению, поэтому запрос возвращает null на гексе
-полосы вне футпринта переопределения, где `item.GetSpriteMapAnchor` его всё же
+При ручном футпринте `MultihexLines` у предмета с геометрией полосы по-прежнему следуют линиям бокса, а
+футпринт поля следует ручному футпринту, поэтому запрос возвращает null на гексе
+полосы вне него, где `item.GetSpriteMapAnchor` его всё же
 принимает.
 `item.GetSpriteMapAnchor(hex, localOffset, mapOffset, depthOffset)` использует
 карту владельца предмета и то же правило видимости точной копии. Результат —

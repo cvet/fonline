@@ -363,9 +363,9 @@ or invalid copies, physical-only mesh cells and removed items return null. An
 item drawn as [strips](../rendering/index.md#strips-of-items-with-sprite-geometry)
 counts as having a visible sprite at each hex of its strips, the strip being that
 sprite, so the query and `item.GetSpriteMapAnchor` accept those hexes too.
-With a `MultihexLines` override the strips keep following the box lines while the
-field footprint follows the override, so the query returns null at a strip hex
-outside the override footprint, where `item.GetSpriteMapAnchor` still accepts it.
+With a manual `MultihexLines` footprint on an item with geometry, the strips keep following the box lines while the
+field footprint follows the manual footprint, so the query returns null at a strip hex
+outside it, where `item.GetSpriteMapAnchor` still accepts it.
 `item.GetSpriteMapAnchor(hex, localOffset, mapOffset, depthOffset)` uses the
 item's owning map and the same exact-copy visibility rule. It returns a logical
 pixel offset and depth correction for an independent map holder on that bitmap

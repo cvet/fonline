@@ -214,6 +214,12 @@ rows also describe a single-angle picture. Footprint and distance rules are in
 [maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint),
 and the strips that draw such an item are in
 [the rendering guide](../../explanation/rendering/index.md#strips-of-items-with-sprite-geometry).
+An item whose picture has no geometry is a complete route of its own, with one
+prototype per facing and a manual `MultihexLines` footprint: it is placed from the
+palette by its prototype, has no rotation or geometry layers, and is checked with
+**Mark blocked hexes**.
+[Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md)
+compares the two routes.
 
 ### Rotation
 
@@ -233,8 +239,8 @@ the console has focus.
   entity` off, a click first breaks the clicked part out of the mesh and selects
   only that part. A click on a strip of an item counts as a click on the item's
   own hex, whichever hex that strip sorts by.
-- Items without geometry and items whose picture has a single angle are
-  skipped. Tiles are skipped too, as in placement mode, even when their picture
+- Items built without geometry, whose facing is chosen by their prototype, and
+  items whose picture has a single angle are skipped. Tiles are skipped too, as in placement mode, even when their picture
   has several angles. The keys and the button stay idle when nothing else is
   selected.
 - One keypress is one history entry, `Rotate items`. Undo and redo replay
@@ -270,11 +276,11 @@ Four independent layers draw over the map, between the map and the interface:
 
 The layers show the selected items, or every visible geometry item when nothing
 is selected. The percentage is always the coverage of the box base, while the
-occupied hexes follow the footprint the mechanics use, including an item
-`MultihexLines` override. A hex the base touches below the baked
+occupied hexes follow the footprint the mechanics use, including a manual
+item `MultihexLines` footprint. A hex the base touches below the baked
 `Baking.FootprintCoverage` threshold stays orange. A touched hex whose coverage
 rounds to zero shows `<1%`, and a footprint hex the base does not reach at all,
-such as one an override claims, shows `0%`.
+such as one a manual footprint claims, shows `0%`.
 
 `Game.SaveMapperScreenshot` contains the layer lines, the floor and the exploded
 strips, which the Mapper draws before the script interface. The percentage and
@@ -286,7 +292,7 @@ that the method excludes.
 The Inspector of a selected item with geometry adds rows after `ProtoId`:
 `Angles` (the baked angles), `Set angle` (the `Dir`), `Effective angle` (the
 baked angle that serves it), `Footprint source` (`Box`, or `MultihexLines
-override`), `Shift` (the ground and screen shift of the angle) and, only for a
+override` for a manual footprint), `Shift` (the ground and screen shift of the angle) and, only for a
 box turned by a non-zero yaw, `Box yaw` (the yaw in degrees). A `Geometry
 viewer` row below them has the **Open in Geometry Viewer** button of the
 [Geometry viewer](#geometry-viewer) section.
@@ -294,8 +300,9 @@ viewer` row below them has the **Open in Geometry Viewer** button of the
 Two situations raise a warning, shown as an orange `Warning` row and reported
 when the item is selected:
 
-- the item has a `MultihexLines` override, so the mechanics ignore the box
-  while the strips still follow it;
+- the item has a manual `MultihexLines` footprint, which the warning calls an
+  override of the box, so the mechanics ignore the box while the strips still
+  follow it;
 - the sprite extends beyond the projection of the box by more than 25 percent of
   the projection's width horizontally, or of its height vertically. The sprite
   rectangle is its trimmed view rectangle when the sprite has one, so
@@ -330,8 +337,9 @@ on without writing anything. The Mapper hands a selection over with the
   own is shown with that picture and the rules of its prototype.
 
 The hand-over only selects in the viewer; it edits no map, palette, or history.
-The viewer works per prototype, so an item's own `MultihexLines` and `Offset`
-overrides are not shown there; the Inspector rows above describe the item.
+The viewer works per prototype, so the `MultihexLines` and `Offset` that a single
+map item carries instead of its prototype's are not shown there; the Inspector
+rows above describe the item.
 Controls, try-on, and the Box line are in the
 [geometry review workflow](animation-particle-viewers.md#geometry-review-workflow).
 

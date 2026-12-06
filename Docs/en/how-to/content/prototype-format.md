@@ -41,7 +41,10 @@ The generated property catalog says whether the engine parser can load a key. It
 - `Source/Common/Properties.cpp`
 - `Source/Common/PropertiesSerializer.cpp`
 - `Source/Common/EntityProperties.h`
+- `Source/Common/ItemFootprint.cpp`
+- `Source/Common/Geometry.cpp`
 - `Source/Common/EntityProtos.cpp`
+- `Source/Client/MapSprite.cpp`
 - `Source/Common/ProtoManager.cpp`
 - `Source/Common/ScriptSystem.h`
 - `Source/Server/EntityManager.cpp`
@@ -221,6 +224,61 @@ See [used-resource selection](../../explanation/content-pipeline/baking.md#resou
 
 Do not document guessed array/dictionary punctuation for a project property. Read its generated type declaration and prove the concrete value with the baker or a focused parser test.
 
+## Item presentation properties
+
+An Item prototype chooses its map picture, facing, footprint and draw order through a few properties. The generated [property catalog](../../reference/prototype-format/properties.md) lists their types and sides; this section gives their meaning and value encodings. [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md) compares the two routes that use them: items built without sprite geometry and items built with it.
+
+- `PicMap` is the sprite shown on the map, a `Resource` and therefore a packaging root. Point it at a plain image or descriptor for an item without geometry, or at a `.fofrm` with `Box` and `[Angle N]` sections for an item with sprite geometry ([object geometry and angles](image-format.md#object-geometry-and-angles)).
+- `Offset` is an `ipos16`, written `x y`, that shifts the picture in pixels from the origin hex. It moves the picture only: the footprint and the hex that decides the draw order stay. On a picture with geometry it adds to the picture's own offset and to the baked angle shift.
+- `Dir` is the default facing in degrees, `0` pointing up the screen and growing clockwise, for example `Dir = 90`. It selects an angle only for a `PicMap` with sprite geometry, where the nearest authored angle serves it and a tie goes to the smaller angle. For any other picture it changes neither the picture nor the footprint. Scripts cannot assign it; `Map.AddItem` and `Game.MoveItem` take a direction explicitly.
+- `MultihexLines` is the manual footprint described below.
+- `MultihexMesh` is a list of absolute map hexes, written as `x y` pairs ([map format](map-format.md#coordinates-and-bounds)), that join the footprint with the same lines expanded around each. Hexes are map coordinates, so the value belongs to a placement and is normally produced by the Mapper when it merges static items. `MultihexGeneration` (`None`, `SameSibling`, `AnyUnique`) is the prototype setting that tells the Mapper whether and how to merge.
+- `DrawMultihexLines` and `DrawMultihexMesh` draw the whole sprite again on every footprint hex from the lines or the mesh, each copy sorted by its own hex. They suit a repeating piece, not one large picture.
+- `DrawFlatten` takes the item out of the depth-sorted pass. A static flat item is drawn before the lighting layer and a dynamic one after it, both under every depth-sorted sprite and ordered by `DrawOrderSubLayer` and then by hex. A flat item takes no part in the transparent egg and is never cut into strips. It suits floor decals, not objects that critters pass in front of.
+
+### The `MultihexLines` value
+
+`MultihexLines` is a `uint8[]` written as space-separated numbers read in pairs, `direction steps`. A direction is a map direction index: `0` to `5` on a hexagonal map (`NorthEast`, `East`, `SouthEast`, `SouthWest`, `West`, `NorthWest`) and `0` to `7` on a square map (`NorthEast`, `East`, `SouthEast`, `South`, `SouthWest`, `West`, `NorthWest`, `North`). A larger value wraps around the direction count. `steps` is the number of single-hex steps, `0` to `255`.
+
+The walk is one path. It starts on the origin hex, which always belongs to the footprint, and each pair continues from where the previous pair stopped, so a second pair is relative to the end of the first, not to the origin. A hex outside the map is skipped while the walk goes on, a hex reached twice and the origin count once, and an unpaired trailing number is ignored. To add a branch, walk to it and back. The lines are not rotated by `Dir`: they are the footprint exactly as written.
+
+```ini
+# On a hexagonal map: two steps SouthEast, then one step West.
+MultihexLines = 2 2 4 1
+```
+
+With the item on hex `5 5` this adds `5 6`, `5 7` and `6 6`, so the footprint is four hexes. The Engine never compares the lines with the picture; review them on a map with **Mark blocked hexes**. A non-empty item value wins over the lines of a baked sprite-geometry angle, and the strips of such an item still follow the box.
+
+### Build a multi-facing item without geometry
+
+An item seen from several facings without sprite geometry is one prototype per facing:
+
+1. Put the shared properties (flags, scripts, `$Text`, a default `Offset`) in a base prototype.
+2. Add one child per facing with `$Parent = <Base>`. Each child sets its own `PicMap`, its `Offset` when the pictures differ, and the `MultihexLines` written for that picture; later values replace the parent's.
+3. Do not rely on `Dir`: a picture without geometry ignores it.
+4. Pick the facing from the Mapper palette. A script that must turn the item replaces it with the prototype of the other facing.
+
+```ini
+[ProtoItem]
+$Name = Bench_Base
+Offset = -30 -38
+
+[ProtoItem]
+$Name = Bench_L
+$Parent = Bench_Base
+PicMap = Furniture/Bench_L.png
+MultihexLines = 2 1
+
+[ProtoItem]
+$Name = Bench_R
+$Parent = Bench_Base
+PicMap = Furniture/Bench_R.png
+Offset = -34 -40
+MultihexLines = 1 1
+```
+
+The route with one prototype and one descriptor is documented in the image format guide, and the [comparison page](../../explanation/content-pipeline/choosing-item-presentation.md#switching-between-the-routes) describes switching between them. Renaming or removing the facing prototypes follows [Migrations](#migrations).
+
 ## Init scripts
 
 The built-in `Item`, `Critter`, `Map`, and `Location` types expose a server-side, mutable, persistent `InitScript` property. A non-empty authored value names a global function:
@@ -310,6 +368,7 @@ When an embedding project advances its Engine revision:
 ## See also
 
 - [Baking Pipeline](../../explanation/content-pipeline/baking.md) - baker orchestration and output ownership.
+- [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md) - building map items without and with sprite geometry.
 - [Entity Model](../../explanation/entity-and-property-model/) - entity metadata and runtime identity.
 - [Script Lifecycle and Concurrency](../scripting/lifecycle-and-concurrency.md) - callback invocation, synchronization, failure, and teardown rules.
 - [GeneratedApiAndMetadata.md](../../reference/metadata/index.md) - source metadata and generated API models.

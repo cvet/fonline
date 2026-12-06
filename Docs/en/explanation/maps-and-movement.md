@@ -282,11 +282,19 @@ the baked [sprite geometry](content-pipeline/baking.md#sprite-geometry-index) in
 one place, `ItemFootprint` (`Source/Common/ItemFootprint.h`), for the server,
 the client and static map loading alike.
 
+An item gets its footprint in one of two supported ways. Without geometry the
+author writes it as the item's `MultihexLines` and `MultihexMesh`, one prototype
+per facing. With geometry the engine derives it from the baked box of the angle
+that serves `Dir`. Both feed the same resolver, and a manual `MultihexLines` on
+a geometry item wins for the mechanics.
+[Choose How to Build Map Items](content-pipeline/choosing-item-presentation.md)
+compares the routes.
+
 Resolution order:
 
 1. The origin hex, always first. Callers rely on this order.
 2. The `MultihexLines` expanded from the origin. A non-empty item `MultihexLines`
-   wins. Otherwise the lines are those of the sprite-geometry angle that serves
+   (a manual footprint) wins. Otherwise the lines are those of the sprite-geometry angle that serves
    `Dir` for the item's `PicMap`: the baked angle nearest to `Dir`, measured on
    the circle, with a tie going to the smaller angle. A `PicMap` without geometry
    contributes no lines.

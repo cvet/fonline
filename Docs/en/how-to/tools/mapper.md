@@ -129,6 +129,9 @@ on `Dir` or `PicMap` refreshes the item animation and re-registers its footprint
 as an Inspector edit does. Rotation, placement direction and the geometry layers
 of the interactive Mapper are described in
 [the interactive manual](mapper-interactive.md#sprite-geometry-items).
+Items built without geometry merge by their manual `MultihexLines` footprint like
+any other item; [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md)
+compares the two routes.
 
 Do not put authoritative gameplay policy in mapper automation. The mapper authors serialized inputs, while runtime authority and persistence remain server-owned; see [Server Runtime](../../explanation/runtime/server.md), [Entity Model](../../explanation/entity-and-property-model/), and [Persistence](../../explanation/persistence/).
 
@@ -339,5 +342,6 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 - [Map Format](../content/map-format.md) for map-container syntax, placement ownership, mapper round-trip behavior, and map baking.
 - [Particle Format And Runtime](../content/particle-format.md) for particle source, baking, and runtime behavior.
 - [Maps and Movement](../../explanation/maps-and-movement.md) for map coordinates and playable-area geometry.
+- [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md) for building map items without and with sprite geometry.
 - [Frontend and Rendering](../../explanation/rendering/) for render-target, atlas, sprite-mesh, and frontend ownership.
 - [Scripting](../../explanation/scripting-runtime/) for mapper-side script registration and events.

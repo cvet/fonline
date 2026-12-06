@@ -408,6 +408,7 @@
           "generated-effect-format-index",
           "image-format-guide",
           "generated-image-format-index",
+          "choosing-item-presentation",
           "particle-format-guide",
           "particle-authoring-tools",
           "generated-particle-format-index",
@@ -14059,6 +14060,53 @@
         "Docs/en/how-to/content/prototype-format.md",
         "Docs/en/how-to/scripting/managed-csharp.md",
         "Docs/en/how-to/scripting/lifecycle-and-concurrency.md"
+      ]
+    },
+    "Docs/en/explanation/content-pipeline/choosing-item-presentation.md": {
+      "id": "choosing-item-presentation",
+      "title": "Choose How to Build Map Items",
+      "audiences": [
+        "game-developer",
+        "content-author",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "content-data",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/content-pipeline/choosing-item-presentation.md",
+      "sources": [
+        "Source/Common/EntityProperties.h",
+        "Source/Common/ItemFootprint.h",
+        "Source/Common/ItemFootprint.cpp",
+        "Source/Common/Geometry.h",
+        "Source/Common/Geometry.cpp",
+        "Source/Common/SpriteGeometry.cpp",
+        "Source/Client/MapSprite.h",
+        "Source/Client/MapSprite.cpp",
+        "Source/Client/MapView.cpp",
+        "Source/Client/ItemHexView.cpp",
+        "Source/Client/ResourceManager.cpp",
+        "Source/Client/SpriteGeometryOverlay.cpp",
+        "Source/Server/Item.cpp",
+        "Source/Server/Map.cpp",
+        "Source/Tools/Mapper.cpp",
+        "Source/Tools/GeometryViewer.cpp",
+        "Source/Tests/Test_Geometry.cpp",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/how-to/content/prototype-format.md",
+        "Docs/en/how-to/content/map-format.md",
+        "Docs/en/how-to/tools/mapper-interactive.md",
+        "Docs/en/how-to/tools/animation-particle-viewers.md",
+        "Docs/en/how-to/project/data-migrations.md",
+        "Docs/en/explanation/maps-and-movement.md",
+        "Docs/en/explanation/rendering/index.md",
+        "Docs/en/explanation/content-pipeline/baking.md"
       ]
     },
     "Docs/en/how-to/project/ai-control-mcp.md": {

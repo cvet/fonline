@@ -335,6 +335,11 @@ prototype whose `PicMap` has such a picture. It reads the baked
 that the client and Mapper read, so bake the pack with the `SpriteGeometry`
 baker first. The window has three columns: the list, the view, and the panel.
 The Mapper hosts the same window under `Windows -> Geometry viewer`.
+The viewer lists the pictures that have geometry and the prototypes that use
+them. An item built without geometry, with a plain picture per facing and a
+manual `MultihexLines` footprint, is a complete route of its own and is reviewed
+in the Mapper instead; see
+[Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md).
 
 1. Open the list tab. **Pictures** lists every picture with geometry by
    resource path, sorted by name; the directory that all listed names share is
@@ -363,9 +368,11 @@ its rows and warnings:
   (`Set angle` against `Effective angle`);
 - the prototype `Offset` moves the sprite and enters the sprite-overflow
   warning;
-- a prototype `MultihexLines` override replaces the footprint of the box
+- a manual prototype `MultihexLines` footprint replaces the footprint of the box
   (`Footprint source` reads `MultihexLines override`) and raises a warning,
-  because the mechanics then ignore the box while the strips still follow it;
+  because the mechanics then ignore the box while the strips still follow it.
+  The tools name this route a `MultihexLines` override in their labels and
+  warning;
 - the strip rule: a tile and a flattened item are not cut into strips, which
   the `Strips` row names (`Whole (tile)`, `Whole (flattened)`,
   `Cut into N strips`, `Whole (single strip)`), and the strips layers follow it.
@@ -412,8 +419,8 @@ file and nothing is baked.
   (blue outlines for hexes the try-on adds, crossed pink ones for hexes it
   removes), as `+n -n` beside every angle of the list, and as the added and
   removed hexes with the strip counts before and after in the try-on section.
-- For a prototype with a `MultihexLines` override the effective footprint is
-  that override, so the footprint diff is empty and a note says that the try-on
+- For a prototype with a manual `MultihexLines` footprint the effective footprint
+  is that footprint, so the footprint diff is empty and a note says that the try-on
   changes only the picture-level geometry: the box layer, the coverage
   percentages, and the strip counts.
 - The `Box = Width Depth Height [Yaw]` line is printed as the parser reads it:
@@ -465,8 +472,8 @@ is hidden by default and its state is saved.
   also reach a figure that an item hides completely. `Reset figure` puts it three
   hexes in front of the item again, at the centre of the hex.
 - **Blocked hex.** A figure whose hex lies in the effective footprint of the item
-  (the box footprint of the shown angle, a try-on, or the prototype
-  `MultihexLines` override) cannot stand there in the game: its hex is outlined
+  (the box footprint of the shown angle, a try-on, or the manual prototype
+  `MultihexLines` footprint) cannot stand there in the game: its hex is outlined
   and crossed out in red, and the line under the view and the panel say so.
 - **Draw order.** With the figure shown, the item sprites and the figure are
   drawn in the order that the client sorts map sprites, by the key of
@@ -495,8 +502,8 @@ The Mapper hands a selection over; it changes no map, palette, or history:
   rules of its prototype.
 - `Windows -> Geometry viewer` shows or hides the window.
 
-The viewer works per prototype, so an item's own `MultihexLines` and `Offset`
-overrides are not shown. Compare the item in the Mapper Inspector, which shows
+The viewer works per prototype, so the `MultihexLines` and `Offset` that a single
+map item carries instead of its prototype's are not shown. Compare the item in the Mapper Inspector, which shows
 the footprint source of the instance.
 
 ### Standalone program and first launch
@@ -559,7 +566,7 @@ clean-state comparison is required.
 | Geometry picture list is empty | Add `Box` and `[Angle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
 | Geometry prototype list is empty or lacks a prototype | The prototype's `PicMap` must be a picture that has geometry. Check the picture on the Pictures tab. |
 | Try-on shows a red message | The input breaks a box rule (a size or the yaw not finite or not positive, a coverage outside `1..100`, a side over 512 units) or the baker rejects the footprint as not connected. The view shows the baked angles meanwhile. |
-| Try-on shows no diff for a prototype | The prototype has a `MultihexLines` override, which the game uses instead of the box footprint; the panel says so. |
+| Try-on shows no diff for a prototype | The prototype has a manual `MultihexLines` footprint, which the game uses instead of the box footprint; the panel says so. |
 | Item in the Mapper differs from the viewer | The viewer works per prototype, so an instance `MultihexLines` or `Offset` is not shown. Read the item's Inspector rows. |
 | Viewer looks correct but game does not | Reproduce in Mapper/client; focused viewers omit map depth, gameplay ownership, network state, attachment lifecycle, and representative load. |
 

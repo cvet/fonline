@@ -254,8 +254,12 @@ numbers, a duplicate angle and a non-canonical angle name fail before resolution
 
 Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
 Angle descriptor fails, because flattening would drop the box and the angles;
-reference the individual images instead. A descriptor without `Box` keeps the
-plain sprite behavior.
+reference the individual images instead. A descriptor without `Box` is an
+ordinary picture: an item that uses it is built without geometry, with one
+prototype per facing and a manual `MultihexLines` footprint. That is a complete
+route of its own, not a lesser one;
+[Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md)
+compares it with the geometry route.
 
 At runtime the map picks the angle nearest to the item's `Dir`, measured on the
 circle, with a tie going to the smaller angle. Exact keys and validation are in

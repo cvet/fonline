@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"94579adb6e434a1ff5499cd5e417df3a98557fe8406252620981e3baeb61e25b"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"6666bf8abb51994aa0dfc37bf224b13398295c24de47790d808be6bb71f44ab8"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -261,11 +261,19 @@ callback проход через gag-предметы, но не занятос�
 одном месте, `ItemFootprint` (`Source/Common/ItemFootprint.h`), одинаково для
 сервера, клиента и загрузки статических карт.
 
+Футпринт предмет получает одним из двух поддерживаемых способов. Без геометрии его
+пишет автор как `MultihexLines` и `MultihexMesh` предмета, по прототипу на каждую
+сторону. С геометрией движок выводит его из выпеченного бокса угла, который
+обслуживает `Dir`. Оба способа идут через один механизм разрешения, а ручной
+`MultihexLines` у предмета с геометрией побеждает для механики.
+[Выбор способа построения предметов карты](content-pipeline/choosing-item-presentation.md)
+сравнивает способы.
+
 Порядок разрешения:
 
 1. Начальный гекс, всегда первым. Вызывающий код опирается на этот порядок.
 2. `MultihexLines`, развёрнутые от начала. Непустой `MultihexLines` предмета
-   побеждает. Иначе берутся линии угла геометрии спрайта, обслуживающего `Dir`, для
+   (ручной футпринт) побеждает. Иначе берутся линии угла геометрии спрайта, обслуживающего `Dir`, для
    `PicMap` предмета: выпеченный угол, ближайший к `Dir` по кругу; при равенстве
    выигрывает меньший угол. `PicMap` без геометрии линий не даёт.
 3. Каждый допустимый гекс `MultihexMesh`, кроме начального, с теми же линиями,

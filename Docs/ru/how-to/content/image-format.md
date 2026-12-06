@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"f04534df97a289e8113772c06e329f97355443e3c1939c5af3915e24f1b9d470"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"5e9b8c7422356fb69e421f76971a70888ae96d04842d380ddb2e0e1cdf645993"} -->
 
 # Форматы изображений и спрайтов
 
@@ -264,8 +264,11 @@ Box в именованной секции, неположительный ра�
 
 Геометрия не наследуется. `Source`, `Frame` или `Frames`, разрешающиеся в
 дескриптор с Angle, отклоняются: разворачивание потеряло бы бокс и углы, поэтому
-ссылайтесь на отдельные изображения. Дескриптор без `Box` сохраняет поведение
-обычного спрайта.
+ссылайтесь на отдельные изображения. Дескриптор без `Box` — обычная картинка:
+предмет с ней строится без геометрии, с прототипом на каждую сторону и ручным
+футпринтом `MultihexLines`. Это полноценный способ, а не урезанный;
+[выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+сравнивает его со способом с геометрией.
 
 Во время работы карта выбирает угол, ближайший к `Dir` предмета по кругу; при
 равенстве выигрывает меньший угол. Точные ключи и проверки описаны в

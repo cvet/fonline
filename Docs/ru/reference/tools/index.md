@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"b1121e31a3481ebea084fafe4ad172d4cbd1a3caaf8871aef6f996a68cef4037"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"87d4f7a8c05a89bf7db1ed1b739cab4ee99b989ca46a9bcf7960e1229fb13750"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -103,6 +103,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/RawCopyBaker.*` - копирует выбранные resources без преобразования;
 - `Source/Tools/AudioBaker.*` - проверяет Ogg/Vorbis и преобразует поддерживаемые WAV inputs в общий runtime Vorbis payload, сохраняя authored paths;
 - `Source/Tools/ImageBaker.*` - импортирует image/sprite/frame formats, включая классические Fallout formats и PNG/TGA;
+- `Source/Tools/SpriteGeometryBaker.*` - выпекает `Box` и секции `[Angle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` - выпекает shader/effect sources и shader stages;
 - `Source/Tools/ParticleBaker.*` - преобразует native SPARK XML `.spark` в загружаемый из memory `.spk` и компилирует Effekseer XML `.efkproj` в проверенные raw `.efk` (`SKFE`) resources. Авторские runtime binaries `.spk`/`.efk` отклоняются;
 - `Source/Tools/ProtoBaker.*` - выпекает prototype files с metadata/script-aware validation;

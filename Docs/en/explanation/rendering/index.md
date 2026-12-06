@@ -1198,7 +1198,9 @@ angle) and asks `DefaultSpriteFactory::LoadSpriteDirection` for that direction
 only. The container is still validated as a whole, but the pixels of the other
 directions are neither copied nor uploaded to an atlas. A path with geometry must
 be served by `DefaultSpriteFactory`; otherwise `LoadSprite` throws. A path without
-geometry loads exactly as before, as one whole sprite.
+geometry, the picture of an item built as one prototype per facing, loads as one
+whole sprite; that is a complete route of its own
+([Choose How to Build Map Items](../content-pipeline/choosing-item-presentation.md)).
 
 The copyable-sprite cache is keyed by path, atlas type and direction index, with
 `-1` for a whole sprite, so the angles of one resource are cached and copied
@@ -1236,6 +1238,12 @@ sorts, is lit and takes part in the transparent egg by the footprint hex it
 belongs to, so a wide prop stays correctly ordered against critters and walls
 beside its far end instead of being sorted as one sprite at the main hex.
 
+An item without sprite geometry is one map sprite that sorts by the screen row of
+its one hex (`MapSpriteList::MakeDrawOrderPos`). The mitigations for a large
+picture, including `DrawFlatten` and the copies drawn by `DrawMultihexLines` and
+`DrawMultihexMesh`, are in
+[Choose How to Build Map Items](../content-pipeline/choosing-item-presentation.md#sorting-and-occlusion).
+
 `ItemHexView::GetStrips(hex)` is the single rule for which items are cut. It
 returns nothing for tiles (floor and roof) and for `DrawFlatten` items
 (`ItemFootprint::IsCutIntoStrips`), and for an item whose current sprite is not
@@ -1257,7 +1265,7 @@ baked `StripHexes` entry:
   centre of the item's hex at zoom 1; the outer sides are open
   (`int32_t` limits).
 
-An item `MultihexLines` override changes the mechanics footprint only, never the
+A manual item `MultihexLines` footprint changes the mechanics footprint only, never the
 strips: they always follow the box geometry.
 
 `DrawHexItem` creates the strips for the primary draw of the item, the first one
