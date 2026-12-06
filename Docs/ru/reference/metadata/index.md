@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"6efb57460ce02cf4a01a197dddeab4905dc328dddd5fe349d68fc3a78357bd33"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"e0225008d010af44e8c94001581fa98c2075e1e2211a011c2ef6db32b62f8d7d"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -851,7 +851,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, per-call значения `MaxBytes` / `MaxCollectionSize`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Каждая baked-запись должна содержать trailer `Limits`, включая явные нули для деклараций без структурных пределов. Намеренно публикуется только hint source file, потому что baked format не сохраняет repository-relative path и line. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
+После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, per-call значения `MaxBytes` / `MaxCollectionSize`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Каждая baked-запись должна содержать trailer `Limits`, включая явные нули для деклараций без структурных пределов. Намеренно публикуется только baked subsystem hint: имя source file для AngelScript-декларации или голое `cs` для Managed C#, потому что baked format не сохраняет repository-relative path и line. Managed C# hint с именем файла отклоняется как устаревший вход. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
 
 Полный контракт declaration, runtime, authority, compatibility и troubleshooting приведён в разделе [Remote calls](../../reference/scripting/remote-calls.md). Принадлежащий движку minimal project проверяет decoder по реальному baker output, не создавая зависимости репозитория от внешней игры.
 

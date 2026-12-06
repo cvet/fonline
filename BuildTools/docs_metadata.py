@@ -216,7 +216,7 @@ def _handler_signature(record: _RemoteCallRecord) -> str:
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         arguments = "Player player" + (f", {arguments}" if arguments else "")
-    if Path(record.subsystem_hint).suffix.lower() == ".cs":
+    if _script_backend(record.subsystem_hint) == "managed-csharp":
         # Metadata preserves neither the declaring C# type nor the actual void/Task return, so keep this an
         # unqualified lookup signature instead of fabricating either from the source file name
         return f"{record.name}({arguments})"
@@ -225,10 +225,10 @@ def _handler_signature(record: _RemoteCallRecord) -> str:
 
 
 def _script_backend(subsystem_hint: str) -> str:
-    extension = Path(subsystem_hint).suffix.lower()
-    if extension == ".cs":
+    # MetadataBaker records a Managed C# declaration as the bare `cs` hint and an AngelScript one by its file name
+    if subsystem_hint == "cs":
         return "managed-csharp"
-    if extension == ".fos":
+    if Path(subsystem_hint).suffix.lower() == ".fos":
         return "angelscript"
     raise MetadataDecodeError(f"RemoteCall subsystem hint has an unsupported script extension: {subsystem_hint}")
 

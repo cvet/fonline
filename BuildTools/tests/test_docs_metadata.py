@@ -131,12 +131,12 @@ class DocumentationMetadataTests(unittest.TestCase):
             server_path = _write_metadata(
                 root,
                 "Server",
-                [["ManagedCoverage", "Coverage.Part.cs", "In", "int32", "", "amount", "Limits", "0", "0"]],
+                [["ManagedCoverage", "cs", "In", "int32", "", "amount", "Limits", "0", "0"]],
             )
             client_path = _write_metadata(
                 root,
                 "Client",
-                [["ManagedCoverage", "Coverage.Part.cs", "Out", "int32", "", "amount", "Limits", "0", "0"]],
+                [["ManagedCoverage", "cs", "Out", "int32", "", "amount", "Limits", "0", "0"]],
             )
 
             model = docs_metadata.generate_remote_call_model(root, [server_path, client_path])
@@ -147,7 +147,24 @@ class DocumentationMetadataTests(unittest.TestCase):
 
             markdown = docs_metadata.render_remote_call_markdown(model)
             self.assertIn("[ServerRemoteCall]", markdown)
-            self.assertNotIn("Coverage.Part::ManagedCoverage", markdown)
+            self.assertNotIn("cs::ManagedCoverage", markdown)
+
+    def test_managed_source_file_name_hint_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            server_path = _write_metadata(
+                root,
+                "Server",
+                [["ManagedCoverage", "Coverage.Part.cs", "In", "int32", "", "amount", "Limits", "0", "0"]],
+            )
+            client_path = _write_metadata(
+                root,
+                "Client",
+                [["ManagedCoverage", "Coverage.Part.cs", "Out", "int32", "", "amount", "Limits", "0", "0"]],
+            )
+
+            with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "unsupported script extension"):
+                docs_metadata.generate_remote_call_model(root, [server_path, client_path])
 
     def test_mismatched_or_unpaired_metadata_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

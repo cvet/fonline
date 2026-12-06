@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"dc89fe16913e046717d4a152daecef3d58c28aade116e5ac08a016230370885f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c7785be1ec1bd04131629ae7d07e04bc32fa2301f1df41076a9fe4e7d72db5c6"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -28,6 +28,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Исправлено
 
+- `docs_metadata.py` читает голый subsystem hint `cs`, который MetadataBaker теперь записывает для удалённых вызовов Managed C#, поэтому каталог удалённых вызовов проекта снова генерируется из текущих metadata; Managed C# hint с именем файла отклоняется.
 - Ошибка курсора MongoDB при чтении записи во время восстановления передаётся вызывающему коду и не считается отсутствием записи.
 - Обновление MongoDB без подтверждённого совпадения записи завершается ошибкой, чтобы журнал восстановления сохранился для повторной попытки.
 - Новое состояние владельца `shared_ptr` устанавливается до освобождения прежнего объекта, сохраняя реентерабельные сброс и присваивание из его деструктора.

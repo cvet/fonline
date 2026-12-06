@@ -28,6 +28,7 @@ Merge the preserved local engine history with the upstream 2026.1.196-dev update
 
 ### Fixed
 
+- `docs_metadata.py` reads the bare `cs` subsystem hint that MetadataBaker now records for Managed C# remote calls, so the project remote-call catalog regenerates from current metadata; a Managed C# hint that names a file is rejected.
 - Propagate MongoDB cursor errors during single-record recovery reads so a failed read cannot be treated as a missing record.
 - Reject MongoDB updates without an acknowledged matching record so recovery retains its journal for retry.
 - Publish the new `shared_ptr` owner state before releasing its previous object, preserving reentrant reset and assignment from the object's destructor.
