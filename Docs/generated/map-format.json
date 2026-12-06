@@ -535,13 +535,13 @@
     {
       "id": "map-format.rule.multihex-lines-runtime",
       "name": "Runtime multihex-line footprint",
-      "requirement": "Treat MultihexLines as part of an item's complete runtime footprint around both its anchor and every valid MultihexMesh cell.",
+      "requirement": "Treat the lines of an item as part of its complete runtime footprint around both its anchor and every valid MultihexMesh cell; they are the item's own MultihexLines or, when it has none, those of the sprite-geometry angle that serves its Dir.",
       "stability": "experimental",
-      "description": "Server static and dynamic materialization index every expanded line cell to the same item and recache its blocking and interaction flags.",
+      "description": "Server static and dynamic materialization index every expanded line cell to the same item through ItemFootprint and recache its blocking and interaction flags.",
       "source": {
         "path": "Source/Server/Map.cpp",
         "anchors": [
-          "ForEachMultihexLines(multihex_lines, hex",
+          "ItemFootprint::GetHexes(*_engine, *item, item->GetHex(), item->GetDir(), _mapSize)",
           "SetMultihexEntries"
         ]
       }
@@ -585,7 +585,7 @@
       "description": "Identifier of the attachment master; zero when the critter is not attached",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 336
+        "line": 339
       }
     },
     {
@@ -612,7 +612,7 @@
       "description": "Current life-state condition used by filtering and project gameplay queries",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 350
+        "line": 353
       }
     },
     {
@@ -638,7 +638,7 @@
       "description": "Classifies the critter as player-controllable independently of its current online state",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 324
+        "line": 327
       }
     },
     {
@@ -721,7 +721,7 @@
       "description": "Current facing direction on the map grid",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 295
+        "line": 298
       }
     },
     {
@@ -750,7 +750,7 @@
       "description": "Selects flat critter rendering independently of its life condition",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 356
+        "line": 359
       }
     },
     {
@@ -779,7 +779,7 @@
       "description": "Vertical rendering elevation of the critter",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 292
+        "line": 295
       }
     },
     {
@@ -834,7 +834,7 @@
       "description": "Server-assigned identifier shared by members of the same current global-map trip",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 283
+        "line": 286
       }
     },
     {
@@ -861,7 +861,7 @@
       "description": "Origin hex currently occupied by the critter on its map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 286
+        "line": 289
       }
     },
     {
@@ -888,7 +888,7 @@
       "description": "Sub-hex map-space offset used by movement interpolation and rendering",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 289
+        "line": 292
       }
     },
     {
@@ -917,7 +917,7 @@
       "description": "Hides the current client map sprite without removing the critter's map presence",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 339
+        "line": 342
       }
     },
     {
@@ -949,7 +949,7 @@
       "description": "Server initialization function called after the critter-init event for a newly created or restored critter",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 277
+        "line": 280
       }
     },
     {
@@ -975,7 +975,7 @@
       "description": "Reports that this critter currently follows another critter as an attachment",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 333
+        "line": 336
       }
     },
     {
@@ -1002,7 +1002,7 @@
       "description": "Reports that this critter is the locally chosen critter on the current client",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 327
+        "line": 330
       }
     },
     {
@@ -1029,7 +1029,7 @@
       "description": "Client-side connection state reported for a player-controlled critter",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 330
+        "line": 333
       }
     },
     {
@@ -1057,7 +1057,7 @@
       "description": "Persistent identifiers of the items directly held in the critter's inventory",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 298
+        "line": 301
       }
     },
     {
@@ -1085,7 +1085,7 @@
       "description": "RGBA color emitted by the critter's client-side light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 377
+        "line": 380
       }
     },
     {
@@ -1113,7 +1113,7 @@
       "description": "Radius in hexes reached by the critter's client-side light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 371
+        "line": 374
       }
     },
     {
@@ -1141,7 +1141,7 @@
       "description": "Bit mask controlling global, inverse, and direction-blocking behavior of the light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 374
+        "line": 377
       }
     },
     {
@@ -1169,7 +1169,7 @@
       "description": "Signed percentage intensity of the critter's client-side light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 368
+        "line": 371
       }
     },
     {
@@ -1197,7 +1197,7 @@
       "description": "Enables a client-side map light source centered on this critter",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 365
+        "line": 368
       }
     },
     {
@@ -1226,7 +1226,7 @@
       "description": "Maximum map-view distance in hexes used by server visibility processing",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 362
+        "line": 365
       }
     },
     {
@@ -1253,7 +1253,7 @@
       "description": "Identifier of the map currently containing the critter; zero while it is on the global map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 280
+        "line": 283
       }
     },
     {
@@ -1281,7 +1281,7 @@
       "description": "Fixed-size client values passed to the 3D model layer and animation resolver",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 319
+        "line": 322
       }
     },
     {
@@ -1311,7 +1311,7 @@
       "description": "Sprite or 3D model resource used to present the critter",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 301
+        "line": 304
       }
     },
     {
@@ -1338,7 +1338,7 @@
       "description": "Current server movement speed published for active movement",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 342
+        "line": 345
       }
     },
     {
@@ -1365,7 +1365,7 @@
       "description": "Radius in hexes occupied by the critter in movement, pathfinding, and distance checks",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 304
+        "line": 307
       }
     },
     {
@@ -1394,7 +1394,7 @@
       "description": "Vertical pixel adjustment applied to the critter name label",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 359
+        "line": 362
       }
     },
     {
@@ -1423,7 +1423,7 @@
       "description": "Makes this critter a pathfinding detour independently of its life condition",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 353
+        "line": 356
       }
     },
     {
@@ -1452,7 +1452,7 @@
       "description": "3D model scale in thousandths; zero selects the default scale of 1000",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 307
+        "line": 310
       }
     },
     {
@@ -1481,7 +1481,7 @@
       "description": "Optional first visibility-event distance in hexes; zero disables this distance group",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 310
+        "line": 313
       }
     },
     {
@@ -1510,7 +1510,7 @@
       "description": "Optional second visibility-event distance in hexes; zero disables this distance group",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 313
+        "line": 316
       }
     },
     {
@@ -1539,7 +1539,7 @@
       "description": "Optional third visibility-event distance in hexes; zero disables this distance group",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 316
+        "line": 319
       }
     },
     {
@@ -1566,7 +1566,7 @@
       "description": "Visibility detail mode assigned to this critter from the current client's viewpoint",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 345
+        "line": 348
       }
     },
     {
@@ -1594,7 +1594,7 @@
       "description": "Pixel offset of the critter's map sprite added to its movement and animation offsets; never synchronized",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 380
+        "line": 383
       }
     },
     {
@@ -1621,7 +1621,7 @@
       "description": "Prevents the item sprite from being drawn at runtime and hides it by default in Mapper",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 167
+        "line": 170
       }
     },
     {
@@ -1650,7 +1650,7 @@
       "description": "Enables ColorizeColor tinting for the item's map sprite",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 260
+        "line": 263
       }
     },
     {
@@ -1679,7 +1679,7 @@
       "description": "RGBA tint applied when Colorize is enabled; alpha also supplies the default sprite opacity",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 202
+        "line": 205
       }
     },
     {
@@ -1876,6 +1876,33 @@
       }
     },
     {
+      "id": "map-format.property.Item.Dir",
+      "receiver": "Item",
+      "name": "Dir",
+      "type": "mdir",
+      "nullable": false,
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "skipped_sides": [],
+      "authorable": true,
+      "excluded_reason": null,
+      "mutability": "read-only",
+      "persistent": true,
+      "flags": [
+        "Persistent",
+        "CoreProperty"
+      ],
+      "stability": "internal",
+      "description": "Facing angle of the map item; sprite geometry resolves it to the nearest authored angle",
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 140
+      }
+    },
+    {
       "id": "map-format.property.Item.DisableEgg",
       "receiver": "Item",
       "name": "DisableEgg",
@@ -1928,7 +1955,7 @@
       "description": "Renders the item in a flat map pass instead of the normal depth-sorted item pass",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 239
+        "line": 242
       }
     },
     {
@@ -1955,7 +1982,7 @@
       "description": "Draws repeated item sprites on footprint hexes generated by MultihexLines",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 151
+        "line": 154
       }
     },
     {
@@ -1982,7 +2009,7 @@
       "description": "Draws repeated item sprites on the explicit MultihexMesh hexes",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 154
+        "line": 157
       }
     },
     {
@@ -2011,7 +2038,7 @@
       "description": "Fine ordering inside the item's primary draw-order layer; synchronized when changed at runtime",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 242
+        "line": 245
       }
     },
     {
@@ -2124,7 +2151,7 @@
       "description": "Server visibility flag that suppresses a dynamic item from client views while set",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 159
+        "line": 162
       }
     },
     {
@@ -2153,7 +2180,7 @@
       "description": "Hides the current client map sprite without removing the item's map presence",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 162
+        "line": 165
       }
     },
     {
@@ -2242,7 +2269,7 @@
       "description": "Marks a blocking item as conditionally passable through the map gag callback",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 255
+        "line": 258
       }
     },
     {
@@ -2269,7 +2296,7 @@
       "description": "Selects roof rendering instead of ground-tile rendering when IsTile is enabled",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 228
+        "line": 231
       }
     },
     {
@@ -2296,7 +2323,7 @@
       "description": "Classifies the item as scenery for Mapper filtering and flat-render lighting rules",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 219
+        "line": 222
       }
     },
     {
@@ -2323,7 +2350,7 @@
       "description": "Classifies the item as a ground or roof tile rendered in a tile layer",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 225
+        "line": 228
       }
     },
     {
@@ -2352,7 +2379,7 @@
       "description": "Includes the item in map trigger lookup and movement-trigger processing",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 213
+        "line": 216
       }
     },
     {
@@ -2379,7 +2406,7 @@
       "description": "Classifies the item as a wall for Mapper filtering and map presentation",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 222
+        "line": 225
       }
     },
     {
@@ -2408,7 +2435,7 @@
       "description": "RGBA color emitted by the item's light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 199
+        "line": 202
       }
     },
     {
@@ -2437,7 +2464,7 @@
       "description": "Radius in hexes reached by the item's light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 193
+        "line": 196
       }
     },
     {
@@ -2466,7 +2493,7 @@
       "description": "Bit mask controlling global, inverse, and direction-blocking behavior of the light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 196
+        "line": 199
       }
     },
     {
@@ -2495,7 +2522,7 @@
       "description": "Signed percentage intensity of the item's light source",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 190
+        "line": 193
       }
     },
     {
@@ -2524,7 +2551,7 @@
       "description": "Enables a map light source centered on this item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 187
+        "line": 190
       }
     },
     {
@@ -2553,7 +2580,7 @@
       "description": "Allows map light propagation through every hex occupied by the item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 182
+        "line": 185
       }
     },
     {
@@ -2607,7 +2634,7 @@
       "description": "Mapper coalescing strategy used to build MultihexMesh from compatible item placements",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 148
+        "line": 151
       }
     },
     {
@@ -2634,7 +2661,7 @@
       "description": "Direction and step-count pairs that trace additional footprint hexes from each mesh origin",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 142
+        "line": 145
       }
     },
     {
@@ -2661,7 +2688,7 @@
       "description": "Explicit map hexes that share this item's footprint and optional repeated sprite",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 145
+        "line": 148
       }
     },
     {
@@ -2690,7 +2717,7 @@
       "description": "Allows movement through every hex occupied by the item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 172
+        "line": 175
       }
     },
     {
@@ -2719,7 +2746,7 @@
       "description": "Prevents the client from applying normal item highlight presentation",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 247
+        "line": 250
       }
     },
     {
@@ -2748,7 +2775,7 @@
       "description": "Prevents ambient map lighting from tinting the item's sprite",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 252
+        "line": 255
       }
     },
     {
@@ -2834,7 +2861,7 @@
       "description": "Sprite resource used to present the item in inventory interfaces",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 216
+        "line": 219
       }
     },
     {
@@ -2893,7 +2920,7 @@
       "description": "Allows projectile traces through every hex occupied by the item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 177
+        "line": 180
       }
     },
     {
@@ -2921,7 +2948,7 @@
       "description": "Effect resource that draws the item's map sprite over its image's own FOFRM effect and its pass effect; empty keeps them",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 234
+        "line": 237
       }
     },
     {
@@ -2980,7 +3007,7 @@
       "description": "Server callback invoked when a critter interacts with this static item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 207
+        "line": 210
       }
     },
     {
@@ -3007,7 +3034,7 @@
       "description": "Zero-based ground- or roof-tile draw layer selected for a tile item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 231
+        "line": 234
       }
     },
     {
@@ -3039,7 +3066,7 @@
       "description": "Server callback invoked when a critter enters or leaves this trigger item",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 210
+        "line": 213
       }
     },
     {
@@ -3067,7 +3094,7 @@
       "description": "Persistent identifiers of the non-player critters owned by this map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 406
+        "line": 409
       }
     },
     {
@@ -3152,7 +3179,7 @@
       "description": "Channel-major RGB values for the map's corresponding daylight color keyframes",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 443
+        "line": 446
       }
     },
     {
@@ -3181,7 +3208,7 @@
       "description": "Map-specific daylight color keyframe times expressed in minutes of the day cycle",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 440
+        "line": 443
       }
     },
     {
@@ -3238,7 +3265,7 @@
       "description": "Map-local day-time override value, conventionally expressed in minutes and interpreted by game scripts",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 435
+        "line": 438
       }
     },
     {
@@ -3265,7 +3292,7 @@
       "description": "Current client-side global daylight color supplied through SetDayColors for scripts and effects",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 449
+        "line": 452
       }
     },
     {
@@ -3292,7 +3319,7 @@
       "description": "Current daylight capacity percentage for light sources flagged as global, clamped to 0 through 100",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 455
+        "line": 458
       }
     },
     {
@@ -3324,7 +3351,7 @@
       "description": "Server initialization function called after the map-init event for a newly created or restored map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 397
+        "line": 400
       }
     },
     {
@@ -3352,7 +3379,7 @@
       "description": "Persistent identifiers of the dynamic items placed directly on this map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 409
+        "line": 412
       }
     },
     {
@@ -3380,7 +3407,7 @@
       "description": "Identifier of the location that owns this map",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 400
+        "line": 403
       }
     },
     {
@@ -3408,7 +3435,7 @@
       "description": "Zero-based position of this map in its owning location's map list",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 403
+        "line": 406
       }
     },
     {
@@ -3436,7 +3463,7 @@
       "description": "Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 459
+        "line": 462
       }
     },
     {
@@ -3464,7 +3491,7 @@
       "description": "Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 463
+        "line": 466
       }
     },
     {
@@ -3491,7 +3518,7 @@
       "description": "Current client-side map tint supplied through SetDayColors and consumed by map rendering",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 446
+        "line": 449
       }
     },
     {
@@ -3518,7 +3545,7 @@
       "description": "Current daylight capacity percentage for ordinary map light sources, clamped to 0 through 100",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 452
+        "line": 455
       }
     },
     {
@@ -3546,7 +3573,7 @@
       "description": "Identifiers of the baked static items this map instance has dropped; removal is one-way for the life of the instance",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 412
+        "line": 415
       }
     },
     {
@@ -3573,7 +3600,7 @@
       "description": "Axial-coordinate rectangle that bounds map scrolling; a zero rectangle leaves the full map available",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 424
+        "line": 427
       }
     },
     {
@@ -3600,7 +3627,7 @@
       "description": "Rounded client viewport offset in map-space pixels",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 421
+        "line": 424
       }
     },
     {
@@ -3627,7 +3654,7 @@
       "description": "Width and height of the map grid in hexes",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 415
+        "line": 418
       }
     },
     {
@@ -3654,7 +3681,7 @@
       "description": "Current client map-sprite zoom factor",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 427
+        "line": 430
       }
     },
     {
@@ -3681,7 +3708,7 @@
       "description": "Target zoom factor toward which the client map view is interpolating",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 430
+        "line": 433
       }
     },
     {
@@ -3708,7 +3735,7 @@
       "description": "Authoring work hex used as the initial Mapper view center",
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 418
+        "line": 421
       }
     }
   ],
@@ -3718,19 +3745,19 @@
     "ownership_count": 4,
     "supported_ownership_count": 3,
     "rule_count": 19,
-    "property_count": 112,
-    "authorable_property_count": 88,
+    "property_count": 113,
+    "authorable_property_count": 89,
     "excluded_property_count": 24,
     "properties_by_receiver": {
       "Critter": 37,
-      "Item": 51,
+      "Item": 52,
       "Map": 24
     },
     "authorable_properties_by_receiver": {
       "Critter": 22,
-      "Item": 51,
+      "Item": 52,
       "Map": 15
     }
   },
-  "contract_digest": "f0cf24cd1039b739f3c8f271245c46d68ea7e5c1b304671cc53bb3b822c8edcc"
+  "contract_digest": "9933df222f4e5a76bc1b722a4e7bac2ef87860155507a5979eadad2bc76b22d0"
 }

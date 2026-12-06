@@ -26,7 +26,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             flags=re.MULTILINE | re.DOTALL,
         )
 
-    def test_cmake_creates_both_viewers_with_mapper(self) -> None:
+    def test_cmake_creates_every_viewer_with_mapper(self) -> None:
         applications = (
             ENGINE_ROOT / "BuildTools/cmake/stages/Applications.cmake"
         ).read_text(encoding="utf-8")
@@ -41,7 +41,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("if(FO_BUILD_MAPPER)", applications)
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             self.assertIn(
                 f"AddExecutableApplication(${{FO_DEV_NAME}}_{viewer}",
                 applications,
@@ -61,7 +61,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             )
 
     def test_standalone_hosts_use_viewer_only_client_services(self) -> None:
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             source = (
                 ENGINE_ROOT / f"Source/Applications/{viewer}App.cpp"
             ).read_text(encoding="utf-8")
@@ -102,10 +102,16 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::Button("Idle")',
             "GetAvailableAnimations()",
             "GetCritterAnimFrames(",
-            "Render.ModelLayerProperties",
+            "CritterPreviewSprite::GetModelLayers(",
             "PlayIdle();",
         ):
             self.assertIn(marker, source)
+
+        # The layer mapping is read by the preview shared with the Geometry Viewer
+        preview = (
+            ENGINE_ROOT / "Source/Client/CritterPreviewSprite.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Render.ModelLayerProperties", preview)
 
         header = (
             ENGINE_ROOT / "Source/Tools/AnimationViewer.h"
@@ -140,6 +146,129 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('SettingsStorage _settings {"ParticleViewer"}', header)
 
+    def test_geometry_viewer_controls_match_source(self) -> None:
+        source = (
+            ENGINE_ROOT / "Source/Tools/GeometryViewer.cpp"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "GetSpriteGeometries()",
+            "SpriteGeometryOverlay::ResolvePicture(",
+            "SpriteGeometryOverlay::GetOverrideError(",
+            "GetBoxLine()",
+            "void GeometryViewer::Select(hstring picture)",
+            "void GeometryViewer::Select(hstring proto, mdir dir)",
+            'ImGui::Checkbox("Enable try-on"',
+            'ImGui::InputFloat("Width"',
+            'ImGui::InputFloat("Depth"',
+            'ImGui::InputFloat("Height"',
+            'ImGui::InputFloat("Yaw"',
+            'ImGui::InputInt("Coverage %"',
+            'ImGui::Button("Reset to baked")',
+            'ImGui::Button("Copy Box line")',
+            'ImGui::Button("Reset view")',
+            'ImGui::SliderFloat("Zoom"',
+            'toggle("Exploded strips"',
+            'ImGui::Checkbox("Grid"',
+            "Baking.FootprintCoverage",
+        ):
+            self.assertIn(marker, source)
+
+        header = (
+            ENGINE_ROOT / "Source/Tools/GeometryViewer.h"
+        ).read_text(encoding="utf-8")
+        self.assertIn('SettingsStorage _settings {"GeometryViewer"}', header)
+
+        mapper = (ENGINE_ROOT / "Source/Tools/Mapper.cpp").read_text(
+            encoding="utf-8"
+        )
+        for marker in (
+            'ImGui::SmallButton("Open in Geometry Viewer")',
+            'ImGui::MenuItem("Geometry viewer"',
+        ):
+            self.assertIn(marker, mapper)
+
+        settings = (
+            ENGINE_ROOT / "Source/Common/SettingsStorage.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn('strex("{}.Tests", app_name)', settings)
+
+    def test_geometry_guide_sections_match_the_controls(self) -> None:
+        guide = self._read(EN_GUIDE)
+        russian = self._read(RU_GUIDE)
+        normalized = " ".join(guide.split())
+
+        for heading in (
+            "## Geometry review workflow",
+            "### Prototype view",
+            "### View, layers, and hexes",
+            "### Try-on",
+            "### Opening from the Mapper",
+            "### Standalone program and first launch",
+        ):
+            self.assertIn(heading, guide)
+
+        for heading in (
+            "## Процесс проверки геометрии",
+            "### Вид прототипа",
+            "### Вид, слои и гексы",
+            "### Примерка",
+            "### Открытие из Mapper",
+            "### Отдельная программа и первый запуск",
+        ):
+            self.assertIn(heading, russian)
+
+        for marker in (
+            "FOMM_GeometryViewer",
+            "GeometryViewer-Windows-win64",
+            "`Enable try-on`",
+            "`Copy Box line`",
+            "`Reset to baked`",
+            "`Reset view`",
+            "**Open in Geometry Viewer**",
+            "`Windows -> Geometry viewer`",
+            "`Baking.FootprintCoverage`",
+            "`<name>.Tests`",
+            "`MultihexLines` override",
+            "instance `MultihexLines` or `Offset`",
+            "`SpriteGeometry` baker",
+        ):
+            self.assertIn(marker, normalized)
+
+        for marker in (
+            "`Enable try-on`",
+            "`Copy Box line`",
+            "`Reset to baked`",
+            "`Reset view`",
+            "**Open in Geometry Viewer**",
+            "`Windows -> Geometry viewer`",
+            "`Baking.FootprintCoverage`",
+            "`<name>.Tests`",
+            "`MultihexLines`",
+            "FOMM_GeometryViewer",
+        ):
+            self.assertIn(marker, russian)
+
+        for path, marker in (
+            (
+                "Docs/en/how-to/tools/mapper-interactive.md",
+                "### Geometry viewer",
+            ),
+            (
+                "Docs/ru/how-to/tools/mapper-interactive.md",
+                "### Geometry viewer",
+            ),
+            (
+                "Docs/en/how-to/content/image-format.md",
+                "animation-particle-viewers.md#geometry-review-workflow",
+            ),
+            (
+                "Docs/ru/how-to/content/image-format.md",
+                "animation-particle-viewers.md#процесс-проверки-геометрии",
+            ),
+        ):
+            self.assertIn(marker, self._read(path), path)
+
     def test_settings_and_package_boundaries_are_current(self) -> None:
         settings = (
             ENGINE_ROOT / "Source/Common/SettingsStorage.cpp"
@@ -156,7 +285,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         targets = {
             target["name"]: target for target in package["targets"]
         }
-        for viewer in ("AnimationViewer", "ParticleViewer"):
+        for viewer in ("AnimationViewer", "ParticleViewer", "GeometryViewer"):
             self.assertEqual(targets[viewer]["resource_mode"], "none")
             self.assertEqual(targets[viewer]["required_packs"], ["NoRes"])
 
@@ -164,12 +293,16 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             if platform["name"] in ("Windows", "Linux"):
                 self.assertIn("AnimationViewer", platform["targets"])
                 self.assertIn("ParticleViewer", platform["targets"])
+                self.assertIn("GeometryViewer", platform["targets"])
             else:
                 self.assertNotIn(
                     "AnimationViewer", platform.get("targets", [])
                 )
                 self.assertNotIn(
                     "ParticleViewer", platform.get("targets", [])
+                )
+                self.assertNotIn(
+                    "GeometryViewer", platform.get("targets", [])
                 )
 
     def test_guides_cover_build_review_evidence_and_locale_parity(self) -> None:

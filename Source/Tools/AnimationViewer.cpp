@@ -4,6 +4,7 @@
 #include "AnimationViewer.h"
 
 #include "Application.h"
+#include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
 
@@ -463,7 +464,7 @@ void AnimationViewer::SelectCritter(hstring proto_id)
         return;
     }
 
-    CollectModelLayers(proto);
+    _modelLayers = CritterPreviewSprite::GetModelLayers(*_engine, *proto);
     ApplyDir();
 
     CollectAnimations();
@@ -489,55 +490,6 @@ void AnimationViewer::ApplyDir()
         model->RequestRedraw();
     }
 #endif
-}
-
-void AnimationViewer::CollectModelLayers(ptr<const ProtoCritter> proto)
-{
-    _modelLayers.clear();
-
-    // Which critter property feeds which model layer is game-specific, so `Render.ModelLayerProperties`
-    // declares the mapping and a prototype is dressed here without game knowledge in the engine
-    const auto& mapping {_engine->Settings->Render.ModelLayerProperties};
-
-    if (mapping.empty()) {
-        return;
-    }
-
-    auto registrar {proto->GetProperties()->GetRegistrar()};
-
-    for (const auto& pair_text : mapping) {
-        auto sep {pair_text.find('=')};
-
-        if (sep == string::npos) {
-            logging::write("Animation viewer: bad Render.ModelLayerProperties entry, expected <PropertyName>=<LayerIndex>: {}", pair_text);
-            continue;
-        }
-
-        string prop_name {string(strvex(string_view(pair_text).substr(0, sep)).trim())};
-        string index_text {string(strvex(string_view(pair_text).substr(sep + 1)).trim())};
-        auto prop {registrar->FindProperty(prop_name)};
-
-        if (!prop || prop->IsDisabled()) {
-            continue;
-        }
-
-        if (!strex(index_text).is_number()) {
-            logging::write("Animation viewer: bad layer index in Render.ModelLayerProperties: {}", pair_text);
-            continue;
-        }
-
-        int32_t layer_index {strex(index_text).to_int32()};
-
-        if (layer_index < 0) {
-            continue;
-        }
-
-        if (numeric_cast<size_t>(layer_index) >= _modelLayers.size()) {
-            _modelLayers.resize(numeric_cast<size_t>(layer_index) + 1);
-        }
-
-        _modelLayers[numeric_cast<size_t>(layer_index)] = proto->GetValueAsInt(prop.get());
-    }
 }
 
 void AnimationViewer::CollectAnimations()

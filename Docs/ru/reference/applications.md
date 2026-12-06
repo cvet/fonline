@@ -5,7 +5,7 @@ locale: ru
 document_id: applications-entry-points
 permalink: /Docs/ru/reference/applications.html
 ---
-<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"d7606e76f4e98429c49d3f55527b6a9647950dd97311872ceec7c9c0df638191"} -->
+<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"eba2ad655aef337be2d8ccbfc374b42f77ec719b9398e1ae430f9ca91aaef4b5"} -->
 # Приложения и точки входа
 
 Этот документ сопоставляет точки входа приложений в `Source/Applications/` и их wiring в BuildTools.
@@ -24,6 +24,7 @@ permalink: /Docs/ru/reference/applications.html
 - `Source/Applications/BakerLib.cpp`
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
@@ -46,6 +47,7 @@ permalink: /Docs/ru/reference/applications.html
 - `Source/Applications/MapperApp.cpp` - точка входа инструмента Mapper.
 - `Source/Applications/AnimationViewerApp.cpp` - standalone host preview critter animation.
 - `Source/Applications/ParticleViewerApp.cpp` - standalone host preview baked particles.
+- `Source/Applications/GeometryViewerApp.cpp` - standalone host preview геометрии спрайтов.
 - `Source/Applications/BakerApp.cpp` - точка входа baking build/resources.
 - `Source/Applications/BakerLib.cpp` - точка входа baking library при композиции baking как library.
 - `Source/Applications/ASCompilerApp.cpp` - точка входа AngelScript compiler.
@@ -61,7 +63,7 @@ permalink: /Docs/ru/reference/applications.html
 - Client executable и client runtime library создаются, когда включены client builds.
 - Headless variants используют headless frontend libraries, где это применимо.
 - Варианты server выбираются server/platform/service options.
-- Mapper, AnimationViewer и ParticleViewer создаются вместе при включённом `FO_BUILD_MAPPER`. Viewers переиспользуют client и baker services, но не запускают Mapper или networked client loop.
+- Mapper, AnimationViewer, ParticleViewer и GeometryViewer создаются вместе при включённом `FO_BUILD_MAPPER`. Viewers переиспользуют client и baker services, но не запускают Mapper или networked client loop.
 - Test applications помечаются как testing apps для отдельной обработки от product runtime apps.
 - AngelScript compiler и Managed script baker являются отдельными script build applications. Их generated project targets существуют только при включённом соответствующем backend.
 
@@ -88,6 +90,7 @@ Standalone animation и particle viewers также создают `ClientEngine
 - Автоматизация Mapper: `MapperApp.cpp`, [инструменты Mapper](../how-to/tools/mapper.md).
 - Animation inspection: `AnimationViewerApp.cpp`, `Source/Tools/AnimationViewer.*`, [просмотр анимации и частиц](../how-to/tools/animation-particle-viewers.md).
 - Particle inspection: `ParticleViewerApp.cpp`, `Source/Tools/ParticleViewer.*`, [просмотр анимации и частиц](../how-to/tools/animation-particle-viewers.md) и [Particle Format](../how-to/content/particle-format.md).
+- Sprite-geometry inspection: `GeometryViewerApp.cpp`, `Source/Tools/GeometryViewer.*`, [процесс проверки геометрии](../how-to/tools/animation-particle-viewers.md#процесс-проверки-геометрии) и [формат изображений](../how-to/content/image-format.md#геометрия-объекта-и-углы).
 - Tests: `TestingApp.cpp`, [Source/Tests README](../../../Source/Tests/README.ru.md) и [Testing](../../Testing.md).
 
 ## Правило документации

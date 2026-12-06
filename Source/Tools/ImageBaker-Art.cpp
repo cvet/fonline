@@ -233,6 +233,7 @@ namespace ImageBakerArt
         bool roof {lower_name.starts_with("art/roof/")};
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};

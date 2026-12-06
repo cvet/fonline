@@ -103,7 +103,7 @@ Section properties use the receiver selected by the section:
 | --- | --- | --- |
 | `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `DayTime`, `DayColor` |
 | `[$Name/Critter]` or `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `Condition`, `InitScript` |
-| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
+| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Dir`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
 
 The generated [property catalog](../../reference/map-format/properties.md) is authoritative for built-in metadata at the pinned revision. It records type, runtime sides, flags, source, and whether text authoring is accepted. Project metadata can add more properties; document those in the project repository instead of extending this engine guide with one game's declarations.
 
@@ -111,7 +111,7 @@ Unknown, virtual, temporary, malformed, or invalid-for-the-current-side properti
 
 For a dynamic map-authored item, a saved `Common` or `Client` value that is outside `PublicSync` or `OwnerSync` must equal its prototype value. This includes read-only project properties without `Persistent`: text serialization excludes temporary properties, rather than requiring persistence. Put permanent configuration and relative `MultihexLines` in a prototype or an inherited variant; keep drawable copies as separate dynamic items. No new replication mode is needed.
 
-The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `CritterId`, `CritterSlot`, `ContainerId`, and `ContainerStack`. These are supplied by entity placement and message context. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
+The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `Dir`, `CritterId`, `CritterSlot`, `ContainerId`, and `ContainerStack`. These are supplied by entity placement and message context. `Dir` matters only for an item on a map, where the `AddItemOnMap` message carries it: an authored `Dir` on an item inside a container or an inventory passes this exception, but it is not delivered and has no footprint while the item is there. The value is kept: a later `Game.MoveItem` to a map without a direction argument places the item with it. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
 
 ## Item Ownership
 
@@ -214,6 +214,11 @@ in cached blocking/interaction flags. Runtime placement therefore treats the
 authored anchor, mesh cells, and their line expansions as one footprint; a
 project validator must check the complete expanded footprint, not only the
 anchor and explicit mesh pairs.
+
+An item whose own `MultihexLines` is empty takes the lines of the sprite-geometry
+angle that serves its `Dir` instead, so the footprint also depends on the
+item's direction and picture; see
+[item direction and footprint](../../explanation/maps-and-movement.md#item-direction-and-footprint).
 
 ## Mapper Round-Trip
 
