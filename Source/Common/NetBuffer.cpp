@@ -48,6 +48,142 @@ void NetBuffer::GrowBuf(size_t len)
     _bufData.resize(new_len);
 }
 
+NetHashDelivery::NetHashDelivery(shared_ptr<const unordered_set<hstring::hash_t>> known_hashes) :
+    _knownHashes {std::move(known_hashes)}
+{
+    FO_VERIFY_AND_THROW(_knownHashes, "Hash delivery requires the set of hashes the peer resolves by itself");
+}
+
+auto NetHashDelivery::IsKnownByPeer(hstring::hash_t hash) const noexcept -> bool
+{
+    return _knownHashes->contains(hash) || _deliveredHashes.contains(hash);
+}
+
+void NetHashDelivery::Note(hstring value)
+{
+    hstring::hash_t hash {value.as_hash()};
+
+    if (IsKnownByPeer(hash) || !_pendingHashes.emplace(hash).second) {
+        return;
+    }
+
+    _pendingStrings.emplace_back(value);
+}
+
+auto NetHashDelivery::TakePending() -> vector<string>
+{
+    vector<string> hash_strings {};
+    hash_strings.reserve(_pendingStrings.size());
+
+    for (hstring value : _pendingStrings) {
+        hash_strings.emplace_back(value.as_str());
+        _deliveredHashes.emplace(value.as_hash());
+    }
+
+    _pendingHashes.clear();
+    _pendingStrings.clear();
+    return hash_strings;
+}
+
+void NetHashDelivery::DiscardPending() noexcept
+{
+    _pendingHashes.clear();
+    _pendingStrings.clear();
+}
+
+NetTextDelivery::NetTextDelivery(shared_ptr<const TextPack> texts) :
+    _texts {std::move(texts)}
+{
+    FO_VERIFY_AND_THROW(_texts, "Text delivery requires the texts of the peer's language");
+}
+
+void NetTextDelivery::Note(TextPackKey key)
+{
+    if (_deliveredKeys.contains(key) || !_pendingKeys.emplace(key).second) {
+        return;
+    }
+
+    _pendingOrder.emplace_back(key);
+}
+
+auto NetTextDelivery::TakePending() -> vector<TextPackKey>
+{
+    vector<TextPackKey> keys {};
+    keys.swap(_pendingOrder);
+
+    for (TextPackKey key : keys) {
+        _deliveredKeys.emplace(key);
+    }
+
+    _pendingKeys.clear();
+    return keys;
+}
+
+void NetTextDelivery::DiscardPending() noexcept
+{
+    _pendingKeys.clear();
+    _pendingOrder.clear();
+}
+
+auto NetTextDelivery::ChangeTexts(shared_ptr<const TextPack> texts) -> vector<TextPackKey>
+{
+    FO_VERIFY_AND_THROW(texts, "Text delivery requires the texts of the peer's language");
+    FO_VERIFY_AND_THROW(_pendingOrder.empty(), "Text language changed while a network message has pending texts", _pendingOrder.size());
+
+    if (texts == _texts) {
+        return {};
+    }
+
+    vector<TextPackKey> keys {};
+    keys.reserve(_deliveredKeys.size());
+    keys.insert(keys.end(), _deliveredKeys.begin(), _deliveredKeys.end());
+
+    _texts = std::move(texts);
+    return keys;
+}
+
+void NetOutBuffer::NoteHash(hstring value)
+{
+    FO_VERIFY_AND_THROW(_msgStarted, "Hash noted outside of a network message", value);
+
+    if (_hashDelivery && value) {
+        _hashDelivery->Note(value);
+    }
+}
+
+void NetOutBuffer::NoteText(TextPackKey key)
+{
+    FO_VERIFY_AND_THROW(_msgStarted, "Text key noted outside of a network message", key);
+
+    if (_textDelivery) {
+        _textDelivery->Note(key);
+    }
+}
+
+// Every entry the peer holds is written again from the texts of its new language, as one TextList replacing them
+void NetOutBuffer::ChangeTexts(shared_ptr<const TextPack> texts)
+{
+    FO_VERIFY_AND_THROW(_textDelivery, "Text language changed on a buffer without text delivery");
+    FO_VERIFY_AND_THROW(!_msgStarted, "Text language changed inside a network message");
+
+    vector<TextPackKey> keys {_textDelivery->ChangeTexts(std::move(texts))};
+
+    if (keys.empty()) {
+        return;
+    }
+
+    StartMsg(NetMessage::TextList);
+
+    try {
+        WriteTextList(keys, true);
+        EndMsg();
+    }
+    catch (...) {
+        AbortMsg();
+        throw;
+    }
+}
+
 void NetOutBuffer::Push(nptr<const void> buf, size_t len)
 {
     if (len == 0) {
@@ -137,6 +273,59 @@ void NetOutBuffer::StartMsg(NetMessage msg)
 
 void NetOutBuffer::EndMsg()
 {
+    FinishMsgLength();
+
+    // The TextList goes right before the message and the HashList before both, since the list writes key hashes too
+    if (_textDelivery) {
+        vector<TextPackKey> text_keys {_textDelivery->TakePending()};
+
+        if (!text_keys.empty()) {
+            PrependTextList(text_keys);
+        }
+    }
+
+    if (_hashDelivery) {
+        vector<string> hash_strings {_hashDelivery->TakePending()};
+
+        if (!hash_strings.empty()) {
+            PrependHashList(hash_strings);
+        }
+    }
+}
+
+void NetOutBuffer::AbortMsg() noexcept
+{
+    if (!_msgStarted) {
+        return;
+    }
+
+    if (_hashDelivery) {
+        _hashDelivery->DiscardPending();
+    }
+
+    if (_textDelivery) {
+        _textDelivery->DiscardPending();
+    }
+
+    FO_STRONG_ASSERT(_startedBufPos <= _bufEndPos, "Outgoing message starts beyond the buffered output", _startedBufPos, _bufEndPos);
+
+    _bufEndPos = _startedBufPos;
+    _msgStarted = false;
+}
+
+void NetOutBuffer::WriteHashedString(hstring value)
+{
+    if (_msgStarted) {
+        NoteHash(value);
+    }
+
+    auto hash {value.as_hash()};
+    auto hash_bytes {make_ptr(&hash).reinterpret_as<uint8_t>()};
+    Push(hash_bytes, sizeof(hash));
+}
+
+void NetOutBuffer::FinishMsgLength()
+{
     FO_VERIFY_AND_THROW(_msgStarted, "Network message stream is not started");
     FO_VERIFY_AND_THROW(_bufEndPos > _startedBufPos, "Network message ended without any payload after its start marker", _startedBufPos, _bufEndPos);
 
@@ -153,23 +342,59 @@ void NetOutBuffer::EndMsg()
     _msgStarted = false;
 }
 
-void NetOutBuffer::AbortMsg() noexcept
+// The finished message moves behind a TextList carrying the entries it needs, so the peer holds them first
+void NetOutBuffer::PrependTextList(const vector<TextPackKey>& keys)
 {
-    if (!_msgStarted) {
-        return;
-    }
+    size_t msg_start {_startedBufPos};
+    vector<uint8_t> msg_data {_bufData.begin() + numeric_cast<ptrdiff_t>(msg_start), _bufData.begin() + numeric_cast<ptrdiff_t>(_bufEndPos)};
+    _bufEndPos = msg_start;
 
-    FO_STRONG_ASSERT(_startedBufPos <= _bufEndPos, "Outgoing message starts beyond the buffered output", _startedBufPos, _bufEndPos);
-
-    _bufEndPos = _startedBufPos;
-    _msgStarted = false;
+    StartMsg(NetMessage::TextList);
+    WriteTextList(keys, false);
+    FinishMsgLength();
+    Push(msg_data);
 }
 
-void NetOutBuffer::WriteHashedString(hstring value)
+// The finished message moves behind a HashList carrying the strings it needs, so the peer learns them first
+void NetOutBuffer::PrependHashList(const vector<string>& hash_strings)
 {
-    auto hash {value.as_hash()};
-    auto hash_bytes {make_ptr(&hash).reinterpret_as<uint8_t>()};
-    Push(hash_bytes, sizeof(hash));
+    size_t msg_start {_startedBufPos};
+    vector<uint8_t> msg_data {_bufData.begin() + numeric_cast<ptrdiff_t>(msg_start), _bufData.begin() + numeric_cast<ptrdiff_t>(_bufEndPos)};
+    _bufEndPos = msg_start;
+
+    StartMsg(NetMessage::HashList);
+    Write(numeric_cast<uint32_t>(hash_strings.size()));
+
+    for (const string& hash_string : hash_strings) {
+        Write(hash_string);
+    }
+
+    FinishMsgLength();
+    Push(msg_data);
+}
+
+// An entry is its key, written as four hashes so the peer learns their strings, and every variant of its text; an
+// entry without text in this language carries none
+void NetOutBuffer::WriteTextList(const vector<TextPackKey>& keys, bool replace)
+{
+    const TextPack& texts {_textDelivery->GetTexts()};
+
+    Write(replace);
+    Write(numeric_cast<uint32_t>(keys.size()));
+
+    for (TextPackKey key : keys) {
+        size_t text_count {texts.GetTextCount(key)};
+
+        Write(key.Collection.underlying_value());
+        Write(key.Key1);
+        Write(key.Key2);
+        Write(key.Key3);
+        Write(numeric_cast<uint32_t>(text_count));
+
+        for (size_t i {0}; i < text_count; i++) {
+            Write(texts.GetText(key, i));
+        }
+    }
 }
 
 void NetInBuffer::ResetBuf() noexcept
@@ -430,6 +655,27 @@ void NetInBuffer::FinishMessageRead()
     }
 
     _msgEndPos = 0;
+}
+
+auto ReadTextList(NetInBuffer& in_buf, const hash_resolver& hashes, TextPack& texts) -> bool
+{
+    bool replace {in_buf.Read<bool>()};
+    uint32_t count {in_buf.Read<uint32_t>()};
+
+    for (uint32_t i {0}; i < count; i++) {
+        hstring collection {in_buf.Read<hstring>(hashes)};
+        hstring key1 {in_buf.Read<hstring>(hashes)};
+        hstring key2 {in_buf.Read<hstring>(hashes)};
+        hstring key3 {in_buf.Read<hstring>(hashes)};
+        TextPackKey key {TextPackName {collection}, key1, key2, key3};
+        uint32_t text_count {in_buf.Read<uint32_t>()};
+
+        for (uint32_t j {0}; j < text_count; j++) {
+            texts.AddStr(key, in_buf.Read<string>());
+        }
+    }
+
+    return replace;
 }
 
 FO_END_NAMESPACE

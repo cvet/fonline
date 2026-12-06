@@ -48,7 +48,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         const auto& text_pack_name {name_pair[0]};
         const auto& lang_name {name_pair[1]};
 
-        if (_context->HasBakeChecker() && !_context->CheckOutput(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), text_pack_name, lang_name), file_header.GetWriteTime())) {
+        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), file_header.GetWriteTime())) {
             continue;
         }
 
@@ -150,7 +150,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     // Save parsed packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
         }
     }
 }

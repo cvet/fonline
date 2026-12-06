@@ -178,7 +178,55 @@ void ValidateModelSourceAsset(const ModelSourceAsset& asset)
         }
 
         ValidateModelSourceAnimation(animation, skeleton_hierarchies);
+
+        // An event point is read from a node of the posed model, so it must exist in the file it is authored in
+        for (const ModelAnimationEvent& event : animation.Events) {
+            if (!event.Bone.empty() && hierarchy_by_name.count(event.Bone) == 0) {
+                throw ModelSourceLoaderException("Animation event names a bone absent from its model source", animation.Name, asset.FileName, event.Name, event.Bone);
+            }
+        }
     }
+}
+
+auto ParseModelSourceAnimationEvents(string_view value, string_view context) -> vector<ModelAnimationEvent>
+{
+    vector<ModelAnimationEvent> result {};
+
+    for (string_view entry : strvex(value).split(';')) {
+        size_t time_separator {entry.rfind('@')};
+
+        if (time_separator == string_view::npos) {
+            throw ModelSourceLoaderException("Animation event has no '@' time separator", context, entry);
+        }
+
+        string_view identity {entry.substr(0, time_separator)};
+        string_view time_text {entry.substr(time_separator + 1)};
+        size_t bone_separator {identity.find(':')};
+        string_view name {identity.substr(0, bone_separator)};
+        string_view bone {bone_separator != string_view::npos ? identity.substr(bone_separator + 1) : string_view {}};
+
+        if (!IsValidModelAnimationEventToken(name)) {
+            throw ModelSourceLoaderException("Animation event has an invalid name", context, entry);
+        }
+        if (bone_separator != string_view::npos && !IsValidModelAnimationEventToken(bone)) {
+            throw ModelSourceLoaderException("Animation event has an invalid bone name", context, entry);
+        }
+        if (!strvex(time_text).is_number()) {
+            throw ModelSourceLoaderException("Animation event time is not a number", context, entry);
+        }
+
+        float64_t time {strvex(time_text).to_float64()};
+
+        if (!std::isfinite(time) || time < 0.0 || time > static_cast<float64_t>(std::numeric_limits<float32_t>::max())) {
+            throw ModelSourceLoaderException("Animation event time is outside the representable range", context, entry);
+        }
+
+        result.emplace_back(ModelAnimationEvent {.Name = string {name}, .Bone = string {bone}, .Time = numeric_cast<float32_t>(time)});
+    }
+
+    // Authoring tools keep their own marker order, while playback scans a clip in time order
+    std::ranges::stable_sort(result, [](const ModelAnimationEvent& left, const ModelAnimationEvent& right) { return left.Time < right.Time; });
+    return result;
 }
 
 ModelSourceAssetCache::ModelSourceAssetCache(const FileCollection& files, LoadCallback load_callback) :
@@ -364,6 +412,10 @@ static auto ExtractModelSourceAnimation(ptr<const ufbx_scene> scene, ptr<const u
     result.FileName = path;
     result.Name = clip_name;
     result.Duration = ConvertModelSourceFloat(baked_anim->playback_duration, ModelSourceValidationContext {.FileName = path, .ClipName = clip_name, .FieldName = "playback_duration"}, "time");
+
+    string events_value {ConvertModelSourceString(ufbx_find_string_len(&anim_stack->props, MODEL_SOURCE_ANIMATION_EVENTS_PROPERTY.data(), MODEL_SOURCE_ANIMATION_EVENTS_PROPERTY.size(), ufbx_empty_string), ModelSourceValidationContext {.FileName = path, .ClipName = clip_name, .FieldName = MODEL_SOURCE_ANIMATION_EVENTS_PROPERTY})};
+    result.Events = ParseModelSourceAnimationEvents(events_value, strex("'{}#{}'", path, clip_name));
+
     result.Joints.reserve(baked_anim->nodes.count);
 
     for (const ufbx_baked_node& baked_node : baked_anim->nodes) {
@@ -451,6 +503,13 @@ static void ValidateModelSourceAnimation(const ModelAnimationSource& animation, 
     }
     if (animation.Joints.size() > MODEL_ANIMATION_RIG_MAX_JOINTS) {
         throw ModelSourceLoaderException("Animation has too many joint outputs", animation.Name, animation.FileName, animation.Joints.size(), MODEL_ANIMATION_RIG_MAX_JOINTS);
+    }
+
+    try {
+        ValidateModelAnimationEvents(animation.Events, animation.Duration, strex("'{}#{}'", animation.FileName, animation.Name));
+    }
+    catch (const ModelAnimationRigDataException& ex) {
+        throw ModelSourceLoaderException("Animation has invalid events", animation.Name, animation.FileName, ex.what());
     }
 
     set<vector<string>> seen_hierarchies {};

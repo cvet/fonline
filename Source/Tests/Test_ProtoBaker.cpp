@@ -401,7 +401,30 @@ $Name = VaultDoorBlueprint
         CHECK(local_rig.Outputs.size() == 2);
     }
 
-    SECTION("ClientPackCarriesStringsOfServerOnlyProperties")
+    SECTION("KeepsFixedTypeRowsOnTheSidesThatDeclareTheType")
+    {
+        TestRig local_rig {};
+        local_rig.AddSourceFile("Protos/Blueprint.fopro", R"([Blueprint]
+$Name = VaultDoorBlueprint
+)");
+        auto declared_blob {BakerTests::MakeMetadataBlob({{"FixedType", {{"Blueprint"}}}})};
+        auto undeclared_blob {BakerTests::MakeEmptyMetadataBlob()};
+        local_rig.AddBakedFile("Metadata.fometa-server", declared_blob);
+        local_rig.AddBakedFile("Metadata.fometa-client", undeclared_blob);
+        local_rig.AddBakedFile("Metadata.fometa-mapper", undeclared_blob);
+
+        auto all_sides_bake {[](string_view path, uint64_t) { return path.find(".fopro-bin-") != string_view::npos; }};
+        ProtoBaker baker {local_rig.MakeContext("ProtoPackSided", all_sides_bake)};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+        REQUIRE(local_rig.Outputs.size() == 3);
+
+        auto contains_text {[](const vector<uint8_t>& data, string_view text) { return string(data.begin(), data.end()).find(text) != string::npos; }};
+        CHECK(contains_text(local_rig.Outputs.at("ProtoPackSided.fopro-bin-server"), "VaultDoorBlueprint"));
+        CHECK_FALSE(contains_text(local_rig.Outputs.at("ProtoPackSided.fopro-bin-client"), "Blueprint"));
+        CHECK_FALSE(contains_text(local_rig.Outputs.at("ProtoPackSided.fopro-bin-mapper"), "Blueprint"));
+    }
+
+    SECTION("ClientPackLeavesOutStringsOfServerOnlyProperties")
     {
         TestRig local_rig {};
         local_rig.AddSourceFile("Protos/Blueprint.fopro", R"([Blueprint]
@@ -415,7 +438,7 @@ SharedEffectId = OpenVaultDoor
                 {"Property", {{"Blueprint", "Server", "hstring[]", "ServerEffectIds"}, {"Blueprint", "Common", "hstring", "SharedEffectId"}}},
             }));
 
-        // Only the client pack is outdated, so the server side is parsed for its strings and not written
+        // Server values reach a client with the synced data that carries them, never with the baked pack
         auto client_only_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-client"); }};
         ProtoBaker baker {local_rig.MakeContext("ProtoPackStrings", client_only_bake)};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
@@ -424,8 +447,8 @@ SharedEffectId = OpenVaultDoor
 
         auto client_strings {ReadProtoPackStrings(local_rig.Outputs.at("ProtoPackStrings.fopro-bin-client"))};
         CHECK(client_strings.contains("OpenVaultDoor"));
-        CHECK(client_strings.contains("RevealVaultDoor"));
-        CHECK(client_strings.contains("HideVaultDoor"));
+        CHECK_FALSE(client_strings.contains("RevealVaultDoor"));
+        CHECK_FALSE(client_strings.contains("HideVaultDoor"));
     }
 
     SECTION("RejectsWhitespaceInExplicitProtoName")

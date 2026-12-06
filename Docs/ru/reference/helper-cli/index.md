@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"d12d2fe956e2c778732db0607ead4a20ee13fdd9630447eb3bf3e138c4529a00"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"acd28a1887c7296cf2171cc0bc0c05b7f6b28e65d3624273a428ee5c063de019"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>8c64c5fefb5453265defa1f0b0cd1d36d9b043a11203ba7149fcdad3c2130b24</code> |
+| Digest контракта | <code>ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0</code> |
 
 ## Инвентарь
 
@@ -44,6 +44,7 @@ generated: true
 | <a id="entry-helper-cli-android-device-ab99179ae9"></a><code>helper-cli.android-device</code> | [Управление устройством Android](commands.md#entry-helper-cli-android-device-ab99179ae9) | <code>platform</code> | Android-задачи подключающего проекта и непосредственное использование разработчиком | [BuildTools/android_device.py](https://github.com/cvet/fonline/blob/master/BuildTools/android_device.py) | 7 / 1 |
 | <a id="entry-helper-cli-simple-web-server-58fbf70798"></a><code>helper-cli.simple-web-server</code> | [Локальный Web-сервер](commands.md#entry-helper-cli-simple-web-server-58fbf70798) | <code>platform</code> | payload WebServer в BuildTools/package.py | [BuildTools/web/simple-web-server.py](https://github.com/cvet/fonline/blob/master/BuildTools/web/simple-web-server.py) | 0 / 2 |
 | <a id="entry-helper-cli-artifact-checksums-efe1b1aaa6"></a><code>helper-cli.artifact-checksums</code> | [Контрольные суммы артефактов](commands.md#entry-helper-cli-artifact-checksums-efe1b1aaa6) | <code>build-release</code> | релизные задачи подключающего проекта после остановки последнего записывающего пакеты процесса | [BuildTools/artifact_checksums.py](https://github.com/cvet/fonline/blob/master/BuildTools/artifact_checksums.py) | 0 / 6 |
+| <a id="entry-helper-cli-symbolize-stack-3fc5a73901"></a><code>helper-cli.symbolize-stack</code> | [Символизация стеков](commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) | <code>build-release</code> | операторы релизов и разработчики, разбирающие отчёты игроков, по каталогу ClientSymbols серверного пакета той же сборки | [BuildTools/symbolize_stack.py](https://github.com/cvet/fonline/blob/master/BuildTools/symbolize_stack.py) | 0 / 3 |
 | <a id="entry-helper-cli-project-version-52ce8849a0"></a><code>helper-cli.project-version</code> | [Генератор версии проекта](commands.md#entry-helper-cli-project-version-52ce8849a0) | <code>build-release</code> | задачи версии, hooks и проверки CI подключающего проекта | [BuildTools/project_version.py](https://github.com/cvet/fonline/blob/master/BuildTools/project_version.py) | 0 / 8 |
 | <a id="entry-helper-cli-release-preflight-f5192a7f8b"></a><code>helper-cli.release-preflight</code> | [Предварительная проверка релиза](commands.md#entry-helper-cli-release-preflight-f5192a7f8b) | <code>build-release</code> | ручные релизные задачи подключающего проекта перед созданием тега и публикацией | [BuildTools/release_preflight.py](https://github.com/cvet/fonline/blob/master/BuildTools/release_preflight.py) | 0 / 17 |
 | <a id="entry-helper-cli-engine-upgrade-report-a1902fe984"></a><code>helper-cli.engine-upgrade-report</code> | [Отчёт об обновлении Engine](commands.md#entry-helper-cli-engine-upgrade-report-a1902fe984) | <code>documentation</code> | работа подключающего проекта по обновлению Engine, запуск из корня проекта | [BuildTools/engine_upgrade_report.py](https://github.com/cvet/fonline/blob/master/BuildTools/engine_upgrade_report.py) | 0 / 10 |
@@ -56,7 +57,7 @@ generated: true
 
 ## Покрытие
 
-Модель содержит 24 helpers, 26 подкоманд, 150 глобальных аргументов и 176 аргументов подкоманд.
+Модель содержит 25 helpers, 26 подкоманд, 153 глобальных аргументов и 176 аргументов подкоманд.
 
 Включено:
 

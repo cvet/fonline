@@ -74,6 +74,7 @@ struct ModelAnimationClipArtifact
     vector<uint8_t> AnimationArchive {};
     ModelAnimationArchiveMetadata JointRemapMetadata {};
     vector<uint8_t> JointRemapArchive {};
+    vector<ModelAnimationEvent> Events {};
 };
 
 struct ModelAnimationRigArtifacts

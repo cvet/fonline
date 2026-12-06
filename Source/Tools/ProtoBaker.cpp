@@ -55,40 +55,29 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
     bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinMapper), max_write_time)};
 
     vector<std::future<void>> file_bakings {};
-    std::shared_future<set<string>> server_hash_strings {};
 
-    // Synced values can originate from Server properties: carry their strings without exposing the property data.
-    // Parse the server side even when its pack is current
-    if (bake_server || bake_client) {
-        server_hash_strings = run_async(GetAsyncMode(), "BakeProto-Server", [&]() FO_DEFERRED -> set<string> {
+    // A type declared only for some sides keeps its rows in those sides' packs
+    unordered_set<string> all_side_sections {GetAllSidesProtoSectionNames()};
+
+    if (bake_server) {
+        file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Server", [&]() FO_DEFERRED {
             auto engine {BakerServerEngine(*_context->GetBakedFiles())};
-            set<string> hash_strings {};
-
-            if (bake_server) {
-                engine.MapScriptTypes(&engine);
+            engine.MapScriptTypes(&engine);
 #if FO_ANGELSCRIPT_SCRIPTING
-                InitAngelScriptScripting(&engine, *_context->GetSettings(), *_context->GetBakedFiles());
+            InitAngelScriptScripting(&engine, *_context->GetSettings(), *_context->GetBakedFiles());
 #endif
 #if FO_MANAGED_SCRIPTING
-                InitManagedScripting(&engine, _context->GetBakedFiles(), _context->GetSettings()->Common.CachePath, _context->GetSettings()->Baking.BakeOutput);
+            InitManagedScripting(&engine, _context->GetBakedFiles(), _context->GetSettings()->Common.CachePath, _context->GetSettings()->Baking.BakeOutput);
 #endif
-                auto data {BakeProtoFiles(&engine, &engine, filtered_files, {}, &hash_strings)};
-                _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinServer), data);
-            }
-            else {
-                // The server pack is current and was validated when it was baked, only its strings are needed here
-                (void)BakeProtoFiles(&engine, nullptr, filtered_files, {}, &hash_strings);
-            }
-
-            return hash_strings;
-        }).share();
+            auto data {BakeProtoFiles(&engine, &engine, filtered_files, all_side_sections)};
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinServer), data);
+        }));
     }
 
     if (bake_client) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Client", [&]() FO_DEFERRED {
-            const set<string>& server_strings {server_hash_strings.get()};
             auto engine {BakerClientEngine(*_context->GetBakedFiles())};
-            auto data {BakeProtoFiles(&engine, nullptr, filtered_files, server_strings, nullptr)};
+            auto data {BakeProtoFiles(&engine, nullptr, filtered_files, all_side_sections)};
             _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinClient), data);
         }));
     }
@@ -96,22 +85,12 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
     if (bake_mapper) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Mapper", [&]() FO_DEFERRED {
             auto engine {BakerMapperEngine(*_context->GetBakedFiles())};
-            auto data {BakeProtoFiles(&engine, nullptr, filtered_files, {}, nullptr)};
+            auto data {BakeProtoFiles(&engine, nullptr, filtered_files, all_side_sections)};
             _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinMapper), data);
         }));
     }
 
     size_t errors {0};
-
-    if (server_hash_strings.valid()) {
-        try {
-            (void)server_hash_strings.get();
-        }
-        catch (const std::exception& ex) {
-            logging::write("Proto baking error: {}", ex.what());
-            errors++;
-        }
-    }
 
     for (auto& file_baking : file_bakings) {
         try {
@@ -128,7 +107,7 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
     }
 }
 
-auto ProtoBaker::BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSystem> script_sys, const vector<File>& files, const set<string>& extra_hash_strings, nptr<set<string>> out_hash_strings) const -> vector<uint8_t>
+auto ProtoBaker::BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSystem> script_sys, const vector<File>& files, const unordered_set<string>& all_side_sections) const -> vector<uint8_t>
 {
     FO_TRACE_ZONE(Baking);
 
@@ -155,6 +134,9 @@ auto ProtoBaker::BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSyste
             }
             else if (meta->IsFixedType(section_name)) {
                 type_name = meta->Hashes.to_hashed_string(section_name);
+            }
+            else if (all_side_sections.contains(section_name)) {
+                continue;
             }
             else {
                 throw ProtoBakerException("Invalid proto section name", section_name, file.GetPath());
@@ -343,16 +325,6 @@ auto ProtoBaker::BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSyste
                 auto writer_ptr {make_ptr(&writer)};
                 writer_ptr->write_byte_vector(props_data);
             }
-        }
-    }
-
-    for (const auto& str : extra_hash_strings) {
-        str_hashes.emplace(meta->Hashes.to_hashed_string(str));
-    }
-
-    if (out_hash_strings) {
-        for (const auto& hstr : str_hashes) {
-            out_hash_strings->emplace(hstr.as_str());
         }
     }
 

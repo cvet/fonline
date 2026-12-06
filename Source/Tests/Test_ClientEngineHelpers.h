@@ -1909,6 +1909,14 @@ BoundsMaxZ = 1 1 1 1
                                        animation.Name = "Base";
                                        animation.Duration = 1.0f;
 
+                                       // Authored moments at the endpoints and inside the one-second clip; the middle one carries a point
+                                       animation.Events = {
+                                           ModelAnimationEvent {.Name = "TestStart", .Bone = {}, .Time = 0.0f},
+                                           ModelAnimationEvent {.Name = "TestQuarter", .Bone = {}, .Time = 0.25f},
+                                           ModelAnimationEvent {.Name = "TestMiddle", .Bone = "Root", .Time = 0.5f},
+                                           ModelAnimationEvent {.Name = "TestEnd", .Bone = {}, .Time = 1.0f},
+                                       };
+
                                        ModelAnimationJointSource joint {};
                                        joint.OutputName = "Root";
                                        joint.Hierarchy = {"Root"};

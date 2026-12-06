@@ -5,6 +5,8 @@
 
 #include "Common.h"
 
+#include "ResourceDefaults.h"
+
 FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(TextPackException);
@@ -116,7 +118,7 @@ public:
     auto LoadFromBinaryData(const_span<uint8_t> data, string_view collection = {}) -> bool;
     auto LoadFromString(const string& str, string_view collection = {}) -> bool;
     void LoadFromMap(const map<string, string>& kv, string_view collection = {});
-    void LoadFromResources(FileSystem& resources, string_view language = {});
+    void LoadFromResources(FileSystem& resources, string_view language = {}, string_view extension = ResourceExtensions::FotxtBin);
     void AddStr(TextPackKey key, string_view str);
     void AddStr(TextPackKey key, string&& str);
     void EraseStr(TextPackKey key);
@@ -140,7 +142,6 @@ private:
     auto EqualRange(TextPackKey key) const -> pair<size_t, size_t>;
 
     ptr<hash_resolver> _hashResolver;
-
     // Kept in key order so serialization and iteration match what the node tree produced, but as one block:
     // a lookup is a binary search over contiguous memory rather than two walks down a tree of separate nodes
     vector<pair<TextPackKey, string>> _strData {};

@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-05
+## Current - 2026-12-06
 
 ### Fixed
 
@@ -21,6 +21,87 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Migration
 
 - Projects require no migration: the wire protocol, settings and persisted data are unchanged. A client that requests the next portion only after receiving the previous one, as the stock updater does, never reaches the ceiling. Code that calls `Player::Send_UpdateFileData` directly now passes the portion limit and must handle its `bool` result, which is `false` when the response did not fit.
+
+## 2026.1.196-dev - 2026-12-06
+
+### Added
+
+- `Baking.ExcludeContent` selects a profile's content at file granularity. Each entry is a resource glob matched against an input file's path relative to the config declaring its pack; a matched file reaches no baker, so no side receives an output of it. An entry that matches no input fails the bake, and after the bakers finish `MasterBaker` fails with `Included content references content the profile excludes` when a string of a baked server proto or map pack names an excluded prototype or file. A shipping sub-config can now leave test and authoring content out without moving it into a separate input directory. A bake records the effective pack inputs and exclusions in `Resources.content-selection` and rebuilds everything, with the `content_selection_changed` reason, when the next run selects differently.
+- `ManagedScript.ClientDebugSymbols` (default `True`). `False` builds the Client script assembly with a separate portable PDB that no resource pack carries, so a shipped client carries no source paths, local names or line numbers; Server and Mapper keep their embedded PDB. The bake writes that PDB and a copy of the assembly to `Assemblies/ClientSymbols-server/` for offline symbolization.
+- `ManagedScript.DefineConstants` lists conditional compilation symbols that every script target defines besides `TRACE` and its role symbol. A shipping sub-config can clear a symbol that guards development tools and leave that code out of the Server, Client and Mapper assemblies. An entry that is not a C# identifier, or that repeats `TRACE`, `SERVER`, `CLIENT` or `MAPPER`, fails the bake; the managed host never receives these symbols.
+- A stack trace from a build without symbols stays resolvable offline. A native frame without symbols reads `<module>+0x<offset>`, a managed frame of an assembly without debug information `<assembly>!0x<token>+IL_0x<offset>`, and a `Modules:` table after the trace lists each such module once with its CodeView GUID and age, GNU build id or MVID. `stack_trace::has_own_symbols()` reports whether the running binary resolves its own code; without symbols the error message box shows the message alone, while the log and the exception callback keep the trace.
+- `BuildTools/symbolize_stack.py` resolves such a report against directories of binaries, PDBs and assemblies of the same build and prints function, file and line frames: native frames through `llvm-symbolizer`, inlined calls included, managed frames from the portable PDB of the assembly with the reported MVID.
+- Server packages keep client symbols in `ClientSymbols/`. `ClientSymbols/<entry>/` holds the unstripped binaries and PDBs of each client build entry the package stages, and `ClientSymbols/Managed/` holds the client assembly and its PDB from `Assemblies/ClientSymbols-server/`. No process loads the directory and no update channel serves it.
+- `Baking.ServerTextCollections` lists text collections baked for the server alone, such as dialog lines and story text a player has not reached. A listed collection is written as `<ResourcePack>.<TextPack>.<Language>.fotxt-bin-server`, which no client or mapper package carries. The server sends a client each entry right before the first message whose remote-call arguments, synced properties or property updates carry its `TextPackKey`, in the language the client reports, and once per connection. The client resolves delivered entries through the ordinary `Game.GetText`, `GetTextCount` and `IsTextPresent`, and fires `OnServerTextsReplaced` after a language change has re-sent them. A client reports the language a frame ends in, and a connection gets ten changes a minute; a request over that waits for the next minute instead of dropping the client. `NetMessage::SendLanguage`, `NetMessage::TextList` and `NetTextDelivery` carry the exchange; text bakers name their outputs through `BakingContext::GetTextOutputName`, and `TextPack::LoadFromResources` takes the extension to load, `TEXT_PACK_EXT` by default. Changing the list rebuilds every resource, like a change of `Baking.ExcludeContent`. See [server text collections](../how-to/content/text-and-localization.md#server-text-collections).
+
+### Changed
+
+- A `FixedType` declared for one side keeps its rows on that side. `ProtoBaker` skips its sections in the other sides' packs and `ProtoTextBaker` skips them when the server does not declare the type; a section whose type no side declares still fails with `Invalid proto section name`. `MetadataBaker` stores a property or `RefType` field of the declaring side that references such a type as `hstring` in the other sides' metadata, so the type name does not reach them; a `Common` property typed by a side-only `FixedType` fails with `property type is not declared for the property side`.
+- The Client script assembly no longer carries SourceLink repository links, embedded untracked sources or the source revision in its informational version.
+- Client packages and server-staged `PlatformBinaries` payloads carry no PDB, and `package.py` strips every ELF client binary with `llvm-strip`, `strip` or the tool named by `FO_STRIP`. Executables and runtime DLLs keep a CodeView record that names their PDB without the build-machine path.
+- The client updater fetches native files only in binaries mode. It no longer recovers a missing host PDB on a resource-sync connect, and a native update stages nothing beside the runtime.
+- Linux symbolization reads only debug information, so a stripped module stays `<module>+0x<offset>` instead of taking the nearest name from its dynamic symbol table; Windows rejects DbgHelp names from export tables for the same reason. Linux links with `--build-id`.
+- A Managed C# remote call records `cs` instead of its source file name as the subsystem hint, so client metadata no longer lists the script file of each call. AngelScript declarations keep the file name their binder needs.
+- Client packs no longer carry server strings. `ProtoBaker` writes a client pack with the strings of client-side property values only, and `MapBaker` leaves the strings of critters, dynamic items, server-only values and hidden static items out of `fomap-bin-client`. The server delivers every other string instead: `OutboundHashCollector` finds the hashes in synced entity properties, property updates and outbound remote-call arguments, and `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings the connection has not received yet ahead of the message that needs them. Each string reaches a connection once.
+- `NetMessage::UnresolvedHash` is answered only for a hash the reporting connection was sent or resolves by itself, with that one string sent to the reporter alone. A hash the server never sent is logged and left unanswered, so a client can no longer read server strings by reporting arbitrary hashes. The `HashReports` collection, its broadcast to connected clients and the handshake-time push of reported strings are removed.
+- `OutboundHashCollector` takes the server text collections and fills `OutboundRefs`, the hashes and server text keys of a message: `CollectEntityRefs`, `CollectPropertyRefs` and `CollectRemoteCallRefs` replace the `Collect*Hashes` methods, and `NoteOutboundRefs` notes both into the started message.
+
+### Fixed
+
+- An observer no longer receives an item it cannot see on a critter. `Player::Send_MoveItem` and `Player::Send_Action` send the moved or context item only when `Item::CanSendItem(true)` holds for it, so quick slots, gadgets and items turning hidden are not disclosed through slot changes and actions. The message layout is unchanged; the item flag is simply false.
+
+### Migration
+
+- Add `Baking.ExcludeContent =`, `Baking.ServerTextCollections =`, `ManagedScript.ClientDebugSymbols = True` and `ManagedScript.DefineConstants =` to the main config: the config baker reports a setting the main config does not initialize. Rebake resources. A project may now declare side-only `FixedType` catalogs that its side-only properties reference. These settings change neither the ABI nor a resource format.
+- Keep the `ClientSymbols/` directory of every server package whose clients reach players: their reports resolve only with the symbols of the same build. Linux and Android client packaging needs `llvm-strip` or `strip` on `PATH`, or `FO_STRIP`. To debug a packaged client, place the matching PDB from `ClientSymbols/` beside its binary. A project setting `ManagedScript.ClientDebugSymbols = False` rebakes resources; packaging moves the client symbols out of every pack by itself.
+- The compatibility marker is bumped: server and clients must come from the same bake, because a client pack without server strings relies on the server delivering them, and a client reports its language with `NetMessage::SendLanguage` and reads server texts from `NetMessage::TextList`. Rebake resources. The `HashReports` database collection is no longer read and can be dropped. A project that declared server-sent script literals on the client only so that the client could resolve their hashes may keep or remove those declarations.
+- Before listing a collection in `Baking.ServerTextCollections`, make the server send each of its keys as a typed `TextPackKey`: a remote-call argument, a synced property or a value nested in them. A key the client builds from identifiers or reads from inside a string finds no text. Resolve delivered texts again in `OnServerTextsReplaced` where a script keeps them across a language change. Native code calling `OutboundHashCollector` passes the server text collections to its constructor and uses the `Collect*Refs` methods with `NoteOutboundRefs`.
+
+## 2026.1.195-dev - 2026-12-05
+
+### Added
+
+- Authored animation clip events. An FBX animation stack may carry the user string property `AnimationEvents` with `Name[:Bone]@Seconds` entries; `ModelSourceLoader` validates them (token grammar, time inside the clip, bone present in the source), the runtime rig stores them with their clip and `ModelAnimationInfo.foinfo` stores the events of every pair as cycle phases in playback order, mirrored for a reversed binding. See [Model Animation](../how-to/content/model-animation.md#authored-clip-events).
+- Client script event `OnCritterAnimationEvent(cr, eventName, boneName)`: a rendered critter model reached an authored clip event. Only the current track reaches events; while the movement overlay plays, an event whose bone is one of `Render.LegBones` comes from the movement track and every other event from the body track.
+- Common script method `Game.GetModelAnimEventPhases(modelName, state, action, eventName)`: the cycle phases of the baked pair's events of one name.
+
+### Changed
+
+- `Critter.GetBodyAngle` returns the angle the model is drawn at, including the turn of a model walking backwards. It used to return the movement direction, against its documented contract.
+- The runtime rig (`LFOZZRIG`) moves to schema 2: every clip carries its event list after its animation and remap archives. Model-info data of schema 1 is rejected and must be rebaked.
+
+### Removed
+
+- `Critter.AddAnimCallback`, the `AnimCallback` script attribute in both backends and the native `ModelAnimationCallback`/`ModelInstance::AddAnimationCallback`/`SetAnimationCallbacks`/`TakeAnimationCallbacks`/`ClearAnimationCallbacks`. The moment a script reacts to belongs to the clip: author it as an event and subscribe `OnCritterAnimationEvent`. Native code that needs the events of one model uses `ModelInstance::SetAnimationEventCallback`. `IsModelAnimationCallbackReached` is replaced by `IsModelAnimationTimeReached`, which takes the event time instead of a normalized phase.
+
+### Migration
+
+- Rebake all model resources: model-info files baked before this change are rejected by the schema check.
+- Replace every `cr.AddAnimCallback(state, action, normalizedTime, Func)` with an event authored in the clip at that moment: add `AnimationEvents` to the FBX animation stack (for a Blender pipeline, an Action marker the exporter writes), then subscribe `Game.OnCritterAnimationEvent` and dispatch on the event name. Remove `[AnimCallback]` from the former callbacks; a remaining attribute or call fails to compile. A time that was given per state/action pair becomes a time of the clip that pair plays; a reversed binding meets it at `duration - time` without a separate value.
+- Code that used `Critter.GetBodyAngle` as the movement direction of a critter walking backwards must add the turn back itself (`+180`) or use the hex direction of its movement; code that used it as the drawn body angle needs no change.
+- Native callers of the removed `ModelInstance` callback methods move to `SetAnimationEventCallback(function<void(hstring, hstring)>)`; the callback receives the event name and bone instead of a closure per state/action pair.
+
+## 2026.1.194-dev - 2026-12-05
+
+### Fixed
+
+- The `Check formatting` job of the UDP reachability step failed on `git diff --exit-code`: two `return` conditions in `TryParseUdpPacket` were wrapped by hand where the formatter keeps them on one line. They are now formatted, with no change in behaviour.
+- `ServerAttachedMasterMovementAuthority` waited for exactly one direction event after the turn request at rest, but the stop reconciliation of the preceding stop fires the same event, so the count was already one or two and the wait timed out in every unit test job. The turn is now awaited by its effect, the master reaching the requested facing, which no earlier event produces.
+- The step that added `Client.UpdaterSplashLayout` left five gates red. The exception-safety baseline did not cover `GetUpdaterSplashRect` and `Updater::DrawSplash` and still carried the old hashes of `Updater::Process` and `Updater::Updater`; the two new rows are classified as `Strong` and `Basic`, and the two refreshed rows keep their levels. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` lacked the new setting and are regenerated with their `generate_config.py`, which also fixes the stale-config check of the Windows and Linux example jobs, the packaging matrix test and the Mechanics Sandbox test. `test_docs_api.py` expected one explicit contract symbol and one experimental symbol fewer than the setting adds.
+
+### Migration
+
+- One native formatting change, unit test changes, the audit baseline rows and the regenerated example configs; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.193-dev - 2026-12-05
+
+### Added
+
+- `Client.UpdaterSplashLayout` controls startup and progress frames. Its case-sensitive values are `Fit`, `Stretch`, `Fill`, and `Center`.
+
+### Migration
+
+- Existing configurations keep the proportional `Fit` default. To cover the updater viewport with a proportional crop, set `Client.UpdaterSplashLayout = Fill`. Saved data and updater protocol versions are unaffected.
 
 ## 2026.1.192-dev - 2026-12-05
 

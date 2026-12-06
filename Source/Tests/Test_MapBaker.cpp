@@ -421,15 +421,15 @@ TEST_CASE("MapBaker")
         CHECK(server_summary.Hashes >= 3);
         CHECK(server_summary.Critters == 1);
         CHECK(server_summary.Items == 2);
-        CHECK(client_summary.Hashes >= 2);
+        CHECK(client_summary.Hashes >= 1);
         CHECK(client_summary.Items == 1);
 
-        // A critter never reaches the client map-bin, yet the strings of its map-instance values do: script code
-        // copies them into synced data, and the client resolves a hash only against its own pool
+        // The client pool holds only what the client map-bin itself carries: strings of a critter or a hidden item
+        // reach a client with the synced data that carries them
         auto client_strings {ReadBakedMapClientStrings(local_rig.Outputs.at("RichMap.fomap-bin-client"), "RichMap")};
-        CHECK(client_strings.contains("MapBakerCritterOverride"));
+        CHECK_FALSE(client_strings.contains("MapBakerCritterOverride"));
         CHECK(client_strings.contains("MapBakerVisibleItemOverride"));
-        CHECK(client_strings.contains("MapBakerHiddenItemOverride"));
+        CHECK_FALSE(client_strings.contains("MapBakerHiddenItemOverride"));
     }
 
     SECTION("ItemPlacementOverridesControlClientStaticItems")
