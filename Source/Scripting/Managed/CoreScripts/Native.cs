@@ -416,7 +416,7 @@ internal static partial class Native
 
     internal static Assembly LoadDynamicAssembly(byte[] image, byte[]? symbols)
     {
-        string ? error;
+        string? error;
         Assembly? assembly = LoadDynamicAssemblyInternal(BoundBackend, image, symbols, out error);
         ThrowNativeError(error);
         Invariant.Verify(assembly != null, "Dynamic assembly load must answer with an assembly or an error");
@@ -429,7 +429,7 @@ internal static partial class Native
 
     internal static byte[] ReadClientScriptsImage()
     {
-        string ? error;
+        string? error;
         byte[]? image = ReadClientScriptsImageInternal(BoundBackend, out error);
         ThrowNativeError(error);
         Invariant.Verify(image != null, "Client scripts image read must answer with an image or an error");
@@ -851,7 +851,7 @@ internal static partial class Native
 
     internal static string GetHashStrFromHash(ulong value)
     {
-        string ? error;
+        string? error;
         string text = GetHashStrFromHashInternal(BoundBackend, value, out error);
         ThrowNativeError(error);
         return text;
@@ -862,7 +862,7 @@ internal static partial class Native
 
     internal static System.IntPtr GetHash(string text)
     {
-        string ? error;
+        string? error;
         System.IntPtr value = GetHashInternal(BoundBackend, text, out error);
         ThrowNativeError(error);
         return value;
@@ -873,7 +873,7 @@ internal static partial class Native
 
     internal static System.IntPtr ResolveHash(ulong hash)
     {
-        string ? error;
+        string? error;
         System.IntPtr value = ResolveHashInternal(BoundBackend, hash, out error);
         ThrowNativeError(error);
         return value;
@@ -950,7 +950,7 @@ internal static partial class Native
     // exists. Backs the baker-generated Game.GetProto<X> / CheckProto<X> wrappers for custom HasProtos entities
     internal static IntPtr GetProtoEntity(string typeName, IntPtr protoId)
     {
-        string ? error;
+        string? error;
         IntPtr value = GetProtoEntityInternal(BoundBackend, typeName, protoId, out error);
         ThrowNativeError(error);
         return value;
@@ -962,7 +962,7 @@ internal static partial class Native
 
     internal static bool CheckProtoEntity(string typeName, IntPtr protoId)
     {
-        string ? error;
+        string? error;
         bool value = CheckProtoEntityInternal(BoundBackend, typeName, protoId, out error);
         ThrowNativeError(error);
         return value;
@@ -975,7 +975,7 @@ internal static partial class Native
     // Plural proto enumeration (count + by-index) backing the generated Game.GetProto<X>s()/Get<X>s().
     internal static int GetProtoEntityCount(string typeName)
     {
-        string ? error;
+        string? error;
         int value = GetProtoEntityCountInternal(BoundBackend, typeName, out error);
         ThrowNativeError(error);
         return value;
@@ -986,7 +986,7 @@ internal static partial class Native
 
     internal static IntPtr GetProtoEntityAt(string typeName, int index)
     {
-        string ? error;
+        string? error;
         IntPtr value = GetProtoEntityAtInternal(BoundBackend, typeName, index, out error);
         ThrowNativeError(error);
         return value;
@@ -1000,7 +1000,7 @@ internal static partial class Native
     // backing generated Add<X>/Has<X>s/Get<X>/Get<X>s methods for metadata EntityHolder entries
     internal static IntPtr CreateInnerEntity(IntPtr holderPtr, int entryId, IntPtr protoId)
     {
-        string ? error;
+        string? error;
         IntPtr value = CreateInnerEntityInternal(BoundBackend, holderPtr, entryId, protoId, out error);
         ThrowNativeError(error);
         return value;
@@ -1012,7 +1012,7 @@ internal static partial class Native
 
     internal static bool HasInnerEntities(IntPtr holderPtr, int entryId)
     {
-        string ? error;
+        string? error;
         bool value = HasInnerEntitiesInternal(BoundBackend, holderPtr, entryId, out error);
         ThrowNativeError(error);
         return value;
@@ -1024,7 +1024,7 @@ internal static partial class Native
 
     internal static IntPtr GetInnerEntity(IntPtr holderPtr, int entryId, long id)
     {
-        string ? error;
+        string? error;
         IntPtr value = GetInnerEntityInternal(BoundBackend, holderPtr, entryId, id, out error);
         ThrowNativeError(error);
         return value;
@@ -1036,7 +1036,7 @@ internal static partial class Native
 
     internal static int FillInnerEntities(IntPtr holderPtr, int entryId, ref IntPtr buffer, int capacity)
     {
-        string ? error;
+        string? error;
         int count = FillInnerEntitiesInternal(BoundBackend, holderPtr, entryId, ref buffer, capacity, out error);
         ThrowNativeError(error);
         return count;
@@ -1048,7 +1048,7 @@ internal static partial class Native
 
     internal static long GetAndResetInnerEntityVisits()
     {
-        string ? error;
+        string? error;
         long value = GetAndResetInnerEntityVisitsInternal(BoundBackend, out error);
         ThrowNativeError(error);
         return value;
@@ -1061,7 +1061,7 @@ internal static partial class Native
     // boxed DynamicInvoke path. The interop tests read them; they cost one increment per dispatch
     internal static long GetAndResetTypedCallbackDispatches()
     {
-        string ? error;
+        string? error;
         long value = GetAndResetTypedCallbackDispatchesInternal(BoundBackend, out error);
         ThrowNativeError(error);
         return value;
@@ -1072,7 +1072,7 @@ internal static partial class Native
 
     internal static long GetAndResetBoxedCallbackDispatches()
     {
-        string ? error;
+        string? error;
         long value = GetAndResetBoxedCallbackDispatchesInternal(BoundBackend, out error);
         ThrowNativeError(error);
         return value;
@@ -1084,7 +1084,7 @@ internal static partial class Native
     // How many frames entered managed code to pump continuations since the last read; counting starts at the first read
     internal static long GetAndResetContinuationPumps()
     {
-        string ? error;
+        string? error;
         long value = GetAndResetContinuationPumpsInternal(BoundBackend, out error);
         ThrowNativeError(error);
         return value;
@@ -1096,7 +1096,7 @@ internal static partial class Native
     // How many list elements crossed the boundary one by one since the last read; counting starts at the first read
     internal static long GetAndResetListItemCrossings()
     {
-        string ? error;
+        string? error;
         long value = GetAndResetListItemCrossingsInternal(BoundBackend, out error);
         ThrowNativeError(error);
         return value;
@@ -1109,7 +1109,7 @@ internal static partial class Native
     internal static long ProbeCallbackTransport(Delegate handler, int mode, int iterations, IntPtr ucoEntry,
                                                 int registrationId)
     {
-        string ? error;
+        string? error;
         long elapsedNs = ProbeCallbackTransportInternal(BoundBackend,
                                                         handler,
                                                         mode,
@@ -1132,7 +1132,7 @@ internal static partial class Native
                                                bool externalThread, IntPtr ucoEntry, int registrationId)
     {
         int faults;
-        string ? error;
+        string? error;
         ProbeTransportScenarioInternal(BoundBackend,
                                        handler,
                                        transport,
@@ -1177,7 +1177,7 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int GetEntityValueAsInt(IntPtr entityPtr, int propIndex)
     {
-        string ? error;
+        string? error;
         int value = GetEntityValueAsIntInternal(BoundBackend, entityPtr, propIndex, out error);
         ThrowNativeError(error);
         return value;
@@ -1199,7 +1199,7 @@ internal static partial class Native
 
     internal static any GetEntityValueAsAny(IntPtr entityPtr, int propIndex)
     {
-        string ? error;
+        string? error;
         string? value = GetEntityValueAsAnyInternal(BoundBackend, entityPtr, propIndex, out error);
         ThrowNativeError(error);
         return Invariant.VerifyNotNull(value, "Native any property read returned no text");
@@ -1250,7 +1250,7 @@ internal static partial class Native
 
     internal static int FireEventBoxed(int eventId, IntPtr entityPtr, object?[] args)
     {
-        string ? error;
+        string? error;
         int result = FireEventBoxedInternal(BoundBackend, eventId, entityPtr, args, out error);
         ThrowNativeError(error);
         return result;
@@ -1263,7 +1263,7 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int FireEventIndexed(int eventId, IntPtr entityPtr, ref byte frame, int frameSize)
     {
-        string ? error;
+        string? error;
         int result = FireEventIndexedInternal(BoundBackend, eventId, entityPtr, ref frame, frameSize, out error);
         ThrowNativeError(error);
         return result;
@@ -1403,7 +1403,7 @@ internal static partial class Native
     // The property travels as its registrar index, never as a pair of names
     internal static object GetProperty(IntPtr entityPtr, int propIndex)
     {
-        string ? error;
+        string? error;
         object? value = GetPropertyInternal(BoundBackend, entityPtr, propIndex, out error);
         ThrowNativeError(error);
         return value!;
@@ -1459,7 +1459,7 @@ internal static partial class Native
 
     internal static object CallMethodBoxed(int methodId, IntPtr entityPtr, object?[] args)
     {
-        string ? error;
+        string? error;
         object? value = CallMethodBoxedInternal(BoundBackend, methodId, entityPtr, args, out error);
         ThrowNativeError(error);
         return value!;
@@ -1503,7 +1503,7 @@ internal static partial class Native
 
     internal static int InvokeScriptFuncStatus(string funcName, object?[] args)
     {
-        string ? error;
+        string? error;
         int status = InvokeScriptFuncStatusInternal(BoundBackend, funcName, args, out error);
         ThrowNativeError(error);
         return status;
@@ -1597,7 +1597,7 @@ internal static partial class Native
 
     internal static bool GetSettingBool(string name)
     {
-        string ? error;
+        string? error;
         int value = GetSettingBoolRaw(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value != 0;
@@ -1616,7 +1616,7 @@ internal static partial class Native
 
     internal static int GetSettingInt(string name)
     {
-        string ? error;
+        string? error;
         int value = GetSettingIntInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1635,7 +1635,7 @@ internal static partial class Native
 
     internal static uint GetSettingUInt(string name)
     {
-        string ? error;
+        string? error;
         uint value = GetSettingUIntInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1654,7 +1654,7 @@ internal static partial class Native
 
     internal static long GetSettingLong(string name)
     {
-        string ? error;
+        string? error;
         long value = GetSettingLongInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1673,7 +1673,7 @@ internal static partial class Native
 
     internal static ulong GetSettingULong(string name)
     {
-        string ? error;
+        string? error;
         ulong value = GetSettingULongInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1692,7 +1692,7 @@ internal static partial class Native
 
     internal static float GetSettingFloat(string name)
     {
-        string ? error;
+        string? error;
         float value = GetSettingFloatInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1711,7 +1711,7 @@ internal static partial class Native
 
     internal static double GetSettingDouble(string name)
     {
-        string ? error;
+        string? error;
         double value = GetSettingDoubleInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;
@@ -1730,7 +1730,7 @@ internal static partial class Native
 
     internal static string GetSettingString(string name)
     {
-        string ? error;
+        string? error;
         string value = GetSettingStringInternal(BoundBackend, name, out error);
         ThrowNativeError(error);
         return value;

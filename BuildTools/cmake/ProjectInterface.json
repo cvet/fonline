@@ -335,8 +335,18 @@
       "required": false,
       "default": "OFF",
       "category": "scripting",
-      "description": "Reserve the Native scripting source-root option; the current tree has no implemented Native backend.",
+      "description": "Compile the Native scripting backend that runs the embedding project's C++20 modules.",
       "affects_baking": true
+    },
+    {
+      "name": "FO_NATIVE_SCRIPTS_DIR",
+      "cache_type": "STRING",
+      "value_kind": "path",
+      "required": false,
+      "default": "",
+      "category": "scripting",
+      "description": "Root of the embedding project's Native C++20 module sources with Common, Server, Client, Mapper and Baker subfolders.",
+      "affects_baking": false
     },
     {
       "name": "FO_ANGELSCRIPT_SCRIPTING",

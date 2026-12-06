@@ -8,6 +8,13 @@
 
 FO_BEGIN_NAMESPACE
 
+// Native scripting authors C++20 module interface units only; `.fos` and `.cs` are script-backend modules
+// whose whole metadata surface belongs to the baker, so they are never native sources here
+static auto IsNativeScriptSource(string_view path) -> bool
+{
+    return path.ends_with(".cppm") || path.ends_with(".ixx");
+}
+
 MetadataBaker::MetadataBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
@@ -25,14 +32,15 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
         return;
     }
 
-    // Collect files
+    // `.fos` / `.cs` script-backend modules own the full entity-type and scripting metadata surface; native sources (`.cppm`, `.ixx`) contribute only their entity-type tags here
+    // Language-level tags (Event / Setting / RemoteCall / Enum / MigrationRule) come from codegen through `MetadataRegistration-<Role>.cpp` at engine startup; baking them again asserts on duplicates
     vector<File> filtered_files {};
     uint64_t max_write_time {0};
 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != ResourceExtensions::Fos && ext != ResourceExtensions::Cs) {
+        if (ext != ResourceExtensions::Fos && ext != ResourceExtensions::Cs && ext != "cppm" && ext != "ixx") {
             continue;
         }
 
@@ -107,6 +115,10 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
 
     // Read codegen tags
     unordered_set<string_view> valid_codegen_tags {METADATA_ENTITY_SECTION, METADATA_ENTITY_HOLDER_SECTION, METADATA_FIXED_TYPE_SECTION, METADATA_VALUE_TYPE_SECTION, METADATA_REF_TYPE_SECTION, METADATA_ENUM_SECTION, METADATA_PROPERTY_SECTION, METADATA_EVENT_SECTION, METADATA_REMOTE_CALL_SECTION, METADATA_SETTING_SECTION, METADATA_MIGRATION_RULE_SECTION};
+
+    // Native files carry entity-relationship tags (Entity / EntityHolder / FixedType / ValueType / RefType), which the baker registers for `RegisterDynamicMetadata` to pick up at startup,
+    // plus all Property tags: those targeting a native `///@ RefType` are baked here (`ParseProperty`), the rest belong to codegen, and baking them too would register twice
+    const unordered_set<string_view> native_file_tags = {"Entity", "EntityHolder", "FixedType", "ValueType", "RefType", "Property"};
 
     vector<string> readed_files {};
     readed_files.reserve(files.size());
@@ -225,6 +237,19 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
 
             if (!valid_codegen_tags.contains(tag_name)) {
                 throw MetadataBakerException("Invalid codegen tag: unknown tag name", files[i].GetPath(), line_number, tag_name);
+            }
+
+            // Non-entity tags from native files are skipped here: they reach the engine through codegen's `MetadataRegistration-<Role>.cpp` at startup, with codegen's native parse path
+            // enforcing their grammar. `///@ Export*` is reserved for the engine-side surface, so here it fails hard rather than being dropped for codegen to misparse
+            string_view file_path {files[i].GetPath()};
+            bool is_native_source {IsNativeScriptSource(file_path)};
+
+            if (is_native_source && tag_name.starts_with("Export")) {
+                throw MetadataBakerException("`///@ Export*` tags are not allowed in native scripts — use the unqualified form", files[i].GetPath(), line_number, tag_name);
+            }
+
+            if (is_native_source && !native_file_tags.contains(tag_name)) {
+                continue;
             }
 
             CodeGenTagDesc tag_desc {};
@@ -900,6 +925,15 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         if (ctx.OtherEntityTypes.contains(entity_name)) {
             continue;
         }
+        // From native sources only Property tags targeting a native-declared RefType are the baker's job (RefType fields live in the metadata bin); those targeting
+        // entities / FixedTypes / engine types are registered by codegen at engine startup, so processing them here would trip the duplicate-name assertions on the PropertyRegistrator
+        const string_view source_path = tag_desc.SourceFile;
+        const bool is_native_source = IsNativeScriptSource(source_path);
+        const bool targets_ref_type = ctx.RefTypes.contains(string(entity_name));
+        if (is_native_source && !targets_ref_type) {
+            continue;
+        }
+
         if (target != "Common" && target != "Server" && target != "Client") {
             continue; // Re-validated in pass 2
         }
@@ -1103,6 +1137,15 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             continue;
         }
         if (ctx.RefTypes.contains(string(entity_name))) {
+            continue;
+        }
+
+        // Property tags from native sources targeting an entity / FixedType / engine type are codegen's; the stub initialization already adds them via `RegisterServerStubMetadata`,
+        // so re-registering here would trip the duplicate check at the bottom of the loop (RefType-targeted ones were handled by the earlier loop and skipped by the check above)
+        const string_view source_path = tag_desc.SourceFile;
+        const bool is_native_source = IsNativeScriptSource(source_path);
+
+        if (is_native_source) {
             continue;
         }
 

@@ -1,0 +1,402 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+#include "NativeScriptManifest.h"
+
+#if FO_NATIVE_SCRIPTING
+
+#include "NativeScriptAbi.h"
+#include "Properties.h"
+
+FO_BEGIN_NAMESPACE
+
+static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool;
+static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
+static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
+static void MixManifestHash(uint64_t& hash, uint64_t value) noexcept;
+static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string;
+
+auto GetNativeScriptLibraryRoles() -> const vector<string>&
+{
+    static const vector<string> roles {"Server", "Client", "Mapper", "Baker"};
+    return roles;
+}
+
+auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
+{
+    switch (type.Kind) {
+    case ComplexTypeKind::Simple:
+    case ComplexTypeKind::Array:
+        return IsNativeScriptAbiBaseType(type.BaseType);
+    case ComplexTypeKind::Dict:
+    case ComplexTypeKind::DictOfArray:
+        return type.KeyType.has_value() && IsNativeScriptAbiBaseType(*type.KeyType) && !type.KeyType->IsEntity && !type.KeyType->IsEntityProto && IsNativeScriptAbiBaseType(type.BaseType);
+    case ComplexTypeKind::Callback:
+        if (!allow_callback || !type.CallbackArgs || type.CallbackArgs->empty()) {
+            return false;
+        }
+
+        for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
+            const ComplexTypeDesc& arg {(*type.CallbackArgs)[i]};
+
+            // The first entry is the return type, which is undefined for void
+            if (i == 0 && !IsTypeDefined(arg)) {
+                continue;
+            }
+            if (!IsNativeScriptAbiType(arg, false) || arg.IsMutable) {
+                return false;
+            }
+        }
+
+        return true;
+    case ComplexTypeKind::None:
+        return false;
+    }
+
+    return false;
+}
+
+auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool
+{
+    if (!method.Call || method.Async || method.IsCoverPrimitive || method.IsCoverProbe || method.IsSingletonLock) {
+        return false;
+    }
+    if (IsTypeDefined(method.Ret) && !IsNativeScriptCallType(method.Ret, false)) {
+        return false;
+    }
+
+    return std::ranges::all_of(method.Args, [](const ArgDesc& arg) { return IsNativeScriptCallType(arg.Type, true); });
+}
+
+auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool
+{
+    return std::ranges::all_of(event.Args, [](const ArgDesc& arg) { return !arg.Type.IsMutable && IsNativeScriptCallType(arg.Type, false); });
+}
+
+auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool
+{
+    return std::ranges::all_of(call.Args, [](const ArgDesc& arg) {
+        const BaseTypeDesc& base {arg.Type.BaseType};
+        return !arg.Type.IsMutable && arg.Type.Kind != ComplexTypeKind::Callback && IsNativeScriptCallType(arg.Type, false) && !base.IsEntity && !base.IsEntityProto && !base.IsFixedType;
+    });
+}
+
+auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string
+{
+    string result {};
+
+    switch (type.Kind) {
+    case ComplexTypeKind::None:
+        result = "void";
+        break;
+    case ComplexTypeKind::Simple:
+        result = type.BaseType.Name;
+        break;
+    case ComplexTypeKind::Array:
+        result = strex("{}[]", type.BaseType.Name);
+        break;
+    case ComplexTypeKind::Dict:
+        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
+        result = strex("{}=>{}", type.KeyType->Name, type.BaseType.Name);
+        break;
+    case ComplexTypeKind::DictOfArray:
+        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
+        result = strex("{}=>{}[]", type.KeyType->Name, type.BaseType.Name);
+        break;
+    case ComplexTypeKind::Callback: {
+        FO_VERIFY_AND_THROW(type.CallbackArgs && !type.CallbackArgs->empty(), "Callback type has no signature");
+        result = "callback(";
+
+        for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
+            if (i != 0) {
+                result += ",";
+            }
+
+            result += MakeNativeScriptTypeSignature((*type.CallbackArgs)[i]);
+        }
+
+        result += ")";
+        break;
+    }
+    }
+
+    if (type.IsMutable) {
+        result += "&";
+    }
+
+    return result;
+}
+
+auto MakeNativeScriptPropertyType(ptr<const Property> prop) -> ComplexTypeDesc
+{
+    ComplexTypeDesc type {};
+    type.BaseType = prop->GetBaseType();
+
+    if (prop->IsDict()) {
+        type.Kind = prop->IsDictOfArray() ? ComplexTypeKind::DictOfArray : ComplexTypeKind::Dict;
+        type.KeyType = prop->GetDictKeyType();
+    }
+    else if (prop->IsArray()) {
+        type.Kind = ComplexTypeKind::Array;
+    }
+    else {
+        type.Kind = ComplexTypeKind::Simple;
+    }
+
+    return type;
+}
+
+auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> NativeScriptManifest
+{
+    FO_TRACE_ZONE(Script);
+
+    FO_VERIFY_AND_THROW(vec_exists(GetNativeScriptLibraryRoles(), string {role}), "Unknown native script library role", role);
+
+    NativeScriptManifest manifest {};
+    manifest.Role = role;
+
+    uint64_t hash {0};
+    MixManifestHash(hash, "FONativeScriptManifest");
+    MixManifestHash(hash, numeric_cast<uint64_t>(FO_NATIVE_SCRIPT_ABI_VERSION));
+    MixManifestHash(hash, role);
+
+    // Enumerations and value types reach the library as compiled-in constants and layouts, so they shape the hash
+    for (const auto& [enum_name, entries] : meta.GetAllEnums()) {
+        manifest.Enums.emplace_back(enum_name);
+    }
+
+    std::ranges::sort(manifest.Enums);
+
+    for (const string& enum_name : manifest.Enums) {
+        nptr<const BaseTypeDesc> underlying {meta.GetEnumUnderlyingType(enum_name)};
+        FO_VERIFY_AND_THROW(underlying, "Enum has no underlying type", enum_name);
+        MixManifestHash(hash, "enum");
+        MixManifestHash(hash, enum_name);
+        MixManifestHash(hash, underlying->Name);
+
+        vector<pair<string, int32_t>> entries {};
+
+        for (const auto& [entry_name, entry_value] : meta.GetAllEnums().at(enum_name)) {
+            entries.emplace_back(entry_name, entry_value);
+        }
+
+        std::ranges::sort(entries);
+
+        for (const auto& [entry_name, entry_value] : entries) {
+            MixManifestHash(hash, entry_name);
+            MixManifestHash(hash, numeric_cast<uint64_t>(numeric_cast<int64_t>(entry_value)));
+        }
+    }
+
+    for (const auto& [type_name, layout] : meta.GetStructLayouts()) {
+        manifest.ValueTypes.emplace_back(type_name);
+    }
+
+    std::ranges::sort(manifest.ValueTypes);
+
+    for (const string& type_name : manifest.ValueTypes) {
+        const StructLayoutDesc& layout {meta.GetStructLayouts().at(type_name)};
+        MixManifestHash(hash, "value");
+        MixManifestHash(hash, type_name);
+        MixManifestHash(hash, numeric_cast<uint64_t>(layout.Size));
+
+        for (const FieldDesc& field : layout.Fields) {
+            MixManifestHash(hash, field.Name);
+            MixManifestHash(hash, field.Type.Name);
+            MixManifestHash(hash, numeric_cast<uint64_t>(field.Offset));
+        }
+    }
+
+    vector<pair<string, string>> settings {};
+
+    for (const auto& [setting_name, setting_type] : meta.GetGameSettings()) {
+        nptr<const string> exported_type {meta.FindExportedGameSettingTypeName(setting_name)};
+        settings.emplace_back(setting_name, exported_type ? *exported_type : setting_type->Name);
+    }
+
+    std::ranges::sort(settings);
+
+    for (const auto& [setting_name, type_name] : settings) {
+        NativeScriptManifestSetting setting {};
+        setting.Id = numeric_cast<int32_t>(manifest.Settings.size());
+        setting.Name = setting_name;
+        setting.TypeName = type_name;
+        MixManifestHash(hash, "setting");
+        MixManifestHash(hash, setting.Name);
+        MixManifestHash(hash, setting.TypeName);
+        manifest.Settings.emplace_back(std::move(setting));
+    }
+
+    // The baker library has no engine instance, so it reaches only constants and settings
+    if (role != "Baker") {
+        vector<pair<string, ptr<const EntityTypeDesc>>> entity_types {};
+
+        for (const auto& [type_name, desc] : meta.GetEntityTypes()) {
+            entity_types.emplace_back(string {type_name.as_str()}, &desc);
+        }
+
+        std::ranges::sort(entity_types, {}, [](const auto& entry) -> const string& { return entry.first; });
+
+        for (const auto& [type_name, desc] : entity_types) {
+            NativeScriptManifestEntity entity {};
+            entity.Name = type_name;
+            entity.IsGlobal = desc->IsGlobal;
+            entity.HasProtos = desc->HasProtos;
+            MixManifestHash(hash, "entity");
+            MixManifestHash(hash, entity.Name);
+            MixManifestHash(hash, numeric_cast<uint64_t>(entity.IsGlobal ? 1 : 0));
+            MixManifestHash(hash, numeric_cast<uint64_t>(entity.HasProtos ? 1 : 0));
+            manifest.Entities.emplace_back(std::move(entity));
+
+            ptr<const PropertyRegistrar> registrar {desc->PropRegistrar.get()};
+
+            for (size_t prop_index {0}; prop_index < registrar->GetPropertiesCount(); prop_index++) {
+                nptr<const Property> prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(prop_index))};
+
+                if (!prop || prop->IsDisabled() || prop->IsComponentItself()) {
+                    continue;
+                }
+
+                ComplexTypeDesc prop_type {MakeNativeScriptPropertyType(prop.as_ptr())};
+
+                if (!IsNativeScriptAbiType(prop_type, false) || prop_type.BaseType.IsEntity) {
+                    continue;
+                }
+
+                NativeScriptManifestProperty entry {.Prop = prop.as_ptr()};
+                entry.Id = numeric_cast<int32_t>(manifest.Properties.size());
+                entry.Owner = type_name;
+                entry.Name = prop->GetName();
+                entry.Type = std::move(prop_type);
+                entry.Writable = prop->IsMutable() || prop->IsCoreProperty();
+                MixManifestHash(hash, "property");
+                MixManifestHash(hash, entry.Owner);
+                MixManifestHash(hash, entry.Name);
+                MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
+                MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
+                manifest.Properties.emplace_back(std::move(entry));
+            }
+
+            for (size_t method_index {0}; method_index < desc->Methods.size(); method_index++) {
+                const MethodDesc& method {desc->Methods[method_index]};
+
+                if (!IsNativeScriptAbiMethod(method)) {
+                    continue;
+                }
+
+                NativeScriptManifestMethod entry {.Method = &method};
+                entry.Id = numeric_cast<int32_t>(manifest.Methods.size());
+                entry.Owner = type_name;
+                entry.OwnerIndex = method_index;
+                MixManifestHash(hash, "method");
+                MixManifestHash(hash, entry.Owner);
+                MixManifestHash(hash, method.Name);
+                MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
+                MixManifestHash(hash, MakeArgsSignature(method.Args));
+                manifest.Methods.emplace_back(std::move(entry));
+            }
+
+            for (const EntityEventDesc& event : desc->Events) {
+                if (!IsNativeScriptAbiEvent(event)) {
+                    continue;
+                }
+
+                NativeScriptManifestEvent entry {.Event = &event};
+                entry.Id = numeric_cast<int32_t>(manifest.Events.size());
+                entry.Owner = type_name;
+                entry.IsGlobal = desc->IsGlobal;
+                MixManifestHash(hash, "event");
+                MixManifestHash(hash, entry.Owner);
+                MixManifestHash(hash, event.Name);
+                MixManifestHash(hash, MakeArgsSignature(event.Args));
+                manifest.Events.emplace_back(std::move(entry));
+            }
+        }
+
+        auto append_remote_calls {[&](ptr<const unordered_map<hstring, RemoteCallDesc>> calls, bool inbound) {
+            vector<pair<string, ptr<const RemoteCallDesc>>> sorted_calls {};
+
+            for (const auto& [call_name, call] : *calls) {
+                if (IsNativeScriptAbiRemoteCall(call)) {
+                    sorted_calls.emplace_back(string {call_name.as_str()}, &call);
+                }
+            }
+
+            std::ranges::sort(sorted_calls, {}, [](const auto& entry) -> const string& { return entry.first; });
+
+            for (const auto& [call_name, call] : sorted_calls) {
+                NativeScriptManifestRemoteCall entry {.Call = call};
+                entry.Name = call_name;
+                entry.Inbound = inbound;
+                MixManifestHash(hash, inbound ? "inbound" : "outbound");
+                MixManifestHash(hash, entry.Name);
+                MixManifestHash(hash, MakeArgsSignature(call->Args));
+                manifest.RemoteCalls.emplace_back(std::move(entry));
+            }
+        }};
+
+        append_remote_calls(meta.GetInboundRemoteCalls(), true);
+        append_remote_calls(meta.GetOutboundRemoteCalls(), false);
+    }
+
+    manifest.Hash = hash;
+    return manifest;
+}
+
+static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
+{
+    if (type.IsPrimitive || type.IsEnum || type.IsString || type.IsHashedString || type.IsFixedType || type.IsEntityProto || type.IsEntity) {
+        return true;
+    }
+    if (type.IsStruct && type.StructLayout) {
+        return std::ranges::all_of(type.StructLayout->Fields, [](const FieldDesc& field) { return field.Type.IsPrimitive || field.Type.IsEnum || field.Type.IsHashedString || (field.Type.IsStruct && IsNativeScriptAbiBaseType(field.Type)); });
+    }
+
+    return false;
+}
+
+// Calls pass dictionary values through the data accessor as plain values, which an array value is not
+static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
+{
+    return type.Kind != ComplexTypeKind::DictOfArray && IsNativeScriptAbiType(type, allow_callback);
+}
+
+static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string
+{
+    string result {"("};
+
+    for (size_t i {0}; i < args.size(); i++) {
+        if (i != 0) {
+            result += ",";
+        }
+
+        result += MakeNativeScriptTypeSignature(args[i].Type);
+
+        if (args[i].Nullable) {
+            result += "?";
+        }
+    }
+
+    result += ")";
+    return result;
+}
+
+static void MixManifestHash(uint64_t& hash, uint64_t value) noexcept
+{
+    uint64_t part {hashing::detail::hash_bytes(&value, sizeof(value))};
+    hash ^= part + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+}
+
+static void MixManifestHash(uint64_t& hash, string_view text) noexcept
+{
+    MixManifestHash(hash, numeric_cast<uint64_t>(text.size()));
+
+    if (!text.empty()) {
+        uint64_t part {hashing::detail::hash_bytes(text.data(), text.size())};
+        hash ^= part + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+    }
+}
+
+FO_END_NAMESPACE
+
+#endif

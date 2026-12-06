@@ -12099,8 +12099,12 @@
           "translation": "Префикс установки инструментированной MSan библиотеки libc++ для конфигураций San_Memory."
         },
         "/options/@id=cmake.option.FO_NATIVE_SCRIPTING/description": {
-          "source_sha256": "1791afe39c39cda44da8494aea86e0d869a3b619f7331dce0efd94d96cabaa72",
-          "translation": "Резервирует настройку корня исходников Native scripting; в текущем дереве реализованного Native backend нет."
+          "source_sha256": "5d23521ec22fe6633b6e27599b6659105a5ef0bd89ceb625ba8ea7a4f89314fe",
+          "translation": "Компилирует backend нативных скриптов, исполняющий модули C++20 подключающего проекта."
+        },
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTS_DIR/description": {
+          "source_sha256": "a3aafd0979e06a0b4262db7272e140d85bfb8a54be442c4d6decfe00fba46171",
+          "translation": "Корень исходников нативных модулей C++20 подключающего проекта с подпапками Common, Server, Client, Mapper и Baker."
         },
         "/options/@id=cmake.option.FO_NICE_NAME/description": {
           "source_sha256": "cee64f7ec2cda8e97ec1445746437a731cdd90d0450601a3468b53b605a41b9e",
@@ -15245,6 +15249,10 @@
         "/scope/support_note": {
           "source_sha256": "99d7b560b0dedd294c2239e8f24faab77ee6b2d00926a811e0fb5785ed8ce48b",
           "translation": "Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка."
+        },
+        "/helpers/@id=helper-cli.codegen/global_arguments/@id=helper-cli.codegen.argument.nativescriptsdir/description": {
+          "source_sha256": "11eadf11cb3a94169dd2be80f5b419cba5354604bff5feb1ec3f921e3f22dd12",
+          "translation": "Корневой каталог пользовательских нативных скриптов (FO_NATIVE_SCRIPTS_DIR)"
         }
       }
     },

@@ -620,6 +620,10 @@ def test_real_clang_format_round_trip(tmp_path: Path) -> None:
         ("void f() {\n    Find(first, findFirst : true);\n}\n", "void f() {\n    Find(first, findFirst: true);\n}\n"),
         ("void f() {\n    Critter ? owner = id != 0 ? Game.GetCritter(id) : null;\n}\n", "void f() {\n    Critter? owner = id != 0 ? Game.GetCritter(id) : null;\n}\n"),
         ("Critter ? Find() // note: first\n", "Critter? Find() // note: first\n"),
+        (
+            "class A {\n    IEnumerable<ExpressionSyntax\n        ? > returned =\n              source != null\n                  ? new[] { source.Expression }\n              : body;\n}\n",
+            "class A {\n    IEnumerable<ExpressionSyntax?> returned =\n              source != null\n                  ? new[] { source.Expression }\n              : body;\n}\n",
+        ),
     ],
 )
 def test_nullable_forms_are_repaired(source: str, expected: str) -> None:
