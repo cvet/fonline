@@ -220,7 +220,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1101
+        "line": 1103
       }
     },
     {
@@ -240,7 +240,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1102
+        "line": 1104
       }
     },
     {
@@ -260,7 +260,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1103
+        "line": 1105
       }
     },
     {
@@ -279,7 +279,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1104
+        "line": 1106
       }
     }
   ],
@@ -464,7 +464,7 @@
       "name": "Side-specific bake",
       "requirement": "Treat server and client map binaries as a coupled output and regenerate both after source or referenced prototype changes.",
       "stability": "experimental",
-      "description": "The server receives critters and all items; the client receives visible static items and all authored server-map strings, without server entity or property records.",
+      "description": "The server receives critters and all items; the client receives visible static items and only their strings, without server entities, property records or server strings.",
       "source": {
         "path": "Source/Tools/MapBaker.cpp",
         "anchors": [
@@ -479,11 +479,11 @@
       "name": "Hidden static items",
       "requirement": "Do not expect a Hidden static item entity in the client map payload.",
       "stability": "experimental",
-      "description": "Its client-side property strings are still hashed, but the item record is omitted.",
+      "description": "Neither the item record nor its property strings reach the client map payload.",
       "source": {
         "path": "Source/Tools/MapBaker.cpp",
         "anchors": [
-          "For hidden items keep only string hashes for client",
+          "A hidden static item never reaches the client, so neither do its strings",
           "if (!is_hidden)"
         ]
       }
@@ -3759,5 +3759,5 @@
       "Map": 15
     }
   },
-  "contract_digest": "9933df222f4e5a76bc1b722a4e7bac2ef87860155507a5979eadad2bc76b22d0"
+  "contract_digest": "b2a90f847d482d397b468ea8db06126d20494f45be6800b03578359c55c3dd66"
 }

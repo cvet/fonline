@@ -5,7 +5,7 @@ document_id: prototype-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/prototype-format.html
 ---
-<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"bef79cb788d54a644be5ea82d0d5fc88f2873c5be924277c823ba67a4003ca08"} -->
+<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"dfd8db7707c1453a59229d61c83c09ba995ea3255bfd504f65f344fd21666e24"} -->
 # Формат прототипов
 
 Прототипы FOnline представляют собой именованные наборы свойств, основанные на метаданных и отдельно запекаемые для сервера, клиента и Mapper. Они задают переиспользуемые значения сущностей по умолчанию и фиксированные определения проекта, но не являются runtime-записями сохранения, записями размещения на карте или игровой таксономией контента.
@@ -190,12 +190,16 @@ AppendComponentAccessors/AppendComponentClasses в Source/Tools/ManagedScriptBak
 
 Свойство является temporary, если оно mutable или принадлежит core и при этом не persistent. Сгенерированный [каталог свойств](../../reference/prototype-format/properties.md) применяет именно это правило к текущим встроенным метаданным и перечисляет активные стороны.
 
-Пропуск server-only property в client records не удаляет его авторские строки из client hash
-dictionary: `ProtoBaker` собирает также строки server pack, включая FixedType values. Доступ к property
-остаётся server-only. Даже client-only rebuild требует server metadata для этого сбора; исходники
-актуального server pack разбираются без повторной script validation и перезаписи pack.
-Границы output и receiving pool описаны в [Запекании](../../explanation/content-pipeline/baking.md) и
-[сетевом контракте](../../explanation/authority-and-networking/index.md#восстановление-неизвестного-hash).
+Секции подчиняются тому же правилу сторон на уровне типа. `FixedType`, объявленный для одной стороны,
+например `///@ FixedType Server QuestStage`, держит свои строки только в pack этой стороны: `ProtoBaker`
+пропускает секцию в pack остальных сторон, а `ProtoTextBaker` пропускает её, когда сервер не объявляет
+тип. Секция типа, который не объявляет ни одна сторона, по-прежнему приводит к `Invalid proto section name`.
+
+Server-only property отсутствует в client records вместе со своими строками: client hash dictionary
+содержит лишь значения свойств, которые объявляет клиентская сторона. Серверное значение, позже пришедшее
+клиенту в синхронизируемых данных, доставляется вместе с ними. Границы output и доставки описаны в
+[Запекании](../../explanation/content-pipeline/baking.md) и
+[сетевом контракте](../../explanation/authority-and-networking/index.md#доставка-хешированных-строк).
 
 Проектные метаданные отсутствуют в каталоге одного движка. Production-проект должен сгенерировать сопутствующий каталог из объединённых метаданных движка и проекта и опубликовать его в проектной документации.
 

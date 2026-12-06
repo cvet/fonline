@@ -3146,7 +3146,8 @@ static constexpr string_view ModelChildPoseParticleChildMeshPath {"Models/ChildP
 static constexpr string_view ModelChildPoseParticleModelPath {"Models/ChildProjection.fo3d"};
 static constexpr string_view ModelChildPoseParticleParticlePath {"Particles/ChildProjection.efk"};
 static constexpr string_view ModelChildPoseParticleParticleShader {"Effects/Particles_ColorMulAtlas.fofx"};
-static constexpr float32_t ModelChildPoseParticleCallbackPhase {0.25f};
+// The fixture clip lasts one second and carries this event at a quarter of it
+static constexpr string_view ModelChildPoseParticleCallbackEvent {"TestQuarter"};
 static constexpr std::chrono::milliseconds ModelChildPoseParticleAdvanceInterval {400};
 
 struct ModelChildPoseParticlePacketFrame
@@ -3679,38 +3680,33 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     control->PoseSpriteFrame(true);
     parent_control->PoseSpriteFrame(true);
 
-    model->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&model, &child_callbacks, child_bone, offset] {
-                child_callbacks++;
+    hstring callback_event {client->Hashes.to_hashed_string(ModelChildPoseParticleCallbackEvent)};
+    model->SetAnimationEventCallback([&model, &child_callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            child_callbacks++;
+
+            model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
-    control->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&control, &control_callbacks, child_bone, offset] {
-                control_callbacks++;
+    control->SetAnimationEventCallback([&control, &control_callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                control->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            control_callbacks++;
+
+            control->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
-    parent_control->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&parent_control, &parent_control_callbacks, parent_bone, offset] {
-                parent_control_callbacks++;
+    parent_control->SetAnimationEventCallback([&parent_control, &parent_control_callbacks, parent_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                parent_control->RunParticle(ModelChildPoseParticleParticlePath, parent_bone, offset);
-            },
+        if (event_name == callback_event) {
+            parent_control_callbacks++;
+
+            parent_control->RunParticle(ModelChildPoseParticleParticlePath, parent_bone, offset);
+        }
     });
 
     auto play_once {[&](ptr<ModelInstance> instance) {
@@ -3866,9 +3862,9 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     REQUIRE(parent_control->FindBone(parent_bone));
     REQUIRE(parent_control->FindBone(child_bone));
 
-    model->ClearAnimationCallbacks();
-    control->ClearAnimationCallbacks();
-    parent_control->ClearAnimationCallbacks();
+    model->SetAnimationEventCallback({});
+    control->SetAnimationEventCallback({});
+    parent_control->SetAnimationEventCallback({});
 }
 
 TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-child-pose-particles]")
@@ -3938,16 +3934,15 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     CHECK(missing.Particles.empty());
 
     // The next ordinary RunParticle is the one-shot callback below and must add exactly the accepted child effect
-    model->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&model, &callbacks, child_bone, offset] {
-                callbacks++;
+    hstring callback_event {client->Hashes.to_hashed_string(ModelChildPoseParticleCallbackEvent)};
+    model->SetAnimationEventCallback([&model, &callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            callbacks++;
+
+            model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
     (void)model->PlayAnim(state, action, child_layers.data(), 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth), 1.0f);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
@@ -3967,8 +3962,7 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     CHECK(live.ParticleAttachment->BoneName == child_bone);
 
     // Drop the one-shot callback before the intentional layer switch so it cannot create a second effect
-    model->ClearAnimationCallbacks();
-    CHECK(model->TakeAnimationCallbacks().empty());
+    model->SetAnimationEventCallback({});
     (void)model->PlayAnim(state, action, no_layers.data(), 0.0f, ModelAnimFlags::Freeze);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
     REQUIRE(model->PrepareSceneFrame(1.0f));

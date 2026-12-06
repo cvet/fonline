@@ -467,6 +467,63 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
     }
 }
 
+TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
+{
+    auto settings {MakeServerNetworkSettings()};
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime start {timespan {std::chrono::seconds {10}}};
+    vector<string> languages {"russ", "engl"};
+
+    SECTION("nothing requested changes nothing")
+    {
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request in force spends no budget")
+    {
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start) == optional<string> {"russ"});
+
+        connection->RequestLanguage("russ");
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request over the budget waits for the next window, and a later one replaces it")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        // The tenth change left "engl" in force
+        connection->RequestLanguage("ru18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+
+        connection->RequestLanguage("en18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"en18"});
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+    }
+
+    SECTION("a waiting request that returns to the language in force is dropped")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        connection->RequestLanguage("russ");
+        connection->RequestLanguage("engl");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"russ"});
+    }
+}
+
 TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")
 {
     auto settings {MakeServerNetworkSettings()};

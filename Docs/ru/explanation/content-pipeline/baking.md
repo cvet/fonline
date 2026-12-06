@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"17f6c7da0ad2d2e85cd72c3953b9b0421b0be7dd03f3c2e1a3034ab688ff69eb"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"b5297dc93fae0bb7b9ac4916ed6d4455e8b8fc01d9b21a2dcedb450ff27cd46d"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -371,7 +371,7 @@ Cleanup устаревших runtime resources пропускает любой `
 - `status` и `failureMessage`;
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, `mode.singleThread`;
-- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `missing_build_hash`.
+- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Успешный bake записывает итоговые входы packs, `Baking.ExcludeContent` и `Baking.ServerTextCollections` в `Resources.content-selection`; другой набор при следующем запуске, например другой профиль, вызывает полную пересборку, потому что возвращённые входы старше outputs иначе выглядели бы актуальными, а коллекция текстов, перенесённая на другую сторону, сохранила бы output под другим расширением.
 
 `measurementScope` не позволяет принять incremental-выборку за статистику всего corpus. Input counts описывают полный настроенный набор, тогда как output activity и baker details относятся к текущему проходу. В частности, `Image.details.spriteMesh` измеряет только перестроенные кадры. `completeCorpusDetails` истинен лишь при `mode.fullRebuild`; для распределений по всей графике нужен force bake.
 
@@ -446,6 +446,8 @@ Discovery model-info регистрирует пути выходов без п�
 каталог в поставку незаметно. Оба поведения закреплены в
 `Source/Tests/Test_Settings.cpp`; настройка показана в
 [Project Tests](../../how-to/project/project-tests.md#исключение-тестовых-исходников-из-поставляемых-пакетов).
+
+`Baking.ExcludeContent` (`string[]`, по умолчанию пуст) выбирает контент профиля с точностью до файла. Каждая запись — resource glob (`*`, `**`, `?`), который сопоставляется с путём входного файла относительно `ConfigDir` объявившего pack, например `Maps/Dev/**` или `Quests/Test_*.foinfo`. Совпавший файл исключается из всех packs и всех сторон до запуска bakers, поэтому ни сервер, ни клиент не получают его outputs, а `Baking.FilterResources` отбрасывает ресурсы, на которые ссылался только он. Запись, не совпавшая ни с одним входным файлом, проваливает bake с `Excluded content pattern matches no resource pack input file`. После bakers `MasterBaker` проверяет, что оставшийся контент не зависит от исключённого: он называет каждый исключённый файл по stem, а каждую proto-секцию исключённого proto-файла — по `$Name`, разбивает каждую строку запечённых server proto и map packs по символам, кроме букв, цифр, `_`, `.`, `-` и `/`, и при совпадении токена с таким именем падает с `Included content references content the profile excludes`, записывая в лог ссылающийся pack и исключённый источник. Server packs несут каждую авторскую строку bake, включая server-only значения, поэтому видны и типизированные ссылки, и составные id. Строки, которые собирают скрипты, не видны и остаются заботой gameplay-тестов профиля. `BakerMasterExcludedContent` в `Source/Tests/Test_BakerSetup.cpp` закрепляет исключение, сбой несовпавшего шаблона и сбой замыкания.
 
 Точный синтаксис и precedence описаны в [Configure a Game Project](../../how-to/build/project-configuration.md), а порядок generated sources и восстановление — в [Generated Content Workflow](../../how-to/build/generated-content.md).
 
@@ -674,9 +676,9 @@ Coverage проверяется по полной unit-square area каждог�
 
 Baked spritev3 хранит count/total по направлениям, duration, int32 placement и int16 движение по логическим кадрам. Shared объединяет только pixels/geometry; concrete хранит RGBA и mesh kind. `SpriteResource` является единственным строгим codec для client, particle editor и server-side image loader. Decoder проверяет exact slice consumption, footer, counts, indices, bounds и shared references. Mesh хранит fixed-width coordinates/indices, original logical size и cropped origin, который может быть negative. Runtime legacy fallback отсутствует. Plain rectangular consumers восстанавливают original canvas; font sheets загружаются через `ResourceManager::LoadSpriteAsQuad`. Изменение схемы требует полного согласованного rebake.
 
-`MapBaker` пишет отдельные server/client blobs. Client blob содержит видимые static items; его hash dictionary включает их client properties, client properties скрытых static items и все строки, собранные для server blob. Поэтому авторские `Server` values и overrides существ/dynamic items разрешаются после загрузки карты, но сами entities и server property records в client blob не появляются.
+`MapBaker` пишет отдельные server/client blobs. Client blob содержит видимые static items, а его hash dictionary — лишь строки их client properties. Скрытые static items, существа, dynamic items и `Server` values остаются в server blob вместе со строками; значение, пришедшее клиенту в синхронизируемых данных, приносит свою строку с собой ([доставка хешированных строк](../authority-and-networking/index.md#доставка-хешированных-строк)).
 
-`ProtoBaker` аналогично переносит строки server prototype pack в `fopro-bin-client`, сохраняя данные и применимость `Server` properties только на сервере. Если устарел лишь client pack, server side всё равно разбирается для сбора строк, без повторной script validation или записи актуального server pack. Shared future ставит client writing после сбора server strings; ошибки остаются фатальными. Native-секция `ClientPackCarriesStringsOfServerOnlyProperties` и проверки `BakesCrittersAndStaticItems` у `MapBaker` закрепляют эти границы на настоящих output tables. После обновления baker пересоздайте затронутые prototype/map outputs: неизменные source timestamps не доказывают, что старый output содержит расширенный словарь.
+`ProtoBaker` запекает каждую сторону по её собственным metadata: `fopro-bin-client` содержит строки только значений свойств клиентской стороны, а устаревший client pack пересобирается без разбора server side. Native-секция `ClientPackLeavesOutStringsOfServerOnlyProperties` и проверки `BakesCrittersAndStaticItems` у `MapBaker` закрепляют эти границы на настоящих output tables. После обновления baker пересоздайте затронутые prototype/map outputs: неизменные source timestamps не доказывают, что старый output уже не содержит серверных строк.
 
 Оба blob начинаются с `BAKED_MAP_FILE_MAGIC` и
 `BAKED_MAP_FILE_VERSION` из `Source/Common/MapLoader.h`.

@@ -1736,6 +1736,43 @@ options:
   --verify              compare existing sidecars and manifest with the current file bytes instead of writing them
 ```
 
+<a id="entry-helper-cli-symbolize-stack-3fc5a73901"></a>
+## Stack trace symbolization
+
+Resolve the module-offset and metadata-token frames a client without symbols reports, using the symbols kept for its build.
+
+- Stable ID: `helper-cli.symbolize-stack`
+- Program: `symbolize_stack.py`
+- Owner: `build-release`
+- Audience: `release-operator`, `game-developer`, `engine-contributor`
+- Invocation owner: release operators and developers reading player reports, against the ClientSymbols directory of the matching server package
+- Parser source: [BuildTools/symbolize_stack.py](https://github.com/cvet/fonline/blob/master/BuildTools/symbolize_stack.py)
+
+### Top-level arguments
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-symbolize-stack-argument-trace-b73477c859"></a><code>helper-cli.symbolize-stack.argument.trace</code> | <code>trace</code> | <code>positional</code> | no | <code>?</code> | - | - | text holding one or more stack traces, such as a client log; standard input when omitted |
+| <a id="entry-helper-cli-symbolize-stack-argument-symbols-ed8dc7fdad"></a><code>helper-cli.symbolize-stack.argument.symbols</code> | <code>--symbols</code> | <code>option</code> | yes | <code>1</code> | - | - | directory searched recursively for binaries, PDBs and assemblies, such as ClientSymbols of a server package; repeatable |
+| <a id="entry-helper-cli-symbolize-stack-argument-llvm-symbolizer-418757c796"></a><code>helper-cli.symbolize-stack.argument.llvm_symbolizer</code> | <code>--llvm-symbolizer</code> | <code>option</code> | no | <code>1</code> | - | - | llvm-symbolizer executable for native frames; found on PATH when omitted |
+
+### Exact top-level `--help` output
+
+```text
+usage: symbolize_stack.py [-h] --symbols DIRECTORY [--llvm-symbolizer PATH] [trace]
+
+Resolve module-offset and metadata-token frames of a stack trace with the symbols of its build.
+
+positional arguments:
+  trace                 text holding one or more stack traces, such as a client log; standard input when omitted
+
+options:
+  -h, --help            show this help message and exit
+  --symbols DIRECTORY   directory searched recursively for binaries, PDBs and assemblies, such as ClientSymbols of a server package; repeatable
+  --llvm-symbolizer PATH
+                        llvm-symbolizer executable for native frames; found on PATH when omitted
+```
+
 <a id="entry-helper-cli-project-version-52ce8849a0"></a>
 ## Project version generator
 

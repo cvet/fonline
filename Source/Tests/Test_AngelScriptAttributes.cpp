@@ -113,14 +113,9 @@ namespace
     {
     };
 
-    struct DummyCritterObject
-    {
-    };
-
     static DummyEventObject DummyEventInstance {};
     static DummySchedulerObject DummySchedulerInstance {};
     static DummyPropertyApiObject DummyPropertyApiInstance {};
-    static DummyCritterObject DummyCritterInstance {};
 
     static auto GetDummyEvent() -> DummyEventObject*
     {
@@ -135,11 +130,6 @@ namespace
     static auto GetDummyPropertyApi() -> DummyPropertyApiObject*
     {
         return &DummyPropertyApiInstance;
-    }
-
-    static auto GetDummyCritter() -> DummyCritterObject*
-    {
-        return &DummyCritterInstance;
     }
 
     static void DummyEvent_Subscribe(asIScriptGeneric* gen)
@@ -243,15 +233,6 @@ namespace
         (void)gen->GetObject();
         (void)gen->GetAddressOfArg(0);
         (void)gen->GetAddressOfArg(1);
-    }
-
-    static void DummyCritter_AddAnimCallback(asIScriptGeneric* gen)
-    {
-        (void)gen->GetObject();
-        (void)gen->GetAddressOfArg(0);
-        (void)gen->GetAddressOfArg(1);
-        (void)gen->GetAddressOfArg(2);
-        (void)gen->GetAddressOfArg(3);
     }
 
     class ScriptMessages
@@ -366,14 +347,6 @@ namespace
         REQUIRE(engine->RegisterGlobalFunction("DummyPropertyApi@ GetDummyPropertyApi()", FO_SCRIPT_FUNC(GetDummyPropertyApi), FO_SCRIPT_FUNC_CONV) >= 0);
         REQUIRE(engine->RegisterObjectMethod("DummyPropertyApi", "void SetPropertyGetter(int prop, PropertyGetterFunc@+ func)", asFUNCTION(DummyProperty_SetPropertyGetter), asCALL_GENERIC) >= 0);
         REQUIRE(engine->RegisterObjectMethod("DummyPropertyApi", "void AddPropertySetter(int prop, PropertySetterFunc@+ func)", asFUNCTION(DummyProperty_AddPropertySetter), asCALL_GENERIC) >= 0);
-    }
-
-    static void RegisterDummyAnimCallbackApi(ptr<asIScriptEngine> engine)
-    {
-        RegisterDummyCritterType(engine);
-        REQUIRE(engine->RegisterFuncdef("void AnimCallbackFunc(Critter@+ cr)") >= 0);
-        REQUIRE(engine->RegisterGlobalFunction("Critter@ GetDummyCritter()", FO_SCRIPT_FUNC(GetDummyCritter), FO_SCRIPT_FUNC_CONV) >= 0);
-        REQUIRE(engine->RegisterObjectMethod("Critter", "void AddAnimCallback(int stateAnim, int actionAnim, float normalizedTime, AnimCallbackFunc@+ func)", asFUNCTION(DummyCritter_AddAnimCallback), asCALL_GENERIC) >= 0);
     }
 
     static auto BuildModule(ptr<asIScriptEngine> engine, string_view module_name, string_view source, ScriptMessages& messages) -> ptr<asIScriptModule>
@@ -961,53 +934,6 @@ void OnTick()
 void StoreHandler()
 {
     TimeEventFunc@ fn = @OnTick;
-}
-)"};
-
-    static constexpr string_view AnimCallbackPositiveScript {R"(
-[[AnimCallback]]
-void OnAnim(Critter@+ cr)
-{
-}
-
-void RegisterAnim()
-{
-    GetDummyCritter().AddAnimCallback(0, 1, 0.5f, OnAnim);
-}
-)"};
-
-    static constexpr string_view AnimCallbackNegativeScript {R"(
-void OnAnim(Critter@+ cr)
-{
-}
-
-void RegisterAnim()
-{
-    GetDummyCritter().AddAnimCallback(0, 1, 0.5f, OnAnim);
-}
-)"};
-
-    static constexpr string_view AnimCallbackDirectCallScript {R"(
-[[AnimCallback]]
-void OnAnim(Critter@+ cr)
-{
-}
-
-void CallDirect()
-{
-    OnAnim(GetDummyCritter());
-}
-)"};
-
-    static constexpr string_view AnimCallbackWrongUsageScript {R"(
-[[AnimCallback]]
-void OnAnim(Critter@+ cr)
-{
-}
-
-void StoreHandler()
-{
-    AnimCallbackFunc fn = @OnAnim;
 }
 )"};
 
@@ -2193,89 +2119,6 @@ void TakesIntPlease(int? value)
         CHECK(!event_error.empty());
         CHECK(event_error.find("Functions marked [[TimeEvent]] can only be passed to time-event APIs") != string::npos);
         CHECK(event_error.find("void OnTick()") != string::npos);
-    }
-
-    SECTION("AllowsAddAnimCallbackForAnimCallbackFunctions")
-    {
-        auto parsed {ParseScript("AttributesAnimCallbackPositive.fos", AnimCallbackPositiveScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-        RegisterDummyAnimCallbackApi(engine);
-
-        auto mod {BuildModule(engine, "AttrAnimCallbackPositive", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string event_error {ValidateEventSubscriptions(mod)};
-        CHECK(event_error.empty());
-    }
-
-    SECTION("RejectsNonAnimCallbackFunctionsForAddAnimCallback")
-    {
-        auto parsed {ParseScript("AttributesAnimCallbackNegative.fos", AnimCallbackNegativeScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-        RegisterDummyAnimCallbackApi(engine);
-
-        auto mod {BuildModule(engine, "AttrAnimCallbackNegative", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string event_error {ValidateEventSubscriptions(mod)};
-        CHECK(!event_error.empty());
-        CHECK(event_error.find("Functions passed to AddAnimCallback must be marked [[AnimCallback]]") != string::npos);
-        CHECK(event_error.find("void OnAnim(Critter@)") != string::npos);
-    }
-
-    SECTION("RejectsDirectCallsToAnimCallbackFunctions")
-    {
-        auto parsed {ParseScript("AttributesAnimCallbackDirectCall.fos", AnimCallbackDirectCallScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-        RegisterDummyAnimCallbackApi(engine);
-
-        auto mod {BuildModule(engine, "AttrAnimCallbackDirectCall", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string usage_error {ValidateAttributedFunctionUsage(mod)};
-        CHECK(!usage_error.empty());
-        CHECK(usage_error.find("void OnAnim(Critter@)") != string::npos);
-        CHECK(usage_error.find("void CallDirect()") != string::npos);
-        CHECK(usage_error.find("cannot be called") != string::npos);
-    }
-
-    SECTION("RejectsNonAddAnimCallbackUsesOfAnimCallbackFunctions")
-    {
-        auto parsed {ParseScript("AttributesAnimCallbackWrongUsage.fos", AnimCallbackWrongUsageScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-        RegisterDummyAnimCallbackApi(engine);
-
-        auto mod {BuildModule(engine, "AttrAnimCallbackWrongUsage", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string event_error {ValidateEventSubscriptions(mod)};
-        CHECK(!event_error.empty());
-        CHECK(event_error.find("Functions marked [[AnimCallback]] can only be passed to AddAnimCallback") != string::npos);
-        CHECK(event_error.find("void OnAnim(Critter@)") != string::npos);
     }
 
     SECTION("AllowsPropertyGetterApisForPropertyGetterFunctions")

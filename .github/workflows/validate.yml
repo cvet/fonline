@@ -73,6 +73,7 @@ jobs:
       run: >-
         python3 -m pytest -q
         BuildTools/tests/test_artifact_checksums.py
+        BuildTools/tests/test_symbolize_stack.py
         BuildTools/tests/test_project_version.py
         BuildTools/tests/test_release_preflight.py
         BuildTools/tests/test_engine_upgrade_report.py

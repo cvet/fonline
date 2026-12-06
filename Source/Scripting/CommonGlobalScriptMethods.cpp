@@ -286,6 +286,43 @@ FO_SCRIPT_API timespan Common_Game_GetModelAnimDuration(ptr<BaseEngine> engine, 
 #endif
 }
 
+// Returns the cycle phases in [0,1] at which the baked clip of a model's state/action tuple reaches events of the given name, in playback order; empty when the metadata, tuple, event, or 3D support is unavailable
+///@ ExportMethod
+FO_SCRIPT_API vector<float32_t> Common_Game_GetModelAnimEventPhases(ptr<BaseEngine> engine, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, hstring eventName)
+{
+#if FO_ENABLE_3D
+    auto anim_info {engine->GetAnimationInfo(modelName)};
+
+    if (!anim_info) {
+        return {};
+    }
+
+    if (!anim_info->Model.has_value()) {
+        return {};
+    }
+
+    const ModelAnimationInfo& model_anim_info {*anim_info->Model};
+    auto events_it {model_anim_info.AnimationEvents.find({stateAnim, actionAnim})};
+
+    if (events_it == model_anim_info.AnimationEvents.end()) {
+        return {};
+    }
+
+    vector<float32_t> result {};
+
+    for (const ModelAnimationInfoEvent& event : events_it->second) {
+        if (event.Name == eventName) {
+            result.emplace_back(event.Phase);
+        }
+    }
+
+    return result;
+#else
+    ignore_unused(engine, modelName, stateAnim, actionAnim, eventName);
+    return {};
+#endif
+}
+
 // Returns an Engine random integer in the inclusive range defined by the supplied minimum and maximum
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Common_Game_Random(ptr<BaseEngine> engine, int32_t minValue, int32_t maxValue)

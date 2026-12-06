@@ -408,6 +408,40 @@ auto ReadModelAnimationInfo(const FileSystem& resources, hash_resolver& hashes) 
             }
         }
 
+        // Each token is `state|action|phase|name|bone`, with an empty bone for an event without a point
+        if (key_values.count("Events") != 0) {
+            for (string_view token : strvex(get_value("Events")).split(' ')) {
+                array<size_t, 4> separators {};
+                size_t search_pos {0};
+
+                for (size_t& separator : separators) {
+                    separator = token.find('|', search_pos);
+                    FO_VERIFY_AND_THROW(separator != string_view::npos, "Model animation info event has too few fields", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+                    search_pos = separator + 1;
+                }
+
+                FO_VERIFY_AND_THROW(token.find('|', search_pos) == string_view::npos, "Model animation info event has too many fields", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+
+                string_view state_text {token.substr(0, separators[0])};
+                string_view action_text {token.substr(separators[0] + 1, separators[1] - separators[0] - 1)};
+                string_view phase_text {token.substr(separators[1] + 1, separators[2] - separators[1] - 1)};
+                string_view name {token.substr(separators[2] + 1, separators[3] - separators[2] - 1)};
+                string_view bone {token.substr(separators[3] + 1)};
+                FO_VERIFY_AND_THROW(strvex(state_text).is_number() && strvex(action_text).is_number() && strvex(phase_text).is_number(), "Model animation info event contains invalid numbers", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+
+                CritterStateAnim state_anim {static_cast<CritterStateAnim>(numeric_cast<uint16_t>(strvex(state_text).to_int32()))};
+                CritterActionAnim action_anim {static_cast<CritterActionAnim>(numeric_cast<uint16_t>(strvex(action_text).to_int32()))};
+                float32_t phase {strvex(phase_text).to_float32()};
+                FO_VERIFY_AND_THROW(std::isfinite(phase) && phase >= 0.0f && phase <= 1.0f, "Model animation info event phase is outside the cycle", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+                FO_VERIFY_AND_THROW(!name.empty(), "Model animation info event has no name", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+                FO_VERIFY_AND_THROW(section_info.AnimationDurations.count({state_anim, action_anim}) != 0, "Model animation info event belongs to an animation pair without a duration", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+
+                vector<ModelAnimationInfoEvent>& pair_events {section_info.AnimationEvents[{state_anim, action_anim}]};
+                FO_VERIFY_AND_THROW(pair_events.empty() || pair_events.back().Phase <= phase, "Model animation info events of a pair are not ordered by phase", MODEL_ANIMATION_INFO_FILE_NAME, section_name, token);
+                pair_events.emplace_back(ModelAnimationInfoEvent {.Name = hashes.to_hashed_string(name), .Bone = bone.empty() ? hstring {} : hashes.to_hashed_string(bone), .Phase = phase});
+            }
+        }
+
         hstring resource_name {hashes.to_hashed_string(section_name)};
         bool inserted {model_anim_infos.emplace(resource_name, std::move(section_info)).second};
         FO_VERIFY_AND_THROW(inserted, "Model animation info resource contains a duplicate section", MODEL_ANIMATION_INFO_FILE_NAME, section_name);

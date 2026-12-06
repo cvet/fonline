@@ -13,9 +13,6 @@ The canonical generated reference moved to locale-specific paths.
 
 Continue with the [canonical reference](../../en/reference/script-api/methods.md).
 
-<a id="symbol-script-method-client-critter-addanimcallback-4d4e2e393f"></a>
-- [`symbol-script-method-client-critter-addanimcallback-4d4e2e393f`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-addanimcallback-4d4e2e393f)
-
 <a id="symbol-script-method-client-critter-animate-8dd269b860"></a>
 - [`symbol-script-method-client-critter-animate-8dd269b860`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-animate-8dd269b860)
 
@@ -1098,6 +1095,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-common-game-getmodelanimduration-347b912868"></a>
 - [`symbol-script-method-common-game-getmodelanimduration-347b912868`](../../en/reference/script-api/methods.md#symbol-script-method-common-game-getmodelanimduration-347b912868)
+
+<a id="symbol-script-method-common-game-getmodelanimeventphases-03fb8dab49"></a>
+- [`symbol-script-method-common-game-getmodelanimeventphases-03fb8dab49`](../../en/reference/script-api/methods.md#symbol-script-method-common-game-getmodelanimeventphases-03fb8dab49)
 
 <a id="symbol-script-method-common-game-getprecisiontime-dc30208bcb"></a>
 - [`symbol-script-method-common-game-getprecisiontime-dc30208bcb`](../../en/reference/script-api/methods.md#symbol-script-method-common-game-getprecisiontime-dc30208bcb)

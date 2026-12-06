@@ -253,7 +253,7 @@ void Player::ResetViewMap() noexcept
 
 // The Game lock ranks above the connection: a Game property write sends to players while it holds the Game lock, so
 // the global values are encoded here, before the connection is taken, and written into the message as ready bytes
-auto Player::CaptureGlobalVars() -> NetOutBuffer
+auto Player::CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer
 {
     NetOutBuffer global_vars {numeric_cast<size_t>(_engine->Settings->Network.NetBufferSize)};
 
@@ -262,6 +262,7 @@ auto Player::CaptureGlobalVars() -> NetOutBuffer
 
     auto global_vars_data {_engine->StoreData(false)};
     global_vars.WritePropsData(*global_vars_data.Data, *global_vars_data.Sizes);
+    _engine->GetOutboundHashes().CollectEntityRefs(*_engine->GetProperties(), false, refs);
 
     return global_vars;
 }
@@ -273,12 +274,15 @@ void Player::Send_LoginSuccess()
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     auto player_data {StoreData(true)};
-    NetOutBuffer global_vars {CaptureGlobalVars()};
+    OutboundRefs refs {};
+    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
+    _engine->GetOutboundHashes().CollectEntityRefs(*GetProperties(), true, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::LoginSuccess};
 
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(GetId());
     out_buf->Push(global_vars.GetData());
     out_buf->WritePropsData(*player_data.Data, *player_data.Sizes);
@@ -313,6 +317,8 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
 
     auto cr_data {cr->StoreData(is_chosen)};
+    OutboundRefs cr_refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*cr->GetProperties(), is_chosen, cr_refs);
 
     auto inv_items {cr->GetInvItems()};
     vector<ptr<const Item>> send_items {};
@@ -328,6 +334,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddCritter};
 
+    NoteOutboundRefs(*out_buf, cr_refs);
     out_buf->Write(cr->GetId());
     out_buf->Write(cr->GetProtoId());
     out_buf->Write(cr->GetHex());
@@ -436,6 +443,8 @@ void Player::Send_LoadMap(nptr<const Map> map)
 
             auto map_data {map->StoreData(false)};
             auto loc_data {loc->StoreData(false)};
+            NoteEntityRefs(*out_buf, map, false);
+            NoteEntityRefs(*out_buf, loc, false);
             out_buf->WritePropsData(*map_data.Data, *map_data.Sizes);
             out_buf->WritePropsData(*loc_data.Data, *loc_data.Sizes);
             SendInnerEntities(*out_buf, loc, false);
@@ -459,11 +468,14 @@ void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const
     auto props {entity->GetProperties()};
     props->ValidateForRawData(prop);
     auto prop_raw_data {props->GetRawData(prop)};
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectPropertyRefs(prop, prop_raw_data, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::Property};
 
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(numeric_cast<uint32_t>(prop_raw_data.size()));
     out_buf->Write(type);
 
@@ -611,6 +623,9 @@ void Player::Send_Action(ptr<const Critter> from_cr, CritterAction action, int32
     nptr<const Critter> source_cr {from_cr};
     bool is_chosen {controlled_cr == source_cr};
 
+    // An observer learns of the item only as far as it can see it on the critter
+    nptr<const Item> sent_item {context_item && (is_chosen || context_item->CanSendItem(true)) ? context_item : nullptr};
+
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterAction};
@@ -618,10 +633,10 @@ void Player::Send_Action(ptr<const Critter> from_cr, CritterAction action, int32
     out_buf->Write(from_cr->GetId());
     out_buf->Write(action);
     out_buf->Write(action_data);
-    out_buf->Write(!!context_item);
+    out_buf->Write(!!sent_item);
 
-    if (context_item) {
-        SendItem(*out_buf, context_item, is_chosen, false, false);
+    if (sent_item) {
+        SendItem(*out_buf, sent_item, is_chosen, false, false);
     }
 }
 
@@ -649,24 +664,27 @@ void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_it
         }
     }
 
-    scoped_lock conn_lock {_connectionLock};
-
-    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMoveItem};
-
     CritterItemSlot moved_item_slot {CritterItemSlot::Inventory};
 
     if (moved_item) {
         moved_item_slot = moved_item->GetCritterSlot();
     }
 
+    // The slot change itself stays public, the item only where an observer can see it
+    nptr<const Item> sent_item {moved_item && (is_chosen || moved_item->CanSendItem(true)) ? moved_item : nullptr};
+
+    scoped_lock conn_lock {_connectionLock};
+
+    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMoveItem};
+
     out_buf->Write(from_cr->GetId());
     out_buf->Write(action);
     out_buf->Write(prev_slot);
     out_buf->Write(moved_item_slot);
-    out_buf->Write(!!moved_item);
+    out_buf->Write(!!sent_item);
 
-    if (moved_item) {
-        SendItem(*out_buf, moved_item, is_chosen, false, false);
+    if (sent_item) {
+        SendItem(*out_buf, sent_item, is_chosen, false, false);
     }
 
     out_buf->Write(numeric_cast<uint32_t>(send_items.size()));
@@ -768,33 +786,21 @@ void Player::Send_InfoMessage(EngineInfoMessage info_message, string_view extra_
     out_buf->Write(extra_text);
 }
 
-void Player::Send_HashList(const_span<string> hash_strings)
-{
-    FO_VALIDATE_ENTITY(NONE);
-
-    scoped_lock conn_lock {_connectionLock};
-
-    if (_connection->IsHardDisconnected() || !_connection->IsHandshakeComplete()) {
-        return;
-    }
-
-    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::HashList};
-
-    out_buf->Write(numeric_cast<uint32_t>(hash_strings.size()));
-
-    for (const auto& hash_string : hash_strings) {
-        out_buf->Write(hash_string);
-    }
-}
-
 void Player::Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data)
 {
     FO_VALIDATE_ENTITY(NONE);
+
+    auto remote_calls {_engine->GetOutboundRemoteCalls()};
+    auto remote_call_it {remote_calls->find(rpc_name)};
+    FO_VERIFY_AND_THROW(remote_call_it != remote_calls->end(), "Outbound remote call is not declared", rpc_name);
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectRemoteCallRefs(remote_call_it->second, rpc_data, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoteCall};
 
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write<hstring>(rpc_name);
     out_buf->Write<int32_t>(numeric_cast<int32_t>(rpc_data.size()));
     out_buf->Push(rpc_data);
@@ -832,11 +838,14 @@ void Player::Send_InitData(const_span<uint8_t> update_desc)
 
     FO_VALIDATE_ENTITY(NONE);
 
-    NetOutBuffer global_vars {CaptureGlobalVars()};
+    OutboundRefs refs {};
+    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::InitData};
+
+    NoteOutboundRefs(*out_buf, refs);
 
     out_buf->Write(numeric_cast<uint32_t>(update_desc.size()));
     out_buf->Push(update_desc);
@@ -932,11 +941,14 @@ void Player::Send_AddCustomEntity(ptr<CustomEntity> entity, bool owned)
     FO_VALIDATE_ENTITY_ACCESS_VALUE(entity);
 
     auto data {entity->StoreData(owned)};
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*entity->GetProperties(), owned, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddCustomEntity};
 
+    NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(entity->GetCustomHolderId());
     out_buf->Write(entity->GetCustomHolderEntry());
     out_buf->Write(entity->GetId());
@@ -964,6 +976,15 @@ void Player::Send_RemoveCustomEntity(ident_t id)
     out_buf->Write(id);
 }
 
+// The client resolves every hash and server text key it receives; the strings and texts it lacks travel ahead of the
+// message that needs them
+void Player::NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const
+{
+    OutboundRefs refs {};
+    _engine->GetOutboundHashes().CollectEntityRefs(*entity->GetProperties(), owned, refs);
+    NoteOutboundRefs(out_buf, refs);
+}
+
 void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities)
 {
     FO_VALIDATE_ENTITY(NONE);
@@ -977,6 +998,7 @@ void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, b
     }
 
     auto item_data {item->StoreData(owned)};
+    NoteEntityRefs(out_buf, item, owned);
     out_buf.WritePropsData(*item_data.Data, *item_data.Sizes);
 
     if (with_inner_entities) {
@@ -1028,6 +1050,7 @@ void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, 
         for (const auto& entity : entities) {
             auto custom_entity {require_refcount_ptr(entity.dyn_cast<CustomEntity>())};
             auto data {custom_entity->StoreData(owned)};
+            NoteEntityRefs(out_buf, custom_entity, owned);
 
             out_buf.Write(custom_entity->GetId());
 

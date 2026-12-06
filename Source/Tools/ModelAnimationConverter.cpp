@@ -558,6 +558,7 @@ auto BuildModelAnimationRigData(ModelAnimationRigArtifacts artifacts, const_span
         ModelAnimationRigClipData& clip {result.Clips.emplace_back()};
         clip.Animation = take_archive_payload(artifact.AnimationMetadata, artifact.AnimationArchive);
         clip.JointRemap = take_archive_payload(artifact.JointRemapMetadata, artifact.JointRemapArchive);
+        clip.Events = std::move(artifact.Events);
     }
 
     map<pair<int32_t, int32_t>, ptr<const ModelAnimationRigBindingSource>> sorted_bindings {};
@@ -809,6 +810,7 @@ static auto BuildModelAnimationClipArtifact(const ModelAnimationSource& animatio
     ModelAnimationClipArtifact result {};
     result.SourceFile = animation.FileName;
     result.ClipName = animation.Name;
+    result.Events = animation.Events;
     ozz::animation::offline::RawAnimation raw_animation {BuildModelAnimationRawAnimation(animation, compatibility_report, canonical_rig, result.JointRemap, nearest_sampling)};
     uint64_t source_signature {HashModelAnimationSource(raw_animation, result.JointRemap)};
 
