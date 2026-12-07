@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"ea4876278bacb80ed1d89bd67b4e25ae14b6bdad17c8abdd827446f64febf5e5"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"b45bd7dd0771483607273f659b9108a7adb5ff5ad3c138bbdaba5d2c4d7c31a5"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -214,7 +214,7 @@ Inspector разбирает значения через ту же систем�
 ## Предметы с геометрией спрайта
 
 Картинка с выпеченной [геометрией спрайта](../../explanation/content-pipeline/baking.md#индекс-геометрии-спрайтов)
-(`GeometryBox` и `[Angle N]` в её `.fofrm`) даёт предмету направление и футпринт, которые
+(`GeometryBox` и `[DirAngle N]` в её `.fofrm`) даёт предмету направление и футпринт, которые
 зависят от `Dir`. Mapper нужен тот же индекс `SpriteGeometry`, что и клиенту, из
 того же бейка. Поворот и направление размещения относятся только к предметам, чья
 картинка имеет геометрию более чем с одним углом; слои и строки Inspector

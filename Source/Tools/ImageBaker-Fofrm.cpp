@@ -211,7 +211,7 @@ namespace ImageBakerFofrm
         const ConfigFile& fofrm {recipe.Values};
 
         FrameCollection collection {context.Resolve(strex(fname).extract_dir().combine_path(recipe.Source).str())};
-        FO_VERIFY_AND_THROW(!collection.Angular, "FOFRM Source cannot forward an Angle descriptor", fname, recipe.Source);
+        FO_VERIFY_AND_THROW(!collection.Angular, "FOFRM Source cannot forward a DirAngle descriptor", fname, recipe.Source);
         collection.NewName = string {fname};
         collection.Effect = recipe.Effect;
 
@@ -320,7 +320,7 @@ namespace ImageBakerFofrm
                 throw ImageBakerException("FOFRM nested image loading failed", fname, names[ref], ex.what());
             }
 
-            FO_VERIFY_AND_THROW(!child.Angular, "FOFRM Frame cannot reference an Angle descriptor", fname, names[ref]);
+            FO_VERIFY_AND_THROW(!child.Angular, "FOFRM Frame cannot reference a DirAngle descriptor", fname, names[ref]);
 
             transforms[ref].Size = sizes[ref];
             auto frames {MaterializeFrames(SelectImageSequence(child, transforms[ref].InputDir, fname), fname)};

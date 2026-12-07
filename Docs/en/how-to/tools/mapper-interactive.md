@@ -206,7 +206,7 @@ For a dynamic item, Inspector also marks stored unsynchronized Common configurat
 ## Sprite geometry items
 
 A picture with baked [sprite geometry](../../explanation/content-pipeline/baking.md#sprite-geometry-index)
-(`GeometryBox` and `[Angle N]` in its `.fofrm`) gives an item a facing and a footprint
+(`GeometryBox` and `[DirAngle N]` in its `.fofrm`) gives an item a facing and a footprint
 that depend on `Dir`. The Mapper needs the same `SpriteGeometry` index as the
 client, from the same bake. Rotation and placement direction apply only to items
 whose picture has geometry with more than one angle; the layers and the inspector

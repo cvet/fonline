@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"43eed3889d1ba7d63e14f03dc0bc9300d0581a7eb419ff4605bf25b77570ff35"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"1f4a20458adb51920d529ab8ef4f94d0f5bc606706ae2244e62a9b0783372dc2"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -103,7 +103,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/RawCopyBaker.*` - копирует выбранные resources без преобразования;
 - `Source/Tools/AudioBaker.*` - проверяет Ogg/Vorbis и преобразует поддерживаемые WAV inputs в общий runtime Vorbis payload, сохраняя authored paths;
 - `Source/Tools/ImageBaker.*` - импортирует image/sprite/frame formats, включая классические Fallout formats и PNG/TGA;
-- `Source/Tools/SpriteGeometryBaker.*` - выпекает `GeometryBox` и секции `[Angle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
+- `Source/Tools/SpriteGeometryBaker.*` - выпекает `GeometryBox` и секции `[DirAngle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` - выпекает shader/effect sources и shader stages;
 - `Source/Tools/ParticleBaker.*` - преобразует native SPARK XML `.spark` в загружаемый из memory `.spk` и компилирует Effekseer XML `.efkproj` в проверенные raw `.efk` (`SKFE`) resources. Авторские runtime binaries `.spk`/`.efk` отклоняются;
 - `Source/Tools/ProtoBaker.*` - выпекает prototype files с metadata/script-aware validation;

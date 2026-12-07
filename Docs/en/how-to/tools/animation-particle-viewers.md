@@ -212,7 +212,7 @@ paths. A meaningful visual review requires a content-bearing project:
 - ParticleViewer needs `FO_SPARK_PARTICLES` and/or
   `FO_EFFEKSEER_PARTICLES`, an authored source included in a particle-baked
   resource pack, and the resulting `.spk` or `.efk`.
-- GeometryViewer needs at least one `.fofrm` with `GeometryBox` and `[Angle N]`
+- GeometryViewer needs at least one `.fofrm` with `GeometryBox` and `[DirAngle N]`
   sections in a resource pack whose `Bakers` list has `SpriteGeometry`, so
   that the baked `SpriteGeometry` index exists.
 
@@ -327,7 +327,7 @@ Those need the Mapper and client scene checks.
 
 ## Geometry review workflow
 
-GeometryViewer shows what the `GeometryBox` and `[Angle N]` sections of a `.fofrm`
+GeometryViewer shows what the `GeometryBox` and `[DirAngle N]` sections of a `.fofrm`
 ([object geometry](../content/image-format.md#object-geometry-and-angles)) and
 the `SpriteGeometry` baker make of a picture, and what the game makes of an item
 prototype whose `PicMap` has such a picture. It reads the baked
@@ -561,7 +561,7 @@ clean-state comparison is required.
 | Particle list is empty | Enable at least one particle backend, include a particle baker, and confirm `.spk`/`.efk` exists in the mounted output. |
 | Particle load fails | Inspect the visible error and log, then check backend capability, dependencies, atlas bounds, and baked format/version. |
 | Seed comparison differs | Pin build/content/backend, fixed timestep/workload, direction, prewarm, scale, and update count before comparing. |
-| Geometry picture list is empty | Add `GeometryBox` and `[Angle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
+| Geometry picture list is empty | Add `GeometryBox` and `[DirAngle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
 | Geometry prototype list is empty or lacks a prototype | The prototype's `PicMap` must be a picture that has geometry. Check the picture on the Pictures tab. |
 | Try-on shows a red message | The input breaks a box rule (a size or the yaw not finite or not positive, a coverage outside `1..100`, a side over 512 units) or the baker rejects the footprint as not connected. The view shows the baked angles meanwhile. |
 | Try-on shows no diff for a prototype | The prototype has a manual `MultihexLines` footprint, which the game uses instead of the box footprint; the panel says so. |
@@ -625,7 +625,7 @@ owning model tests.
 - [Mapper Interactive Manual](mapper-interactive.md#sprite-geometry-items) for
   the geometry layers, Inspector rows, and the hand-over to GeometryViewer.
 - [Image Format](../content/image-format.md#object-geometry-and-angles) for the
-  `GeometryBox` and `[Angle N]` sections that GeometryViewer shows.
+  `GeometryBox` and `[DirAngle N]` sections that GeometryViewer shows.
 - [Model Format](../content/model-format.md) for model composition and baking.
 - [Model Animation](../content/model-animation.md) for animation tuples, aliases, speed,
   and effective duration.

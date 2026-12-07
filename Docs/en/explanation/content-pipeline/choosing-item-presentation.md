@@ -11,7 +11,7 @@ permalink: /Docs/en/explanation/content-pipeline/choosing-item-presentation.html
 A map item such as furniture, a container, a wall, a prop or a parked vehicle needs a picture, a footprint (the hexes it occupies), a draw order against critters and other items, and tool support in the Mapper. The Engine supports two complete ways to provide them. Neither is deprecated and neither is a stepping stone to the other: they suit different items, and one game normally uses both. This page puts the two routes side by side so the choice can be made for a family of items before its first picture is drawn. The linked guides own the syntax and the contracts.
 
 - **Without geometry.** One plain picture per prototype, one prototype per facing, a manual `MultihexLines` or `MultihexMesh` footprint, the prototype `Offset`, and the item drawn as one sprite, with `DrawFlatten`, tiles and drawn footprint copies where they help.
-- **With geometry.** A `.fofrm` picture with `GeometryBox = Width Depth Height [Yaw]` and one `[Angle N]` section per view. The item `Dir` selects the view, the engine computes the footprint and the draw strips, the Mapper rotates the item and shows geometry layers, and GeometryViewer reviews the result.
+- **With geometry.** A `.fofrm` picture with `GeometryBox = Width Depth Height [Yaw]` and one `[DirAngle N]` section per view. The item `Dir` selects the view, the engine computes the footprint and the draw strips, the Mapper rotates the item and shows geometry layers, and GeometryViewer reviews the result.
 
 The Mapper and GeometryViewer show a manual footprint on a geometry item as `Footprint source`: `Manual MultihexLines`.
 
@@ -61,10 +61,10 @@ Both routes give an item a picture, a footprint, a draw order and a place in the
 
 | Axis | Without geometry | With geometry |
 | --- | --- | --- |
-| Picture | A plain `PicMap` image or descriptor per prototype. | One `PicMap = <name>.fofrm` with `GeometryBox` and `[Angle N]` sections, each with its own frame, timing and `Offset`. |
+| Picture | A plain `PicMap` image or descriptor per prototype. | One `PicMap = <name>.fofrm` with `GeometryBox` and `[DirAngle N]` sections, each with its own frame, timing and `Offset`. |
 | Facing | One prototype per facing. A shared parent holds the common properties; each child sets its own `PicMap`, `Offset` and `MultihexLines`. The item `Dir` does not change the picture or the footprint. | One prototype for the family. The item `Dir` (the prototype default, `Map.AddItem` and `Game.MoveItem` with a `dir`, or the Mapper) selects the nearest angle on the circle, a tie going to the smaller angle. |
 | Footprint | Written by hand in `MultihexLines` (and `MultihexMesh`) for each facing prototype. The Engine never compares it with the picture. | Computed by the `SpriteGeometry` baker from the box of every angle and stored in a per-pack index. |
-| `Offset` | The prototype or item `Offset` places the picture. It moves the picture only, never the footprint or the sort hex. | The angle sections place the picture, and the baked `ScreenShift` of the angle is added when the item is drawn. A prototype `Offset` still adds on top. |
+| `Offset` | The prototype or item `Offset` places the picture. It moves the picture only, never the footprint or the sort hex. | The DirAngle sections place the picture, and the baked `ScreenShift` of the angle is added when the item is drawn. A prototype `Offset` still adds on top. |
 | Drawing | One sprite, sorted by the one hex the item stands on. | Vertical strips of the one picture, each sorted and lit by its own footprint hex. |
 
 ### Without geometry
@@ -96,10 +96,10 @@ Each facing is its own prototype with its own picture and footprint. The lines a
 GeometryBox = 64 28 20
 Offset = -32 -40
 
-[Angle 30]
+[DirAngle 30]
 Frame = Bench_30.png
 
-[Angle 90]
+[DirAngle 90]
 Frame = Bench_90.png
 ```
 
@@ -157,7 +157,7 @@ The [Mapper interactive manual](../../how-to/tools/mapper-interactive.md#sprite-
 ## Authoring cost
 
 - **Without geometry:** a picture and a prototype per facing, and an `Offset` and footprint worked out by hand for each. Any picture source is accepted and no box measurement or special baker is needed. Mistakes are visible only by looking at the map: the Engine does not check the footprint against the picture. Adding a facing adds a prototype and its text.
-- **With geometry:** one descriptor per family with a measured `GeometryBox` and one `[Angle N]` section per view, the `SpriteGeometry` baker in the pack, and a coverage threshold (`Baking.FootprintCoverage`) shared by every picture. The prototype, its properties and its text are not duplicated per facing, and a new view adds a section. The baker fails a descriptor whose footprint is not connected, and the viewer shows the footprint, strips and warnings of every angle before a map uses it.
+- **With geometry:** one descriptor per family with a measured `GeometryBox` and one `[DirAngle N]` section per view, the `SpriteGeometry` baker in the pack, and a coverage threshold (`Baking.FootprintCoverage`) shared by every picture. The prototype, its properties and its text are not duplicated per facing, and a new view adds a section. The baker fails a descriptor whose footprint is not connected, and the viewer shows the footprint, strips and warnings of every angle before a map uses it.
 
 ## Switching between the routes
 
@@ -165,7 +165,7 @@ Neither direction is automatic and neither is required.
 
 **Without geometry to geometry.**
 
-1. Author the descriptor with `GeometryBox` and one `[Angle N]` section per facing, add the `SpriteGeometry` baker to the pack and rebake.
+1. Author the descriptor with `GeometryBox` and one `[DirAngle N]` section per facing, add the `SpriteGeometry` baker to the pack and rebake.
 2. Point one prototype's `PicMap` at the descriptor and give it the default `Dir`.
 3. Remove the manual `MultihexLines` from it, unless a hybrid is wanted: a non-empty item value wins over the baked lines. Review merged `MultihexMesh` placements, because the angle's lines are now expanded around every mesh hex.
 4. Move the picture placement into the descriptor `Offset` values; a prototype `Offset` adds on top of the angle's own.
@@ -199,7 +199,7 @@ Neither direction is automatic and neither is required.
 
 ## See also
 
-- [Image and Sprite Formats](../../how-to/content/image-format.md#object-geometry-and-angles) for the `GeometryBox` and `[Angle N]` grammar.
+- [Image and Sprite Formats](../../how-to/content/image-format.md#object-geometry-and-angles) for the `GeometryBox` and `[DirAngle N]` grammar.
 - [Prototype Format](../../how-to/content/prototype-format.md#item-presentation-properties) for the item properties of both routes.
 - [Maps and Movement](../maps-and-movement.md#item-direction-and-footprint) for the footprint and distance rules.
 - [Frontend and Rendering](../rendering/index.md#strips-of-items-with-sprite-geometry) for strips and the draw order.

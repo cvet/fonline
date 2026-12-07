@@ -940,7 +940,7 @@ TEST_CASE("GeometryViewerBoxLineIsReadBackByTheFofrmParser")
         string line {viewer.GetBoxLine()};
         REQUIRE(line.starts_with("GeometryBox = "));
 
-        ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", line + "\n[Angle 30]\nFrame = a.tga\n")};
+        ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", line + "\n[DirAngle 30]\nFrame = a.tga\n")};
         REQUIRE(recipe.Box.has_value());
 
         // The parser normalizes the yaw the way the try-on did, so the two boxes are the same

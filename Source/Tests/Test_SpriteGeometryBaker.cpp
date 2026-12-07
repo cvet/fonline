@@ -112,7 +112,7 @@ static auto MakeGeometryFiles(const vector<pair<string, string>>& packs) -> File
 
 static void AddBenchFofrm(BakerTests::TestRig& rig)
 {
-    rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+    rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
     rig.AddSourceFile("gfx/plain.fofrm", "Frame = a.tga\n");
 }
 
@@ -186,6 +186,16 @@ TEST_CASE("SpriteGeometryIndexFile")
     {
         string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
         text = ReplaceIndexValue(text, "GeometryVersion", "2");
+
+        CHECK_THROWS_AS(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", text), VerificationException);
+    }
+
+    SECTION("RejectsTheKeyWithoutTheDirPrefix")
+    {
+        string text {SpriteGeometryHelper::WriteFile(MakeIndexTestEntries())};
+        size_t position {text.find("DirAngles = ")};
+        REQUIRE(position != string::npos);
+        text.replace(position, string_view {"DirAngles"}.size(), "Angles");
 
         CHECK_THROWS_AS(SpriteGeometryHelper::ReadFile("SpriteGeometry/Test.foinfo", text), VerificationException);
     }
@@ -276,7 +286,7 @@ TEST_CASE("SpriteGeometryBaker")
     SECTION("BakesBoxYawIntoTheIndexAndPlacementsOfTheRotatedBase")
     {
         TestRig rig {};
-        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 40\n[Angle 30]\nFrame = a.tga\n[Angle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 40\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
 
         SpriteGeometryBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -307,7 +317,7 @@ TEST_CASE("SpriteGeometryBaker")
     SECTION("NormalizesBoxYawBeforeTheIndex")
     {
         TestRig rig {};
-        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 -30\n[Angle 30]\nFrame = a.tga\n");
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20 -30\n[DirAngle 30]\nFrame = a.tga\n");
 
         SpriteGeometryBaker baker {rig.MakeContext()};
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
@@ -432,7 +442,7 @@ TEST_CASE("SpriteGeometryBaker")
 
 TEST_CASE("ImageRecipeBoxYaw")
 {
-    static constexpr string_view ANGLES {"\n[Angle 30]\nFrame = a.tga\n"};
+    static constexpr string_view ANGLES {"\n[DirAngle 30]\nFrame = a.tga\n"};
 
     auto parse_box {[](string_view box_value) {
         ImageRecipe recipe {ParseImageRecipe("gfx/bench.fofrm", strex("GeometryBox = {}{}", box_value, ANGLES).str())};

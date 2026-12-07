@@ -838,7 +838,7 @@ auto SpriteGeometryHelper::WriteFile(const vector<SpriteGeometryFileEntry>& entr
         }
 
         AppendGeometryLine(result, "GeometryBox", box_text);
-        AppendGeometryLine(result, "Angles", JoinGeometryValues(angles));
+        AppendGeometryLine(result, "DirAngles", JoinGeometryValues(angles));
         AppendGeometryLine(result, "GroundShifts", JoinGeometryValues(ground_shifts));
         AppendGeometryLine(result, "ScreenShifts", JoinGeometryValues(screen_shifts));
         AppendGeometryLine(result, "LineCounts", JoinGeometryValues(line_counts));
@@ -887,7 +887,7 @@ auto SpriteGeometryHelper::ReadFile(string_view file_name, string_view content) 
         FO_VERIFY_AND_THROW(box.size() == 3 || box.size() == 4, "Sprite geometry box requires three sizes and an optional yaw", file_name, section_name, box.size());
         geometry.Box = {box[0], box[1], box[2], box.size() == 4 ? box[3] : 0.0f};
 
-        vector<int32_t> angles {ParseGeometryInts(values, file_name, section_name, "Angles")};
+        vector<int32_t> angles {ParseGeometryInts(values, file_name, section_name, "DirAngles")};
         vector<float32_t> ground_shifts {ParseGeometryFloats(values, file_name, section_name, "GroundShifts")};
         vector<int32_t> screen_shifts {ParseGeometryInts(values, file_name, section_name, "ScreenShifts")};
         vector<int32_t> line_counts {ParseGeometryInts(values, file_name, section_name, "LineCounts")};

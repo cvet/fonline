@@ -92,7 +92,7 @@ FOFRM uses `ConfigFile`. Names are case-sensitive: `Source`, `Fps`, `Offset`,
 Root is direction 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Use exact one-space names and indexes,
 not degrees; named zero/old Dir forms fail. Object sprites use `GeometryBox` with
-`[Angle N]` sections instead, see [object geometry](#object-geometry-and-angles).
+`[DirAngle N]` sections instead, see [object geometry](#object-geometry-and-angles).
 Names fail before Source/frames; legacy refusals use
 `FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`.
 
@@ -216,17 +216,17 @@ The optional `Yaw` is a finite angle in degrees in the same `mdir` convention
 (clockwise, `0` adds no rotation), so a descriptor without it keeps its meaning.
 It is the constant turn of the box against the facing, for art whose ground
 rectangle stands crooked in the picture. The angle keys stay the facing: the box of
-`[Angle 30]` with `Yaw = 40` stands at 70 degrees, so the footprint, placement,
+`[DirAngle 30]` with `Yaw = 40` stands at 70 degrees, so the footprint, placement,
 strips and the Mapper box layer use the base turned by the sum, while strips stay
 vertical screen columns. The baker normalizes the yaw into `0` up to but excluding
 `360`, so `-30` is stored as `330`.
 
-Each `[Angle N]` section is one view. `N` is a canonical decimal number of
+Each `[DirAngle N]` section is one view. `N` is a canonical decimal number of
 degrees from 0 to 359 in `mdir` terms (0 points up the screen, angles grow
 clockwise), without sign or leading zeros. A descriptor has up to 255 angles,
 all unique, written in any order. The baker sorts them ascending and stores
 them as the directions of one sprite, so the smallest angle becomes direction 0.
-Angle sections take the frame, timing, size and transform keys of direction
+DirAngle sections take the frame, timing, size and transform keys of direction
 sections. Their `Offset` defaults to the root `Offset` and is never carried from
 another angle.
 
@@ -234,26 +234,26 @@ another angle.
 GeometryBox = 64 28 20
 Offset = -32 -40
 
-[Angle 30]
+[DirAngle 30]
 Frame = Bench_30.png
 
-[Angle 90]
+[DirAngle 90]
 Frame = Bench_90.png
 Offset = -30 -38
 
-[Angle 150]
+[DirAngle 150]
 Frame = Bench_150.png
 ```
 
-GeometryBox and Angle sections require each other. They replace the HexDir/SquareDir
+GeometryBox and DirAngle sections require each other. They replace the HexDir/SquareDir
 table, so the two kinds of section cannot share a descriptor, and the root has
 no `Frame`, `Frames` or `Source`. Root `FrameDurations` and `FrameIndices` are
-rejected because only angle sections run the timeline and frame selection. GeometryBox
+rejected because only DirAngle sections run the timeline and frame selection. GeometryBox
 inside a named section, a non-positive size, a non-finite number, more than four
 numbers, a duplicate angle and a non-canonical angle name fail before resolution.
 
 Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
-Angle descriptor fails, because flattening would drop the box and the angles;
+DirAngle descriptor fails, because flattening would drop the box and the angles;
 reference the individual images instead. A descriptor without `GeometryBox` is an
 ordinary picture: an item that uses it is built without geometry, with one
 prototype per facing and a manual `MultihexLines` footprint. That is a complete

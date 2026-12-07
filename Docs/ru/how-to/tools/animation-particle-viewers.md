@@ -5,7 +5,7 @@ locale: ru
 document_id: viewer-tools
 permalink: /Docs/ru/how-to/tools/animation-particle-viewers.html
 ---
-<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"e095032b7df7557ef5550881f0c96878642ef2828c2af57d80ab530644b052e2"} -->
+<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"61972151d6a19efa66ef5f2c0d0c4ea674e991f667444d4c84f19367853fbb35"} -->
 # Просмотр анимации и частиц
 
 > Документация движка по специализированным инструментам AnimationViewer,
@@ -214,7 +214,7 @@ MinimalMultiplayer намеренно не содержит проектных �
 
 - AnimationViewer требует хотя бы один `ProtoCritter` с загружаемым `ModelName`; проверка 3D также требует `FO_ENABLE_3D`.
 - ParticleViewer требует `FO_SPARK_PARTICLES` и/или `FO_EFFEKSEER_PARTICLES`, авторский исходник в запекаемом пакете частиц и полученный `.spk` или `.efk`.
-- GeometryViewer требует хотя бы один `.fofrm` с секциями `GeometryBox` и `[Angle N]` в пакете ресурсов, в списке `Bakers` которого есть `SpriteGeometry`, чтобы существовал запечённый индекс `SpriteGeometry`.
+- GeometryViewer требует хотя бы один `.fofrm` с секциями `GeometryBox` и `[DirAngle N]` в пакете ресурсов, в списке `Bakers` которого есть `SpriteGeometry`, чтобы существовал запечённый индекс `SpriteGeometry`.
 
 ## Процесс проверки анимации
 
@@ -299,7 +299,7 @@ runtime-записями viewer.
 
 ## Процесс проверки геометрии
 
-GeometryViewer показывает, что секции `GeometryBox` и `[Angle N]` файла `.fofrm`
+GeometryViewer показывает, что секции `GeometryBox` и `[DirAngle N]` файла `.fofrm`
 ([геометрия объекта](../content/image-format.md#геометрия-объекта-и-углы)) и
 baker `SpriteGeometry` делают из картинки, и что игра делает из прототипа
 предмета, `PicMap` которого указывает на такую картинку. Он читает запечённый
@@ -536,7 +536,7 @@ Viewer-инструменты сохраняют компоновку и сос�
 | Список частиц пуст | Включите хотя бы один particle backend, добавьте particle baker и убедитесь, что `.spk`/`.efk` присутствует в смонтированном результате. |
 | Частица не загружается | Проверьте видимую ошибку и лог, затем возможности backend, зависимости, границы атласа и запечённый формат/версию. |
 | Сравнение seed расходится | Зафиксируйте сборку, содержимое, backend, постоянный timestep/нагрузку, направление, prewarm, масштаб и число обновлений. |
-| Список картинок геометрии пуст | Добавьте в `.fofrm` секции `GeometryBox` и `[Angle N]`, добавьте `SpriteGeometry` в список `Bakers` его пакета и перезапеките; без индекса у загрузчика нет геометрии для пути. |
+| Список картинок геометрии пуст | Добавьте в `.fofrm` секции `GeometryBox` и `[DirAngle N]`, добавьте `SpriteGeometry` в список `Bakers` его пакета и перезапеките; без индекса у загрузчика нет геометрии для пути. |
 | Список прототипов геометрии пуст или в нём нет прототипа | `PicMap` прототипа должен быть картинкой с геометрией. Проверьте картинку на вкладке Pictures. |
 | Примерка показывает красное сообщение | Ввод нарушает правило бокса (размер или yaw не конечен либо не положителен, покрытие вне `1..100`, сторона больше 512 единиц) либо baker отвергает футпринт как несвязный. Пока вид показывает запечённые углы. |
 | Примерка не показывает разницу для прототипа | У прототипа есть ручной футпринт `MultihexLines`, который игра использует вместо футпринта бокса; панель сообщает об этом. |
@@ -589,7 +589,7 @@ overlays или диагностическую ошибку. Публичные 
 - [Инструменты](../../../Tools.md) для полной карты слоя инструментов.
 - [Инструменты Mapper](mapper.md) для редактирования карт, размещения частиц, редактирования исходников и автоматизации Mapper.
 - [Интерактивное руководство Mapper](mapper-interactive.md#предметы-с-геометрией-спрайта) для слоёв геометрии, строк Inspector и передачи в GeometryViewer.
-- [Формат изображений](../content/image-format.md#геометрия-объекта-и-углы) для секций `GeometryBox` и `[Angle N]`, которые показывает GeometryViewer.
+- [Формат изображений](../content/image-format.md#геометрия-объекта-и-углы) для секций `GeometryBox` и `[DirAngle N]`, которые показывает GeometryViewer.
 - [Формат модели](../content/model-format.md) для композиции и запекания моделей.
 - [Анимация модели](../content/model-animation.md) для кортежей анимаций, aliases, скорости и фактической длительности.
 - [Формат частиц](../content/particle-format.md) для авторинга, запекания, runtime и предпросмотра SPARK/Effekseer в Mapper.

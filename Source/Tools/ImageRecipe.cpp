@@ -10,7 +10,7 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr string_view ANGLE_SECTION_PREFIX {"Angle "};
+static constexpr string_view ANGLE_SECTION_PREFIX {"DirAngle "};
 static constexpr size_t MAX_ANGLE_SECTIONS {255};
 
 static auto ReadAngleSection(string_view section, string_view fname) -> int16_t
@@ -24,7 +24,7 @@ static auto ReadAngleSection(string_view section, string_view fname) -> int16_t
         canonical = parsed.ec == std::errc {} && parsed.ptr == digits.data() + digits.size();
     }
 
-    FO_VERIFY_AND_THROW(canonical && angle >= 0 && angle <= 359, "FOFRM Angle section requires a canonical angle from 0 to 359", fname, section);
+    FO_VERIFY_AND_THROW(canonical && angle >= 0 && angle <= 359, "FOFRM DirAngle section requires a canonical angle from 0 to 359", fname, section);
 
     return numeric_cast<int16_t>(angle);
 }
@@ -92,7 +92,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
         }
 
         if (!valid_section) {
-            throw ImageBakerException("FOFRM section requires HexDir/SquareDir or Angle and a supported nonzero index; direction zero is unnamed", fname, section);
+            throw ImageBakerException("FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed", fname, section);
         }
 
         for (const auto& [key, value] : *entries) {
@@ -134,7 +134,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
     std::ranges::sort(recipe.AngleSections, [](const auto& left, const auto& right) { return left.first < right.first; });
 
     bool unique_angles {std::ranges::adjacent_find(recipe.AngleSections, [](const auto& left, const auto& right) { return left.first == right.first; }) == recipe.AngleSections.end()};
-    FO_VERIFY_AND_THROW(unique_angles, "FOFRM Angle sections require unique angles", fname);
+    FO_VERIFY_AND_THROW(unique_angles, "FOFRM DirAngle sections require unique angles", fname);
 
     bool has_box {fofrm.HasKey("", "GeometryBox")};
     bool has_angles {!recipe.AngleSections.empty()};
@@ -143,12 +143,12 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
         recipe.Box = ReadBox(fofrm.GetAsStr("", "GeometryBox"), fname);
     }
 
-    FO_VERIFY_AND_THROW(!has_box || has_angles, "FOFRM GeometryBox requires at least one Angle section", fname);
-    FO_VERIFY_AND_THROW(!has_angles || !has_direction_sections, "FOFRM Angle sections cannot be combined with direction sections", fname);
-    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "Frame") || fofrm.HasKey("", "Frames") || fofrm.HasKey("", "Source")), "FOFRM Angle sections replace root frames and Source", fname);
-    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "FrameDurations") || fofrm.HasKey("", "FrameIndices")), "FOFRM Angle sections do not accept root FrameDurations or FrameIndices", fname);
-    FO_VERIFY_AND_THROW(!has_angles || has_box, "FOFRM Angle sections require GeometryBox", fname);
-    FO_VERIFY_AND_THROW(recipe.AngleSections.size() <= MAX_ANGLE_SECTIONS, "FOFRM supports at most 255 Angle sections", fname, recipe.AngleSections.size());
+    FO_VERIFY_AND_THROW(!has_box || has_angles, "FOFRM GeometryBox requires at least one DirAngle section", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !has_direction_sections, "FOFRM DirAngle sections cannot be combined with direction sections", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "Frame") || fofrm.HasKey("", "Frames") || fofrm.HasKey("", "Source")), "FOFRM DirAngle sections replace root frames and Source", fname);
+    FO_VERIFY_AND_THROW(!has_angles || !(fofrm.HasKey("", "FrameDurations") || fofrm.HasKey("", "FrameIndices")), "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices", fname);
+    FO_VERIFY_AND_THROW(!has_angles || has_box, "FOFRM DirAngle sections require GeometryBox", fname);
+    FO_VERIFY_AND_THROW(recipe.AngleSections.size() <= MAX_ANGLE_SECTIONS, "FOFRM supports at most 255 DirAngle sections", fname, recipe.AngleSections.size());
 
     if (fofrm.HasKey("", "Effect")) {
         recipe.Effect = string {fofrm.GetAsStr("", "Effect")};

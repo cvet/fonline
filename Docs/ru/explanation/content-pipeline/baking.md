@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"5da7f997021022b6ca763ec908e4cfe9606e082886f746099a1f2cdb6d889d8f"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"b07629fd5e658ea25feeb952d08fdb3b910fb2c6250a7578f2fbd99c5d4b3477"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -503,7 +503,7 @@ Discovery model-info регистрирует пути выходов без п�
 пикселей. Его может выбрать любой пак; поведение не ветвится по `PackName`.
 Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `GeometryBox`; yaw
 бокса, если он задан, прибавляется к углу каждой секции.
-Для каждой секции `[Angle N]` он ищет сдвиги основания бокса внутри исходной
+Для каждой секции `[DirAngle N]` он ищет сдвиги основания бокса внутри исходной
 клетки относительно главного гекса: центр клетки, её вершины, середины рёбер,
 общих с соседом, и сетку с шагом в одну восьмую `GameSettings::MAP_HEX_WIDTH`.
 Для одного сдвига он измеряет долю каждой ближней клетки, покрытую основанием.
@@ -526,7 +526,7 @@ Baker разбирает каждый `.fofrm` своего пака и проп
 `GeometryBox` — это `Width Depth Height`, за которыми идёт нормализованный `Yaw`, только когда
 он не равен `0`; поэтому индекс боксов без yaw совпадает с записанным до появления
 yaw, а читатель принимает обе формы. Основание каждого угла повёрнуто на угол плюс
-yaw бокса. `Angles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
+yaw бокса. `DirAngles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
 относительно главного гекса в наземных единицах и в пикселях спрайта.
 `LineCounts` и `Lines` несут `MultihexLines` угла — футпринт относительно главного
 гекса. `StripCounts`, `StripCuts` и `StripHexes` описывают вертикальные экранные
