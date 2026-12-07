@@ -77,6 +77,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         };
 
         class InstanceState;
+        class EntityAccess;
 
         class Writer
         {
@@ -456,8 +457,8 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         return "EventPriority";
     }
 
-    // Reference to an engine entity; a non-null wrapper holds one engine reference. Wrappers must not outlive the
-    // library instance: keep them in locals and callback captures, never in static storage
+    // Engine entity reference kept in locals and callback captures, never in static storage. Every member name beside
+    // the identity queries below belongs to the generated API, so reference plumbing lives in Detail::EntityAccess
     class Entity
     {
     public:
@@ -492,30 +493,27 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         ~Entity() { Release(); }
 
-        // Takes over the reference the host handed out together with the handle
-        static auto Adopt(Detail::InstanceState* instance, FONativeEntity handle) noexcept -> Entity
-        {
-            Entity entity {};
-
-            if (handle != nullptr) {
-                entity._instance = instance;
-                entity._handle = handle;
-            }
-
-            return entity;
-        }
-
-        // Adds an own reference to a handle the host only lends
-        static auto Borrow(Detail::InstanceState* instance, FONativeEntity handle) noexcept -> Entity
-        {
-            Entity entity {Adopt(instance, handle)};
-            entity.AddRef();
-            return entity;
-        }
-
         explicit operator bool() const noexcept { return _handle != nullptr; }
-        [[nodiscard]] auto GetHandle() const noexcept -> FONativeEntity { return _handle; }
-        [[nodiscard]] auto GetInstance() const noexcept -> Detail::InstanceState* { return _instance; }
+
+        [[nodiscard]] auto GetId() const -> uint64_t { return GetInfo().Id; }
+        [[nodiscard]] auto GetProtoId() const -> HString { return HString {GetInfo().ProtoId}; }
+        [[nodiscard]] auto GetTypeName() const -> HString { return HString {GetInfo().TypeName}; }
+        [[nodiscard]] auto IsDestroying() const -> bool { return GetInfo().IsDestroying != 0; }
+        [[nodiscard]] auto IsDestroyed() const -> bool { return GetInfo().IsDestroyed != 0; }
+
+        // The engine name of the entity, as its logs print it
+        [[nodiscard]] auto GetName() const -> std::string
+        {
+            const FONativeScriptHostApi* host {GetHost()};
+            Detail::BufferSink sink {};
+            Detail::CheckHost(host, host->GetEntityName(host->Host, _handle, sink.Get()));
+            return sink.GetText();
+        }
+
+        friend auto operator==(const Entity& left, const Entity& right) noexcept -> bool { return left._handle == right._handle; }
+
+    private:
+        friend class Detail::EntityAccess;
 
         [[nodiscard]] auto GetHost() const -> const FONativeScriptHostApi*
         {
@@ -534,15 +532,6 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             return info;
         }
 
-        [[nodiscard]] auto GetId() const -> uint64_t { return GetInfo().Id; }
-        [[nodiscard]] auto GetProtoId() const -> HString { return HString {GetInfo().ProtoId}; }
-        [[nodiscard]] auto GetTypeName() const -> HString { return HString {GetInfo().TypeName}; }
-        [[nodiscard]] auto IsDestroying() const -> bool { return GetInfo().IsDestroying != 0; }
-        [[nodiscard]] auto IsDestroyed() const -> bool { return GetInfo().IsDestroyed != 0; }
-
-        friend auto operator==(const Entity& left, const Entity& right) noexcept -> bool { return left._handle == right._handle; }
-
-    private:
         void AddRef() const noexcept
         {
             if (_handle != nullptr && _instance != nullptr) {
@@ -574,6 +563,36 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
     namespace Detail
     {
+        // Reference plumbing of entity wrappers for the SDK and the generated API
+        class EntityAccess final
+        {
+        public:
+            // Takes over the reference the host handed out together with the handle
+            static auto Adopt(InstanceState* instance, FONativeEntity handle) noexcept -> Entity
+            {
+                Entity entity {};
+
+                if (handle != nullptr) {
+                    entity._instance = instance;
+                    entity._handle = handle;
+                }
+
+                return entity;
+            }
+
+            // Adds an own reference to a handle the host only lends
+            static auto Borrow(InstanceState* instance, FONativeEntity handle) noexcept -> Entity
+            {
+                Entity entity {Adopt(instance, handle)};
+                entity.AddRef();
+                return entity;
+            }
+
+            [[nodiscard]] static auto GetHandle(const Entity& entity) noexcept -> FONativeEntity { return entity._handle; }
+            [[nodiscard]] static auto GetInstance(const Entity& entity) noexcept -> InstanceState* { return entity._instance; }
+            [[nodiscard]] static auto GetHost(const Entity& entity) -> const FONativeScriptHostApi* { return entity.GetHost(); }
+        };
+
         template<typename T>
         struct IsVector : std::false_type
         {
@@ -653,7 +672,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 writer.WritePod<uint64_t>(value.GetHash());
             }
             else if constexpr (std::is_base_of_v<Entity, T>) {
-                writer.WritePod<uint64_t>(HandleToWire(value.GetHandle()));
+                writer.WritePod<uint64_t>(HandleToWire(EntityAccess::GetHandle(value)));
             }
             else if constexpr (IsScriptFunc<T>::value) {
                 writer.WritePod<uint64_t>(HandleToWire(value.GetHandle()));
@@ -700,7 +719,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             }
             else if constexpr (std::is_base_of_v<Entity, T>) {
                 auto handle {WireToHandle<FONativeEntity>(reader.ReadPod<uint64_t>())};
-                Entity entity {reader.AdoptsEntities() ? Entity::Adopt(reader.GetInstance(), handle) : Entity::Borrow(reader.GetInstance(), handle)};
+                Entity entity {reader.AdoptsEntities() ? EntityAccess::Adopt(reader.GetInstance(), handle) : EntityAccess::Borrow(reader.GetInstance(), handle)};
                 value = T {std::move(entity)};
             }
             else if constexpr (IsScriptFunc<T>::value) {
@@ -922,11 +941,11 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         template<typename T>
         auto GetProperty(const Entity& entity, int32_t property_id) -> T
         {
-            const FONativeScriptHostApi* host {entity.GetHost()};
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
             BufferSink sink {};
-            CheckHost(host, host->GetProperty(host->Host, entity.GetHandle(), property_id, sink.Get()));
+            CheckHost(host, host->GetProperty(host->Host, EntityAccess::GetHandle(entity), property_id, sink.Get()));
 
-            Reader reader {entity.GetInstance(), sink.GetData().data(), sink.GetData().size(), true};
+            Reader reader {EntityAccess::GetInstance(entity), sink.GetData().data(), sink.GetData().size(), true};
             T value = Read<T>(reader);
             reader.VerifyEnd();
             return value;
@@ -935,24 +954,24 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         template<typename T>
         void SetProperty(const Entity& entity, int32_t property_id, const T& value)
         {
-            const FONativeScriptHostApi* host {entity.GetHost()};
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
             Writer writer {};
             Encode(writer, value);
-            CheckHost(host, host->SetProperty(host->Host, entity.GetHandle(), property_id, writer.GetBuffer()));
+            CheckHost(host, host->SetProperty(host->Host, EntityAccess::GetHandle(entity), property_id, writer.GetBuffer()));
         }
 
         // Mutable arguments arrive as std::reference_wrapper and receive the values the engine wrote back
         template<typename R, typename... Args>
         auto CallMethod(const Entity& self, int32_t method_id, const Args&... args) -> R
         {
-            const FONativeScriptHostApi* host {self.GetHost()};
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(self)};
             Writer writer {};
             (EncodeArg(writer, args), ...);
 
             BufferSink sink {};
-            CheckHost(host, host->CallMethod(host->Host, method_id, self.GetHandle(), writer.GetBuffer(), sink.Get()));
+            CheckHost(host, host->CallMethod(host->Host, method_id, EntityAccess::GetHandle(self), writer.GetBuffer(), sink.Get()));
 
-            Reader reader {self.GetInstance(), sink.GetData().data(), sink.GetData().size(), true};
+            Reader reader {EntityAccess::GetInstance(self), sink.GetData().data(), sink.GetData().size(), true};
 
             if constexpr (std::is_void_v<R>) {
                 (DecodeMutable(reader, args), ...);
@@ -972,7 +991,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             using Result = std::invoke_result_t<Fn&, HandlerArgs...>;
             static_assert(std::is_void_v<Result> || std::is_same_v<Result, EventResult>, "Native event handlers return void or EventResult");
 
-            const FONativeScriptHostApi* host {owner.GetHost()};
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(owner)};
             CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
                 if constexpr (std::is_void_v<Result>) {
                     (void)writer;
@@ -983,29 +1002,29 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 }
             }};
 
-            CallbackShell* shell {owner.GetInstance()->MakeShell(std::move(func))};
+            CallbackShell* shell {EntityAccess::GetInstance(owner)->MakeShell(std::move(func))};
             uint64_t subscription {0};
             int32_t has_result {std::is_void_v<Result> ? 0 : 1};
-            CheckHost(host, host->SubscribeEvent(host->Host, owner.GetHandle(), event_id, static_cast<int32_t>(priority), has_result, &InvokeShell, shell, &ReleaseShell, &subscription));
+            CheckHost(host, host->SubscribeEvent(host->Host, EntityAccess::GetHandle(owner), event_id, static_cast<int32_t>(priority), has_result, &InvokeShell, shell, &ReleaseShell, &subscription));
             return subscription;
         }
 
         template<typename... Args>
         auto FireEvent(const Entity& owner, int32_t event_id, const Args&... args) -> bool
         {
-            const FONativeScriptHostApi* host {owner.GetHost()};
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(owner)};
             Writer writer {};
             (Encode(writer, args), ...);
 
             int32_t stopped {0};
-            CheckHost(host, host->FireEvent(host->Host, owner.GetHandle(), event_id, writer.GetBuffer(), &stopped));
+            CheckHost(host, host->FireEvent(host->Host, EntityAccess::GetHandle(owner), event_id, writer.GetBuffer(), &stopped));
             return stopped != 0;
         }
 
         inline void UnsubscribeEvent(const Entity& owner, int32_t event_id, uint64_t subscription)
         {
-            const FONativeScriptHostApi* host {owner.GetHost()};
-            CheckHost(host, host->UnsubscribeEvent(host->Host, owner.GetHandle(), event_id, subscription));
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(owner)};
+            CheckHost(host, host->UnsubscribeEvent(host->Host, EntityAccess::GetHandle(owner), event_id, subscription));
         }
 
         inline auto GetSettingText(InstanceState* instance, int32_t setting_id) -> std::string
@@ -1225,7 +1244,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 const FONativeScriptHostApi* host {GetHost()};
                 Writer writer {};
                 (Encode(writer, args), ...);
-                CheckHost(host, host->SendRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), caller.GetHandle(), writer.GetBuffer()));
+                CheckHost(host, host->SendRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), EntityAccess::GetHandle(caller), writer.GetBuffer()));
             }
 
             // Runs the bound handler of an inbound call in-process, as if the network delivered it
@@ -1235,7 +1254,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 const FONativeScriptHostApi* host {GetHost()};
                 Writer writer {};
                 (Encode(writer, args), ...);
-                CheckHost(host, host->LoopbackRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), caller.GetHandle(), writer.GetBuffer()));
+                CheckHost(host, host->LoopbackRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), EntityAccess::GetHandle(caller), writer.GetBuffer()));
             }
 
         protected:
@@ -1244,7 +1263,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 const FONativeScriptHostApi* host {GetHost()};
                 FONativeEntity handle {};
                 CheckHost(host, host->GetGlobalEntity(host->Host, &handle));
-                return Entity::Adopt(_state.get(), handle);
+                return EntityAccess::Adopt(_state.get(), handle);
             }
 
         private:
@@ -1337,3 +1356,16 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         }
     }
 }
+
+// Hashed containers key a hashed string by its hash and an entity wrapper by its handle, as equality compares them
+template<>
+struct std::hash<NativeApi::HString>
+{
+    auto operator()(const NativeApi::HString& value) const noexcept -> size_t { return std::hash<uint64_t> {}(value.GetHash()); }
+};
+
+template<std::derived_from<NativeApi::Entity> T>
+struct std::hash<T>
+{
+    auto operator()(const T& entity) const noexcept -> size_t { return std::hash<FONativeEntity> {}(NativeApi::Detail::EntityAccess::GetHandle(entity)); }
+};

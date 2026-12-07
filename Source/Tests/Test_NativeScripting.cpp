@@ -37,7 +37,8 @@ namespace NativeScriptingTests
 {
     using ::NativeScriptingTests::SdkProbeKind;
 
-    // Server metadata of a project that declares an enum, a script setting, two properties and two remote calls of its own
+    // Server metadata of a project that declares an enum, a script setting, properties with a component and two remote calls
+    // of its own; the property named Name meets NativeApi::Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
@@ -45,7 +46,14 @@ namespace NativeScriptingTests
             BakerTests::MakeMetadataBlob({
                 {"Enum", {{"NativeTestKind", "int16", "Small", "-2", "Large", "700"}}},
                 {"Setting", {{"NativeTest.Magic", "int32"}}},
-                {"Property", {{"Critter", "Server", "int32", "NativeTestCounter", "Mutable"}, {"Critter", "Server", "string[]", "NativeTestLabels", "Mutable"}}},
+                {"Property",
+                    {
+                        {"Critter", "Server", "int32", "NativeTestCounter", "Mutable"},
+                        {"Critter", "Server", "string[]", "NativeTestLabels", "Mutable"},
+                        {"Critter", "Server", "string", "Name", "Mutable"},
+                        {"Critter", "Server", "bool", "NativeTestRole", "Component"},
+                        {"Critter", "Server", "int32", "NativeTestRole.Level", "Mutable"},
+                    }},
                 {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}}},
             }));
 
@@ -139,6 +147,10 @@ namespace NativeScriptingTests
 
         probe.Log.emplace_back(join_func({"x", "y"}, hashed));
 
+        // Hashed containers key a hashed string the way its equality compares it
+        std::unordered_set<NativeApi::HString> keys {hashed, hashed, NativeApi::HString {}};
+        probe.Log.emplace_back(std::to_string(keys.size()));
+
         // A failure inside a library callback reaches the caller as a script error with the library message
         auto failing_func {context.MakeScriptFunc("NativeProbe::Fail", [](int32_t value) -> int32_t {
             if (value > 0) {
@@ -215,6 +227,17 @@ TEST_CASE("NativeScriptManifest", "[native][scripting]")
         CHECK(NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestCounter"));
         CHECK(NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestLabels"));
 
+        // A component marker joins as a read-only flag, its members as ordinary properties
+        nptr<const NativeScriptManifestProperty> component {NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestRole")};
+        REQUIRE(component);
+        CHECK(component->IsComponent);
+        CHECK_FALSE(component->Writable);
+
+        nptr<const NativeScriptManifestProperty> component_member {NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestRole.Level")};
+        REQUIRE(component_member);
+        CHECK_FALSE(component_member->IsComponent);
+        CHECK(component_member->Writable);
+
         // Script and engine settings alike are configuration the library reads but never writes
         auto setting {std::ranges::find_if(manifest.Settings, [](const NativeScriptManifestSetting& entry) { return entry.Name == "NativeTest.Magic"; })};
         REQUIRE(setting != manifest.Settings.end());
@@ -272,6 +295,50 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find(strex("ManifestHash {{0x{:016x}ULL}}", manifest.Hash).str()) != string::npos);
     }
 
+    SECTION("Every manifest member gets a name in the API")
+    {
+        string api {GenerateNativeScriptApi(engine, manifest)};
+
+        // A component marker reads as Has<Component>(), its members carry the component name
+        CHECK(api.find("[[nodiscard]] auto HasNativeTestRole() const -> bool;") != string::npos);
+        CHECK(api.find("SetNativeTestRole(") == string::npos);
+        CHECK(api.find("[[nodiscard]] auto GetNativeTestRole_Level() const -> int32_t;") != string::npos);
+        CHECK(api.find("void SetNativeTestRole_Level(const int32_t& value) const;") != string::npos);
+
+        // A property accessor yields its name to an Entity member or an engine method and takes the Property suffix
+        CHECK(api.find("[[nodiscard]] auto GetNameProperty() const -> std::string;") != string::npos);
+        CHECK(api.find("void SetName(const std::string& value) const;") != string::npos);
+        CHECK(api.find("void SetDirProperty(const NativeApi::mdir& value) const;") != string::npos);
+        CHECK(api.find("auto SetDir(") != string::npos);
+        CHECK(api.find("is not generated") == string::npos);
+    }
+
+    SECTION("A member the API can't name fails the generation")
+    {
+        nptr<const NativeScriptManifestProperty> counter {NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestCounter")};
+        REQUIRE(counter);
+
+        NativeScriptManifest broken {manifest};
+        broken.Properties.emplace_back(*counter);
+        CHECK_THROWS_AS(GenerateNativeScriptApi(engine, broken), NativeScriptBakerException);
+    }
+
+    SECTION("Engine value types keep their arithmetic")
+    {
+        string api {GenerateNativeScriptApi(engine, manifest)};
+
+        CHECK(api.find("friend constexpr auto operator+(const ipos& left, const ipos& right) noexcept -> ipos { return ipos {static_cast<int32_t>(left.x + right.x), static_cast<int32_t>(left.y + right.y)}; }") != string::npos);
+        CHECK(api.find("friend constexpr auto operator*=(fsize& left, float right) noexcept -> fsize& { return left = left * right; }") != string::npos);
+        CHECK(api.find("friend constexpr auto operator-(const nanotime& left, const nanotime& right) noexcept -> timespan") != string::npos);
+        CHECK(api.find("return synctime {((left.value * 1000000) + right.value) / 1000000}; }") != string::npos);
+        CHECK(api.find("constexpr auto ToTimespan(const std::chrono::duration<Rep, Period>& duration) noexcept -> timespan") != string::npos);
+
+        // The time points reference a complete timespan; map coordinates stay without arithmetic
+        CHECK(api.find("struct timespan\n") < api.find("struct nanotime\n"));
+        CHECK(api.find("struct timespan\n") < api.find("struct synctime\n"));
+        CHECK(api.find("operator+(const mpos& left") == string::npos);
+    }
+
     SECTION("The entry runs Common modules first and names its build")
     {
         vector<NativeScriptModuleSource> modules {
@@ -322,13 +389,14 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
             NativeScriptBackend backend {&engine, nullptr, manifest};
             backend.Start(module_info, "probe");
 
-            REQUIRE(probe.Log.size() == 6);
+            REQUIRE(probe.Log.size() == 7);
             CHECK(probe.Log[0] == "NativeProbe::Name");
             CHECK(probe.Log[1] == "736");
             CHECK(probe.Log[2] == "-2");
             CHECK(probe.Log[3] == "x1y1");
-            CHECK(probe.Log[4].find("Probe callback refused 7") != std::string::npos);
-            CHECK(probe.Log[5] == "2");
+            CHECK(probe.Log[4] == "2");
+            CHECK(probe.Log[5].find("Probe callback refused 7") != std::string::npos);
+            CHECK(probe.Log[6] == "2");
             CHECK_FALSE(probe.ShutdownCalled);
             CHECK_FALSE(probe.StateReleased);
         }

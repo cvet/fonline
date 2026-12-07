@@ -34,6 +34,8 @@ struct NativeScriptManifestProperty
     ComplexTypeDesc Type {};
     ptr<const Property> Prop;
     bool Writable {};
+    // A component marker: a read-only bool telling whether the entity carries the component
+    bool IsComponent {};
 };
 
 struct NativeScriptManifestMethod

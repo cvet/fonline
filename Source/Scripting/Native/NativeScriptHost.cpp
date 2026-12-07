@@ -33,6 +33,7 @@ static auto HostGetGlobalEntity(void* host, FONativeEntity* entity) noexcept -> 
 static void HostAddEntityRef(void* host, FONativeEntity entity) noexcept;
 static void HostReleaseEntityRef(void* host, FONativeEntity entity) noexcept;
 static auto HostGetEntityInfo(void* host, FONativeEntity entity, FONativeEntityInfo* info) noexcept -> int32_t;
+static auto HostGetEntityName(void* host, FONativeEntity entity, FONativeSink* name) noexcept -> int32_t;
 static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result) noexcept -> int32_t;
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t;
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
@@ -146,6 +147,7 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.AddEntityRef = &HostAddEntityRef;
     _api.ReleaseEntityRef = &HostReleaseEntityRef;
     _api.GetEntityInfo = &HostGetEntityInfo;
+    _api.GetEntityName = &HostGetEntityName;
     _api.GetProperty = &HostGetProperty;
     _api.SetProperty = &HostSetProperty;
     _api.CallMethod = &HostCallMethod;
@@ -227,6 +229,11 @@ auto NativeScriptHost::GetEntityInfo(ptr<const Entity> entity) const -> FONative
     }
 
     return info;
+}
+
+auto NativeScriptHost::GetEntityName(ptr<const Entity> entity) const -> string
+{
+    return string {entity->GetName()};
 }
 
 auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>
@@ -756,6 +763,14 @@ static auto HostGetEntityInfo(void* host, FONativeEntity entity, FONativeEntityI
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(info != nullptr, "Native script entity info output is null");
         *info = self->GetEntityInfo(RequireEntity(entity));
+    });
+}
+
+static auto HostGetEntityName(void* host, FONativeEntity entity, FONativeSink* name) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        string text {self->GetEntityName(RequireEntity(entity))};
+        WriteSink(name, {make_ptr(text.data()).reinterpret_as<const uint8_t>().get(), text.size()});
     });
 }
 

@@ -68,6 +68,7 @@ public:
 
     auto AcquireGlobalEntity() -> ptr<Entity>;
     auto GetEntityInfo(ptr<const Entity> entity) const -> FONativeEntityInfo;
+    auto GetEntityName(ptr<const Entity> entity) const -> string;
 
     auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
     void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);

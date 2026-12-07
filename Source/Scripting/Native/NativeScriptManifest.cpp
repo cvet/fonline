@@ -302,7 +302,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         for (size_t prop_index {0}; prop_index < registrar->GetPropertiesCount(); prop_index++) {
             nptr<const Property> prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(prop_index))};
 
-            if (!prop || prop->IsDisabled() || prop->IsComponentItself()) {
+            if (!prop || prop->IsDisabled()) {
                 continue;
             }
 
@@ -318,8 +318,9 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             entry.Owner = type_name;
             entry.Name = prop->GetName();
             entry.Type = std::move(prop_type);
-            entry.Writable = prop->IsMutable() || prop->IsCoreProperty();
-            MixManifestHash(hash, "property");
+            entry.IsComponent = prop->IsComponentItself();
+            entry.Writable = !entry.IsComponent && (prop->IsMutable() || prop->IsCoreProperty());
+            MixManifestHash(hash, entry.IsComponent ? "component" : "property");
             MixManifestHash(hash, entry.Owner);
             MixManifestHash(hash, entry.Name);
             MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));

@@ -28,8 +28,12 @@ constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "N
 // Names the SDK declares in namespace NativeApi, plus the generated role services
 constexpr auto NATIVE_SCRIPT_RESERVED_TYPE_NAMES {std::to_array<string_view>({"Detail", "Entity", "EntityEvent", "EventPriority", "EventResult", "GlobalEvent", "HString", "ModuleContext", "ScriptError", "ScriptFunc", "Settings"})};
 
-// Public members of NativeApi::Entity, which a generated member of the same name would hide
-constexpr auto NATIVE_SCRIPT_ENTITY_MEMBER_NAMES {std::to_array<string_view>({"Adopt", "Borrow", "GetHandle", "GetHost", "GetId", "GetInfo", "GetInstance", "GetProtoId", "GetTypeName", "IsDestroyed", "IsDestroying"})};
+// Public members of NativeApi::Entity and its injected class name, which a generated member of the same name would hide
+constexpr auto NATIVE_SCRIPT_ENTITY_MEMBER_NAMES {std::to_array<string_view>({"Entity", "GetId", "GetName", "GetProtoId", "GetTypeName", "IsDestroyed", "IsDestroying"})};
+
+// Engine value types whose arithmetic the generated API mirrors: componentwise vectors and time values
+constexpr auto NATIVE_SCRIPT_VECTOR_VALUE_TYPES {std::to_array<string_view>({"fpos", "fsize", "ipos", "ipos16", "ipos8", "isize"})};
+constexpr int64_t NATIVE_SCRIPT_SYNC_TIME_RESOLUTION {1000000};
 
 constexpr auto CPP_KEYWORDS {std::to_array<string_view>({"alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if", "import", "inline", "int", "long", "module", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq", "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed", "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq"})};
 
@@ -43,6 +47,7 @@ struct NativeScriptClassText
     vector<string> Operations {};
     vector<string> Definitions {};
     unordered_set<string> Signatures {};
+    unordered_set<string> CallableNames {};
 };
 
 static auto MakeCppIdentifier(string_view name) -> string;
@@ -52,11 +57,15 @@ static auto MakeCppEnumValue(const BaseTypeDesc& underlying, int32_t value) -> s
 static auto MakeCppSettingType(string_view type_name) -> optional<string>;
 static auto MakeCppParams(const vector<ArgDesc>& args, bool allow_mutable, string_view receiver_name) -> pair<string, string>;
 static auto JoinCppParamTypes(const vector<ArgDesc>& args) -> string;
-static auto TryAddMember(NativeScriptClassText& cls, vector<string>& block, string_view name, string_view param_types) -> bool;
+static auto IsEntityMemberName(const NativeScriptClassText& cls, string_view name) -> bool;
+static void AddMember(NativeScriptClassText& cls, string_view name, string_view param_types);
+static auto MakeAccessorName(const NativeScriptClassText& cls, string_view prefix, string_view prop_name) -> string;
 static void CheckGeneratedTypeName(string_view name, unordered_set<string>& type_names);
 static auto FindSdkEnumEntries(string_view enum_name) -> optional<vector<pair<int32_t, string>>>;
 static void AppendEnums(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
 static void AppendValueType(string& out, const EngineMetadata& meta, const string& name, unordered_set<string>& emitted, unordered_set<string>& type_names);
+static void AppendValueTypeOperators(string& out, string_view name, const StructLayoutDesc& layout);
+static void AppendTimeHelpers(string& out);
 static void AppendValueTypes(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
 static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names) -> map<string, NativeScriptClassText>;
 static void AppendClass(string& out, const NativeScriptClassText& cls);
@@ -785,20 +794,37 @@ static auto JoinCppParamTypes(const vector<ArgDesc>& args) -> string
     return strex(", ").join(types).str();
 }
 
-// Two members with one name and parameter list can't coexist; the first one wins and the rest are reported in the
-// block of the class where the member would stand
-static auto TryAddMember(NativeScriptClassText& cls, vector<string>& block, string_view name, string_view param_types) -> bool
+static auto IsEntityMemberName(const NativeScriptClassText& cls, string_view name) -> bool
 {
-    if (std::ranges::find(NATIVE_SCRIPT_ENTITY_MEMBER_NAMES, name) != NATIVE_SCRIPT_ENTITY_MEMBER_NAMES.end() || name == cls.Name) {
-        block.emplace_back(strex("        // {}({}) is not generated: NativeApi::Entity or the class itself uses the name\n", name, param_types).str());
-        return false;
+    return std::ranges::find(NATIVE_SCRIPT_ENTITY_MEMBER_NAMES, name) != NATIVE_SCRIPT_ENTITY_MEMBER_NAMES.end() || name == MakeCppIdentifier(cls.Name);
+}
+
+// The generated API carries every member of the manifest, so a member it can't name fails the bake
+static void AddMember(NativeScriptClassText& cls, string_view name, string_view param_types)
+{
+    string signature {strex("{}({})", name, param_types).str()};
+
+    if (IsEntityMemberName(cls, name)) {
+        throw NativeScriptBakerException("Generated member would hide a NativeApi::Entity member or the class name", cls.Name, signature);
     }
-    if (!cls.Signatures.emplace(strex("{}({})", name, param_types).str()).second) {
-        block.emplace_back(strex("        // {}({}) is not generated: another member has the same signature\n", name, param_types).str());
-        return false;
+    if (!cls.Signatures.emplace(signature).second) {
+        throw NativeScriptBakerException("Generated members of one class share a signature", cls.Name, signature);
+    }
+}
+
+// A property accessor yields its name to an Entity member, a method or an event and takes the `Property` suffix
+static auto MakeAccessorName(const NativeScriptClassText& cls, string_view prefix, string_view prop_name) -> string
+{
+    string name {strex("{}{}", prefix, prop_name).str()};
+
+    if (IsEntityMemberName(cls, name) || cls.CallableNames.contains(name)) {
+        name += "Property";
+    }
+    if (cls.CallableNames.contains(name)) {
+        throw NativeScriptBakerException("Property accessor collides with a generated method or event under both names", cls.Name, name);
     }
 
-    return true;
+    return name;
 }
 
 static void CheckGeneratedTypeName(string_view name, unordered_set<string>& type_names)
@@ -881,11 +907,15 @@ static void AppendValueType(string& out, const EngineMetadata& meta, const strin
 
     const StructLayoutDesc& layout {meta.GetStructLayouts().at(name)};
 
-    // A nested value type has to be complete before the field that holds it
+    // A nested value type has to be complete before the field that holds it, a timespan before the time points
     for (const FieldDesc& field : layout.Fields) {
         if (field.Type.IsStruct) {
             AppendValueType(out, meta, field.Type.Name, emitted, type_names);
         }
+    }
+
+    if (name == "nanotime" || name == "synctime") {
+        AppendValueType(out, meta, "timespan", emitted, type_names);
     }
 
     string cpp_name {MakeCppIdentifier(name)};
@@ -900,7 +930,12 @@ static void AppendValueType(string& out, const EngineMetadata& meta, const strin
 
     out += "\n";
     out += strex("        friend auto operator<=>(const {}& left, const {}& right) = default;\n", cpp_name, cpp_name).str();
+    AppendValueTypeOperators(out, name, layout);
     out += "    };\n\n";
+
+    if (name == "timespan") {
+        AppendTimeHelpers(out);
+    }
 
     out += strex("    inline void EncodeValue(Detail::Writer& writer, const {}& value)\n", cpp_name).str();
     out += "    {\n";
@@ -921,6 +956,104 @@ static void AppendValueType(string& out, const EngineMetadata& meta, const strin
     out += strex("    constexpr auto NativeTypeName(Detail::TypeTag<{}> /*tag*/) noexcept -> std::string_view\n", cpp_name).str();
     out += "    {\n";
     out += strex("        return \"{}\";\n", name).str();
+    out += "    }\n\n";
+}
+
+// Hidden friends that mirror the engine arithmetic of the type; the generator knows these types by name and layout
+static void AppendValueTypeOperators(string& out, string_view name, const StructLayoutDesc& layout)
+{
+    bool is_vector {std::ranges::find(NATIVE_SCRIPT_VECTOR_VALUE_TYPES, name) != NATIVE_SCRIPT_VECTOR_VALUE_TYPES.end()};
+    bool is_time {name == "timespan" || name == "nanotime" || name == "synctime"};
+
+    if (!is_vector && !is_time) {
+        return;
+    }
+
+    string type {MakeCppIdentifier(name)};
+
+    if (is_time) {
+        if (layout.Fields.size() != 1 || layout.Fields.front().Name != "value" || !layout.Fields.front().Type.IsInt64) {
+            throw NativeScriptBakerException("Engine time type changed its layout; update its native script arithmetic", name);
+        }
+
+        out += "\n";
+
+        if (name == "timespan") {
+            out += "        friend constexpr auto operator+(const timespan& left, const timespan& right) noexcept -> timespan { return timespan {left.value + right.value}; }\n";
+            out += "        friend constexpr auto operator-(const timespan& left, const timespan& right) noexcept -> timespan { return timespan {left.value - right.value}; }\n";
+            out += "        friend constexpr auto operator-(const timespan& operand) noexcept -> timespan { return timespan {-operand.value}; }\n";
+            out += "        friend constexpr auto operator+=(timespan& left, const timespan& right) noexcept -> timespan& { return left = left + right; }\n";
+            out += "        friend constexpr auto operator-=(timespan& left, const timespan& right) noexcept -> timespan& { return left = left - right; }\n";
+            return;
+        }
+
+        // A sync time counts milliseconds: a timespan shifts it the way the engine does, truncating the total toward zero
+        if (name == "synctime") {
+            out += strex("        friend constexpr auto operator+(const synctime& left, const timespan& right) noexcept -> synctime {{ return synctime {{((left.value * {}) + right.value) / {}}}; }}\n", NATIVE_SCRIPT_SYNC_TIME_RESOLUTION, NATIVE_SCRIPT_SYNC_TIME_RESOLUTION).str();
+            out += strex("        friend constexpr auto operator-(const synctime& left, const timespan& right) noexcept -> synctime {{ return synctime {{((left.value * {}) - right.value) / {}}}; }}\n", NATIVE_SCRIPT_SYNC_TIME_RESOLUTION, NATIVE_SCRIPT_SYNC_TIME_RESOLUTION).str();
+            out += strex("        friend constexpr auto operator-(const synctime& left, const synctime& right) noexcept -> timespan {{ return timespan {{(left.value - right.value) * {}}}; }}\n", NATIVE_SCRIPT_SYNC_TIME_RESOLUTION).str();
+        }
+        else {
+            out += "        friend constexpr auto operator+(const nanotime& left, const timespan& right) noexcept -> nanotime { return nanotime {left.value + right.value}; }\n";
+            out += "        friend constexpr auto operator-(const nanotime& left, const timespan& right) noexcept -> nanotime { return nanotime {left.value - right.value}; }\n";
+            out += "        friend constexpr auto operator-(const nanotime& left, const nanotime& right) noexcept -> timespan { return timespan {left.value - right.value}; }\n";
+        }
+
+        out += strex("        friend constexpr auto operator+=({}& left, const timespan& right) noexcept -> {}& {{ return left = left + right; }}\n", type, type).str();
+        out += strex("        friend constexpr auto operator-=({}& left, const timespan& right) noexcept -> {}& {{ return left = left - right; }}\n", type, type).str();
+        return;
+    }
+
+    string scalar {};
+
+    for (const FieldDesc& field : layout.Fields) {
+        string field_type {MakeCppBaseType(field.Type, true)};
+
+        if (!field.Type.IsPrimitive || field.Type.IsBool || (!scalar.empty() && scalar != field_type)) {
+            throw NativeScriptBakerException("Engine vector type changed its layout; update its native script arithmetic", name);
+        }
+
+        scalar = field_type;
+    }
+
+    // Small integer fields promote in arithmetic, so every component converts back to its field type
+    auto make_fields {[&](string_view expression) {
+        vector<string> fields {};
+
+        for (const FieldDesc& field : layout.Fields) {
+            string field_name {MakeCppIdentifier(field.Name)};
+            fields.emplace_back(strex("static_cast<{}>({})", scalar, strex(expression).replace("@", field_name).str()).str());
+        }
+
+        return strex("{} {{{}}}", type, strex(", ").join(fields).str()).str();
+    }};
+
+    out += "\n";
+
+    for (string_view op : {"+", "-", "*", "/"}) {
+        out += strex("        friend constexpr auto operator{}(const {}& left, const {}& right) noexcept -> {} {{ return {}; }}\n", op, type, type, type, make_fields(strex("left.@ {} right.@", op).str())).str();
+        out += strex("        friend constexpr auto operator{}(const {}& left, {} right) noexcept -> {} {{ return {}; }}\n", op, type, scalar, type, make_fields(strex("left.@ {} right", op).str())).str();
+    }
+
+    out += strex("        friend constexpr auto operator-(const {}& operand) noexcept -> {} {{ return {}; }}\n", type, type, make_fields("-operand.@")).str();
+
+    for (string_view op : {"+", "-", "*", "/"}) {
+        out += strex("        friend constexpr auto operator{}=({}& left, const {}& right) noexcept -> {}& {{ return left = left {} right; }}\n", op, type, type, type, op).str();
+        out += strex("        friend constexpr auto operator{}=({}& left, {} right) noexcept -> {}& {{ return left = left {} right; }}\n", op, type, scalar, type, op).str();
+    }
+}
+
+// Conversions between timespan and std::chrono; a timespan counts nanoseconds
+static void AppendTimeHelpers(string& out)
+{
+    out += "    template<typename Rep, typename Period>\n";
+    out += "    constexpr auto ToTimespan(const std::chrono::duration<Rep, Period>& duration) noexcept -> timespan\n";
+    out += "    {\n";
+    out += "        return timespan {static_cast<int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count())};\n";
+    out += "    }\n\n";
+    out += "    constexpr auto ToDuration(const timespan& value) noexcept -> std::chrono::nanoseconds\n";
+    out += "    {\n";
+    out += "        return std::chrono::nanoseconds {value.value};\n";
     out += "    }\n\n";
 }
 
@@ -994,22 +1127,32 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         add_class(type_name.as_str(), "Fixed type entry");
     }
 
+    // Methods and events keep their engine names, so property accessors learn them first
+    for (const NativeScriptManifestMethod& entry : manifest.Methods) {
+        classes.at(MakeCppIdentifier(entry.Owner)).CallableNames.emplace(MakeCppIdentifier(entry.Method->Name));
+    }
+    for (const NativeScriptManifestEvent& entry : manifest.Events) {
+        classes.at(MakeCppIdentifier(entry.Owner)).CallableNames.emplace(MakeCppIdentifier(entry.Event->Name));
+    }
+
     for (const NativeScriptManifestProperty& prop : manifest.Properties) {
         string type {MakeCppType(prop.Type, true)};
         string prop_name {MakeCppIdentifier(prop.Name)};
 
+        // A component marker answers whether the entity carries the component; its member properties are named
+        // `<Component>.<Property>` and come out as `Get<Component>_<Property>()`
         auto append_getter {[&](NativeScriptClassText& cls, bool writable) {
             string cpp_name {MakeCppIdentifier(cls.Name)};
-            string getter {strex("Get{}", prop_name).str()};
+            string getter {MakeAccessorName(cls, prop.IsComponent ? "Has" : "Get", prop_name)};
 
-            if (TryAddMember(cls, cls.Queries, getter, "")) {
-                cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> {};\n", getter, type).str());
-                cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return Detail::GetProperty<{}>(*this, {});\n    }}\n\n", cpp_name, getter, type, type, prop.Id).str());
-            }
+            AddMember(cls, getter, "");
+            cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> {};\n", getter, type).str());
+            cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return Detail::GetProperty<{}>(*this, {});\n    }}\n\n", cpp_name, getter, type, type, prop.Id).str());
 
-            string setter {strex("Set{}", prop_name).str()};
+            if (writable) {
+                string setter {MakeAccessorName(cls, "Set", prop_name)};
 
-            if (writable && TryAddMember(cls, cls.Operations, setter, type)) {
+                AddMember(cls, setter, type);
                 cls.Operations.emplace_back(strex("        void {}(const {}& value) const;\n", setter, type).str());
                 cls.Definitions.emplace_back(strex("    inline void {}::{}(const {}& value) const\n    {{\n        Detail::SetProperty(*this, {}, value);\n    }}\n\n", cpp_name, setter, type, prop.Id).str());
             }
@@ -1030,9 +1173,7 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         string cpp_name {MakeCppIdentifier(cls.Name)};
         string method_name {MakeCppIdentifier(method.Name)};
 
-        if (!TryAddMember(cls, cls.Operations, method_name, JoinCppParamTypes(method.Args))) {
-            continue;
-        }
+        AddMember(cls, method_name, JoinCppParamTypes(method.Args));
 
         auto [params, call_args] {MakeCppParams(method.Args, true, "")};
         string ret {MakeCppType(method.Ret, false)};
@@ -1048,9 +1189,7 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         string cpp_name {MakeCppIdentifier(cls.Name)};
         string event_name {MakeCppIdentifier(event.Name)};
 
-        if (!TryAddMember(cls, cls.Queries, event_name, "")) {
-            continue;
-        }
+        AddMember(cls, event_name, "");
 
         string arg_types {JoinCppParamTypes(event.Args)};
         string event_type {entry.IsGlobal ? strex("GlobalEvent<{}>", arg_types).str() : strex("EntityEvent<{}{}{}>", cpp_name, arg_types.empty() ? "" : ", ", arg_types).str()};

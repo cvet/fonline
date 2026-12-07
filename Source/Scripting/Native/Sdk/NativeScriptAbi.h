@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 2u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 3u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -82,6 +82,8 @@ typedef struct FONativeScriptHostApi
     void (*AddEntityRef)(void* host, FONativeEntity entity);
     void (*ReleaseEntityRef)(void* host, FONativeEntity entity);
     int32_t (*GetEntityInfo)(void* host, FONativeEntity entity, FONativeEntityInfo* info);
+    // The engine name the logs print for the entity
+    int32_t (*GetEntityName)(void* host, FONativeEntity entity, FONativeSink* name);
 
     int32_t (*GetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result);
     int32_t (*SetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value);
