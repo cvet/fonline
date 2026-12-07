@@ -28897,7 +28897,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 72
+        "line": 73
       },
       "contract": {
         "explicit": true,
@@ -28933,7 +28933,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 73
+        "line": 74
       },
       "contract": {
         "explicit": true,
@@ -28969,7 +28969,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 71
+        "line": 72
       },
       "contract": {
         "explicit": true,
@@ -29005,7 +29005,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 74
+        "line": 75
       },
       "contract": {
         "explicit": true,
@@ -29041,7 +29041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 75
+        "line": 76
       },
       "contract": {
         "explicit": true,
@@ -31318,7 +31318,7 @@
       "examples": [],
       "source": {
         "path": "Source/Frontend/Rendering.h",
-        "line": 68
+        "line": 69
       },
       "contract": {
         "explicit": true,

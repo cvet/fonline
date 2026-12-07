@@ -759,9 +759,7 @@ TEST_CASE("ServerMapGeometryFootprint")
         return hex;
     }};
 
-    auto add_item {[&](hstring pid, mpos hex, int32_t dir) -> ptr<Item> {
-        return server->ItemMngr.CreateItemOnHex(map, hex, mdir(dir), pid, nullptr);
-    }};
+    auto add_item {[&](hstring pid, mpos hex, int32_t dir) -> ptr<Item> { return server->ItemMngr.CreateItemOnHex(map, hex, mdir(dir), pid, nullptr); }};
 
     // Every blocked hex of a square window around the origin, to compare whole footprints
     auto blocked_hexes {[](ptr<Map> check_map, mpos origin) {
@@ -1177,9 +1175,7 @@ TEST_CASE("ServerMapGeometryMoves")
             return Entity::EventResult::ContinueChain;
         };
         server->OnItemFinish.Subscribe(std::move(item_finish));
-        auto unsubscribe_finish {scope_exit([&]() noexcept {
-            safe_call([&] { server->OnItemFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&item_finish_count)); });
-        })};
+        auto unsubscribe_finish {scope_exit([&]() noexcept { safe_call([&] { server->OnItemFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&item_finish_count)); }); })};
 
         CHECK_FALSE(map->IsHexMovable(east));
         server->ItemMngr.DestroyItem(item);

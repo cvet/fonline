@@ -4955,10 +4955,7 @@ void MapperEngine::RotateSelectedItems(int32_t step)
         return;
     }
 
-    PushUndoOp(map,
-        UndoOp {"Rotate items",
-            [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, true); },
-            [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, false); }});
+    PushUndoOp(map, UndoOp {"Rotate items", [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, true); }, [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, false); }});
 }
 
 auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>

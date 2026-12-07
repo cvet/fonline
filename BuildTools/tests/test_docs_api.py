@@ -434,11 +434,11 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 8)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2652)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2684)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2651, "internal": 1},
+            {"experimental": 2683, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

@@ -477,7 +477,7 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
 TEST_CASE("AtlasSpriteRegionColorsFollowTheRequestedRectangle")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     frect32 atlas_rect {0.25f, 0.5f, 0.5f, 0.25f};
     frect32 pos {100.0f, 200.0f, 100.0f, 40.0f};
@@ -1613,7 +1613,7 @@ TEST_CASE("SpriteManagerTextureCopiesSubmitOneQuadPerCopy")
     // Rendered frames reach their atlas place as one batch of quads, so every copy must map its own source region to
     // its own target rect in one draw
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     constexpr isize32 TEXTURE_SIZE {32, 24};
     unique_ptr<RenderTexture> texture {client->SprMngr.GetRender().CreateTexture(TEXTURE_SIZE, true, true)};
@@ -3297,7 +3297,7 @@ TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 TEST_CASE("ClientEngineStartsAndRegistersEntities")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3329,7 +3329,7 @@ TEST_CASE("ClientEngineStartsAndRegistersEntities")
 TEST_CASE("ClientScriptMouseGrabRequestPersistsUntilWithdrawn")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3350,7 +3350,7 @@ TEST_CASE("ClientScriptMouseGrabRequestPersistsUntilWithdrawn")
 TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListChanges")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3395,7 +3395,7 @@ TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListCha
 TEST_CASE("ClientEngineScheduledCallbacksDoNotRunNestedZeroDelayInSamePass")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3774,7 +3774,7 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
 TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -4034,7 +4034,7 @@ TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
 TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -4307,7 +4307,7 @@ TEST_CASE("SpriteWireframeRendersThroughPrimitiveOverlay")
 {
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.DrawWireframe, true);
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 

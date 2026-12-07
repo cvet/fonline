@@ -571,9 +571,7 @@ TEST_CASE("SpriteGeometrySelectPlacement")
 {
     SpriteGeometryBox box {.Width = 64.0f, .Depth = 28.0f, .Height = 20.0f};
 
-    auto make_placement {[](float32_t iou, float32_t margin, float32_t shift_length) {
-        return SpriteGeometryPlacement {.Shift = {shift_length, 0.0f}, .ShiftLength = shift_length, .Hexes = {ipos32 {}}, .Iou = iou, .Margin = margin};
-    }};
+    auto make_placement {[](float32_t iou, float32_t margin, float32_t shift_length) { return SpriteGeometryPlacement {.Shift = {shift_length, 0.0f}, .ShiftLength = shift_length, .Hexes = {ipos32 {}}, .Iou = iou, .Margin = margin}; }};
 
     SECTION("NoConnectedPlacementThrows")
     {

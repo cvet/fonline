@@ -5,8 +5,8 @@
 
 #include "Common.h"
 
-#include "EngineBase.h"
 #include "CritterFramesCache.h"
+#include "EngineBase.h"
 #include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "ResourceManager.h"

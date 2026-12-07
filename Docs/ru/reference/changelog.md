@@ -7,12 +7,27 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b9594c607079a652cbb10d8ad650382806cb89660b387a44f0910e4b29d1279f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e005a759686a5a57d7d1d433b847e1039a5ccc5d3d897714bc160c541daa2cb2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-07
+
+### Исправлено
+
+- Unity-сборка юнит-тестов падала на неоднозначном `MakeClientEngine`: `Test_AngelScriptClientServerIntegration.cpp` и `Test_ClientServerIntegration.cpp` подключают `TestClientServerIntegration` в область файла, и когда unity-пакеты сгруппировали их перед тестами клиентского движка, неквалифицированный однопараметрический вызов в `Test_ClientEngine.cpp`, `Test_ModelMeshGenerationException.cpp` и `Test_AngelScriptClientEngine.cpp` подходил под оба помощника. Вызовы теперь квалифицированы `ClientEngineTests::`, как это уже делают интеграционные тесты.
+- Тест инвентаря переводов описаний всё ещё ожидал число записей до документов и записей API геометрии спрайтов; теперь он ожидает 5461 запись (`api` 2687, `image-format` 255, `map-format` 224, `package` 71, `prototype-format` 202).
+- Тесты документации отстали от документации геометрии спрайтов: устаревшие маршруты `Docs/FrontendAndRendering.md`, `Docs/BakingPipeline.md`, `Docs/MapperManual.md` и `Docs/MapperTools.md` теперь содержат новые разделы (Single-angle sprite loading, Strips of items with sprite geometry, Sprite geometry index, Sprite geometry items с подразделами, Geometry viewer), которых требуют их тесты маршрутов; тест модели API ожидает 2684 явных контрактных символа (2683 experimental, 1 internal), а тест кэша формата изображений сверяет переформулированную фразу о ключе кэша (хешированный путь, `AtlasType` и индекс запечённого направления).
+- В сгенерированных конфигах примеров Minimal Multiplayer, Content Showcase, Packaging Matrix и Mechanics Sandbox не хватало нового параметра `Baking.FootprintCoverage`, поэтому их `generate_config.py --check` считал их устаревшими. Они пересозданы собственными генераторами.
+- `CritterPreviewSprite.cpp` задавал размер набора слоёв через `MODEL_LAYERS_COUNT`, который `Rendering.h` объявлял только в сборках с 3D-моделями, поэтому пример со сборкой `FO_ENABLE_3D=0` (Linux-проверки Minimal Multiplayer и Mechanics Sandbox) останавливался на `ClientLib`. Теперь константа берётся из всегда определённого `FO_MODEL_LAYERS_COUNT` и объявлена в любой сборке; ограничения только для моделей остались под `FO_ENABLE_3D`.
+- Пять нативных файлов, оставшихся неотформатированными после изменения геометрии спрайтов (`Test_Mapper.cpp`, `Test_ServerMapOperations.cpp`, `Test_SpriteGeometry.cpp`, `GeometryViewer.h`, `Mapper.cpp`), отформатированы через `format-source`, и `Check formatting` не видит расхождений.
+
+### Миграция
+
+- Меняются юнит-тесты, форматирование нативных файлов, конфиги примеров, устаревшие маршруты документации и одна константа только для сборки; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.199-dev - 2026-12-07
 
 ### Добавлено
 

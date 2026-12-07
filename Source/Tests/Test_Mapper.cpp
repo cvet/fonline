@@ -5400,9 +5400,7 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
 
 static auto IsSameOverlay(const SpriteGeometryOverlayData& left, const SpriteGeometryOverlayData& right) -> bool
 {
-    auto same_points {[](const vector<PrimitivePoint>& points_a, const vector<PrimitivePoint>& points_b) {
-        return std::ranges::equal(points_a, points_b, [](const PrimitivePoint& a, const PrimitivePoint& b) { return a.PointPos == b.PointPos && a.PointColor == b.PointColor; });
-    }};
+    auto same_points {[](const vector<PrimitivePoint>& points_a, const vector<PrimitivePoint>& points_b) { return std::ranges::equal(points_a, points_b, [](const PrimitivePoint& a, const PrimitivePoint& b) { return a.PointPos == b.PointPos && a.PointColor == b.PointColor; }); }};
 
     return same_points(left.Lines, right.Lines) && same_points(left.Triangles, right.Triangles) && left.Labels == right.Labels;
 }

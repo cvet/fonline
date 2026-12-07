@@ -14,6 +14,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-07
 
+### Fixed
+
+- The unity build of the unit tests failed with an ambiguous `MakeClientEngine`: `Test_AngelScriptClientServerIntegration.cpp` and `Test_ClientServerIntegration.cpp` bring `TestClientServerIntegration` into file scope, and once the unity batches grouped them ahead of the client engine tests, the unqualified one-argument call in `Test_ClientEngine.cpp`, `Test_ModelMeshGenerationException.cpp` and `Test_AngelScriptClientEngine.cpp` matched both helpers. The calls are now qualified with `ClientEngineTests::`, as the integration tests already qualify theirs.
+- The description-translation inventory test still expected the entry counts from before the sprite-geometry documents and API entries; it now expects 5461 entries (`api` 2687, `image-format` 255, `map-format` 224, `package` 71, `prototype-format` 202).
+- The documentation tests lagged behind the sprite-geometry documentation: the legacy routes `Docs/FrontendAndRendering.md`, `Docs/BakingPipeline.md`, `Docs/MapperManual.md` and `Docs/MapperTools.md` now carry the new sections (Single-angle sprite loading, Strips of items with sprite geometry, Sprite geometry index, Sprite geometry items with its subsections, Geometry viewer) that their route tests require, the API model test expects 2684 explicit contract symbols (2683 experimental, 1 internal), and the image-format cache test matches the reworded cache key sentence (hashed path, `AtlasType` and the baked direction index).
+- The generated example configs of Minimal Multiplayer, Content Showcase, Packaging Matrix and Mechanics Sandbox lacked the new `Baking.FootprintCoverage` setting, so their `generate_config.py --check` reported them stale. They are regenerated with their own generators.
+- `CritterPreviewSprite.cpp` sized its layer set with `MODEL_LAYERS_COUNT`, which `Rendering.h` declared only for builds with 3D models, so an example built with `FO_ENABLE_3D=0` (the Linux validators of Minimal Multiplayer and Mechanics Sandbox) stopped at `ClientLib`. The constant now follows the always-defined `FO_MODEL_LAYERS_COUNT` and is declared in every build; the model-only limits stay under `FO_ENABLE_3D`.
+- Five native files left unformatted by the sprite-geometry change (`Test_Mapper.cpp`, `Test_ServerMapOperations.cpp`, `Test_SpriteGeometry.cpp`, `GeometryViewer.h`, `Mapper.cpp`) are formatted with `format-source`, so `Check formatting` finds no diff.
+
+### Migration
+
+- Unit tests, native formatting, example configs, legacy documentation routes and one build-only constant; the Engine API, formats and resources stay as they are, and the project needs no migration.
+
+## 2026.1.199-dev - 2026-12-07
+
 ### Added
 
 - Object geometry for `.fofrm` sprites. A root `GeometryBox = Width Depth Height` in map world units, with at least one `[DirAngle N]` section (degrees `0..359` in `mdir` terms, up to 255 per descriptor), bakes into one sprite whose directions are the angles in ascending order. The new `SpriteGeometry` baker computes the map footprint of each angle and writes one `SpriteGeometry/<PackName>.foinfo` index per resource pack. `Baking.FootprintCoverage` (default `50`, valid `1..100`) is the percent of a map cell the box base must cover for the cell to join the footprint.
