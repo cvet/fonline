@@ -798,12 +798,12 @@ TEST_CASE("ServerMoveItemToMapRefusedPlacementKeepsTheItemWithItsHolder")
 
     // A placement the map refuses is refused before the item leaves the critter, so it is not left without a holder
     mpos outside_hex {SERVER_TEST_MAP_SIZE.width, SERVER_TEST_MAP_SIZE.height};
-    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex), VerificationException);
+    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex, item->GetDir()), VerificationException);
     CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
     CHECK(item->GetCritterId() == critter->GetId());
     CHECK(static_cast<bool>(critter->GetInvItem(item->GetId())));
 
-    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX)};
+    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX, item->GetDir())};
     REQUIRE(static_cast<bool>(moved));
     CHECK(item->GetOwnership() == ItemOwnership::MapHex);
     CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));

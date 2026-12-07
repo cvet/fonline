@@ -4,6 +4,7 @@
 #include "Common.h"
 
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "ScriptSystem.h"
 #include "Server.h"
 
@@ -53,7 +54,28 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
         throw ScriptException("Invalid hex arg");
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, protoId, nullptr)};
+    auto proto {self->GetEngine()->GetProtoItem(protoId)};
+
+    if (!proto) {
+        throw ItemManagerException("Item proto not found", protoId);
+    }
+
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, proto->GetDir(), protoId, nullptr)};
+    return item;
+}
+
+// Create a map item from a prototype id on a valid hex, facing the given direction
+///@ ExportMethod
+FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, hstring protoId)
+{
+    if (self->IsDestroying()) {
+        throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
+    }
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, dir, protoId, nullptr)};
     return item;
 }
 
@@ -68,7 +90,22 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
         throw ScriptException("Invalid hex arg");
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, proto->GetProtoId(), nullptr)};
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, proto->GetDir(), proto->GetProtoId(), nullptr)};
+    return item;
+}
+
+// Create a map item from a prototype descriptor on a valid hex, facing the given direction
+///@ ExportMethod
+FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, ptr<ProtoItem> proto)
+{
+    if (self->IsDestroying()) {
+        throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
+    }
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, dir, proto->GetProtoId(), nullptr)};
     return item;
 }
 
@@ -95,7 +132,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
         props_.SetValueAsIntProps(static_cast<int32_t>(key), value);
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, protoId, &props_)};
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, ItemProperties {props_}.GetDir(), protoId, &props_)};
     return item;
 }
 
@@ -116,7 +153,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
         props_.SetValueAsIntProps(static_cast<int32_t>(key), value);
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, proto->GetProtoId(), &props_)};
+    auto item {self->GetEngine()->ItemMngr.CreateItemOnHex(self, hex, ItemProperties {props_}.GetDir(), proto->GetProtoId(), &props_)};
     return item;
 }
 
@@ -1272,24 +1309,26 @@ FO_SCRIPT_API bool Server_Map_IsOutsideArea(ptr<Map> self, mpos hex)
     return self->IsOutsideArea(hex);
 }
 
-// Check whether an item of this prototype can be placed on the hex
+// Return the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Map_CheckPlaceForItem(ptr<Map> self, mpos hex, hstring pid)
+FO_SCRIPT_API vector<mpos> Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir)
 {
-    auto proto_ptr {self->GetEngine()->GetProtoItem(pid)};
-
-    if (!proto_ptr) {
-        throw ScriptException("Invalid item proto id arg", pid);
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
     }
 
-    return self->IsValidPlaceForItem(hex, proto_ptr);
+    return ItemFootprint::GetHexes(*self->GetEngine(), *proto, hex, dir, self->GetSize());
 }
 
-// Check whether an item of this prototype can be placed on the hex
+// Return the hexes covered by a static item of this map, origin first
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Map_CheckPlaceForItem(ptr<Map> self, mpos hex, ptr<ProtoItem> proto)
+FO_SCRIPT_API vector<mpos> Server_Map_GetStaticItemFootprintHexes(ptr<Map> self, ptr<StaticItem> staticItem)
 {
-    return self->IsValidPlaceForItem(hex, proto);
+    if (self->GetStaticItem(staticItem->GetId()) != staticItem) {
+        throw ScriptException("Static item belongs to another map", staticItem->GetId(), staticItem->GetProtoId());
+    }
+
+    return staticItem->GetFootprintHexes();
 }
 
 // Set manual blocking for a valid map hex with optional full blocking

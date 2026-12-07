@@ -573,7 +573,8 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemMultihexLines));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
@@ -3548,7 +3549,7 @@ void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotim
         texts = FindServerTexts(Settings->Client.Language);
     }
 
-    auto out_buf {connection->WriteBuf()};
+    ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
     out_buf->ChangeTexts(std::move(texts));
 }
 
@@ -3607,7 +3608,7 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
         return;
     }
 
-    auto out_buf {connection->WriteMsg(NetMessage::HashList)};
+    ServerConnection::OutBufAccessor out_buf {connection, NetMessage::HashList};
     out_buf->Write(numeric_cast<uint32_t>(1));
     out_buf->Write(string(hstr.as_str()));
 }
@@ -5160,18 +5161,21 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
-void ServerEngine::OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop)
+void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop)
 {
+    // PicMap, MultihexLines
     ignore_unused(prop);
 
     auto item {entity.dyn_cast<Item>()};
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
-        auto map_holder {require_refcount_ptr(item->GetParent<Map>())};
-        ignore_unused(map_holder);
+        auto map {require_refcount_ptr(item->GetParent<Map>())};
 
-        throw NotImplementedException(FO_LINE_STR);
+        // Map teardown removes its items together with their footprint, so there is nothing to register again
+        if (!map->IsDestroying()) {
+            map->RefreshItemFootprint(item);
+        }
     }
 }
 

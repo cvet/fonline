@@ -743,13 +743,7 @@ void SpriteManager::DrawSpriteSizeUnblended(ptr<const Sprite> spr, ipos32 pos, i
 
 auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 uv1, fpos32 pos, fsize32 size, ucolor color) -> bool
 {
-    auto source_spr {spr};
-
-    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
-        source_spr = sheet->GetCurrentSprite();
-    }
-
-    auto atlas_spr {source_spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
 
     if (!atlas_spr) {
         return false;
@@ -1041,7 +1035,36 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         float32_t hf {numeric_cast<float32_t>(spr->GetSize().height)};
         size_t start_vpos {_spritesDrawBuf->VertCount};
         size_t start_ipos {_spritesDrawBuf->IndCount};
-        size_t ind_count {spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r})};
+        size_t ind_count {0};
+        nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
+        nptr<const AtlasSprite> clip_atlas {};
+        optional<pair<int32_t, int32_t>> clip_x {mspr->GetClipMapX()};
+
+        if (clip_x) {
+            // Only a bitmap frame can be cut, any other sprite draws whole
+            clip_atlas = AtlasSprite::FindRegionDrawable(spr);
+        }
+
+        if (clip_atlas) {
+            int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
+            int64_t rect_right {rect_left + numeric_cast<int64_t>(mspr_rect.width)};
+            int64_t edge_left {std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->first) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right)};
+            int64_t edge_right {std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->second) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right)};
+
+            if (edge_right > edge_left) {
+                float32_t region_left {numeric_cast<float32_t>(edge_left)};
+                float32_t region_right {numeric_cast<float32_t>(edge_right)};
+                fpos32 uv0 {(region_left - xf) / wf, 0.0f};
+                fpos32 uv1 {(region_right - xf) / wf, 1.0f};
+
+                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, yf, region_right - region_left, hf}, {color_l, color_r});
+            }
+
+            batch_texture = clip_atlas->GetBatchTexture();
+        }
+        else {
+            ind_count = spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r});
+        }
 
         auto& vbuf {_spritesDrawBuf->Vertices};
         bool standing_sprite {is_standing_sprite(draw_order)};
@@ -1089,8 +1112,8 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 QueueSpriteWireframe(start_ipos, ind_count);
             }
 
-            if (_dipQueue.empty() || _dipQueue.back().MainTexture != spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
-                _dipQueue.emplace_back(DipData {.MainTexture = spr->GetBatchTexture(), .SourceEffect = effect, .IndicesCount = ind_count});
+            if (_dipQueue.empty() || _dipQueue.back().MainTexture != batch_texture || _dipQueue.back().SourceEffect != effect) {
+                _dipQueue.emplace_back(DipData {.MainTexture = batch_texture, .SourceEffect = effect, .IndicesCount = ind_count});
             }
             else {
                 _dipQueue.back().IndicesCount += ind_count;
