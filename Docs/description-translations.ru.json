@@ -5194,6 +5194,10 @@
           "source_sha256": "b6c9e3824012ffb5fc586de754d6320a8390d43e2a8f810af9b20cbdbcf8e570",
           "translation": "Возвращает, предоставляет ли активный backend ввода работу с мышью."
         },
+        "/symbols/@id=script.method.client.Game.IsMusicPlaying/description": {
+          "source_sha256": "d6193af9b8cd275106bbbf5135a4d91d1cc50506c1ce30066f8418ce6d3d0357",
+          "translation": "Сообщает, есть ли в микшере музыкальная дорожка, независимо от её громкости."
+        },
         "/symbols/@id=script.method.client.Game.IsSpriteHit/description": {
           "source_sha256": "f0f1b2e30f51491618a0c9d905ef2cc37a7444130ee1052b4b90d456e1dc576f",
           "translation": "Проверяет попадание клиентской позиции в текущий кадр спрайта и возвращает false для неизвестного дескриптора."
@@ -5257,6 +5261,10 @@
         "/symbols/@id=script.method.client.Game.PlaySound%23fac885e1d1fb5d17/description": {
           "source_sha256": "41b80d3eb859ec2e7d4695c366dc34fd53b0cc961f525ec558ab5deb68939ab0",
           "translation": "Запускает точный запечённый аудиоресурс и возвращает непереиспользуемый handle его времени жизни либо ноль, если живой звук не запущен."
+        },
+        "/symbols/@id=script.method.client.Game.PlaySoundLoop/description": {
+          "source_sha256": "5bf3dc0c2e286690b25acb7ebf127a141d2b8ebf2965cb7ad5405460782a6899",
+          "translation": "Запускает непрерывный звуковой эффект и возвращает его дескриптор либо ноль, если звук не запустился."
         },
         "/symbols/@id=script.method.client.Game.PlaySprite/description": {
           "source_sha256": "b7498a178b482ae900ea3ecc0db5e7b92f85e7f937f85e4ceaad6e4ae2c0c2b7",
@@ -5453,6 +5461,10 @@
         "/symbols/@id=script.method.client.Game.SortCrittersByDeep/description": {
           "source_sha256": "6963c7c1470ba366a9c619e01177b7b7d34476046c28d5e6cd725e528cec7e49",
           "translation": "Отбрасывает null-дескрипторы и стабильно сортирует существ по глубине рендера карты: Y гекса, X гекса, затем значение сортировки спрайта, если оно доступно, и порядок дескрипторов как последнее разрешение равенства."
+        },
+        "/symbols/@id=script.method.client.Game.StopSound/description": {
+          "source_sha256": "eff5b599514c1d3bda2969b15aa296b6f5446590a4fa2a6463fb01787e4e2a87",
+          "translation": "Останавливает звуковой эффект по дескриптору и сообщает, звучал ли он."
         },
         "/symbols/@id=script.method.client.Game.StopSprite/description": {
           "source_sha256": "75adc08a7db2a5c813d51b9142986b63ac5dd7117e34630b57a7dbae0dfbc356",
@@ -11589,6 +11601,18 @@
           "source_sha256": "a0ff0d2d997303ba48cf2c0949baa5696bc90d33f1d33ecb51b3355bea08a43b",
           "translation": "Вызывайте Game.UpdateSound с живым handle, чтобы заменить attenuation и pan при движении источника или listener; false означает нулевой handle, неактивное аудио или уже завершившееся воспроизведение."
         },
+        "/playback_rules/@id=audio.playback.loop-and-stop/name": {
+          "source_sha256": "41c7647f3a87ab7538458dde8f76c3a781dba1570b828f275cb42070c08063dd",
+          "translation": "Дескрипторы зацикленных звуков"
+        },
+        "/playback_rules/@id=audio.playback.loop-and-stop/rationale": {
+          "source_sha256": "11ac49eba91101a4e249bb4a82f55ce9f7d95e7f89349e48d4db488c97567f2d",
+          "translation": "На границе цикла эффект сохраняет ту же запись в микшере. Остановка по дескриптору удаляет только этот эффект и сообщает, был ли он активен."
+        },
+        "/playback_rules/@id=audio.playback.loop-and-stop/requirement": {
+          "source_sha256": "77d18ffedea040dfdbf84775209818c94448af23258dbf8c3267d31cb23b9b45",
+          "translation": "Вызывайте Game.PlaySoundLoop для непрерывного повтора эффекта в канале звуков. Сохраняйте его дескриптор для Game.UpdateSound или Game.StopSound."
+        },
         "/playback_rules/@id=audio.playback.music-api/name": {
           "preserve_source": true,
           "source_sha256": "4b5adbaca59bd0eae749162c14d5a6f969158b453e997c920f1dd5f5cf7a3a30",
@@ -11602,13 +11626,26 @@
           "source_sha256": "95b8719a03d4ef64675e13018a7dc6b999d4edcdad2960da0ff5b2b4e442bc07",
           "translation": "Используйте Game.PlayMusic с точным путём ресурса и интервалом повтора; пустой путь останавливает текущую музыку и сообщает об успехе."
         },
+        "/playback_rules/@id=audio.playback.music-state/name": {
+          "preserve_source": true,
+          "source_sha256": "e64b000259a345defcbc12c737064c30c65eb46556c1dd8b271d285969e04678",
+          "translation": "Game.IsMusicPlaying"
+        },
+        "/playback_rules/@id=audio.playback.music-state/rationale": {
+          "source_sha256": "3ee1a3c846a7961cd1c2a3730c351206e92e436bd1006d57c75a9290101fb3e5",
+          "translation": "Блокировка аудиоустройства защищает запрос от одновременного удаления законченных звуков в микшере."
+        },
+        "/playback_rules/@id=audio.playback.music-state/requirement": {
+          "source_sha256": "2b4c7efcfca3d9e6e33a45e9b00236c49973f6c78c3486bcd99aa0ac85d343e2",
+          "translation": "Запрашивайте Game.IsMusicPlaying, чтобы проверить состояние музыкальной дорожки независимо от громкости."
+        },
         "/playback_rules/@id=audio.playback.repeat/name": {
           "source_sha256": "c48d5520ca4eb81d384989eb217277be1b9f107095daeb22e7b0a7171312df96",
           "translation": "Интервал повтора"
         },
         "/playback_rules/@id=audio.playback.repeat/rationale": {
-          "source_sha256": "5b33db19938508ea577c67d5eeb0cbad498e0fa63328266c48346b6d9b644955",
-          "translation": "ProcessSound планирует NextPlayTime с порогом в одну миллисекунду и перематывает сохранённые Ogg streams перед повтором."
+          "source_sha256": "ad7e792bcb7c5a01e299c79f4606bfe7f1bf8c326bb9cb4f9b38c5bdde08173b",
+          "translation": "ProcessSound планирует задержку при значении больше одной миллисекунды. Непрерывный повтор заполняет тот же буфер микшера и перематывает потоки Vorbis к первому кадру PCM."
         },
         "/playback_rules/@id=audio.playback.repeat/requirement": {
           "source_sha256": "93b81ccefbc1dad0fe7f0f89200f9f0a2a97157d4ca6f9c44f68e9505916e151",
@@ -11649,12 +11686,12 @@
           ]
         },
         "/scope/included": {
-          "source_sha256": "ee7d938dc9fbbbfb9e8d6fd2e78afe47750135de7b64cdad73b403869b03074a",
+          "source_sha256": "ce60930b8a240037f934f0b19d2c3ef095694c03ebe743c8ff552beeb65633e6",
           "translation": [
             "авторские входы WAV и нативные ресурсы Ogg Vorbis, принимаемые AudioBaker",
             "доставка через AudioBaker и индексирование путей ресурсов в AudioManager",
             "декодирование, преобразование, streaming, микширование, позиционирование, повтор и остановка в AudioManager",
-            "клиентские script entry points Game.PlaySound, Game.UpdateSound и Game.PlayMusic",
+            "клиентские методы воспроизведения, проверки состояния и размещения звуков и музыки",
             "настройки аудио, headless-поведение, диагностика и границы проектной проверки"
           ]
         },

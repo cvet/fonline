@@ -3549,7 +3549,7 @@ void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotim
         texts = FindServerTexts(Settings->Client.Language);
     }
 
-    auto out_buf {connection->WriteBuf()};
+    ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
     out_buf->ChangeTexts(std::move(texts));
 }
 
@@ -3608,7 +3608,7 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
         return;
     }
 
-    auto out_buf {connection->WriteMsg(NetMessage::HashList)};
+    ServerConnection::OutBufAccessor out_buf {connection, NetMessage::HashList};
     out_buf->Write(numeric_cast<uint32_t>(1));
     out_buf->Write(string(hstr.as_str()));
 }
