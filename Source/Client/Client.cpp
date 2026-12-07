@@ -115,7 +115,6 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 #if FO_MANAGED_SCRIPTING
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
 #endif
-
 #if FO_NATIVE_SCRIPTING
     InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Client", FO_NATIVE_SCRIPT_CLIENT_STATIC_ENTRY);
 #endif

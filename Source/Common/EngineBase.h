@@ -60,11 +60,7 @@ public:
     [[nodiscard]] auto GetFixedTypes() const noexcept -> const map<hstring, EntityTypeDesc>&;
     [[nodiscard]] auto GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) const -> ptr<const Property>;
     [[nodiscard]] auto GetAllEnums() const noexcept -> const auto& { return _enums; }
-    [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
-    {
-        auto it {_enumsUnderlyingType.find(string(name))};
-        return it != _enumsUnderlyingType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
-    }
+    [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>;
     [[nodiscard]] auto GetOutboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_outboundRemoteCalls; }
     [[nodiscard]] auto GetInboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_inboundRemoteCalls; }
     [[nodiscard]] auto GetGameSetting(string_view name) const -> const BaseTypeDesc&;
@@ -163,6 +159,7 @@ class BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, pu
 {
 public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
+
     enum class RemoteCallHandlerMode : uint8_t
     {
         // Reject any existing handler
@@ -206,7 +203,6 @@ public:
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
-    // Dispatches a pre-decoded inbound RemoteCall to the registered handler: `ServerEngine` / `ClientEngine` call it from the network packet handler, in-process tests call it directly
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
     virtual void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept;
 

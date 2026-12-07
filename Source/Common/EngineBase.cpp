@@ -882,6 +882,12 @@ auto EngineMetadata::GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) c
     return holder_prop;
 }
 
+auto EngineMetadata::GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
+{
+    auto it {_enumsUnderlyingType.find(name)};
+    return it != _enumsUnderlyingType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
+}
+
 auto EngineMetadata::GetBaseType(string_view type_str) const -> const BaseTypeDesc&
 {
     auto it {_baseTypes.find(type_str)};
