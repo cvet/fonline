@@ -477,6 +477,63 @@ TEST_CASE("MapBaker")
         CHECK(client_summary.ItemIds[1] == ident_t {22});
     }
 
+    SECTION("DynamicItemKeepsItsAuthoredPlacementDirection")
+    {
+        TestRig local_rig {};
+        ConfigureMapSourceExtensions(local_rig);
+        AddMapBakerMetadataAndEntityProtos(local_rig, "DirMap", "MapBakerCritter", "MapBakerDynamicItem", "MapBakerHiddenItem", false);
+        local_rig.AddSourceFile("DirMap.fomap",
+            "[ProtoMap]\n"
+            "$Name = DirMap\n"
+            "[$Name/Item]\n"
+            "$Id = 21\n"
+            "$Proto = MapBakerDynamicItem\n"
+            "Hex = 12 13\n"
+            "Dir = 60\n");
+
+        MapBaker baker {local_rig.MakeContext("Maps")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+        REQUIRE(local_rig.Outputs.contains("DirMap.fomap-bin-server"));
+
+        BakerServerEngine server_engine {local_rig.BakedFiles};
+        server_engine.RegisterProtos(local_rig.BakedFiles);
+        server_engine.FinalizeRegistration();
+        auto server_proto {server_engine.GetProtoItem(server_engine.Hashes.to_hashed_string("MapBakerDynamicItem"))};
+        REQUIRE(server_proto);
+        REQUIRE(server_proto->GetDir() == mdir {0});
+
+        // Restore the baked record the same way the server map manager does
+        data_reader reader {data_reader {local_rig.Outputs.at("DirMap.fomap-bin-server")}};
+        MapLoader::ReadBakedFileHeader(reader, "DirMap");
+        SkipBakedMapStrings(reader, reader.read<uint32_t>());
+        SkipBakedMapEntities(reader, reader.read<uint32_t>());
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ident_t {reader.read<ident_t::underlying_type>()} == ident_t {21});
+        CHECK(reader.read<hstring::hash_t>() == server_proto->GetProtoId().as_hash());
+        vector<uint8_t> props_data {};
+        props_data.resize(numeric_cast<size_t>(reader.read<uint32_t>()));
+        span<uint8_t> props_data_span {props_data};
+        reader.read_bytes(props_data_span);
+        reader.verify_end();
+
+        Properties server_props {server_proto->GetProperties()->GetRegistrar()};
+        server_props.RestoreAllData(props_data);
+        ItemProperties server_item_props {server_props};
+        CHECK_FALSE(server_item_props.GetStatic());
+        CHECK(server_item_props.GetDir() == mdir {60});
+
+        // The client and the Mapper validate the authored record against their own prototype
+        BakerClientEngine client_engine {local_rig.BakedFiles};
+        client_engine.RegisterProtos(local_rig.BakedFiles);
+        client_engine.FinalizeRegistration();
+        auto client_proto {client_engine.GetProtoItem(client_engine.Hashes.to_hashed_string("MapBakerDynamicItem"))};
+        REQUIRE(client_proto);
+        auto client_props {client_proto->GetProperties()->Copy()};
+        client_props.ApplyFromText(map<string, string> {{"Hex", "12 13"}, {"Dir", "60"}});
+        REQUIRE(ItemProperties {client_props}.GetDir() == mdir {60});
+        CHECK_NOTHROW(MapLoader::ValidateItemProperties(client_props, *client_proto->GetProperties(), client_proto->GetName(), ident_t {21}));
+    }
+
     SECTION("RejectsValidationErrors")
     {
         TestRig local_rig {};

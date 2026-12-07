@@ -23,6 +23,7 @@
 #include "ProtoTextBaker.h"
 #include "RawCopyBaker.h"
 #include "ResourceUsage.h"
+#include "SpriteGeometryBaker.h"
 #include "Test_BakerHelpers.h"
 #include "TextBaker.h"
 
@@ -251,6 +252,7 @@ TEST_CASE("BakerSetup")
             string(RawCopyBaker::NAME),
             string(ProtoBaker::NAME),
             string(ImageBaker::NAME),
+            string(SpriteGeometryBaker::NAME),
             string(AudioBaker::NAME),
             string(EffectBaker::NAME),
             string(ProtoTextBaker::NAME),
@@ -268,6 +270,7 @@ TEST_CASE("BakerSetup")
 
         expected_names.emplace_back(string(RawCopyBaker::NAME));
         expected_names.emplace_back(string(ImageBaker::NAME));
+        expected_names.emplace_back(string(SpriteGeometryBaker::NAME));
         expected_names.emplace_back(string(AudioBaker::NAME));
         expected_names.emplace_back(string(EffectBaker::NAME));
         expected_names.emplace_back(string(ProtoBaker::NAME));
@@ -612,6 +615,63 @@ Bakers = {}
     ptr<const uint8_t> data_ptr {data};
     CHECK(data_ptr.reinterpret_as<char>().as_str(size) == "override-output");
     CHECK(write_time == fs::last_write_time(override_input_path));
+    CHECK(fs::remove_dir_tree(temp_dir));
+}
+
+TEST_CASE("BakerDataSourceResolvesEmptyIndexesOfPacksWithoutRoots")
+{
+    // A pack with image or sprite geometry bakers but no matching sources still publishes an empty index that
+    // dependent bakers and engine metadata read through the data source
+    string temp_dir {MakeTempBakerSetupDir("baker_data_source_empty_indexes")};
+    string input_dir {strex(temp_dir).combine_path("input").str()};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+
+    ignore_unused(fs::remove_dir_tree(temp_dir));
+
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Data/plain.json").str(), string_view {"{}"}));
+
+    auto source_time {std::filesystem::file_time_type::clock::now() - std::chrono::minutes {2}};
+    SetBakerSetupFileWriteTime(strex(input_dir).combine_path("Data/plain.json").str(), source_time);
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+
+    auto config {ConfigFile(strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = true
+[ResourcePack]
+Name = Embedded
+InputDirs = input
+IncludePatterns = **/*
+Bakers = {}
+[ResourcePack]
+Name = Geometry
+InputDirs = input
+IncludePatterns = **/*.json
+Bakers = {}
+)",
+        output_dir, ImageBaker::NAME, SpriteGeometryBaker::NAME)
+            .str())};
+
+    settings.ApplyConfigFile(config, temp_dir);
+
+    // Both the first resolution that bakes the empty index and the later one that finds it on disk must succeed
+    for (int32_t pass {0}; pass < 2; pass++) {
+        BakerDataSource data_source {&settings};
+
+        for (string_view path : {"SpriteInfo/Embedded.foinfo", "SpriteGeometry/Geometry.foinfo"}) {
+            size_t size {0};
+            uint64_t write_time {0};
+
+            CHECK(data_source.IsFileExists(path));
+            CHECK_NOTHROW(data_source.GetFileInfo(path, size, write_time));
+            CHECK(write_time != 0);
+
+            auto data {data_source.OpenFile(path, size, write_time)};
+            CHECK(data);
+            CHECK(write_time != 0);
+        }
+    }
+
     CHECK(fs::remove_dir_tree(temp_dir));
 }
 

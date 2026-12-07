@@ -1182,6 +1182,31 @@ auto EngineMetadata::GetAnimationInfo(hstring resource_name) const noexcept -> n
     return make_nptr(&anim_it->second);
 }
 
+auto EngineMetadata::GetSpriteGeometry(hstring resource_name) const noexcept -> nptr<const SpriteGeometry>
+{
+    auto geometry_it {_spriteGeometries.find(resource_name)};
+
+    if (geometry_it == _spriteGeometries.end()) {
+        return nullptr;
+    }
+
+    return make_nptr(&geometry_it->second);
+}
+
+auto EngineMetadata::GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>
+{
+    vector<pair<hstring, ptr<const SpriteGeometry>>> geometries {};
+    geometries.reserve(_spriteGeometries.size());
+
+    for (const auto& [resource_name, geometry] : _spriteGeometries) {
+        geometries.emplace_back(resource_name, make_ptr(&geometry));
+    }
+
+    std::ranges::sort(geometries, [](const auto& left, const auto& right) { return left.first.as_str() < right.first.as_str(); });
+
+    return geometries;
+}
+
 void EngineMetadata::RegisterProto(hstring type_name, refcount_ptr<ProtoEntity> proto)
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
@@ -1203,6 +1228,13 @@ void EngineMetadata::RegisterAnimationInfo(const FileSystem& resources)
     _animationInfos = ReadAnimationInfo(resources, Hashes);
 }
 
+void EngineMetadata::RegisterSpriteGeometry(const FileSystem& resources)
+{
+    FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
+
+    _spriteGeometries = SpriteGeometryHelper::ReadAll(resources, Hashes);
+}
+
 BaseEngine::BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar) :
     EngineMetadata(registrar),
     ScriptSystem(),
@@ -1218,6 +1250,7 @@ BaseEngine::BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, con
 
     RegisterProtos(Resources);
     RegisterAnimationInfo(Resources);
+    RegisterSpriteGeometry(Resources);
     FinalizeRegistration();
 }
 

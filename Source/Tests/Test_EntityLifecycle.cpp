@@ -1829,8 +1829,8 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
     server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(loc, true, true);
     server->EntityMngr.MakePersistent(cr, true, true);
-    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {21, 20}, hash("TestItem"), nullptr)};
-    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 20}, hash("TestItem"), nullptr)};
+    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {21, 20}, mdir {}, hash("TestItem"), nullptr)};
+    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 20}, mdir {}, hash("TestItem"), nullptr)};
     REQUIRE(map->GetItems().size() == 2);
     REQUIRE(cr->CanSeeItemOnMap(first_item));
     REQUIRE(cr->CanSeeItemOnMap(second_item));

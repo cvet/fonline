@@ -437,7 +437,7 @@ private:
     void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
-    void OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop);
+    void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);
 
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;

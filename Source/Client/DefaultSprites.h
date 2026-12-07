@@ -34,11 +34,18 @@ public:
     [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return true; }
     [[nodiscard]] auto GetAtlasRect() const noexcept -> frect32 { return _atlasRect; }
+    [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return true; }
     [[nodiscard]] auto ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>;
+
+    // The atlas frame of a sprite, looking through a sprite sheet to its current frame
+    static auto FindAtlasFrame(nptr<const Sprite> spr) -> nptr<const AtlasSprite>;
+    // The atlas frame of a sprite when it can be cut into regions
+    static auto FindRegionDrawable(nptr<const Sprite> spr) -> nptr<const AtlasSprite>;
 
     auto MakeCopy() const -> shared_ptr<Sprite> override;
     auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override;
     auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) const -> size_t;
+    auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t;
 
 protected:
     nptr<TextureAtlas> _atlas {};
@@ -167,11 +174,13 @@ public:
     }
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;
+    auto LoadSpriteDirection(hstring path, AtlasType atlas_type, int32_t direction) -> shared_ptr<Sprite>;
     auto LoadSpriteAsQuad(hstring path, AtlasType atlas_type) -> shared_ptr<AtlasSprite>;
     static auto CreateDummySprite(ptr<SpriteManager> spr_mngr, AtlasType atlas_type) -> shared_ptr<AtlasSprite>;
     auto CreateQuadSprite(AtlasType atlas_type, isize32 size, const_span<ucolor> pixels) -> shared_ptr<AtlasSprite>;
 
 private:
+    auto BuildSprite(hstring path, AtlasType atlas_type, SpriteResourceData& resource) -> shared_ptr<Sprite>;
     auto FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data) -> shared_ptr<AtlasSprite>;
     auto LoadResourceEffect(hstring path, string_view effect_path) -> nptr<RenderEffect>;
 

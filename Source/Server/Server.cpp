@@ -573,7 +573,8 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemMultihexLines));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
@@ -5160,18 +5161,21 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
-void ServerEngine::OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop)
+void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop)
 {
+    // PicMap, MultihexLines
     ignore_unused(prop);
 
     auto item {entity.dyn_cast<Item>()};
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
-        auto map_holder {require_refcount_ptr(item->GetParent<Map>())};
-        ignore_unused(map_holder);
+        auto map {require_refcount_ptr(item->GetParent<Map>())};
 
-        throw NotImplementedException(FO_LINE_STR);
+        // Map teardown removes its items together with their footprint, so there is nothing to register again
+        if (!map->IsDestroying()) {
+            map->RefreshItemFootprint(item);
+        }
     }
 }
 

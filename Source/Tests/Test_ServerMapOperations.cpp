@@ -11,6 +11,38 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerMapOperationsTests;
 
+auto Common_Game_GetProtoItem(ptr<BaseEngine> engine, hstring pid) -> ptr<ProtoItem>;
+auto Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, hstring protoId) -> ptr<Item>;
+auto Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, ptr<ProtoItem> proto) -> ptr<Item>;
+auto Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex) -> nptr<Item>;
+auto Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex, mdir toDir) -> nptr<Item>;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, mpos hex) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item, mpos& crHex, mpos& itemHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr, mpos& itemHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem, mpos& crHex, mpos& itemHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr, mpos& itemHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, mpos hex, mpos& crHex, mpos& outHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr, mpos& outHex, mpos& crHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, mpos hex, mpos& itemHex, mpos& outHex) -> int32_t;
+auto Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Item> item, mpos& outHex, mpos& itemHex) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex) -> int32_t;
+auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item) -> int32_t;
+auto Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<ptr<StaticItem>>;
+auto Server_Item_GetFootprintHexes(ptr<Item> self) -> vector<mpos>;
+auto Server_Map_GetStaticItemFootprintHexes(ptr<Map> self, ptr<StaticItem> staticItem) -> vector<mpos>;
+auto Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
+auto Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap) -> vector<int16_t>;
+auto Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir) -> mdir;
+
 TEST_CASE("MapManagerLoadsStaticMapEntities")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};
@@ -484,7 +516,7 @@ TEST_CASE("MapPathGagChecksRespectStaticBlockers", "[map-path]")
     auto allow_gag {[](ptr<const Item>) { return true; }};
 
     for (mpos hex : {mpos {12, 13}, mpos {14, 15}, mpos {11, 14}}) {
-        auto gag {server->ItemMngr.CreateItemOnHex(map, hex, server->Hashes.to_hashed_string("TestItem"), nullptr)};
+        auto gag {server->ItemMngr.CreateItemOnHex(map, hex, mdir {}, server->Hashes.to_hashed_string("TestItem"), nullptr)};
         gag->SetNoBlock(false);
         gag->SetShootThru(true);
         gag->SetIsGag(true);
@@ -692,6 +724,1053 @@ TEST_CASE("MapMovableHexesInSightMatchesScalarLineTrace", "[map-visibility]")
     CHECK(std::ranges::find(statically_unblocked, blocked_probe) != statically_unblocked.end());
     CHECK(statically_unblocked == collect_reference(map, control_origin, control_radius));
     CHECK(isolated_map->GetMovableHexesInSight(control_origin, control_radius) == visible);
+}
+
+TEST_CASE("ServerMapGeometryFootprint")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring override_pid {server->Hashes.to_hashed_string("TestGeometryOverrideItem")};
+    hstring geometry_map_pid {server->Hashes.to_hashed_string("GeometryMap")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap"), geometry_map_pid})};
+    REQUIRE(location->GetMaps().size() == 2);
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> static_instance {location->GetMaps().back()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    auto add_item {[&](hstring pid, mpos hex, int32_t dir) -> ptr<Item> {
+        return server->ItemMngr.CreateItemOnHex(map, hex, mdir(dir), pid, nullptr);
+    }};
+
+    // Every blocked hex of a square window around the origin, to compare whole footprints
+    auto blocked_hexes {[](ptr<Map> check_map, mpos origin) {
+        vector<mpos> blocked {};
+
+        for (int32_t y {origin.y - 4}; y <= origin.y + 4; y++) {
+            for (int32_t x {origin.x - 4}; x <= origin.x + 4; x++) {
+                mpos hex {numeric_cast<mcoord_t>(x), numeric_cast<mcoord_t>(y)};
+
+                if (!check_map->IsHexMovable(hex)) {
+                    blocked.emplace_back(hex);
+                }
+            }
+        }
+
+        return blocked;
+    }};
+
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos south_east {neighbor(origin, hdir::SouthEast)};
+
+    SECTION("DirSelectsTheBlockedHexes")
+    {
+        auto item_0 {add_item(geometry_pid, origin, 0)};
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+        map->RemoveItem(item_0->GetId());
+
+        auto item_60 {add_item(geometry_pid, origin, 60)};
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+        map->RemoveItem(item_60->GetId());
+    }
+
+    SECTION("OverrideWinsForFootprint")
+    {
+        // The item override {5, 1} is one step in direction 5, whatever the sprite geometry says
+        mpos override_hex {neighbor(origin, hdir(5))};
+        auto item {add_item(override_pid, origin, 60)};
+
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK_FALSE(map->IsHexMovable(override_hex));
+        CHECK(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+        CHECK(blocked_hexes(map, origin).size() == 2);
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("EdgePlacementIsAllowed")
+    {
+        // Dir 0 adds the East neighbour and Dir 60 the South-East one, so the edge hex keeps only the second inside the map
+        mpos edge {0, 0};
+        mpos inside_hex {};
+        bool found_edge {false};
+
+        for (mpos candidate : {mpos {0, 20}, mpos {0, 21}, mpos {numeric_cast<mcoord_t>(map_size.width - 1), 20}, mpos {numeric_cast<mcoord_t>(map_size.width - 1), 21}}) {
+            mpos east_probe {candidate};
+            mpos south_east_probe {candidate};
+
+            if (!found_edge && !GeometryHelper::MoveHexByDir(east_probe, mdir(hdir::East), map_size) && GeometryHelper::MoveHexByDir(south_east_probe, mdir(hdir::SouthEast), map_size)) {
+                edge = candidate;
+                inside_hex = south_east_probe;
+                found_edge = true;
+            }
+        }
+
+        REQUIRE(found_edge);
+
+        auto outside_item {add_item(geometry_pid, edge, 0)};
+        CHECK(map->GetItem(outside_item->GetId()) == outside_item);
+        CHECK_FALSE(map->IsHexMovable(edge));
+
+        // The off-map hex is skipped, which leaves no entry besides the main hex
+        auto outside_entries {outside_item->GetMultihexEntries()};
+        CHECK((!outside_entries || outside_entries->empty()));
+
+        map->RemoveItem(outside_item->GetId());
+        CHECK(map->IsHexMovable(edge));
+
+        auto inside_item {add_item(geometry_pid, edge, 60)};
+        auto inside_entries {inside_item->GetMultihexEntries()};
+        REQUIRE(inside_entries);
+        CHECK(*inside_entries == vector<mpos> {inside_hex});
+        CHECK_FALSE(map->IsHexMovable(edge));
+        CHECK_FALSE(map->IsHexMovable(inside_hex));
+
+        map->RemoveItem(inside_item->GetId());
+        CHECK(map->IsHexMovable(edge));
+        CHECK(map->IsHexMovable(inside_hex));
+    }
+
+    SECTION("StaticItemMatchesDynamic")
+    {
+        auto static_proto {server->GetProtoMap(geometry_map_pid)};
+        REQUIRE(static_proto);
+        auto static_map {server->MapMngr.GetStaticMap(static_proto)};
+        auto static_item {static_map->GetStaticItem(ident_t {41})};
+        REQUIRE(static_item);
+        CHECK(static_item->GetDir() == mdir(60));
+
+        CHECK(static_map->GetField(origin).MoveBlocked);
+        CHECK(static_map->GetField(south_east).MoveBlocked);
+        CHECK_FALSE(static_map->GetField(east).MoveBlocked);
+
+        auto dynamic_item {add_item(geometry_pid, origin, 60)};
+        vector<mpos> dynamic_blocked {blocked_hexes(map, origin)};
+        CHECK(dynamic_blocked.size() >= 2);
+        CHECK(blocked_hexes(static_instance, origin) == dynamic_blocked);
+        CHECK_FALSE(static_instance->IsHexMovable(south_east));
+        map->RemoveItem(dynamic_item->GetId());
+    }
+
+    SECTION("RuntimeStaticItemMatchesDynamic")
+    {
+        auto static_proto {server->GetProtoMap(geometry_map_pid)};
+        REQUIRE(static_proto);
+        mpos runtime_origin {30, 30};
+        mpos runtime_south_east {neighbor(runtime_origin, hdir::SouthEast)};
+        int64_t id_offset {int64_t {1} << 50};
+
+        vector<ident_t> ids {server->MapMngr.LoadRuntimeStaticItems(map, static_proto, runtime_origin, origin, msize {1, 1}, id_offset)};
+        REQUIRE(ids.size() == 1);
+        vector<mpos> runtime_blocked {blocked_hexes(map, runtime_origin)};
+        CHECK(runtime_blocked.size() >= 2);
+        CHECK_FALSE(map->IsHexMovable(runtime_south_east));
+
+        server->MapMngr.UnloadRuntimeStaticItems(map, ids);
+        CHECK(blocked_hexes(map, runtime_origin).empty());
+
+        auto dynamic_item {add_item(geometry_pid, runtime_origin, 60)};
+        CHECK(blocked_hexes(map, runtime_origin) == runtime_blocked);
+        map->RemoveItem(dynamic_item->GetId());
+    }
+
+    SECTION("RefreshFollowsDir")
+    {
+        auto item {add_item(geometry_pid, origin, 0)};
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+
+        item->SetDir(mdir(60));
+        map->RefreshItemFootprint(item);
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+
+        map->RemoveItem(item->GetId());
+        CHECK(blocked_hexes(map, origin).empty());
+    }
+
+    SECTION("RemoveClearsTheFootprint")
+    {
+        auto item {add_item(geometry_pid, origin, 60)};
+        CHECK(blocked_hexes(map, origin).size() >= 2);
+
+        map->RemoveItem(item->GetId());
+        CHECK(blocked_hexes(map, origin).empty());
+    }
+}
+
+TEST_CASE("ServerMapGeometryMoves")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+    ptr<Map> map {location->GetMaps().front()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos south_east {neighbor(origin, hdir::SouthEast)};
+
+    // An observer that sees the origin counts how many times the item appears to it
+    auto observer {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {24, 24}, mdir {0})};
+    observer->SetLookDistance(10);
+    int32_t appeared_count {0};
+    Entity::EventCallbackData appeared {};
+    appeared.SubscriptionPtr = reinterpret_cast<uintptr_t>(&appeared_count);
+    appeared.Callback = [&appeared_count](FuncCallData&) {
+        appeared_count++;
+        return Entity::EventResult::ContinueChain;
+    };
+    observer->OnItemOnMapAppeared.Subscribe(std::move(appeared));
+    int32_t disappeared_count {0};
+    Entity::EventCallbackData disappeared {};
+    disappeared.SubscriptionPtr = reinterpret_cast<uintptr_t>(&disappeared_count);
+    disappeared.Callback = [&disappeared_count](FuncCallData&) {
+        disappeared_count++;
+        return Entity::EventResult::ContinueChain;
+    };
+    observer->OnItemOnMapDisappeared.Subscribe(std::move(disappeared));
+    auto unsubscribe {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (!observer->IsDestroyed()) {
+                observer->OnItemOnMapAppeared.Unsubscribe(reinterpret_cast<uintptr_t>(&appeared_count));
+                observer->OnItemOnMapDisappeared.Unsubscribe(reinterpret_cast<uintptr_t>(&disappeared_count));
+            }
+        });
+    })};
+
+    auto add_item {[&](hstring pid, mdir dir) -> ptr<Item> {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, dir, pid, nullptr)};
+        REQUIRE(observer->CanSeeItemOnMap(item));
+        return item;
+    }};
+
+    SECTION("SameHexOtherDirReplaces")
+    {
+        auto item {add_item(geometry_pid, mdir(0))};
+        CHECK(item->GetDir() == mdir(0));
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+        int32_t appeared_before {appeared_count};
+        int32_t disappeared_before {disappeared_count};
+
+        auto moved {server->ItemMngr.MoveItem(item, map, item->GetHex(), mdir(60))};
+        REQUIRE(moved);
+        CHECK(moved == item);
+        CHECK(disappeared_count == disappeared_before + 1);
+        CHECK(item->GetDir() == mdir(60));
+        CHECK(item->GetHex() == origin);
+        CHECK(map->GetItem(item->GetId()) == item);
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+        CHECK(appeared_count == appeared_before + 1);
+        CHECK(map->GetItemsOnHex(origin).size() == 1);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("SameHexSameDirIsNoop")
+    {
+        auto item {add_item(geometry_pid, mdir(60))};
+        vector<mpos> entries_before {};
+
+        if (auto entries {item->GetMultihexEntries()}) {
+            entries_before = *entries;
+        }
+
+        int32_t appeared_before {appeared_count};
+        int32_t disappeared_before {disappeared_count};
+
+        auto moved {server->ItemMngr.MoveItem(item, map, item->GetHex(), mdir(60))};
+        REQUIRE(moved);
+        CHECK(moved == item);
+        CHECK(appeared_count == appeared_before);
+        CHECK(disappeared_count == disappeared_before);
+        CHECK(item->GetDir() == mdir(60));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+        CHECK(map->IsHexMovable(east));
+
+        vector<mpos> entries_after {};
+
+        if (auto entries {item->GetMultihexEntries()}) {
+            entries_after = *entries;
+        }
+
+        CHECK(entries_after == entries_before);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("PicMapSwapRefreshesFootprint")
+    {
+        hstring plain_pic {server->Hashes.to_hashed_string("Test/Plain.png")};
+        hstring bench_pic {server->Hashes.to_hashed_string("Test/Bench.fofrm")};
+        auto item {add_item(geometry_pid, mdir(0))};
+        REQUIRE(item->GetPicMap() == bench_pic);
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->GetItemsOnHex(east).size() == 1);
+
+        item->SetPicMap(plain_pic);
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK(map->GetItemsOnHex(east).empty());
+        CHECK(map->GetItemsOnHex(origin).size() == 1);
+
+        item->SetPicMap(bench_pic);
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+        CHECK(map->GetItemsOnHex(east).size() == 1);
+
+        map->RemoveItem(item->GetId());
+        CHECK(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK(map->GetItemsOnHex(east).empty());
+    }
+
+    SECTION("MultihexLinesChangeOnMapRefreshes")
+    {
+        // The item override {5, 1} is one step in direction 5 and wins over the sprite geometry
+        mpos override_hex {neighbor(origin, hdir(5))};
+        auto item {add_item(geometry_pid, mdir(0))};
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(override_hex));
+
+        CHECK_NOTHROW(item->SetMultihexLines({5, 1}));
+        CHECK_FALSE(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK_FALSE(map->IsHexMovable(override_hex));
+        CHECK(map->GetItemsOnHex(east).empty());
+
+        CHECK_NOTHROW(item->SetMultihexLines({}));
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(override_hex));
+        CHECK(map->GetItemsOnHex(override_hex).empty());
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("MultihexLinesWriteDuringMapTeardownAddsNoFootprintFailure")
+    {
+        auto item {add_item(geometry_pid, mdir(0))};
+        auto item_holder {item.hold_ref()};
+        int32_t map_finish_count {0};
+        int32_t item_finish_count {0};
+        int32_t write_failures {0};
+
+        // The writes reach the footprint post-setter while the map is already being destroyed; the lambdas record a throw
+        // because the event dispatcher reports callback exceptions and continues
+        Entity::EventCallbackData map_finish {};
+        map_finish.SubscriptionPtr = reinterpret_cast<uintptr_t>(&map_finish_count);
+        map_finish.Callback = [&](FuncCallData&) {
+            map_finish_count++;
+
+            try {
+                item->SetMultihexLines({5, 1});
+            }
+            catch (const std::exception&) {
+                write_failures++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        Entity::EventCallbackData item_finish {};
+        item_finish.SubscriptionPtr = reinterpret_cast<uintptr_t>(&item_finish_count);
+        item_finish.Callback = [&](FuncCallData&) {
+            item_finish_count++;
+
+            try {
+                item->SetMultihexLines({});
+            }
+            catch (const std::exception&) {
+                write_failures++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnMapFinish.Subscribe(std::move(map_finish));
+        server->OnItemFinish.Subscribe(std::move(item_finish));
+        auto unsubscribe_finish {scope_exit([&]() noexcept {
+            safe_call([&] {
+                server->OnMapFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&map_finish_count));
+                server->OnItemFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&item_finish_count));
+            });
+        })};
+
+        server->MapMngr.DestroyMap(map);
+        REQUIRE(map_finish_count == 1);
+        REQUIRE(item_finish_count == 1);
+        CHECK(write_failures == 0);
+        CHECK(item->IsDestroyed());
+    }
+
+    SECTION("MultihexLinesWriteInItemFinishRefreshesFootprint")
+    {
+        mpos override_hex {neighbor(origin, hdir(5))};
+        auto item {add_item(geometry_pid, mdir(0))};
+        auto item_holder {item.hold_ref()};
+        int32_t item_finish_count {0};
+        int32_t write_failures {0};
+        bool override_blocked {false};
+
+        Entity::EventCallbackData item_finish {};
+        item_finish.SubscriptionPtr = reinterpret_cast<uintptr_t>(&item_finish_count);
+        item_finish.Callback = [&](FuncCallData&) {
+            item_finish_count++;
+
+            try {
+                item->SetMultihexLines({5, 1});
+                override_blocked = !map->IsHexMovable(override_hex);
+            }
+            catch (const std::exception&) {
+                write_failures++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnItemFinish.Subscribe(std::move(item_finish));
+        auto unsubscribe_finish {scope_exit([&]() noexcept {
+            safe_call([&] { server->OnItemFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&item_finish_count)); });
+        })};
+
+        CHECK_FALSE(map->IsHexMovable(east));
+        server->ItemMngr.DestroyItem(item);
+        REQUIRE(item_finish_count == 1);
+        CHECK(write_failures == 0);
+
+        // The finish handler saw the refreshed footprint, and destroying the item then releases every hex
+        CHECK(override_blocked);
+        CHECK(item->IsDestroyed());
+        CHECK(map->IsHexMovable(origin));
+        CHECK(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(override_hex));
+        CHECK(map->GetItemsOnHex(override_hex).empty());
+    }
+
+    SECTION("ScriptApiPlacesAndRotates")
+    {
+        auto proto {Common_Game_GetProtoItem(server, geometry_pid)};
+
+        auto created {Server_Map_AddItem(map, origin, mdir(60), geometry_pid)};
+        CHECK(created->GetDir() == mdir(60));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+        CHECK(map->IsHexMovable(east));
+
+        auto rotated {Server_Game_MoveItem(server, created, map, origin, mdir(0))};
+        REQUIRE(rotated);
+        CHECK(rotated->GetDir() == mdir(0));
+        CHECK_FALSE(map->IsHexMovable(east));
+        CHECK(map->IsHexMovable(south_east));
+
+        // The legacy overload keeps the current direction
+        auto kept {Server_Game_MoveItem(server, rotated, map, mpos {30, 30})};
+        REQUIRE(kept);
+        CHECK(kept->GetDir() == mdir(0));
+        CHECK(kept->GetHex() == mpos {30, 30});
+
+        auto from_proto {Server_Map_AddItem(map, origin, mdir(60), proto)};
+        CHECK(from_proto->GetDir() == mdir(60));
+        CHECK_FALSE(map->IsHexMovable(south_east));
+
+        map->RemoveItem(from_proto->GetId());
+        map->RemoveItem(kept->GetId());
+    }
+}
+
+TEST_CASE("ServerGameDistanceToFootprint")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring geometry_map_pid {server->Hashes.to_hashed_string("GeometryMap")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap"), geometry_map_pid})};
+    REQUIRE(location->GetMaps().size() == 2);
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> static_instance {location->GetMaps().back()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    // The footprint of TestGeometryItem at Dir 0 is the origin and its East neighbour, at Dir 60 the origin and its SouthEast neighbour
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos south_east {neighbor(origin, hdir::SouthEast)};
+    mpos beyond_east {neighbor(east, hdir::East)};
+    mpos two_beyond_east {neighbor(beyond_east, hdir::East)};
+
+    SECTION("CritterMeasuresFromTheFarEnd")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_east, mdir {0})};
+
+        CHECK(GeometryHelper::GetDistance(beyond_east, origin) == 2);
+        CHECK(Server_Game_GetDistance(server, cr, item) == 1);
+        CHECK(Server_Game_GetDistance(server, item, cr) == 1);
+
+        // Multihex still shrinks the distance, but never below zero
+        cr->SetMultihex(1);
+        CHECK(Server_Game_GetDistance(server, cr, item) == 0);
+        CHECK(Server_Game_GetDistance(server, item, cr) == 0);
+        cr->SetMultihex(2);
+        CHECK(Server_Game_GetDistance(server, cr, item) == 0);
+        CHECK(Server_Game_GetDistance(server, item, cr) == 0);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("MultihexSubtractsFromTheFootprintDistance")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, two_beyond_east, mdir {0})};
+
+        CHECK(Server_Game_GetDistance(server, cr, item) == 2);
+        CHECK(Server_Game_GetDistance(server, item, cr) == 2);
+
+        cr->SetMultihex(1);
+        CHECK(Server_Game_GetDistance(server, cr, item) == 1);
+        CHECK(Server_Game_GetDistance(server, item, cr) == 1);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("ItemPairTakesTheMinimumOverBothFootprints")
+    {
+        mpos far_origin {neighbor(beyond_east, hdir::East)};
+        auto item1 {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto item2 {server->ItemMngr.CreateItemOnHex(map, far_origin, mdir(0), geometry_pid, nullptr)};
+
+        vector<mpos> hexes1 {origin, east};
+        vector<mpos> hexes2 {far_origin, neighbor(far_origin, hdir::East)};
+        int32_t expected {GeometryHelper::GetDistance(origin, far_origin)};
+
+        for (mpos hex1 : hexes1) {
+            for (mpos hex2 : hexes2) {
+                expected = std::min(expected, GeometryHelper::GetDistance(hex1, hex2));
+            }
+        }
+
+        CHECK(expected == GeometryHelper::GetDistance(east, far_origin));
+        CHECK(expected < GeometryHelper::GetDistance(origin, far_origin));
+        CHECK(Server_Game_GetDistance(server, item1, item2) == expected);
+        CHECK(Server_Game_GetDistance(server, item2, item1) == expected);
+        CHECK(Server_Game_GetDistance(server, item1, item1) == 0);
+
+        map->RemoveItem(item1->GetId());
+        map->RemoveItem(item2->GetId());
+    }
+
+    SECTION("ItemToHexMeasuresFromTheNearestFootprintHex")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+
+        CHECK(Server_Game_GetDistance(server, item, east) == 0);
+        CHECK(Server_Game_GetDistance(server, east, item) == 0);
+        CHECK(Server_Game_GetDistance(server, item, origin) == 0);
+        CHECK(Server_Game_GetDistance(server, item, beyond_east) == 1);
+        CHECK(Server_Game_GetDistance(server, beyond_east, item) == 1);
+        CHECK(Server_Game_GetDistance(server, item, two_beyond_east) == 2);
+
+        // The footprint follows Dir
+        item->SetDir(mdir(60));
+        map->RefreshItemFootprint(item);
+        CHECK(Server_Game_GetDistance(server, item, south_east) == 0);
+        CHECK(Server_Game_GetDistance(server, item, east) == 1);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("StaticItemMeasuresFromTheFarEnd")
+    {
+        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        REQUIRE(static_item);
+
+        mpos beyond_south_east {neighbor(south_east, hdir::SouthEast)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, static_instance, beyond_south_east, mdir {0})};
+
+        CHECK(GeometryHelper::GetDistance(beyond_south_east, origin) == 2);
+        CHECK(Server_Game_GetDistance(server, cr, static_item.as_ptr()) == 1);
+        CHECK(Server_Game_GetDistance(server, static_item.as_ptr(), cr) == 1);
+
+        cr->SetMultihex(1);
+        CHECK(Server_Game_GetDistance(server, cr, static_item.as_ptr()) == 0);
+        CHECK(Server_Game_GetDistance(server, static_item.as_ptr(), cr) == 0);
+
+        // A critter on another map cannot be measured against this static item
+        auto other_cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_south_east, mdir {0})};
+        CHECK_THROWS_AS(Server_Game_GetDistance(server, other_cr, static_item.as_ptr()), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetDistance(server, static_item.as_ptr(), other_cr), ScriptException);
+    }
+}
+
+TEST_CASE("ServerGameContactHexes")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring geometry_map_pid {server->Hashes.to_hashed_string("GeometryMap")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap"), geometry_map_pid})};
+    REQUIRE(location->GetMaps().size() == 2);
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> static_instance {location->GetMaps().back()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    auto walk {[&neighbor](mpos hex, hdir dir, int32_t count) -> mpos {
+        for (int32_t i {0}; i < count; i++) {
+            hex = neighbor(hex, dir);
+        }
+
+        return hex;
+    }};
+
+    // Hexes of a body with the given radius around its center
+    auto body_hexes {[](mpos center, int32_t radius) -> vector<mpos> {
+        vector<mpos> hexes {};
+
+        for (int32_t y {-radius - 1}; y <= radius + 1; y++) {
+            for (int32_t x {-radius - 1}; x <= radius + 1; x++) {
+                mpos hex {numeric_cast<mcoord_t>(center.x + x), numeric_cast<mcoord_t>(center.y + y)};
+
+                if (GeometryHelper::GetDistance(center, hex) <= radius) {
+                    hexes.emplace_back(hex);
+                }
+            }
+        }
+
+        return hexes;
+    }};
+
+    // The hexes are taken by reference because the call writing them is evaluated among the arguments
+    // The value equals the distance, the hexes belong to their entities and span exactly that distance
+    auto check_contacts {[](int32_t value, int32_t distance, const mpos& hex1, const mpos& hex2, const vector<mpos>& set1, const vector<mpos>& set2) {
+        CHECK(value == distance);
+        CHECK(std::ranges::find(set1, hex1) != set1.end());
+        CHECK(std::ranges::find(set2, hex2) != set2.end());
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        if (value == 0) {
+            CHECK(hex1 == hex2);
+        }
+    }};
+
+    // The footprint of TestGeometryItem at Dir 0 is the origin and its East neighbour
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos beyond_east {neighbor(east, hdir::East)};
+    mpos two_beyond_east {neighbor(beyond_east, hdir::East)};
+    vector<mpos> footprint {origin, east};
+
+    SECTION("CritterNearTheFarEndOfAnItem")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_east, mdir {0})};
+
+        for (int32_t multihex : {0, 1, 2}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(beyond_east, multihex)};
+            int32_t distance {Server_Game_GetDistance(server, cr, item)};
+            mpos cr_hex {};
+            mpos item_hex {};
+
+            CHECK(distance == std::max(0, 1 - multihex));
+            check_contacts(Server_Game_GetContactHexes(server, cr, item, cr_hex, item_hex), distance, cr_hex, item_hex, body, footprint);
+
+            if (multihex == 0) {
+                CHECK(cr_hex == beyond_east);
+                CHECK(item_hex == east);
+            }
+
+            check_contacts(Server_Game_GetContactHexes(server, item, cr, item_hex, cr_hex), distance, item_hex, cr_hex, footprint, body);
+        }
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("ItemPairSeparatedAndOverlapping")
+    {
+        mpos far_origin {neighbor(beyond_east, hdir::East)};
+        vector<mpos> far_footprint {far_origin, neighbor(far_origin, hdir::East)};
+        auto item1 {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto item2 {server->ItemMngr.CreateItemOnHex(map, far_origin, mdir(0), geometry_pid, nullptr)};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        check_contacts(Server_Game_GetContactHexes(server, item1, item2, hex1, hex2), Server_Game_GetDistance(server, item1, item2), hex1, hex2, footprint, far_footprint);
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+
+        check_contacts(Server_Game_GetContactHexes(server, item2, item1, hex2, hex1), Server_Game_GetDistance(server, item2, item1), hex2, hex1, far_footprint, footprint);
+
+        // The same item overlaps itself on its first footprint hex
+        check_contacts(Server_Game_GetContactHexes(server, item1, item1, hex1, hex2), 0, hex1, hex2, footprint, footprint);
+        CHECK(hex1 == origin);
+
+        map->RemoveItem(item1->GetId());
+        map->RemoveItem(item2->GetId());
+
+        // An item shifted by one hex shares the East hex with the first one
+        auto base {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto shifted {server->ItemMngr.CreateItemOnHex(map, east, mdir(0), geometry_pid, nullptr)};
+        vector<mpos> shifted_footprint {east, beyond_east};
+
+        check_contacts(Server_Game_GetContactHexes(server, base, shifted, hex1, hex2), 0, hex1, hex2, footprint, shifted_footprint);
+        CHECK(hex1 == east);
+
+        map->RemoveItem(base->GetId());
+        map->RemoveItem(shifted->GetId());
+    }
+
+    SECTION("CritterPairSeparatedAndOverlapping")
+    {
+        mpos start {30, 30};
+        auto cr1 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, start, mdir {0})};
+        cr1->SetMultihex(1);
+
+        for (int32_t gap : {5, 4, 3, 2}) {
+            mpos other {walk(start, hdir::East, gap)};
+            auto cr2 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, other, mdir {0})};
+            cr2->SetMultihex(1);
+            mpos hex1 {};
+            mpos hex2 {};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr1, cr2, hex1, hex2), Server_Game_GetDistance(server, cr1, cr2), hex1, hex2, body_hexes(start, 1), body_hexes(other, 1));
+            CHECK(Server_Game_GetDistance(server, cr1, cr2) == std::max(0, gap - 2));
+
+            check_contacts(Server_Game_GetContactHexes(server, cr2, cr1, hex2, hex1), Server_Game_GetDistance(server, cr2, cr1), hex2, hex1, body_hexes(other, 1), body_hexes(start, 1));
+
+            // The field registration of a body is made at placement, so the radius returns to its placed value before removal
+            cr2->SetMultihex(0);
+            server->CrMngr.DestroyCritter(cr2);
+        }
+
+        // Different radii
+        mpos far_hex {walk(start, hdir::East, 6)};
+        auto cr3 {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, far_hex, mdir {0})};
+        cr3->SetMultihex(2);
+        mpos hex1 {};
+        mpos hex2 {};
+
+        check_contacts(Server_Game_GetContactHexes(server, cr1, cr3, hex1, hex2), Server_Game_GetDistance(server, cr1, cr3), hex1, hex2, body_hexes(start, 1), body_hexes(far_hex, 2));
+        CHECK(Server_Game_GetDistance(server, cr1, cr3) == 3);
+
+        cr3->SetMultihex(0);
+        cr1->SetMultihex(0);
+        server->CrMngr.DestroyCritter(cr3);
+        server->CrMngr.DestroyCritter(cr1);
+    }
+
+    SECTION("NegativeMultihexKeepsTheDistanceArithmetic")
+    {
+        mpos cr_hex {30, 30};
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, cr_hex, mdir {0})};
+        auto other {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, walk(cr_hex, hdir::East, 4), mdir {0})};
+        mpos target {walk(cr_hex, hdir::East, 4)};
+        cr->SetMultihex(-1);
+        mpos hex1 {};
+        mpos hex2 {};
+
+        // The old arithmetic subtracts the radius, so a negative radius lengthens the distance
+        int32_t center_dist {GeometryHelper::GetDistance(cr_hex, target)};
+        CHECK(Server_Game_GetDistance(server, cr, target) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, target, cr) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, cr, other) == center_dist + 1);
+        CHECK(Server_Game_GetDistance(server, cr, item) == GeometryHelper::GetDistanceToHexes(cr_hex, footprint) + 1);
+
+        // The contact hex of a body with a negative radius is its centre
+        CHECK(Server_Game_GetContactHexes(server, cr, target, hex1, hex2) == center_dist + 1);
+        CHECK(hex1 == cr_hex);
+        CHECK(hex2 == target);
+        CHECK(Server_Game_GetContactHexes(server, cr, other, hex1, hex2) == center_dist + 1);
+        CHECK(hex1 == cr_hex);
+        CHECK(hex2 == target);
+        CHECK(Server_Game_GetContactHexes(server, cr, item, hex1, hex2) == GeometryHelper::GetDistanceToHexes(cr_hex, footprint) + 1);
+        CHECK(hex1 == cr_hex);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("EntityToHex")
+    {
+        mpos cr_hex {30, 30};
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(0), geometry_pid, nullptr)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, cr_hex, mdir {0})};
+        mpos target {walk(cr_hex, hdir::East, 4)};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        for (int32_t multihex : {0, 1, 2}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(cr_hex, multihex)};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr, target, hex1, hex2), Server_Game_GetDistance(server, cr, target), hex1, hex2, body, vector<mpos> {target});
+            check_contacts(Server_Game_GetContactHexes(server, target, cr, hex2, hex1), Server_Game_GetDistance(server, target, cr), hex2, hex1, vector<mpos> {target}, body);
+            CHECK(Server_Game_GetDistance(server, cr, target) == 4 - multihex);
+        }
+
+        // A hex inside the body is reached at distance zero
+        check_contacts(Server_Game_GetContactHexes(server, cr, cr_hex, hex1, hex2), 0, hex1, hex2, body_hexes(cr_hex, 2), vector<mpos> {cr_hex});
+
+        for (mpos hex : {origin, east, beyond_east, two_beyond_east}) {
+            check_contacts(Server_Game_GetContactHexes(server, item, hex, hex1, hex2), Server_Game_GetDistance(server, item, hex), hex1, hex2, footprint, vector<mpos> {hex});
+            check_contacts(Server_Game_GetContactHexes(server, hex, item, hex2, hex1), Server_Game_GetDistance(server, hex, item), hex2, hex1, vector<mpos> {hex}, footprint);
+        }
+
+        Server_Game_GetContactHexes(server, item, two_beyond_east, hex1, hex2);
+        CHECK(hex1 == east);
+
+        // The distance accepts a hex outside the map, only the contact query refuses it
+        mpos outside {numeric_cast<mcoord_t>(map_size.width + 2), numeric_cast<mcoord_t>(cr_hex.y)};
+
+        for (int32_t multihex : {0, 2}) {
+            cr->SetMultihex(multihex);
+            CHECK(Server_Game_GetDistance(server, cr, outside) == std::max(0, GeometryHelper::GetDistance(cr_hex, outside) - multihex));
+            CHECK(Server_Game_GetDistance(server, outside, cr) == Server_Game_GetDistance(server, cr, outside));
+        }
+
+        CHECK(Server_Game_GetDistance(server, item, outside) == GeometryHelper::GetDistanceToHexes(outside, footprint));
+        CHECK(Server_Game_GetDistance(server, outside, item) == Server_Game_GetDistance(server, item, outside));
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, cr, outside, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, outside, cr, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, item, outside, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, outside, item, hex1, hex2), ScriptException);
+
+        map->RemoveItem(item->GetId());
+    }
+
+    SECTION("StaticItemAndDifferentMaps")
+    {
+        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        REQUIRE(static_item);
+        vector<mpos> static_footprint {static_item->GetFootprintHexes()};
+
+        mpos beyond_south_east {neighbor(neighbor(origin, hdir::SouthEast), hdir::SouthEast)};
+        auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, static_instance, beyond_south_east, mdir {0})};
+
+        for (int32_t multihex : {0, 1}) {
+            cr->SetMultihex(multihex);
+            vector<mpos> body {body_hexes(beyond_south_east, multihex)};
+            int32_t distance {Server_Game_GetDistance(server, cr, static_item.as_ptr())};
+            mpos cr_hex {};
+            mpos item_hex {};
+
+            check_contacts(Server_Game_GetContactHexes(server, cr, static_item.as_ptr(), cr_hex, item_hex), distance, cr_hex, item_hex, body, static_footprint);
+            check_contacts(Server_Game_GetContactHexes(server, static_item.as_ptr(), cr, item_hex, cr_hex), distance, item_hex, cr_hex, static_footprint, body);
+        }
+
+        // A critter on another map cannot be measured against this static item or critter
+        auto other_cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, beyond_south_east, mdir {0})};
+        mpos hex1 {};
+        mpos hex2 {};
+
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, other_cr, static_item.as_ptr(), hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, static_item.as_ptr(), other_cr, hex1, hex2), ScriptException);
+        CHECK_THROWS_AS(Server_Game_GetContactHexes(server, cr, other_cr, hex1, hex2), ScriptException);
+    }
+}
+
+TEST_CASE("ServerItemGetFootprintHexesOfProtoMapStaticItem")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    // No map of this prototype is instantiated: the items come from the baked content alone
+    auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("GeometryMap"))};
+    REQUIRE(map_proto);
+
+    ptr<ProtoMap> script_proto {make_ptr(const_cast<ProtoMap*>(std::addressof(*map_proto)))};
+    vector<ptr<StaticItem>> static_items {Server_Game_GetStaticItemsForProtoMap(server, script_proto)};
+    REQUIRE(static_items.size() == 1);
+
+    ptr<StaticItem> static_item {static_items.front()};
+    msize map_size {map_proto->GetSize()};
+    mpos origin {20, 20};
+    mpos south_east {origin};
+    REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map_size));
+
+    CHECK(static_item->GetHex() == origin);
+    CHECK(Server_Item_GetFootprintHexes(static_item) == vector<mpos> {origin, south_east});
+}
+
+TEST_CASE("ServerMapGetItemFootprintHexes")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring geometry_pid {server->Hashes.to_hashed_string("TestGeometryItem")};
+    hstring geometry_map_pid {server->Hashes.to_hashed_string("GeometryMap")};
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap"), geometry_map_pid})};
+    REQUIRE(location->GetMaps().size() == 2);
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> static_instance {location->GetMaps().back()};
+    msize map_size {map->GetSize()};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    mpos origin {20, 20};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos south_east {neighbor(origin, hdir::SouthEast)};
+    auto proto {Common_Game_GetProtoItem(server, geometry_pid)};
+
+    SECTION("FuturePlacementFollowsTheGivenDir")
+    {
+        CHECK(Server_Map_GetItemFootprintHexes(map, proto, origin, mdir(60)) == vector<mpos> {origin, south_east});
+        CHECK(Server_Map_GetItemFootprintHexes(map, proto, origin, mdir(0)) == vector<mpos> {origin, east});
+        CHECK(map->IsHexMovable(south_east));
+        CHECK_THROWS_AS(Server_Map_GetItemFootprintHexes(map, proto, mpos {numeric_cast<mcoord_t>(map_size.width), 0}, mdir(0)), ScriptException);
+    }
+
+    SECTION("PlacedItemReportsItsFootprint")
+    {
+        auto item {server->ItemMngr.CreateItemOnHex(map, origin, mdir(60), geometry_pid, nullptr)};
+        CHECK(Server_Item_GetFootprintHexes(item) == vector<mpos> {origin, south_east});
+
+        item->SetDir(mdir(0));
+        map->RefreshItemFootprint(item);
+        CHECK(Server_Item_GetFootprintHexes(item) == vector<mpos> {origin, east});
+
+        map->RemoveItem(item->GetId());
+
+        auto detached {server->ItemMngr.CreateItem(geometry_pid, nullptr)};
+        CHECK_THROWS_AS(Server_Item_GetFootprintHexes(detached), ScriptException);
+    }
+
+    SECTION("StaticItemReportsItsFootprint")
+    {
+        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        REQUIRE(static_item);
+        CHECK(Server_Map_GetStaticItemFootprintHexes(static_instance, static_item.as_ptr()) == vector<mpos> {origin, south_east});
+        CHECK_THROWS_AS(Server_Map_GetStaticItemFootprintHexes(map, static_item.as_ptr()), ScriptException);
+    }
+
+    SECTION("SpriteAnglesAndResolution")
+    {
+        hstring bench {server->Hashes.to_hashed_string("Test/Bench.fofrm")};
+        hstring no_geometry {server->Hashes.to_hashed_string("Test/NoGeometry.fofrm")};
+
+        CHECK(Common_Game_GetSpriteAngles(server, bench) == vector<int16_t> {0, 60});
+        CHECK(Common_Game_ResolveSpriteAngle(server, bench, mdir(50)) == mdir(60));
+        CHECK(Common_Game_ResolveSpriteAngle(server, bench, mdir(20)) == mdir(0));
+
+        CHECK(Common_Game_GetSpriteAngles(server, no_geometry).empty());
+        CHECK(Common_Game_ResolveSpriteAngle(server, no_geometry, mdir(50)) == mdir(50));
+    }
 }
 
 FO_END_NAMESPACE
