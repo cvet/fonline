@@ -10,6 +10,7 @@
 #include "EffectManager.h"
 #include "FileSystem.h"
 #include "Geometry.h"
+#include "ModelCut.h"
 #include "Settings.h"
 #include "VisualParticles.h"
 
@@ -19,10 +20,23 @@ inline constexpr timespan MODEL_DEFAULT_MOVE_TRANSITION_TIME {std::chrono::milli
 
 class IAppRender;
 class EngineMetadata;
+struct MeshData;
 struct ModelBone;
+struct ModelCutVolumeData;
+struct ModelSeverData;
 class ModelHierarchy;
 class ModelInformation;
 class ModelInstance;
+
+// One mesh opened by one set of cuts placed by one bind transform; the geometry is meaningful only when Changed
+struct ModelCutCacheEntry
+{
+    vector<ptr<const ModelCutVolumeData>> Volumes {};
+    vector<ptr<const ModelSeverData>> Severs {};
+    mat44 MeshToModel {};
+    bool Changed {};
+    ModelCutGeometry Geometry {};
+};
 
 auto ResolveModelParticleSceneBackground(bool direct_scene_draw, bool direct_model_draw, const ParticleSceneBackgroundProvider& scene_background_provider) -> ParticleSceneBackgroundResult;
 
@@ -52,6 +66,7 @@ private:
     auto LoadModel(string_view fname) -> nptr<ModelBone>;
     auto GetInformation(string_view name) -> nptr<ModelInformation>;
     auto GetHierarchy(string_view name) -> nptr<ModelHierarchy>;
+    auto GetCutGeometry(ptr<const MeshData> mesh, vector<ptr<const ModelCutVolumeData>> volumes, vector<ptr<const ModelSeverData>> severs, const mat44& mesh_to_model) -> ptr<const ModelCutCacheEntry>;
 
     ptr<RenderSettings> _settings;
     ptr<FileSystem> _resources;
@@ -68,6 +83,7 @@ private:
     vector<unique_ptr<ModelBone>> _loadedModels {};
     vector<unique_ptr<ModelInformation>> _allModelInfos {};
     vector<unique_ptr<ModelHierarchy>> _hierarchyFiles {};
+    unordered_map<ptr<const MeshData>, vector<unique_ptr<ModelCutCacheEntry>>> _cutGeometryCache {}; // Meshes and cut data live as long as the manager
     timespan _moveTransitionTime {MODEL_DEFAULT_MOVE_TRANSITION_TIME};
     float32_t _globalSpeedAdjust {1.0f};
     timespan _animUpdateThreshold {};

@@ -250,8 +250,11 @@ $Text engl Name = Checked
     SECTION("RejectsInvalidProtoTextInputs")
     {
         {
+            // A section no side declares still fails once every side's metadata has been consulted
             TestRig local_rig {};
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+            local_rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+            local_rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Items/BrokenSection.fopro", R"([BrokenSection]
 $Name = Broken
 $Text engl Name = Broken
@@ -259,6 +262,20 @@ $Text engl Name = Broken
 
             ProtoTextBaker baker {local_rig.MakeContext("ProtoTextBrokenSection")};
             CHECK_THROWS_AS(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""), ProtoTextBakerException);
+        }
+        {
+            // Rows of a type only the client declares carry no server texts and do not fail the shared text bake
+            TestRig local_rig {};
+            local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+            local_rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeMetadataBlob({{"FixedType", {{"ClientLayout"}}}}));
+            local_rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+            local_rig.AddSourceFile("Gui/Layout.fopro", R"([ClientLayout]
+$Name = MainLayout
+$Text engl Name = Main layout
+)");
+
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextClientOnly")};
+            CHECK_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
         }
 
         {

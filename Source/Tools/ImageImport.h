@@ -37,8 +37,11 @@ namespace ImageImport
     struct FrameCollection
     {
         FrameSequence Main {};
-        array<FrameSequence, MAX_DIRS_MINUS_ONE> Dirs {};
+        vector<FrameSequence> Dirs {};
+        bool Angular {};
         string NewName {};
+        // Render effect resource path that the runtime binds to this image; nested references never contribute one
+        string Effect {};
     };
 
     struct Context
@@ -65,7 +68,6 @@ namespace ImageImport
         DependencyDiscovery DiscoverDependencies {};
     };
 
-    void CheckEnabled(string_view fname);
     void SetFrameSequenceDuration(FrameSequence& sequence, timespan duration);
     auto GetDirectionCount(const FrameCollection& collection) -> uint8_t;
     auto GetDuration(const FrameSequence& sequence) -> timespan;

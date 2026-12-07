@@ -13,6 +13,7 @@ REQUIRED_MARKERS = (
     "native_extension_smoke_passed",
 )
 TIMEOUT_SECONDS = 60
+CHANNEL_SECRET = Path("Workspace/NativeExtensionChannel.key")
 
 
 def main() -> int:
@@ -22,6 +23,14 @@ def main() -> int:
 
     server = Path(sys.argv[1]).resolve()
     config = Path(sys.argv[2]).resolve()
+
+    if not (config.parent / CHANNEL_SECRET).is_file():
+        print(
+            f"[native-extension-smoke] missing {CHANNEL_SECRET}; build BakeResources or RunNativeExtensionChecks so ProvisionNativeExtensionChannelKey creates it",
+            file=sys.stderr,
+        )
+        return 1
+
     command = [str(server), "-ApplyConfig", str(config), "-ApplySubConfig", "NativeExtensionSmoke"]
 
     try:

@@ -17,6 +17,7 @@
 #include "Properties.h"
 #include "PropertiesSerializer.h"
 #include "RemoteCallWire.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 #if FO_WINDOWS
@@ -436,6 +437,7 @@ static auto DescribeManagedException(ptr<const ManagedScriptBackend> backend, Mo
 static auto ReadManagedExceptionFrames(MonoArray* frames) -> vector<pair<ptr<MonoMethod>, int32_t>>;
 static auto MakeManagedExceptionLayer(const vector<pair<ptr<MonoMethod>, int32_t>>& frames) -> stack_trace::script_layer;
 static auto MakeManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>;
+static auto MakeStrippedManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>;
 static auto ReadManagedMethodFullName(ptr<MonoMethod> method, bool with_signature) -> string;
 static void NormalizeManagedMethodFullName(string& name);
 static void AppendRuntimeNativeFrames(MonoDomain* domain, span<const stack_trace::native_frame_address> frames, stack_trace::script_layer& layer);
@@ -1585,28 +1587,68 @@ static auto MakeManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> 
 
     string name {ReadManagedMethodFullName(method, true)};
 
-    if (!name.empty()) {
-        if (name.starts_with("(wrapper ")) {
-            return std::nullopt;
-        }
+    if (name.starts_with("(wrapper ")) {
+        return std::nullopt;
+    }
 
+    MonoDebugMethodInfo* method_info {mono_debug_enabled() != 0 ? mono_debug_lookup_method(method.get()) : nullptr};
+
+    if (method_info == nullptr) {
+        if (optional<stack_trace::frame> stripped_frame {MakeStrippedManagedStackFrame(method, il_offset)}) {
+            return stripped_frame;
+        }
+    }
+
+    if (!name.empty()) {
         NormalizeManagedMethodFullName(name);
         frame.function.assign(name.data(), name.size());
     }
 
-    if (il_offset >= 0 && mono_debug_enabled() != 0) {
-        if (MonoDebugMethodInfo* method_info {mono_debug_lookup_method(method.get())}; method_info != nullptr) {
-            if (MonoDebugSourceLocation* location {mono_debug_method_lookup_location(method_info, il_offset)}; location != nullptr) {
-                string file {location->source_file != nullptr ? string {location->source_file} : string {}};
-                uint32_t line {location->row};
-                mono_debug_free_source_location(location);
+    if (il_offset >= 0 && method_info != nullptr) {
+        if (MonoDebugSourceLocation* location {mono_debug_method_lookup_location(method_info, il_offset)}; location != nullptr) {
+            string file {location->source_file != nullptr ? string {location->source_file} : string {}};
+            uint32_t line {location->row};
+            mono_debug_free_source_location(location);
 
-                frame.file.assign(file.data(), file.size());
-                frame.line = line;
-            }
+            frame.file.assign(file.data(), file.size());
+            frame.line = line;
         }
     }
 
+    return frame;
+}
+
+// A script assembly shipped without symbols names its frames by metadata token and IL offset, which the assembly
+// identity resolves offline. Framework assemblies carry no symbols anyway and keep their public names
+static auto MakeStrippedManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>
+{
+    uint32_t token {mono_method_get_token(method.get())};
+    MonoClass* method_class {mono_method_get_class(method.get())};
+    MonoImage* image {method_class != nullptr ? mono_class_get_image(method_class) : nullptr};
+
+    if (token == 0 || image == nullptr) {
+        return std::nullopt;
+    }
+
+    const char* image_name {mono_image_get_name(image)};
+    const char* image_guid {mono_image_get_guid(image)};
+
+    if (image_name == nullptr || image_guid == nullptr) {
+        return std::nullopt;
+    }
+
+    string assembly {image_name};
+    bool framework_assembly {assembly == "System" || assembly == "mscorlib" || assembly == "netstandard" || assembly.starts_with("System.") || assembly.starts_with("Microsoft.")};
+
+    if (framework_assembly) {
+        return std::nullopt;
+    }
+
+    stack_trace::frame frame {};
+    frame.type = stack_trace::frame::frame_type::script;
+    frame.function = il_offset >= 0 ? strex("{}!0x{:08X}+IL_0x{:X}", assembly, token, il_offset).str() : strex("{}!0x{:08X}", assembly, token).str();
+    frame.module = assembly;
+    frame.module_id = image_guid;
     return frame;
 }
 
@@ -7905,7 +7947,7 @@ static auto CollectAssemblyResources(const FileSystem& resources, string_view ta
     string assembly_dir {MakeManagedAssemblyResourceDir(target_name)};
     vector<ManagedAssemblyResource> result {};
 
-    for (const FileHeader& file : resources.FilterFiles("dll", assembly_dir, false)) {
+    for (const FileHeader& file : resources.FilterFiles(ResourceExtensions::Dll, assembly_dir, false)) {
         string resource_path {file.GetPath()};
         string file_name {strex(resource_path).extract_file_name().str()};
         auto assembly_file {resources.ReadFile(resource_path)};
@@ -8182,7 +8224,7 @@ static auto CollectBakeOutputAssemblyPaths(string_view bake_output_dir, string_v
         bool has_entry {false};
 
         for (auto it {std::filesystem::directory_iterator(target_dir)}; it != std::filesystem::directory_iterator(); ++it) {
-            if (!it->is_regular_file() || it->path().extension() != ".dll") {
+            if (!it->is_regular_file() || it->path().extension() != string_view {ResourceSuffixes::Dll}) {
                 continue;
             }
 

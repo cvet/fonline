@@ -83,6 +83,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-client-updaterinfopos-2eaf87eabe"></a>
 - [`symbol-setting-client-client-updaterinfopos-2eaf87eabe`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updaterinfopos-2eaf87eabe)
 
+<a id="symbol-setting-client-client-updatersplashlayout-607bd96f24"></a>
+- [`symbol-setting-client-client-updatersplashlayout-607bd96f24`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updatersplashlayout-607bd96f24)
+
 <a id="group-setting-client-clientnetwork-e57fba69e1"></a>
 - [`group-setting-client-clientnetwork-e57fba69e1`](../../en/reference/script-api/settings.md#group-setting-client-clientnetwork-e57fba69e1)
 
@@ -357,8 +360,14 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7"></a>
 - [`symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7)
 
+<a id="symbol-setting-common-baking-excludecontent-2f944dd709"></a>
+- [`symbol-setting-common-baking-excludecontent-2f944dd709`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-excludecontent-2f944dd709)
+
 <a id="symbol-setting-common-baking-filterresources-cc409dd914"></a>
 - [`symbol-setting-common-baking-filterresources-cc409dd914`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-filterresources-cc409dd914)
+
+<a id="symbol-setting-common-baking-footprintcoverage-1bc17a7812"></a>
+- [`symbol-setting-common-baking-footprintcoverage-1bc17a7812`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-footprintcoverage-1bc17a7812)
 
 <a id="symbol-setting-common-baking-forcebaking-70ea452460"></a>
 - [`symbol-setting-common-baking-forcebaking-70ea452460`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-forcebaking-70ea452460)
@@ -393,6 +402,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2"></a>
 - [`symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2)
 
+<a id="symbol-setting-common-baking-servertextcollections-7e1dc7a406"></a>
+- [`symbol-setting-common-baking-servertextcollections-7e1dc7a406`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-servertextcollections-7e1dc7a406)
+
 <a id="symbol-setting-common-baking-singlethreadbaking-0fb1cfc498"></a>
 - [`symbol-setting-common-baking-singlethreadbaking-0fb1cfc498`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-singlethreadbaking-0fb1cfc498)
 
@@ -408,6 +420,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-common-cachepath-4701b03283"></a>
 - [`symbol-setting-common-common-cachepath-4701b03283`](../../en/reference/script-api/settings.md#symbol-setting-common-common-cachepath-4701b03283)
+
+<a id="symbol-setting-common-common-fatalonreportederror-0829ebde44"></a>
+- [`symbol-setting-common-common-fatalonreportederror-0829ebde44`](../../en/reference/script-api/settings.md#symbol-setting-common-common-fatalonreportederror-0829ebde44)
 
 <a id="symbol-setting-common-common-gamename-30a49525a3"></a>
 - [`symbol-setting-common-common-gamename-30a49525a3`](../../en/reference/script-api/settings.md#symbol-setting-common-common-gamename-30a49525a3)
@@ -526,11 +541,17 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-managedscript-bakerdryrun-4deada73d4"></a>
 - [`symbol-setting-common-managedscript-bakerdryrun-4deada73d4`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-bakerdryrun-4deada73d4)
 
+<a id="symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b"></a>
+- [`symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b)
+
 <a id="symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8"></a>
 - [`symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8)
 
 <a id="symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48"></a>
 - [`symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48)
+
+<a id="symbol-setting-common-managedscript-defineconstants-e984d2be10"></a>
+- [`symbol-setting-common-managedscript-defineconstants-e984d2be10`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-defineconstants-e984d2be10)
 
 <a id="symbol-setting-common-managedscript-dirs-05c5da2dcc"></a>
 - [`symbol-setting-common-managedscript-dirs-05c5da2dcc`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-dirs-05c5da2dcc)

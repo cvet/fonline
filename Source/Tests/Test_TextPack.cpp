@@ -199,6 +199,33 @@ TEST_CASE("TextPackResourceBatchFailureRetainsEarlierFilesUntilRetry", "[text-pa
     CHECK(pack.GetStr(lower, 4) == "Second");
 }
 
+TEST_CASE("TextPackResourcesLoadOneExtension", "[text-pack]")
+{
+    TextPackKey client_key {MakeKey("Game", "Inventory")};
+    TextPackKey server_key {MakeKey("Dialogs", "Guard")};
+
+    TextPack client_pack {&TestHashes};
+    client_pack.AddStr(client_key, string_view {"Inventory"});
+    TextPack server_pack {&TestHashes};
+    server_pack.AddStr(server_key, string_view {"Halt"});
+
+    auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("TextExtensions")};
+    source->AddFile("Texts.Game.engl.fotxt-bin", client_pack.GetBinaryData());
+    source->AddFile("Texts.Dialogs.engl.fotxt-bin-server", server_pack.GetBinaryData());
+    FileSystem resources {};
+    resources.AddCustomSource(std::move(source));
+
+    TextPack client_texts {&TestHashes};
+    client_texts.LoadFromResources(resources, "engl");
+    CHECK(client_texts.GetStr(client_key, 0) == "Inventory");
+    CHECK(client_texts.GetStrCount(server_key) == 0);
+
+    TextPack server_texts {&TestHashes};
+    server_texts.LoadFromResources(resources, "engl", ResourceExtensions::FotxtBinServer);
+    CHECK(server_texts.GetStr(server_key, 0) == "Halt");
+    CHECK(server_texts.GetStrCount(client_key) == 0);
+}
+
 TEST_CASE("TextPackBinaryRejectsImpossibleSizesBeforeAllocation", "[text-pack]")
 {
     int32_t invalid_kind {GENERATE(0, 1, 2)};

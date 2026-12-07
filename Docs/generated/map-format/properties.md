@@ -49,6 +49,12 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-map-locmapindex-bbe298f595"></a>
 - [`entry-map-format-property-map-locmapindex-bbe298f595`](../../en/reference/map-format/properties.md#entry-map-format-property-map-locmapindex-bbe298f595)
 
+<a id="entry-map-format-property-map-manualscroll-6e9795b9a9"></a>
+- [`entry-map-format-property-map-manualscroll-6e9795b9a9`](../../en/reference/map-format/properties.md#entry-map-format-property-map-manualscroll-6e9795b9a9)
+
+<a id="entry-map-format-property-map-manualscrollspeed-5592e0f69e"></a>
+- [`entry-map-format-property-map-manualscrollspeed-5592e0f69e`](../../en/reference/map-format/properties.md#entry-map-format-property-map-manualscrollspeed-5592e0f69e)
+
 <a id="entry-map-format-property-map-mapdaycolor-fc4a1b80e3"></a>
 - [`entry-map-format-property-map-mapdaycolor-fc4a1b80e3`](../../en/reference/map-format/properties.md#entry-map-format-property-map-mapdaycolor-fc4a1b80e3)
 
@@ -225,6 +231,9 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-customholderid-630c9eb4d0"></a>
 - [`entry-map-format-property-item-customholderid-630c9eb4d0`](../../en/reference/map-format/properties.md#entry-map-format-property-item-customholderid-630c9eb4d0)
 
+<a id="entry-map-format-property-item-dir-a98be01f36"></a>
+- [`entry-map-format-property-item-dir-a98be01f36`](../../en/reference/map-format/properties.md#entry-map-format-property-item-dir-a98be01f36)
+
 <a id="entry-map-format-property-item-disableegg-40e1ca061d"></a>
 - [`entry-map-format-property-item-disableegg-40e1ca061d`](../../en/reference/map-format/properties.md#entry-map-format-property-item-disableegg-40e1ca061d)
 
@@ -332,6 +341,9 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 
 <a id="entry-map-format-property-item-shootthru-ed59c49bff"></a>
 - [`entry-map-format-property-item-shootthru-ed59c49bff`](../../en/reference/map-format/properties.md#entry-map-format-property-item-shootthru-ed59c49bff)
+
+<a id="entry-map-format-property-item-spriteeffect-2ea87e4485"></a>
+- [`entry-map-format-property-item-spriteeffect-2ea87e4485`](../../en/reference/map-format/properties.md#entry-map-format-property-item-spriteeffect-2ea87e4485)
 
 <a id="entry-map-format-property-item-static-4744c22757"></a>
 - [`entry-map-format-property-item-static-4744c22757`](../../en/reference/map-format/properties.md#entry-map-format-property-item-static-4744c22757)

@@ -1865,7 +1865,7 @@ TEST_CASE("EngineSettingsChanges")
         right.SetSettingValue("Common.SecretSettingTokens", "custom tokens");
         CHECK(left.HasEngineSettingsChanges(right));
 
-        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey");
+        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey dbstorage");
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
         right.SetSettingValue("Common.GameName", "OtherGame");

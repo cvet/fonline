@@ -170,7 +170,7 @@ class TextFormatDocumentationTests(unittest.TestCase):
         russian_runtime = pages["Docs/ru/reference/text-format/runtime.md"]
         self.assertIn("Fallback при запекании", russian_languages)
         self.assertNotIn("Bake-time fallback", russian_languages)
-        self.assertIn("Возвращает число вариантов, сохранённых под полным ключом.", russian_runtime)
+        self.assertIn("Возвращает число вариантов, сохранённых под полным ключом;", russian_runtime)
         self.assertNotIn("Returns the number of variants", russian_runtime)
         for filename, document_id, _ in docs_text_format.PAGE_DEFINITIONS:
             english_page = pages[f"{docs_text_format.DEFAULT_OUTPUT_DIR}/{filename}"]

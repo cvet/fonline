@@ -136,6 +136,7 @@ public:
     [[nodiscard]] auto HasPendingPing() const noexcept -> bool;
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
+    [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
     static auto GetRuntimeDisconnectReason(ptr<const RuntimeState> state) -> DisconnectReason;
@@ -144,16 +145,24 @@ public:
     static void CheckRuntimeState(ptr<RuntimeState> state, nanotime now);
 
     void SetDataArrivedCallback(DataArrivedCallback callback);
+    void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
+    void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery);
     void MarkHandshakeComplete() noexcept;
     void EnsureActivityTime(nanotime time) noexcept;
     void RegisterActivity(nanotime time) noexcept;
     void RegisterLoginProgress(nanotime time) noexcept;
     void RegisterPingRequest(nanotime time) noexcept;
     void RegisterPingAnswer(nanotime time) noexcept;
+    // Every applied language change sends the client all texts it was delivered again, so a few apply a minute;
+    // a request over that waits for the next window, and a later request replaces the waiting one
+    void RequestLanguage(string_view lang_name);
+    auto TakeLanguageChange(nanotime time) -> optional<string>;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
+    auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
+    void ClearUpdateOutputLimit();
 
     // These factories deliberately return a guard that still holds the buffer lock (released when the caller's
     // accessor leaves scope); TSA cannot express "returns holding a lock", so the trivial bodies are exempt
@@ -174,6 +183,10 @@ private:
         timespan RoundTrip {};
         nanotime LastActivityTime {};
         nanotime LastLoginProgressTime {};
+        string Language {};
+        optional<string> RequestedLanguage {};
+        nanotime LanguageChangeWindowStart {};
+        int32_t LanguageChanges {};
     };
 
     struct UpdateFileTransferState
@@ -195,6 +208,7 @@ private:
     NetInBuffer _inBuf;
     mutex _outBufLocker {};
     NetOutBuffer _outBuf;
+    optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
     stream_compressor _compressor {};
     vector<uint8_t> _compressedBuf {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input

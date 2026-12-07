@@ -58,16 +58,16 @@ auto ScaleModelAnimationTime(timespan time, float64_t factor) -> timespan
     return timespan {iround<int64_t>(numeric_cast<float64_t>(time.nanoseconds()) * factor)};
 }
 
-auto IsModelAnimationCallbackReached(timespan previous, timespan current, timespan duration, float32_t normalized_time, bool looping) -> bool
+auto IsModelAnimationTimeReached(timespan previous, timespan current, timespan duration, timespan time, bool looping) -> bool
 {
-    FO_VERIFY_AND_THROW(duration > timespan::zero && std::isfinite(normalized_time) && normalized_time >= 0.0f && normalized_time <= 1.0f, "Animation callback phase or duration is invalid");
+    FO_VERIFY_AND_THROW(duration > timespan::zero && time >= timespan::zero && time <= duration, "Animation event time or duration is invalid", time, duration);
 
     if (current <= previous) {
         return false;
     }
 
     int64_t cycle {duration.nanoseconds()};
-    int64_t phase {normalized_time == 1.0f ? cycle : normalized_time == 0.0f ? 0 : iround<int64_t>(numeric_cast<float64_t>(normalized_time) * numeric_cast<float64_t>(cycle))};
+    int64_t phase {time.nanoseconds()};
 
     if (!looping) {
         return previous.nanoseconds() < phase && current.nanoseconds() >= phase;
@@ -103,15 +103,20 @@ auto ModelAnimationController::Copy() const -> ModelAnimationController
     return clone;
 }
 
-auto ModelAnimationController::RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones) -> int32_t
+auto ModelAnimationController::RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones, vector<ModelAnimationPlaybackEvent> events) -> int32_t
 {
     FO_VERIFY_AND_THROW(_animationBindings, "Animation controller has no tracks");
     FO_VERIFY_AND_THROW(clip_index <= numeric_cast<uint32_t>(std::numeric_limits<int32_t>::max()), "Animation clip index exceeds controller range", clip_index);
     FO_VERIFY_AND_THROW(duration > timespan::zero, "Animation duration is invalid", duration);
     FO_VERIFY_AND_THROW(_animationBindings->size() < numeric_cast<size_t>(std::numeric_limits<int32_t>::max()), "Animation controller table is full", _animationBindings->size());
 
+    for (size_t i {0}; i < events.size(); i++) {
+        FO_VERIFY_AND_THROW(events[i].Name && events[i].Time >= timespan::zero && events[i].Time <= duration, "Animation event is outside its animation", clip_index, i, events[i].Name, events[i].Time, duration);
+        FO_VERIFY_AND_THROW(i == 0 || events[i - 1].Time <= events[i].Time, "Animation events are not in playback order", clip_index, i, events[i].Name);
+    }
+
     int32_t animation_index {numeric_cast<int32_t>(_animationBindings->size())};
-    _animationBindings->emplace_back(AnimationBinding {.ClipIndex = clip_index, .Duration = duration, .Reversed = reversed, .BoundBones = std::move(bound_bones)});
+    _animationBindings->emplace_back(AnimationBinding {.ClipIndex = clip_index, .Duration = duration, .Reversed = reversed, .BoundBones = std::move(bound_bones), .Events = std::move(events)});
     return animation_index;
 }
 
@@ -122,6 +127,23 @@ auto ModelAnimationController::GetAnimDuration(int32_t index) const -> timespan
     FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
 
     return (*_animationBindings)[index].Duration;
+}
+
+auto ModelAnimationController::GetAnimEvents(int32_t index) const -> const_span<ModelAnimationPlaybackEvent>
+{
+    FO_VERIFY_AND_THROW(_animationBindings, "Animation controller has no tracks");
+    FO_VERIFY_AND_THROW(index >= 0, "Index is negative", index);
+    FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
+
+    return (*_animationBindings)[index].Events;
+}
+
+auto ModelAnimationController::GetTrackAnimation(int32_t track) const -> int32_t
+{
+    FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
+    FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
+
+    return _tracks[track].AnimationIndex;
 }
 
 auto ModelAnimationController::GetTrackEnable(int32_t track) const -> bool
@@ -547,13 +569,14 @@ static void SelectModelAnimationRuntimeMovementPose(const array<ModelAnimationRu
 class ModelAnimationRuntimeClip::Impl final
 {
 public:
-    Impl(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap) :
+    Impl(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap, vector<ModelAnimationEvent> events) :
         SourceFile {std::move(source_file)},
         ClipName {std::move(clip_name)},
         SourceSignature {source_signature},
         Duration {animation.duration()},
         Animation {std::move(animation)},
-        JointRemap {std::move(joint_remap)}
+        JointRemap {std::move(joint_remap)},
+        Events {std::move(events)}
     {
     }
 
@@ -563,6 +586,7 @@ public:
     float32_t Duration {};
     ozz::animation::Animation Animation {};
     ModelAnimationJointRemap JointRemap {};
+    vector<ModelAnimationEvent> Events {};
 };
 
 class ModelAnimationRuntimeRig::Impl final
@@ -595,7 +619,7 @@ public:
 class ModelAnimationRuntimeAccess final
 {
 public:
-    static auto CreateClip(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap) -> ModelAnimationRuntimeClip { return ModelAnimationRuntimeClip {safe_alloc::make_unique<ModelAnimationRuntimeClip::Impl>(std::move(source_file), std::move(clip_name), source_signature, std::move(animation), std::move(joint_remap))}; }
+    static auto CreateClip(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap, vector<ModelAnimationEvent> events) -> ModelAnimationRuntimeClip { return ModelAnimationRuntimeClip {safe_alloc::make_unique<ModelAnimationRuntimeClip::Impl>(std::move(source_file), std::move(clip_name), source_signature, std::move(animation), std::move(joint_remap), std::move(events))}; }
 
     static auto CreateRig(uint64_t rig_signature, uint64_t cache_signature, ozz::animation::Skeleton skeleton, ModelAnimationJointRemap base_joint_remap, vector<ModelAnimationRuntimeClip> clips, vector<ModelAnimationRigBinding> bindings) -> unique_ptr<ModelAnimationRuntimeRig>
     {
@@ -761,6 +785,11 @@ auto ModelAnimationRuntimeClip::GetDuration() const noexcept -> float32_t
 auto ModelAnimationRuntimeClip::GetJointPresence() const noexcept -> const_span<uint8_t>
 {
     return _impl->JointRemap.CanonicalJointPresent;
+}
+
+auto ModelAnimationRuntimeClip::GetEvents() const noexcept -> const_span<ModelAnimationEvent>
+{
+    return _impl->Events;
 }
 
 ModelAnimationRuntimeRig::ModelAnimationRuntimeRig(unique_ptr<Impl> impl) :
@@ -1026,7 +1055,7 @@ auto LoadModelAnimationRuntimeRig(const_span<uint8_t> data, string_view model_de
             throw ModelAnimationRuntimeException("Ozz animation nearest-sampling timeline does not match the model interpolation policy", clip_context);
         }
 
-        clips.emplace_back(ModelAnimationRuntimeAccess::CreateClip(source_file, clip_name, clip_data.Animation.Metadata.SourceSignature, std::move(animation), std::move(joint_remap)));
+        clips.emplace_back(ModelAnimationRuntimeAccess::CreateClip(source_file, clip_name, clip_data.Animation.Metadata.SourceSignature, std::move(animation), std::move(joint_remap), std::move(clip_data.Events)));
     }
 
     return ModelAnimationRuntimeAccess::CreateRig(rig_data.RigSignature, rig_data.CacheSignature, std::move(skeleton), std::move(base_joint_remap), std::move(clips), std::move(rig_data.Bindings));

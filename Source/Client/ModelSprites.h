@@ -9,6 +9,7 @@
 
 #include "DefaultSprites.h"
 #include "ModelSpriteLayout.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "SpriteManager.h"
 
@@ -54,6 +55,7 @@ public:
     [[nodiscard]] auto GetViewSize() const -> optional<irect32> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return false; }
     [[nodiscard]] auto IsDirectDraw() const -> bool override;
+    [[nodiscard]] auto IsRegionDrawable() const -> bool override { return false; }
     [[nodiscard]] auto GetModel() -> ptr<ModelInstance>;
     [[nodiscard]] auto IsPlaying() const -> bool override;
 
@@ -113,7 +115,7 @@ public:
     auto operator=(ModelSpriteFactory&&) noexcept -> ModelSpriteFactory& = delete;
     ~ModelSpriteFactory() override;
 
-    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {"fo3d", "fbx", "dae", "obj"}; }
+    [[nodiscard]] auto GetExtensions() const -> vector<string> override { return {ResourceExtensions::Fo3d, ResourceExtensions::Fbx, ResourceExtensions::Dae, ResourceExtensions::Obj}; }
     [[nodiscard]] auto GetModelMngr() -> ptr<ModelManager>;
 
     auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override;

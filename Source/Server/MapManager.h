@@ -79,6 +79,7 @@ public:
     auto LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex, mpos source_hex, msize source_size, int64_t id_offset) -> vector<ident_t>;
     void UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runtime_static_item_ids);
     auto GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex) -> vector<ident_t>;
+    void AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size);
 
 private:
     using PendingStaticMap = std::shared_future<shared_ptr<StaticMap>>;

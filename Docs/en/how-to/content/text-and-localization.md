@@ -198,6 +198,61 @@ Projects own selection, persistence and GUI refresh/rebuild.
 The server initializes the same language state from `Client.Language`; scripts
 expose presence/count only, with no server-side `Game.GetText` overload.
 
+On the client, `Game.GetText(key)`, `GetText(key, index)`, `GetTextCount` and
+`IsTextPresent` read the baked packs of the current language first and the
+entries the server delivered for a key those packs lack; see the next section.
+
+## Server text collections
+
+`Baking.ServerTextCollections` names collections a client package does not carry,
+such as dialog lines and story text a player has not reached. Every text baker
+names its outputs through `BakingContext::GetTextOutputName`; a listed collection
+is written as:
+
+```text
+<ResourcePack>.<TextPack>.<Language>.fotxt-bin-server
+```
+
+The `-server` suffix keeps the file out of client and mapper packages, and
+`TextPack::LoadFromResources` loads only the extension it is given
+(`ResourceExtensions::FotxtBin` by default), so a client does not load those entries even from
+an unpackaged bake. A project baker of its own text collections uses the same
+helper. Changing the list rebuilds every resource, so no output of a moved
+collection stays under its previous extension.
+
+The server loads the listed collections for every bake language with
+`ResourceExtensions::FotxtBinServer`, and its default language pack holds them too, so
+`Game.IsTextPresent` and `GetTextCount` on the server see every key.
+
+Delivery follows typed keys. `OutboundHashCollector` finds each `TextPackKey`
+value of a listed collection in remote-call arguments, synced entity properties
+and property updates, beside the hashes it already collects. The connection's
+`NetTextDelivery` puts a `NetMessage::TextList` with every variant of each entry
+the client has not received in front of the message, behind the `HashList` that
+teaches the key strings. A connection receives an entry once; an entry without
+text in its language arrives empty. The client keeps the entries in a separate
+delivered pack and clears it on disconnect.
+
+The client sends `NetMessage::SendLanguage` after the handshake and, while
+connected, at the start of a frame that follows a `Game.ChangeLanguage` to another
+language than the server last heard, so switching back and forth within one frame
+sends nothing. The server switches the connection to that language (a language
+without server texts reads the default one, with a warning) and sends every
+delivered entry again as one replacing `TextList`; the client then fires
+`OnServerTextsReplaced`, and text resolved from the old entries should be resolved
+again. A connection gets ten changes a minute: a request over that waits for the
+next minute, a later request replaces the waiting one, and a request back to the
+language in force is dropped.
+
+The contract for a project:
+
+- a client sees a server text only through a `TextPackKey` the server sent typed:
+  an argument, a synced property, or a value nested in them;
+- a key the client builds from other data, or one written inside a string (a
+  project lexem in a text argument), is not delivered; send it typed alongside;
+- `Game.GetText(langName, key)` for another language and the mapper, which has
+  no connection, see no delivered entries.
+
 ## Engine and project formatting boundary
 
 `TextPack` stores opaque strings. Engine does not define `@pname@`, `@nname@`,

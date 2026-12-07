@@ -267,14 +267,87 @@ def test_server_payload_accepts_windows_build(tmp_path: Path, monkeypatch) -> No
     (binary_dir / 'LF_ClientLib.build-hash').write_text('build')
     (binary_dir / 'LF_ClientLib.dll').write_bytes(b'native runtime')
     (binary_dir / 'LF_ClientLib.pdb').write_bytes(b'symbols')
+    (binary_dir / 'LF_Client.exe').write_bytes(b'host')
+    (binary_dir / 'LF_Client.pdb').write_bytes(b'host symbols')
     monkeypatch.setattr(package, 'patch_pe_pdb_path', lambda *args: True)
     packager = make_packager(tmp_path)
 
     packager.package_all_client_runtime_update_payloads()
 
     payloads = Path(packager.target_output_path) / 'PlatformBinaries' / 'Windows-win64'
-    assert {path.name for path in payloads.glob('*.dll')} == {'Game.dll'}
-    assert all(path.read_bytes() == b'native runtime' for path in payloads.glob('*.dll'))
+    assert {path.name for path in payloads.iterdir()} == {'Game.dll'}
+    assert (payloads / 'Game.dll').read_bytes() == b'native runtime'
+    # Players never receive symbols; the server package keeps those of the very binaries it distributes
+    symbols = Path(packager.target_output_path) / 'ClientSymbols' / 'Client-Windows-win64'
+    assert {path.name: path.read_bytes() for path in symbols.iterdir()} == {
+        'LF_ClientLib.dll': b'native runtime',
+        'LF_ClientLib.pdb': b'symbols',
+        'LF_Client.exe': b'host',
+        'LF_Client.pdb': b'host symbols',
+    }
+
+
+def test_server_strips_the_linux_payload_and_keeps_the_unstripped_binaries(tmp_path: Path, monkeypatch) -> None:
+    binary_dir = tmp_path / 'Binaries' / 'Client-Linux-x64'
+    binary_dir.mkdir(parents=True)
+    (binary_dir / 'LF_ClientLib.build-hash').write_text('build')
+    (binary_dir / 'LF_ClientLib.so').write_bytes(package.ELF_MAGIC + b' runtime with symbols')
+    (binary_dir / 'LF_Client').write_bytes(package.ELF_MAGIC + b' host with symbols')
+    (binary_dir / 'README').write_bytes(b'not a binary')
+    stripped: list[str] = []
+
+    def strip(file_path) -> None:
+        stripped.append(Path(file_path).name)
+        Path(file_path).write_bytes(package.ELF_MAGIC + b' stripped')
+
+    monkeypatch.setattr(package, 'strip_elf_symbols', strip)
+    packager = make_packager(tmp_path)
+
+    packager.package_all_client_runtime_update_payloads()
+
+    payloads = Path(packager.target_output_path) / 'PlatformBinaries' / 'Linux-x64'
+    assert stripped == ['Game.so']
+    assert (payloads / 'Game.so').read_bytes() == package.ELF_MAGIC + b' stripped'
+    symbols = Path(packager.target_output_path) / 'ClientSymbols' / 'Client-Linux-x64'
+    assert {path.name: path.read_bytes() for path in symbols.iterdir()} == {
+        'LF_ClientLib.so': package.ELF_MAGIC + b' runtime with symbols',
+        'LF_Client': package.ELF_MAGIC + b' host with symbols',
+    }
+
+
+def test_client_script_symbols_leave_every_pack_for_the_server_symbols(tmp_path: Path) -> None:
+    symbols_dir = tmp_path / 'Baking' / 'Scripts' / 'Assemblies' / 'ClientSymbols-server'
+    symbols_dir.mkdir(parents=True)
+    (symbols_dir / 'Scripts.Client.dll').write_bytes(script_assembly('Client'))
+    (symbols_dir / 'Scripts.Client.pdb').write_bytes(b'portable pdb')
+    packager = make_packager(tmp_path)
+    scripts_dir = add_managed_runtime_pack(packager, tmp_path)
+
+    for target in ('Server', 'Client', 'Mapper'):
+        assert not any('ClientSymbols' in file_path for file_path in packager.collect_resource_files('Scripts', target))
+    assert str(scripts_dir / 'Assemblies' / 'Assemblies-client' / 'Scripts.Client.dll') in packager.collect_resource_files('Scripts', 'Client')
+
+    packager.package_managed_client_symbols()
+
+    managed_symbols = Path(packager.target_output_path) / 'ClientSymbols' / 'Managed'
+    assert {path.name: path.read_bytes() for path in managed_symbols.iterdir()} == {
+        'Scripts.Client.dll': script_assembly('Client'),
+        'Scripts.Client.pdb': b'portable pdb',
+    }
+
+
+@pytest.mark.parametrize(('name', 'content', 'expected'), [
+    ('LF_Client.exe', b'MZ', True),
+    ('LF_ClientLib.PDB', b'pdb', True),
+    ('libSDL3.so.0.2.4', b'elf', True),
+    ('LF_Client', package.ELF_MAGIC + b' host', True),
+    ('LF_Client.build-hash', b'build', False),
+    ('LICENSE', b'text', False),
+])
+def test_client_symbol_sources_are_binaries_and_their_symbols(tmp_path: Path, name: str, content: bytes, expected: bool) -> None:
+    (tmp_path / name).write_bytes(content)
+
+    assert package.is_client_symbol_source(tmp_path / name) is expected
 
 
 def test_client_package_replaces_baker_runtime_with_target_runtime(tmp_path: Path) -> None:
