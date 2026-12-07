@@ -46,6 +46,7 @@ ManagedScript.ServerPatchesEnabled = False
 ManagedScript.ClientPatchesEnabled = False
 
 # NativeScript
+NativeScript.OverrunReportTime = 0
 NativeScript.CMake =
 NativeScript.ConfigureArgs =
 NativeScript.BuildConfig = RelWithDebInfo

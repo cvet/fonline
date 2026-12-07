@@ -46,7 +46,11 @@ static auto HostSendRemoteCall(void* host, uint64_t name_hash, FONativeEntity ca
 static auto HostBindRemoteCall(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostLoopbackRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
 static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result) noexcept -> int32_t;
-static auto HostSetSetting(void* host, int32_t setting_id, FONativeBuffer value) noexcept -> int32_t;
+
+// Every library callback runs as a script entry: the server gives it a nested synchronization context, and the run
+// is measured against NativeScript.OverrunReportTime the way the other backends measure theirs
+static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body);
+static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, timespan total_duration, timespan lock_wait_duration);
 
 // Property values: plain data, strings and plain arrays map onto the wire directly, the rest through AnyData
 static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData;
@@ -155,7 +159,6 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.BindRemoteCall = &HostBindRemoteCall;
     _api.LoopbackRemoteCall = &HostLoopbackRemoteCall;
     _api.GetSetting = &HostGetSetting;
-    _api.SetSetting = &HostSetSetting;
 }
 
 NativeScriptHost::~NativeScriptHost()
@@ -310,6 +313,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     ptr<const EntityEventDesc> event {entry.Event};
     bool is_global {entry.IsGlobal};
+    nptr<BaseEngine> engine {_engine};
     uintptr_t subscription {make_ptr(callback.get()).as_uintptr()};
 
     Entity::EventCallbackData callback_data {};
@@ -317,7 +321,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     callback_data.SubscriptionOwner = make_ptr(this).as_uintptr();
     callback_data.Priority = static_cast<Entity::EventPriority>(priority);
     callback_data.HasExplicitResult = has_result;
-    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result](FuncCallData& call) mutable -> Entity::EventResult {
+    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result, engine](FuncCallData& call) mutable -> Entity::EventResult {
         size_t first_arg {is_global ? size_t {0} : size_t {1}};
         FO_VERIFY_AND_THROW(call.ArgsData.size() == event->Args.size() + first_arg, "Native script event argument count mismatch", event->Name);
 
@@ -333,7 +337,8 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
             EncodeNativeScriptValue(writer, call.ArgsData[i + first_arg], event->Args[i].Type, *call.Accessor, false);
         }
 
-        vector<uint8_t> result {callback->Invoke(args)};
+        vector<uint8_t> result {};
+        RunNativeScriptEntry(engine, "event", event->Name, [&] { result = callback->Invoke(args); });
 
         if (has_result && result.size() == sizeof(int32_t)) {
             data_reader reader {result};
@@ -390,6 +395,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     nptr<ScriptSystem> script_sys {register_globally ? nptr<ScriptSystem> {GetScriptSystem()} : nptr<ScriptSystem> {}};
     hstring func_name {_meta->Hashes.to_hashed_string(name)};
     ptr<hash_resolver> hashes {&_meta->Hashes};
+    nptr<BaseEngine> engine {_engine};
 
     std::scoped_lock locker {_scriptFuncsLocker};
 
@@ -407,7 +413,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     };
 
     ptr<const ScriptFuncDesc> func_desc {&func};
-    func.Call = [callback = std::move(callback), func_desc, hashes](FuncCallData& call) mutable {
+    func.Call = [callback = std::move(callback), func_desc, hashes, engine](FuncCallData& call) mutable {
         FO_VERIFY_AND_THROW(call.ArgsData.size() == func_desc->Args.size(), "Native script function argument count mismatch", func_desc->Name);
 
         vector<uint8_t> args {};
@@ -417,7 +423,8 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
             EncodeNativeScriptValue(writer, call.ArgsData[i], func_desc->Args[i].Type, *call.Accessor, false);
         }
 
-        vector<uint8_t> result {callback->Invoke(args)};
+        vector<uint8_t> result {};
+        RunNativeScriptEntry(engine, "function", func_desc->Name, [&] { result = callback->Invoke(args); });
 
         if (IsTypeDefined(func_desc->Ret)) {
             FO_VERIFY_AND_THROW(call.RetData, "Native script function result has no storage", func_desc->Name);
@@ -490,16 +497,24 @@ void NativeScriptHost::SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, c
 void NativeScriptHost::BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback)
 {
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(name_hash, true)};
+    ptr<BaseEngine> engine {GetEngine()};
 
-    auto handler {[callback = std::move(callback)](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
+    auto handler {[callback = std::move(callback), engine](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
         // The completion token keeps the detached call accounted until the handler returns
-        ignore_unused(name, completion);
+        ignore_unused(completion);
 
         vector<uint8_t> args {};
         data_writer writer {args};
         writer.write<uint64_t>(numeric_cast<uint64_t>(caller.as_uintptr()));
         writer.write_bytes(data);
-        (void)callback->Invoke(args);
+
+        // A handler fails on whatever payload a peer sends, so the engine policy reports it, as for the other backends
+        try {
+            RunNativeScriptEntry(engine, "remote call", name, [&] { (void)callback->Invoke(args); });
+        }
+        catch (const std::exception& ex) {
+            engine->ReportRemoteCallHandlerFault(name, caller, ex);
+        }
     }};
 
     GetEngine()->SetRemoteCallHandler(entry.Call->Name, std::move(handler), BaseEngine::RemoteCallHandlerMode::OverrideFallback);
@@ -520,15 +535,6 @@ auto NativeScriptHost::GetSetting(int32_t setting_id) const -> string
     FO_VERIFY_AND_THROW(_settings, "Native script settings are not available", entry.Name);
 
     return _settings->GetRuntimeSetting(entry.Name);
-}
-
-void NativeScriptHost::SetSetting(int32_t setting_id, string_view value)
-{
-    const NativeScriptManifestSetting& entry {ResolveSetting(setting_id)};
-    FO_VERIFY_AND_THROW(_settings, "Native script settings are not available", entry.Name);
-    FO_VERIFY_AND_THROW(entry.Writable, "Native script setting is read-only", entry.Name);
-
-    _settings->SetRuntimeSetting(entry.Name, string {value});
 }
 
 auto NativeScriptHost::MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>
@@ -861,9 +867,50 @@ static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result)
     });
 }
 
-static auto HostSetSetting(void* host, int32_t setting_id, FONativeBuffer value) noexcept -> int32_t
+static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body)
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SetSetting(setting_id, ToText(value)); });
+    FO_TRACE_ZONE(Script);
+
+    // The baker library runs without an engine, so its callbacks have no context to enter
+    if (!engine) {
+        body();
+        return;
+    }
+
+    time_meter run_time {};
+    timespan lock_wait_duration {engine->RunScriptContext(body)};
+    ReportNativeScriptOverrun(engine.as_ptr(), entry_kind, entry_name, run_time.get_duration(), lock_wait_duration);
+}
+
+// The same two measurements the other backends report, so a log reads alike for every backend; a run that throws is
+// reported by its exception instead
+static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, timespan total_duration, timespan lock_wait_duration)
+{
+    timespan overrun_time {std::chrono::milliseconds(engine->Settings->NativeScript.OverrunReportTime)};
+
+    if (!overrun_time || is_run_in_debugger() || engine->IsStartingUp()) {
+        return;
+    }
+
+    timespan execution_duration {total_duration >= lock_wait_duration ? total_duration - lock_wait_duration : timespan::zero};
+    bool execution_overrun {execution_duration >= overrun_time};
+    bool lock_wait_overrun {lock_wait_duration >= overrun_time};
+
+    if (!execution_overrun && !lock_wait_overrun) {
+        return;
+    }
+
+    if constexpr (!FO_DEBUG) {
+        string entry {strex("native {} {}", entry_kind, entry_name).str()};
+        engine->RegisterScriptOverrun(entry, execution_duration, lock_wait_duration);
+
+        if (execution_overrun) {
+            logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", entry, execution_duration, lock_wait_duration, total_duration);
+        }
+        if (lock_wait_overrun) {
+            logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", entry, lock_wait_duration, execution_duration, total_duration);
+        }
+    }
 }
 
 static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData

@@ -57,7 +57,6 @@ struct NativeScriptManifestSetting
     int32_t Id {};
     string Name {};
     string TypeName {};
-    bool Writable {};
 };
 
 struct NativeScriptManifestEntity

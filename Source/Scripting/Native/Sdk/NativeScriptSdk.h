@@ -281,14 +281,18 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         using CallbackFunc = std::function<void(Reader&, Writer&)>;
 
+        // Address identity of a module state type within the library
+        template<typename T>
+        inline constexpr char ModuleStateKey {};
+
         struct CallbackShell
         {
             std::shared_ptr<InstanceState> Owner {};
             CallbackFunc Func {};
         };
 
-        // State of one engine the library serves. Callback shells handed to the host stay alive until the host
-        // releases them, while Shutdown drops their captures as long as the host can still take back references
+        // State of one engine the library serves. Host-held callback shells outlive Shutdown, which drops their
+        // captures and the module states while the host can still take back references
         class InstanceState final : public std::enable_shared_from_this<InstanceState>
         {
         public:
@@ -328,9 +332,48 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 _shells.erase(shell);
             }
 
+            // Created on first request; the reference stays valid until Shutdown
+            template<typename T>
+            auto GetModuleState() -> T&
+            {
+                std::scoped_lock locker {_locker};
+
+                if (!_alive) {
+                    throw ScriptError("Native script library instance is shut down");
+                }
+
+                std::shared_ptr<void>& state {_moduleStates[&ModuleStateKey<T>]};
+
+                if (!state) {
+                    state = std::make_shared<T>();
+                }
+
+                return *std::static_pointer_cast<T>(state);
+            }
+
+            // Settings are read-only configuration, so each is read and parsed once per engine
+            template<typename T, typename Load>
+            auto GetCachedSetting(int32_t setting_id, Load load) -> T
+            {
+                {
+                    std::shared_lock locker {_settingsLocker};
+                    auto it {_settings.find(setting_id)};
+
+                    if (it != _settings.end()) {
+                        return std::any_cast<const T&>(it->second);
+                    }
+                }
+
+                T value = load();
+                std::unique_lock locker {_settingsLocker};
+                auto it {_settings.try_emplace(setting_id, std::move(value)).first};
+                return std::any_cast<const T&>(it->second);
+            }
+
             void Shutdown() noexcept
             {
                 std::vector<CallbackFunc> funcs {};
+                std::unordered_map<const void*, std::shared_ptr<void>> module_states {};
 
                 {
                     std::scoped_lock locker {_locker};
@@ -341,16 +384,22 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                         funcs.emplace_back(std::move(shell->Func));
                         shell->Func = nullptr;
                     }
+
+                    module_states.swap(_moduleStates);
                 }
 
                 // Captured entities return their references here, while the host still accepts them
                 funcs.clear();
+                module_states.clear();
             }
 
         private:
             const FONativeScriptHostApi* _host;
             std::mutex _locker {};
             std::unordered_set<CallbackShell*> _shells {};
+            std::unordered_map<const void*, std::shared_ptr<void>> _moduleStates {};
+            std::shared_mutex _settingsLocker {};
+            std::unordered_map<int32_t, std::any> _settings {};
             bool _alive {true};
         };
 
@@ -967,12 +1016,6 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             return sink.GetText();
         }
 
-        inline void SetSettingText(InstanceState* instance, int32_t setting_id, std::string_view text)
-        {
-            const FONativeScriptHostApi* host {GetHostOf(instance)};
-            CheckHost(host, host->SetSetting(host->Host, setting_id, ToBuffer(text)));
-        }
-
         // Settings travel as their configuration text
         template<typename T>
         auto ParseSetting(const std::string& text) -> T
@@ -1032,18 +1075,13 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         }
 
         template<typename T>
-        auto FormatSetting(const T& value) -> std::string
+        auto GetSetting(InstanceState* instance, int32_t setting_id) -> T
         {
-            if constexpr (std::is_same_v<T, std::string>) {
-                return value;
+            if (instance == nullptr) {
+                throw ScriptError("Native script value is not bound to a library instance");
             }
-            else if constexpr (std::is_same_v<T, bool>) {
-                return value ? "True" : "False";
-            }
-            else {
-                static_assert(std::is_arithmetic_v<T>);
-                return std::to_string(value);
-            }
+
+            return instance->GetCachedSetting<T>(setting_id, [&] { return ParseSetting<T>(GetSettingText(instance, setting_id)); });
         }
     }
 
@@ -1113,6 +1151,14 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
             [[nodiscard]] auto GetInstance() const noexcept -> InstanceState* { return _state.get(); }
             [[nodiscard]] auto GetHost() const noexcept -> const FONativeScriptHostApi* { return _state->GetHost(); }
+
+            // Per-engine state of a module. One library serves every engine of the process, so a module keeps its
+            // mutable state, entity wrappers, script functions and hashed constants here rather than in static storage
+            template<typename T>
+            auto GetModuleState() const -> T&
+            {
+                return _state->GetModuleState<T>();
+            }
 
             void Log(std::string_view message) const
             {

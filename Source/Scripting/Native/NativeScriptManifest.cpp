@@ -256,27 +256,25 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         return manifest;
     }
 
-    // Script settings change at runtime; engine settings of the role are read-only configuration
-    map<string, pair<string, bool>> settings {};
+    // Script and engine settings of the role alike are read-only configuration
+    map<string, string> settings {};
 
     for (const auto& [setting_name, setting_type] : meta.GetGameSettings()) {
-        settings.emplace(setting_name, pair {setting_type->Name, true});
+        settings.emplace(setting_name, setting_type->Name);
     }
 
     for (const auto& [setting_name, type_name] : GetEngineSettingsTyped(role)) {
-        settings.emplace(setting_name, pair {type_name, false});
+        settings.emplace(setting_name, type_name);
     }
 
-    for (const auto& [setting_name, setting_info] : settings) {
+    for (const auto& [setting_name, type_name] : settings) {
         NativeScriptManifestSetting setting {};
         setting.Id = numeric_cast<int32_t>(manifest.Settings.size());
         setting.Name = setting_name;
-        setting.TypeName = setting_info.first;
-        setting.Writable = setting_info.second;
+        setting.TypeName = type_name;
         MixManifestHash(hash, "setting");
         MixManifestHash(hash, setting.Name);
         MixManifestHash(hash, setting.TypeName);
-        MixManifestHash(hash, numeric_cast<uint64_t>(setting.Writable ? 1 : 0));
         manifest.Settings.emplace_back(std::move(setting));
     }
 

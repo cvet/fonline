@@ -10602,6 +10602,10 @@
           "source_sha256": "3582304443b0f912e8726dc3086b237ce7087456d1d2f148e1a23371dac2e654",
           "translation": "Каталог сгенерированного проекта нативных скриптов и его дерева сборки (пустое значение выбирает каталог GeneratedSource/NativeScripts сборки)."
         },
+        "/symbols/@id=setting.common.NativeScript.OverrunReportTime/description": {
+          "source_sha256": "b67c7a961a06b13e6b2ff3847bd88949685ce8ccf5e07bf28514a4bb1c35aa81",
+          "translation": "Время выполнения обратного вызова нативного скрипта или ожидания entity-lock в миллисекундах, после которого сообщается превышение; 0 отключает отчёт."
+        },
         "/symbols/@id=setting.common.NativeScript.SdkDir/description": {
           "source_sha256": "3f255ba714f8131d5c59fac8b9a35b0691fbbe4550f889e7cb528565f3be4e11",
           "translation": "Каталог SDK нативных скриптов, с которым компилируется сгенерированный проект, относительно главного конфига."

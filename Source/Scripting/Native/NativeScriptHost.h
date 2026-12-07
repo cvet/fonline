@@ -87,7 +87,6 @@ public:
     void LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
 
     auto GetSetting(int32_t setting_id) const -> string;
-    void SetSetting(int32_t setting_id, string_view value);
 
     auto MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>;
 

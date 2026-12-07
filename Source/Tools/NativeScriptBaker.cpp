@@ -1099,7 +1099,7 @@ static void AppendClass(string& out, const NativeScriptClassText& cls)
 
 static void AppendSettings(string& out, string& definitions, const NativeScriptManifest& manifest)
 {
-    out += "    // Typed accessors parse the configuration text of the setting, the others return it as written\n";
+    out += "    // Read-only configuration; typed accessors parse the setting text once per engine, the others return it as written\n";
     out += "    class Settings\n";
     out += "    {\n";
     out += "    public:\n";
@@ -1109,28 +1109,18 @@ static void AppendSettings(string& out, string& definitions, const NativeScriptM
     out += "        }\n";
 
     string getters {};
-    string setters {};
 
     for (const NativeScriptManifestSetting& setting : manifest.Settings) {
         string name {MakeCppIdentifier(strex(setting.Name).replace('.', '_').str())};
         string type {MakeCppSettingType(setting.TypeName).value_or("std::string")};
 
         getters += strex("        [[nodiscard]] auto Get_{}() const -> {};\n", name, type).str();
-        definitions += strex("    inline auto Settings::Get_{}() const -> {}\n    {{\n        return Detail::ParseSetting<{}>(Detail::GetSettingText(_instance, {}));\n    }}\n\n", name, type, type, setting.Id).str();
-
-        if (setting.Writable) {
-            setters += strex("        void Set_{}(const {}& value) const;\n", name, type).str();
-            definitions += strex("    inline void Settings::Set_{}(const {}& value) const\n    {{\n        Detail::SetSettingText(_instance, {}, Detail::FormatSetting(value));\n    }}\n\n", name, type, setting.Id).str();
-        }
+        definitions += strex("    inline auto Settings::Get_{}() const -> {}\n    {{\n        return Detail::GetSetting<{}>(_instance, {});\n    }}\n\n", name, type, type, setting.Id).str();
     }
 
     if (!getters.empty()) {
         out += "\n";
         out += getters;
-    }
-    if (!setters.empty()) {
-        out += "\n";
-        out += setters;
     }
 
     out += "\n";

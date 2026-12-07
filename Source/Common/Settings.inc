@@ -60,6 +60,7 @@ SETTING_GROUP_END(ManagedScript);
 
 ///@ ExportSettings Common
 SETTING_GROUP(NativeScript, virtual BaseSettings)
+SETTING(int32_t, NativeScript, OverrunReportTime); // Time in milliseconds to report native script callback execution or entity-lock wait overrun, 0 to disable
 SETTING(string, NativeScript, CMake); // CMake command that builds the native script libraries (empty uses the CMake that configured the engine)
 SETTING(vector<string>, NativeScript, ConfigureArgs); // Configure arguments of the native script project replacing the defaults (empty repeats the generator, platform, toolset and compiler of the engine build)
 SETTING(string, NativeScript, BuildConfig, "RelWithDebInfo"); // Build configuration of the native script libraries

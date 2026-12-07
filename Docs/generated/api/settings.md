@@ -605,6 +605,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-nativescript-generateddir-add002cfa0"></a>
 - [`symbol-setting-common-nativescript-generateddir-add002cfa0`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-generateddir-add002cfa0)
 
+<a id="symbol-setting-common-nativescript-overrunreporttime-070cc305f1"></a>
+- [`symbol-setting-common-nativescript-overrunreporttime-070cc305f1`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-overrunreporttime-070cc305f1)
+
 <a id="symbol-setting-common-nativescript-sdkdir-f41afde8c4"></a>
 - [`symbol-setting-common-nativescript-sdkdir-f41afde8c4`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-sdkdir-f41afde8c4)
 

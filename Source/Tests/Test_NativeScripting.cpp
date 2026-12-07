@@ -66,6 +66,7 @@ namespace NativeScriptingTests
         std::vector<std::string> Log {};
         bool ThrowOnInit {};
         bool ShutdownCalled {};
+        bool StateReleased {};
     };
 
     inline auto GetSdkProbe() -> SdkProbe&
@@ -73,6 +74,25 @@ namespace NativeScriptingTests
         static SdkProbe probe {};
         return probe;
     }
+
+    // Per-engine module state the probe keeps through the context; its release is what the test observes
+    class SdkProbeState final
+    {
+    public:
+        SdkProbeState() = default;
+        SdkProbeState(const SdkProbeState&) = delete;
+        SdkProbeState(SdkProbeState&&) noexcept = delete;
+        auto operator=(const SdkProbeState&) = delete;
+        auto operator=(SdkProbeState&&) noexcept = delete;
+        ~SdkProbeState() { GetSdkProbe().StateReleased = true; }
+
+        [[nodiscard]] auto GetRequests() const noexcept -> int32_t { return _requests; }
+
+        void Request() noexcept { _requests++; }
+
+    private:
+        int32_t _requests {};
+    };
 
     inline auto RunSdkProbe(NativeApi::Detail::ContextBase& context) -> void
     {
@@ -135,6 +155,11 @@ namespace NativeScriptingTests
         catch (const NativeApi::ScriptError& ex) {
             probe.Log.emplace_back(std::string("error: ") + ex.what());
         }
+
+        // Every request of one engine reaches the same state object
+        context.GetModuleState<SdkProbeState>().Request();
+        context.GetModuleState<SdkProbeState>().Request();
+        probe.Log.emplace_back(std::to_string(context.GetModuleState<SdkProbeState>().GetRequests()));
     }
 
     inline auto InitSdkProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
@@ -190,14 +215,13 @@ TEST_CASE("NativeScriptManifest", "[native][scripting]")
         CHECK(NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestCounter"));
         CHECK(NativeScriptingTests::FindManifestProperty(manifest, "Critter", "NativeTestLabels"));
 
+        // Script and engine settings alike are configuration the library reads but never writes
         auto setting {std::ranges::find_if(manifest.Settings, [](const NativeScriptManifestSetting& entry) { return entry.Name == "NativeTest.Magic"; })};
         REQUIRE(setting != manifest.Settings.end());
-        CHECK(setting->Writable);
+        CHECK(setting->TypeName == "int32");
 
-        // Engine settings are configuration the library reads but never writes
         auto engine_setting {std::ranges::find_if(manifest.Settings, [](const NativeScriptManifestSetting& entry) { return entry.Name == "Common.GameName"; })};
-        REQUIRE(engine_setting != manifest.Settings.end());
-        CHECK_FALSE(engine_setting->Writable);
+        CHECK(engine_setting != manifest.Settings.end());
     }
 
     SECTION("The baker role sees only enums and value types")
@@ -228,7 +252,9 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("class Critter : public Entity") != string::npos);
         CHECK(api.find("GetNativeTestCounter() const -> int32_t") != string::npos);
         CHECK(api.find("SetNativeTestLabels(const std::vector<std::string>& value) const") != string::npos);
-        CHECK(api.find("Set_NativeTest_Magic(") != string::npos);
+        CHECK(api.find("Get_NativeTest_Magic() const -> int32_t") != string::npos);
+        CHECK(api.find("Detail::GetSetting<int32_t>(_instance, ") != string::npos);
+        CHECK(api.find("Set_NativeTest_Magic(") == string::npos);
         CHECK(api.find("Set_Common_GameName(") == string::npos);
 
         // Getters form the upper information block and alone carry the attribute; free functions go without it
@@ -238,12 +264,6 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(last_getter != string::npos);
         CHECK(last_getter < first_setter);
         CHECK(api.find("[[nodiscard]] constexpr") == string::npos);
-
-        size_t settings_pos {api.find("    class Settings\n")};
-        size_t last_setting_getter {api.rfind("[[nodiscard]] auto Get_", api.find("    private:", settings_pos))};
-        CHECK(settings_pos != string::npos);
-        CHECK(last_setting_getter > settings_pos);
-        CHECK(last_setting_getter < api.find("void Set_NativeTest_Magic(", settings_pos));
 
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
@@ -302,16 +322,19 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
             NativeScriptBackend backend {&engine, nullptr, manifest};
             backend.Start(module_info, "probe");
 
-            REQUIRE(probe.Log.size() == 5);
+            REQUIRE(probe.Log.size() == 6);
             CHECK(probe.Log[0] == "NativeProbe::Name");
             CHECK(probe.Log[1] == "736");
             CHECK(probe.Log[2] == "-2");
             CHECK(probe.Log[3] == "x1y1");
             CHECK(probe.Log[4].find("Probe callback refused 7") != std::string::npos);
+            CHECK(probe.Log[5] == "2");
             CHECK_FALSE(probe.ShutdownCalled);
+            CHECK_FALSE(probe.StateReleased);
         }
 
         CHECK(probe.ShutdownCalled);
+        CHECK(probe.StateReleased);
     }
 
     SECTION("A library from another build or metadata is refused before it runs")

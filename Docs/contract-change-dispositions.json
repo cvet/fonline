@@ -18567,12 +18567,12 @@
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.9f901097421cc924",
+      "change_id": "api-change.model-scope.0bbf5e3968068af6",
       "baseline_contract_sha256": "6a61db0a4dad23c7d1f4cff0b51e0877660583a4e1aaa506f683e5a36bbe6159",
-      "current_contract_sha256": "92499adb52e82eb9c5c7d691e0d8322e2937bfa5435cb859cdf7d4242a2cf649",
+      "current_contract_sha256": "be07e46fa5d1ec70d5a3739f9afbdc7a9e03ae6593bb0c50790e7944169a7315",
       "classification": "breaking",
-      "rationale": "The reviewed API inventory expands by the five read-only NativeScript settings (CMake, ConfigureArgs, BuildConfig, GeneratedDir, SdkDir) that configure the baker building native script libraries, from 2652 to 2657 symbols. Every existing symbol retains its signature and meaning.",
-      "migration": "Every main config that initializes all Engine settings adds the five NativeScript settings; the shipped examples are regenerated with their generate_config.py. See the Migration section of the Current changelog entry.",
+      "rationale": "The reviewed API inventory expands by the six read-only NativeScript settings: OverrunReportTime, which reports native script callback overruns like its AngelScript and Managed counterparts, and CMake, ConfigureArgs, BuildConfig, GeneratedDir and SdkDir, which configure the baker building native script libraries, from 2652 to 2658 symbols. Every existing symbol retains its signature and meaning.",
+      "migration": "Every main config that initializes all Engine settings adds the six NativeScript settings; the shipped examples are regenerated with their generate_config.py. See the Migration section of the Current changelog entry.",
       "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry document the NativeScript settings group, the baker and the required config lines.",
       "compatibility": "The strict native-codegen inventory changes and the compatibility version hashes the new settings group, so clients and servers are rebuilt and rebaked together. Data formats and saved data retain their semantics.",
       "owner": "scripting-runtime"

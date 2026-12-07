@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 1u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 2u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -105,9 +105,8 @@ typedef struct FONativeScriptHostApi
     // Dispatches an inbound call of this role through the engine inbound path in-process, as the network would
     int32_t (*LoopbackRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
 
-    // Settings travel as their configuration text
+    // Settings are read-only configuration and travel as their configuration text
     int32_t (*GetSetting)(void* host, int32_t setting_id, FONativeSink* result);
-    int32_t (*SetSetting)(void* host, int32_t setting_id, FONativeBuffer value);
 } FONativeScriptHostApi;
 
 // One library serves every engine of the process: Init creates the state of one engine and Shutdown releases it
