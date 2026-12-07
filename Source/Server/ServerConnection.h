@@ -161,6 +161,8 @@ public:
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
+    auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
+    void ClearUpdateOutputLimit();
 
     // These factories deliberately return a guard that still holds the buffer lock (released when the caller's
     // accessor leaves scope); TSA cannot express "returns holding a lock", so the trivial bodies are exempt
@@ -206,6 +208,7 @@ private:
     NetInBuffer _inBuf;
     mutex _outBufLocker {};
     NetOutBuffer _outBuf;
+    optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
     stream_compressor _compressor {};
     vector<uint8_t> _compressedBuf {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input

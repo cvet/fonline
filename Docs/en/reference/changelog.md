@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- A client could make the server hold unbounded memory before login by sending update requests and not reading the answers: every `UpdateFileData` response of up to `Network.UpdateFileMaxPortionSize` bytes was appended to the connection's plaintext output buffer without a ceiling. The first response now freezes that pre-login connection's ceiling at the bytes already waiting plus one maximum response (`ServerConnection::QueueUpdateFileData`), the transport may hold one more sealed batch while it waits, and a response that does not fit logs a warning and closes the connection with `UpdaterError` instead of growing the buffer. `NetOutBuffer` gained an optional maximum length checked before any growth, and a successful login clears the updater-only ceiling before player state is written. The same change makes a message rejected at its start leave no half-written header behind in the output buffer: `OutBufAccessor` now rolls it back, so the next message on that connection starts cleanly.
+
+### Migration
+
+- Projects require no migration: the wire protocol, settings and persisted data are unchanged. A client that requests the next portion only after receiving the previous one, as the stock updater does, never reaches the ceiling. Code that calls `Player::Send_UpdateFileData` directly now passes the portion limit and must handle its `bool` result, which is `false` when the response did not fit.
+
+## 2026.1.200-dev - 2026-12-07
+
+### Fixed
+
 - The unity build of the unit tests failed with an ambiguous `MakeClientEngine`: `Test_AngelScriptClientServerIntegration.cpp` and `Test_ClientServerIntegration.cpp` bring `TestClientServerIntegration` into file scope, and once the unity batches grouped them ahead of the client engine tests, the unqualified one-argument call in `Test_ClientEngine.cpp`, `Test_ModelMeshGenerationException.cpp` and `Test_AngelScriptClientEngine.cpp` matched both helpers. The calls are now qualified with `ClientEngineTests::`, as the integration tests already qualify theirs.
 - The description-translation inventory test still expected the entry counts from before the sprite-geometry documents and API entries; it now expects 5461 entries (`api` 2687, `image-format` 255, `map-format` 224, `package` 71, `prototype-format` 202).
 - The documentation tests lagged behind the sprite-geometry documentation: the legacy routes `Docs/FrontendAndRendering.md`, `Docs/BakingPipeline.md`, `Docs/MapperManual.md` and `Docs/MapperTools.md` now carry the new sections (Single-angle sprite loading, Strips of items with sprite geometry, Sprite geometry index, Sprite geometry items with its subsections, Geometry viewer) that their route tests require, the API model test expects 2684 explicit contract symbols (2683 experimental, 1 internal), and the image-format cache test matches the reworded cache key sentence (hashed path, `AtlasType` and the baked direction index).
