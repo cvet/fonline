@@ -27,32 +27,52 @@ auto GetNativeScriptLibraryRoles() -> const vector<string>&
     return roles;
 }
 
-auto GetNativeScriptHostPlatform() noexcept -> string_view
+auto GetNativeScriptHostTarget() noexcept -> string_view
 {
 #if FO_WINDOWS
-    return "Windows";
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return "Windows-arm64";
+#elif defined(_WIN64)
+    return "Windows-win64";
+#else
+    return "Windows-win32";
+#endif
 #elif FO_LINUX
-    return "Linux";
+#if defined(__x86_64__)
+    return "Linux-x64";
+#elif defined(__aarch64__)
+    return "Linux-arm64";
+#elif defined(__i386__)
+    return "Linux-x86";
+#elif defined(__arm__)
+    return "Linux-arm";
+#else
+    return "Linux-unknown";
+#endif
 #elif FO_MAC
-    return "macOS";
+#if defined(__aarch64__)
+    return "macOS-arm64";
+#else
+    return "macOS-x64";
+#endif
 #else
     return {};
 #endif
 }
 
-auto GetNativeScriptLibraryExtension(string_view platform) -> string_view
+auto GetNativeScriptLibraryExtension(string_view target) -> string_view
 {
-    if (platform == "Windows") {
+    if (target.starts_with("Windows-")) {
         return "dll";
     }
-    if (platform == "Linux") {
+    if (target.starts_with("Linux-")) {
         return "so";
     }
-    if (platform == "macOS") {
+    if (target.starts_with("macOS-")) {
         return "dylib";
     }
 
-    throw NativeScriptManifestException("Native script libraries are not loaded dynamically on this platform", platform);
+    throw NativeScriptManifestException("Native script libraries are not loaded dynamically on this target", target);
 }
 
 auto MakeNativeScriptResourceDir(string_view role) -> string
@@ -60,9 +80,9 @@ auto MakeNativeScriptResourceDir(string_view role) -> string
     return strex("NativeScripts/NativeScripts-{}", strex(role).lower()).str();
 }
 
-auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view platform) -> string
+auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view target) -> string
 {
-    return strex("{}.{}.{}.{}", pack_name, role, platform, GetNativeScriptLibraryExtension(platform)).str();
+    return strex("{}.{}.{}.{}", pack_name, role, target, GetNativeScriptLibraryExtension(target)).str();
 }
 
 auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
@@ -197,6 +217,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
 
     NativeScriptManifest manifest {};
     manifest.Role = role;
+    manifest.MetadataVersion = meta.GetMetadataVersion();
 
     uint64_t hash {0};
     MixManifestHash(hash, "FONativeScriptManifest");

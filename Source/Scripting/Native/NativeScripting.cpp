@@ -21,6 +21,7 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
     nptr<ScriptSystem> script_sys {meta.dyn_cast<ScriptSystem>()};
     FO_VERIFY_AND_THROW(script_sys, "Native scripting needs a script system", role);
 
+    bool library_required {meta->HasNativeScriptLibrary(role)};
     nptr<const FONativeScriptModuleInfo> module_info {};
     string origin {};
 
@@ -28,10 +29,22 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
         module_info = static_entry();
         origin = strex("statically linked {} library", role).str();
     }
+    else if (GetNativeScriptHostTarget().empty()) {
+        // Nothing loads dynamically here, so only the executable itself could have carried the library
+        if (library_required) {
+            throw ScriptSystemException("Executable is built without the native script library its resources need", role);
+        }
+
+        return;
+    }
     else {
         optional<File> library {FindNativeScriptLibrary(resources, role)};
 
         if (!library.has_value()) {
+            if (library_required) {
+                throw ScriptSystemException("Native script library the resources were baked with is missing", role, GetNativeScriptHostTarget());
+            }
+
             logging::write("Native scripting: no {} library baked", role);
             return;
         }
@@ -51,6 +64,19 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
     backend_ptr->Start(*module_info, origin);
 }
 
+auto IsNativeScriptLibraryOutdated(FONativeScriptGetModuleInfoFunc static_entry, string_view server_metadata_version) -> bool
+{
+    if (static_entry == nullptr || server_metadata_version.empty()) {
+        return false;
+    }
+
+    nptr<const FONativeScriptModuleInfo> module_info {static_entry()};
+    FO_VERIFY_AND_THROW(module_info, "Statically linked native script library returned no module info");
+
+    string_view metadata_version {module_info->MetadataVersion != nullptr ? string_view {module_info->MetadataVersion} : string_view {}};
+    return metadata_version != server_metadata_version;
+}
+
 static auto FindNativeScriptLibrary(const FileSystem& resources, string_view role) -> optional<File>
 {
     FO_TRACE_ZONE(Script);
@@ -62,13 +88,8 @@ static auto FindNativeScriptLibrary(const FileSystem& resources, string_view rol
         return std::nullopt;
     }
 
-    string_view platform {GetNativeScriptHostPlatform()};
-
-    if (platform.empty()) {
-        throw ScriptSystemException("Native script libraries need static linking on this platform", role);
-    }
-
-    string suffix {strex(".{}.{}.{}", role, platform, GetNativeScriptLibraryExtension(platform)).str()};
+    string_view target {GetNativeScriptHostTarget()};
+    string suffix {strex(".{}.{}.{}", role, target, GetNativeScriptLibraryExtension(target)).str()};
     vector<string> available {};
     optional<File> found {};
 
@@ -82,7 +103,7 @@ static auto FindNativeScriptLibrary(const FileSystem& resources, string_view rol
     }
 
     if (!found.has_value()) {
-        throw ScriptSystemException("Native script library is not built for this platform", role, platform, strex(", ").join(available));
+        throw ScriptSystemException("Native script library is not built for this target", role, target, strex(", ").join(available));
     }
 
     return found;

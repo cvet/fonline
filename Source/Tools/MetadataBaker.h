@@ -66,6 +66,8 @@ private:
         unordered_map<string_view, vector<CodeGenTagDesc>> CodeGenTags {};
         map<string_view, vector<vector<string>>> ResultTags {};
         string_view Target {};
+        // Path and text of the native script modules compiled into the client library
+        vector<pair<string, string_view>> ClientNativeModules {};
     };
 
     auto BakeMetadata(const vector<File>& files, string_view target) const -> vector<uint8_t>;

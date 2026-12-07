@@ -39,6 +39,8 @@ public:
 
     [[nodiscard]] auto GetSide() const noexcept -> EngineSideKind { return _side; }
     [[nodiscard]] auto GetMetadataVersion() const noexcept -> string_view { return _metadataVersion; }
+    // Whether the bake of this metadata built a native script library for the role, which then cannot start without it
+    [[nodiscard]] auto HasNativeScriptLibrary(string_view role) const noexcept -> bool;
     [[nodiscard]] auto GetPropertyRegistrar(hstring type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrar(string_view type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrarForEdit(string_view type_name) -> ptr<PropertyRegistrar>;
@@ -84,6 +86,7 @@ public:
 
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
+    void RegisterNativeScriptLibrary(string_view role);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
     void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
@@ -120,6 +123,7 @@ private:
 
     EngineSideKind _side {};
     string _metadataVersion {};
+    vector<string> _nativeScriptLibraries {};
     bool _registrationFinalized {};
     map<hstring, EntityTypeDesc> _entityTypes {};
     map<hstring, EntityTypeDesc> _fixedTypes {};

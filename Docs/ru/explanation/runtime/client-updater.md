@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"457ed0be480495c8774716f25f6867fe19a6511e4ccc8ba78dd9bc64e2ed92f7"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"0f66399c1c8a99a0365b8dc1c5ed78c3ff842e84d485d4c1313f034548ebf686"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -664,8 +664,10 @@ constructor или headless variant нет. Splash UI общий, а terminal st
 для Windows, Linux и macOS. Web не имеет сопоставимого module mechanism, Android
 включает runtime в APK, а iOS запрещает произвольный `dlopen`. При outdated
 compatibility на этих платформах updater возвращает `PlatformUnsupported`, client
-показывает просьбу обновиться через app store и завершается вместо бесконечной
-попытки подключиться к игре.
+показывает просьбу обновиться через app store, а на Web — перезагрузить страницу, и
+завершается вместо бесконечной попытки подключиться к игре. Client со статически
+слинкованной native script library тоже считается compatibility outdated, если library
+запечена не вместе с metadata version сервера из ответа на handshake.
 
 ## Проверка
 
@@ -675,7 +677,7 @@ compatibility на этих платформах updater возвращает `P
 | Server выключен, перезапускается или недоступен | message box `Can't connect to the server. It may be offline or restarting, please try again later.`, log `Client updater: connection failed`, затем terminal result `ConnectionFailed`; crash report намеренно не создаётся |
 | Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; старый client требует base package, generation 2+ просит latest full client package |
 | Gameplay version outdated на self-update platform | resource pass сообщает compatibility outdated, binaries mode stages runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
-| Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store`, затем exit без native self-update |
+| Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), затем exit без native self-update; статическая native script library из другой bake сначала пишет в log `Linked native script library comes from another bake than the server metadata` |
 | Неверный file index/offset | server warning `Wrong file index ...` или `Wrong update file offset ...`, затем disconnect |
 | Client data не совпадает с server data | server log `Connected client X runs metadata version A while the server runs B`; updater log называет local version, server version и resource directory. Найдите каталог из другой bake |
 | Server распространяет resources, на которых сам не работает | startup server завершается с `Distributed client resources were baked apart from the server resources`, называя оба resource directories и обе версии |

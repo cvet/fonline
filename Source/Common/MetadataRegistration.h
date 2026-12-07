@@ -18,7 +18,7 @@ constexpr uint32_t METADATA_FILE_MAGIC {0x46444D46}; // "FMDF"
 
 // Bump on any change to a section's token layout below: the metadata version hashes the codegen tags alone, so a
 // layout change leaves it identical and an unbumped pack reaches the new reader instead of being refused as stale
-constexpr uint16_t METADATA_FILE_VERSION {6};
+constexpr uint16_t METADATA_FILE_VERSION {7};
 
 // Section names of the baked `Metadata.fometa-*` wire format: the baker writes them, the runtime reads them back,
 // and both sides must spell them identically, so they live here rather than as literals on either side
@@ -34,6 +34,8 @@ constexpr string_view METADATA_EVENT_SECTION {"Event"};
 constexpr string_view METADATA_REMOTE_CALL_SECTION {"RemoteCall"};
 constexpr string_view METADATA_SETTING_SECTION {"Setting"};
 constexpr string_view METADATA_MIGRATION_RULE_SECTION {"MigrationRule"};
+// Not a codegen tag: the baker records here the role of its target when the bake builds that role a native script library
+constexpr string_view METADATA_NATIVE_SCRIPT_SECTION {"NativeScript"};
 
 void RegisterServerMetadata(ptr<EngineMetadata> meta, nptr<const FileSystem> resources);
 void RegisterClientMetadata(ptr<EngineMetadata> meta, nptr<const FileSystem> resources);

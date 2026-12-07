@@ -18,13 +18,14 @@ class Property;
 // Roles a native script library can be built for; Common modules are compiled into every runtime role
 auto GetNativeScriptLibraryRoles() -> const vector<string>&;
 
-// Platform whose libraries this process loads (`Windows`, `Linux`, `macOS`); empty where nothing loads dynamically
-auto GetNativeScriptHostPlatform() noexcept -> string_view;
-auto GetNativeScriptLibraryExtension(string_view platform) -> string_view;
+// Target whose libraries this process loads, `<Platform>-<Arch>` as packages name it (`Windows-win64`,
+// `Windows-win32`, `Linux-x64`, `macOS-arm64`); empty where nothing loads dynamically
+auto GetNativeScriptHostTarget() noexcept -> string_view;
+auto GetNativeScriptLibraryExtension(string_view target) -> string_view;
 
-// Baked libraries live in `NativeScripts/NativeScripts-<role>/` as `<Pack>.<Role>.<Platform>.<extension>`
+// Baked libraries live in `NativeScripts/NativeScripts-<role>/` as `<Pack>.<Role>.<Target>.<extension>`
 auto MakeNativeScriptResourceDir(string_view role) -> string;
-auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view platform) -> string;
+auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, string_view target) -> string;
 
 struct NativeScriptManifestProperty
 {
@@ -81,6 +82,8 @@ struct NativeScriptManifest
 {
     string Role {};
     uint64_t Hash {};
+    // Bake the manifest comes from; a library carries it apart from the hash, which covers the API alone
+    string MetadataVersion {};
     vector<NativeScriptManifestEntity> Entities {};
     vector<NativeScriptManifestProperty> Properties {};
     vector<NativeScriptManifestMethod> Methods {};

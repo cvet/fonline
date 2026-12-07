@@ -147,6 +147,21 @@ void EngineMetadata::RegisterMetadataVersion(string_view version)
     _metadataVersion = version;
 }
 
+auto EngineMetadata::HasNativeScriptLibrary(string_view role) const noexcept -> bool
+{
+    return std::ranges::find(_nativeScriptLibraries, role) != _nativeScriptLibraries.end();
+}
+
+void EngineMetadata::RegisterNativeScriptLibrary(string_view role)
+{
+    FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
+    FO_VERIFY_AND_THROW(!role.empty(), "Native script library role is empty");
+
+    if (!HasNativeScriptLibrary(role)) {
+        _nativeScriptLibraries.emplace_back(role);
+    }
+}
+
 auto EngineMetadata::RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");

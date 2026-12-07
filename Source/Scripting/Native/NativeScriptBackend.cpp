@@ -28,6 +28,7 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
 
     const NativeScriptManifest& manifest {_host->GetManifest()};
     string_view compatibility_version {module_info.CompatibilityVersion != nullptr ? string_view {module_info.CompatibilityVersion} : string_view {}};
+    string_view metadata_version {module_info.MetadataVersion != nullptr ? string_view {module_info.MetadataVersion} : string_view {}};
     string_view role {module_info.Role != nullptr ? string_view {module_info.Role} : string_view {}};
 
     if (module_info.StructSize < sizeof(FONativeScriptModuleInfo) || module_info.AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION) {
@@ -42,6 +43,9 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
     if (module_info.ManifestHash != manifest.Hash) {
         throw NativeScriptHostException("Native script library is built from other metadata; rebake it", origin, module_info.ManifestHash, manifest.Hash);
     }
+    if (metadata_version != manifest.MetadataVersion) {
+        throw NativeScriptHostException("Native script library is built in another bake than its metadata; rebake it", origin, metadata_version, manifest.MetadataVersion);
+    }
 
     FO_VERIFY_AND_THROW(module_info.Init != nullptr && module_info.Shutdown != nullptr, "Native script library has no init or shutdown entry", origin);
 
@@ -52,7 +56,9 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
     FONativeSink error_sink {MakeNativeScriptSink(error)};
 
     void* instance {};
+    _host->SetLibraryInitializing(true);
     int32_t status {module_info.Init(_host->GetApi().get(), &instance, &error_sink)};
+    _host->SetLibraryInitializing(false);
 
     if (status != FO_NATIVE_SCRIPT_OK) {
         string message {error.begin(), error.end()};

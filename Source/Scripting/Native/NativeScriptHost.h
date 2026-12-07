@@ -83,6 +83,10 @@ public:
     auto FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>;
     auto CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>;
 
+    // Module initializers join the engine ones only while the library initializes, before the engine runs them
+    void SetLibraryInitializing(bool initializing) noexcept { _libraryInitializing = initializing; }
+    void AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority);
+
     void SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
     void BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback);
     void LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
@@ -110,6 +114,7 @@ private:
     shared_ptr<std::atomic_bool> _alive;
     mutex _scriptFuncsLocker {};
     deque<ScriptFuncDesc> _scriptFuncs {};
+    bool _libraryInitializing {};
     mutex _lastErrorsLocker {};
     unordered_map<std::thread::id, string> _lastErrors {};
 };

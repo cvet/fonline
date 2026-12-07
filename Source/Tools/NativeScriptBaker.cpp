@@ -21,7 +21,6 @@ constexpr string_view NATIVE_SCRIPT_PROJECT_FILE_NAME {"CMakeLists.txt"};
 constexpr string_view NATIVE_SCRIPT_BUILD_DIR_NAME {"Build"};
 constexpr string_view NATIVE_SCRIPT_OUTPUT_DIR_NAME {"Output"};
 constexpr string_view NATIVE_SCRIPT_CONFIGURE_STAMP_FILE_NAME {"NativeScriptBakerConfigure.txt"};
-constexpr string_view NATIVE_SCRIPT_COMMON_DIR {"Common"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_RUNTIME_ROLES {"Server", "Client", "Mapper"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "NativeScriptSdk.h", "NativeScriptSdkDeps.h"};
 
@@ -78,10 +77,11 @@ static auto GenerateRoleApi(const BakingContext& context, string_view role) -> p
 static auto GetConfigDir(const BakingSettings& settings) -> std::filesystem::path;
 static auto ResolvePath(const std::filesystem::path& config_dir, string_view path_value) -> std::filesystem::path;
 static auto MakeGenericPath(const std::filesystem::path& path) -> string;
+static auto MakeProjectPath(string_view base_var, string_view base_dir, string_view path) -> string;
 static auto WriteTextFileIfChanged(const std::filesystem::path& path, string_view content) -> uint64_t;
 static auto QuoteCommandArg(string_view arg) -> string;
 static auto MakeConfigureArgs(const BakingSettings& settings) -> vector<string>;
-static void BuildLibraries(const BakingSettings& settings, const std::filesystem::path& generated_dir, const vector<string>& roles);
+static void BuildLibraries(const BakingSettings& settings, const std::filesystem::path& generated_dir, string_view target, const vector<string>& roles);
 
 auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManifest& manifest) -> string
 {
@@ -198,6 +198,7 @@ auto GenerateNativeScriptEntry(const NativeScriptManifest& manifest, const vecto
     out += "    sizeof(FONativeScriptModuleInfo),\n";
     out += "    FO_NATIVE_SCRIPT_ABI_VERSION,\n";
     out += strex("    \"{}\",\n", FO_COMPATIBILITY_VERSION).str();
+    out += strex("    \"{}\",\n", manifest.MetadataVersion).str();
     out += strex("    \"{}\",\n", manifest.Role).str();
     out += strex("    0x{:016x}ULL,\n", manifest.Hash).str();
     out += "    &InitModules,\n";
@@ -211,7 +212,7 @@ auto GenerateNativeScriptEntry(const NativeScriptManifest& manifest, const vecto
     return out;
 }
 
-auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, const map<string, vector<NativeScriptModuleSource>>& role_modules) -> string
+auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir, string_view source_dir, string_view sdk_dir, const map<string, vector<NativeScriptModuleSource>>& role_modules) -> string
 {
     FO_TRACE_ZONE(Baking);
 
@@ -221,18 +222,45 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
     out += "cmake_minimum_required(VERSION 3.28)\n";
     out += "project(NativeScripts LANGUAGES CXX)\n\n";
     out += "option(FO_NATIVE_SCRIPT_STATIC \"Build static role libraries for linking into the engine executables\" OFF)\n\n";
+    out += "# Module and SDK paths resolve against the root of the baked project; a build of this project moved away from\n";
+    out += "# its sources sets the root of their checkout\n";
+    out += "if(NOT DEFINED FO_NATIVE_SCRIPT_SOURCE_DIR)\n";
+    out += strex("    set(FO_NATIVE_SCRIPT_SOURCE_DIR \"{}\")\n", MakeProjectPath("CMAKE_CURRENT_LIST_DIR", project_dir, source_dir)).str();
+    out += "endif()\n\n";
+    out += "cmake_path(ABSOLUTE_PATH FO_NATIVE_SCRIPT_SOURCE_DIR NORMALIZE)\n\n";
     out += "if(NOT DEFINED FO_NATIVE_SCRIPT_SDK_DIR)\n";
-    out += strex("    set(FO_NATIVE_SCRIPT_SDK_DIR \"{}\")\n", sdk_dir).str();
+    out += strex("    set(FO_NATIVE_SCRIPT_SDK_DIR \"{}\")\n", MakeProjectPath("FO_NATIVE_SCRIPT_SOURCE_DIR", source_dir, sdk_dir)).str();
     out += "endif()\n\n";
     out += "if(FO_NATIVE_SCRIPT_STATIC)\n";
     out += "    set(FO_NATIVE_SCRIPT_LIBRARY_TYPE STATIC)\n";
     out += "else()\n";
     out += "    set(FO_NATIVE_SCRIPT_LIBRARY_TYPE SHARED)\n";
     out += "endif()\n\n";
-    out += "if(CMAKE_SYSTEM_NAME STREQUAL \"Darwin\")\n";
-    out += "    set(FO_NATIVE_SCRIPT_PLATFORM macOS)\n";
-    out += "else()\n";
-    out += "    set(FO_NATIVE_SCRIPT_PLATFORM ${CMAKE_SYSTEM_NAME})\n";
+
+    out += "# A shared library is named for the target that loads it, as packages name targets: <Platform>-<Arch>\n";
+    out += "if(NOT FO_NATIVE_SCRIPT_STATIC AND NOT DEFINED FO_NATIVE_SCRIPT_TARGET)\n";
+    out += "    string(TOLOWER \"${CMAKE_SYSTEM_PROCESSOR}\" foNativeScriptProcessor)\n\n";
+    out += "    if(foNativeScriptProcessor MATCHES \"^(aarch64|arm64)\" OR MSVC_CXX_ARCHITECTURE_ID MATCHES \"ARM64\")\n";
+    out += "        set(foNativeScriptArch arm64)\n";
+    out += "    elseif(foNativeScriptProcessor MATCHES \"^arm\")\n";
+    out += "        set(foNativeScriptArch arm)\n";
+    out += "    elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)\n";
+    out += "        set(foNativeScriptArch x64)\n";
+    out += "    else()\n";
+    out += "        set(foNativeScriptArch x86)\n";
+    out += "    endif()\n\n";
+    out += "    if(CMAKE_SYSTEM_NAME STREQUAL \"Windows\")\n";
+    out += "        if(foNativeScriptArch STREQUAL \"x64\")\n";
+    out += "            set(foNativeScriptArch win64)\n";
+    out += "        elseif(foNativeScriptArch STREQUAL \"x86\")\n";
+    out += "            set(foNativeScriptArch win32)\n";
+    out += "        endif()\n\n";
+    out += "        set(FO_NATIVE_SCRIPT_TARGET \"Windows-${foNativeScriptArch}\")\n";
+    out += "    elseif(CMAKE_SYSTEM_NAME STREQUAL \"Darwin\")\n";
+    out += "        set(FO_NATIVE_SCRIPT_TARGET \"macOS-${foNativeScriptArch}\")\n";
+    out += "    else()\n";
+    out += "        set(FO_NATIVE_SCRIPT_TARGET \"${CMAKE_SYSTEM_NAME}-${foNativeScriptArch}\")\n";
+    out += "    endif()\n";
     out += "endif()\n";
 
     for (const auto& [role, modules] : role_modules) {
@@ -240,7 +268,8 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         set<string> base_dirs {};
 
         for (const NativeScriptModuleSource& module : modules) {
-            base_dirs.emplace(MakeGenericPath(std::filesystem::path {fs::make_path(module.Path)}.parent_path().parent_path()));
+            string base_dir {MakeGenericPath(std::filesystem::path {fs::make_path(module.Path)}.parent_path().parent_path())};
+            base_dirs.emplace(MakeProjectPath("FO_NATIVE_SCRIPT_SOURCE_DIR", source_dir, base_dir));
         }
 
         out += "\n";
@@ -265,7 +294,7 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         out += strex("        \"${{CMAKE_CURRENT_LIST_DIR}}/{}/{}\"", role, NATIVE_SCRIPT_API_FILE_NAME).str();
 
         for (const NativeScriptModuleSource& module : modules) {
-            out += strex("\n        \"{}\"", MakeGenericPath(fs::make_path(module.Path))).str();
+            out += strex("\n        \"{}\"", MakeProjectPath("FO_NATIVE_SCRIPT_SOURCE_DIR", source_dir, module.Path)).str();
         }
 
         out += ")\n";
@@ -273,8 +302,6 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         out += strex("target_compile_definitions({} PRIVATE NATIVE_SCRIPT_{}=1 FO_NATIVE_SCRIPT_STATIC=$<BOOL:${{FO_NATIVE_SCRIPT_STATIC}}>)\n", target, strex(role).upper()).str();
         out += strex("target_include_directories({} PRIVATE \"${{FO_NATIVE_SCRIPT_SDK_DIR}}\")\n", target).str();
         out += strex("set_target_properties({} PROPERTIES\n", target).str();
-        out += strex("    OUTPUT_NAME \"{}.{}.${{FO_NATIVE_SCRIPT_PLATFORM}}\"\n", pack_name, role).str();
-        out += "    PREFIX \"\"\n";
         out += "    CXX_EXTENSIONS OFF\n";
         out += "    CXX_VISIBILITY_PRESET hidden\n";
         out += "    VISIBILITY_INLINES_HIDDEN ON\n";
@@ -283,6 +310,8 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
         out += "if(NOT FO_NATIVE_SCRIPT_STATIC)\n";
         out += "    # A shared library carries its own C++ runtime: only the C boundary crosses into the engine\n";
         out += strex("    set_target_properties({} PROPERTIES\n", target).str();
+        out += strex("        OUTPUT_NAME \"{}.{}.${{FO_NATIVE_SCRIPT_TARGET}}\"\n", pack_name, role).str();
+        out += "        PREFIX \"\"\n";
         out += "        MSVC_RUNTIME_LIBRARY \"MultiThreaded$<$<CONFIG:Debug>:Debug>\"\n";
         out += strex("        RUNTIME_OUTPUT_DIRECTORY \"$<1:${{CMAKE_CURRENT_BINARY_DIR}}/{}>\"\n", NATIVE_SCRIPT_OUTPUT_DIR_NAME).str();
         out += strex("        LIBRARY_OUTPUT_DIRECTORY \"$<1:${{CMAKE_CURRENT_BINARY_DIR}}/{}>\"\n", NATIVE_SCRIPT_OUTPUT_DIR_NAME).str();
@@ -300,6 +329,13 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view sdk_dir, con
     }
 
     return out;
+}
+
+auto GetNativeScriptModuleDir(const FileHeader& file) -> string
+{
+    // A disk source is named by its directory, so the combined path is the file on disk
+    string full_path {strex(file.GetDataSource()->GetPackName()).combine_path(file.GetPath()).str()};
+    return fs::path_to_string(std::filesystem::path {fs::make_path(full_path)}.lexically_normal().parent_path().filename());
 }
 
 auto ParseNativeScriptModuleName(string_view source) -> optional<string>
@@ -393,15 +429,15 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
         return;
     }
 
-    string_view platform {GetNativeScriptHostPlatform()};
+    string_view target {GetNativeScriptHostTarget()};
 
-    if (platform.empty()) {
+    if (target.empty()) {
         throw NativeScriptBakerException("Native script libraries are built only on Windows, Linux and macOS hosts");
     }
 
     ptr<const BakingSettings> settings {_context->GetSettings()};
     std::filesystem::path config_dir {GetConfigDir(*settings)};
-    std::filesystem::path generated_dir {settings->NativeScript.GeneratedDir.empty() ? std::filesystem::path {fs::make_path(FO_GENERATED_SOURCE_DIR)} / "NativeScripts" : ResolvePath(config_dir, settings->NativeScript.GeneratedDir)};
+    std::filesystem::path generated_dir {ResolvePath(config_dir, settings->NativeScript.GeneratedDir.empty() ? MakeGenericPath(std::filesystem::path {fs::make_path(FO_GENERATED_SOURCE_DIR)} / "NativeScripts") : settings->NativeScript.GeneratedDir)};
     std::filesystem::path sdk_dir {ResolvePath(config_dir, settings->NativeScript.SdkDir)};
     const string& pack_name {_context->GetPackName()};
 
@@ -427,7 +463,8 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
         }
     }
 
-    stamp = std::max(stamp, WriteTextFileIfChanged(generated_dir / fs::make_path(NATIVE_SCRIPT_PROJECT_FILE_NAME), GenerateNativeScriptProject(pack_name, MakeGenericPath(sdk_dir), role_modules)));
+    string project {GenerateNativeScriptProject(pack_name, MakeGenericPath(generated_dir), MakeGenericPath(config_dir), MakeGenericPath(sdk_dir), role_modules)};
+    stamp = std::max(stamp, WriteTextFileIfChanged(generated_dir / fs::make_path(NATIVE_SCRIPT_PROJECT_FILE_NAME), project));
 
     for (string_view sdk_file : NATIVE_SCRIPT_SDK_FILES) {
         stamp = std::max(stamp, fs::last_write_time(MakeGenericPath(sdk_dir / fs::make_path(sdk_file))));
@@ -441,7 +478,7 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
     vector<string> stale_roles {};
 
     for (const auto& [role, modules] : role_modules) {
-        string resource_path {strex("{}/{}", MakeNativeScriptResourceDir(role), MakeNativeScriptLibraryFileName(pack_name, role, platform)).str()};
+        string resource_path {strex("{}/{}", MakeNativeScriptResourceDir(role), MakeNativeScriptLibraryFileName(pack_name, role, target)).str()};
 
         if (!_context->HasBakeChecker() || _context->CheckOutput(resource_path, stamp)) {
             stale_roles.emplace_back(role);
@@ -452,12 +489,12 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
         return;
     }
 
-    BuildLibraries(*settings, generated_dir, stale_roles);
+    BuildLibraries(*settings, generated_dir, target, stale_roles);
 
     std::filesystem::path output_dir {generated_dir / fs::make_path(NATIVE_SCRIPT_BUILD_DIR_NAME) / fs::make_path(NATIVE_SCRIPT_OUTPUT_DIR_NAME)};
 
     for (const string& role : stale_roles) {
-        string file_name {MakeNativeScriptLibraryFileName(pack_name, role, platform)};
+        string file_name {MakeNativeScriptLibraryFileName(pack_name, role, target)};
         string library_path {MakeGenericPath(output_dir / fs::make_path(file_name))};
         optional<string> library_data {fs::read_file(library_path)};
 
@@ -488,8 +525,8 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
             throw NativeScriptBakerException("Native script module must come from a disk directory", file.GetPath());
         }
 
-        std::filesystem::path disk_path {std::filesystem::absolute(fs::make_path(file.GetDiskPath())).lexically_normal()};
-        string dir {fs::path_to_string(disk_path.parent_path().filename())};
+        std::filesystem::path disk_path {ResolvePath(std::filesystem::path {}, file.GetDiskPath())};
+        string dir {GetNativeScriptModuleDir(file)};
         string stem {fs::path_to_string(disk_path.stem())};
 
         if (dir != NATIVE_SCRIPT_COMMON_DIR && dir != "Baker" && std::ranges::find(NATIVE_SCRIPT_RUNTIME_ROLES, string_view {dir}) == NATIVE_SCRIPT_RUNTIME_ROLES.end()) {
@@ -1374,6 +1411,21 @@ static auto MakeGenericPath(const std::filesystem::path& path) -> string
     return strex(fs::path_to_string(path)).normalize_path_slashes().str();
 }
 
+// `${<base_var>}/<path relative to base_dir>`, so the project moves with its sources; a path on another root stays absolute
+static auto MakeProjectPath(string_view base_var, string_view base_dir, string_view path) -> string
+{
+    std::filesystem::path relative {std::filesystem::path {fs::make_path(path)}.lexically_relative(std::filesystem::path {fs::make_path(base_dir)})};
+
+    if (relative.empty()) {
+        return string {path};
+    }
+    if (relative == ".") {
+        return strex("${{{}}}", base_var).str();
+    }
+
+    return strex("${{{}}}/{}", base_var, MakeGenericPath(relative)).str();
+}
+
 // Returns the write time of the file after the call
 static auto WriteTextFileIfChanged(const std::filesystem::path& path, string_view content) -> uint64_t
 {
@@ -1434,7 +1486,7 @@ static auto MakeConfigureArgs(const BakingSettings& settings) -> vector<string>
     return args;
 }
 
-static void BuildLibraries(const BakingSettings& settings, const std::filesystem::path& generated_dir, const vector<string>& roles)
+static void BuildLibraries(const BakingSettings& settings, const std::filesystem::path& generated_dir, string_view target, const vector<string>& roles)
 {
     FO_TRACE_ZONE(Baking);
 
@@ -1448,6 +1500,9 @@ static void BuildLibraries(const BakingSettings& settings, const std::filesystem
     for (const string& arg : MakeConfigureArgs(settings)) {
         configure_command += strex(" {}", QuoteCommandArg(arg)).str();
     }
+
+    // The baker builds for its own target whatever the configure arguments say, so it finds what it built
+    configure_command += strex(" {}", QuoteCommandArg(strex("-DFO_NATIVE_SCRIPT_TARGET={}", target).str())).str();
 
     // A cache made by another configuration keeps its generator, so a changed configuration starts from scratch
     string configure_stamp_path {MakeGenericPath(build_dir / fs::make_path(NATIVE_SCRIPT_CONFIGURE_STAMP_FILE_NAME))};

@@ -16,6 +16,7 @@ static void RegisterDynamicMetadataEvents(ptr<EngineMetadata> meta, const vector
 static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
 static void RegisterDynamicMetadataSettings(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
 static void RegisterDynamicMetadataMigrationRules(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
+static void RegisterDynamicMetadataNativeScripts(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
 static auto ReadMetadataHeader(data_reader& reader) -> string_view;
 static auto ReadMetadataSections(data_reader& reader) -> map<string_view, vector<vector<string_view>>>;
 
@@ -40,6 +41,7 @@ void RegisterDynamicMetadata(ptr<EngineMetadata> meta, const_span<uint8_t> metad
     RegisterDynamicMetadataRemoteCalls(meta, engine_data[METADATA_REMOTE_CALL_SECTION]);
     RegisterDynamicMetadataSettings(meta, engine_data[METADATA_SETTING_SECTION]);
     RegisterDynamicMetadataMigrationRules(meta, engine_data[METADATA_MIGRATION_RULE_SECTION]);
+    RegisterDynamicMetadataNativeScripts(meta, engine_data[METADATA_NATIVE_SCRIPT_SECTION]);
 }
 
 static auto ReadMetadataHeader(data_reader& reader) -> string_view
@@ -364,6 +366,23 @@ static void RegisterDynamicMetadataMigrationRules(ptr<EngineMetadata> meta, cons
             FO_VERIFY_AND_THROW(tokens.size() == 4, "Invalid MigrationRule metadata record", tokens.size());
             meta->RegisterMigrationRule(tokens[0], tokens[1], tokens[2], tokens[3]);
         }
+    }
+}
+
+static void RegisterDynamicMetadataNativeScripts(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data)
+{
+    FO_TRACE_ZONE(Engine);
+
+    for (const auto& tokens : engine_data) {
+        FO_VERIFY_AND_THROW(tokens.size() == 1, "NativeScript metadata record must contain one role", tokens.size());
+
+#if FO_NATIVE_SCRIPTING
+        meta->RegisterNativeScriptLibrary(tokens[0]);
+#else
+        // Running such resources without their library would silently drop the native part of the game
+        ignore_unused(meta);
+        throw MetadataOutdatedException("Resources are baked with a native script library, which this build can't run; build with FO_NATIVE_SCRIPTING", tokens[0]);
+#endif
     }
 }
 

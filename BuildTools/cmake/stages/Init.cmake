@@ -786,10 +786,13 @@ if(FO_NATIVE_SCRIPTING AND FO_NATIVE_SCRIPTING_STATIC AND FO_BUILD_CLIENT_LIB)
 		SetValue(nativeScriptsGeneratedDir "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/NativeScripts")
 	endif()
 
-	# A project without native script modules bakes no library and generates no project
+	# A project without native script modules bakes no library and generates no project. A named project must exist;
+	# a client built before its own bake links no library and refuses to start on resources that need one
 	if(EXISTS "${nativeScriptsGeneratedDir}/CMakeLists.txt")
 		SetValue(FO_NATIVE_SCRIPTS_STATIC_PROJECT "${nativeScriptsGeneratedDir}")
 		StatusMessage("Native scripts: static client library from ${nativeScriptsGeneratedDir}")
+	elseif(FO_NATIVE_SCRIPTS_GENERATED_DIR)
+		AbortMessage("Native scripts: FO_NATIVE_SCRIPTS_GENERATED_DIR names no generated project (${nativeScriptsGeneratedDir}/CMakeLists.txt is missing)")
 	else()
 		StatusMessage("Native scripts: no generated project in ${nativeScriptsGeneratedDir}, the client links no library")
 	endif()

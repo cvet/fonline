@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 3u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 4u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -100,6 +100,9 @@ typedef struct FONativeScriptHostApi
     int32_t (*CreateScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func);
     int32_t (*FindScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func);
     int32_t (*CallScriptFunc)(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result);
+    // Runs a function without arguments or result with the module initializers of every backend, in ascending
+    // `priority`, where Managed initializers take 0; accepted only while the library initializes
+    int32_t (*AddInitFunc)(void* host, FONativeScriptFunc func, int32_t priority);
 
     // Handler arguments start with the nullable caller entity handle, followed by the remote-call payload
     int32_t (*SendRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
@@ -118,6 +121,8 @@ typedef struct FONativeScriptModuleInfo
     uint32_t StructSize;
     uint32_t AbiVersion;
     const char* CompatibilityVersion;
+    // Metadata version of the bake the library was generated in
+    const char* MetadataVersion;
     const char* Role;
     uint64_t ManifestHash;
     int32_t (*Init)(const FONativeScriptHostApi* host, void** instance, FONativeSink* error);

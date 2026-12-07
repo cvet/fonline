@@ -610,8 +610,11 @@ self-update step is even attempted: Windows / Linux / macOS are eligible; Web / 
 currently require manual client updates because the platform either bundles the runtime
 inside an APK (Android), forbids dlopen of arbitrary code (iOS), or has no comparable
 mechanism (Web). On those platforms the resource updater detects compat outdated and the
-host shows a "Client outdated, please update via your app store" message before quitting,
-instead of looping back to the game which would only reject the connection again.
+host shows a "Client outdated, please update via your app store" message, or "Client outdated,
+please reload the page" on Web, before quitting, instead of looping back to the game which
+would only reject the connection again. A client with a statically linked native script
+library also counts as compat outdated when the library comes from another bake than the
+server metadata version in the handshake answer.
 
 ## Validation
 
@@ -621,7 +624,7 @@ instead of looping back to the game which would only reject the connection again
 | Server is down, restarting, or unreachable | message box `Can't connect to the server. It may be offline or restarting, please try again later.`, log `Client updater: connection failed` followed by terminal result `ConnectionFailed`; deliberately no crash report |
 | Updater protocol mismatch | server log `Connected client X has outdated updater version Y`; generation-1 client message box `Client updater outdated, please update the base client`; generation-2+ wording `Client updater is incompatible with this server. Please install the latest full client package.` |
 | Gameplay version mismatch on a self-update platform | resource updater finishes silently with `WasCompatibilityOutdated() == true`; the runtime opens the binary updater UI, stages the current module, shows the restart prompt, and returns `ReloadRequested`; the host promotes the staged runtime and exits |
-| Gameplay version mismatch on Web / iOS / Android | message box `Client outdated, please update via your app store`, then quit (no in-process self-update on these platforms) |
+| Gameplay version mismatch on Web / iOS / Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), then quit (no in-process self-update on these platforms); a static native script library from another bake logs `Linked native script library comes from another bake than the server metadata` first |
 | Wrong file index / offset | server log `Wrong file index N, from host '...'` / `Wrong update file offset O, file index N, client host '...'` (both at `LogType::Warning`), client gets disconnected |
 | Client data does not match server data | server log `Connected client X runs metadata version A while the server runs B`; updater log names the local version, server version, and resource directory. Find which directory came from a different bake |
 | Server distributes resources it does not run | server startup fails with `Distributed client resources were baked apart from the server resources`, naming both resource directories and versions |

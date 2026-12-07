@@ -54,8 +54,8 @@ class DocumentationMetadataTests(unittest.TestCase):
         match = re.search(r"constexpr uint16_t METADATA_FILE_VERSION \{(\d+)\};", header)
         self.assertIsNotNone(match)
         self.assertEqual(docs_metadata.METADATA_FILE_VERSION, int(match.group(1)))
-        # Name/type-only Setting records changed the section token layout
-        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 6)
+        # The NativeScript section records the roles whose native script library the bake built
+        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 7)
 
     def test_paired_remote_calls_decode_to_deterministic_json_and_markdown(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

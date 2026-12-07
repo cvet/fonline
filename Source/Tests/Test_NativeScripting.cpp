@@ -13,9 +13,12 @@
 #include "Test_BakerHelpers.h"
 
 #include "Baker.h"
+#include "MetadataBaker.h"
+#include "MetadataRegistration.h"
 #include "NativeScriptBackend.h"
 #include "NativeScriptBaker.h"
 #include "NativeScriptManifest.h"
+#include "NativeScripting.h"
 
 namespace NativeScriptingTests
 {
@@ -38,12 +41,13 @@ namespace NativeScriptingTests
     using ::NativeScriptingTests::SdkProbeKind;
 
     // Server metadata of a project that declares an enum, a script setting, properties with a component and two remote calls
-    // of its own; the property named Name meets NativeApi::Entity::GetName
+    // of its own, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
         source->AddFile("Metadata.fometa-server",
             BakerTests::MakeMetadataBlob({
+                {"NativeScript", {{"Server"}}},
                 {"Enum", {{"NativeTestKind", "int16", "Small", "-2", "Large", "700"}}},
                 {"Setting", {{"NativeTest.Magic", "int32"}}},
                 {"Property",
@@ -72,6 +76,7 @@ namespace NativeScriptingTests
     struct SdkProbe
     {
         std::vector<std::string> Log {};
+        FONativeScriptFunc LateInitFunc {};
         bool ThrowOnInit {};
         bool ShutdownCalled {};
         bool StateReleased {};
@@ -172,6 +177,31 @@ namespace NativeScriptingTests
         context.GetModuleState<SdkProbeState>().Request();
         context.GetModuleState<SdkProbeState>().Request();
         probe.Log.emplace_back(std::to_string(context.GetModuleState<SdkProbeState>().GetRequests()));
+
+        // Module initializers run around the engine ones once the engine initializes its modules; one with
+        // arguments or a result is refused
+        context.AddInitFunc("NativeProbe::LateInit", 1, [] { GetSdkProbe().Log.emplace_back("init 1"); });
+        context.AddInitFunc("NativeProbe::EarlyInit", -1, [] { GetSdkProbe().Log.emplace_back("init -1"); });
+
+        const FONativeScriptHostApi* host {context.GetHost()};
+        probe.Log.emplace_back(std::to_string(host->AddInitFunc(host->Host, sum_func.GetHandle(), 0)));
+        probe.LateInitFunc = context.MakeScriptFunc("NativeProbe::Unused", [] { }).GetHandle();
+    }
+
+    inline auto GetStaticProbeModuleInfo() -> const FONativeScriptModuleInfo*
+    {
+        static const FONativeScriptModuleInfo module_info {
+            .StructSize = numeric_cast<uint32_t>(sizeof(FONativeScriptModuleInfo)),
+            .AbiVersion = FO_NATIVE_SCRIPT_ABI_VERSION,
+            .CompatibilityVersion = FO_COMPATIBILITY_VERSION,
+            .MetadataVersion = "NativeProbeBake",
+            .Role = "Client",
+            .ManifestHash = 0,
+            .Init = nullptr,
+            .Shutdown = nullptr,
+        };
+
+        return &module_info;
     }
 
     inline auto InitSdkProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
@@ -191,6 +221,7 @@ namespace NativeScriptingTests
             .StructSize = numeric_cast<uint32_t>(sizeof(FONativeScriptModuleInfo)),
             .AbiVersion = FO_NATIVE_SCRIPT_ABI_VERSION,
             .CompatibilityVersion = FO_COMPATIBILITY_VERSION,
+            .MetadataVersion = manifest.MetadataVersion.c_str(),
             .Role = manifest.Role.c_str(),
             .ManifestHash = manifest.Hash,
             .Init = &InitSdkProbe,
@@ -342,21 +373,33 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
     SECTION("The entry runs Common modules first and names its build")
     {
         vector<NativeScriptModuleSource> modules {
-            {.Path = "NativeScripts/Common/Shared.cppm", .Dir = "Common", .ModuleName = "Shared", .InitName = "SharedInit"},
-            {.Path = "NativeScripts/Server/Quests.cppm", .Dir = "Server", .ModuleName = "Game.Quests", .InitName = "QuestsInit"},
+            {.Path = "Project/Scripts/Common/Shared.cppm", .Dir = "Common", .ModuleName = "Shared", .InitName = "SharedInit"},
+            {.Path = "Project/Scripts/Server/Quests.cppm", .Dir = "Server", .ModuleName = "Game.Quests", .InitName = "QuestsInit"},
         };
         string entry {GenerateNativeScriptEntry(manifest, modules)};
 
         CHECK(entry.find("import Shared;\nimport Game.Quests;") != string::npos);
         CHECK(entry.find("SharedInit(context);\n        QuestsInit(context);") != string::npos);
         CHECK(entry.find(strex("\"{}\"", FO_COMPATIBILITY_VERSION).str()) != string::npos);
+        CHECK(entry.find(strex("\"{}\"", BakerTests::TEST_METADATA_VERSION).str()) != string::npos);
         CHECK(entry.find(strex("0x{:016x}ULL", manifest.Hash).str()) != string::npos);
         CHECK(entry.find("FONativeScriptGetModuleInfo_Server") != string::npos);
 
         map<string, vector<NativeScriptModuleSource>> role_modules {{"Server", modules}, {"Client", {modules.front()}}};
-        string project {GenerateNativeScriptProject("NativeScripts", "C:/Sdk", role_modules)};
+        string project {GenerateNativeScriptProject("NativeScripts", "Project/Build/GeneratedSource/NativeScripts", "Project", "Project/Engine/Sdk", role_modules)};
 
         CHECK(project.find("add_library(NativeScripts_Server ${FO_NATIVE_SCRIPT_LIBRARY_TYPE})") != string::npos);
+
+        // Every path follows the source root, which defaults to the baked project and moves with an override
+        CHECK(project.find("set(FO_NATIVE_SCRIPT_SOURCE_DIR \"${CMAKE_CURRENT_LIST_DIR}/../../..\")") != string::npos);
+        CHECK(project.find("set(FO_NATIVE_SCRIPT_SDK_DIR \"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Engine/Sdk\")") != string::npos);
+        CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts\"\n") != string::npos);
+        CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts/Server/Quests.cppm\"") != string::npos);
+        CHECK(project.find("\"Project/") == string::npos);
+
+        // A shared library carries the target that loads it in its name
+        CHECK(project.find("OUTPUT_NAME \"NativeScripts.Server.${FO_NATIVE_SCRIPT_TARGET}\"") != string::npos);
+        CHECK(project.find("set(FO_NATIVE_SCRIPT_TARGET \"Windows-${foNativeScriptArch}\")") != string::npos);
         CHECK(project.find("add_library(NativeScripts_Client ${FO_NATIVE_SCRIPT_LIBRARY_TYPE})") != string::npos);
         CHECK(project.find("option(FO_NATIVE_SCRIPT_STATIC") != string::npos);
         CHECK(project.find("COMPILE_WARNING_AS_ERROR ON") != string::npos);
@@ -389,7 +432,7 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
             NativeScriptBackend backend {&engine, nullptr, manifest};
             backend.Start(module_info, "probe");
 
-            REQUIRE(probe.Log.size() == 7);
+            REQUIRE(probe.Log.size() == 8);
             CHECK(probe.Log[0] == "NativeProbe::Name");
             CHECK(probe.Log[1] == "736");
             CHECK(probe.Log[2] == "-2");
@@ -397,12 +440,48 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
             CHECK(probe.Log[4] == "2");
             CHECK(probe.Log[5].find("Probe callback refused 7") != std::string::npos);
             CHECK(probe.Log[6] == "2");
+            CHECK(probe.Log[7] == std::to_string(FO_NATIVE_SCRIPT_ERROR));
             CHECK_FALSE(probe.ShutdownCalled);
             CHECK_FALSE(probe.StateReleased);
+
+            // The library initializers take their places around an engine one of priority 0
+            ScriptFuncDesc engine_init {};
+            engine_init.Call = [&probe](FuncCallData& call) {
+                ignore_unused(call);
+                probe.Log.emplace_back("init 0");
+            };
+
+            engine.AddInitFunc(ScriptFunc<void> {&engine_init}, 0);
+            engine.InitModules();
+
+            REQUIRE(probe.Log.size() == 11);
+            CHECK(probe.Log[8] == "init -1");
+            CHECK(probe.Log[9] == "init 0");
+            CHECK(probe.Log[10] == "init 1");
+
+            // An initializer added later would never run, so the host refuses it
+            ptr<const FONativeScriptHostApi> api {backend.GetHost()->GetApi()};
+            CHECK(api->AddInitFunc(api->Host, probe.LateInitFunc, 0) == FO_NATIVE_SCRIPT_ERROR);
         }
 
         CHECK(probe.ShutdownCalled);
         CHECK(probe.StateReleased);
+    }
+
+    SECTION("One loaded library serves every engine with its own state")
+    {
+        BakerServerEngine other_engine {resources};
+        other_engine.MapScriptTypes(&other_engine);
+
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        NativeScriptBackend other_backend {&other_engine, nullptr, BuildNativeScriptManifest(other_engine, "Baker")};
+        backend.Start(module_info, "probe");
+        other_backend.Start(module_info, "probe");
+
+        // A recreated engine finds the library of the same content already loaded and starts a fresh state in it
+        REQUIRE(probe.Log.size() == 16);
+        CHECK(probe.Log[6] == "2");
+        CHECK(probe.Log[14] == "2");
     }
 
     SECTION("A library from another build or metadata is refused before it runs")
@@ -416,7 +495,10 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
         FONativeScriptModuleInfo other_manifest {module_info};
         other_manifest.ManifestHash = manifest.Hash + 1;
 
-        for (const FONativeScriptModuleInfo& info : {other_abi, other_version, other_role, other_manifest}) {
+        FONativeScriptModuleInfo other_bake {module_info};
+        other_bake.MetadataVersion = "0000000000000000";
+
+        for (const FONativeScriptModuleInfo& info : {other_abi, other_version, other_role, other_manifest, other_bake}) {
             NativeScriptBackend backend {&engine, nullptr, manifest};
             CHECK_THROWS_AS(backend.Start(info, "probe"), NativeScriptHostException);
         }
@@ -430,6 +512,102 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
 
         NativeScriptBackend backend {&engine, nullptr, manifest};
         CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("Probe init refused"));
+    }
+
+    SECTION("A linked library from another bake outdates the client")
+    {
+        CHECK_FALSE(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo, "NativeProbeBake"));
+        CHECK(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo, "OtherBake"));
+        CHECK_FALSE(IsNativeScriptLibraryOutdated(nullptr, "OtherBake"));
+    }
+}
+
+TEST_CASE("NativeScriptLoading", "[native][scripting]")
+{
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    BakerServerEngine engine {resources};
+    engine.MapScriptTypes(&engine);
+
+    // The metadata names the roles its bake built a library for; the baker library is never required
+    CHECK(engine.HasNativeScriptLibrary("Server"));
+    CHECK_FALSE(engine.HasNativeScriptLibrary("Baker"));
+
+    SECTION("A role the bake built a library for fails to start without it")
+    {
+        CHECK_THROWS_AS(InitNativeScripting(&engine, nullptr, resources, "", "Server", nullptr), ScriptSystemException);
+    }
+
+    SECTION("Any other role runs without native scripts")
+    {
+        CHECK_NOTHROW(InitNativeScripting(&engine, nullptr, resources, "", "Baker", nullptr));
+    }
+
+    SECTION("Libraries are named for the target that loads them")
+    {
+        CHECK(GetNativeScriptLibraryExtension("Windows-win32") == "dll");
+        CHECK(GetNativeScriptLibraryExtension("Linux-arm64") == "so");
+        CHECK(GetNativeScriptLibraryExtension("macOS-x64") == "dylib");
+        CHECK_THROWS_AS(GetNativeScriptLibraryExtension("Web-wasm"), NativeScriptManifestException);
+        CHECK(MakeNativeScriptLibraryFileName("Scripts", "Client", "Linux-x64") == "Scripts.Client.Linux-x64.so");
+
+#if FO_WINDOWS && defined(_WIN64) && !defined(_M_ARM64)
+        CHECK(GetNativeScriptHostTarget() == "Windows-win64");
+#elif FO_LINUX && defined(__x86_64__)
+        CHECK(GetNativeScriptHostTarget() == "Linux-x64");
+#endif
+    }
+}
+
+TEST_CASE("NativeScriptMetadata", "[native][scripting]")
+{
+    // Bakes the metadata of the given module sources and returns the target output
+    auto bake {[](const vector<pair<string, string>>& sources, string_view target) -> vector<uint8_t> {
+        BakerTests::TestRig rig {};
+
+        for (const auto& [path, text] : sources) {
+            rig.AddSourceFile(path, text);
+        }
+
+        MetadataBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        string output_name {strex("TestPack.fometa-{}", target).str()};
+        REQUIRE(rig.Outputs.contains(output_name));
+        return rig.Outputs.at(output_name);
+    }};
+
+    auto has_library {[](const vector<uint8_t>& metadata, string_view role) -> bool {
+        EngineMetadata meta {[] { }};
+        RegisterDynamicMetadata(&meta, metadata);
+        return meta.HasNativeScriptLibrary(role);
+    }};
+
+    const string server_module {"export module Quests;\n"};
+    const string client_module {"export module Hud;\n"};
+
+    SECTION("Any runtime module makes every target record its library")
+    {
+        vector<pair<string, string>> sources {{"Scripts/Server/Quests.cppm", server_module}};
+
+        CHECK(has_library(bake(sources, "server"), "Server"));
+        CHECK(has_library(bake(sources, "client"), "Client"));
+        CHECK(has_library(bake(sources, "mapper"), "Mapper"));
+        CHECK_FALSE(has_library(bake(sources, "client"), "Server"));
+        CHECK_FALSE(has_library(bake({{"Scripts/Baker/Tool.cppm", server_module}}, "server"), "Server"));
+    }
+
+    SECTION("Client native code versions the metadata, server native code does not")
+    {
+        auto version_of {[&](string_view server_text, string_view client_text) -> string {
+            return ReadMetadataVersion(bake({{"Scripts/Server/Quests.cppm", string {server_text}}, {"Scripts/Client/Hud.cppm", string {client_text}}}, "client"));
+        }};
+
+        string version {version_of(server_module, client_module)};
+
+        CHECK(version_of("export module Quests;\nexport void Extra() { }\n", client_module) == version);
+        CHECK(version_of(server_module, "export module Hud;\nexport void Extra() { }\n") != version);
+        CHECK(version_of(server_module, "export module Hud;\r\n") == version);
+        CHECK(ReadMetadataVersion(bake({{"Scripts/Common/Hud.cppm", client_module}}, "client")) != ReadMetadataVersion(bake({{"Scripts/Server/Hud.cppm", client_module}}, "client")));
     }
 }
 

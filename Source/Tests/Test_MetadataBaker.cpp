@@ -736,7 +736,7 @@ namespace TestSettings
         // Version 5 stored an initial value in every Setting record, and a token layout change leaves the
         // metadata version untouched, so only the file layout version can stop such a pack from being read
         constexpr uint16_t value_carrying_layout {5};
-        STATIC_REQUIRE(METADATA_FILE_VERSION == value_carrying_layout + 1);
+        STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
         vector<uint8_t> outdated_metadata {};
         auto writer {data_writer(outdated_metadata)};
@@ -1450,7 +1450,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     }
 
     constexpr uint16_t value_carrying_layout {5};
-    STATIC_REQUIRE(METADATA_FILE_VERSION == value_carrying_layout + 1);
+    STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
     vector<uint8_t> outdated_metadata {};
     auto writer {data_writer(outdated_metadata)};

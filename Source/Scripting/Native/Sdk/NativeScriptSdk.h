@@ -1213,6 +1213,16 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 return CreateScriptFunc<Signature>(name, std::move(fn), true);
             }
 
+            // Runs `fn` among the module initializers of every backend in ascending `priority`, where the Managed
+            // `Initialize` with its [ModuleInit] methods takes 0; only a module initializer of the library adds one
+            template<typename Fn>
+            void AddInitFunc(std::string_view name, int32_t priority, Fn fn) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                ScriptFunc<void()> func {CreateScriptFunc<void()>(name, std::move(fn), false)};
+                CheckHost(host, host->AddInitFunc(host->Host, func.GetHandle(), priority));
+            }
+
             // Null when no script function of that name and signature is registered
             template<typename Signature>
             auto FindScriptFunc(std::string_view name) const -> ScriptFunc<Signature>

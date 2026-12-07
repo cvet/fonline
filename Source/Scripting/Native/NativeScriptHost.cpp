@@ -43,6 +43,7 @@ static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, F
 static auto HostCreateScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
+static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priority) noexcept -> int32_t;
 static auto HostSendRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
 static auto HostBindRemoteCall(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostLoopbackRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
@@ -157,6 +158,7 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.CreateScriptFunc = &HostCreateScriptFunc;
     _api.FindScriptFunc = &HostFindScriptFunc;
     _api.CallScriptFunc = &HostCallScriptFunc;
+    _api.AddInitFunc = &HostAddInitFunc;
     _api.SendRemoteCall = &HostSendRemoteCall;
     _api.BindRemoteCall = &HostBindRemoteCall;
     _api.LoopbackRemoteCall = &HostLoopbackRemoteCall;
@@ -491,6 +493,18 @@ auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8
     }
 
     return result;
+}
+
+void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
+{
+    if (!_libraryInitializing) {
+        throw NativeScriptHostException("Native script init function is added after the library initialized", func->Name);
+    }
+    if (!func->Args.empty() || IsTypeDefined(func->Ret)) {
+        throw NativeScriptHostException("Native script init function must take no arguments and return nothing", func->Name);
+    }
+
+    GetScriptSystem()->AddInitFunc(ScriptFunc<void> {func}, priority);
 }
 
 void NativeScriptHost::SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args)
@@ -853,6 +867,15 @@ static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuff
 
         vector<uint8_t> output {self->CallScriptFunc(desc.as_ptr(), ToBytes(args))};
         WriteSink(result, output);
+    });
+}
+
+static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priority) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        nptr<ScriptFuncDesc> desc {reinterpret_cast<ScriptFuncDesc*>(func)};
+        FO_VERIFY_AND_THROW(desc, "Native script function handle is null");
+        self->AddInitFunc(desc.as_ptr(), priority);
     });
 }
 

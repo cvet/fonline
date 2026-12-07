@@ -6,6 +6,10 @@
 #include "MetadataRegistration.h"
 #include "ResourceDefaults.h"
 
+#if FO_NATIVE_SCRIPTING
+#include "NativeScriptBaker.h"
+#endif
+
 FO_BEGIN_NAMESPACE
 
 MetadataBaker::MetadataBaker(shared_ptr<BakingContext> ctx) :
@@ -124,6 +128,30 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
 
     TagsParsingContext ctx {.Target = target};
     ctx.ResultTags[METADATA_TARGET_SECTION].emplace_back(vector<string> {string(target)});
+
+#if FO_NATIVE_SCRIPTING
+    // Any module outside Baker makes the bake build a library for every runtime role, this target included
+    bool native_script_library {};
+
+    for (size_t i {0}; i < files.size(); i++) {
+        string ext {strex(files[i].GetPath()).get_file_extension().str()};
+
+        if (ext != ResourceExtensions::Cppm && ext != ResourceExtensions::Ixx) {
+            continue;
+        }
+
+        string dir {GetNativeScriptModuleDir(files[i])};
+        native_script_library = native_script_library || dir != "Baker";
+
+        if (dir == NATIVE_SCRIPT_COMMON_DIR || dir == "Client") {
+            ctx.ClientNativeModules.emplace_back(strex("{}/{}", dir, files[i].GetPath()).str(), readed_files[i]);
+        }
+    }
+
+    if (native_script_library) {
+        ctx.ResultTags[METADATA_NATIVE_SCRIPT_SECTION].emplace_back(vector<string> {string(target)});
+    }
+#endif
 
     auto tokenize_migration_rule {[](string_view line, string_view source_file, size_t line_number) -> vector<string_view> {
         vector<string_view> result {};
@@ -330,6 +358,14 @@ auto MetadataBaker::MakeMetadataVersion(const TagsParsingContext& ctx) const -> 
                 append_part(token);
             }
         }
+    }
+
+    // A client links its native code statically where nothing loads at runtime, so that code versions the metadata
+    // the way declarations do; line endings stay out, as checkouts convert them
+    for (const auto& [module_path, module_text] : ctx.ClientNativeModules) {
+        append_part("NativeScriptModule");
+        append_part(module_path);
+        append_part(strex(module_text).replace("\r", "").str());
     }
 
     uint64_t metadata_hash {fs::hash_data(make_const_span(metadata_source))};
