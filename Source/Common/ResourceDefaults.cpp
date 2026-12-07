@@ -11,6 +11,14 @@ namespace ResourceExtensions
     {
         return strex("{}.{}", pack_name, extension).str();
     }
+
+#if FO_NATIVE_SCRIPTING
+    auto IsNativeScriptModule(string_view path) -> bool
+    {
+        string ext {strex(path).get_file_extension().str()};
+        return ext == Cppm || ext == Ixx;
+    }
+#endif
 }
 
 FO_END_NAMESPACE

@@ -516,9 +516,7 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
     unordered_set<string> module_names {};
 
     for (const FileHeader& file : files) {
-        string ext {strex(file.GetPath()).get_file_extension().str()};
-
-        if (ext != ResourceExtensions::Cppm && ext != ResourceExtensions::Ixx) {
+        if (!ResourceExtensions::IsNativeScriptModule(file.GetPath())) {
             continue;
         }
         if (!file.GetDataSource()->IsDiskDir()) {
@@ -564,20 +562,20 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
     // Common modules join every runtime role; every runtime role is built, so a static engine build always finds
     // its entry, while the baker library exists only for baker modules
     map<string, vector<NativeScriptModuleSource>> role_modules {};
-    const vector<NativeScriptModuleSource> no_modules {};
-    const auto common_it {dir_modules.find(string {NATIVE_SCRIPT_COMMON_DIR})};
+    vector<NativeScriptModuleSource> no_modules {};
+    auto common_it {dir_modules.find(string {NATIVE_SCRIPT_COMMON_DIR})};
     const vector<NativeScriptModuleSource>& common_modules {common_it != dir_modules.end() ? common_it->second : no_modules};
 
     for (string_view role : NATIVE_SCRIPT_RUNTIME_ROLES) {
         vector<NativeScriptModuleSource>& modules {role_modules[string {role}]};
         modules = common_modules;
 
-        if (const auto it {dir_modules.find(string {role})}; it != dir_modules.end()) {
+        if (auto it {dir_modules.find(string {role})}; it != dir_modules.end()) {
             modules.insert(modules.end(), it->second.begin(), it->second.end());
         }
     }
 
-    if (const auto it {dir_modules.find("Baker")}; it != dir_modules.end()) {
+    if (auto it {dir_modules.find("Baker")}; it != dir_modules.end()) {
         role_modules.emplace("Baker", it->second);
     }
 
@@ -1198,7 +1196,7 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         append_getter(classes.at(MakeCppIdentifier(prop.Owner)), prop.Writable);
 
         for (string_view relative : {"Proto", "Static", "Abstract"}) {
-            if (const auto it {classes.find(MakeCppIdentifier(strex("{}{}", relative, prop.Owner).str()))}; it != classes.end()) {
+            if (auto it {classes.find(MakeCppIdentifier(strex("{}{}", relative, prop.Owner).str()))}; it != classes.end()) {
                 append_getter(it->second, false);
             }
         }

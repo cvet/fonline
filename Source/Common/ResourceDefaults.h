@@ -103,6 +103,11 @@ namespace ResourceExtensions
 
     // Baked output of one pack: the pack name, a dot and the extension
     auto MakePackOutputName(string_view pack_name, string_view extension) -> string;
+
+#if FO_NATIVE_SCRIPTING
+    // Source of a native script module, which declares metadata with the tags of the script backends
+    auto IsNativeScriptModule(string_view path) -> bool;
+#endif
 }
 
 // Leading part of the role-specific baked extensions, for bake targets that name one role or all of them

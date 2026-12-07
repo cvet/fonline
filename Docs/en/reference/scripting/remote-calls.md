@@ -16,7 +16,7 @@ Use remote calls for one-way script messages between an authenticated client run
 
 1. one common `///@ RemoteCall` declaration;
 2. an outbound method generated on the sending side;
-3. a side-specific AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]` handler;
+3. a side-specific AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]` handler, or with `FO_NATIVE_SCRIPTING` the `Bind_<Name>` handler of a native library;
 4. baked metadata that gives both runtimes the same name, argument order, types, nullability, and source-file hint.
 
 Remote calls are not engine events, ordinary function calls, or request/response functions. They return `void`; a response is another explicitly declared remote call.
@@ -39,9 +39,12 @@ Outbound client RPCs require the completed Engine handshake, including login bef
 - `Source/Scripting/Managed/CoreScripts/RemoteCall.cs`
 - `Source/Scripting/Managed/CoreScripts/RemoteCallScriptFuncs.cs`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Scripting/Managed/Tests/BootstrapScenarios.cs`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -190,6 +193,12 @@ player.ClientCall.RenameResult(true, "");
 
 `FOnline.RemoteCall.Send(...)` remains a low-level named entry point used by the generated surface and diagnostics; project gameplay should prefer the generated method so C# compilation checks the argument list. `RemoteCall.Loopback(...)` is diagnostic/test-only and does not prove a real peer, authentication, or transport path.
 
+## Native module binding contract
+
+With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Scripting runtime](../../explanation/scripting-runtime/index.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments.
+
+A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both script backends register theirs as fallbacks.
+
 ## Arguments and serialization
 
 The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
@@ -321,6 +330,7 @@ Renaming a call, changing its target, reordering arguments, changing an argument
 ## Troubleshooting
 
 - `Remote call function not found`: in AngelScript check file stem versus namespace, side guards, handler name, and exact signature; in Managed C# check that the source entered the target assembly and that a matching attributed static method was discovered.
+- `Remote call declared in a native module has no handler in the library`: bind the call with `Bind_<Name>` in a module of the receiving role. `Remote call declared in a native module takes its handler from the native library, not a managed method`: remove the Managed handler of that call.
 - Attribute validation failure: use only the receiving-side `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or `[ServerRemoteCall]` / `[ClientRemoteCall]` marker.
 - Managed collection/ref-type rejection: reduce the declaration to scalars, arrays, and dynamic managed ref types, or keep that call on AngelScript until the Managed bridge supports the required shape.
 - Duplicate registration: call names collide within one inbound or outbound side; rename one contract.

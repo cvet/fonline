@@ -4945,6 +4945,13 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
     const RemoteCallDesc& inbound_call {it->second};
 
+#if FO_NATIVE_SCRIPTING
+    // The module that declares a call handles it, so a managed method of that name would never run
+    if (ResourceExtensions::IsNativeScriptModule(inbound_call.SubsystemHint)) {
+        throw ScriptSystemException("Remote call declared in a native module takes its handler from the native library, not a managed method", name, inbound_call.SubsystemHint);
+    }
+#endif
+
     bool managed_declared_call {strvex(inbound_call.SubsystemHint).ends_with("cs")};
     bool client_facade_call {engine->GetSide() == EngineSideKind::ClientSide && strvex(inbound_call.SubsystemHint).ends_with("fos")};
 

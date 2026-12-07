@@ -9,6 +9,7 @@
 #include "EntityProtos.h"
 #include "NativeScriptValues.h"
 #include "PropertiesSerializer.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -539,6 +540,22 @@ void NativeScriptHost::BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScrip
     }};
 
     GetEngine()->SetRemoteCallHandler(entry.Call->Name, std::move(handler), BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+}
+
+void NativeScriptHost::VerifyRemoteCallHandlers()
+{
+    // Only a server and a client exchange remote calls
+    if (_manifest.Role != "Server" && _manifest.Role != "Client") {
+        return;
+    }
+
+    ptr<BaseEngine> engine {GetEngine()};
+
+    for (const NativeScriptManifestRemoteCall& entry : _manifest.RemoteCalls) {
+        if (entry.Inbound && ResourceExtensions::IsNativeScriptModule(entry.Call->SubsystemHint) && !engine->HasRemoteCallHandler(entry.Call->Name)) {
+            throw NativeScriptHostException("Remote call declared in a native module has no handler in the library", entry.Name, entry.Call->SubsystemHint, _manifest.Role);
+        }
+    }
 }
 
 void NativeScriptHost::LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args)

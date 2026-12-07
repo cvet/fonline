@@ -40,7 +40,7 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
 
 #if FO_NATIVE_SCRIPTING
         // Native script modules declare metadata with the same tags as the script backends
-        is_script = is_script || ext == ResourceExtensions::Cppm || ext == ResourceExtensions::Ixx;
+        is_script = is_script || ResourceExtensions::IsNativeScriptModule(file_header.GetPath());
 #endif
 
         if (!is_script) {
@@ -134,9 +134,7 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
     bool native_script_library {};
 
     for (size_t i {0}; i < files.size(); i++) {
-        string ext {strex(files[i].GetPath()).get_file_extension().str()};
-
-        if (ext != ResourceExtensions::Cppm && ext != ResourceExtensions::Ixx) {
+        if (!ResourceExtensions::IsNativeScriptModule(files[i].GetPath())) {
             continue;
         }
 

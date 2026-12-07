@@ -13,6 +13,8 @@
 #include "Test_BakerHelpers.h"
 
 #include "Baker.h"
+#include "EngineBase.h"
+#include "ImGuiStuff.h"
 #include "MetadataBaker.h"
 #include "MetadataRegistration.h"
 #include "NativeScriptBackend.h"
@@ -40,8 +42,8 @@ namespace NativeScriptingTests
 {
     using ::NativeScriptingTests::SdkProbeKind;
 
-    // Server metadata of a project that declares an enum, a script setting, properties with a component and two remote calls
-    // of its own, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
+    // Server metadata of a project that declares an enum, a script setting, properties with a component and remote calls of
+    // its own, one of them in a native module, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
@@ -58,7 +60,7 @@ namespace NativeScriptingTests
                         {"Critter", "Server", "bool", "NativeTestRole", "Component"},
                         {"Critter", "Server", "int32", "NativeTestRole.Level", "Mutable"},
                     }},
-                {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}}},
+                {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}, {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"}}},
             }));
 
         FileSystem resources {};
@@ -78,6 +80,7 @@ namespace NativeScriptingTests
         std::vector<std::string> Log {};
         FONativeScriptFunc LateInitFunc {};
         bool ThrowOnInit {};
+        bool BindDeclaredCall {};
         bool ShutdownCalled {};
         bool StateReleased {};
     };
@@ -207,6 +210,29 @@ namespace NativeScriptingTests
     inline auto InitSdkProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
     {
         return NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(host, instance, error, [](NativeApi::Detail::ContextBase& context) { RunSdkProbe(context); });
+    }
+
+    // A server engine over the test metadata: remote-call handlers live on BaseEngine, which the baker engines lack
+    class RemoteCallTestEngine final : public BaseEngine
+    {
+    public:
+        RemoteCallTestEngine(ptr<GlobalSettings> settings, const FileSystem& resources) :
+            BaseEngine(settings, FileSystem {}, [this, &resources] { RegisterServerStubMetadata(this, &resources); })
+        {
+        }
+    };
+
+    // A server library whose module declares NativeTestDeclared and binds its handler only when the probe asks
+    inline auto InitRemoteCallProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
+    {
+        return NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(host, instance, error, [](NativeApi::Detail::ContextBase& context) {
+            if (GetSdkProbe().BindDeclaredCall) {
+                context.BindRemoteCall<int32_t>("NativeTestDeclared", [](const NativeApi::Entity& caller, int32_t value) {
+                    ignore_unused(caller);
+                    GetSdkProbe().Log.emplace_back(std::to_string(value));
+                });
+            }
+        });
     }
 
     inline void ShutdownSdkProbe(void* instance) noexcept
@@ -522,6 +548,47 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
     }
 }
 
+TEST_CASE("NativeScriptRemoteCallOwnership", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    FONativeScriptModuleInfo module_info {NativeScriptingTests::MakeProbeModuleInfo(manifest)};
+    module_info.Init = &NativeScriptingTests::InitRemoteCallProbe;
+    NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
+    probe = {};
+
+    SECTION("A library that binds the call of its module receives it")
+    {
+        probe.BindDeclaredCall = true;
+
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        backend.Start(module_info, "probe");
+
+        // A call declared in another script source keeps its own handler, so only the module call is required
+        hstring declared {engine.Hashes.to_hashed_string("NativeTestDeclared")};
+        CHECK(engine.HasRemoteCallHandler(declared));
+        CHECK_FALSE(engine.HasRemoteCallHandler(engine.Hashes.to_hashed_string("NativeTestReport")));
+
+        vector<uint8_t> data {};
+        data_writer writer {data};
+        writer.write<int32_t>(42);
+        engine.HandleInboundRemoteCall(declared, nullptr, data);
+
+        REQUIRE(probe.Log.size() == 1);
+        CHECK(probe.Log[0] == "42");
+    }
+
+    SECTION("A library that leaves the call of its module unbound fails to start")
+    {
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("has no handler in the library"));
+    }
+}
+
 TEST_CASE("NativeScriptLoading", "[native][scripting]")
 {
     FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
@@ -582,8 +649,8 @@ TEST_CASE("NativeScriptMetadata", "[native][scripting]")
         return meta.HasNativeScriptLibrary(role);
     }};
 
-    const string server_module {"export module Quests;\n"};
-    const string client_module {"export module Hud;\n"};
+    string server_module {"export module Quests;\n"};
+    string client_module {"export module Hud;\n"};
 
     SECTION("Any runtime module makes every target record its library")
     {
@@ -598,9 +665,7 @@ TEST_CASE("NativeScriptMetadata", "[native][scripting]")
 
     SECTION("Client native code versions the metadata, server native code does not")
     {
-        auto version_of {[&](string_view server_text, string_view client_text) -> string {
-            return ReadMetadataVersion(bake({{"Scripts/Server/Quests.cppm", string {server_text}}, {"Scripts/Client/Hud.cppm", string {client_text}}}, "client"));
-        }};
+        auto version_of {[&](string_view server_text, string_view client_text) -> string { return ReadMetadataVersion(bake({{"Scripts/Server/Quests.cppm", string {server_text}}, {"Scripts/Client/Hud.cppm", string {client_text}}}, "client")); }};
 
         string version {version_of(server_module, client_module)};
 

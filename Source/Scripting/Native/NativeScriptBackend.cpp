@@ -66,6 +66,8 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
     }
 
     _instance = instance;
+    _host->VerifyRemoteCallHandlers();
+
     logging::write("Native scripting: {} library started from {}", manifest.Role, origin);
 }
 

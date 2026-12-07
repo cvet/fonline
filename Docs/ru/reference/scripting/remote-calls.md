@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"0f44cbed72973bdd1654a22de33c5d9f8f46df7032cb7286ef3bb9f87516100f"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"e604fdcfff5c210c1324cc64c4a6a4eabf8663db65a1eb0f7d98d76eac9517bc"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -16,7 +16,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 
 1. одного общего объявления `///@ RemoteCall`;
 2. исходящего метода, сгенерированного на отправляющей стороне;
-3. обработчика принимающей стороны с AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]`;
+3. обработчика принимающей стороны с AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]`, а с `FO_NATIVE_SCRIPTING` — обработчика `Bind_<Name>` нативной библиотеки;
 4. запечённых метаданных, которые задают обоим runtime одинаковые имя, порядок аргументов, типы, nullable-признаки и подсказку имени исходного файла.
 
 Удалённые вызовы не являются событиями движка, обычными вызовами функций или функциями «запрос-ответ». Они возвращают `void`; ответ оформляется как другой явно объявленный удалённый вызов.
@@ -39,9 +39,12 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 - `Source/Scripting/Managed/CoreScripts/RemoteCall.cs`
 - `Source/Scripting/Managed/CoreScripts/RemoteCallScriptFuncs.cs`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Scripting/Managed/Tests/BootstrapScenarios.cs`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -190,6 +193,12 @@ player.ClientCall.RenameResult(true, "");
 
 `FOnline.RemoteCall.Send(...)` остаётся низкоуровневым named entry point для generated surface и диагностики; gameplay code следует предпочитать generated method, чтобы C# compiler проверял список arguments. `RemoteCall.Loopback(...)` предназначен только для diagnostic/tests и не доказывает real peer, authentication или transport path.
 
+## Контракт binding нативных модулей
+
+С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы.
+
+Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба скриптовых backend регистрируют свои handlers как fallback.
+
 ## Аргументы и сериализация
 
 Общий wire format поддерживает разрешённые metadata primitives, integer-backed enums, `string`, `hstring`, зарегистрированные reference types, fixed-layout structs, arrays, dictionaries и dictionaries of arrays. AngelScript bridge покрывает весь этот список. Текущий Managed bridge принимает scalar values и arrays, а из ref types — только dynamic managed ref types; dictionaries, dictionary-of-array shapes и native-only ref wrappers отклоняются. Поэтому известность типа metadata ещё не является полноценным backend/transport test: скомпилируйте и запеките обе стороны, затем выполните call через каждый поставляемый scripting backend и целевой network path.
@@ -323,6 +332,7 @@ python Engine/BuildTools/docs_metadata.py \
 ## Диагностика
 
 - `Remote call function not found`: в AngelScript проверьте stem файла и namespace, side guards, имя handler и точную signature; в Managed C# проверьте, что source попал в target assembly и найден matching attributed static method.
+- `Remote call declared in a native module has no handler in the library`: привяжите вызов через `Bind_<Name>` в модуле принимающей роли. `Remote call declared in a native module takes its handler from the native library, not a managed method`: удалите Managed handler этого вызова.
 - Ошибка проверки атрибута: используйте только marker принимающей стороны — `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо `[ServerRemoteCall]` / `[ClientRemoteCall]`.
 - Managed rejection collection/ref type: сократите declaration до scalars, arrays и dynamic managed ref types либо оставьте этот call на AngelScript до расширения Managed bridge.
 - Дублирующаяся регистрация: имена вызовов пересекаются внутри одного входящего или исходящего направления; переименуйте один контракт.

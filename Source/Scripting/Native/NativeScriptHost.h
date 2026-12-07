@@ -91,6 +91,10 @@ public:
     void BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback);
     void LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
 
+    // A remote call a module declares takes its handler from the library; a peer sends the first call, so a call
+    // left without one is refused once the library has initialized instead of failing on arrival
+    void VerifyRemoteCallHandlers();
+
     auto GetSetting(int32_t setting_id) const -> string;
 
     auto MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>;
