@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- `validate_package_interface.cmake` still expected six package targets, but the sprite-geometry change added the `GeometryViewer` target to `PackageInterface.json`, so `Validate documentation` failed with `Unexpected package interface dimensions`. The check now expects seven targets.
+
+### Migration
+
+- Only a build-time test changes; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.201-dev - 2026-12-07
+
+### Fixed
+
 - A client could make the server hold unbounded memory before login by sending update requests and not reading the answers: every `UpdateFileData` response of up to `Network.UpdateFileMaxPortionSize` bytes was appended to the connection's plaintext output buffer without a ceiling. The first response now freezes that pre-login connection's ceiling at the bytes already waiting plus one maximum response (`ServerConnection::QueueUpdateFileData`), the transport may hold one more sealed batch while it waits, and a response that does not fit logs a warning and closes the connection with `UpdaterError` instead of growing the buffer. `NetOutBuffer` gained an optional maximum length checked before any growth, and a successful login clears the updater-only ceiling before player state is written. The same change makes a message rejected at its start leave no half-written header behind in the output buffer: `OutBufAccessor` now rolls it back, so the next message on that connection starts cleanly.
 
 ### Migration

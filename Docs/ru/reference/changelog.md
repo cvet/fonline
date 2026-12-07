@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"457cd76d99fac55feffd48e3756862023e5351bec4f63acd80f9833f213886e6"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"766310e4f2ad2ccffc70f600465c5350e792ececf0a0fff190c9d94d60fcd227"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-07
+
+### Исправлено
+
+- `validate_package_interface.cmake` всё ещё ожидал шесть целей пакета, но изменение геометрии спрайтов добавило в `PackageInterface.json` цель `GeometryViewer`, и `Validate documentation` падал с `Unexpected package interface dimensions`. Проверка теперь ожидает семь целей.
+
+### Миграция
+
+- Меняется только тест сборки; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.201-dev - 2026-12-07
 
 ### Исправлено
 
