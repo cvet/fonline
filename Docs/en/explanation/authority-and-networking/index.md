@@ -603,7 +603,7 @@ exercises server-initiated swaps and predicted echoes over the real connection.
 
 ## Global attachment delivery
 
-`AddCritter` carries an initial attachment snapshot. `CritterAttachments` replaces its attached flag, master ID and full attached-ID list. Map transfer temporarily detaches riders, sends initial world data and restores the links; the restored master's snapshot must then reach the receiving clients.
+`AddCritter` carries an initial attachment snapshot: the attached flag, master ID and full attached-ID list. A player who logs in or reconnects while attached, for example seated in a vehicle, therefore resolves the master for movement control without a later update; `AddCritterCarriesAttachmentState` in `Source/Tests/Test_ServerEntityLifetime.cpp` checks the snapshot. `CritterAttachments` replaces its attached flag, master ID and full attached-ID list. Map transfer temporarily detaches riders, sends initial world data and restores the links; the restored master's snapshot must then reach the receiving clients.
 
 Local-map recipients follow critter visibility and spectators. On the global map, `Critter.SendAndBroadcast_Attachments` sends to the source's current `GlobalMapGroup`. Its own player receives one copy; the group path pins player handles and excludes that player and duplicates. The membership shared lock stays held through enqueue, ordering these snapshots before a member's removal and next map load.
 
@@ -611,4 +611,4 @@ The global path uses `Player.Send_Attachments` with its internal recipient guard
 
 A bounded map viewer receives no global attachment updates. `ReturnFromViewMap` restores the controlled critter; the project then covers its group and calls `SendGlobalMapGroupInfo`. That call adds the other members before sending everyone's current attachment state, restoring changes made during the view without another mutation. Generic initial info retains its existing cover and leaves group fan-out to scripts. Managed `Sync.LockPlayerCritterInitialInfoGraph` prepares the complete return graph.
 
-Wire and save formats are unchanged. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.
+Global delivery changes no wire or save format. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.

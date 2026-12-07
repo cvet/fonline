@@ -359,6 +359,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     auto cr_attached {cr->GetAttachedCritters()};
 
     out_buf->Write(cr->GetIsAttached());
+    out_buf->Write(cr->GetAttachMaster());
     out_buf->Write(numeric_cast<uint16_t>(cr_attached.size()));
 
     for (ptr<const Critter> attached_cr : cr_attached) {

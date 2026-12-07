@@ -1129,6 +1129,7 @@ void ClientEngine::Net_OnAddCritter()
 
     // Initial attachment
     bool is_attached {_conn.InBuf->Read<bool>()};
+    auto attach_master {_conn.InBuf->Read<ident_t>()};
 
     auto attached_critters_count {_conn.InBuf->Read<uint16_t>()};
     vector<ident_t> attached_critters {};
@@ -1139,6 +1140,7 @@ void ClientEngine::Net_OnAddCritter()
     }
 
     cr->SetIsAttached(is_attached);
+    cr->SetAttachMaster(attach_master);
     cr->SetAttachedCritters(std::move(attached_critters));
 
     if (_curMap) {

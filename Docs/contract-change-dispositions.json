@@ -19524,6 +19524,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06 / 2026.1.197-dev, Migration, and the published 2026.1.183-dev through 2026.1.196-dev records.",
       "compatibility": "Marker 0.0.95 replaces 0.0.93 for builds of this integration; do not mix its binaries or bakes with the local 0.0.93 or the published 0.0.94 ones. Managed ABI is unchanged.",
       "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1301c062e78ceb03",
+      "baseline_contract_sha256": "da3ac158a0bc5698ac5ea03cb9a239ea7f9ada2968f41259b0eb4b35fdb62039",
+      "current_contract_sha256": "5e12aa99f6e0eb2cf81ac84af8ff53372652c6634e7354fb24e45b21e0235722",
+      "classification": "breaking",
+      "rationale": "The AddCritter network message now carries the critter AttachMaster after its attachment flag, so a player who logs in or reconnects while attached resolves the master for movement control. The changed wire layout advances the central MigrationRule Version marker from 95 to 96.",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06, Migration: rebuild server and client roles together and rebake matching resources.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06, Fixed and Migration.",
+      "compatibility": "Marker 0.0.96 replaces 0.0.95; endpoints of the two markers refuse each other through the compatibility hash. Stored data, script API, Managed ABI and settings are unchanged.",
+      "owner": "networking"
     }
   ]
 }

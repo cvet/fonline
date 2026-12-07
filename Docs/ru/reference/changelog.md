@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c7785be1ec1bd04131629ae7d07e04bc32fa2301f1df41076a9fe4e7d72db5c6"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2275dbb06e273e700f28333ce48acaa7cdce0e14baededa475103a3ae529f2ac"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -28,6 +28,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Исправлено
 
+- `AddCritter` передаёт `AttachMaster` существа, поэтому игрок, который входит или переподключается, будучи прикреплённым к другому существу, например сидя в транспорте, находит ведущего на клиенте и снова управляет движением; раньше его доставлял только последующий `CritterAttachments`.
 - `docs_metadata.py` читает голый subsystem hint `cs`, который MetadataBaker теперь записывает для удалённых вызовов Managed C#, поэтому каталог удалённых вызовов проекта снова генерируется из текущих metadata; Managed C# hint с именем файла отклоняется.
 - Ошибка курсора MongoDB при чтении записи во время восстановления передаётся вызывающему коду и не считается отсутствием записи.
 - Обновление MongoDB без подтверждённого совпадения записи завершается ошибкой, чтобы журнал восстановления сохранился для повторной попытки.
@@ -52,6 +53,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
+- Сетевое сообщение `AddCritter` получает идентификатор ведущего после флага прикрепления, runtime marker повышается с `0.0.95` до `0.0.96`. Пересоберите серверные и клиентские роли вместе и выпеките согласованные ресурсы; сохранённые данные, script API и настройки не меняются.
 - Сохранена отметка `Since=2026.1.64-dev` у `Critter.ReleaseExplicitPersistence` из записанного checkpoint `f4306ab356b205b06847645440038fb5f61080f7`. Этот checkpoint сохранял VERSION `.61` и явно оставлял функцию в Unreleased; выпуска `.64` он не публиковал. Сохранённое локальное сведение использовало `.91`; оно отличается от опубликованной истории `.91`. Сохранённая аннотация не утверждает доступность в независимой опубликованной записи master `.64`, история которой остаётся прежней.
 - Native-декларации и явно типизированные результаты `Server_Game_GetCritters`, всех трёх перегрузок `Server_Game_GetMaps`, всех четырёх перегрузок `Server_Game_GetLocations`, обеих перегрузок `Server_Game_GetAllItems` и `Server_Game_GetOnlinePlayers` теперь используют `vector<refcount_ptr<T>>` вместо `vector<ptr<T>>`, где `T` — соответствующий тип сущности. Удерживайте владельцев snapshot до использования результатов; сигнатуры script-массивов обоих backend остаются прежними. Native bridge удерживает владельцев до вставки в массив, включая освобождение при исключении, и не получает entity cover. Пересоберите generated native glue и все использующие его native-роли вместе; это сведение покрывает общий runtime marker `0.0.95`, дополнительная конверсия сохранённых данных не вводится.
 

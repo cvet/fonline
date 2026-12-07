@@ -28,6 +28,7 @@ Merge the preserved local engine history with the upstream 2026.1.196-dev update
 
 ### Fixed
 
+- `AddCritter` carries the critter's `AttachMaster`, so a player who logs in or reconnects while attached to another critter, for example seated in a vehicle, can resolve the master on the client and control movement again; previously only a later `CritterAttachments` update delivered it.
 - `docs_metadata.py` reads the bare `cs` subsystem hint that MetadataBaker now records for Managed C# remote calls, so the project remote-call catalog regenerates from current metadata; a Managed C# hint that names a file is rejected.
 - Propagate MongoDB cursor errors during single-record recovery reads so a failed read cannot be treated as a missing record.
 - Reject MongoDB updates without an acknowledged matching record so recovery retains its journal for retry.
@@ -52,6 +53,7 @@ Merge the preserved local engine history with the upstream 2026.1.196-dev update
 
 ### Migration
 
+- The `AddCritter` network message gains the attach master identifier after the attachment flag, and the runtime marker advances from `0.0.95` to `0.0.96`. Rebuild server and client roles together and rebake matching resources; no stored data, script API or setting changes.
 - Preserve the committed `Since=2026.1.64-dev` provenance of `Critter.ReleaseExplicitPersistence` from retained checkpoint `f4306ab356b205b06847645440038fb5f61080f7`. That checkpoint kept VERSION `.61` and explicitly left the feature under Unreleased; it did not publish a `.64` release. The retained local reconciliation used `.91`; that is distinct from the published `.91` history. The retained annotation does not claim availability in the unrelated published-master `.64` entry, whose history remains unchanged.
 - Native declarations and explicit result locals for `Server_Game_GetCritters`, all three `Server_Game_GetMaps` overloads, all four `Server_Game_GetLocations` overloads, both `Server_Game_GetAllItems` overloads and `Server_Game_GetOnlinePlayers` now use `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`, with the corresponding entity type `T`. Keep the returned snapshot owners until result consumption; script array signatures on both backends remain unchanged. The native bridge retains those owners through array insertion, including exception cleanup, without acquiring entity cover. Rebuild generated native glue and all consuming native roles together; the combined runtime marker `0.0.95` covers this integration and no additional stored-data conversion is introduced.
 

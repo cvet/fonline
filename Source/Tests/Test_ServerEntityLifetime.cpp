@@ -775,10 +775,10 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
     }
 }
 
-class AttachmentTeardownConnection final : public NetworkServerConnection
+class AttachmentTestConnection final : public NetworkServerConnection
 {
 public:
-    explicit AttachmentTeardownConnection(ptr<ServerNetworkSettings> settings) :
+    explicit AttachmentTestConnection(ptr<ServerNetworkSettings> settings) :
         NetworkServerConnection(settings),
         _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
     {
@@ -787,15 +787,22 @@ public:
         _clientChannel.TakeHandshakeOutput(offer);
         ReceiveCallback(offer);
     }
-    AttachmentTeardownConnection(const AttachmentTeardownConnection&) = delete;
-    AttachmentTeardownConnection(AttachmentTeardownConnection&&) noexcept = delete;
-    auto operator=(const AttachmentTeardownConnection&) = delete;
-    auto operator=(AttachmentTeardownConnection&&) noexcept = delete;
-    ~AttachmentTeardownConnection() override = default;
+    AttachmentTestConnection(const AttachmentTestConnection&) = delete;
+    AttachmentTestConnection(AttachmentTestConnection&&) noexcept = delete;
+    auto operator=(const AttachmentTestConnection&) = delete;
+    auto operator=(AttachmentTestConnection&&) noexcept = delete;
+    ~AttachmentTestConnection() override = default;
 
     [[nodiscard]] auto GetAttachmentCount() const noexcept -> size_t { return _attachmentCount.load(std::memory_order_relaxed); }
 
     void ResetAttachmentCount() noexcept { _attachmentCount.store(0, std::memory_order_relaxed); }
+
+    [[nodiscard]] auto TakeAddCritterMessages() -> vector<vector<uint8_t>>
+    {
+        scoped_lock locker {_channelLocker};
+
+        return std::exchange(_addCritterMessages, {});
+    }
 
 protected:
     void DispatchImpl() override
@@ -826,6 +833,9 @@ protected:
             if (message == NetMessage::CritterAttachments) {
                 _attachmentCount.fetch_add(1, std::memory_order_relaxed);
             }
+            else if (message == NetMessage::AddCritter) {
+                _addCritterMessages.emplace_back(plain_data.begin() + numeric_cast<ptrdiff_t>(offset), plain_data.begin() + numeric_cast<ptrdiff_t>(offset + message_size));
+            }
 
             offset += message_size;
         }
@@ -836,6 +846,7 @@ protected:
 private:
     mutex _channelLocker {};
     SecureChannel _clientChannel FO_TSA_GUARDED_BY(_channelLocker);
+    vector<vector<uint8_t>> _addCritterMessages FO_TSA_GUARDED_BY(_channelLocker) {};
     std::atomic<size_t> _attachmentCount {};
 };
 
@@ -858,7 +869,7 @@ TEST_CASE("CritterAttachmentTeardown", "[server][entity][attachments]")
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
 
     auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto test_connection {safe_alloc::make_shared<AttachmentTeardownConnection>(server->Settings)};
+    auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
     auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
     not_logged_in_player->SetName("AttachmentTeardown");
     not_logged_in_player->SetLastControlledCritterId(ident_t {1});
@@ -956,6 +967,105 @@ TEST_CASE("CritterAttachmentTeardown", "[server][entity][attachments]")
     }
 
     CHECK(native_reports.load(std::memory_order_relaxed) == 0);
+}
+
+// A reconnecting player receives its seated critter only through AddCritter, so the message must carry the attach master
+// that client movement control resolves; a later CritterAttachments update is not guaranteed
+TEST_CASE("AddCritterCarriesAttachmentState", "[server][entity][attachments]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE_FALSE(server->IsStartingError());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
+    auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
+    not_logged_in_player->SetName("AddCritterAttachment");
+    not_logged_in_player->SetLastControlledCritterId(ident_t {1});
+    auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
+    auto master {server->CreateCritter(fn("LifetimeCritter"), false).hold_ref()};
+    auto peer {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
+    auto ctx {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 3> cover {player, master, peer};
+    ctx->SyncEntities(cover);
+    peer->AttachToCritter(master);
+    server->SwitchPlayerCritter(player, peer);
+    test_connection->Dispatch();
+    (void)test_connection->TakeAddCritterMessages();
+
+    player->Send_AddCritter(peer);
+    player->Send_AddCritter(master);
+    test_connection->Dispatch();
+
+    struct SentAttachment
+    {
+        ident_t CritterId {};
+        bool IsAttached {};
+        ident_t AttachMaster {};
+        vector<ident_t> AttachedCritters {};
+    };
+
+    vector<SentAttachment> sent {};
+    vector<vector<uint8_t>> props_data {};
+
+    for (const vector<uint8_t>& message : test_connection->TakeAddCritterMessages()) {
+        NetInBuffer input {128};
+        input.AddData(message);
+        REQUIRE(input.NeedProcess());
+        REQUIRE(input.ReadMsg() == NetMessage::AddCritter);
+
+        SentAttachment& entry {sent.emplace_back()};
+        entry.CritterId = input.Read<ident_t>();
+        (void)input.Read<hstring>(server->Hashes);
+        (void)input.Read<mpos>();
+        (void)input.Read<decltype(peer->GetHexOffset())>();
+        (void)input.Read<mdir>();
+        (void)input.Read<CritterCondition>();
+        (void)input.Read<bool>();
+        (void)input.Read<bool>();
+        (void)input.Read<bool>();
+        input.ReadPropsData(props_data);
+        REQUIRE(input.Read<uint16_t>() == 0);
+        REQUIRE(input.Read<uint32_t>() == 0);
+        (void)input.Read<CritterVisibilityMode>();
+        entry.IsAttached = input.Read<bool>();
+        entry.AttachMaster = input.Read<ident_t>();
+        auto attached_count {input.Read<uint16_t>()};
+
+        for (uint16_t i {0}; i < attached_count; i++) {
+            entry.AttachedCritters.emplace_back(input.Read<ident_t>());
+        }
+
+        CHECK_FALSE(input.Read<bool>());
+    }
+
+    REQUIRE(sent.size() == 2);
+    CHECK(sent[0].CritterId == peer->GetId());
+    CHECK(sent[0].IsAttached);
+    CHECK(sent[0].AttachMaster == master->GetId());
+    CHECK(sent[0].AttachedCritters.empty());
+    CHECK(sent[1].CritterId == master->GetId());
+    CHECK_FALSE(sent[1].IsAttached);
+    CHECK(sent[1].AttachMaster == ident_t {});
+    CHECK(sent[1].AttachedCritters == vector<ident_t> {peer->GetId()});
+
+    server->SwitchPlayerCritter(player, nullptr);
+    peer->DetachFromCritter();
+    peer->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(peer);
+    server->CrMngr.DestroyCritter(master);
 }
 
 // A native owner may outlive Shutdown and be released from another thread, but never outlive the engine itself:
