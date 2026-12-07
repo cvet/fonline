@@ -1173,6 +1173,8 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
     for (const NativeScriptManifestProperty& prop : manifest.Properties) {
         string type {MakeCppType(prop.Type, true)};
         string prop_name {MakeCppIdentifier(prop.Name)};
+        // A plain scalar crosses as its raw bytes, the rest as an encoded value
+        string_view accessor_kind {prop.PlainSize != 0 ? "PlainProperty" : "Property"};
 
         // A component marker answers whether the entity carries the component; its member properties are named
         // `<Component>.<Property>` and come out as `Get<Component>_<Property>()`
@@ -1182,14 +1184,14 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
 
             AddMember(cls, getter, "");
             cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> {};\n", getter, type).str());
-            cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return Detail::GetProperty<{}>(*this, {});\n    }}\n\n", cpp_name, getter, type, type, prop.Id).str());
+            cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return Detail::Get{}<{}>(*this, {});\n    }}\n\n", cpp_name, getter, type, accessor_kind, type, prop.Id).str());
 
             if (writable) {
                 string setter {MakeAccessorName(cls, "Set", prop_name)};
 
                 AddMember(cls, setter, type);
                 cls.Operations.emplace_back(strex("        void {}(const {}& value) const;\n", setter, type).str());
-                cls.Definitions.emplace_back(strex("    inline void {}::{}(const {}& value) const\n    {{\n        Detail::SetProperty(*this, {}, value);\n    }}\n\n", cpp_name, setter, type, prop.Id).str());
+                cls.Definitions.emplace_back(strex("    inline void {}::{}(const {}& value) const\n    {{\n        Detail::Set{}(*this, {}, value);\n    }}\n\n", cpp_name, setter, type, accessor_kind, prop.Id).str());
             }
         }};
 
@@ -1341,14 +1343,14 @@ static void AppendModuleContext(string& out, string& definitions, const NativeSc
             out += "        template<typename Fn>\n";
             out += strex("        void Bind_{}(Fn fn) const\n", name).str();
             out += "        {\n";
-            out += strex("            BindRemoteCall<{}>(\"{}\", std::move(fn));\n", arg_types, call.Name).str();
+            out += strex("            BindRemoteCall<{}>({}, std::move(fn));\n", arg_types, call.Id).str();
             out += "        }\n\n";
             out += strex("        void Loopback_{}(const Entity& caller{}{}) const;\n", name, separator, params).str();
-            definitions += strex("    inline void ModuleContext::Loopback_{}(const Entity& caller{}{}) const\n    {{\n        LoopbackRemoteCall(\"{}\", caller{}{});\n    }}\n\n", name, separator, params, call.Name, separator, call_args).str();
+            definitions += strex("    inline void ModuleContext::Loopback_{}(const Entity& caller{}{}) const\n    {{\n        LoopbackRemoteCall({}, caller{}{});\n    }}\n\n", name, separator, params, call.Id, separator, call_args).str();
         }
         else {
             out += strex("        void Send_{}(const Entity& target{}{}) const;\n", name, separator, params).str();
-            definitions += strex("    inline void ModuleContext::Send_{}(const Entity& target{}{}) const\n    {{\n        SendRemoteCall(\"{}\", target{}{});\n    }}\n\n", name, separator, params, call.Name, separator, call_args).str();
+            definitions += strex("    inline void ModuleContext::Send_{}(const Entity& target{}{}) const\n    {{\n        SendRemoteCall({}, target{}{});\n    }}\n\n", name, separator, params, call.Id, separator, call_args).str();
         }
     }
 

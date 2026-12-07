@@ -7,17 +7,20 @@
 
 #include "Entity.h"
 #include "EntityProtos.h"
-#include "NativeScriptValues.h"
 #include "PropertiesSerializer.h"
 #include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
+
+// Boundary values move into library storage right away, so their buffers grow to the value alone
+static constexpr size_t VALUE_BUFFER_RESERVE {0};
 
 // Handles at the C boundary are the addresses of engine objects this process handed to the library
 static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity;
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>;
 static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>;
 static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>;
+static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<ScriptFuncDesc>;
 static auto ToText(FONativeBuffer buffer) -> string_view;
 static void CheckSink(const FONativeSink* sink);
 static void WriteSink(FONativeSink* sink, const_span<uint8_t> bytes);
@@ -37,6 +40,8 @@ static auto HostGetEntityInfo(void* host, FONativeEntity entity, FONativeEntityI
 static auto HostGetEntityName(void* host, FONativeEntity entity, FONativeSink* name) noexcept -> int32_t;
 static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result) noexcept -> int32_t;
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t;
+static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t;
+static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size) noexcept -> int32_t;
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
 static auto HostSubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription) noexcept -> int32_t;
 static auto HostUnsubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription) noexcept -> int32_t;
@@ -44,10 +49,11 @@ static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, F
 static auto HostCreateScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
+static void HostReleaseScriptFunc(void* host, FONativeScriptFunc func) noexcept;
 static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priority) noexcept -> int32_t;
-static auto HostSendRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
-static auto HostBindRemoteCall(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
-static auto HostLoopbackRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
+static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
+static auto HostBindRemoteCall(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
+static auto HostLoopbackRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
 static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result) noexcept -> int32_t;
 
 // Every library callback runs as a script entry: the server gives it a nested synchronization context, and the run
@@ -152,6 +158,8 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.GetEntityName = &HostGetEntityName;
     _api.GetProperty = &HostGetProperty;
     _api.SetProperty = &HostSetProperty;
+    _api.GetPlainProperty = &HostGetPlainProperty;
+    _api.SetPlainProperty = &HostSetPlainProperty;
     _api.CallMethod = &HostCallMethod;
     _api.SubscribeEvent = &HostSubscribeEvent;
     _api.UnsubscribeEvent = &HostUnsubscribeEvent;
@@ -159,6 +167,7 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.CreateScriptFunc = &HostCreateScriptFunc;
     _api.FindScriptFunc = &HostFindScriptFunc;
     _api.CallScriptFunc = &HostCallScriptFunc;
+    _api.ReleaseScriptFunc = &HostReleaseScriptFunc;
     _api.AddInitFunc = &HostAddInitFunc;
     _api.SendRemoteCall = &HostSendRemoteCall;
     _api.BindRemoteCall = &HostBindRemoteCall;
@@ -269,6 +278,43 @@ void NativeScriptHost::SetProperty(ptr<Entity> entity, int32_t property_id, cons
     entity->GetPropertiesForEdit()->SetValue(entry.Prop, prop_data);
 }
 
+void NativeScriptHost::GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data)
+{
+    const NativeScriptManifestProperty& entry {ResolvePlainProperty(entity, property_id, data.size())};
+
+    entity->LockForPropertyAccessShared();
+    auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
+
+    entity->ValidateAccess();
+    PropertyRawData raw_data {ReadPropertyRawData(entity, entry.Prop)};
+
+    if (raw_data.GetSize() == 0) {
+        // An unset nullable reference reads as the zero hash
+        FO_VERIFY_AND_THROW(entry.Prop->IsNullable(), "Native script plain property has no data", entry.Owner, entry.Name);
+        memory::fill(make_ptr(data.data()), 0, data.size());
+        return;
+    }
+
+    FO_VERIFY_AND_THROW(raw_data.GetSize() == data.size(), "Native script plain property size mismatch", entry.Owner, entry.Name, raw_data.GetSize());
+    memory::copy(make_ptr(data.data()), raw_data.GetPtr(), data.size());
+}
+
+void NativeScriptHost::SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data)
+{
+    const NativeScriptManifestProperty& entry {ResolvePlainProperty(entity, property_id, data.size())};
+    FO_VERIFY_AND_THROW(entry.Writable, "Native script property is read-only", entry.Owner, entry.Name);
+
+    VerifyPlainWireHashes(data, entry.Prop->GetBaseType(), _meta->Hashes);
+
+    entity->LockForPropertyAccess();
+    auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
+
+    entity->ValidateAccess();
+    PropertyRawData prop_data {};
+    prop_data.Set(data.data(), data.size());
+    entity->GetPropertiesForEdit()->SetValue(entry.Prop, prop_data);
+}
+
 auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>
 {
     const NativeScriptManifestMethod& entry {ResolveMethod(method_id)};
@@ -279,7 +325,7 @@ auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_sp
 
     self->ValidateAccess();
 
-    NativeScriptValueStorage storage {&_meta->Hashes};
+    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
     data_reader reader {args};
     nptr<Entity> self_slot {self};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
@@ -301,7 +347,7 @@ auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_sp
     method.Call(call);
 
     vector<uint8_t> result {};
-    data_writer writer {result};
+    data_writer writer {result, VALUE_BUFFER_RESERVE};
 
     if (IsTypeDefined(method.Ret)) {
         // A PassOwnership export already hands over the reference the library adopts
@@ -336,7 +382,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         FO_VERIFY_AND_THROW(call.ArgsData.size() == event->Args.size() + first_arg, "Native script event argument count mismatch", event->Name);
 
         vector<uint8_t> args {};
-        data_writer writer {args};
+        data_writer writer {args, VALUE_BUFFER_RESERVE};
 
         if (!is_global) {
             nptr<Entity> owner {NativeDataProvider::ReadTypedHandleSlot<Entity>(call.ArgsData[0])};
@@ -376,7 +422,7 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     entity->ValidateAccess();
 
-    NativeScriptValueStorage storage {&_meta->Hashes};
+    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
     data_reader reader {args};
     nptr<Entity> owner_slot {entity};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
@@ -407,27 +453,26 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     ptr<hash_resolver> hashes {&_meta->Hashes};
     nptr<BaseEngine> engine {_engine};
 
-    std::scoped_lock locker {_scriptFuncsLocker};
-
-    ScriptFuncDesc& func {_scriptFuncs.emplace_back()};
-    func.Name = func_name;
-    func.Ret = callback_args.front();
+    shared_ptr<ScriptFuncDesc> func {safe_alloc::make_shared<ScriptFuncDesc>()};
+    func->Name = func_name;
+    func->Ret = callback_args.front();
 
     for (size_t i {1}; i < callback_args.size(); i++) {
-        func.Args.emplace_back(ArgDesc {.Name = strex("arg{}", i - 1).str(), .Type = callback_args[i]});
+        func->Args.emplace_back(ArgDesc {.Name = strex("arg{}", i - 1).str(), .Type = callback_args[i]});
     }
 
-    func.AttributeChecker = [](string_view attribute) -> bool {
+    func->AttributeChecker = [](string_view attribute) -> bool {
         ignore_unused(attribute);
         return false;
     };
 
-    ptr<const ScriptFuncDesc> func_desc {&func};
-    func.Call = [callback = std::move(callback), func_desc, hashes, engine](FuncCallData& call) mutable {
+    // The descriptor owns its call, so the call refers back to it without a reference that would keep it alive
+    ptr<const ScriptFuncDesc> func_desc {func.get()};
+    func->Call = [callback = std::move(callback), func_desc, hashes, engine](FuncCallData& call) mutable {
         FO_VERIFY_AND_THROW(call.ArgsData.size() == func_desc->Args.size(), "Native script function argument count mismatch", func_desc->Name);
 
         vector<uint8_t> args {};
-        data_writer writer {args};
+        data_writer writer {args, VALUE_BUFFER_RESERVE};
 
         for (size_t i {0}; i < func_desc->Args.size(); i++) {
             EncodeNativeScriptValue(writer, call.ArgsData[i], func_desc->Args[i].Type, *call.Accessor, false);
@@ -440,17 +485,20 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
             FO_VERIFY_AND_THROW(call.RetData, "Native script function result has no storage", func_desc->Name);
 
             data_reader reader {result};
-            NativeScriptValueStorage storage {hashes};
+            NativeScriptValueStorage storage {hashes, nullptr};
             DecodeNativeScriptValueInto(reader, func_desc->Ret, call.RetData.as_ptr(), *call.Accessor, storage);
             reader.verify_end();
         }
     };
 
+    ptr<ScriptFuncDesc> desc {_scriptFuncs.Add(std::move(func))};
+
     if (script_sys) {
-        script_sys->AddGlobalScriptFunc(&func);
+        _scriptFuncs.Pin(desc);
+        script_sys->AddGlobalScriptFunc(desc);
     }
 
-    return &func;
+    return desc;
 }
 
 auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>
@@ -467,7 +515,7 @@ auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8
     FO_VERIFY_AND_THROW(func->Call, "Native script function has no implementation", func->Name);
     FO_VERIFY_AND_THROW(func->Args.size() <= MAX_CALL_ARGS, "Native script function has too many arguments", func->Name);
 
-    NativeScriptValueStorage storage {&_meta->Hashes};
+    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
     data_reader reader {args};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
 
@@ -489,11 +537,16 @@ auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8
     vector<uint8_t> result {};
 
     if (IsTypeDefined(func->Ret)) {
-        data_writer writer {result};
+        data_writer writer {result, VALUE_BUFFER_RESERVE};
         EncodeNativeScriptValue(writer, call.RetData.as_ptr(), func->Ret, *call.Accessor, true);
     }
 
     return result;
+}
+
+void NativeScriptHost::ReleaseScriptFunc(ptr<const ScriptFuncDesc> func)
+{
+    _scriptFuncs.Release(func);
 }
 
 void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
@@ -505,20 +558,21 @@ void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
         throw NativeScriptHostException("Native script init function must take no arguments and return nothing", func->Name);
     }
 
-    GetScriptSystem()->AddInitFunc(ScriptFunc<void> {func}, priority);
+    // The engine runs its initializers later, so it keeps a share of the function the library may release meanwhile
+    GetScriptSystem()->AddInitFunc(ScriptFunc<void> {unique_del_nptr<ScriptFuncDesc> {_scriptFuncs.Share(func)}}, priority);
 }
 
-void NativeScriptHost::SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args)
+void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args)
 {
-    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(name_hash, false)};
+    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, false)};
     FO_VERIFY_AND_THROW(caller, "Native script remote call has no caller", entry.Name);
 
     GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args);
 }
 
-void NativeScriptHost::BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback)
+void NativeScriptHost::BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback)
 {
-    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(name_hash, true)};
+    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
     ptr<BaseEngine> engine {GetEngine()};
 
     auto handler {[callback = std::move(callback), engine](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
@@ -526,7 +580,7 @@ void NativeScriptHost::BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScrip
         ignore_unused(completion);
 
         vector<uint8_t> args {};
-        data_writer writer {args};
+        data_writer writer {args, sizeof(uint64_t) + data.size()};
         writer.write<uint64_t>(numeric_cast<uint64_t>(caller.as_uintptr()));
         writer.write_bytes(data);
 
@@ -558,9 +612,9 @@ void NativeScriptHost::VerifyRemoteCallHandlers()
     }
 }
 
-void NativeScriptHost::LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args)
+void NativeScriptHost::LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args)
 {
-    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(name_hash, true)};
+    const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
 
     // The handler may keep reading the payload, so it gets its own copy rather than the library buffer
     vector<uint8_t> data {args.begin(), args.end()};
@@ -611,6 +665,15 @@ auto NativeScriptHost::ResolveProperty(ptr<const Entity> entity, int32_t propert
     return entry;
 }
 
+auto NativeScriptHost::ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&
+{
+    const NativeScriptManifestProperty& entry {ResolveProperty(entity, property_id)};
+    FO_VERIFY_AND_THROW(entry.PlainSize != 0, "Native script property is not plain data", entry.Owner, entry.Name);
+    FO_VERIFY_AND_THROW(size == entry.PlainSize, "Native script plain property size mismatch", entry.Owner, entry.Name, size, entry.PlainSize);
+
+    return entry;
+}
+
 auto NativeScriptHost::ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&
 {
     FO_VERIFY_AND_THROW(method_id >= 0 && numeric_cast<size_t>(method_id) < _manifest.Methods.size(), "Native script method id is out of range", method_id);
@@ -635,15 +698,14 @@ auto NativeScriptHost::ResolveSetting(int32_t setting_id) const -> const NativeS
     return _manifest.Settings[numeric_cast<size_t>(setting_id)];
 }
 
-auto NativeScriptHost::ResolveRemoteCall(uint64_t name_hash, bool inbound) const -> const NativeScriptManifestRemoteCall&
+auto NativeScriptHost::ResolveRemoteCall(int32_t remote_call_id, bool inbound) const -> const NativeScriptManifestRemoteCall&
 {
-    for (const NativeScriptManifestRemoteCall& entry : _manifest.RemoteCalls) {
-        if (entry.Inbound == inbound && entry.Call->Name.as_hash() == name_hash) {
-            return entry;
-        }
-    }
+    FO_VERIFY_AND_THROW(remote_call_id >= 0 && numeric_cast<size_t>(remote_call_id) < _manifest.RemoteCalls.size(), "Native script remote call id is out of range", remote_call_id);
 
-    throw NativeScriptHostException("Native script remote call is not declared for this role", ResolveHashName(_meta->Hashes, name_hash), inbound ? "inbound" : "outbound");
+    const NativeScriptManifestRemoteCall& entry {_manifest.RemoteCalls[numeric_cast<size_t>(remote_call_id)]};
+    FO_VERIFY_AND_THROW(entry.Inbound == inbound, "Native script remote call goes the other way for this role", entry.Name, inbound ? "inbound" : "outbound");
+
+    return entry;
 }
 
 auto NativeScriptHost::ResolveCallbackSignature(string_view signature) const -> ComplexTypeDesc
@@ -676,6 +738,13 @@ static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>
 {
     FO_VERIFY_AND_THROW(buffer.Data != nullptr || buffer.Size == 0, "Native script buffer has no data");
     return {buffer.Data, numeric_cast<size_t>(buffer.Size)};
+}
+
+static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<ScriptFuncDesc>
+{
+    nptr<ScriptFuncDesc> desc {reinterpret_cast<ScriptFuncDesc*>(func)};
+    FO_VERIFY_AND_THROW(desc, "Native script function handle is null");
+    return desc.as_ptr();
 }
 
 static auto ToText(FONativeBuffer buffer) -> string_view
@@ -820,6 +889,22 @@ static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SetProperty(RequireEntity(entity), property_id, ToBytes(value)); });
 }
 
+static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(data != nullptr, "Native script plain property output is null");
+        self->GetPlainProperty(RequireEntity(entity), property_id, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
+    });
+}
+
+static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(data != nullptr, "Native script plain property value is null");
+        self->SetPlainProperty(RequireEntity(entity), property_id, {static_cast<const uint8_t*>(data), numeric_cast<size_t>(size)});
+    });
+}
+
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self_entity, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
 {
     // The sink is checked first: a call writes its results and hands out entity references before they reach it
@@ -878,40 +963,48 @@ static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer s
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
-        nptr<ScriptFuncDesc> desc {reinterpret_cast<ScriptFuncDesc*>(func)};
-        FO_VERIFY_AND_THROW(desc, "Native script function handle is null");
+        ptr<ScriptFuncDesc> desc {ToScriptFunc(func)};
         CheckSink(result);
 
-        vector<uint8_t> output {self->CallScriptFunc(desc.as_ptr(), ToBytes(args))};
+        vector<uint8_t> output {self->CallScriptFunc(desc, ToBytes(args))};
         WriteSink(result, output);
     });
 }
 
+// A release runs from library destructors, which take no failure back, so a wrong handle is reported here
+static void HostReleaseScriptFunc(void* host, FONativeScriptFunc func) noexcept
+{
+    ptr<NativeScriptHost> host_ptr {ResolveHost(host)};
+
+    try {
+        host_ptr->ReleaseScriptFunc(ToScriptFunc(func));
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+    }
+}
+
 static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priority) noexcept -> int32_t
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
-        nptr<ScriptFuncDesc> desc {reinterpret_cast<ScriptFuncDesc*>(func)};
-        FO_VERIFY_AND_THROW(desc, "Native script function handle is null");
-        self->AddInitFunc(desc.as_ptr(), priority);
-    });
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->AddInitFunc(ToScriptFunc(func), priority); });
 }
 
-static auto HostSendRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t
+static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SendRemoteCall(name_hash, FromEntityHandle(caller), ToBytes(args)); });
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SendRemoteCall(remote_call_id, FromEntityHandle(caller), ToBytes(args)); });
 }
 
-static auto HostBindRemoteCall(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
+static auto HostBindRemoteCall(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         auto record {self->MakeCallback(callback, context, release)};
-        self->BindRemoteCall(name_hash, std::move(record));
+        self->BindRemoteCall(remote_call_id, std::move(record));
     });
 }
 
-static auto HostLoopbackRemoteCall(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t
+static auto HostLoopbackRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->LoopbackRemoteCall(name_hash, FromEntityHandle(caller), ToBytes(args)); });
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->LoopbackRemoteCall(remote_call_id, FromEntityHandle(caller), ToBytes(args)); });
 }
 
 static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result) noexcept -> int32_t
@@ -989,7 +1082,7 @@ static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) ->
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>
 {
     vector<uint8_t> result {};
-    data_writer writer {result};
+    data_writer writer {result, VALUE_BUFFER_RESERVE};
 
     if (prop->IsPlainData()) {
         if (raw_data.empty()) {
@@ -1004,7 +1097,9 @@ static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> ra
         return result;
     }
 
+    // A string and a plain array are a count before the stored bytes, so the buffer grows once
     if (prop->IsString()) {
+        result.reserve(sizeof(int32_t) + raw_data.size());
         writer.write<int32_t>(numeric_cast<int32_t>(raw_data.size()));
         writer.write_bytes(raw_data);
         return result;
@@ -1012,6 +1107,7 @@ static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> ra
 
     if (IsPlainWireArray(prop)) {
         FO_VERIFY_AND_THROW(raw_data.size() % prop->GetBaseSize() == 0, "Native script array property size mismatch", prop->GetName(), raw_data.size());
+        result.reserve(sizeof(int32_t) + raw_data.size());
         writer.write<int32_t>(numeric_cast<int32_t>(raw_data.size() / prop->GetBaseSize()));
         writer.write_bytes(raw_data);
         return result;

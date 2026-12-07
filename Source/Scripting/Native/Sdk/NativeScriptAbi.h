@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 4u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 5u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -26,7 +26,8 @@ extern "C" {
 // Engine entity handle; a handle the library keeps beyond one call holds a reference through AddEntityRef
 typedef struct FONativeEntityOpaque* FONativeEntity;
 
-// Engine script function descriptor; owned by the host until engine shutdown
+// Engine script function descriptor. One the library creates stays valid until the library releases it, and an
+// engine-held copy keeps it running beyond that; one the library finds or receives is not released
 typedef struct FONativeScriptFuncOpaque* FONativeScriptFunc;
 
 // Read-only byte range; text is UTF-8 without a terminator
@@ -87,6 +88,9 @@ typedef struct FONativeScriptHostApi
 
     int32_t (*GetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result);
     int32_t (*SetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value);
+    // A scalar property the manifest marks plain travels as its `size` raw bytes, without an encoded value
+    int32_t (*GetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size);
+    int32_t (*SetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size);
 
     // Writes the return value, then the mutable arguments in declaration order
     int32_t (*CallMethod)(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result);
@@ -100,15 +104,18 @@ typedef struct FONativeScriptHostApi
     int32_t (*CreateScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func);
     int32_t (*FindScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func);
     int32_t (*CallScriptFunc)(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result);
+    // Drops the library reference to a function it created, once; a global function stays until engine shutdown
+    void (*ReleaseScriptFunc)(void* host, FONativeScriptFunc func);
     // Runs a function without arguments or result with the module initializers of every backend, in ascending
     // `priority`, where Managed initializers take 0; accepted only while the library initializes
     int32_t (*AddInitFunc)(void* host, FONativeScriptFunc func, int32_t priority);
 
-    // Handler arguments start with the nullable caller entity handle, followed by the remote-call payload
-    int32_t (*SendRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
-    int32_t (*BindRemoteCall)(void* host, uint64_t name_hash, FONativeCallback callback, void* context, FONativeContextRelease release);
+    // Handler arguments start with the nullable caller entity handle, followed by the remote-call payload. Sending
+    // takes an outbound call identifier, binding and loopback an inbound one
+    int32_t (*SendRemoteCall)(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args);
+    int32_t (*BindRemoteCall)(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release);
     // Dispatches an inbound call of this role through the engine inbound path in-process, as the network would
-    int32_t (*LoopbackRemoteCall)(void* host, uint64_t name_hash, FONativeEntity caller, FONativeBuffer args);
+    int32_t (*LoopbackRemoteCall)(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args);
 
     // Settings are read-only configuration and travel as their configuration text
     int32_t (*GetSetting)(void* host, int32_t setting_id, FONativeSink* result);

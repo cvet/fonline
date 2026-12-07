@@ -16,6 +16,38 @@ FO_DECLARE_EXCEPTION(NativeScriptValueException);
 class Entity;
 class NativeScriptValueStorage;
 
+// Script functions a library created. The library holds each one until it releases it and the engine through every
+// descriptor shared out to it, while a function registered by name stays until shutdown
+class NativeScriptFuncRegistry final
+{
+public:
+    NativeScriptFuncRegistry() = default;
+    NativeScriptFuncRegistry(const NativeScriptFuncRegistry&) = delete;
+    NativeScriptFuncRegistry(NativeScriptFuncRegistry&&) noexcept = delete;
+    auto operator=(const NativeScriptFuncRegistry&) = delete;
+    auto operator=(NativeScriptFuncRegistry&&) noexcept = delete;
+    ~NativeScriptFuncRegistry() = default;
+
+    auto Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>;
+    // The engine keeps the address of a function registered by name, so the library release leaves it in place
+    void Pin(ptr<const ScriptFuncDesc> func);
+    void Release(ptr<const ScriptFuncDesc> func);
+
+    // A descriptor that keeps a function of the library alive while the engine holds it; any other one is borrowed
+    auto Share(ptr<ScriptFuncDesc> func) const -> unique_del_ptr<ScriptFuncDesc>;
+
+private:
+    struct Entry
+    {
+        shared_ptr<ScriptFuncDesc> Func {};
+        bool Pinned {};
+        bool Released {};
+    };
+
+    mutable mutex _locker {};
+    unordered_map<ptr<const ScriptFuncDesc>, Entry> _funcs {};
+};
+
 struct NativeScriptArrayData
 {
     BaseTypeDesc ElementType {};
@@ -31,12 +63,12 @@ struct NativeScriptDictData
     ptr<NativeScriptValueStorage> Storage;
 };
 
-// Engine-typed values of one boundary call, laid out the way FuncCallData arguments expect them; collections
-// use the native script data accessor
+// Engine-typed values of one boundary call, laid out the way FuncCallData arguments expect them. Scalars and handles
+// take inline slots; collections use the native data accessor, callbacks become descriptors shared out of `funcs`
 class NativeScriptValueStorage final
 {
 public:
-    explicit NativeScriptValueStorage(ptr<hash_resolver> hashes) noexcept;
+    NativeScriptValueStorage(ptr<hash_resolver> hashes, nptr<const NativeScriptFuncRegistry> funcs) noexcept;
     NativeScriptValueStorage(const NativeScriptValueStorage&) = delete;
     NativeScriptValueStorage(NativeScriptValueStorage&&) noexcept = delete;
     auto operator=(const NativeScriptValueStorage&) = delete;
@@ -55,13 +87,21 @@ private:
 
     using Item = variant<PlainBytes, string, hstring, nptr<Entity>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
 
+    static constexpr size_t INLINE_SLOTS {8};
+
     auto DecodeSimple(data_reader& reader, const BaseTypeDesc& type) -> ptr<void>;
     auto MakeSimpleOutput(const BaseTypeDesc& type) -> ptr<void>;
     auto AllocateBytes(size_t size) -> ptr<uint8_t>;
+    auto AllocateHandle(nptr<Entity> entity) -> ptr<void>;
     void DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination);
 
     ptr<hash_resolver> _hashes;
-    list<Item> _items {};
+    nptr<const NativeScriptFuncRegistry> _funcs;
+    array<PlainBytes, INLINE_SLOTS> _plainSlots {};
+    size_t _plainSlotsUsed {};
+    array<nptr<Entity>, INLINE_SLOTS> _handleSlots {};
+    size_t _handleSlotsUsed {};
+    deque<Item> _items {};
 };
 
 auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>;

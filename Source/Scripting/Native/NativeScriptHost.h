@@ -10,6 +10,7 @@
 #include "EngineBase.h"
 #include "NativeScriptAbi.h"
 #include "NativeScriptManifest.h"
+#include "NativeScriptValues.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
@@ -58,6 +59,7 @@ public:
     [[nodiscard]] auto GetApi() const noexcept -> ptr<const FONativeScriptHostApi> { return &_api; }
     [[nodiscard]] auto GetManifest() const noexcept -> const NativeScriptManifest& { return _manifest; }
     [[nodiscard]] auto GetMetadata() const noexcept -> ptr<EngineMetadata> { return _meta; }
+    [[nodiscard]] auto GetScriptFuncs() const noexcept -> const NativeScriptFuncRegistry& { return _scriptFuncs; }
 
     void SetLastError(string message);
     auto TakeLastError() -> string;
@@ -72,6 +74,8 @@ public:
 
     auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
     void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
+    void GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data);
+    void SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data);
 
     auto CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
 
@@ -82,14 +86,15 @@ public:
     auto CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>;
     auto FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>;
     auto CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>;
+    void ReleaseScriptFunc(ptr<const ScriptFuncDesc> func);
 
     // Module initializers join the engine ones only while the library initializes, before the engine runs them
     void SetLibraryInitializing(bool initializing) noexcept { _libraryInitializing = initializing; }
     void AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority);
 
-    void SendRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
-    void BindRemoteCall(uint64_t name_hash, shared_ptr<NativeScriptCallback> callback);
-    void LoopbackRemoteCall(uint64_t name_hash, nptr<Entity> caller, const_span<uint8_t> args);
+    void SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args);
+    void BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback);
+    void LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args);
 
     // A remote call a module declares takes its handler from the library; a peer sends the first call, so a call
     // left without one is refused once the library has initialized instead of failing on arrival
@@ -103,10 +108,11 @@ private:
     auto GetEngine() -> ptr<BaseEngine>;
     auto GetScriptSystem() -> ptr<ScriptSystem>;
     auto ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&;
+    auto ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&;
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
     auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
     auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;
-    auto ResolveRemoteCall(uint64_t name_hash, bool inbound) const -> const NativeScriptManifestRemoteCall&;
+    auto ResolveRemoteCall(int32_t remote_call_id, bool inbound) const -> const NativeScriptManifestRemoteCall&;
     auto ResolveCallbackSignature(string_view signature) const -> ComplexTypeDesc;
 
     ptr<EngineMetadata> _meta;
@@ -116,8 +122,7 @@ private:
     NativeScriptManifest _manifest;
     FONativeScriptHostApi _api {};
     shared_ptr<std::atomic_bool> _alive;
-    mutex _scriptFuncsLocker {};
-    deque<ScriptFuncDesc> _scriptFuncs {};
+    NativeScriptFuncRegistry _scriptFuncs {};
     bool _libraryInitializing {};
     mutex _lastErrorsLocker {};
     unordered_map<std::thread::id, string> _lastErrors {};

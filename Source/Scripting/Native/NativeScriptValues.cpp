@@ -75,8 +75,73 @@ auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool
     return type.IsEntity || type.IsEntityProto || type.IsFixedType;
 }
 
-NativeScriptValueStorage::NativeScriptValueStorage(ptr<hash_resolver> hashes) noexcept :
-    _hashes {hashes}
+auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>
+{
+    FO_VERIFY_AND_THROW(func, "Native script function is null");
+
+    ptr<ScriptFuncDesc> desc {func.get()};
+
+    std::scoped_lock locker {_locker};
+
+    _funcs.emplace(desc, Entry {.Func = std::move(func), .Pinned = false, .Released = false});
+    return desc;
+}
+
+void NativeScriptFuncRegistry::Pin(ptr<const ScriptFuncDesc> func)
+{
+    std::scoped_lock locker {_locker};
+
+    auto it {_funcs.find(func)};
+    FO_VERIFY_AND_THROW(it != _funcs.end(), "Native script function is not created by the library", func->Name);
+    it->second.Pinned = true;
+}
+
+void NativeScriptFuncRegistry::Release(ptr<const ScriptFuncDesc> func)
+{
+    // The last engine-held descriptor may be the one dropped here, so the function dies outside the lock
+    shared_ptr<ScriptFuncDesc> released {};
+
+    {
+        std::scoped_lock locker {_locker};
+
+        auto it {_funcs.find(func)};
+
+        if (it == _funcs.end() || it->second.Released) {
+            throw NativeScriptValueException("Native script function is not held by the library");
+        }
+
+        if (it->second.Pinned) {
+            it->second.Released = true;
+        }
+        else {
+            released = std::move(it->second.Func);
+            _funcs.erase(it);
+        }
+    }
+}
+
+auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_del_ptr<ScriptFuncDesc>
+{
+    shared_ptr<ScriptFuncDesc> owner {};
+
+    {
+        std::scoped_lock locker {_locker};
+
+        if (auto it {_funcs.find(func)}; it != _funcs.end()) {
+            owner = it->second.Func;
+        }
+    }
+
+    if (!owner) {
+        return MakeBorrowedScriptFuncDesc(func);
+    }
+
+    return make_unique_del_ptr(func, [owner = std::move(owner)](ptr<ScriptFuncDesc> desc) noexcept { ignore_unused(desc); });
+}
+
+NativeScriptValueStorage::NativeScriptValueStorage(ptr<hash_resolver> hashes, nptr<const NativeScriptFuncRegistry> funcs) noexcept :
+    _hashes {hashes},
+    _funcs {funcs}
 {
 }
 
@@ -121,7 +186,9 @@ auto NativeScriptValueStorage::Decode(data_reader& reader, const ComplexTypeDesc
         nptr<ScriptFuncDesc> func {NativeScriptHandleToPointer<ScriptFuncDesc>(reader.read<uint64_t>())};
         FO_VERIFY_AND_THROW(func, "Native script callback argument is null");
 
-        auto& slot {std::get<unique_del_nptr<ScriptFuncDesc>>(_items.emplace_back(unique_del_nptr<ScriptFuncDesc>(MakeBorrowedScriptFuncDesc(func.as_ptr()))))};
+        // The engine may keep the callback past the call, so a library function goes out with a share of it
+        unique_del_ptr<ScriptFuncDesc> desc {_funcs ? _funcs->Share(func.as_ptr()) : MakeBorrowedScriptFuncDesc(func.as_ptr())};
+        auto& slot {std::get<unique_del_nptr<ScriptFuncDesc>>(_items.emplace_back(unique_del_nptr<ScriptFuncDesc>(std::move(desc))))};
         return ptr<void> {&slot};
     }
     case ComplexTypeKind::DictOfArray:
@@ -158,9 +225,7 @@ auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<vo
 auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> value) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(value)};
-        auto& slot {std::get<nptr<Entity>>(_items.emplace_back(entity))};
-        return make_ptr(slot.get_pp()).void_cast();
+        return AllocateHandle(NativeDataProvider::ReadTypedHandleSlot<Entity>(value));
     }
     if (type.IsString) {
         auto& str {std::get<string>(_items.emplace_back(*value.reinterpret_as<const string>()))};
@@ -183,9 +248,7 @@ auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> va
 auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeDesc& type) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        nptr<Entity> entity {NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>())};
-        auto& slot {std::get<nptr<Entity>>(_items.emplace_back(entity))};
-        return make_ptr(slot.get_pp()).void_cast();
+        return AllocateHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
     }
     if (type.IsString) {
         int32_t length {reader.read<int32_t>()};
@@ -217,8 +280,7 @@ auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeD
 auto NativeScriptValueStorage::MakeSimpleOutput(const BaseTypeDesc& type) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        auto& slot {std::get<nptr<Entity>>(_items.emplace_back(nptr<Entity> {}))};
-        return make_ptr(slot.get_pp()).void_cast();
+        return AllocateHandle(nullptr);
     }
     if (type.IsString) {
         auto& str {std::get<string>(_items.emplace_back(string {}))};
@@ -239,6 +301,11 @@ auto NativeScriptValueStorage::MakeSimpleOutput(const BaseTypeDesc& type) -> ptr
 auto NativeScriptValueStorage::AllocateBytes(size_t size) -> ptr<uint8_t>
 {
     if (size <= sizeof(PlainBytes::Bytes)) {
+        if (_plainSlotsUsed < _plainSlots.size()) {
+            PlainBytes& plain {_plainSlots[_plainSlotsUsed++]};
+            return make_ptr(&plain.Bytes[0]);
+        }
+
         auto& plain {std::get<PlainBytes>(_items.emplace_back(PlainBytes {}))};
         return make_ptr(&plain.Bytes[0]);
     }
@@ -248,6 +315,18 @@ auto NativeScriptValueStorage::AllocateBytes(size_t size) -> ptr<uint8_t>
     memory::fill(bytes, 0, size);
     _items.emplace_back(std::move(buffer));
     return bytes;
+}
+
+auto NativeScriptValueStorage::AllocateHandle(nptr<Entity> entity) -> ptr<void>
+{
+    if (_handleSlotsUsed < _handleSlots.size()) {
+        nptr<Entity>& slot {_handleSlots[_handleSlotsUsed++]};
+        slot = entity;
+        return make_ptr(slot.get_pp()).void_cast();
+    }
+
+    auto& slot {std::get<nptr<Entity>>(_items.emplace_back(entity))};
+    return make_ptr(slot.get_pp()).void_cast();
 }
 
 void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination)

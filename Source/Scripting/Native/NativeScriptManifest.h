@@ -37,6 +37,8 @@ struct NativeScriptManifestProperty
     bool Writable {};
     // A component marker: a read-only bool telling whether the entity carries the component
     bool IsComponent {};
+    // Size of a scalar whose raw bytes are its wire value, which crosses without encoding; zero for the rest
+    size_t PlainSize {};
 };
 
 struct NativeScriptManifestMethod
@@ -71,6 +73,7 @@ struct NativeScriptManifestEntity
 
 struct NativeScriptManifestRemoteCall
 {
+    int32_t Id {};
     string Name {};
     bool Inbound {};
     ptr<const RemoteCallDesc> Call;

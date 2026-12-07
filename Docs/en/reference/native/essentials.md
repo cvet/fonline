@@ -422,7 +422,7 @@ Call checked arithmetic as `checked_add(left, right)` (likewise `checked_sub`, `
 
 Align numeric types before adding conversions. Counts, lengths, dimensions and their indices normally use `int32_t`; use a wider fixed-width signed type when the complete intermediate range requires it. Keep `size_t` only where the target container, byte-buffer or external API expects that type, and retain unsigned types for identities, bit patterns and serialized/external fields. Use `numeric_cast` for every transition between different numeric types, including widening, container indices and buffer lengths. Compute important arithmetic with matching fixed-width types before converting its result at the target boundary. Validate negative quantities before allocation/indexing and preserve checked arithmetic when aligning the types.
 
-`span_align_pos` checks alignment arithmetic before changing the position. `data_writer` checks final byte length and computes its complete geometric growth target before reserving storage, including recovery from zero capacity; object-array byte counts use checked multiplication. These checks preserve serialized layouts and ordinary byte counts.
+`span_align_pos` checks alignment arithmetic before changing the position. `data_writer` reserves `BUF_RESERVE_SIZE` bytes up front unless its constructor names another size, such as zero for a small value copied out at once. It checks final byte length and computes its complete geometric growth target before reserving storage, including recovery from zero capacity; object-array byte counts use checked multiplication. These checks preserve serialized layouts and ordinary byte counts.
 
 ### Filesystem, compression, sockets, and work threads
 

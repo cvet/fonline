@@ -79,17 +79,69 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         class InstanceState;
         class EntityAccess;
 
+        // Bytes of one value: a typical call fits the inline storage, a larger value moves to the heap
+        class ByteBuffer
+        {
+        public:
+            static constexpr size_t InlineSize {128};
+
+            ByteBuffer() noexcept = default;
+            ByteBuffer(const ByteBuffer&) = delete;
+            ByteBuffer(ByteBuffer&&) = delete;
+            auto operator=(const ByteBuffer&) -> ByteBuffer& = delete;
+            auto operator=(ByteBuffer&&) -> ByteBuffer& = delete;
+            ~ByteBuffer() = default;
+
+            [[nodiscard]] auto GetData() const noexcept -> std::span<const uint8_t> { return {_onHeap ? _heap.data() : _local.data(), _size}; }
+
+            // Changes the size keeping the bytes already there and returns the start of the storage
+            auto Resize(size_t size) -> uint8_t*
+            {
+                if (!_onHeap && size > _local.size()) {
+                    _heap.assign(_local.data(), _local.data() + _size);
+                    _onHeap = true;
+                }
+                if (_onHeap) {
+                    _heap.resize(size);
+                }
+
+                _size = size;
+                return _onHeap ? _heap.data() : _local.data();
+            }
+
+            auto Append(size_t size) -> uint8_t*
+            {
+                size_t offset {_size};
+
+                if (size > SIZE_MAX - offset) {
+                    throw ScriptError("Native script value is too large");
+                }
+
+                return Resize(offset + size) + offset;
+            }
+
+        private:
+            std::array<uint8_t, InlineSize> _local {};
+            std::vector<uint8_t> _heap {};
+            size_t _size {};
+            bool _onHeap {};
+        };
+
         class Writer
         {
         public:
-            [[nodiscard]] auto GetData() const noexcept -> const std::vector<uint8_t>& { return _data; }
-            [[nodiscard]] auto GetBuffer() const noexcept -> FONativeBuffer { return FONativeBuffer {_data.data(), static_cast<uint64_t>(_data.size())}; }
+            [[nodiscard]] auto GetData() const noexcept -> std::span<const uint8_t> { return _data.GetData(); }
+
+            [[nodiscard]] auto GetBuffer() const noexcept -> FONativeBuffer
+            {
+                std::span<const uint8_t> data {_data.GetData()};
+                return FONativeBuffer {data.data(), static_cast<uint64_t>(data.size())};
+            }
 
             void WriteBytes(const void* data, size_t size)
             {
                 if (size != 0) {
-                    const uint8_t* bytes {static_cast<const uint8_t*>(data)};
-                    _data.insert(_data.end(), bytes, bytes + size);
+                    std::memcpy(_data.Append(size), data, size);
                 }
             }
 
@@ -110,7 +162,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             }
 
         private:
-            std::vector<uint8_t> _data {};
+            ByteBuffer _data {};
         };
 
         // Reads one encoded value list; entity handles in host results carry a reference the reader adopts,
@@ -205,16 +257,20 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             ~BufferSink() = default;
 
             [[nodiscard]] auto Get() noexcept -> FONativeSink* { return &_sink; }
-            [[nodiscard]] auto GetData() const noexcept -> const std::vector<uint8_t>& { return _data; }
-            [[nodiscard]] auto GetText() const -> std::string { return std::string(_data.begin(), _data.end()); }
+            [[nodiscard]] auto GetData() const noexcept -> std::span<const uint8_t> { return _data.GetData(); }
+
+            [[nodiscard]] auto GetText() const -> std::string
+            {
+                std::span<const uint8_t> data {_data.GetData()};
+                return std::string(reinterpret_cast<const char*>(data.data()), data.size());
+            }
 
         private:
             static auto Reserve(void* context, uint64_t size) noexcept -> uint8_t*
             {
                 try {
                     BufferSink* self {static_cast<BufferSink*>(context)};
-                    self->_data.resize(static_cast<size_t>(size));
-                    return self->_data.data();
+                    return self->_data.Resize(static_cast<size_t>(size));
                 }
                 catch (...) {
                     return nullptr;
@@ -222,7 +278,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             }
 
             FONativeSink _sink {};
-            std::vector<uint8_t> _data {};
+            ByteBuffer _data {};
         };
 
         inline auto ToBuffer(std::string_view text) noexcept -> FONativeBuffer
@@ -866,8 +922,32 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         }
     }
 
-    // Engine script function: one the library created lives until engine shutdown, one received as a callback
-    // argument only for that call
+    namespace Detail
+    {
+        // Library reference to a function it created; the last copy of a ScriptFunc gives it back to the host
+        class ScriptFuncOwner final
+        {
+        public:
+            ScriptFuncOwner(const FONativeScriptHostApi* host, FONativeScriptFunc func) noexcept :
+                _host {host},
+                _func {func}
+            {
+            }
+
+            ScriptFuncOwner(const ScriptFuncOwner&) = delete;
+            ScriptFuncOwner(ScriptFuncOwner&&) = delete;
+            auto operator=(const ScriptFuncOwner&) -> ScriptFuncOwner& = delete;
+            auto operator=(ScriptFuncOwner&&) -> ScriptFuncOwner& = delete;
+            ~ScriptFuncOwner() { _host->ReleaseScriptFunc(_host->Host, _func); }
+
+        private:
+            const FONativeScriptHostApi* _host;
+            FONativeScriptFunc _func;
+        };
+    }
+
+    // Engine script function: a created one lives while a copy does or the engine keeps it, a found one until engine
+    // shutdown, a received one for that call. Copies stay in locals, captures and module states, not static storage
     template<typename R, typename... Args>
     class ScriptFunc<R(Args...)>
     {
@@ -877,6 +957,13 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         ScriptFunc(Detail::InstanceState* instance, FONativeScriptFunc func) noexcept :
             _instance {instance},
             _func {func}
+        {
+        }
+
+        ScriptFunc(Detail::InstanceState* instance, FONativeScriptFunc func, std::shared_ptr<Detail::ScriptFuncOwner> owner) noexcept :
+            _instance {instance},
+            _func {func},
+            _owner {std::move(owner)}
         {
         }
 
@@ -909,6 +996,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
     private:
         Detail::InstanceState* _instance {};
         FONativeScriptFunc _func {};
+        std::shared_ptr<Detail::ScriptFuncOwner> _owner {};
     };
 
     namespace Detail
@@ -958,6 +1046,43 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             Writer writer {};
             Encode(writer, value);
             CheckHost(host, host->SetProperty(host->Host, EntityAccess::GetHandle(entity), property_id, writer.GetBuffer()));
+        }
+
+        // A plain property holds the bytes of its value: a bool as one byte, an enumeration as its underlying integer
+        // and a hashed name as its hash
+        template<typename T>
+        auto GetPlainProperty(const Entity& entity, int32_t property_id) -> T
+        {
+            static_assert(std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, HString>, "Native script plain property type");
+
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
+
+            if constexpr (std::is_same_v<T, bool>) {
+                uint8_t value {};
+                CheckHost(host, host->GetPlainProperty(host->Host, EntityAccess::GetHandle(entity), property_id, &value, sizeof(value)));
+                return value != 0;
+            }
+            else {
+                T value {};
+                CheckHost(host, host->GetPlainProperty(host->Host, EntityAccess::GetHandle(entity), property_id, &value, sizeof(value)));
+                return value;
+            }
+        }
+
+        template<typename T>
+        void SetPlainProperty(const Entity& entity, int32_t property_id, const T& value)
+        {
+            static_assert(std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, HString>, "Native script plain property type");
+
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
+
+            if constexpr (std::is_same_v<T, bool>) {
+                uint8_t byte {static_cast<uint8_t>(value ? 1 : 0)};
+                CheckHost(host, host->SetPlainProperty(host->Host, EntityAccess::GetHandle(entity), property_id, &byte, sizeof(byte)));
+            }
+            else {
+                CheckHost(host, host->SetPlainProperty(host->Host, EntityAccess::GetHandle(entity), property_id, &value, sizeof(value)));
+            }
         }
 
         // Mutable arguments arrive as std::reference_wrapper and receive the values the engine wrote back
@@ -1234,9 +1359,11 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 return ScriptFunc<Signature> {_state.get(), func};
             }
 
-            // Inbound call handler; `fn` receives the nullable caller entity, then the declared arguments
+        protected:
+            // The generated members name a remote call by its manifest identifier. An inbound handler `fn` receives
+            // the nullable caller entity, then the declared arguments
             template<typename... Args, typename Fn>
-            void BindRemoteCall(std::string_view name, Fn fn) const
+            void BindRemoteCall(int32_t remote_call_id, Fn fn) const
             {
                 const FONativeScriptHostApi* host {GetHost()};
                 CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
@@ -1245,29 +1372,28 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 }};
 
                 CallbackShell* shell {_state->MakeShell(std::move(func))};
-                CheckHost(host, host->BindRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), &InvokeShell, shell, &ReleaseShell));
+                CheckHost(host, host->BindRemoteCall(host->Host, remote_call_id, &InvokeShell, shell, &ReleaseShell));
             }
 
             template<typename... Args>
-            void SendRemoteCall(std::string_view name, const Entity& caller, const Args&... args) const
+            void SendRemoteCall(int32_t remote_call_id, const Entity& caller, const Args&... args) const
             {
                 const FONativeScriptHostApi* host {GetHost()};
                 Writer writer {};
                 (Encode(writer, args), ...);
-                CheckHost(host, host->SendRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), EntityAccess::GetHandle(caller), writer.GetBuffer()));
+                CheckHost(host, host->SendRemoteCall(host->Host, remote_call_id, EntityAccess::GetHandle(caller), writer.GetBuffer()));
             }
 
             // Runs the bound handler of an inbound call in-process, as if the network delivered it
             template<typename... Args>
-            void LoopbackRemoteCall(std::string_view name, const Entity& caller, const Args&... args) const
+            void LoopbackRemoteCall(int32_t remote_call_id, const Entity& caller, const Args&... args) const
             {
                 const FONativeScriptHostApi* host {GetHost()};
                 Writer writer {};
                 (Encode(writer, args), ...);
-                CheckHost(host, host->LoopbackRemoteCall(host->Host, host->ToHash(host->Host, ToBuffer(name)), EntityAccess::GetHandle(caller), writer.GetBuffer()));
+                CheckHost(host, host->LoopbackRemoteCall(host->Host, remote_call_id, EntityAccess::GetHandle(caller), writer.GetBuffer()));
             }
 
-        protected:
             auto AcquireGlobalEntity() const -> Entity
             {
                 const FONativeScriptHostApi* host {GetHost()};
@@ -1309,7 +1435,14 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 CallbackShell* shell {_state->MakeShell(std::move(func))};
                 FONativeScriptFunc handle {};
                 CheckHost(host, host->CreateScriptFunc(host->Host, ToBuffer(name), ToBuffer(signature), register_globally ? 1 : 0, &InvokeShell, shell, &ReleaseShell, &handle));
-                return ScriptFunc<R(Args...)> {_state.get(), handle};
+
+                try {
+                    return ScriptFunc<R(Args...)> {_state.get(), handle, std::make_shared<ScriptFuncOwner>(host, handle)};
+                }
+                catch (...) {
+                    host->ReleaseScriptFunc(host->Host, handle);
+                    throw;
+                }
             }
 
             std::shared_ptr<InstanceState> _state;

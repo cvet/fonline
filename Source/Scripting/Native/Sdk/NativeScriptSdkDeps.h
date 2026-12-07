@@ -9,6 +9,7 @@
 #include "NativeScriptAbi.h"
 
 #include <any>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <compare>
@@ -23,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>

@@ -17,6 +17,7 @@ auto GetMapperSettingsTyped() -> vector<pair<string, string>>;
 static auto GetEngineSettingsTyped(string_view role) -> vector<pair<string, string>>;
 static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool;
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
+static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t;
 static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
 static void MixManifestHash(uint64_t& hash, uint64_t value) noexcept;
 static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string;
@@ -341,11 +342,13 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             entry.Type = std::move(prop_type);
             entry.IsComponent = prop->IsComponentItself();
             entry.Writable = !entry.IsComponent && (prop->IsMutable() || prop->IsCoreProperty());
+            entry.PlainSize = GetNativeScriptPlainSize(prop.as_ptr());
             MixManifestHash(hash, entry.IsComponent ? "component" : "property");
             MixManifestHash(hash, entry.Owner);
             MixManifestHash(hash, entry.Name);
             MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
             MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
+            MixManifestHash(hash, numeric_cast<uint64_t>(entry.PlainSize));
             manifest.Properties.emplace_back(std::move(entry));
         }
 
@@ -398,6 +401,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
 
         for (const auto& [call_name, call] : sorted_calls) {
             NativeScriptManifestRemoteCall entry {.Call = call};
+            entry.Id = numeric_cast<int32_t>(manifest.RemoteCalls.size());
             entry.Name = call_name;
             entry.Inbound = inbound;
             MixManifestHash(hash, inbound ? "inbound" : "outbound");
@@ -447,6 +451,20 @@ static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
 {
     return type.Kind != ComplexTypeKind::DictOfArray && IsNativeScriptAbiType(type, allow_callback);
+}
+
+// Numbers, enumerations and names stored as their hash keep the same bytes in a property and on the wire, while a
+// value type lays its fields out with padding
+static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t
+{
+    if (!prop->IsPlainData() || prop->IsBaseTypeStruct()) {
+        return 0;
+    }
+    if (prop->IsBaseTypePrimitive() || prop->IsBaseTypeEnum() || prop->IsBaseTypeHash() || prop->IsBaseTypeProtoReference()) {
+        return prop->GetBaseSize();
+    }
+
+    return 0;
 }
 
 static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string

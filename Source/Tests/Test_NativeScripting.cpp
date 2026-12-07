@@ -42,8 +42,8 @@ namespace NativeScriptingTests
 {
     using ::NativeScriptingTests::SdkProbeKind;
 
-    // Server metadata of a project that declares an enum, a script setting, properties with a component and remote calls of
-    // its own, one of them in a native module, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
+    // Server metadata with a script enum, setting, properties, a component, global scalars and remote calls, one of them
+    // in a native module, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
@@ -59,6 +59,10 @@ namespace NativeScriptingTests
                         {"Critter", "Server", "string", "Name", "Mutable"},
                         {"Critter", "Server", "bool", "NativeTestRole", "Component"},
                         {"Critter", "Server", "int32", "NativeTestRole.Level", "Mutable"},
+                        {"Game", "Server", "int32", "NativeTestScore", "Mutable"},
+                        {"Game", "Server", "hstring", "NativeTestTag", "Mutable"},
+                        {"Game", "Server", "bool", "NativeTestFlag", "Mutable"},
+                        {"Game", "Server", "string", "NativeTestNote", "Mutable"},
                     }},
                 {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}, {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"}}},
             }));
@@ -79,6 +83,9 @@ namespace NativeScriptingTests
     {
         std::vector<std::string> Log {};
         FONativeScriptFunc LateInitFunc {};
+        FONativeScriptFunc KeptFunc {};
+        FONativeScriptFunc DropKeptFunc {};
+        int32_t DeclaredCallId {-1};
         bool ThrowOnInit {};
         bool BindDeclaredCall {};
         bool ShutdownCalled {};
@@ -105,9 +112,45 @@ namespace NativeScriptingTests
         [[nodiscard]] auto GetRequests() const noexcept -> int32_t { return _requests; }
 
         void Request() noexcept { _requests++; }
+        void Keep(NativeApi::ScriptFunc<void()> func) noexcept { _kept = std::move(func); }
 
     private:
         int32_t _requests {};
+        NativeApi::ScriptFunc<void()> _kept {};
+    };
+
+    // Functions the release probe keeps in its module state until the engine asks it to drop one
+    struct FuncReleaseState
+    {
+        NativeApi::ScriptFunc<void()> Kept {};
+        NativeApi::ScriptFunc<void()> DropKept {};
+    };
+
+    // Logs when the library context of a script function goes away with the captures holding it
+    class ReleaseMarker final
+    {
+    public:
+        explicit ReleaseMarker(std::string name) :
+            _name {std::move(name)}
+        {
+        }
+
+        ReleaseMarker(const ReleaseMarker&) = delete;
+        ReleaseMarker(ReleaseMarker&&) noexcept = delete;
+        auto operator=(const ReleaseMarker&) = delete;
+        auto operator=(ReleaseMarker&&) noexcept = delete;
+        ~ReleaseMarker() { GetSdkProbe().Log.emplace_back("released " + _name); }
+
+    private:
+        std::string _name;
+    };
+
+    // Generated members name remote calls by manifest identifier; the probe reaches them the same way
+    class RemoteCallProbeContext final : public NativeApi::Detail::ContextBase
+    {
+    public:
+        using ContextBase::ContextBase;
+        using ContextBase::BindRemoteCall;
     };
 
     inline auto RunSdkProbe(NativeApi::Detail::ContextBase& context) -> void
@@ -188,7 +231,10 @@ namespace NativeScriptingTests
 
         const FONativeScriptHostApi* host {context.GetHost()};
         probe.Log.emplace_back(std::to_string(host->AddInitFunc(host->Host, sum_func.GetHandle(), 0)));
-        probe.LateInitFunc = context.MakeScriptFunc("NativeProbe::Unused", [] { }).GetHandle();
+
+        NativeApi::ScriptFunc<void()> late_init {context.MakeScriptFunc("NativeProbe::Unused", [] { })};
+        probe.LateInitFunc = late_init.GetHandle();
+        context.GetModuleState<SdkProbeState>().Keep(std::move(late_init));
     }
 
     inline auto GetStaticProbeModuleInfo() -> const FONativeScriptModuleInfo*
@@ -225,13 +271,33 @@ namespace NativeScriptingTests
     // A server library whose module declares NativeTestDeclared and binds its handler only when the probe asks
     inline auto InitRemoteCallProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
     {
-        return NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(host, instance, error, [](NativeApi::Detail::ContextBase& context) {
+        return NativeApi::Detail::InitInstance<RemoteCallProbeContext>(host, instance, error, [](RemoteCallProbeContext& context) {
             if (GetSdkProbe().BindDeclaredCall) {
-                context.BindRemoteCall<int32_t>("NativeTestDeclared", [](const NativeApi::Entity& caller, int32_t value) {
+                context.BindRemoteCall<int32_t>(GetSdkProbe().DeclaredCallId, [](const NativeApi::Entity& caller, int32_t value) {
                     ignore_unused(caller);
                     GetSdkProbe().Log.emplace_back(std::to_string(value));
                 });
             }
+        });
+    }
+
+    // Drops one function at once and keeps another until the engine calls DropKept
+    inline auto InitFuncReleaseProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
+    {
+        return NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(host, instance, error, [](NativeApi::Detail::ContextBase& context) {
+            SdkProbe& probe {GetSdkProbe()};
+
+            (void)context.MakeScriptFunc("NativeProbe::Dropped", [marker = safe_alloc::make_shared<ReleaseMarker>("dropped")] { ignore_unused(marker); });
+
+            FuncReleaseState& state {context.GetModuleState<FuncReleaseState>()};
+            state.Kept = context.MakeScriptFunc("NativeProbe::Kept", [marker = safe_alloc::make_shared<ReleaseMarker>("kept")] {
+                ignore_unused(marker);
+                GetSdkProbe().Log.emplace_back("kept called");
+            });
+            state.DropKept = context.MakeScriptFunc("NativeProbe::DropKept", [context] { context.GetModuleState<FuncReleaseState>().Kept = {}; });
+
+            probe.KeptFunc = state.Kept.GetHandle();
+            probe.DropKeptFunc = state.DropKept.GetHandle();
         });
     }
 
@@ -334,6 +400,15 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("SetNativeTestLabels(const std::vector<std::string>& value) const") != string::npos);
         CHECK(api.find("Get_NativeTest_Magic() const -> int32_t") != string::npos);
         CHECK(api.find("Detail::GetSetting<int32_t>(_instance, ") != string::npos);
+
+        // A plain scalar takes the raw path, a collection the encoded one, and remote calls go by manifest identifier
+        CHECK(api.find("return Detail::GetPlainProperty<int32_t>(*this, ") != string::npos);
+        CHECK(api.find("Detail::SetPlainProperty(*this, ") != string::npos);
+        CHECK(api.find("return Detail::GetProperty<std::vector<std::string>>(*this, ") != string::npos);
+
+        auto declared {std::ranges::find_if(manifest.RemoteCalls, [](const NativeScriptManifestRemoteCall& call) { return call.Name == "NativeTestDeclared"; })};
+        REQUIRE(declared != manifest.RemoteCalls.end());
+        CHECK(api.find(strex("BindRemoteCall<int32_t>({}, std::move(fn));", declared->Id).str()) != string::npos);
         CHECK(api.find("Set_NativeTest_Magic(") == string::npos);
         CHECK(api.find("Set_Common_GameName(") == string::npos);
 
@@ -561,6 +636,15 @@ TEST_CASE("NativeScriptRemoteCallOwnership", "[native][scripting]")
     NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
     probe = {};
 
+    auto find_call {[&manifest](string_view name, bool inbound) -> int32_t {
+        auto it {std::ranges::find_if(manifest.RemoteCalls, [&](const NativeScriptManifestRemoteCall& call) { return call.Name == name && call.Inbound == inbound; })};
+        REQUIRE(it != manifest.RemoteCalls.end());
+        CHECK(it->Id == numeric_cast<int32_t>(std::distance(manifest.RemoteCalls.begin(), it)));
+        return it->Id;
+    }};
+
+    probe.DeclaredCallId = find_call("NativeTestDeclared", true);
+
     SECTION("A library that binds the call of its module receives it")
     {
         probe.BindDeclaredCall = true;
@@ -582,11 +666,133 @@ TEST_CASE("NativeScriptRemoteCallOwnership", "[native][scripting]")
         CHECK(probe.Log[0] == "42");
     }
 
+    SECTION("A call goes by its manifest identifier and only in its own direction")
+    {
+        probe.BindDeclaredCall = true;
+
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        backend.Start(module_info, "probe");
+
+        ptr<const FONativeScriptHostApi> api {backend.GetHost()->GetApi()};
+        int32_t value {7};
+        FONativeBuffer args {.Data = reinterpret_cast<const uint8_t*>(&value), .Size = sizeof(value)};
+        int32_t outbound {find_call("NativeTestNotify", false)};
+        int32_t out_of_range {numeric_cast<int32_t>(manifest.RemoteCalls.size())};
+
+        CHECK(api->LoopbackRemoteCall(api->Host, probe.DeclaredCallId, nullptr, args) == FO_NATIVE_SCRIPT_OK);
+        REQUIRE(probe.Log.size() == 1);
+        CHECK(probe.Log[0] == "7");
+
+        CHECK(api->LoopbackRemoteCall(api->Host, outbound, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->SendRemoteCall(api->Host, probe.DeclaredCallId, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->LoopbackRemoteCall(api->Host, out_of_range, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(probe.Log.size() == 1);
+    }
+
     SECTION("A library that leaves the call of its module unbound fails to start")
     {
         NativeScriptBackend backend {&engine, nullptr, manifest};
         CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("has no handler in the library"));
     }
+}
+
+TEST_CASE("NativeScriptPlainProperty", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> score {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestScore")};
+    nptr<const NativeScriptManifestProperty> tag {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestTag")};
+    nptr<const NativeScriptManifestProperty> flag {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestFlag")};
+    nptr<const NativeScriptManifestProperty> note {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestNote")};
+    REQUIRE(score);
+    REQUIRE(tag);
+    REQUIRE(flag);
+    REQUIRE(note);
+
+    // Numbers, flags and names cross as their stored bytes, a string keeps the encoded value
+    CHECK(score->PlainSize == sizeof(int32_t));
+    CHECK(tag->PlainSize == sizeof(hstring::hash_t));
+    CHECK(flag->PlainSize == sizeof(bool));
+    CHECK(note->PlainSize == 0);
+
+    // The library side reaches the host through its table alone, as a loaded library does
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    void* instance {};
+    REQUIRE(NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &instance, nullptr, [](NativeApi::Detail::ContextBase& context) { ignore_unused(context); }) == FO_NATIVE_SCRIPT_OK);
+    auto shutdown_library {scope_exit([instance]() noexcept { NativeApi::Detail::ShutdownInstance(instance); })};
+    ptr<NativeApi::Detail::InstanceState> library {static_cast<NativeApi::Detail::InstanceHandle*>(instance)->State.get()};
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.get(), handle)};
+
+    SECTION("A plain scalar travels as its bytes and reads the same on the encoded path")
+    {
+        NativeApi::HString hashed {engine.Hashes.to_hashed_string("NativeProbe::Tag").as_hash()};
+
+        NativeApi::Detail::SetPlainProperty<int32_t>(game, score->Id, 42);
+        NativeApi::Detail::SetPlainProperty<NativeApi::HString>(game, tag->Id, hashed);
+        NativeApi::Detail::SetPlainProperty<bool>(game, flag->Id, true);
+
+        CHECK(NativeApi::Detail::GetPlainProperty<int32_t>(game, score->Id) == 42);
+        CHECK(NativeApi::Detail::GetPlainProperty<NativeApi::HString>(game, tag->Id) == hashed);
+        CHECK(NativeApi::Detail::GetPlainProperty<bool>(game, flag->Id));
+        CHECK(NativeApi::Detail::GetProperty<int32_t>(game, score->Id) == 42);
+        CHECK(engine.GetProperties()->GetValue<int32_t>(score->Prop) == 42);
+    }
+
+    SECTION("Another size, an encoded property or an unregistered name is refused")
+    {
+        int64_t wide {};
+        CHECK(api->GetPlainProperty(api->Host, handle, score->Id, &wide, sizeof(wide)) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK_THROWS_WITH(NativeApi::Detail::GetPlainProperty<int32_t>(game, note->Id), Catch::Matchers::ContainsSubstring("not plain data"));
+        CHECK_THROWS_WITH(NativeApi::Detail::SetPlainProperty<NativeApi::HString>(game, tag->Id, NativeApi::HString {0x5EED}), Catch::Matchers::ContainsSubstring("hash is not registered"));
+        CHECK(NativeApi::Detail::GetPlainProperty<NativeApi::HString>(game, tag->Id).IsEmpty());
+    }
+}
+
+TEST_CASE("NativeScriptFuncRelease", "[native][scripting]")
+{
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    BakerServerEngine engine {resources};
+    engine.MapScriptTypes(&engine);
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Baker")};
+    FONativeScriptModuleInfo module_info {NativeScriptingTests::MakeProbeModuleInfo(manifest)};
+    module_info.Init = &NativeScriptingTests::InitFuncReleaseProbe;
+    NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
+    probe = {};
+
+    NativeScriptBackend backend {&engine, nullptr, manifest};
+    backend.Start(module_info, "probe");
+
+    // The library dropped its only copy, so the host gave the context back at once
+    REQUIRE(probe.Log.size() == 1);
+    CHECK(probe.Log[0] == "released dropped");
+
+    // A descriptor the engine holds keeps the function running after the library drops it
+    ptr<NativeScriptHost> host {backend.GetHost()};
+    ptr<ScriptFuncDesc> kept {reinterpret_cast<ScriptFuncDesc*>(probe.KeptFunc)};
+    ScriptFunc<void> engine_func {unique_del_nptr<ScriptFuncDesc> {host->GetScriptFuncs().Share(kept)}};
+
+    ptr<const FONativeScriptHostApi> api {host->GetApi()};
+    vector<uint8_t> result {};
+    FONativeSink sink {MakeNativeScriptSink(result)};
+    REQUIRE(api->CallScriptFunc(api->Host, probe.DropKeptFunc, FONativeBuffer {}, &sink) == FO_NATIVE_SCRIPT_OK);
+    CHECK(probe.Log.size() == 1);
+
+    CHECK(engine_func.Call());
+    REQUIRE(probe.Log.size() == 2);
+    CHECK(probe.Log[1] == "kept called");
+
+    engine_func = ScriptFunc<void> {};
+    REQUIRE(probe.Log.size() == 3);
+    CHECK(probe.Log[2] == "released kept");
 }
 
 TEST_CASE("NativeScriptLoading", "[native][scripting]")
