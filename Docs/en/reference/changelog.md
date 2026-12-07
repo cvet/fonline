@@ -14,13 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-07
 
+### Changed
+
+- The SQLite provider of `Server.DbStorage` is named `SQLite` instead of `DbSQLite`, matching `JSON`, `Mongo` and `Memory`: a file-backed SQLite database is configured as `SQLite <directory>`. `DbSQLite <directory>` is no longer recognized and fails with `Wrong storage options`.
+
 ### Fixed
 
-- MongoDB credentials no longer reach startup diagnostics. `Server.DbStorage` holds the full connection string (`Mongo mongodb://user:password@host/... <database>`), and three paths could print it: the command-line override log wrote `Set Server.DbStorage to <value>`, `ConnectToDataBase` logged the first word of any value as the provider and put the whole value into the `Wrong storage options` exception, and `DbMongo` copied the driver's parse message, which can quote the host and option values, into `DbMongo Failed to parse URI`. `Common.SecretSettingTokens` now includes `dbstorage`, and `GlobalSettings::IsSecretSettingName` masks `Server.DbStorage` even when a project replaces that list. `ConnectToDataBase` logs only the known provider names `JSON`, `DbSQLite`, `Mongo` and `Memory` and throws `Wrong storage options` without the value. The Mongo parse failure carries only the driver's error domain and code. Unit tests feed canary credentials through each path and check that none reaches the log or an exception message.
+- MongoDB credentials no longer reach startup diagnostics. `Server.DbStorage` holds the full connection string (`Mongo mongodb://user:password@host/... <database>`), and three paths could print it: the command-line override log wrote `Set Server.DbStorage to <value>`, `ConnectToDataBase` logged the first word of any value as the provider and put the whole value into the `Wrong storage options` exception, and `DbMongo` copied the driver's parse message, which can quote the host and option values, into `DbMongo Failed to parse URI`. `Common.SecretSettingTokens` now includes `dbstorage`, and `GlobalSettings::IsSecretSettingName` masks `Server.DbStorage` even when a project replaces that list. `ConnectToDataBase` logs only the known provider names `JSON`, `SQLite`, `Mongo` and `Memory` and throws `Wrong storage options` without the value. The Mongo parse failure carries only the driver's error domain and code. Unit tests feed canary credentials through each path and check that none reaches the log or an exception message.
 
 ### Migration
 
-- Projects require no migration. A project that sets its own `Common.SecretSettingTokens` keeps `Server.DbStorage` masked without listing it. Diagnose a rejected storage string from its configured value, not from the log; a Mongo URI parse failure reports the libmongoc error domain and code.
+- Replace `DbSQLite <directory>` with `SQLite <directory>` in every `Server.DbStorage` value: configs, sub-configs, command lines and test or tool launchers. The storage directory and its `Storage.sqlite` stay as they are and need no conversion.
+- The redaction needs no migration. A project that sets its own `Common.SecretSettingTokens` keeps `Server.DbStorage` masked without listing it. Diagnose a rejected storage string from its configured value, not from the log; a Mongo URI parse failure reports the libmongoc error domain and code.
 
 ## 2026.1.201-dev - 2026-12-07
 

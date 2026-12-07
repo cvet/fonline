@@ -1631,7 +1631,7 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
     if (auto options {strvex(connection_info).split(' ')}; !options.empty()) {
         string_view provider {options.front()};
 
-        if (provider == "JSON" || provider == "DbSQLite" || provider == "Mongo" || provider == "Memory") {
+        if (provider == "JSON" || provider == "SQLite" || provider == "Mongo" || provider == "Memory") {
             logging::write("Connect to {} data base", provider);
         }
 
@@ -1648,11 +1648,11 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
         }
 #endif
 #if FO_DATABASE_SQLITE
-        if (provider == "DbSQLite" && !storage_dir.empty()) {
+        if (provider == "SQLite" && !storage_dir.empty()) {
             return finish_connect(DataBaseSQLite::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
 #else
-        if (provider == "DbSQLite") {
+        if (provider == "SQLite") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_SQLITE");
         }
 #endif
