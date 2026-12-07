@@ -253,6 +253,7 @@ Baking.PreciseModelBounds = False
 Baking.ModelAttachmentMinExtent = 0.01f
 Baking.ModelAttachmentMaxExtent = 50.0f
 Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
+Baking.FootprintCoverage = 50
 Baking.AudioVorbisQuality = 0.5f
 Baking.Direct3DLevel9Shaders = False
 Baking.ProtoFileExtensions = fopro fomap

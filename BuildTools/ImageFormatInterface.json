@@ -427,7 +427,7 @@
         {
           "path": "Source/Tools/ImageBaker-Fofrm.cpp",
           "anchors": [
-            "const auto& names {recipe.References.at(section)};"
+            "const auto& names {recipe.References.at(string {section})};"
           ]
         },
         {
@@ -444,10 +444,10 @@
       "id": "image-format.field.sequence-offset",
       "name": "Offset",
       "syntax": "Offset = <signed integer X> <signed integer Y>",
-      "default": "0 in the root section; inherited from the previous parsed direction when omitted",
+      "default": "0 in the root section; inherited from the previous parsed direction when omitted, but from the root for DirAngle sections",
       "stability": "experimental",
-      "requirement": "Offset requires exactly two signed integers; omitted pairs carry forward from root or the previous parsed direction. Invalid pairs and out-of-range values fail.",
-      "rationale": "The parser reuses the current offset pair between directions.",
+      "requirement": "Offset requires exactly two signed integers; omitted pairs carry forward from root or the previous parsed direction, except that a DirAngle section defaults to the root Offset and never inherits from another angle. Invalid pairs and out-of-range values fail.",
+      "rationale": "The parser reuses the current offset pair between directions; DirAngle sections each start from the root pair.",
       "source": [
         {
           "path": "Source/Tools/ImageBaker-Fofrm.cpp",
@@ -519,7 +519,7 @@
       "name": "HexDir / SquareDir",
       "syntax": "Unnamed root: direction 0; hex: [HexDir 1]..[HexDir 5]; square: [SquareDir 1]..[SquareDir 7]",
       "stability": "experimental",
-      "requirement": "The unnamed root always supplies direction 0. Use HexDir 1..5 or SquareDir 1..7 with canonical decimal indexes, never degrees. Named zero and obsolete Dir forms fail before Source. An absent second sequence without an indexed section means one direction; a section without frames fails.",
+      "requirement": "The unnamed root always supplies direction 0. Use HexDir 1..5 or SquareDir 1..7 with canonical decimal indexes, never degrees. Named zero and obsolete Dir forms fail before Source. An absent second sequence without an indexed section means one direction; a section without frames fails. DirAngle sections are the alternative for descriptors with a GeometryBox and cannot be combined with these sections.",
       "rationale": "SpriteSheet accepts exactly one direction or GameSettings::MAP_DIR_COUNT directions.",
       "source": [
         {
@@ -533,7 +533,8 @@
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
-            "for (int32_t dir {1}; !valid_section && dir < GameSettings::MAP_DIR_COUNT; dir++)"
+            "for (int32_t dir {1}; !valid_section && dir < GameSettings::MAP_DIR_COUNT; dir++)",
+            "valid_section = section == strex(\"{} {}\", direction_prefix, dir).str();"
           ]
         },
         {
@@ -547,6 +548,81 @@
           "anchors": [
             "SECTION(\"BakesFofrmIndexedDirectionsWithImplicitZeroAndOffsetCarry\")",
             "SECTION(\"RejectsFofrmNamedZeroAndInvalidDirectionIndexesBeforeAlias\")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-format.field.geometry-box",
+      "name": "GeometryBox",
+      "syntax": "GeometryBox = <width> <depth> <height> [<yaw>]",
+      "stability": "experimental",
+      "requirement": "Root-only object box of three positive finite numbers in map world units: width along screen X and depth along ground Z, with the units of GeometryHelper::GetHexWorldPos (map pixels at zoom 1, where neighbouring hex centres are GameSettings::MAP_HEX_WIDTH apart), and height in Elevation units. An optional fourth number is the yaw: a finite angle in degrees in the mdir convention (clockwise, 0 adds no rotation, default 0), normalized into 0 up to but excluding 360, that turns the box base against the facing, so the box of a DirAngle section stands at the angle plus the yaw while the angle keys stay the facing. GeometryBox requires at least one DirAngle section and DirAngle sections require GeometryBox. A GeometryBox in a named section, a missing or non-positive size, more than four numbers or a non-finite value fails before resolution.",
+      "rationale": "The parser validates the box and exposes it on the recipe; the yaw lets art whose ground rectangle stands crooked against its facing keep angle keys equal to the facing. Descriptors without GeometryBox keep the plain sprite behavior, and a GeometryBox without yaw keeps its meaning exactly.",
+      "source": [
+        {
+          "path": "Source/Tools/ImageRecipe.cpp",
+          "anchors": [
+            "static auto ReadBox(",
+            "FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw",
+            "FOFRM GeometryBox is allowed only in the unnamed section",
+            "FOFRM GeometryBox requires at least one DirAngle section",
+            "FOFRM DirAngle sections require GeometryBox"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_ImageBaker.cpp",
+          "anchors": [
+            "TEST_CASE(\"ImageBakerFofrmAngles\")",
+            "SECTION(\"RejectsInvalidDirAngleDescriptors\")"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_SpriteGeometryBaker.cpp",
+          "anchors": [
+            "TEST_CASE(\"ImageRecipeBoxYaw\")",
+            "SECTION(\"RejectsInvalidYawAndNumberCount\")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-format.field.dir-angle-section",
+      "name": "DirAngle",
+      "syntax": "[DirAngle <degrees>]",
+      "stability": "experimental",
+      "requirement": "DirAngle sections use mdir degrees (0 is up-screen, clockwise) written as canonical decimals 0..359 without sign or leading zeros, at most 255 per descriptor. They accept the frame, timing and transform keys of direction sections and bake in ascending angle order as the directions of one sprite; the smallest angle is direction 0. Offset defaults to the root Offset and is never carried from another angle. DirAngle sections cannot be combined with HexDir/SquareDir sections, root Frame/Frames or Source. Angles must be unique, and root FrameDurations and FrameIndices are rejected because only DirAngle sections run the timeline and frame selection. A descriptor whose Source, Frame or Frames resolves to a DirAngle descriptor fails, because geometry is not inherited and flattening would drop it.",
+      "rationale": "A sprite with a GeometryBox has one view per angle instead of the fixed hex or square direction table.",
+      "source": [
+        {
+          "path": "Source/Tools/ImageRecipe.cpp",
+          "anchors": [
+            "static auto ReadAngleSection(",
+            "FOFRM DirAngle section requires a canonical angle from 0 to 359",
+            "FOFRM DirAngle sections cannot be combined with direction sections",
+            "FOFRM DirAngle sections replace root frames and Source",
+            "FOFRM supports at most 255 DirAngle sections",
+            "FOFRM DirAngle sections require unique angles",
+            "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices"
+          ]
+        },
+        {
+          "path": "Source/Tools/ImageBaker-Fofrm.cpp",
+          "anchors": [
+            "static auto LoadAngleCollection(",
+            "ipos32 offset {ReadOffset(fofrm, section, root_offset, fname)};",
+            "FOFRM Source cannot forward a DirAngle descriptor",
+            "FOFRM Frame cannot reference a DirAngle descriptor"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_ImageBaker.cpp",
+          "anchors": [
+            "SECTION(\"BakesDirAngleSectionsAsAscendingDirections\")",
+            "SECTION(\"DirAngleOffsetDefaultsToRootOffset\")",
+            "SECTION(\"RejectsInvalidDirAngleDescriptors\")",
+            "SECTION(\"RejectsSourceForwardingADirAngleDescriptor\")",
+            "SECTION(\"RejectsFrameReferencingADirAngleDescriptor\")"
           ]
         }
       ]
@@ -638,7 +714,7 @@
             "static auto ReadSizeValue(",
             "\"FOFRM size requires an integer token within uint16 range\"",
             "AnyData::ParseValue(string {value}, false, true, AnyData::ValueType::String)",
-            "common_size = ReadSizeValue(fofrm.GetAsStr(\"\", \"Size\"), fname, \"\", \"Size\");",
+            "return ReadSizeValue(fofrm.GetAsStr(\"\", \"Size\"), fname, \"\", \"Size\");",
             "auto sizes {ReadFrameSizes(fofrm, section, names.size(), common_size, fname)};",
             "\"FOFRM Size and FrameSizes are mutually exclusive in one section\""
           ]
@@ -1480,7 +1556,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 94"
+            "MigrationRule Version 0 0 96"
           ]
         }
       ]
@@ -1892,15 +1968,15 @@
       "id": "image-format.runtime.cache",
       "name": "Copyable sprite cache identity",
       "stability": "experimental",
-      "requirement": "Copyable sprites are cached by hashed path plus AtlasType; every load, including the first, returns MakeCopy. SpriteSheet clocks and frame tables are independent; AtlasSprite retains shared atlas pixels/geometry.",
+      "requirement": "Copyable sprites are cached by hashed path, AtlasType and the baked direction index of a sprite with geometry (-1 for a whole sprite); every load, including the first, returns MakeCopy. SpriteSheet clocks and frame tables are independent; AtlasSprite retains shared atlas pixels/geometry.",
       "rationale": "Independent animation state must not mutate the cached prototype, and different atlas classes cannot share placement blindly.",
       "source": [
         {
           "path": "Source/Client/ResourceManager.cpp",
           "anchors": [
-            "_copyableSpriteCache.find({path, atlas_type})",
+            "_copyableSpriteCache.find({path, atlas_type, direction})",
             "return it->second->MakeCopy()",
-            "_copyableSpriteCache.emplace(pair {path, atlas_type}, spr)",
+            "_copyableSpriteCache.emplace(tuple {path, atlas_type, direction}, spr)",
             "auto copy {spr->MakeCopy()}"
           ]
         },
@@ -1963,13 +2039,14 @@
       "id": "image-format.validation.fofrm-directions",
       "name": "Complete direction tables",
       "stability": "experimental",
-      "requirement": "Frame/Frames composition requires one unnamed sequence or the complete active-geometry indexed direction table; even a later section without direction1 fails before resolution. Source permits overrides of existing directions without repeated references. Final direction counts and durations may differ, but every timeline must be valid.",
+      "requirement": "Frame/Frames composition requires one unnamed sequence or the complete active-geometry indexed direction table; even a later section without direction1 fails before resolution. Source permits overrides of existing directions without repeated references. Final direction counts and durations may differ, but every timeline must be valid. DirAngle sections form their own table of any 1..255 ascending directions and skip this check.",
       "rationale": "Every direction sheet shares one frame-count and timing header.",
       "source": [
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
-            "FOFRM composition requires a complete direction table"
+            "FOFRM composition requires a complete direction table",
+            "!has_source && !has_angles && recipe.References.size() > 1"
           ]
         },
         {
@@ -2136,7 +2213,7 @@
             "isize32 Size",
             "timespan Duration",
             "int32_t SharedIndex",
-            "array<FrameSequence, MAX_DIRS_MINUS_ONE> Dirs"
+            "vector<FrameSequence> Dirs"
           ]
         },
         {
@@ -2158,7 +2235,7 @@
       "id": "image-format.validation.fofrm-names",
       "name": "Canonical FOFRM names",
       "stability": "experimental",
-      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Alias is refused with a dated migration marker. Old Dir forms, named zero, Count, old frame/delta keys and unknown names fail; there is no fallback.",
+      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections or canonical DirAngle sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Alias is refused with a dated migration marker. Old Dir forms, named zero, Count, old frame/delta keys and unknown names fail; there is no fallback.",
       "rationale": "Unmigrated names and misspellings must fail baking instead of silently applying defaults or bypassing checks through Source.",
       "source": [
         {
@@ -2172,7 +2249,7 @@
           "anchors": [
             "FOFRM key requires a supported PascalCase name",
             "Legacy FOFRM section; migrate direction zero to the unnamed section and use HexDir/SquareDir indexes",
-            "FOFRM section requires HexDir/SquareDir and a supported nonzero index; direction zero is unnamed",
+            "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed",
             "FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, \"2026-12-31\");"
           ]
         },

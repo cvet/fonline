@@ -3,6 +3,7 @@
 
 #include "MapSprite.h"
 
+#include "EntityProperties.h"
 #include "SpriteManager.h"
 
 FO_BEGIN_NAMESPACE
@@ -49,7 +50,27 @@ void MapSprite::Reset() noexcept
     _itemOwner = nullptr;
     _itemHitTestWhenHidden = false;
     _pSprOffsetOverride = nullptr;
+    _clipX.reset();
     _drawEffectOverride = nullptr;
+}
+
+auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
+{
+    if (!_clipX) {
+        return std::nullopt;
+    }
+
+    int64_t center_x {numeric_cast<int64_t>(_hexOffset.x) + numeric_cast<int64_t>(_pHexOffset->x)};
+    auto to_map_x {[center_x](int32_t value) -> int32_t {
+        // An open side stays open whatever the hex position
+        if (value == std::numeric_limits<int32_t>::min() || value == std::numeric_limits<int32_t>::max()) {
+            return value;
+        }
+
+        return numeric_cast<int32_t>(std::clamp<int64_t>(center_x + numeric_cast<int64_t>(value), numeric_cast<int64_t>(std::numeric_limits<int32_t>::min()), numeric_cast<int64_t>(std::numeric_limits<int32_t>::max())));
+    }};
+
+    return pair<int32_t, int32_t> {to_map_x(_clipX->first), to_map_x(_clipX->second)};
 }
 
 auto MapSprite::GetDrawRect() const noexcept -> irect32
@@ -206,6 +227,16 @@ void MapSprite::SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_
     _pSprOffsetOverride = spr_offset_override;
 }
 
+void MapSprite::SetClipX(int32_t left, int32_t right) noexcept
+{
+    _clipX = pair<int32_t, int32_t> {left, right};
+}
+
+void MapSprite::ResetClipX() noexcept
+{
+    _clipX.reset();
+}
+
 void MapSprite::SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept
 {
     _drawEffectOverride = effect_override;
@@ -255,6 +286,21 @@ auto MapSpriteList::MakeDrawOrderPos(DrawOrderType draw_order, mpos hex, int8_t 
     return (group << 58) | (primary << 34) | (layer << 30) | (sub << 22) | secondary;
 }
 
+auto MapSpriteList::GetItemDrawOrder(const ItemProperties& item) -> DrawOrderType
+{
+    if (item.GetIsTile()) {
+        DrawOrderType first_layer {item.GetIsRoofTile() ? DrawOrderType::Roof : DrawOrderType::Tile};
+
+        return static_cast<DrawOrderType>(static_cast<int32_t>(first_layer) + item.GetTileLayer());
+    }
+
+    if (item.GetDrawFlatten()) {
+        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
+    }
+
+    return DrawOrderType::Item;
+}
+
 void MapSpriteList::GrowPool() noexcept
 {
     FO_TRACE_ZONE(Map);
@@ -288,6 +334,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_pSprOffset = spr_offset;
     mspr->_pRootOffset = root_offset;
     mspr->_pSprOffsetOverride = nullptr;
+    mspr->_clipX.reset();
     mspr->_alpha = alpha;
     mspr->_light = nullptr;
     mspr->_lightRight = nullptr;

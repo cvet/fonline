@@ -164,7 +164,7 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - `[PropertyGetter]` and `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]`, and `[AdminRemoteCall]`;
 - `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
-- `[AnimCallback]` and project-registered marker attributes;
+- project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
 Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required.

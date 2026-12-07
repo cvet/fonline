@@ -217,6 +217,9 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-customholderid-ecf75e65e7"></a>
 - [`symbol-script-property-item-customholderid-ecf75e65e7`](../../en/reference/script-api/properties.md#symbol-script-property-item-customholderid-ecf75e65e7)
 
+<a id="symbol-script-property-item-dir-c7ec3a65e3"></a>
+- [`symbol-script-property-item-dir-c7ec3a65e3`](../../en/reference/script-api/properties.md#symbol-script-property-item-dir-c7ec3a65e3)
+
 <a id="symbol-script-property-item-disableegg-1a4ab810bc"></a>
 - [`symbol-script-property-item-disableegg-1a4ab810bc`](../../en/reference/script-api/properties.md#symbol-script-property-item-disableegg-1a4ab810bc)
 

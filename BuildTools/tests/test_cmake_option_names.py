@@ -85,7 +85,7 @@ def test_name_set_after_the_declarations_is_checked_immediately(tmp_path: Path) 
 
 @pytest.mark.parametrize(('name', 'guidance'), [
     ('FO_MONO_SCRIPTING', 'Use FO_MANAGED_SCRIPTING for the Managed C# backend'),
-    ('FO_BUILD_EDITOR', 'Use FO_BUILD_MAPPER for the Mapper, AnimationViewer and ParticleViewer; no generic Editor target exists'),
+    ('FO_BUILD_EDITOR', 'Use FO_BUILD_MAPPER for the Mapper, AnimationViewer, ParticleViewer and GeometryViewer; no generic Editor target exists'),
     ('FO_INTERNAL_CONFIG_CAPACITY', 'The Engine owns the internal config capacity; delete the setting'),
     ('FO_DISABLE_UNQLITE', 'Enable the SQLite database provider with FO_DATABASE_SQLITE when the project needs it'),
 ])

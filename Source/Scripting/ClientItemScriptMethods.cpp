@@ -35,6 +35,19 @@ FO_SCRIPT_API ipos32 Client_Item_GetSpriteOffset(ptr<ItemView> self)
     return hex_item->GetSpriteOffset();
 }
 
+// Returns the hexes covered by this map item, origin first; throws if the item is not on the loaded map
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Client_Item_GetFootprintHexes(ptr<ItemView> self)
+{
+    auto hex_item {self.dyn_cast<const ItemHexView>()};
+
+    if (!hex_item) {
+        throw ScriptException("Item is not on map");
+    }
+
+    return hex_item->GetFootprintHexes();
+}
+
 // Projects a draw-root-relative local sprite point of the visible copy at the requested hex into holder map pixels and depth correction.
 // Returns false with zero outputs when the hex is outside the bounded view or the copy/anchor is unavailable; throws for off-map items or invalid hexes
 ///@ ExportMethod
