@@ -381,7 +381,7 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 Сервер ограничивает portion настройкой `Network.UpdateFileMaxPortionSize` (по умолчанию 1 000 000 bytes) и отвергает неверные границы, несовпадение ожидаемого hash и ошибку чтения. Клиент запрашивает остаток ограниченного диапазона. Полная загрузка файла возобновляется от размера временного файла после reconnect без server-side состояния; ресурсный диапазон охватывает каталог либо целый закодированный ресурс, но не бинарную дельту внутри него.
 
-Когда первый `UpdateFileData` поставлен в очередь, сервер фиксирует plaintext output ceiling этого pre-login connection на уровне уже ожидающих bytes плюс один максимальный response. Transport может удерживать один sealed batch, пока ожидает эта ограниченная plaintext queue, но следующий updater response, который в неё не помещается, завершает connection с `UpdaterError`. Успешный login снимает updater-only ceiling до отправки обычного player state.
+Когда первый `UpdateFileData` поставлен в очередь, сервер фиксирует plaintext output ceiling этого pre-login connection на уровне уже ожидающих bytes плюс один максимальный response и небольшой запас (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) под ping answers и time syncs, которые делят эту queue. Transport может удерживать один sealed batch, пока ожидает эта ограниченная plaintext queue, но следующий updater response, который в неё не помещается, завершает connection с `UpdaterError`. Успешный login снимает updater-only ceiling до отправки обычного player state.
 
 Updater connection участвует и в общем протоколе connection stages. После
 `InitData` сервер может отправить `NetMessage::HashList` с message id 122, чтобы

@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- A legitimate updater client could be disconnected with `UpdaterError` when a ping answer was still waiting in its connection's queue as a full `UpdateFileData` response was written. The pre-login output ceiling introduced with the queue bound was frozen at exactly the bytes already waiting plus one maximum response, but the `Ping` answer and `TimeSync` that the server writes into the same plaintext queue count against it, so a response of the full portion size overflowed by a few dozen bytes whenever the transport had not yet sealed them (the integration test `ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheNextRun` failed on slow runners). The ceiling now also leaves `ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE` (1024 bytes) for such control messages; a client that keeps writing control messages beyond it, or a second response that does not fit, is still closed. The queue-bound unit test pins both sides: a pending control message next to a full response is accepted, and one larger than the reserve is rejected.
+
+### Migration
+
+- Projects require no migration: the wire protocol, settings and persisted data are unchanged, and the updater-only ceiling only becomes 1024 bytes larger.
+
+## 2026.1.202-dev - 2026-12-07
+
+### Fixed
+
 - `validate_package_interface.cmake` still expected six package targets, but the sprite-geometry change added the `GeometryViewer` target to `PackageInterface.json`, so `Validate documentation` failed with `Unexpected package interface dimensions`. The check now expects seven targets.
 
 ### Migration

@@ -39,6 +39,9 @@ class ScriptCallCompletion;
 class ServerConnection final
 {
 public:
+    // Pings and time syncs share the pre-login queue with updater responses, so the ceiling leaves them room
+    static constexpr size_t UPDATE_OUTPUT_CONTROL_RESERVE {1024};
+
     class RuntimeState;
 
     struct InboundCall
