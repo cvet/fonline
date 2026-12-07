@@ -19089,7 +19089,7 @@
       "classification": "compatible",
       "rationale": "The default Common.SecretSettingTokens list gains dbstorage so that the command-line override log masks Server.DbStorage, whose value carries the MongoDB connection string with its credentials. The setting keeps its name, type and meaning, and only a log line changes.",
       "migration": "No conversion is required. A project that replaces the list keeps its own entries, and Server.DbStorage stays masked regardless; see the Migration section of the current changelog entry.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-07 (version 2026.1.202-dev), sections Fixed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-07 (version 2026.1.203-dev), sections Fixed and Migration.",
       "compatibility": "Settings values, saved data and the wire protocol are unchanged. Only command-line override log lines for names containing dbstorage now show *** instead of the value.",
       "owner": "Engine settings maintainers"
     },
@@ -19101,7 +19101,7 @@
       "classification": "compatible",
       "rationale": "Server.DbStorage is now reported as redacted by default because GlobalSettings::IsSecretSettingName masks it unconditionally: its value is the full database connection string, including MongoDB credentials.",
       "migration": "No conversion is required; the setting is read and applied as before. Diagnose a rejected storage string from its configured value rather than from the log.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-07 (version 2026.1.202-dev), sections Fixed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-07 (version 2026.1.203-dev), sections Fixed and Migration.",
       "compatibility": "The setting value, its default and its application are unchanged; only its command-line override log line is masked.",
       "owner": "Engine settings maintainers"
     }

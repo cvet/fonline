@@ -27,6 +27,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Replace `DbSQLite <directory>` with `SQLite <directory>` in every `Server.DbStorage` value: configs, sub-configs, command lines and test or tool launchers. The storage directory and its `Storage.sqlite` stay as they are and need no conversion.
 - The redaction needs no migration. A project that sets its own `Common.SecretSettingTokens` keeps `Server.DbStorage` masked without listing it. Diagnose a rejected storage string from its configured value, not from the log; a Mongo URI parse failure reports the libmongoc error domain and code.
 
+## 2026.1.202-dev - 2026-12-07
+
+### Fixed
+
+- `validate_package_interface.cmake` still expected six package targets, but the sprite-geometry change added the `GeometryViewer` target to `PackageInterface.json`, so `Validate documentation` failed with `Unexpected package interface dimensions`. The check now expects seven targets.
+
+### Migration
+
+- Only a build-time test changes; Engine APIs, formats and resources stay the same, so projects need no migration.
+
 ## 2026.1.201-dev - 2026-12-07
 
 ### Fixed

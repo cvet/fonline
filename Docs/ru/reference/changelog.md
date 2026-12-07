@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b8de9cedf4b2b59b75be42a48dec0af2317c1374ecedc9cf8068f6f0e3d36f87"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a6179307202b3400ec5b285d12f36c3d8e27d18e4b677e6ed9a4664545c0ae3d"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -26,6 +26,16 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Замените `DbSQLite <directory>` на `SQLite <directory>` в каждом значении `Server.DbStorage`: в конфигах, sub-config, командных строках и запусках тестов и инструментов. Каталог хранилища и его `Storage.sqlite` остаются как есть и не требуют преобразования.
 - Маскирование не требует миграции. Проект, который задаёт собственный `Common.SecretSettingTokens`, сохраняет маскирование `Server.DbStorage`, не перечисляя его. Отклонённую строку хранилища диагностируйте по её настроенному значению, а не по журналу; ошибка разбора URI Mongo сообщает домен и код ошибки libmongoc.
+
+## 2026.1.202-dev - 2026-12-07
+
+### Исправлено
+
+- `validate_package_interface.cmake` всё ещё ожидал шесть целей пакета, но изменение геометрии спрайтов добавило в `PackageInterface.json` цель `GeometryViewer`, и `Validate documentation` падал с `Unexpected package interface dimensions`. Проверка теперь ожидает семь целей.
+
+### Миграция
+
+- Меняется только тест сборки; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
 
 ## 2026.1.201-dev - 2026-12-07
 
