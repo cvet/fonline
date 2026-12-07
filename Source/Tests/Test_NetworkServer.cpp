@@ -369,7 +369,7 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
 
     CHECK_THROWS_AS(
         [&] {
-            ServerConnection::OutBufAccessor rejected_out_buf {make_ptr(connection.get()), NetMessage::Ping};
+            ServerConnection::OutBufAccessor rejected_out_buf(make_ptr(connection.get()), NetMessage::Ping);
             rejected_out_buf->Push(vector<uint8_t>(ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE + 1, uint8_t {0xCD}));
         }(),
         NetBufferException);
