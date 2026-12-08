@@ -39,6 +39,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
     };
 
     class Entity;
+    class RefObject;
     template<typename Signature>
     class ScriptFunc;
 
@@ -78,6 +79,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         class InstanceState;
         class EntityAccess;
+        class RefObjectAccess;
 
         // Bytes of one value: a typical call fits the inline storage, a larger value moves to the heap
         class ByteBuffer
@@ -648,6 +650,124 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             [[nodiscard]] static auto GetInstance(const Entity& entity) noexcept -> InstanceState* { return entity._instance; }
             [[nodiscard]] static auto GetHost(const Entity& entity) -> const FONativeScriptHostApi* { return entity.GetHost(); }
         };
+    }
+
+    // Object of an engine RefType, held through reference counting like an entity reference and kept in locals,
+    // module state and callback captures. The generated class of each RefType carries its exported methods
+    class RefObject
+    {
+    public:
+        RefObject() noexcept = default;
+
+        RefObject(const RefObject& other) noexcept :
+            _instance {other._instance},
+            _handle {other._handle},
+            _refTypeId {other._refTypeId}
+        {
+            AddRef();
+        }
+
+        RefObject(RefObject&& other) noexcept :
+            _instance {std::exchange(other._instance, nullptr)},
+            _handle {std::exchange(other._handle, nullptr)},
+            _refTypeId {other._refTypeId}
+        {
+        }
+
+        auto operator=(const RefObject& other) noexcept -> RefObject&
+        {
+            RefObject copy {other};
+            Swap(copy);
+            return *this;
+        }
+
+        auto operator=(RefObject&& other) noexcept -> RefObject&
+        {
+            RefObject moved {std::move(other)};
+            Swap(moved);
+            return *this;
+        }
+
+        ~RefObject() { Release(); }
+
+        explicit operator bool() const noexcept { return _handle != nullptr; }
+
+        friend auto operator==(const RefObject& left, const RefObject& right) noexcept -> bool { return left._handle == right._handle; }
+
+    private:
+        friend class Detail::RefObjectAccess;
+
+        void AddRef() const noexcept
+        {
+            if (_handle != nullptr && _instance != nullptr) {
+                const FONativeScriptHostApi* host {_instance->GetHost()};
+                host->AddRefObjectRef(host->Host, _refTypeId, _handle);
+            }
+        }
+
+        void Release() noexcept
+        {
+            if (_handle != nullptr && _instance != nullptr) {
+                const FONativeScriptHostApi* host {_instance->GetHost()};
+                host->ReleaseRefObjectRef(host->Host, _refTypeId, _handle);
+            }
+
+            _instance = nullptr;
+            _handle = nullptr;
+        }
+
+        void Swap(RefObject& other) noexcept
+        {
+            std::swap(_instance, other._instance);
+            std::swap(_handle, other._handle);
+            std::swap(_refTypeId, other._refTypeId);
+        }
+
+        Detail::InstanceState* _instance {};
+        FONativeRefObject _handle {};
+        int32_t _refTypeId {};
+    };
+
+    namespace Detail
+    {
+        // Reference plumbing of RefType object wrappers for the SDK and the generated API
+        class RefObjectAccess final
+        {
+        public:
+            // Takes over the reference the host handed out together with the handle
+            static auto Adopt(InstanceState* instance, int32_t ref_type_id, FONativeRefObject handle) noexcept -> RefObject
+            {
+                RefObject object {};
+
+                if (handle != nullptr) {
+                    object._instance = instance;
+                    object._handle = handle;
+                    object._refTypeId = ref_type_id;
+                }
+
+                return object;
+            }
+
+            // Adds an own reference to a handle the host only lends
+            static auto Borrow(InstanceState* instance, int32_t ref_type_id, FONativeRefObject handle) noexcept -> RefObject
+            {
+                RefObject object {Adopt(instance, ref_type_id, handle)};
+                object.AddRef();
+                return object;
+            }
+
+            [[nodiscard]] static auto GetHandle(const RefObject& object) noexcept -> FONativeRefObject { return object._handle; }
+            [[nodiscard]] static auto GetInstance(const RefObject& object) noexcept -> InstanceState* { return object._instance; }
+
+            [[nodiscard]] static auto GetHost(const RefObject& object) -> const FONativeScriptHostApi*
+            {
+                if (object._handle == nullptr) {
+                    throw ScriptError("Native script RefType object is null");
+                }
+
+                return GetHostOf(object._instance);
+            }
+        };
 
         template<typename T>
         struct IsVector : std::false_type
@@ -730,6 +850,9 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             else if constexpr (std::is_base_of_v<Entity, T>) {
                 writer.WritePod<uint64_t>(HandleToWire(EntityAccess::GetHandle(value)));
             }
+            else if constexpr (std::is_base_of_v<RefObject, T>) {
+                writer.WritePod<uint64_t>(HandleToWire(RefObjectAccess::GetHandle(value)));
+            }
             else if constexpr (IsScriptFunc<T>::value) {
                 writer.WritePod<uint64_t>(HandleToWire(value.GetHandle()));
             }
@@ -777,6 +900,12 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 auto handle {WireToHandle<FONativeEntity>(reader.ReadPod<uint64_t>())};
                 Entity entity {reader.AdoptsEntities() ? EntityAccess::Adopt(reader.GetInstance(), handle) : EntityAccess::Borrow(reader.GetInstance(), handle)};
                 value = T {std::move(entity)};
+            }
+            else if constexpr (std::is_base_of_v<RefObject, T>) {
+                // Objects follow the reference rule of entities in the same value list
+                auto handle {WireToHandle<FONativeRefObject>(reader.ReadPod<uint64_t>())};
+                RefObject object {reader.AdoptsEntities() ? RefObjectAccess::Adopt(reader.GetInstance(), T::RefTypeId, handle) : RefObjectAccess::Borrow(reader.GetInstance(), T::RefTypeId, handle)};
+                value = T {std::move(object)};
             }
             else if constexpr (IsScriptFunc<T>::value) {
                 value = T {reader.GetInstance(), WireToHandle<FONativeScriptFunc>(reader.ReadPod<uint64_t>())};
@@ -855,7 +984,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 return TypeSignature<typename T::key_type>() + "=>" + TypeSignature<typename T::mapped_type>();
             }
             else {
-                // Generated entities, enums and value types
+                // Generated entities, RefType objects, enums and value types
                 return std::string(NativeTypeName(TypeTag<T> {}));
             }
         }
@@ -1133,6 +1262,31 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             CheckHost(host, host->CallMethod(host->Host, method_id, EntityAccess::GetHandle(self), writer.GetBuffer(), sink.Get()));
 
             Reader reader {EntityAccess::GetInstance(self), sink.GetData().data(), sink.GetData().size(), true};
+
+            if constexpr (std::is_void_v<R>) {
+                (DecodeMutable(reader, args), ...);
+                reader.VerifyEnd();
+            }
+            else {
+                R result = Read<R>(reader);
+                (DecodeMutable(reader, args), ...);
+                reader.VerifyEnd();
+                return result;
+            }
+        }
+
+        // Results and mutable arguments come back as CallMethod returns them
+        template<typename R, typename... Args>
+        auto CallRefObjectMethod(const RefObject& self, int32_t method_id, const Args&... args) -> R
+        {
+            const FONativeScriptHostApi* host {RefObjectAccess::GetHost(self)};
+            Writer writer {};
+            (EncodeArg(writer, args), ...);
+
+            BufferSink sink {};
+            CheckHost(host, host->CallRefObjectMethod(host->Host, method_id, RefObjectAccess::GetHandle(self), writer.GetBuffer(), sink.Get()));
+
+            Reader reader {RefObjectAccess::GetInstance(self), sink.GetData().data(), sink.GetData().size(), true};
 
             if constexpr (std::is_void_v<R>) {
                 (DecodeMutable(reader, args), ...);
@@ -1619,6 +1773,14 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 return EntityAccess::Adopt(_state.get(), handle);
             }
 
+            auto CreateRefObject(int32_t ref_type_id) const -> RefObject
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                FONativeRefObject handle {};
+                CheckHost(host, host->CreateRefObject(host->Host, ref_type_id, &handle));
+                return RefObjectAccess::Adopt(_state.get(), ref_type_id, handle);
+            }
+
         private:
             template<typename Signature, typename Fn>
             auto CreateScriptFunc(std::string_view name, Fn fn, bool register_globally) const
@@ -1717,7 +1879,8 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
     }
 }
 
-// Hashed containers key a hashed string by its hash and an entity wrapper by its handle, as equality compares them
+// Hashed containers key a hashed string by its hash and an entity or object wrapper by its handle, as equality
+// compares them
 template<>
 struct std::hash<NativeApi::HString>
 {
@@ -1728,4 +1891,10 @@ template<std::derived_from<NativeApi::Entity> T>
 struct std::hash<T>
 {
     auto operator()(const T& entity) const noexcept -> size_t { return std::hash<FONativeEntity> {}(NativeApi::Detail::EntityAccess::GetHandle(entity)); }
+};
+
+template<std::derived_from<NativeApi::RefObject> T>
+struct std::hash<T>
+{
+    auto operator()(const T& object) const noexcept -> size_t { return std::hash<FONativeRefObject> {}(NativeApi::Detail::RefObjectAccess::GetHandle(object)); }
 };

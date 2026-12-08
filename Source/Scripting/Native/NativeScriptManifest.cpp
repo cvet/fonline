@@ -88,6 +88,11 @@ auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, st
 
 auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
 {
+    // A RefType object crosses alone: containers and mutable slots would hand references over implicitly
+    if (type.Kind != ComplexTypeKind::Callback && (type.BaseType.IsRefType || (type.KeyType.has_value() && type.KeyType->IsRefType))) {
+        return type.Kind == ComplexTypeKind::Simple && !type.IsMutable && IsNativeScriptAbiRefType(type.BaseType);
+    }
+
     switch (type.Kind) {
     case ComplexTypeKind::Simple:
     case ComplexTypeKind::Array:
@@ -103,9 +108,13 @@ auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noe
         for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
             const ComplexTypeDesc& arg {(*type.CallbackArgs)[i]};
 
-            // The first entry is the return type, which is undefined for void
+            // The first entry is the return type, which is undefined for void; a library function returns no RefType
+            // object, as nothing would own the reference it hands back
             if (i == 0 && !IsTypeDefined(arg)) {
                 continue;
+            }
+            if (i == 0 && arg.BaseType.IsRefType) {
+                return false;
             }
             if (!IsNativeScriptAbiType(arg, false) || arg.IsMutable) {
                 return false;
@@ -141,8 +150,28 @@ auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool
 {
     return std::ranges::all_of(call.Args, [](const ArgDesc& arg) {
         const BaseTypeDesc& base {arg.Type.BaseType};
-        return !arg.Type.IsMutable && arg.Type.Kind != ComplexTypeKind::Callback && IsNativeScriptCallType(arg.Type, false) && !base.IsEntity && !base.IsEntityProto && !base.IsFixedType;
+        return !arg.Type.IsMutable && arg.Type.Kind != ComplexTypeKind::Callback && IsNativeScriptCallType(arg.Type, false) && !base.IsEntity && !base.IsEntityProto && !base.IsFixedType && !base.IsRefType;
     });
+}
+
+auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    if (!type.IsRefType || !type.RefType || type.RefType->FieldsRegistrar) {
+        return false;
+    }
+
+    return FindNativeScriptRefTypeMethod(*type.RefType, "__AddRef") && FindNativeScriptRefTypeMethod(*type.RefType, "__Release");
+}
+
+auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>
+{
+    for (const MethodDesc& method : ref_type.Methods) {
+        if (method.Name == name) {
+            return &method;
+        }
+    }
+
+    return nullptr;
 }
 
 auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string
@@ -362,8 +391,8 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
 
             ComplexTypeDesc prop_type {MakeNativeScriptPropertyType(prop.as_ptr())};
 
-            // A property stores prototypes and fixed types by name, but holds no reference to a live entity
-            if (!IsNativeScriptAbiType(prop_type, false) || (prop_type.BaseType.IsEntity && !prop_type.BaseType.IsEntityProto)) {
+            // A property stores prototypes and fixed types by name, but holds no reference to a live entity or object
+            if (!IsNativeScriptAbiType(prop_type, false) || (prop_type.BaseType.IsEntity && !prop_type.BaseType.IsEntityProto) || prop_type.BaseType.IsRefType) {
                 continue;
             }
 
@@ -423,6 +452,54 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         }
     }
 
+    // Engine RefTypes follow, sorted by name; their methods join the method list, apart from reference counting and
+    // the factory, which have their own entries
+    vector<pair<string, ptr<const RefTypeDesc>>> ref_types {};
+
+    for (const auto& [type_name, ref_type] : meta.GetRefTypes()) {
+        ref_types.emplace_back(type_name, &ref_type);
+    }
+
+    std::ranges::sort(ref_types, {}, [](const auto& entry) -> const string& { return entry.first; });
+
+    for (const auto& [type_name, ref_type] : ref_types) {
+        nptr<const MethodDesc> add_ref {FindNativeScriptRefTypeMethod(*ref_type, "__AddRef")};
+        nptr<const MethodDesc> release {FindNativeScriptRefTypeMethod(*ref_type, "__Release")};
+
+        if (ref_type->FieldsRegistrar || !add_ref || !release) {
+            continue;
+        }
+
+        NativeScriptManifestRefType entry {.Desc = ref_type, .AddRef = add_ref.as_ptr(), .Release = release.as_ptr(), .Factory = FindNativeScriptRefTypeMethod(*ref_type, "__Factory")};
+        entry.Id = numeric_cast<int32_t>(manifest.RefTypes.size());
+        entry.Name = type_name;
+        MixManifestHash(hash, "reftype");
+        MixManifestHash(hash, entry.Name);
+        MixManifestHash(hash, numeric_cast<uint64_t>(entry.Factory ? 1 : 0));
+        manifest.RefTypes.emplace_back(std::move(entry));
+
+        for (size_t method_index {0}; method_index < ref_type->Methods.size(); method_index++) {
+            const MethodDesc& method {ref_type->Methods[method_index]};
+
+            if (method.Name.starts_with("__") || !IsNativeScriptAbiMethod(method)) {
+                continue;
+            }
+
+            NativeScriptManifestMethod method_entry {.Method = &method};
+            method_entry.Id = numeric_cast<int32_t>(manifest.Methods.size());
+            method_entry.Owner = type_name;
+            method_entry.OwnerIndex = method_index;
+            method_entry.OnRefType = true;
+            MixManifestHash(hash, "refmethod");
+            MixManifestHash(hash, method_entry.Owner);
+            MixManifestHash(hash, method.Name);
+            MixManifestHash(hash, numeric_cast<uint64_t>((method.Getter ? 1 : 0) | (method.Setter ? 2 : 0)));
+            MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
+            MixManifestHash(hash, MakeArgsSignature(method.Args));
+            manifest.Methods.emplace_back(std::move(method_entry));
+        }
+    }
+
     auto append_remote_calls {[&](ptr<const unordered_map<hstring, RemoteCallDesc>> calls, bool inbound) {
         vector<pair<string, ptr<const RemoteCallDesc>>> sorted_calls {};
 
@@ -473,6 +550,9 @@ static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
 {
     if (type.IsPrimitive || type.IsEnum || type.IsString || type.IsHashedString || type.IsFixedType || type.IsEntityProto || type.IsEntity) {
         return true;
+    }
+    if (type.IsRefType) {
+        return IsNativeScriptAbiRefType(type);
     }
     // A value type without fields has no wire representation the library could mirror
     if (type.IsStruct && type.StructLayout && !type.StructLayout->Fields.empty()) {

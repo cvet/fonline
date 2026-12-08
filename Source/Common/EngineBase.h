@@ -69,6 +69,7 @@ public:
     [[nodiscard]] auto GetGameSettings() const noexcept -> const auto& { return _gameSettings; }
     [[nodiscard]] auto CheckMigrationRule(hstring rule_name, hstring extra_info, hstring target) const noexcept -> optional<hstring> override;
     [[nodiscard]] auto GetStructLayouts() const noexcept -> const auto& { return _structLayouts; }
+    [[nodiscard]] auto GetRefTypes() const noexcept -> const auto& { return _refTypes; }
     [[nodiscard]] auto GetAllProtos() const noexcept -> const auto& { return _protoMngr.GetAllProtos(); }
     [[nodiscard]] auto GetProtoItems() const noexcept -> const auto& { return _protoMngr.GetProtoItems(); }
     [[nodiscard]] auto GetProtoCritters() const noexcept -> const auto& { return _protoMngr.GetProtoCritters(); }

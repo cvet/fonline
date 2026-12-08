@@ -85,7 +85,7 @@ private:
         alignas(std::max_align_t) uint8_t Bytes[sizeof(uint64_t) * 2] {};
     };
 
-    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
+    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
 
     static constexpr size_t INLINE_SLOTS {8};
 
@@ -93,6 +93,7 @@ private:
     auto MakeSimpleOutput(const BaseTypeDesc& type) -> ptr<void>;
     auto AllocateBytes(size_t size) -> ptr<uint8_t>;
     auto AllocateHandle(nptr<Entity> entity) -> ptr<void>;
+    auto AllocateRefObject(nptr<void> object) -> ptr<void>;
     void DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination);
 
     ptr<hash_resolver> _hashes;
@@ -117,6 +118,9 @@ void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& typ
 
 // Entities, prototypes and fixed-type references travel as entity handles in calls, events and callbacks
 auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool;
+
+// Runs a RefType export that takes only the object, as reference counting does
+void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object);
 
 FO_END_NAMESPACE
 

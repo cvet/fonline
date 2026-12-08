@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 8u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 9u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -25,6 +25,9 @@ extern "C" {
 
 // Engine entity handle; a handle the library keeps beyond one call holds a reference through AddEntityRef
 typedef struct FONativeEntityOpaque* FONativeEntity;
+
+// Object of an engine RefType; a handle the library keeps beyond one call holds a reference through AddRefObjectRef
+typedef struct FONativeRefObjectOpaque* FONativeRefObject;
 
 // Engine script function descriptor. One the library creates stays valid until the library releases it, and an
 // engine-held copy keeps it running beyond that; one the library finds or receives is not released
@@ -113,6 +116,13 @@ typedef struct FONativeScriptHostApi
 
     // Writes the return value, then the mutable arguments in declaration order
     int32_t (*CallMethod)(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result);
+
+    // `ref_type_id` indexes the manifest RefTypes; a created object carries a reference the library adopts
+    void (*AddRefObjectRef)(void* host, int32_t ref_type_id, FONativeRefObject object);
+    void (*ReleaseRefObjectRef)(void* host, int32_t ref_type_id, FONativeRefObject object);
+    int32_t (*CreateRefObject)(void* host, int32_t ref_type_id, FONativeRefObject* object);
+    // A method of a RefType object; results as CallMethod writes them
+    int32_t (*CallRefObjectMethod)(void* host, int32_t method_id, FONativeRefObject self, FONativeBuffer args, FONativeSink* result);
 
     // Arguments of an entity event start with the owner entity; a global event passes only its declared arguments
     int32_t (*SubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription);

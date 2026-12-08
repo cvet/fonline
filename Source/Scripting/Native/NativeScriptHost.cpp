@@ -19,6 +19,7 @@ static constexpr size_t VALUE_BUFFER_RESERVE {0};
 static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity;
 static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> vector<uint8_t>;
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>;
+static auto FromRefObjectHandle(FONativeRefObject handle) noexcept -> nptr<void>;
 static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>;
 static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>;
 static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<ScriptFuncDesc>;
@@ -52,6 +53,10 @@ static auto HostSetPropertyGetter(void* host, int32_t property_id, FONativeCallb
 static auto HostAddPropertySetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostAddPropertyPostSetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
+static void HostAddRefObjectRef(void* host, int32_t ref_type_id, FONativeRefObject object) noexcept;
+static void HostReleaseRefObjectRef(void* host, int32_t ref_type_id, FONativeRefObject object) noexcept;
+static auto HostCreateRefObject(void* host, int32_t ref_type_id, FONativeRefObject* object) noexcept -> int32_t;
+static auto HostCallRefObjectMethod(void* host, int32_t method_id, FONativeRefObject self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
 static auto HostSubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription) noexcept -> int32_t;
 static auto HostUnsubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription) noexcept -> int32_t;
 static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped, FONativeSink* mutable_args) noexcept -> int32_t;
@@ -179,6 +184,10 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.AddPropertySetter = &HostAddPropertySetter;
     _api.AddPropertyPostSetter = &HostAddPropertyPostSetter;
     _api.CallMethod = &HostCallMethod;
+    _api.AddRefObjectRef = &HostAddRefObjectRef;
+    _api.ReleaseRefObjectRef = &HostReleaseRefObjectRef;
+    _api.CreateRefObject = &HostCreateRefObject;
+    _api.CallRefObjectMethod = &HostCallRefObjectMethod;
     _api.SubscribeEvent = &HostSubscribeEvent;
     _api.UnsubscribeEvent = &HostUnsubscribeEvent;
     _api.FireEvent = &HostFireEvent;
@@ -489,18 +498,61 @@ void NativeScriptHost::AddPropertyPostSetter(int32_t property_id, shared_ptr<Nat
 auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>
 {
     const NativeScriptManifestMethod& entry {ResolveMethod(method_id)};
-    const MethodDesc& method {*entry.Method};
-    FO_VERIFY_AND_THROW(method.Call, "Native script method has no implementation", entry.Owner, method.Name);
-    FO_VERIFY_AND_THROW(self, "Native script method target is null", entry.Owner, method.Name);
-    FO_VERIFY_AND_THROW(method.Args.size() + 1 <= MAX_CALL_ARGS, "Native script method has too many arguments", entry.Owner, method.Name);
+    FO_VERIFY_AND_THROW(!entry.OnRefType, "Native script method belongs to a RefType", entry.Owner, entry.Method->Name);
+    FO_VERIFY_AND_THROW(self, "Native script method target is null", entry.Owner, entry.Method->Name);
 
     self->ValidateAccess();
 
+    nptr<Entity> self_slot {self};
+    return InvokeMethod(entry, make_ptr(self_slot.get_pp()).void_cast(), args);
+}
+
+void NativeScriptHost::AddRefObjectRef(int32_t ref_type_id, ptr<void> object)
+{
+    CallNativeScriptRefObjectMethod(*ResolveRefType(ref_type_id).AddRef, object);
+}
+
+void NativeScriptHost::ReleaseRefObjectRef(int32_t ref_type_id, ptr<void> object)
+{
+    CallNativeScriptRefObjectMethod(*ResolveRefType(ref_type_id).Release, object);
+}
+
+auto NativeScriptHost::CreateRefObject(int32_t ref_type_id) -> ptr<void>
+{
+    const NativeScriptManifestRefType& entry {ResolveRefType(ref_type_id)};
+    FO_VERIFY_AND_THROW(entry.Factory, "Native script RefType has no factory", entry.Name);
+    FO_VERIFY_AND_THROW(entry.Factory->Call, "Native script RefType factory has no implementation", entry.Name);
+
+    // The factory returns the object with its first reference
+    nptr<void> object {};
+    FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
+    call.RetData = make_ptr(object.get_pp()).void_cast();
+    entry.Factory->Call(call);
+
+    FO_VERIFY_AND_THROW(object, "Native script RefType factory returned null", entry.Name);
+    return object.as_ptr();
+}
+
+auto NativeScriptHost::CallRefObjectMethod(int32_t method_id, nptr<void> self, const_span<uint8_t> args) -> vector<uint8_t>
+{
+    const NativeScriptManifestMethod& entry {ResolveMethod(method_id)};
+    FO_VERIFY_AND_THROW(entry.OnRefType, "Native script method belongs to an entity", entry.Owner, entry.Method->Name);
+    FO_VERIFY_AND_THROW(self, "Native script method target is null", entry.Owner, entry.Method->Name);
+
+    nptr<void> self_slot {self};
+    return InvokeMethod(entry, make_ptr(self_slot.get_pp()).void_cast(), args);
+}
+
+auto NativeScriptHost::InvokeMethod(const NativeScriptManifestMethod& entry, ptr<void> self_slot, const_span<uint8_t> args) -> vector<uint8_t>
+{
+    const MethodDesc& method {*entry.Method};
+    FO_VERIFY_AND_THROW(method.Call, "Native script method has no implementation", entry.Owner, method.Name);
+    FO_VERIFY_AND_THROW(method.Args.size() + 1 <= MAX_CALL_ARGS, "Native script method has too many arguments", entry.Owner, method.Name);
+
     NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
     data_reader reader {args};
-    nptr<Entity> self_slot {self};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
-    args_data.emplace_back(make_ptr(self_slot.get_pp()).void_cast());
+    args_data.emplace_back(self_slot);
 
     for (const ArgDesc& arg : method.Args) {
         args_data.emplace_back(storage.Decode(reader, arg.Type));
@@ -522,8 +574,8 @@ auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_sp
 
     if (IsTypeDefined(method.Ret)) {
         // A PassOwnership export already hands over the reference the library adopts
-        bool passes_entity {method.PassOwnership && method.Ret.Kind == ComplexTypeKind::Simple && IsNativeScriptHandleType(method.Ret.BaseType)};
-        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), method.Ret, *call.Accessor, !passes_entity);
+        bool passes_reference {method.PassOwnership && method.Ret.Kind == ComplexTypeKind::Simple && (IsNativeScriptHandleType(method.Ret.BaseType) || method.Ret.BaseType.IsRefType)};
+        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), method.Ret, *call.Accessor, !passes_reference);
     }
 
     for (size_t i {0}; i < method.Args.size(); i++) {
@@ -904,6 +956,13 @@ auto NativeScriptHost::ResolveMethod(int32_t method_id) const -> const NativeScr
     return _manifest.Methods[numeric_cast<size_t>(method_id)];
 }
 
+auto NativeScriptHost::ResolveRefType(int32_t ref_type_id) const -> const NativeScriptManifestRefType&
+{
+    FO_VERIFY_AND_THROW(ref_type_id >= 0 && numeric_cast<size_t>(ref_type_id) < _manifest.RefTypes.size(), "Native script RefType id is out of range", ref_type_id);
+
+    return _manifest.RefTypes[numeric_cast<size_t>(ref_type_id)];
+}
+
 auto NativeScriptHost::ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&
 {
     FO_VERIFY_AND_THROW(event_id >= 0 && numeric_cast<size_t>(event_id) < _manifest.Events.size(), "Native script event id is out of range", event_id);
@@ -963,6 +1022,11 @@ static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> 
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>
 {
     return reinterpret_cast<Entity*>(handle);
+}
+
+static auto FromRefObjectHandle(FONativeRefObject handle) noexcept -> nptr<void>
+{
+    return static_cast<void*>(handle);
 }
 
 static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>
@@ -1215,6 +1279,40 @@ static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self_en
         CheckSink(result);
 
         vector<uint8_t> output {self->CallMethod(method_id, FromEntityHandle(self_entity), ToBytes(args))};
+        WriteSink(result, output);
+    });
+}
+
+// Reference counting has no error channel, so a failure, such as a foreign type id, goes to the exception report
+static void HostAddRefObjectRef(void* host, int32_t ref_type_id, FONativeRefObject object) noexcept
+{
+    if (nptr<void> target {FromRefObjectHandle(object)}; target) {
+        safe_call([&] { ResolveHost(host)->AddRefObjectRef(ref_type_id, target.as_ptr()); });
+    }
+}
+
+static void HostReleaseRefObjectRef(void* host, int32_t ref_type_id, FONativeRefObject object) noexcept
+{
+    if (nptr<void> target {FromRefObjectHandle(object)}; target) {
+        safe_call([&] { ResolveHost(host)->ReleaseRefObjectRef(ref_type_id, target.as_ptr()); });
+    }
+}
+
+static auto HostCreateRefObject(void* host, int32_t ref_type_id, FONativeRefObject* object) noexcept -> int32_t
+{
+    // The output is checked first, so a created object always reaches the library
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(object != nullptr, "Native script object output is null");
+        *object = reinterpret_cast<FONativeRefObject>(self->CreateRefObject(ref_type_id).as_uintptr());
+    });
+}
+
+static auto HostCallRefObjectMethod(void* host, int32_t method_id, FONativeRefObject self_object, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        CheckSink(result);
+
+        vector<uint8_t> output {self->CallRefObjectMethod(method_id, FromRefObjectHandle(self_object), ToBytes(args))};
         WriteSink(result, output);
     });
 }

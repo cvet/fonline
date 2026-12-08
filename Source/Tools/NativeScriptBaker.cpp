@@ -25,10 +25,12 @@ constexpr array<string_view, 3> NATIVE_SCRIPT_RUNTIME_ROLES {"Server", "Client",
 constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "NativeScriptSdk.h", "NativeScriptSdkDeps.h"};
 
 // Names the SDK declares in namespace NativeApi, plus the generated role services
-constexpr auto NATIVE_SCRIPT_RESERVED_TYPE_NAMES {std::to_array<string_view>({"Detail", "Entity", "EntityEvent", "EventPriority", "EventResult", "GlobalEvent", "HString", "ModuleContext", "ScriptError", "ScriptFunc", "Settings"})};
+constexpr auto NATIVE_SCRIPT_RESERVED_TYPE_NAMES {std::to_array<string_view>({"Detail", "Entity", "EntityEvent", "EventPriority", "EventResult", "GlobalEvent", "HString", "ModuleContext", "RefObject", "ScriptError", "ScriptFunc", "Settings"})};
 
 // Public members of NativeApi::Entity and its injected class name, which a generated member of the same name would hide
 constexpr auto NATIVE_SCRIPT_ENTITY_MEMBER_NAMES {std::to_array<string_view>({"Entity", "GetId", "GetName", "GetProtoId", "GetTypeName", "IsDestroyed", "IsDestroying"})};
+// The same for NativeApi::RefObject and the type identifier of a generated RefType class
+constexpr auto NATIVE_SCRIPT_REF_OBJECT_MEMBER_NAMES {std::to_array<string_view>({"RefObject", "RefTypeId"})};
 
 // Engine value types whose arithmetic the generated API mirrors: componentwise vectors and time values
 constexpr auto NATIVE_SCRIPT_VECTOR_VALUE_TYPES {std::to_array<string_view>({"fpos", "fsize", "ipos", "ipos16", "ipos8", "isize"})};
@@ -47,6 +49,8 @@ struct NativeScriptClassText
     vector<string> Definitions {};
     unordered_set<string> Signatures {};
     unordered_set<string> CallableNames {};
+    // Set for a RefType object class, which derives from RefObject rather than Entity
+    optional<int32_t> RefTypeId {};
 };
 
 static auto MakeCppIdentifier(string_view name) -> string;
@@ -705,7 +709,7 @@ static auto MakeCppBaseType(const BaseTypeDesc& type, bool in_property) -> strin
     if (type.IsEntityProto || type.IsFixedType) {
         return in_property ? "NativeApi::HString" : strex("NativeApi::{}", MakeCppIdentifier(type.Name)).str();
     }
-    if (type.IsEntity) {
+    if (type.IsEntity || type.IsRefType) {
         return strex("NativeApi::{}", MakeCppIdentifier(type.Name)).str();
     }
 
@@ -837,6 +841,10 @@ static auto JoinCppParamTypes(const vector<ArgDesc>& args) -> string
 
 static auto IsEntityMemberName(const NativeScriptClassText& cls, string_view name) -> bool
 {
+    if (cls.RefTypeId.has_value()) {
+        return std::ranges::find(NATIVE_SCRIPT_REF_OBJECT_MEMBER_NAMES, name) != NATIVE_SCRIPT_REF_OBJECT_MEMBER_NAMES.end() || name == MakeCppIdentifier(cls.Name);
+    }
+
     return std::ranges::find(NATIVE_SCRIPT_ENTITY_MEMBER_NAMES, name) != NATIVE_SCRIPT_ENTITY_MEMBER_NAMES.end() || name == MakeCppIdentifier(cls.Name);
 }
 
@@ -846,7 +854,7 @@ static void AddMember(NativeScriptClassText& cls, string_view name, string_view 
     string signature {strex("{}({})", name, param_types).str()};
 
     if (IsEntityMemberName(cls, name)) {
-        throw NativeScriptBakerException("Generated member would hide a NativeApi::Entity member or the class name", cls.Name, signature);
+        throw NativeScriptBakerException("Generated member would hide a NativeApi::Entity or RefObject member or the class name", cls.Name, signature);
     }
     if (!cls.Signatures.emplace(signature).second) {
         throw NativeScriptBakerException("Generated members of one class share a signature", cls.Name, signature);
@@ -1168,6 +1176,10 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         add_class(type_name.as_str(), "Fixed type entry");
     }
 
+    for (const NativeScriptManifestRefType& ref_type : manifest.RefTypes) {
+        add_class(ref_type.Name, "Engine RefType object").RefTypeId = ref_type.Id;
+    }
+
     // Methods and events keep their engine names, so property accessors learn them first
     for (const NativeScriptManifestMethod& entry : manifest.Methods) {
         classes.at(MakeCppIdentifier(entry.Owner)).CallableNames.emplace(MakeCppIdentifier(entry.Method->Name));
@@ -1214,15 +1226,27 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         const MethodDesc& method {*entry.Method};
         NativeScriptClassText& cls {classes.at(MakeCppIdentifier(entry.Owner))};
         string cpp_name {MakeCppIdentifier(cls.Name)};
-        string method_name {MakeCppIdentifier(method.Name)};
+        // A RefType field comes as a getter and a setter export named after the field, while an entity method keeps
+        // its name even when the managed API shows it as a property
+        bool is_field_getter {entry.OnRefType && method.Getter};
+        bool is_field_setter {entry.OnRefType && method.Setter};
+        string_view accessor_prefix {is_field_getter ? "Get" : is_field_setter ? "Set" : ""};
+        string method_name {strex("{}{}", accessor_prefix, MakeCppIdentifier(method.Name)).str()};
 
         AddMember(cls, method_name, JoinCppParamTypes(method.Args));
 
         auto [params, call_args] {MakeCppParams(method.Args, true, "")};
         string ret {MakeCppType(method.Ret, false)};
-        string call {strex("Detail::CallMethod<{}>(*this, {}{}{})", ret, entry.Id, call_args.empty() ? "" : ", ", call_args).str()};
+        string_view call_func {entry.OnRefType ? "CallRefObjectMethod" : "CallMethod"};
+        string call {strex("Detail::{}<{}>(*this, {}{}{})", call_func, ret, entry.Id, call_args.empty() ? "" : ", ", call_args).str()};
 
-        cls.Operations.emplace_back(strex("        auto {}({}) const -> {};\n", method_name, params, ret).str());
+        if (is_field_getter) {
+            cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}({}) const -> {};\n", method_name, params, ret).str());
+        }
+        else {
+            cls.Operations.emplace_back(strex("        auto {}({}) const -> {};\n", method_name, params, ret).str());
+        }
+
         cls.Definitions.emplace_back(strex("    inline auto {}::{}({}) const -> {}\n    {{\n        {}{};\n    }}\n\n", cpp_name, method_name, params, ret, ret == "void" ? "" : "return ", call).str());
     }
 
@@ -1329,13 +1353,21 @@ static void AppendClass(string& out, const NativeScriptClassText& cls)
 {
     string cpp_name {MakeCppIdentifier(cls.Name)};
 
+    string_view base {cls.RefTypeId.has_value() ? "RefObject" : "Entity"};
+    string_view base_arg {cls.RefTypeId.has_value() ? "object" : "entity"};
+
     out += strex("    // {}\n", cls.Comment).str();
-    out += strex("    class {} : public Entity\n", cpp_name).str();
+    out += strex("    class {} : public {}\n", cpp_name, base).str();
     out += "    {\n";
     out += "    public:\n";
+
+    if (cls.RefTypeId.has_value()) {
+        out += strex("        static constexpr int32_t RefTypeId {{{}}};\n\n", *cls.RefTypeId).str();
+    }
+
     out += strex("        {}() noexcept = default;\n", cpp_name).str();
-    out += strex("        explicit {}(Entity entity) noexcept :\n", cpp_name).str();
-    out += "            Entity {std::move(entity)}\n";
+    out += strex("        explicit {}({} {}) noexcept :\n", cpp_name, base, base_arg).str();
+    out += strex("            {} {{std::move({})}}\n", base, base_arg).str();
     out += "        {\n";
     out += "        }\n";
 
@@ -1449,6 +1481,17 @@ static void AppendModuleContext(string& out, string& definitions, const NativeSc
 
         out += "        [[nodiscard]] auto GetSettings() const noexcept -> Settings;\n";
         definitions += "    inline auto ModuleContext::GetSettings() const noexcept -> Settings\n    {\n        return Settings {GetInstance()};\n    }\n\n";
+    }
+
+    // A RefType with a factory creates its objects here, each with the reference the caller keeps
+    for (const NativeScriptManifestRefType& ref_type : manifest.RefTypes) {
+        if (!ref_type.Factory) {
+            continue;
+        }
+
+        string name {MakeCppIdentifier(ref_type.Name)};
+        out += strex("        [[nodiscard]] auto Create{}() const -> {};\n", name, name).str();
+        definitions += strex("    inline auto ModuleContext::Create{}() const -> {}\n    {{\n        return {} {{CreateRefObject({}::RefTypeId)}};\n    }}\n\n", name, name, name, name).str();
     }
 
     for (const NativeScriptManifestRemoteCall& call : manifest.RemoteCalls) {

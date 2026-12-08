@@ -65,6 +65,11 @@ static auto NativeScriptHandleToPointer(uint64_t handle) -> nptr<T>
     return cast_from_void<T*>(reinterpret_cast<void*>(numeric_cast<uintptr_t>(handle)));
 }
 
+static auto NativeScriptHandleToObject(uint64_t handle) -> nptr<void>
+{
+    return nptr<void> {reinterpret_cast<void*>(numeric_cast<uintptr_t>(handle))};
+}
+
 auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>
 {
     return &NATIVE_SCRIPT_DATA_ACCESSOR;
@@ -73,6 +78,17 @@ auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>
 auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool
 {
     return type.IsEntity || type.IsEntityProto || type.IsFixedType;
+}
+
+void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object)
+{
+    FO_VERIFY_AND_THROW(method.Call, "Native script RefType method has no implementation", method.Name);
+
+    nptr<void> self_slot {object};
+    array<ptr<void>, 1> args_data {make_ptr(self_slot.get_pp()).void_cast()};
+    FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
+    call.ArgsData = args_data;
+    method.Call(call);
 }
 
 auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>
@@ -250,6 +266,11 @@ auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeD
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
     }
+    // The library keeps its reference for the whole call, so the engine borrows the object
+    if (type.IsRefType) {
+        FO_VERIFY_AND_THROW(IsNativeScriptAbiRefType(type), "Native script RefType does not cross the library boundary", type.Name);
+        return AllocateRefObject(NativeScriptHandleToObject(reader.read<uint64_t>()));
+    }
     if (type.IsString) {
         int32_t length {reader.read<int32_t>()};
         FO_VERIFY_AND_THROW(length >= 0, "Native script string length is negative", length);
@@ -281,6 +302,9 @@ auto NativeScriptValueStorage::MakeSimpleOutput(const BaseTypeDesc& type) -> ptr
 {
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(nullptr);
+    }
+    if (type.IsRefType) {
+        return AllocateRefObject(nullptr);
     }
     if (type.IsString) {
         auto& str {std::get<string>(_items.emplace_back(string {}))};
@@ -329,6 +353,12 @@ auto NativeScriptValueStorage::AllocateHandle(nptr<Entity> entity) -> ptr<void>
     return make_ptr(slot.get_pp()).void_cast();
 }
 
+auto NativeScriptValueStorage::AllocateRefObject(nptr<void> object) -> ptr<void>
+{
+    auto& slot {std::get<nptr<void>>(_items.emplace_back(std::in_place_type<nptr<void>>, object))};
+    return make_ptr(slot.get_pp()).void_cast();
+}
+
 void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination)
 {
     FO_VERIFY_AND_THROW(type.StructLayout, "Native script value type has no layout", type.Name);
@@ -364,7 +394,21 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
         return;
     }
 
-    FO_VERIFY_AND_THROW(!type.IsRefType, "Native script reference types are not supported", type.Name);
+    // An encoded result hands the library a reference to the object, as with entities
+    if (type.IsRefType) {
+        FO_VERIFY_AND_THROW(IsNativeScriptAbiRefType(type), "Native script RefType does not cross the library boundary", type.Name);
+        nptr<void> object {NativeDataProvider::ReadTypedHandleSlot<void>(data)};
+
+        if (add_entity_refs && object) {
+            nptr<const MethodDesc> add_ref {FindNativeScriptRefTypeMethod(*type.RefType, "__AddRef")};
+            FO_VERIFY_AND_THROW(add_ref, "Native script RefType has no reference counting", type.Name);
+            CallNativeScriptRefObjectMethod(*add_ref, object.as_ptr());
+        }
+
+        writer.write<uint64_t>(numeric_cast<uint64_t>(object.as_uintptr()));
+        return;
+    }
+
     WriteRemoteCallSimple(writer, data, type, RemoteCallWireHooks {});
 }
 

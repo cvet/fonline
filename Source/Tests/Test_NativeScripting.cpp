@@ -34,6 +34,25 @@ namespace NativeScriptingTests
     {
         return "NativeTestKind";
     }
+
+    // Library view of the test RefType as the generator writes it, apart from the identifier: the generated constant
+    // comes from the manifest, which here also holds the RefTypes of the project, so the test assigns it
+    class SdkProbeCounter : public NativeApi::RefObject
+    {
+    public:
+        static inline int32_t RefTypeId {-1};
+
+        SdkProbeCounter() noexcept = default;
+        explicit SdkProbeCounter(NativeApi::RefObject object) noexcept :
+            NativeApi::RefObject {std::move(object)}
+        {
+        }
+    };
+
+    constexpr auto NativeTypeName(NativeApi::Detail::TypeTag<SdkProbeCounter> /*tag*/) noexcept -> std::string_view
+    {
+        return "NativeTestCounter";
+    }
 }
 
 FO_BEGIN_NAMESPACE
@@ -275,6 +294,91 @@ namespace NativeScriptingTests
         }
     };
 
+    class NativeTestCounter;
+
+    // Engine side of the test RefType: live objects and the one the engine keeps
+    struct CounterProbe
+    {
+        int32_t Alive {};
+        refcount_nptr<NativeTestCounter> Kept {};
+    };
+
+    inline auto GetCounterProbe() -> CounterProbe&
+    {
+        static CounterProbe probe {};
+        return probe;
+    }
+
+    class NativeTestCounter final : public refcounted<NativeTestCounter>
+    {
+    public:
+        NativeTestCounter() noexcept { GetCounterProbe().Alive++; }
+        NativeTestCounter(const NativeTestCounter&) = delete;
+        NativeTestCounter(NativeTestCounter&&) noexcept = delete;
+        auto operator=(const NativeTestCounter&) = delete;
+        auto operator=(NativeTestCounter&&) noexcept = delete;
+        ~NativeTestCounter() { GetCounterProbe().Alive--; }
+
+        [[nodiscard]] auto GetValue() const noexcept -> int32_t { return _value; }
+        void SetValue(int32_t value) noexcept { _value = value; }
+
+    private:
+        int32_t _value {};
+    };
+
+    inline auto ReadCounter(const FuncCallData& call) -> ptr<NativeTestCounter>
+    {
+        nptr<NativeTestCounter> counter {NativeDataProvider::ReadTypedHandleSlot<NativeTestCounter>(call.ArgsData[0])};
+        FO_VERIFY_AND_THROW(counter, "Test counter is null");
+        return counter.as_ptr();
+    }
+
+    // The engine RefType NativeTestCounter with a factory, a Value field and an Add method; the game keeps one
+    // counter through NativeTestKeepCounter and hands it out borrowed through NativeTestKeptCounter
+    inline void RegisterCounterRefType(ptr<EngineMetadata> meta)
+    {
+        meta->RegisterRefType("NativeTestCounter");
+
+        ComplexTypeDesc counter_type {meta->ResolveComplexType("NativeTestCounter")};
+        ComplexTypeDesc int_type {meta->ResolveComplexType("int32")};
+
+        meta->RegisterRefTypeMethods("NativeTestCounter",
+            {
+                MethodDesc {.Name = "__AddRef", .Call = [](FuncCallData& call) { ReadCounter(call)->addref(); }},
+                MethodDesc {.Name = "__Release", .Call = [](FuncCallData& call) { ReadCounter(call)->release(); }},
+                MethodDesc {.Name = "__Factory", .Ret = counter_type, .Call = [](FuncCallData& call) { NativeDataProvider::WriteTypedHandleSlot<NativeTestCounter>(call.RetData.as_ptr(), safe_alloc::make_refcounted<NativeTestCounter>().release_ownership()); }},
+                MethodDesc {.Name = "Value", .Ret = int_type, .Call = [](FuncCallData& call) { *call.RetData.as_ptr().reinterpret_as<int32_t>() = ReadCounter(call)->GetValue(); }, .Getter = true},
+                MethodDesc {.Name = "Value", .Args = {ArgDesc {.Name = "value", .Type = int_type}}, .Call = [](FuncCallData& call) { ReadCounter(call)->SetValue(*call.ArgsData[1].reinterpret_as<int32_t>()); }, .Setter = true},
+                MethodDesc {.Name = "Add", .Args = {ArgDesc {.Name = "amount", .Type = int_type}}, .Ret = int_type, .Call = [](FuncCallData& call) {
+                    ptr<NativeTestCounter> counter {ReadCounter(call)};
+                    counter->SetValue(counter->GetValue() + *call.ArgsData[1].reinterpret_as<int32_t>());
+                    *call.RetData.as_ptr().reinterpret_as<int32_t>() = counter->GetValue();
+                }},
+            });
+
+        meta->RegisterEntityMethod("Game", MethodDesc {.Name = "NativeTestKeepCounter", .Args = {ArgDesc {.Name = "counter", .Type = counter_type}}, .Call = [](FuncCallData& call) { GetCounterProbe().Kept = refcount_nptr<NativeTestCounter>::from_addref(NativeDataProvider::ReadTypedHandleSlot<NativeTestCounter>(call.ArgsData[1]).get()); }});
+        meta->RegisterEntityMethod("Game", MethodDesc {.Name = "NativeTestKeptCounter", .Ret = counter_type, .Call = [](FuncCallData& call) { NativeDataProvider::WriteTypedHandleSlot<NativeTestCounter>(call.RetData.as_ptr(), GetCounterProbe().Kept.get()); }});
+    }
+
+    class RefTypeTestEngine final : public BaseEngine
+    {
+    public:
+        RefTypeTestEngine(ptr<GlobalSettings> settings, const FileSystem& resources) :
+            BaseEngine(settings, FileSystem {}, [this, &resources] {
+                RegisterServerStubMetadata(this, &resources);
+                RegisterCounterRefType(this);
+            })
+        {
+        }
+    };
+
+    // Module state of the library function that keeps every counter it receives
+    struct CounterSeenState
+    {
+        NativeApi::ScriptFunc<void(::NativeScriptingTests::SdkProbeCounter)> Func {};
+        ::NativeScriptingTests::SdkProbeCounter Seen {};
+    };
+
     // A server library whose module declares NativeTestDeclared and binds its handler only when the probe asks
     inline auto InitRemoteCallProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
     {
@@ -404,6 +508,13 @@ TEST_CASE("NativeScriptManifest", "[native][scripting]")
 
         // An event with a mutable argument joins, as its handlers write the value back
         CHECK(std::ranges::any_of(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Event->Name == "OnNativeTestRef"; }));
+
+        // Engine RefTypes join with their methods, apart from reference counting
+        auto time_event_context {std::ranges::find(manifest.RefTypes, string {"TimeEventContext"}, &NativeScriptManifestRefType::Name)};
+        REQUIRE(time_event_context != manifest.RefTypes.end());
+        CHECK_FALSE(time_event_context->Factory);
+        CHECK(std::ranges::any_of(manifest.Methods, [](const NativeScriptManifestMethod& entry) { return entry.OnRefType && entry.Owner == "TimeEventContext" && entry.Method->Name == "GetId"; }));
+        CHECK_FALSE(std::ranges::any_of(manifest.Methods, [](const NativeScriptManifestMethod& entry) { return entry.Method->Name.starts_with("__"); }));
     }
 
     SECTION("Fixed types follow the entity types, holder entries keep their target and engine links stay read-only")
@@ -513,6 +624,13 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
 
         // A mutable event argument is a reference that handlers change and the firing code reads back
         CHECK(api.find("[[nodiscard]] auto OnNativeTestRef() const -> GlobalEvent<int32_t, std::string&>;") != string::npos);
+
+        // An engine RefType is a reference-counted object class whose methods call through its own entry
+        CHECK(api.find("class TimeEventContext : public RefObject") != string::npos);
+        CHECK(api.find("static constexpr int32_t RefTypeId {") != string::npos);
+        CHECK(api.find("auto GetId() const -> uint32_t;") != string::npos);
+        CHECK(api.find("Detail::CallRefObjectMethod<uint32_t>(*this, ") != string::npos);
+        CHECK(api.find("NativeApi::TimeEventContext)>& func") != string::npos);
 
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
@@ -1021,6 +1139,122 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
         std::string label {"x"};
         CHECK(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, -1, label));
         CHECK(label == "x-1");
+    }
+}
+
+TEST_CASE("NativeScriptRefTypes", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RefTypeTestEngine engine {&settings, resources};
+    NativeScriptingTests::CounterProbe& probe {NativeScriptingTests::GetCounterProbe()};
+    probe = {};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    auto counter_type {std::ranges::find(manifest.RefTypes, string {"NativeTestCounter"}, &NativeScriptManifestRefType::Name)};
+    REQUIRE(counter_type != manifest.RefTypes.end());
+    ::NativeScriptingTests::SdkProbeCounter::RefTypeId = counter_type->Id;
+    CHECK(counter_type->Factory);
+
+    auto find_method {[&](string_view owner, string_view name, bool getter, bool setter) -> int32_t {
+        auto it {std::ranges::find_if(manifest.Methods, [&](const NativeScriptManifestMethod& entry) { return entry.Owner == owner && entry.Method->Name == name && entry.Method->Getter == getter && entry.Method->Setter == setter; })};
+        FO_VERIFY_AND_THROW(it != manifest.Methods.end(), "Test method is missing from the manifest", owner, name);
+        return it->Id;
+    }};
+
+    int32_t get_value {find_method("NativeTestCounter", "Value", true, false)};
+    int32_t set_value {find_method("NativeTestCounter", "Value", false, true)};
+    int32_t add {find_method("NativeTestCounter", "Add", false, false)};
+    int32_t keep {find_method("Game", "NativeTestKeepCounter", false, false)};
+    int32_t kept {find_method("Game", "NativeTestKeptCounter", false, false)};
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+
+    // The function keeps a copy of every counter it receives in the module state
+    FONativeScriptFunc seen_func {};
+    NativeScriptingTests::DirectLibrary library {api, [&seen_func](NativeApi::Detail::ContextBase& context) {
+        NativeScriptingTests::CounterSeenState& state {context.GetModuleState<NativeScriptingTests::CounterSeenState>()};
+        state.Func = context.MakeScriptFunc<void(::NativeScriptingTests::SdkProbeCounter)>("NativeProbe::CounterSeen", [context](const ::NativeScriptingTests::SdkProbeCounter& counter) { context.GetModuleState<NativeScriptingTests::CounterSeenState>().Seen = counter; });
+        seen_func = state.Func.GetHandle();
+    }};
+
+    ptr<NativeApi::Detail::InstanceState> instance {library.GetState()};
+    FONativeEntity game_handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &game_handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(instance.get(), game_handle)};
+
+    FONativeRefObject created {};
+    REQUIRE(api->CreateRefObject(api->Host, counter_type->Id, &created) == FO_NATIVE_SCRIPT_OK);
+    ::NativeScriptingTests::SdkProbeCounter counter {NativeApi::Detail::RefObjectAccess::Adopt(instance.get(), counter_type->Id, created)};
+    REQUIRE(probe.Alive == 1);
+
+    SECTION("Methods and field accessors reach the object, and copies share it")
+    {
+        NativeApi::Detail::CallRefObjectMethod<void>(counter, set_value, 5);
+        CHECK(NativeApi::Detail::CallRefObjectMethod<int32_t>(counter, add, 3) == 8);
+
+        ::NativeScriptingTests::SdkProbeCounter copy {counter};
+        CHECK(copy == counter);
+        CHECK(NativeApi::Detail::CallRefObjectMethod<int32_t>(copy, get_value) == 8);
+
+        counter = {};
+        CHECK(probe.Alive == 1);
+        copy = {};
+        CHECK(probe.Alive == 0);
+    }
+
+    SECTION("An argument is lent to the engine, which keeps its own reference, and a result carries one to the library")
+    {
+        NativeApi::Detail::CallRefObjectMethod<void>(counter, set_value, 11);
+        NativeApi::Detail::CallMethod<void>(game, keep, counter);
+        counter = {};
+        CHECK(probe.Alive == 1);
+
+        auto back {NativeApi::Detail::CallMethod<::NativeScriptingTests::SdkProbeCounter>(game, kept)};
+        CHECK(NativeApi::Detail::CallRefObjectMethod<int32_t>(back, get_value) == 11);
+
+        probe.Kept = nullptr;
+        CHECK(probe.Alive == 1);
+        back = {};
+        CHECK(probe.Alive == 0);
+    }
+
+    SECTION("A library function receives a lent object and keeps it through its own reference")
+    {
+        ptr<ScriptFuncDesc> seen {reinterpret_cast<ScriptFuncDesc*>(seen_func)};
+        ScriptFunc<void, ptr<NativeScriptingTests::NativeTestCounter>> engine_func {unique_del_nptr<ScriptFuncDesc> {host.GetScriptFuncs().Share(seen)}};
+        nptr<NativeScriptingTests::NativeTestCounter> engine_counter {reinterpret_cast<NativeScriptingTests::NativeTestCounter*>(NativeApi::Detail::RefObjectAccess::GetHandle(counter))};
+
+        NativeApi::Detail::CallRefObjectMethod<void>(counter, set_value, 21);
+        CHECK(engine_func.Call(engine_counter.as_ptr()));
+        counter = {};
+        CHECK(probe.Alive == 1);
+
+        ::NativeScriptingTests::SdkProbeCounter& kept_counter {instance->GetModuleState<NativeScriptingTests::CounterSeenState>().Seen};
+        CHECK(NativeApi::Detail::CallRefObjectMethod<int32_t>(kept_counter, get_value) == 21);
+        kept_counter = {};
+        CHECK(probe.Alive == 0);
+    }
+
+    SECTION("The generated class names field accessors after the field and the context creates objects of a factory")
+    {
+        string generated {GenerateNativeScriptApi(engine, manifest)};
+
+        CHECK(generated.find("class NativeTestCounter : public RefObject") != string::npos);
+        CHECK(generated.find("[[nodiscard]] auto GetValue() const -> int32_t;") != string::npos);
+        CHECK(generated.find("auto SetValue(const int32_t& value) const -> void;") != string::npos);
+        CHECK(generated.find("auto Add(const int32_t& amount) const -> int32_t;") != string::npos);
+        CHECK(generated.find("[[nodiscard]] auto CreateNativeTestCounter() const -> NativeTestCounter;") != string::npos);
+        CHECK(generated.find("auto NativeTestKeptCounter() const -> NativeApi::NativeTestCounter;") != string::npos);
+    }
+
+    SECTION("A container, a mutable slot or a library function result can't hold an object")
+    {
+        CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("NativeTestCounter[]"), false));
+        CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("callback(NativeTestCounter)"), true));
+        CHECK(IsNativeScriptAbiType(engine.ResolveComplexType("callback(void,NativeTestCounter)"), true));
     }
 }
 

@@ -98,6 +98,12 @@ public:
 
     auto CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
 
+    // A created object carries the reference the library adopts, as encoded objects in results do
+    void AddRefObjectRef(int32_t ref_type_id, ptr<void> object);
+    void ReleaseRefObjectRef(int32_t ref_type_id, ptr<void> object);
+    auto CreateRefObject(int32_t ref_type_id) -> ptr<void>;
+    auto CallRefObjectMethod(int32_t method_id, nptr<void> self, const_span<uint8_t> args) -> vector<uint8_t>;
+
     auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
     void UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, uint64_t subscription);
     auto FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent;
@@ -132,6 +138,8 @@ private:
     auto ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&;
     auto ResolveCallbackProperty(int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
+    auto ResolveRefType(int32_t ref_type_id) const -> const NativeScriptManifestRefType&;
+    auto InvokeMethod(const NativeScriptManifestMethod& entry, ptr<void> self_slot, const_span<uint8_t> args) -> vector<uint8_t>;
     auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
     auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;
     auto ResolveRemoteCall(int32_t remote_call_id, bool inbound) const -> const NativeScriptManifestRemoteCall&;

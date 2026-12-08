@@ -47,6 +47,8 @@ struct NativeScriptManifestMethod
     string Owner {};
     size_t OwnerIndex {};
     ptr<const MethodDesc> Method;
+    // A method of a RefType object rather than of an entity
+    bool OnRefType {};
 };
 
 struct NativeScriptManifestEvent
@@ -85,6 +87,17 @@ struct NativeScriptManifestHolderEntry
     hstring Entry {};
 };
 
+// An engine RefType whose objects the library holds through reference counting; the type exports these methods
+struct NativeScriptManifestRefType
+{
+    int32_t Id {};
+    string Name {};
+    ptr<const RefTypeDesc> Desc;
+    ptr<const MethodDesc> AddRef;
+    ptr<const MethodDesc> Release;
+    nptr<const MethodDesc> Factory {};
+};
+
 struct NativeScriptManifestRemoteCall
 {
     int32_t Id {};
@@ -106,6 +119,7 @@ struct NativeScriptManifest
     vector<NativeScriptManifestProperty> Properties {};
     vector<NativeScriptManifestMethod> Methods {};
     vector<NativeScriptManifestEvent> Events {};
+    vector<NativeScriptManifestRefType> RefTypes {};
     vector<NativeScriptManifestSetting> Settings {};
     vector<NativeScriptManifestRemoteCall> RemoteCalls {};
     vector<string> Enums {};
@@ -119,6 +133,9 @@ auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noe
 auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool;
 auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool;
 auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool;
+// An engine RefType crosses as a reference-counted object, a script RefType with fields does not
+auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool;
+auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>;
 
 // Metadata spelling of a type: `int32`, `string[]`, `hstring=>int32[]`, `callback(void,int32)`
 auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
