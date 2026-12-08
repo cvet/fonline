@@ -13,7 +13,8 @@ the endpoint of the [Agent Protocol](../agent-protocol.md) inside that process. 
 page is the embedding guide for game projects and native extensions. It covers the
 build option and its compile definitions, the `Agent.*` settings, which application
 owns the host and when it starts and stops, the execution contexts of tool calls,
-native registration, the `Game.Agent*` script API, embedded clients, tokens, audit,
+native registration, the `Game.Agent*` script API, managed `[AgentTool]`
+declarations, embedded clients, tokens, audit,
 and how to keep the host out of shipping clients. The wire contract itself is the
 [generated Agent Protocol reference](../../reference/agent-protocol/index.md); AI
 clients connect through the [agent MCP gateway](agent-mcp.md).
@@ -35,6 +36,8 @@ clients connect through the [agent MCP gateway](agent-mcp.md).
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Scripting/ClientGlobalScriptMethods.cpp`
 - `Source/Scripting/ServerGlobalScriptMethods.cpp`
+- `Source/Scripting/Managed/CoreScripts/AgentTools.cs`
+- `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Tests/Test_AgentHost.cpp`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/stages/CoreLibs.cmake`
@@ -285,6 +288,63 @@ void OnAgentPing(uint64 operationId, string argumentsJson)
 
 #endif
 ```
+
+## Declare tools with attributes in Managed C#
+
+A static method of a managed role assembly becomes a tool through `[AgentTool]`.
+The role is the assembly the method compiles into, so `#if CLIENT` or `#if SERVER`
+chooses it. `Initializator.Initialize` validates every declaration before the module
+initializers run, also in builds without the host, and registers the tools after
+them when `Game.AgentAvailable` is `true`.
+
+```csharp
+#if SERVER
+
+public static class ProjectAgentTools
+{
+    [AgentTool("project.online", Title = "Online players", Group = "project", ReadOnly = true, Idempotent = true)]
+    internal static int Online() => Game.GetOnlinePlayers().Count;
+
+    [AgentTool("project.log", AgentToolScope.Develop, Group = "project")]
+    internal static void Log([AgentToolArg("Line written to the server log")] string text) => Game.Log(text);
+
+    [AgentTool("project.disconnect_all", AgentToolScope.Operate, Destructive = true, SupportsDryRun = true)]
+    internal static int DisconnectAll(AgentToolCall call)
+    {
+        List<Player> players = Game.GetOnlinePlayers();
+
+        if (!call.DryRun) {
+            foreach (Player player in players) {
+                player.Disconnect();
+            }
+        }
+
+        return players.Count;
+    }
+}
+
+#endif
+```
+
+- `AgentToolAttribute(name, scope)` sets the scope, `Observe` by default, and the
+  descriptor fields `Title`, `Description`, `Group`, `ReadOnly`, `Destructive`,
+  `Idempotent` and `SupportsDryRun`.
+- Parameters build the input schema: `bool`, `string`, enums (their names),
+  `float`/`double` and integer types, whose range becomes `minimum`/`maximum`;
+  64-bit ranges stop at `2^53 - 1`. A parameter with a default value is optional,
+  and other arguments are refused. `[AgentToolArg(description)]` adds a description
+  and may narrow `Minimum`/`Maximum` inside the type range.
+- A parameter of type `AgentToolCall` receives the call instead of an argument:
+  `OperationId`, `Reason`, `TokenLabel`, `DryRun`, `ActorJson`,
+  `IsCancelRequested` and `ReportProgress`.
+- The return value is serialized with `System.Text.Json`; `void` gives `null`. A
+  `Task` or `Task<T>` keeps the operation running until it finishes.
+- `AgentToolException` fails the operation with its message as an expected outcome.
+  Any other exception fails it with its message and still reaches the script error
+  report.
+- Instance, generic and by-reference declarations, other parameter types,
+  `ValueTask`, bounds outside the type and duplicate names stop initialization with
+  `InvalidOperationException` naming the method.
 
 ## Embedded clients
 

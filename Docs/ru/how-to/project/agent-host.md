@@ -7,14 +7,14 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"b1a4af69080db6f6c3dccd2ab9f8503aa7ef8adb470fd0368c3826a66b6a00ff"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"d9d472de88c56f50c00f3705af971ba93cd7750edfa398c85a97072f01bb0d97"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
 проектов и native-расширений. Она описывает параметр сборки и его определения
 компиляции, настройки `Agent.*`, какое приложение владеет host и когда он
 запускается и останавливается, контексты выполнения вызовов tools, native-регистрацию,
-скриптовый API `Game.Agent*`, встроенные клиенты, токены, аудит и то, как не допустить
+скриптовый API `Game.Agent*`, managed-объявления `[AgentTool]`, встроенные клиенты, токены, аудит и то, как не допустить
 host в поставляемые клиенты. Сам wire-контракт описан в
 [сгенерированном справочнике Agent Protocol](../../reference/agent-protocol/index.md);
 ИИ-клиенты подключаются через [MCP gateway агентов](agent-mcp.md).
@@ -36,6 +36,8 @@ host в поставляемые клиенты. Сам wire-контракт о
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Scripting/ClientGlobalScriptMethods.cpp`
 - `Source/Scripting/ServerGlobalScriptMethods.cpp`
+- `Source/Scripting/Managed/CoreScripts/AgentTools.cs`
+- `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Tests/Test_AgentHost.cpp`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/stages/CoreLibs.cmake`
@@ -291,6 +293,63 @@ void OnAgentPing(uint64 operationId, string argumentsJson)
 
 #endif
 ```
+
+## Объявление tools атрибутами в Managed C#
+
+Статический метод managed-сборки роли становится tool через `[AgentTool]`. Роль —
+это сборка, в которую компилируется метод, поэтому её выбирают `#if CLIENT` или
+`#if SERVER`. `Initializator.Initialize` проверяет каждое объявление до запуска
+инициализаторов модулей, в том числе в сборках без host, и регистрирует tools после
+них, если `Game.AgentAvailable` равно `true`.
+
+```csharp
+#if SERVER
+
+public static class ProjectAgentTools
+{
+    [AgentTool("project.online", Title = "Online players", Group = "project", ReadOnly = true, Idempotent = true)]
+    internal static int Online() => Game.GetOnlinePlayers().Count;
+
+    [AgentTool("project.log", AgentToolScope.Develop, Group = "project")]
+    internal static void Log([AgentToolArg("Line written to the server log")] string text) => Game.Log(text);
+
+    [AgentTool("project.disconnect_all", AgentToolScope.Operate, Destructive = true, SupportsDryRun = true)]
+    internal static int DisconnectAll(AgentToolCall call)
+    {
+        List<Player> players = Game.GetOnlinePlayers();
+
+        if (!call.DryRun) {
+            foreach (Player player in players) {
+                player.Disconnect();
+            }
+        }
+
+        return players.Count;
+    }
+}
+
+#endif
+```
+
+- `AgentToolAttribute(name, scope)` задаёт scope, по умолчанию `Observe`, и поля
+  дескриптора `Title`, `Description`, `Group`, `ReadOnly`, `Destructive`,
+  `Idempotent` и `SupportsDryRun`.
+- Параметры образуют схему входа: `bool`, `string`, перечисления (их имена),
+  `float`/`double` и целые типы, диапазон которых становится `minimum`/`maximum`;
+  64-битные диапазоны ограничены `2^53 - 1`. Параметр со значением по умолчанию
+  необязателен, прочие аргументы отклоняются. `[AgentToolArg(description)]` добавляет
+  описание и может сузить `Minimum`/`Maximum` внутри диапазона типа.
+- Параметр типа `AgentToolCall` получает вызов вместо аргумента: `OperationId`,
+  `Reason`, `TokenLabel`, `DryRun`, `ActorJson`, `IsCancelRequested` и
+  `ReportProgress`.
+- Возвращаемое значение сериализуется через `System.Text.Json`; `void` даёт `null`.
+  `Task` или `Task<T>` держит операцию выполняющейся до своего завершения.
+- `AgentToolException` завершает операцию ошибкой с её сообщением как ожидаемый
+  исход. Любое другое исключение тоже завершает её своим сообщением и попадает в отчёт
+  об ошибках скриптов.
+- Объявления у экземплярных, обобщённых методов и с параметрами по ссылке, другие
+  типы параметров, `ValueTask`, границы вне диапазона типа и повторные имена
+  останавливают инициализацию с `InvalidOperationException`, называющим метод.
 
 ## Встроенные клиенты
 
