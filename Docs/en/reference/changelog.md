@@ -23,6 +23,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Projects require no migration: the wire protocol and the answers are unchanged, and only repeated report warnings of one connection are dropped. Look for the first warnings of a connection when diagnosing a delivery that missed its hash.
 
+## 2026.1.205-dev - 2026-12-08
+
+### Added
+
+- Playback speed and pose weight for sprite animations. `Sprite::SetSpeed(speed)` sets a playback rate multiplier (finite, `>= 0`; `1` keeps the authored timing, `0` holds the pose) that persists across later `Play` calls; `SpriteSheet` scales its elapsed frame time by it. `Sprite::SetWeight(weight)` sets the `0..1` share of the clip pose over the rest pose for sprites that have one, such as skeletal sprites of an embedding project; the base implementation and `SpriteSheet` ignore it. Both default to `1`.
+- Client `Item.SetAnimSpeed(float32 speed)` and `Item.SetAnimWeight(float32 weight)` forward to the map item's sprite and keep the values across picture changes, as `ItemHexView` already keeps the phase and direction; a script error rejects a non-finite or negative speed and a weight outside `0..1`. Items outside the map view ignore both calls.
+
+### Migration
+
+- Projects need no migration: existing sprites keep speed and weight `1`, so playback is unchanged. A project sprite factory may override `SetSpeed`/`SetWeight` to support them.
+
 ## 2026.1.204-dev - 2026-12-08
 
 ### Changed
