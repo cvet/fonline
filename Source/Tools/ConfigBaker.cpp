@@ -5,6 +5,7 @@
 
 #include "AnyData.h"
 #include "EngineBase.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -47,7 +48,7 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
 
     ignore_unused(files);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fomain-")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fomain)) {
         return;
     }
 

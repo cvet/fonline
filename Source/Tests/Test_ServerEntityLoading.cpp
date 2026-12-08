@@ -29,14 +29,16 @@ static auto MakeEntityLoadingResources() -> FileSystem
 {
     // Exercise critter, singleton and nested holder persistence with the same custom entity types
     vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({
-        {"Entity", {{"LoadingRecord"}, {"LoadingChild"}}},
+        {"Entity", {{"LoadingRecord"}, {"LoadingChild"}, {"LoadingProtoRecord", "HasProtos"}}},
         {"EntityHolder",
             {
+                {"Server", "Critter", "LoadingProtoRecord", "HeldProtoRecords", "Persistent"},
                 {"Server", "Critter", "LoadingRecord", "HeldRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "PersistentRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "TemporaryRecords"},
                 {"Server", "LoadingRecord", "LoadingChild", "NestedRecords", "Persistent"},
             }},
+        {"MigrationRule", {{"Proto", "LoadingProtoRecord", "Remove", "RetiredProtoRecord"}}},
     })};
     auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("EntityLoadingCompiler")};
     compiler_source->AddFile("Metadata.fometa-server", metadata);
@@ -52,6 +54,7 @@ static auto MakeEntityLoadingResources() -> FileSystem
 #endif
     source->AddFile("LoadingCritter.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, proto_engine.Hashes.to_hashed_string("Critter"), "LoadingCritter"));
     source->AddFile("LoadingItem.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), "LoadingItem"));
+    source->AddFile("LoadingProtoRecord.fopro-bin-server", BakerTests::MakeSingleProtoResourceBlob<ProtoCustomEntity>(proto_engine, proto_engine.Hashes.to_hashed_string("LoadingProtoRecord"), "LoadingProtoRecordOne"));
 
     FileSystem resources {};
     resources.AddCustomSource(std::move(source));
@@ -641,6 +644,98 @@ TEST_CASE("ServerFailedCritterLoadKeepsCustomEntityReferencesForRetry", "[server
     REQUIRE(loaded_nested);
     CHECK(loaded_nested->GetCustomHolderId() == kept_last_id);
     CHECK(loaded_nested->GetCustomHolderEntry() == nested_entry);
+
+    DiscardLoadedCritter(server, loaded);
+}
+
+static void RetireCustomEntityProto(ptr<ServerEngine> server, hstring collection, ident_t id)
+{
+    server->DbStorage.Update(collection, id, "_Proto", AnyData::Value {string {"RetiredProtoRecord"}});
+    server->DbStorage.WaitCommitChanges();
+}
+
+// A custom entity whose proto a Proto Remove migration rule retired is dropped on load without a load error
+TEST_CASE("ServerLoadCritterDropsCustomEntityWithProtoRemovedByMigration", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    hstring proto_type {server->Hashes.to_hashed_string("LoadingProtoRecord")};
+    hstring proto_entry {server->Hashes.to_hashed_string("HeldProtoRecords")};
+    hstring proto_pid {server->Hashes.to_hashed_string("LoadingProtoRecordOne")};
+    hstring proto_collection {server->Hashes.to_hashed_string("LoadingProtoRecords")};
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, true)};
+    ident_t kept_first_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+    ident_t retired_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+    ident_t kept_last_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    ident_t cr_id {cr->GetId()};
+    server->UnloadCritter(cr);
+    server->DbStorage.WaitCommitChanges();
+    RetireCustomEntityProto(server, proto_collection, retired_id);
+
+    ptr<Critter> loaded {server->LoadCritter(cr_id, false)};
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(proto_type, retired_id));
+    CHECK(CollectCustomEntityIds(loaded, proto_entry) == vector<ident_t> {kept_first_id, kept_last_id});
+
+    auto holder_prop {server->GetEntityHolderIdsProp(loaded, proto_entry)};
+    CHECK(loaded->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {kept_first_id, kept_last_id});
+
+    // The pruned list is durable, so the next login sees the same critter
+    server->UnloadCritter(loaded);
+    server->DbStorage.WaitCommitChanges();
+
+    ptr<Critter> reloaded {server->LoadCritter(cr_id, false)};
+    CHECK(CollectCustomEntityIds(reloaded, proto_entry) == vector<ident_t> {kept_first_id, kept_last_id});
+
+    DiscardLoadedCritter(server, reloaded);
+}
+
+// A genuine failure beside a deliberately dropped custom entity still fails the load and leaves every durable reference intact
+TEST_CASE("ServerFailedCritterLoadKeepsReferencesBesideCustomEntityDroppedByMigration", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    hstring proto_entry {server->Hashes.to_hashed_string("HeldProtoRecords")};
+    hstring proto_pid {server->Hashes.to_hashed_string("LoadingProtoRecordOne")};
+    hstring critters_collection {server->Hashes.to_hashed_string("Critters")};
+    hstring proto_collection {server->Hashes.to_hashed_string("LoadingProtoRecords")};
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, true)};
+    ident_t kept_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+    ident_t retired_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+    ident_t missing_id {server->EntityMngr.CreateCustomInnerEntity(cr, proto_entry, proto_pid)->GetId()};
+
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    ident_t cr_id {cr->GetId()};
+    auto original_critter_doc {server->DbStorage.Get(critters_collection, cr_id)};
+    auto missing_doc {server->DbStorage.Get(proto_collection, missing_id)};
+
+    server->UnloadCritter(cr);
+    server->DbStorage.WaitCommitChanges();
+    RetireCustomEntityProto(server, proto_collection, retired_id);
+    server->DbStorage.Delete(proto_collection, missing_id);
+    server->DbStorage.WaitCommitChanges();
+
+    auto retired_doc {server->DbStorage.Get(proto_collection, retired_id)};
+
+    CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+    server->DbStorage.WaitCommitChanges();
+
+    CHECK(server->DbStorage.Get(critters_collection, cr_id) == original_critter_doc);
+    CHECK(server->DbStorage.Get(proto_collection, retired_id) == retired_doc);
+    CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
+
+    server->DbStorage.Insert(proto_collection, missing_id, std::move(missing_doc));
+    server->DbStorage.WaitCommitChanges();
+
+    ptr<Critter> loaded {server->LoadCritter(cr_id, false)};
+    CHECK(CollectCustomEntityIds(loaded, proto_entry) == vector<ident_t> {kept_id, missing_id});
 
     DiscardLoadedCritter(server, loaded);
 }

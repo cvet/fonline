@@ -1160,6 +1160,30 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
+<a id="entry-helper-cli-symbolize-stack-3fc5a73901"></a>
+- [`entry-helper-cli-symbolize-stack-3fc5a73901`](../../en/reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901)
+
+## Stack trace symbolization
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+### Top-level arguments
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-symbolize-stack-argument-trace-b73477c859"></a>
+- [`entry-helper-cli-symbolize-stack-argument-trace-b73477c859`](../../en/reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-argument-trace-b73477c859)
+
+<a id="entry-helper-cli-symbolize-stack-argument-symbols-ed8dc7fdad"></a>
+- [`entry-helper-cli-symbolize-stack-argument-symbols-ed8dc7fdad`](../../en/reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-argument-symbols-ed8dc7fdad)
+
+<a id="entry-helper-cli-symbolize-stack-argument-llvm-symbolizer-418757c796"></a>
+- [`entry-helper-cli-symbolize-stack-argument-llvm-symbolizer-418757c796`](../../en/reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-argument-llvm-symbolizer-418757c796)
+
+### Exact top-level `--help` output
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
 <a id="entry-helper-cli-project-version-52ce8849a0"></a>
 - [`entry-helper-cli-project-version-52ce8849a0`](../../en/reference/helper-cli/commands.md#entry-helper-cli-project-version-52ce8849a0)
 

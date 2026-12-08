@@ -8,11 +8,14 @@
 #include "ConfigFile.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
+#include "ItemFootprint.h"
 #include "ManagedScripting.h"
 #include "MapLoader.h"
 #include "MetadataRegistration.h"
 #include "ModelSprites.h"
 #include "ParticleSprites.h"
+#include "ResourceDefaults.h"
+#include "SpriteGeometryOverlay.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -20,6 +23,18 @@ static constexpr ipos32 MAPPER_CONSOLE_WINDOW_OFFSET {0, 6};
 static constexpr string_view MAPPER_IMGUI_SETTINGS_KEY {"ImGuiLayout"};
 static constexpr int32_t DAY_TIME_WRAP_MINUTES {1440};
 static constexpr int32_t DAY_TIME_VISIBLE_UPPER_BOUND {DAY_TIME_WRAP_MINUTES * 2};
+static constexpr int32_t GEOMETRY_EXPLODED_STRIP_STEP {8};
+static constexpr ucolor GEOMETRY_LABEL_COLOR {255, 255, 255};
+static constexpr ucolor GEOMETRY_LABEL_SHADOW_COLOR {0, 0, 0};
+static constexpr float32_t GEOMETRY_PREVIEW_CELL_WIDTH {128.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_CELL_HEIGHT {112.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_ANCHOR_Y {76.0f};
+static constexpr float32_t GEOMETRY_PREVIEW_CAPTION_HEIGHT {48.0f};
+
+static auto ToImGuiColor(ucolor color) -> ImU32
+{
+    return IM_COL32(color.comp.r, color.comp.g, color.comp.b, color.comp.a);
+}
 
 MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window) :
     ClientEngine(settings, std::move(resources), window, [&] { RegisterMapperMetadata(this, &resources); }),
@@ -74,6 +89,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
     AnimViewer = safe_alloc::make_unique<AnimationViewer>(this, &SprMngr, &ResMngr, &CritterFrames, &GameTime);
     PartViewer = safe_alloc::make_unique<ParticleViewer>(this, &SprMngr, &ResMngr);
+    GeoViewer = safe_alloc::make_unique<GeometryViewer>(this, &SprMngr, &ResMngr, &CritterFrames);
 
     SprMngr.BeginScene();
     SprMngr.EndScene();
@@ -175,6 +191,7 @@ void MapperEngine::Shutdown()
 
     AnimViewer->SaveSettings();
     PartViewer->SaveSettings();
+    GeoViewer->SaveSettings();
     ParticleEditors.Shutdown();
 
     while (!LoadedMaps.empty()) {
@@ -248,19 +265,23 @@ void MapperEngine::ResetImGuiSettings()
     AddMess("ImGui layout reset");
 }
 
-auto MapperEngine::GetPreviewSprite(hstring fname) -> nptr<Sprite>
+auto MapperEngine::GetPreviewSprite(hstring fname, mdir dir) -> nptr<Sprite>
 {
-    if (auto it {PreviewSprites.find(fname)}; it != PreviewSprites.end()) {
+    // A picture without sprite geometry has one preview whatever the direction, keyed by an angle no geometry can hold
+    auto angle {ItemFootprint::GetAngle(*this, fname, dir)};
+    pair<hstring, int32_t> key {fname, angle ? numeric_cast<int32_t>(angle->Angle) : -1};
+
+    if (auto it {PreviewSprites.find(key)}; it != PreviewSprites.end()) {
         return it->second;
     }
 
-    auto spr {ResMngr.LoadSprite(fname, AtlasType::IfaceSprites)};
+    auto spr {angle ? ResMngr.LoadSprite(fname, AtlasType::IfaceSprites, dir) : ResMngr.LoadSprite(fname, AtlasType::IfaceSprites)};
 
     if (spr) {
         spr->PlayDefault();
     }
 
-    return PreviewSprites.emplace(fname, std::move(spr)).first->second;
+    return PreviewSprites.emplace(key, std::move(spr)).first->second;
 }
 
 void MapperEngine::SetInputLocked(bool locked) noexcept
@@ -466,6 +487,7 @@ void MapperEngine::DrawMapperFrame()
             auto cur_map {GetCurMap()};
             FO_VERIFY_AND_THROW(cur_map, "Current map is null");
             cur_map->DrawMap();
+            DrawGeometryLayers();
         }
 
         SpritesCanDraw = true;
@@ -482,6 +504,267 @@ void MapperEngine::DrawMapperFrame()
 
         SprMngr.EndScene();
     }
+}
+
+void MapperEngine::DrawGeometryLayers()
+{
+    FO_TRACE_ZONE(Editor);
+
+    if (GeometryLayers == 0 || !_curMap) {
+        return;
+    }
+
+    auto cur_map {GetCurMap()};
+    FO_VERIFY_AND_THROW(cur_map, "Current map is null");
+
+    // A selection limits the layers to its items, an empty one shows every item in view
+    vector<ptr<ItemHexView>> items {};
+
+    if (!SelectedEntities.empty()) {
+        for (auto& entity : SelectedEntities) {
+            if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
+                items.emplace_back(item.as_ptr());
+            }
+        }
+    }
+    else {
+        for (auto& item : cur_map->GetItems()) {
+            if (cur_map->IsHexToDraw(item->GetHex()) && item->IsMapSpriteVisible() && GetSpriteGeometry(item->GetPicMap())) {
+                items.emplace_back(item.as_ptr());
+            }
+        }
+    }
+
+    SpriteGeometryOverlayData overlay {};
+
+    for (const auto& item : items) {
+        SpriteGeometryOverlayData item_overlay {SpriteGeometryOverlay::Build(*this, *cur_map, *item, GeometryLayers)};
+        overlay.Lines.insert(overlay.Lines.end(), item_overlay.Lines.begin(), item_overlay.Lines.end());
+        overlay.Triangles.insert(overlay.Triangles.end(), item_overlay.Triangles.begin(), item_overlay.Triangles.end());
+        overlay.Labels.insert(overlay.Labels.end(), std::make_move_iterator(item_overlay.Labels.begin()), std::make_move_iterator(item_overlay.Labels.end()));
+    }
+
+    // The exploded copies go first, so the lines and the labels stay readable over them
+    if (SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, SpriteGeometryLayer::ExplodedStrips)) {
+        for (auto& entity : SelectedEntities) {
+            if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
+                DrawExplodedStrips(cur_map, item.as_ptr());
+            }
+        }
+    }
+
+    SprMngr.DrawPoints(overlay.Triangles, RenderPrimitiveType::TriangleList);
+    SprMngr.DrawPoints(overlay.Lines, RenderPrimitiveType::LineList);
+
+    // Labels use ImGui text, which needs no bound game font
+    auto draw_list {make_ptr(ImGui::GetBackgroundDrawList())};
+
+    for (const auto& [pos, text] : overlay.Labels) {
+        ImVec2 text_size {ImGui::CalcTextSize(text.c_str())};
+        ImVec2 text_pos {numeric_cast<float32_t>(pos.x) - text_size.x * 0.5f, numeric_cast<float32_t>(pos.y) - text_size.y * 0.5f};
+
+        draw_list->AddText({text_pos.x + 1.0f, text_pos.y + 1.0f}, ToImGuiColor(GEOMETRY_LABEL_SHADOW_COLOR), text.c_str());
+        draw_list->AddText(text_pos, ToImGuiColor(GEOMETRY_LABEL_COLOR), text.c_str());
+    }
+}
+
+// Every strip gets an extra copy shifted right by its index, so the cuts show as gaps
+void MapperEngine::DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item)
+{
+    auto spr {item->GetSprite()};
+
+    if (!spr || !item->IsMapSpriteVisible()) {
+        return;
+    }
+
+    vector<ItemStrip> strips {item->GetStrips(item->GetHex())};
+
+    if (strips.empty()) {
+        return;
+    }
+
+    irect32 rect {item->GetMapSprite()->GetDrawRect()};
+    int32_t center_x {map->GetHexMapPos(item->GetHex()).x + GameSettings::MAP_HEX_WIDTH / 2};
+    float32_t zoom {map->GetSpritesZoom()};
+
+    for (size_t i {0}; i < strips.size(); i++) {
+        int32_t left {strips[i].Left == std::numeric_limits<int32_t>::min() ? rect.x : std::max(rect.x, center_x + strips[i].Left)};
+        int32_t right {strips[i].Right == std::numeric_limits<int32_t>::max() ? rect.x + rect.width : std::min(rect.x + rect.width, center_x + strips[i].Right)};
+
+        if (right <= left) {
+            continue;
+        }
+
+        float32_t u0 {numeric_cast<float32_t>(left - rect.x) / numeric_cast<float32_t>(rect.width)};
+        float32_t u1 {numeric_cast<float32_t>(right - rect.x) / numeric_cast<float32_t>(rect.width)};
+        ipos32 screen_pos {map->MapToScreenPos(ipos32 {left, rect.y})};
+        fpos32 pos {numeric_cast<float32_t>(screen_pos.x + numeric_cast<int32_t>(i) * GEOMETRY_EXPLODED_STRIP_STEP), numeric_cast<float32_t>(screen_pos.y)};
+        fsize32 size {numeric_cast<float32_t>(right - left) * zoom, numeric_cast<float32_t>(rect.height) * zoom};
+
+        SprMngr.DrawSpriteRegion(spr.as_ptr(), fpos32 {u0, 0.0f}, fpos32 {u1, 1.0f}, pos, size, Color::Neutral);
+    }
+}
+
+void MapperEngine::ReportGeometryWarnings(ptr<const ItemHexView> item)
+{
+    vector<string> warnings {SpriteGeometryOverlay::GetWarnings(*this, *item)};
+
+    if (warnings.empty()) {
+        return;
+    }
+
+    string item_name {strex("{} ({})", item->GetProtoId(), item->GetId()).str()};
+
+    for (const string& warning : warnings) {
+        _pendingGeometryWarningLines.emplace_back(strex("{}: {}", item_name, warning).str());
+    }
+
+    _pendingGeometryWarningItems.emplace_back(std::move(item_name));
+
+    if (_selectionBatchDepth == 0) {
+        FlushGeometryWarnings();
+    }
+}
+
+// One selected item reports its own lines, a batch of them reports a single summary
+void MapperEngine::FlushGeometryWarnings()
+{
+    if (_pendingGeometryWarningItems.size() == 1) {
+        for (const string& line : _pendingGeometryWarningLines) {
+            AddMess(line);
+        }
+    }
+    else if (_pendingGeometryWarningItems.size() > 1) {
+        AddMess(strex("{} selected items have geometry warnings; first: {}", _pendingGeometryWarningItems.size(), _pendingGeometryWarningItems.front()).str());
+    }
+
+    _pendingGeometryWarningLines.clear();
+    _pendingGeometryWarningItems.clear();
+}
+
+void MapperEngine::BeginSelectionBatch()
+{
+    _selectionBatchDepth++;
+}
+
+void MapperEngine::EndSelectionBatch()
+{
+    FO_VERIFY_AND_THROW(_selectionBatchDepth > 0, "Selection batch is not open");
+
+    _selectionBatchDepth--;
+
+    if (_selectionBatchDepth == 0) {
+        FlushGeometryWarnings();
+    }
+}
+
+// A failing body drops the warnings it collected instead of reporting them
+void MapperEngine::RunSelectionBatch(const function<void()>& body)
+{
+    int32_t entry_depth {_selectionBatchDepth};
+
+    BeginSelectionBatch();
+
+    auto drop_batch {scope_fail([this, entry_depth]() noexcept {
+        _selectionBatchDepth = entry_depth;
+        _pendingGeometryWarningLines.clear();
+        _pendingGeometryWarningItems.clear();
+    })};
+
+    body();
+
+    EndSelectionBatch();
+}
+
+// Shows every angle of the picture with the enabled layers, without placing anything on a map
+void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
+{
+    auto geometry {GetSpriteGeometry(proto->GetPicMap())};
+
+    if (!geometry) {
+        return;
+    }
+
+    if (ImGui::SmallButton("Open in Geometry Viewer")) {
+        OpenInGeometryViewer(proto->GetProtoId(), proto->GetIsTile() ? proto->GetDir() : PlaceItemDir);
+    }
+
+    if (!ImGui::BeginChild("##GeometryAnglePreview", {0.0f, GEOMETRY_PREVIEW_CELL_HEIGHT + GEOMETRY_PREVIEW_CAPTION_HEIGHT}, true, ImGuiWindowFlags_HorizontalScrollbar)) {
+        ImGui::EndChild();
+        return;
+    }
+
+    for (size_t i {0}; i < geometry->Angles.size(); i++) {
+        const SpriteGeometryAngle& angle {geometry->Angles[i]};
+        mdir angle_dir {numeric_cast<int32_t>(angle.Angle)};
+
+        ImGui::PushID(numeric_cast<int32_t>(i));
+        ImGui::BeginGroup();
+
+        ImVec2 cell_min {ImGui::GetCursorScreenPos()};
+        ImVec2 cell_max {cell_min.x + GEOMETRY_PREVIEW_CELL_WIDTH, cell_min.y + GEOMETRY_PREVIEW_CELL_HEIGHT};
+        ImVec2 anchor {cell_min.x + GEOMETRY_PREVIEW_CELL_WIDTH * 0.5f, cell_min.y + GEOMETRY_PREVIEW_ANCHOR_Y};
+        ImGui::Dummy({GEOMETRY_PREVIEW_CELL_WIDTH, GEOMETRY_PREVIEW_CELL_HEIGHT});
+
+        auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
+        draw_list->PushClipRect(cell_min, cell_max, true);
+        draw_list->AddRectFilled(cell_min, cell_max, ImGui::ColorConvertFloat4ToU32({0.12f, 0.12f, 0.12f, 1.0f}), 4.0f);
+
+        auto spr {GetPreviewSprite(proto->GetPicMap(), angle_dir)};
+
+        if (auto atlas_sprite {ResolveAtlasSprite(spr)}) {
+            FO_VERIFY_AND_THROW(spr, "Resolved atlas sprite requires a source sprite");
+
+            // The sprite stands on the main hex centre shifted by the prototype offset and the angle screen shift
+            isize32 spr_size {spr->GetSize()};
+            ipos32 spr_offset {spr->GetOffset()};
+            float32_t image_x {anchor.x + numeric_cast<float32_t>(proto->GetOffset().x + angle.ScreenShift.x + spr_offset.x - spr_size.width / 2)};
+            float32_t image_y {anchor.y + numeric_cast<float32_t>(proto->GetOffset().y + angle.ScreenShift.y + spr_offset.y - spr_size.height)};
+            DrawAtlasSpriteImage(draw_list, atlas_sprite.as_ptr(), {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
+        }
+
+        SpriteGeometryOverlayData overlay {SpriteGeometryOverlay::BuildAngle(*this, *proto, angle_dir, GeometryLayers)};
+
+        for (size_t triangle {0}; triangle + 2 < overlay.Triangles.size(); triangle += 3) {
+            ImVec2 p0 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle].PointPos.y)};
+            ImVec2 p1 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle + 1].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle + 1].PointPos.y)};
+            ImVec2 p2 {anchor.x + numeric_cast<float32_t>(overlay.Triangles[triangle + 2].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Triangles[triangle + 2].PointPos.y)};
+            draw_list->AddTriangleFilled(p0, p1, p2, ToImGuiColor(overlay.Triangles[triangle].PointColor));
+        }
+
+        for (size_t line {0}; line + 1 < overlay.Lines.size(); line += 2) {
+            ImVec2 from {anchor.x + numeric_cast<float32_t>(overlay.Lines[line].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Lines[line].PointPos.y)};
+            ImVec2 to {anchor.x + numeric_cast<float32_t>(overlay.Lines[line + 1].PointPos.x), anchor.y + numeric_cast<float32_t>(overlay.Lines[line + 1].PointPos.y)};
+            draw_list->AddLine(from, to, ToImGuiColor(overlay.Lines[line].PointColor));
+        }
+
+        for (const auto& [pos, text] : overlay.Labels) {
+            ImVec2 text_size {ImGui::CalcTextSize(text.c_str())};
+            draw_list->AddText({anchor.x + numeric_cast<float32_t>(pos.x) - text_size.x * 0.5f, anchor.y + numeric_cast<float32_t>(pos.y) - text_size.y * 0.5f}, ToImGuiColor(GEOMETRY_LABEL_COLOR), text.c_str());
+        }
+
+        draw_list->PopClipRect();
+        ImGui::Text("Angle %d", numeric_cast<int32_t>(angle.Angle));
+        ImGui::EndGroup();
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+
+    ImGui::EndChild();
+}
+
+// Hands a prototype and the direction it is placed or shown at to the viewer and brings the viewer up
+void MapperEngine::OpenInGeometryViewer(hstring proto_id, mdir dir)
+{
+    GeoViewer->Select(proto_id, dir);
+    GeoViewer->SetVisible(true);
+}
+
+// An item may carry a picture of its own, which the viewer shows with the rules of the item prototype
+void MapperEngine::OpenInGeometryViewer(ptr<const ItemHexView> item)
+{
+    GeoViewer->Select(item->GetPicMap(), item->GetProtoId(), item->GetDir());
+    GeoViewer->SetVisible(true);
 }
 
 void MapperEngine::ProcessRightMouseInertia()
@@ -707,6 +990,9 @@ void MapperEngine::HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
     case KeyCode::Tab:
         SelectAxialGrid = !SelectAxialGrid;
         break;
+    case KeyCode::R:
+        HandleRotateItemsHotkey(false);
+        break;
     default:
         break;
     }
@@ -739,6 +1025,12 @@ void MapperEngine::HandleShiftMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
         break;
     case KeyCode::Tab:
         SelectEntireEntity = !SelectEntireEntity;
+        break;
+    case KeyCode::R:
+        if (!GetApp()->Input.IsAltDown() && !GetApp()->Input.IsCtrlDown()) {
+            HandleRotateItemsHotkey(true);
+        }
+
         break;
     default:
         break;
@@ -1304,7 +1596,7 @@ auto MapperEngine::RestoreMapSnapshot(ptr<ptr<MapView>> map, string_view map_nam
     return true;
 }
 
-auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text) -> bool
+auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text, bool apply_to_siblings) -> bool
 {
     auto map {_curMap};
     vector<pair<refcount_ptr<Entity>, Properties>> pending {};
@@ -1323,7 +1615,7 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
 
         prepare(entity);
 
-        if (auto item {entity.dyn_cast<ItemHexView>()}) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && apply_to_siblings) {
             if (pending.front().second.GetValueFast<MultihexGenerationType>(item->GetPropertyMultihexGeneration()) == MultihexGenerationType::SameSibling) {
                 auto cur_map {GetCurMap()};
                 FO_VERIFY_AND_THROW(cur_map, "Current map is null");
@@ -1379,8 +1671,9 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
                 hex_item->RefreshOffs();
             }
 
-            if (prop == hex_item->GetPropertyPicMap()) {
+            if (prop == hex_item->GetPropertyPicMap() || prop == hex_item->GetPropertyDir()) {
                 hex_item->RefreshAnim();
+                hex_item->GetMap()->RefreshItem(hex_item);
             }
         }
     }
@@ -1455,6 +1748,11 @@ void MapperEngine::DrawMainPanelImGui()
                 PartViewer->SetVisible(particle_viewer_visible);
             }
 
+            bool geometry_viewer_visible {GeoViewer->IsVisible()};
+            if (ImGui::MenuItem("Geometry viewer", nullptr, &geometry_viewer_visible)) {
+                GeoViewer->SetVisible(geometry_viewer_visible);
+            }
+
             ImGui::MenuItem("Script call", nullptr, &ScriptCallWindowVisible);
             ImGui::MenuItem("Map browser", nullptr, &MapListWindowVisible);
             ImGui::MenuItem("Controls", nullptr, &MapWindowVisible, !!_curMap);
@@ -1517,6 +1815,21 @@ void MapperEngine::DrawMainPanelImGui()
                 PushLayerVisibility();
                 _curMap->RebuildMap();
             }
+
+            ImGui::Separator();
+
+            auto geometry_menu_item {[this](const string& label, SpriteGeometryLayer layer) {
+                bool enabled {SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+
+                if (ImGui::MenuItem(label.c_str(), nullptr, &enabled)) {
+                    GeometryLayers = SpriteGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+                }
+            }};
+
+            geometry_menu_item("Geometry box", SpriteGeometryLayer::Box);
+            geometry_menu_item("Geometry footprint", SpriteGeometryLayer::Footprint);
+            geometry_menu_item("Geometry strips", SpriteGeometryLayer::Strips);
+            geometry_menu_item("Exploded strips", SpriteGeometryLayer::ExplodedStrips);
 
             ImGui::Separator();
             ImGui::MenuItem("Axial grid selection", nullptr, &SelectAxialGrid);
@@ -1610,6 +1923,7 @@ void MapperEngine::DrawMainPanelImGui()
 
     AnimViewer->Draw();
     PartViewer->Draw();
+    GeoViewer->Draw();
     DrawScriptCallWindowImGui();
     DrawMapListWindowImGui();
     DrawMapWindowImGui();
@@ -1763,6 +2077,10 @@ void MapperEngine::DrawWorkspaceWindowImGui()
             string_view filter {static_cast<string_view>(WorkspaceFilter)};
             ImGui::Separator();
 
+            if (auto active_proto {GetActiveItemProto()}) {
+                DrawGeometryAnglePreview(active_proto.as_ptr());
+            }
+
             if (ImGui::BeginChild("##WorkspaceProtoList", {0.0f, 0.0f}, false)) {
                 auto draw_proto_entry {[&](int32_t index, string_view label, nptr<const Sprite> sprite, auto&& on_select) {
                     ImGui::PushID(index);
@@ -1845,7 +2163,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                             const auto& proto {(*ActiveItemProtos)[i]};
                             string label {string(proto->GetName())};
 
-                            draw_proto_entry(i, label, GetPreviewSprite(proto->GetPicMap()), [&] {
+                            draw_proto_entry(i, label, GetPreviewSprite(proto->GetPicMap(), proto->GetDir()), [&] {
                                 SetActiveProtoIndex(i);
 
                                 if (_curMap && ImGui::GetIO().KeyCtrl) {
@@ -2483,6 +2801,18 @@ void MapperEngine::DrawMapWindowImGui()
         rotate_selected_critters();
     }
 
+    ImGui::BeginDisabled(!CanRotateItems());
+
+    if (ImGui::Button("Rotate")) {
+        RotateItems(ImGui::GetIO().KeyShift ? -1 : 1);
+    }
+
+    ImGui::EndDisabled();
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("Rotate selected items, or the placement direction in placement mode (R / Shift+R)");
+    }
+
     ImGui::Checkbox("Axial grid selection", &SelectAxialGrid);
     ImGui::Checkbox("Select entire entity", &SelectEntireEntity);
 
@@ -2515,6 +2845,21 @@ void MapperEngine::DrawMapWindowImGui()
     if (VisibleLayers != visibility_before) {
         PushLayerVisibility();
         cur_map->RebuildMap();
+    }
+
+    if (ImGui::CollapsingHeader("Geometry")) {
+        auto draw_geometry_checkbox {[this](const string& label, SpriteGeometryLayer layer) {
+            bool enabled {SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, layer)};
+
+            if (ImGui::Checkbox(label.c_str(), &enabled)) {
+                GeometryLayers = SpriteGeometryOverlay::SetLayerEnabled(GeometryLayers, layer, enabled);
+            }
+        }};
+
+        draw_geometry_checkbox("Geometry box", SpriteGeometryLayer::Box);
+        draw_geometry_checkbox("Geometry footprint", SpriteGeometryLayer::Footprint);
+        draw_geometry_checkbox("Geometry strips", SpriteGeometryLayer::Strips);
+        draw_geometry_checkbox("Exploded strips", SpriteGeometryLayer::ExplodedStrips);
     }
 
     if (ImGui::CollapsingHeader("Selection")) {
@@ -2753,6 +3098,32 @@ void MapperEngine::DrawInspectorImGui()
             draw_summary_row("Type", type_name);
             draw_summary_row("Id", strex("{}", entity->GetId()).str());
             draw_summary_row("ProtoId", entity_with_proto->GetProtoId());
+
+            if (auto hex_item {item.dyn_cast<ItemHexView>()}) {
+                for (const auto& [row_label, row_value] : SpriteGeometryOverlay::GetInfoRows(*this, *hex_item)) {
+                    draw_summary_row(row_label, row_value);
+                }
+
+                for (const string& warning : SpriteGeometryOverlay::GetWarnings(*this, *hex_item)) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4 {1.0f, 0.55f, 0.25f, 1.0f});
+                    draw_summary_row("Warning", warning);
+                    ImGui::PopStyleColor();
+                }
+
+                if (GetSpriteGeometry(hex_item->GetPicMap())) {
+                    ImGui::TableNextRow(ImGuiTableRowFlags_None, ImGui::GetFrameHeightWithSpacing() + 2.0f);
+                    ImGui::TableNextColumn();
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, left_column_bg);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted("Geometry viewer");
+                    ImGui::TableNextColumn();
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, readonly_value_bg);
+
+                    if (ImGui::SmallButton("Open in Geometry Viewer")) {
+                        OpenInGeometryViewer(hex_item.as_ptr());
+                    }
+                }
+            }
 
             for (size_t i {0}; i < ShowProps.size(); i++) {
                 int32_t line {START_LINE + numeric_cast<int32_t>(i)};
@@ -3430,7 +3801,7 @@ void MapperEngine::HandleLeftMouseUp()
 
         if (cur_map->GetHexAtScreen(MousePos, SelectHex2, nullptr)) {
             if (IsItemMode() && ActiveItemProtos && !ActiveItemProtos->empty()) {
-                CreateItem((*ActiveItemProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2, nullptr);
+                CreateItem((*ActiveItemProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2, nullptr, PlaceItemDir);
             }
             else if (IsCritMode() && ActiveCritterProtos && !ActiveCritterProtos->empty()) {
                 CreateCritter((*ActiveCritterProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2);
@@ -3504,18 +3875,20 @@ void MapperEngine::HandleLeftMouseUp()
                     }
                 }};
 
-                for (auto hex : hexes) {
-                    for (ptr<ItemHexView> hex_item : copy_hold_ref(cur_map->GetItemsOnHex(hex))) {
-                        if (check_item_to_add(hex_item)) {
-                            SelectAdd(hex_item, hex, true);
+                RunSelectionBatch([&] {
+                    for (auto hex : hexes) {
+                        for (ptr<ItemHexView> hex_item : copy_hold_ref(cur_map->GetItemsOnHex(hex))) {
+                            if (check_item_to_add(hex_item)) {
+                                SelectAdd(hex_item, hex, true);
+                            }
+                        }
+                        for (ptr<CritterHexView> hex_cr : copy_hold_ref(cur_map->GetCrittersOnHex(hex, CritterFindType::Any))) {
+                            if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
+                                SelectAdd(hex_cr, hex);
+                            }
                         }
                     }
-                    for (ptr<CritterHexView> hex_cr : copy_hold_ref(cur_map->GetCrittersOnHex(hex, CritterFindType::Any))) {
-                        if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
-                            SelectAdd(hex_cr, hex);
-                        }
-                    }
-                }
+                });
 
                 cur_map->DefferedRefreshItems();
             }
@@ -3524,7 +3897,8 @@ void MapperEngine::HandleLeftMouseUp()
 
                 if (auto item {entity.first.dyn_cast<ItemHexView>()}) {
                     if (!item->GetIsTile()) {
-                        SelectAdd(item, entity.second->GetHex());
+                        // A strip sorts by its own hex but belongs to the item, so the click stands on the item's hex
+                        SelectAdd(item, entity.second->GetClipX().has_value() ? item->GetHex() : entity.second->GetHex());
                     }
                 }
                 else if (auto cr {entity.first.dyn_cast<CritterHexView>()}) {
@@ -3718,6 +4092,8 @@ void MapperEngine::SetActiveProtoIndex(int32_t index)
     if (ActivePanelMode >= 0 && ActivePanelMode < INT_MODE_COUNT) {
         TabIndex[ActivePanelMode] = index;
     }
+
+    ReseedPlaceItemDir();
 }
 
 void MapperEngine::RefreshActiveProtoLists()
@@ -3738,6 +4114,8 @@ void MapperEngine::RefreshActiveProtoLists()
 
         ActiveProtoScroll = &stab->Scroll;
     }
+
+    ReseedPlaceItemDir();
 
     if (_curMap) {
         auto cur_map {GetCurMap()};
@@ -3941,6 +4319,10 @@ void MapperEngine::SelectAdd(ptr<ClientEntity> entity, optional<mpos> hex, bool 
     SelectedEntitiesSet.emplace(corrected_entity);
     InspectorVisible = true;
 
+    if (auto hex_item {corrected_entity.dyn_cast<ItemHexView>()}) {
+        ReportGeometryWarnings(hex_item.as_ptr());
+    }
+
     // Make transparent + outline the selection (contour via the script pipeline)
     if (auto hex_view {corrected_entity.dyn_cast<HexView>()}) {
         hex_view->SetTargetAlpha(SelectAlpha);
@@ -3962,29 +4344,31 @@ void MapperEngine::SelectAll()
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
     span<refcount_ptr<ItemHexView>> items {cur_map->GetItems()};
 
-    for (size_t i {0}; i < items.size(); i++) {
-        auto item {items[i].as_ptr()};
+    RunSelectionBatch([&] {
+        for (size_t i {0}; i < items.size(); i++) {
+            auto item {items[i].as_ptr()};
 
-        if (cur_map->IsIgnorePid(item->GetProtoId())) {
-            continue;
+            if (cur_map->IsIgnorePid(item->GetProtoId())) {
+                continue;
+            }
+
+            if ((!item->GetIsScenery() && !item->GetIsWall() && SelectItemsEnabled && is_enum_set(VisibleLayers, MapLayers::Items)) || //
+                (item->GetIsScenery() && SelectSceneryEnabled && is_enum_set(VisibleLayers, MapLayers::Scenery)) || //
+                (item->GetIsWall() && SelectWallsEnabled && is_enum_set(VisibleLayers, MapLayers::Walls)) || //
+                (item->GetIsTile() && !item->GetIsRoofTile() && SelectTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Tiles)) || //
+                (item->GetIsTile() && item->GetIsRoofTile() && SelectRoofTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Roof))) {
+                SelectAdd(item);
+            }
         }
 
-        if ((!item->GetIsScenery() && !item->GetIsWall() && SelectItemsEnabled && is_enum_set(VisibleLayers, MapLayers::Items)) || //
-            (item->GetIsScenery() && SelectSceneryEnabled && is_enum_set(VisibleLayers, MapLayers::Scenery)) || //
-            (item->GetIsWall() && SelectWallsEnabled && is_enum_set(VisibleLayers, MapLayers::Walls)) || //
-            (item->GetIsTile() && !item->GetIsRoofTile() && SelectTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Tiles)) || //
-            (item->GetIsTile() && item->GetIsRoofTile() && SelectRoofTilesEnabled && is_enum_set(VisibleLayers, MapLayers::Roof))) {
-            SelectAdd(item);
-        }
-    }
+        if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
+            span<refcount_ptr<CritterHexView>> critters {cur_map->GetCritters()};
 
-    if (SelectCrittersEnabled && is_enum_set(VisibleLayers, MapLayers::Critters)) {
-        span<refcount_ptr<CritterHexView>> critters {cur_map->GetCritters()};
-
-        for (size_t i {0}; i < critters.size(); i++) {
-            SelectAdd(critters[i]);
+            for (size_t i {0}; i < critters.size(); i++) {
+                SelectAdd(critters[i]);
+            }
         }
-    }
+    });
 
     cur_map->RebuildMap();
 }
@@ -4425,6 +4809,155 @@ void MapperEngine::SelectDelete()
     SetCurMode(CUR_MODE_DEFAULT);
 }
 
+static auto GetRotatableGeometry(const EngineMetadata& metadata, hstring pic_map) -> nptr<const SpriteGeometry>
+{
+    auto geometry {metadata.GetSpriteGeometry(pic_map)};
+
+    if (geometry && geometry->Angles.size() > 1) {
+        return geometry;
+    }
+
+    return nullptr;
+}
+
+// Tiles never turn: placement cannot give them a direction either
+static auto GetRotatableItemGeometry(const EngineMetadata& metadata, ptr<const ItemHexView> item) -> nptr<const SpriteGeometry>
+{
+    if (item->GetIsTile()) {
+        return nullptr;
+    }
+
+    return GetRotatableGeometry(metadata, item->GetPicMap());
+}
+
+static auto GetSteppedSpriteDir(const SpriteGeometry& geometry, mdir dir, int32_t step) -> mdir
+{
+    int32_t angle_count {numeric_cast<int32_t>(geometry.Angles.size())};
+    int32_t index {numeric_cast<int32_t>(SpriteGeometryHelper::ResolveAngleIndex(geometry, dir))};
+    int32_t next_index {((index + step) % angle_count + angle_count) % angle_count};
+
+    return mdir(numeric_cast<int32_t>(geometry.Angles[numeric_cast<size_t>(next_index)].Angle));
+}
+
+// Replays only the recorded entities, never their same-sibling neighbours; undo walks the edits backwards
+static auto ApplyPropertyTextEdits(ptr<MapperEngine> mapper, ptr<MapView> map, string_view prop_name, const vector<MapperEngine::PropertyTextEdit>& edits, bool undo) -> bool
+{
+    for (size_t i {0}; i < edits.size(); i++) {
+        const auto& edit {edits[undo ? edits.size() - 1 - i : i]};
+        auto target {mapper->FindEntityById(map, edit.EntityId)};
+
+        if (!target) {
+            return false;
+        }
+
+        auto prop {target->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
+
+        if (!prop) {
+            return false;
+        }
+
+        if (!mapper->ApplyEntityPropertyText(target, prop, undo ? edit.OldText : edit.NewText, false)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+auto MapperEngine::CanRotateItems() const -> bool
+{
+    if (CurMode == CUR_MODE_PLACE_OBJECT) {
+        auto proto {GetPlaceItemProto()};
+        return proto && GetRotatableGeometry(*this, proto->GetPicMap());
+    }
+
+    for (const auto& entity : SelectedEntities) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableItemGeometry(*this, item.as_ptr())) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void MapperEngine::HandleRotateItemsHotkey(bool reverse)
+{
+    if (ConsoleEdit || !CanRotateItems()) {
+        return;
+    }
+
+    RotateItems(reverse ? -1 : 1);
+}
+
+void MapperEngine::RotateItems(int32_t step)
+{
+    if (CurMode != CUR_MODE_PLACE_OBJECT) {
+        RotateSelectedItems(step);
+        return;
+    }
+
+    auto proto {GetPlaceItemProto()};
+
+    if (!proto) {
+        return;
+    }
+
+    auto geometry {GetRotatableGeometry(*this, proto->GetPicMap())};
+
+    if (geometry) {
+        PlaceItemDir = GetSteppedSpriteDir(*geometry, PlaceItemDir, step);
+    }
+}
+
+void MapperEngine::RotateSelectedItems(int32_t step)
+{
+    FO_TRACE_ZONE(Editor);
+
+    // The map is held because a Dir post-setter may unload or switch it in the middle of the rotation
+    auto map {_curMap};
+
+    if (!map) {
+        return;
+    }
+
+    vector<PropertyTextEdit> edits {};
+
+    for (ptr<ClientEntity> entity : copy_hold_ref(SelectedEntities)) {
+        if (map->IsDestroyed() || GetCurMap() != map) {
+            break;
+        }
+
+        auto item {entity.dyn_cast<ItemHexView>()};
+
+        if (!item || item->IsDestroyed()) {
+            continue;
+        }
+
+        auto geometry {GetRotatableItemGeometry(*this, item.as_ptr())};
+
+        if (!geometry) {
+            continue;
+        }
+
+        // Only the selected item turns; each one steps through its own angles
+        ptr<const Property> dir_prop {item->GetPropertyDir()};
+        string old_text {item->GetProperties()->SavePropertyToText(dir_prop)};
+        string new_text {strex("{}", GetSteppedSpriteDir(*geometry, item->GetDir(), step)).str()};
+
+        if (!ApplyEntityPropertyText(item, dir_prop, new_text, false) || old_text == new_text) {
+            continue;
+        }
+
+        edits.emplace_back(PropertyTextEdit {item->GetId(), std::move(old_text), std::move(new_text)});
+    }
+
+    if (edits.empty() || map->IsDestroyed()) {
+        return;
+    }
+
+    PushUndoOp(map, UndoOp {"Rotate items", [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, true); }, [edits](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) { return ApplyPropertyTextEdits(mapper, *active_map, "Dir", edits, false); }});
+}
+
 auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
 {
     FO_VERIFY_AND_THROW(_curMap, "Mapper has no current map");
@@ -4469,7 +5002,7 @@ auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
     return cr;
 }
 
-auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<ItemView>
+auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optional<mdir> dir) -> ptr<ItemView>
 {
     FO_VERIFY_AND_THROW(_curMap, "Mapper has no current map");
     auto cur_map {GetCurMap()};
@@ -4507,6 +5040,12 @@ auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<
     }
     else if (proto->GetIsTile()) {
         created_item = cur_map->AddMapperTile(proto->GetProtoId(), corrected_hex, numeric_cast<uint8_t>(TileLayer), PreviewRoofTiles);
+    }
+    else if (dir && *dir != proto->GetDir()) {
+        // The direction is set before the item exists so that its first sprite and the undo buffer already carry it
+        auto props {proto->GetProperties()->Copy()};
+        props.SetValue<mdir>(proto->GetPropertyDir(), *dir);
+        created_item = cur_map->AddMapperItem(proto->GetProtoId(), corrected_hex, make_nptr(&props));
     }
     else {
         created_item = cur_map->AddMapperItem(proto->GetProtoId(), corrected_hex, nullptr);
@@ -4861,7 +5400,7 @@ auto MapperEngine::CoalesceItemMultihexMesh(ptr<MapView> map, ptr<ItemHexView> i
     auto scan_hex {[&](mpos hex) {
         // Re-read from the current survivor so a changed survivor object stays faithful, even though the value
         // is proto-derived and constant within a region
-        auto multihex_lines {item->GetMultihexLines()};
+        auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
         FindMultihexMeshForItemAroundHex(map, item, hex, true, target_items);
         FindMultihexMeshForItemAroundHex(map, item, hex, false, source_items);
@@ -5000,7 +5539,7 @@ auto MapperEngine::TryMergeItemToMultihexMesh(ptr<MapView> map, ptr<ItemHexView>
     if (item->GetMultihexGeneration() == MultihexGenerationType::SameSibling) {
         unordered_set<ptr<ItemHexView>> target_items {};
         unordered_set<ptr<ItemHexView>> source_items {};
-        auto multihex_lines {item->GetMultihexLines()};
+        auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
         auto find_include_multihex_lines {[&](mpos hex) {
             FindMultihexMeshForItemAroundHex(map, item, hex, true, target_items);
@@ -5167,6 +5706,11 @@ auto MapperEngine::CompareMultihexItemForMerge(ptr<const ItemHexView> source_ite
         return false;
     }
 
+    // Items facing different ways never merge, even when one of them still matches its prototype
+    if (source_item->GetDir() != target_item->GetDir()) {
+        return false;
+    }
+
     // Our data is not modified (same as in proto)
     small_vector<ptr<const Property>, 2> ignore_props {source_item->GetPropertyHex(), source_item->GetPropertyMultihexMesh()};
 
@@ -5220,7 +5764,7 @@ auto MapperEngine::TryBreakItemFromMultihexMesh(ptr<MapView> map, ptr<ItemHexVie
         return item;
     }
 
-    auto multihex_lines {item->GetMultihexLines()};
+    auto multihex_lines {ItemFootprint::GetLines(*this, *item, item->GetDir())};
 
     auto check_hex_for_hit {[&](mpos item_hex) {
         if (item_hex == hex) {
@@ -5346,47 +5890,49 @@ void MapperEngine::BufferPaste()
 
     SelectClear();
 
-    for (const auto& entity_buf : EntitiesBuffer) {
-        int32_t raw_hx {numeric_cast<int32_t>(entity_buf.Hex.x) + hx_offset};
-        int32_t raw_hy {numeric_cast<int32_t>(entity_buf.Hex.y) + hy_offset};
+    RunSelectionBatch([&] {
+        for (const auto& entity_buf : EntitiesBuffer) {
+            int32_t raw_hx {numeric_cast<int32_t>(entity_buf.Hex.x) + hx_offset};
+            int32_t raw_hy {numeric_cast<int32_t>(entity_buf.Hex.y) + hy_offset};
 
-        if (!cur_map->GetSize().is_valid_pos(raw_hx, raw_hy)) {
-            continue;
-        }
-
-        mpos hex {cur_map->GetSize().from_raw_pos(raw_hx, raw_hy)};
-
-        function<void(const EntityBuf&, ptr<ItemView>)> add_item_inner_items {};
-
-        add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
-            for (const auto& child_buf : item_entity_buf.Children) {
-                auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), {}, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
-                add_item_inner_items(*child_buf, inner_item);
-            }
-        };
-
-        if (entity_buf.IsCritter) {
-            auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), hex, mdir(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
-
-            for (const auto& child_buf : entity_buf.Children) {
-                auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), CritterItemSlot::Inventory, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
-                add_item_inner_items(*child_buf, inv_item);
+            if (!cur_map->GetSize().is_valid_pos(raw_hx, raw_hy)) {
+                continue;
             }
 
-            SelectAdd(cr);
+            mpos hex {cur_map->GetSize().from_raw_pos(raw_hx, raw_hy)};
 
-            pasted_entities.emplace_back();
-            CaptureEntityBuf(pasted_entities.back(), cr);
-        }
-        else if (entity_buf.IsItem) {
-            auto item {cur_map->AddMapperItem(entity_buf.Proto->GetProtoId(), hex, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
-            add_item_inner_items(entity_buf, item);
-            SelectAdd(item);
+            function<void(const EntityBuf&, ptr<ItemView>)> add_item_inner_items {};
 
-            pasted_entities.emplace_back();
-            CaptureEntityBuf(pasted_entities.back(), item);
+            add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
+                for (const auto& child_buf : item_entity_buf.Children) {
+                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), {}, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    add_item_inner_items(*child_buf, inner_item);
+                }
+            };
+
+            if (entity_buf.IsCritter) {
+                auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), hex, mdir(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+
+                for (const auto& child_buf : entity_buf.Children) {
+                    auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), CritterItemSlot::Inventory, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    add_item_inner_items(*child_buf, inv_item);
+                }
+
+                SelectAdd(cr);
+
+                pasted_entities.emplace_back();
+                CaptureEntityBuf(pasted_entities.back(), cr);
+            }
+            else if (entity_buf.IsItem) {
+                auto item {cur_map->AddMapperItem(entity_buf.Proto->GetProtoId(), hex, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+                add_item_inner_items(entity_buf, item);
+                SelectAdd(item);
+
+                pasted_entities.emplace_back();
+                CaptureEntityBuf(pasted_entities.back(), item);
+            }
         }
-    }
+    });
 
     vector<ident_t> pasted_ids {};
     pasted_ids.reserve(pasted_entities.size());
@@ -5580,12 +6126,18 @@ void MapperEngine::CurDraw()
             hex = cur_map->GetSize().from_raw_pos(hex.x - hex.x % Settings->Geometry.MapTileStep, hex.y - hex.y % Settings->Geometry.MapTileStep);
         }
 
-        auto spr {GetPreviewSprite(proto->GetPicMap())};
+        mdir place_dir {proto->GetIsTile() ? proto->GetDir() : PlaceItemDir};
+        auto spr {GetPreviewSprite(proto->GetPicMap(), place_dir)};
 
         if (spr) {
             float32_t zoom {cur_map->GetSpritesZoom()};
             ipos32 pos {cur_map->MapToScreenPos(cur_map->GetHexMapPos(hex))};
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(proto->GetOffset().x) * zoom), iround<int32_t>(numeric_cast<float32_t>(proto->GetOffset().y) * zoom));
+
+            if (auto angle {ItemFootprint::GetAngle(*this, proto->GetPicMap(), place_dir)}) {
+                pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(angle->ScreenShift.x) * zoom), iround<int32_t>(numeric_cast<float32_t>(angle->ScreenShift.y) * zoom));
+            }
+
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().x) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().y) * zoom));
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexWidth / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexHeight) * zoom));
             pos -= ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().width / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().height) * zoom));
@@ -6862,6 +7414,44 @@ void MapperEngine::AdvanceCritterDir(ptr<CritterHexView> cr) const
     cr->ChangeDir(GetNextCritterDir(cr->GetDir()));
 }
 
+auto MapperEngine::GetActiveItemProto() const -> nptr<const ProtoItem>
+{
+    if (!IsItemMode() || !ActiveItemProtos) {
+        return nullptr;
+    }
+
+    int32_t index {GetActiveProtoIndex()};
+
+    if (index < 0 || index >= numeric_cast<int32_t>(ActiveItemProtos->size())) {
+        return nullptr;
+    }
+
+    return (*ActiveItemProtos)[numeric_cast<size_t>(index)];
+}
+
+// Tiles ignore the placement direction, so they never take part in placement rotation
+auto MapperEngine::GetPlaceItemProto() const -> nptr<const ProtoItem>
+{
+    if (CurMode != CUR_MODE_PLACE_OBJECT) {
+        return nullptr;
+    }
+
+    auto proto {GetActiveItemProto()};
+
+    if (!proto || proto->GetIsTile()) {
+        return nullptr;
+    }
+
+    return proto;
+}
+
+// Restarts the placement direction from the active prototype's own direction on every palette, panel or map change
+void MapperEngine::ReseedPlaceItemDir()
+{
+    auto proto {GetActiveItemProto()};
+    PlaceItemDir = proto ? proto->GetDir() : mdir {};
+}
+
 void MapperEngine::ToggleMapVisibilityFlag(MapLayers layer)
 {
     VisibleLayers = is_enum_set(VisibleLayers, layer) ? exclude_enum(VisibleLayers, layer) : combine_enum(VisibleLayers, layer);
@@ -7255,19 +7845,10 @@ void MapperEngine::UpdateLocalConfigValue(CacheStorage& cache, string_view key, 
 
 auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>
 {
+#if FO_ENABLE_3D
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
 
-    if (ext != "fo3d") {
-        auto frames {CritterFrames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
-
-        if (frames) {
-            return frames;
-        }
-
-        return ResMngr.GetCritterDummyFrames();
-    }
-    else {
-#if FO_ENABLE_3D
+    if (ext == ResourceExtensions::Fo3d) {
         auto model_spr {GetCritterPreviewModelSpr(model_name, state_anim, action_anim, dir, layers3d)};
 
         if (model_spr) {
@@ -7275,11 +7856,18 @@ auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim sta
         }
 
         return ResMngr.GetCritterDummyFrames();
-#else
-        ignore_unused(layers3d);
-        throw NotEnabled3DException("3D submodule not enabled");
-#endif
     }
+#else
+    ignore_unused(layers3d);
+#endif
+
+    auto frames {CritterFrames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
+
+    if (frames) {
+        return frames;
+    }
+
+    return ResMngr.GetCritterDummyFrames();
 }
 
 #if FO_ENABLE_3D

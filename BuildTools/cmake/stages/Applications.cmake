@@ -158,6 +158,16 @@ if(FO_BUILD_MAPPER)
         LINK_LIBS AppFrontend ParticleViewerLib ClientLib BakerLib
         EXTRA_SOURCES ${FO_RC_FILE}
         WRITE_BUILD_HASH)
+
+    AddExecutableApplication(${FO_DEV_NAME}_GeometryViewer "${FO_ENGINE_ROOT}/Source/Applications/GeometryViewerApp.cpp"
+        WIN32
+        OUTPUT_DIR ${FO_GEOMETRY_VIEWER_OUTPUT}
+        WORKING_DIRECTORY ${FO_OUTPUT_PATH}
+        OUTPUT_NAME ${FO_DEV_NAME}_GeometryViewer
+        TESTING_APP 0
+        LINK_LIBS AppFrontend GeometryViewerLib ClientLib BakerLib
+        EXTRA_SOURCES ${FO_RC_FILE}
+        WRITE_BUILD_HASH)
 endif()
 
 if(FO_BUILD_ASCOMPILER)

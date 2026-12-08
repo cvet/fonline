@@ -15,6 +15,7 @@
 #include "EffectManager.h"
 #include "Entity.h"
 #include "Geometry.h"
+#include "GeometryViewer.h"
 #include "ImGuiStuff.h"
 #include "ItemHexView.h"
 #include "ItemView.h"
@@ -79,6 +80,13 @@ public:
         vector<UndoOp> UndoStack {};
         vector<UndoOp> RedoStack {};
         int32_t CleanUndoDepth {-1};
+    };
+
+    struct PropertyTextEdit
+    {
+        ident_t EntityId {};
+        string OldText {};
+        string NewText {};
     };
 
     struct MoveCommandEntry
@@ -150,18 +158,22 @@ public:
     [[nodiscard]] auto GetMapperTrackOverlayKinds() const noexcept -> const vector<int32_t>& { return MapperTrackOverlayKinds; }
     [[nodiscard]] auto IsItemMode() const -> bool { return ActiveItemProtos && ActiveProtoScroll; }
     [[nodiscard]] auto IsCritMode() const -> bool { return ActiveCritterProtos && ActiveProtoScroll; }
+    [[nodiscard]] auto CanRotateItems() const -> bool;
     [[nodiscard]] auto IsImGuiMouseCaptured() const -> bool;
     [[nodiscard]] auto IsImGuiTextInputActive() const -> bool;
 
     void Shutdown() override;
 
     void InitIface();
-    auto GetPreviewSprite(hstring fname) -> nptr<Sprite>;
+    auto GetPreviewSprite(hstring fname, mdir dir) -> nptr<Sprite>;
     void SetInputLocked(bool locked) noexcept;
     void MapperMainLoop();
     auto BeginMapperFrameInput() -> bool;
     void ProcessMapperInputEvent(const InputEvent& ev);
     void DrawMapperFrame();
+    void DrawGeometryLayers();
+    void OpenInGeometryViewer(hstring proto_id, mdir dir);
+    void OpenInGeometryViewer(ptr<const ItemHexView> item);
     void HandleMapperKeyboardEvent(const InputEvent& ev);
     void HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
     void HandleShiftMapperHotkeys(KeyCode dikdw, bool block_hotkeys);
@@ -211,13 +223,20 @@ public:
     void DeleteEntity(ptr<ClientEntity> entity);
     void SelectAdd(ptr<ClientEntity> entity, optional<mpos> hex = std::nullopt, bool skip_refresh = false);
     void SelectAll();
+    // Warnings of items selected inside a batch are summarized when the outermost batch ends
+    void BeginSelectionBatch();
+    void EndSelectionBatch();
+    void RunSelectionBatch(const function<void()>& body);
     void SelectRemove(ptr<ClientEntity> entity, bool skip_refresh = false);
     void SelectClear();
     auto SelectMove(bool hex_move, int32_t& offs_hx, int32_t& offs_hy, int32_t& offs_x, int32_t& offs_y) -> bool;
     void SelectDelete();
+    void HandleRotateItemsHotkey(bool reverse);
+    void RotateItems(int32_t step);
+    void RotateSelectedItems(int32_t step);
 
     auto CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>;
-    auto CreateItem(hstring pid, mpos hex, nptr<Entity> owner) -> ptr<ItemView>;
+    auto CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optional<mdir> dir = std::nullopt) -> ptr<ItemView>;
     auto CloneEntity(ptr<Entity> entity) -> nptr<Entity>;
     void PushManualScroll();
     void PushLayerVisibility();
@@ -238,7 +257,7 @@ public:
     void BufferPaste();
 
     void DrawInspectorImGui();
-    auto ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text) -> bool;
+    auto ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Property> prop, string_view value_text, bool apply_to_siblings = true) -> bool;
     void ApplyInspectorPropertyEdit(ptr<Entity> entity);
     void ResetInspectorPropertyEditState();
     auto CancelInspectorPropertyEdit() -> bool;
@@ -304,7 +323,7 @@ public:
     unordered_map<ptr<MapView>, UndoContext> UndoContexts {};
     vector<nptr<const Property>> ShowProps {};
     bool PressedKeys[0x100] {};
-    unordered_map<hstring, shared_ptr<Sprite>> PreviewSprites {};
+    unordered_map<pair<hstring, int32_t>, shared_ptr<Sprite>> PreviewSprites {};
     int32_t CurMode {};
     shared_ptr<Sprite> CurPDef {};
     shared_ptr<Sprite> CurPHand {};
@@ -347,6 +366,7 @@ public:
     bool CritterAnimationsWindowVisible {};
     unique_nptr<AnimationViewer> AnimViewer {};
     unique_nptr<ParticleViewer> PartViewer {};
+    unique_nptr<GeometryViewer> GeoViewer {};
     bool ScriptCallWindowVisible {};
     bool MapListWindowVisible {};
     bool MapWindowVisible {};
@@ -362,6 +382,7 @@ public:
     nptr<vector<ptr<const ProtoItem>>> ActiveItemProtos {};
     nptr<vector<ptr<const ProtoCritter>>> ActiveCritterProtos {};
     mdir CritterDir {};
+    mdir PlaceItemDir {};
     nptr<int32_t> ActiveProtoScroll {};
     int32_t ProtoWidth {};
     int32_t ProtosOnScreen {};
@@ -426,6 +447,8 @@ public:
     bool SpritesCanDraw {};
     uint8_t SelectAlpha {100};
     ucolor SelectContourColor {255, 215, 40};
+    // Debug layers of sprite-geometry items, a SpriteGeometryLayer bit set
+    uint8_t GeometryLayers {};
 
 private:
     auto GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>;
@@ -446,6 +469,9 @@ private:
     auto ScaleZoomValue(float32_t current_zoom, float32_t factor) const -> float32_t;
     auto GetTileLayerFromKey(KeyCode key) const -> optional<int32_t>;
     auto GetNextCritterDir(mdir dir) const -> mdir;
+    auto GetActiveItemProto() const -> nptr<const ProtoItem>;
+    auto GetPlaceItemProto() const -> nptr<const ProtoItem>;
+    void ReseedPlaceItemDir();
     void AdvanceCritterDir(ptr<CritterHexView> cr) const;
     void ToggleMapVisibilityFlag(MapLayers layer);
     auto ContainsCaseInsensitive(string_view text, string_view filter) const -> bool;
@@ -468,6 +494,14 @@ private:
     auto IsInspectorValueSameAsProto(ptr<const Entity> entity, ptr<const Property> prop, string_view value_text) const -> bool;
     void UpdateLocalConfigValue(CacheStorage& cache, string_view key, string_view value) const;
     void SetSelectionContour(ptr<ClientEntity> entity, ucolor color) const;
+    void DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item);
+    void DrawGeometryAnglePreview(ptr<const ProtoItem> proto);
+    void ReportGeometryWarnings(ptr<const ItemHexView> item);
+    void FlushGeometryWarnings();
+
+    int32_t _selectionBatchDepth {};
+    vector<string> _pendingGeometryWarningItems {};
+    vector<string> _pendingGeometryWarningLines {};
 
     // Per-user editor settings (currently the ImGui window layout). Registry-backed on Windows, file-backed
     // elsewhere; distinct from the resource Cache so tool preferences do not live in the baked-resource store

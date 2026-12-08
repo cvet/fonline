@@ -158,6 +158,15 @@ application exists, the process exits with failure immediately. This also applie
 direct `ShowErrorMessage` calls and runs under a debugger; game GUI screens retain
 their normal behavior. The setting defaults to `False` for graphical frontends.
 
+`Common.FatalOnReportedError` (default `False`) decides what an unattended process does with a
+reported error. `False`, the default for a process that serves players, logs the message and
+stack, keeps the process running, and a non-fatal report such as an exception that
+`report_and_continue` logged for a failed script handler ends only the action that raised it;
+a fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) still requests the
+failed exit. `True` is for automated test and AI-control runs: any report requests a failed
+exit, so a run cannot pass over an error. The setting has no effect on a process that is not
+unattended, and before the application exists every error exits.
+
 `IsNonInteractiveMode()` is a free function declared in `Application.h`, available
 before and after application creation. The headless frontend always returns `true`,
 regardless of `Common.NonInteractive`; its `ShowErrorMessage` implementation logs
@@ -919,7 +928,7 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
 - Screen-space quads (GUI, fonts, render-target blits, and non-map sprite effects) initialize `Vertex2D::PosZ` to `0.0f`; map sprites may start from the same atlas data, but `SpriteManager` overwrites their Z before flushing them into `_rtMap`.
 - Standing map sprites (`Item`/`Critter`) **write** the shared depth buffer but do **not** test it (`DepthFunc = Always` in `2D_Default.fofx` / `2D_WithoutEgg.fofx`): the write is what lets direct-draw particles / 3D models occlude against sprites, while sprite-vs-sprite occlusion is decided purely by the painter order. That is exact rather than approximate, because every standing sprite's depth plane shares one gradient (`ProjectMapYToVerticalDepth`): parallel planes never intersect, so "which sprite is in front" is a whole-sprite fact, and ordering by the anchor depth reproduces a per-pixel `LessEqual` result pixel for pixel — without the interpolation noise that made *coincident* planes (hexes on the same screen row) flip the winner per pixel row and show up as horizontal z-fighting stripes on far rows of large maps. This is why `MapSpriteList::MakeDrawOrderPos` sorts standing sprites by `GeometryHelper::GetHexScreenRow` (the row of `GetHexPos().y`, i.e. the equivalence class of equal ground depth — hexes related by +2X/−1Y) instead of the hex row: the hex row disagrees with depth order (e.g. `hy−1, hx+4` is nearer yet sorts earlier) and would make the painter order wrong for overlapping large scenery. Pinned by `Source/Tests/Test_Geometry.cpp` (`GetHexScreenRow`). The trade-off is that a *flat* depth-writing layer no longer clips a standing sprite per pixel (their planes do intersect): a flattened corpse drawn in an earlier layer is covered by any overlapping standing sprite regardless of depth. Their per-vertex depth is the vertical-billboard proxy (`GeometryHelper::GetHexMapDepth`, anchored on the sprite root and relative to the current view origin). **The depth/sort anchor is the object's LOGICAL root, not the bitmap bottom-center.** For an item the proto `Offset` is the bottom-center→root vector (a tree's trunk): it still positions the bitmap through `MapSprite::_pSprOffset` (so the visual, lighting and `MeasureMapBorders` are unchanged), but it is *also* kept as a separate static root offset (`HexView::_rootOffset` → `MapSprite::_pRootOffset`) that the depth proxy subtracts — in `GetMapRootOffset()` for the anchor depth and from `scene_pos_y` for the per-vertex reference — so a tall sprite anchors on its trunk instead of `Offset` pixels below it. Without this, the tree's depth anchored at the bitmap bottom (too far south/near) and it wrongly occluded a critter standing in front of it. Critters carry no proto `Offset` (their root comes from the sprite anchor), so their `_rootOffset` is zero. They are the **only** map sprite layer that participates in the depth buffer; every flat/background layer (floor tiles, roofs, flat ground overlays) is painter-only and depth-inert — neither writes nor tests (see below). `MapSprite` receives critter/item `Elevation`; positive elevation shifts the sprite upward in screen Y and increases the same world-Z depth. `MapSprite::HexOffset` plus runtime sprite/tweak offsets are projected along the ground plane before depth is computed, so sub-hex movement changes both screen position and 3D depth continuously; viewport-only `field.Offset` is not part of world depth. The intrinsic `Sprite::Offset` is different: it defines which pixel inside the atlas quad is the logical root on the ground, so vertical depth and direct-to-scene anchors use that root instead of assuming the bitmap's lower center. Floor tile layers (`DrawOrderType::Tile..Tile4`) and flat ground overlays (`FlatItemPreLight`/`HexGrid` pre-light, and `FlatCritter`/`FlatItemAfterLight` post-light — the layers below `NormalBegin`) are upright background sprites: they keep their atlas-provided screen-space XY/UV and **never touch the shared depth buffer**. Entity sprites choose the no-depth effect at the entity level: tiles and roofs resolve `Effects.Tile` / `Effects.Roof`; flat items resolve `Effects.Flat` (`ItemHexView::Init`, by `GetDrawFlatten()`) — all three → `2D_NoDepth.fofx`. Script-created `MapSpriteHolder` sprites have no entity-level effect handle, so `MapView` supplies the pass default effect to `SpriteManager::DrawSprites` from the draw-order segment before batching: `Tile..PreLight` → `Effects.Tile`, `AfterLight..FlatEnd` → `Effects.Flat`, `Roof..RoofParticles` → `Effects.Roof`, and normal layers → `Effects.Generic`. Item draw order is decided by `GetDrawFlatten()`, never by `IsScenery`/`IsWall`: upright → `Item` (the default), flat → `FlatItemPreLight` if `GetStatic()` (drawn pre-light) else `FlatItemAfterLight` (post-light). The former `Scenery`/`Item` (and `FlatScenery`/`FlatItem`) layers were merged, so upright items on one hex no longer force scenery behind items by class — they draw in **add order** (the `MapSprite::_globalPos` tiebreaker once `_drawOrderPos` ties on the merged layer + hex). (Critters with project-selected `DrawFlatten` keep `Effects.Critter` and still write depth, but since standing sprites no longer depth-test, a corpse cannot clip a standing sprite — it is covered by draw order.) All of these (`DepthWrite = False` + `DepthFunc = Always`) are drawn before the standing sprites and fully painter-sorted, so they cannot z-fight (coplanar layers), seam (abutting sprites), or clip a standing sprite's feet / a 3D model — they need no per-vertex depth, no ground-plane projection, and no per-layer bias. Standing sprite layers (`Item`, `Critter`) keep atlas XY/UV but write per-vertex `PosZ` from relative anchor depth and screen-row offset, so they behave like vertical planes standing on their ground anchor; they carry no draw-order depth bias, because one would pull the vertical plane toward the camera and move the particle-occlusion line off the logical root point. The only remaining depth-bias user is the direct-draw path (particles / 3D models replayed at the end of each sprite pass): `SpriteManager` adds the small `MAP_LAYER_DEPTH_BIAS` separation to its view-relative depth, keeping it below the subpixel snapping threshold (see *Direct-to-scene sprites*). Both `Core` and `Embedded` `2D_Default.fofx` must project the full `InPosition.xyz`; if an override flattens to `InPosition.xy, 0.0`, particles have no useful scene depth to test against. `2D_Default.fofx` and `2D_WithoutEgg.fofx` discard fragments whose final alpha is at or below `1/255` (after egg alpha), so fully transparent sprite texels do not populate the depth buffer and clip in-scene particles behind the empty parts of the atlas quad.
 - Within one standing screen row, `MapSpriteList::MakeDrawOrderPos` sorts by
-  `[group 8][primary row 24][layer 8][sub-layer 8][hex X 16]`. Layer precedes
+  `[group 6][primary row 24][layer 4][sub-layer 8][hex X 22]`. Layer precedes
   sub-layer and X: critters paint in front of every upright item in their
   screen row; within the item layer, lower-sub-layer walls paint first.
   Nearer rows still win, and insertion order breaks an otherwise equal key.
@@ -936,6 +945,8 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
 - Model effects (`3D_*.fofx`) use `DepthFunc = LessEqual` + `DepthWrite = True`: direct-to-scene models write real mesh depth into `_rtMap`, so particles and later direct geometry can test against the model surface instead of the old model atlas quad.
 - `OnRenderMap_AfterSpritesAndFog` fires after the sprite/fog map pass and before the map target is flushed. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
 - **Entity contours/outlines are script-driven, not native.** There is no engine contour pass; an embedding-project script (Last Frontier: `ContourPipeline.fos`, compiled for `CLIENT` and `MAPPER`) keeps a cache of entities whose `Contour` colour property is non-zero and, on `OnRenderMap_AfterSprites`, draws each via `Map.DrawEntitySprite(entity, contourEffectSubtype, colour, padding)` (a dilated silhouette in the contour effect, then the sprite on top so only the rim shows). The mapper's selection outline uses the same path — it sets the selected entity's `Contour` property (the property is registered for the mapper because `Client` entity registration includes the mapper target) rather than any native call.
+
+The ordinary map pass skips a sprite whose current alpha is zero, while `Map.DrawEntitySprite` can still draw that sprite with an independent effect and color. Explicitly hidden sprites remain hidden in both paths. Alpha changes therefore do not leave a recreated sprite permanently hidden.
 
 ## Direct-to-scene sprites
 
@@ -1060,7 +1071,7 @@ forced first-tick path used by ordinary scheduled simulation.
 
 The flag flows `SparkQuadRenderer::GetDrawInScene()` → `ParticleSystem::GetDrawInScene()` → `ParticleSpriteFactory::LoadSprite`. Model-bone particles (`ModelInstance::RunParticle`) are a separate path and ignore this attribute.
 
-`ModelSprite` can also use the direct-to-scene path for visible map rendering when `Render.ModelDirectDraw` is enabled. With the default `false` value, map models stay on the cached atlas-sprite path: `ModelSprite::Update()` refreshes the model atlas and the sprite batch draws the atlas quad. With `Render.ModelDirectDraw = true`, `ModelSprite::DrawInScene` builds the same shared map view-proj basis as scene particles, bakes the map sprite's logical root (`scene_pos` + raw scene depth) into the proj, and calls `ModelInstance::DrawInScene`. The model animation/skinning path is reused, but the old atlas-only camera tilt is skipped so the shared map VP owns the tilt once. `DrawToAtlas` is retained for preview and hit-test data and deliberately uses the entire automatically calculated logical frame, so the cached draw rectangle cannot cull a continuously updated direct pose. Model-bone SPARK and Effekseer particles use the active direct-scene proj with `tilt_in_proj`, so attached transparent particles render in the same world-space map frame and test against shared depth; Effekseer distortion attachments additionally pull the direct replay's scene-background snapshot on demand. Direct scene draws still disable the old model shadow pass because its shader math is atlas-space and needs a separate world-space rewrite.
+`ModelSprite` can also use the direct-to-scene path for visible map rendering when `Render.ModelDirectDraw` is enabled. With the default `false` value, map models stay on the cached atlas-sprite path: `ModelSprite::Update()` refreshes the model atlas and the sprite batch draws the atlas quad. With `Render.ModelDirectDraw = true`, `ModelSprite::DrawInScene` builds the same shared map view-proj basis as scene particles, bakes the map sprite's logical root (`scene_pos` + raw scene depth) into the proj, and calls `ModelInstance::DrawInScene`. The model animation/skinning path is reused, but the old atlas-only camera tilt is skipped so the shared map VP owns the tilt once. `DrawToAtlas` is retained for preview and hit-test data and deliberately uses the entire automatically calculated logical frame, so the cached draw rectangle cannot cull a continuously updated direct pose. Model-bone SPARK and Effekseer particles use the active direct-scene proj with `tilt_in_proj`, so attached transparent particles render in the same world-space map frame and test against shared depth; Effekseer distortion attachments additionally pull the direct replay's scene-background snapshot on demand. Direct scene draws still disable the old model shadow pass because its shader math is atlas-space and needs a separate world-space rewrite. Partial map alpha applies to the atlas draw. Direct draws use the model material alpha.
 
 `ModelInstance::GetBonePos` returns a logical pixel offset relative to the model
 sprite origin after either atlas or direct scene posing. The direct pose retains
@@ -1175,6 +1186,136 @@ and factories; `ClientEngine::Shutdown` also detaches them explicitly.
 `CritterFramesCache` caches project-resolved directional sheets and animation tags.
 Mutable critter preview models belong to `MapperEngine`. Neither owner chooses project
 filenames, animation identifiers or frame-splice rules.
+
+### Single-angle sprite loading
+
+A baked sprite with geometry stores one direction per authored angle.
+`ResourceManager` receives the engine metadata at construction, and
+`LoadSprite(path, atlas, dir)` looks up the baked
+[sprite geometry](../content-pipeline/baking.md#sprite-geometry-index) of the
+path, resolves `dir` to an angle (the nearest one, a tie going to the smaller
+angle) and asks `DefaultSpriteFactory::LoadSpriteDirection` for that direction
+only. The container is still validated as a whole, but the pixels of the other
+directions are neither copied nor uploaded to an atlas. A path with geometry must
+be served by `DefaultSpriteFactory`; otherwise `LoadSprite` throws. A path without
+geometry, the picture of an item built as one prototype per facing, loads as one
+whole sprite; that is a complete route of its own
+([Choose How to Build Map Items](../content-pipeline/choosing-item-presentation.md)).
+
+The copyable-sprite cache is keyed by path, atlas type and direction index, with
+`-1` for a whole sprite, so the angles of one resource are cached and copied
+independently and invalidating a path drops all of them. The plain overload
+without a direction loads for `mdir {}`, which selects the angle nearest to 0.
+Map items load with their `Dir` and reload when `PicMap` changes. The updater
+has no metadata and always loads whole sprites.
+
+The ScreenShift of the angle moves only the sprite offset: `ItemHexView` adds it
+to the drawn offset while the root offset used for depth sorting stays on the
+logical root of the object. A move animation starts without the shift and the
+offset is refreshed when the move ends, so the item stops exactly where a fresh
+one on the target hex would be.
+
+A script preview of such a picture loads it with `Game.LoadMapSprite(picMap, dir)`.
+It loads the angle that serves `dir` through the same resolution rule as an item,
+and `ClientEngine::AnimGetScreenShift` returns the ScreenShift of that angle for
+the handle. `Map.DrawMapSprite` adds it to the offset of the map sprite it
+creates, so a ghost drawn at a hex with the `Offset` of the item lines up with the
+item, which gets the same sum from `ItemHexView`. The shift stays beside the
+handle instead of inside the sprite because every handle of an angle copies one
+cached sprite, and the draw offset is where an item applies it. Only
+`Map.DrawMapSprite` applies the shift: screen-space draws (`Game.DrawSprite`,
+`DrawSpritePattern`, ImGui image draws) draw the sprite unshifted. Loads without a
+direction and pictures without geometry carry no shift. Freed handles are reused
+by name, atlas and angle index, so a handle of one angle is never handed out for
+another.
+
+### Strips of items with sprite geometry
+
+A standing item whose `PicMap` has baked
+[sprite geometry](../content-pipeline/baking.md#sprite-geometry-index) is drawn
+as vertical strips of one picture. Each strip is a separate map sprite that
+sorts, is lit and takes part in the transparent egg by the footprint hex it
+belongs to, so a wide prop stays correctly ordered against critters and walls
+beside its far end instead of being sorted as one sprite at the main hex.
+
+An item without sprite geometry is one map sprite that sorts by the screen row of
+its one hex (`MapSpriteList::MakeDrawOrderPos`). The mitigations for a large
+picture, including `DrawFlatten` and the copies drawn by `DrawMultihexLines` and
+`DrawMultihexMesh`, are in
+[Choose How to Build Map Items](../content-pipeline/choosing-item-presentation.md#sorting-and-occlusion).
+
+`ItemHexView::GetStrips(hex)` is the single rule for which items are cut. It
+returns nothing for tiles (floor and roof) and for `DrawFlatten` items
+(`ItemFootprint::IsCutIntoStrips`), and for an item whose current sprite is not
+a region-drawable atlas sprite, so only standing items with a bitmap picture are
+strips. Otherwise it forwards to `ItemFootprint::GetStrips`.
+`MapView::DrawHexItem`, the Mapper geometry overlay of a placed item and the
+exploded-strips view call it, so they cannot disagree. The palette angle preview
+has no sprite and applies `ItemFootprint::IsCutIntoStrips` to the prototype.
+`ItemFootprint::GetAngleStrips` is the same strip rule for an explicit angle, such as
+one a tool recomputed for a try-on; `GetStrips` resolves the baked angle and forwards to it.
+`ItemFootprint::GetStrips` is empty without sprite geometry and for an angle
+that serves `Dir` with a single strip. Otherwise it returns one `ItemStrip` per
+baked `StripHexes` entry:
+
+- `Hex` is the hex at that index of the first-visit walk of the angle's lines
+  from the item's hex (`SpriteGeometryHelper::GetWalkOrder`, the main hex first),
+  or the item's own hex when the walk reaches a hex outside the map;
+- `Left` and `Right` are the neighbouring `StripCuts`, in map pixels from the
+  centre of the item's hex at zoom 1; the outer sides are open
+  (`int32_t` limits).
+
+A manual item `MultihexLines` footprint changes the mechanics footprint only, never the
+strips: they always follow the box geometry.
+
+`DrawHexItem` creates the strips for the primary draw of the item, the first one
+with `AddSprite` and the others with `AddExtraSprite`. Every strip is positioned
+at the screen position of the item's own field (`Field::Offset` of the origin
+hex), so the strips join into the whole picture, but its map-sprite hex is the
+strip hex. That hex drives everything that is not placement:
+
+- the sort key (`GetHexScreenRow` of the strip hex, then its X);
+- the depth anchor of `GetHexMapDepth`;
+- the light colours of `SetupSpriteLight`, taken from `Field::Light` of that hex;
+- the transparent-egg eligibility of `IsCutByTransparentEgg`.
+
+All strips follow the hiding policy of the primary sprite, so a hidden item
+(`SetHideSprite`) is neither drawn nor hit through any strip (`SetItemOwner` is
+called with `hit_test_when_hidden` false). Strips exist while the origin hex is
+drawn and are created again when it returns to the view. Copies drawn for
+`DrawMultihexLines` and `DrawMultihexMesh` remain whole sprites without a clip.
+
+`MapSprite::SetClipX(left, right)` stores a `[left, right)` range in map pixels
+from the centre of the hex whose field offset the sprite uses; `GetClipX` returns
+it and `ResetClipX` clears it. The range is cleared when the sprite is issued
+from the pool again. `GetClipMapX` resolves it to map coordinates, and an open
+side stays open whatever the position. `SpriteManager::DrawSprites` draws a
+clipped sprite as one region quad of the current frame (the current sprite of a
+`SpriteSheet`, so an animated picture keeps every strip in step with the frame)
+through `AtlasSprite::FillRegionData`, which also takes the left and right edge
+colours. Depth, egg flags, rotation and projection work on the quad vertices as
+for a whole sprite, a range that misses the sprite draws nothing, and
+`GetDrawRect` still reports the whole sprite. Strip boundaries come from one map
+coordinate and an edge the frame crop leaves untouched stays exact, so
+neighbouring strips share their border without a gap or an overlap at any zoom.
+
+Only a bitmap frame can be cut. Models (`ModelSprite::IsRegionDrawable` is
+false), direct-draw sprites and every other sprite that is not a region-drawable
+`AtlasSprite` (`AtlasSprite::FindRegionDrawable`, which looks through a
+`SpriteSheet` to its current frame) get no strips at all: `ItemHexView::GetStrips`
+returns nothing for them, so the item is one whole sprite at its main hex, drawn
+and hit once. A clip set on such a sprite anyway is ignored and the sprite draws
+whole. Explicit region drawing (`Game.DrawSpriteRegion`) is a separate path and is
+not affected.
+
+`MapView::GetItemAtScreen` rejects a pixel outside the clip of a strip before
+the transparency test, which measures the pixel from the whole sprite rectangle.
+A click in a strip therefore returns the item and that strip's sprite, and the
+sprite drawn last wins where pictures overlap. The click tolerance
+(`extra_range`) widens only the whole-sprite rectangle, never the clip.
+`HexView::GetVisibleMapSpriteAtHex` and `IsMapSpriteVisibleAtHex` compare the
+requested hex with the hex of each sprite, so at a strip hex they return that
+strip, and they return nothing at a footprint hex that no strip uses.
 
 ## Validation checklist
 

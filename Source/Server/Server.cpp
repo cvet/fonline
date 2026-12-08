@@ -15,6 +15,7 @@
 #include "MetadataRegistration.h"
 #include "Movement.h"
 #include "PropertiesSerializer.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -453,7 +454,6 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
 
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
-    register_collection(HashReportsCollectionName, DataBaseKeyType::String);
 
     for (const auto& type_desc : entity_types | std::views::values) {
         register_collection(type_desc.PropRegistrar->GetTypeNamePlural(), DataBaseKeyType::IntId);
@@ -573,7 +573,8 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemMultihexLines));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
@@ -588,6 +589,22 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _defaultLang = TextPack {&Hashes};
     _defaultLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
+
+    // Collections the server keeps to itself, in every bake language: a connection is delivered entries in its own,
+    // and the default language pack holds them too, so scripts on the server see every key
+    if (!Settings->Baking.ServerTextCollections.empty()) {
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Baking.BakeLanguages)};
+
+        for (const string& lang_name : bake_languages.Languages) {
+            auto texts {safe_alloc::make_shared<TextPack>(&Hashes)};
+            texts->LoadFromResources(Resources, lang_name, ResourceExtensions::FotxtBinServer);
+            _serverTexts.emplace_back(lang_name, std::move(texts));
+        }
+
+        auto default_texts {FindServerTexts(Settings->Client.Language)};
+        FO_VERIFY_AND_THROW(default_texts, "Default language is not a bake language, so it has no server texts", Settings->Client.Language);
+        _defaultLang.Merge(*default_texts);
+    }
 
     return std::nullopt;
 }
@@ -699,7 +716,8 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             throw ServerInitException("Initialization script failed");
         }
 
-        LoadReportedHashes();
+        // Prototypes and metadata are final here and no connection is accepted before the server starts
+        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this, Settings->Baking.ServerTextCollections);
 
         // Init world
         if (globals_doc.Empty()) {
@@ -2611,6 +2629,12 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
     CreateNotLoggedInPlayer(std::move(net_connection));
 }
 
+auto ServerEngine::GetOutboundHashes() const -> const OutboundHashCollector&
+{
+    FO_VERIFY_AND_THROW(_outboundHashes, "Outbound hash collector is used before server initialization");
+    return *_outboundHashes;
+}
+
 auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>
 {
     ptr<Player> not_logged_in_player {[&]() -> ptr<Player> {
@@ -2618,6 +2642,12 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
 
         FO_VERIFY_AND_THROW(_channelIdentity.has_value(), "Connection accepted before the secure channel identity was loaded");
         auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
+        connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
+
+        // Until the client tells its language it is delivered texts in the default one
+        if (!_serverTexts.empty()) {
+            connection->SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(FindServerTexts(Settings->Client.Language)));
+        }
 
         {
             scoped_lock state_locker {_rpcStatesLocker};
@@ -2724,6 +2754,9 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
                 break;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
+                break;
+            case NetMessage::SendLanguage:
+                Process_SendLanguage(connection);
                 break;
             default:
                 throw UnknownMessageException("Unexpected not-logged-in player message", msg);
@@ -2848,6 +2881,9 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         case NetMessage::UnresolvedHash:
             Process_UnresolvedHash(connection);
             break;
+        case NetMessage::SendLanguage:
+            Process_SendLanguage(connection);
+            break;
         default:
             throw UnknownMessageException("Unexpected player message", msg);
         }
@@ -2885,6 +2921,8 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
         connection->HardDisconnect(DisconnectReason::InactivityTimeout);
         return;
     }
+
+    ApplyLanguageChange(connection, service_time);
 
     // Every connection is pinged for the round trip movement allowances are clamped by, but only a watchdog transport is
     // dropped for a late answer; the others wait for it rather than re-ping, keeping each sample paired with its request
@@ -3467,40 +3505,6 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
     }
     else {
         logging::write("Connected client {} for binary target {}", connection->GetHost(), requested_binary_target);
-        SendAllReportedHashes(player);
-    }
-}
-
-void ServerEngine::LoadReportedHashes()
-{
-    FO_TRACE_ZONE(Engine);
-
-    size_t resolved_count {0};
-    vector<string> loaded {};
-
-    for (const auto& reported_string : DbStorage.GetAllStringIds(HashReportsCollectionName)) {
-        // Now resolvable - developers added the missing string after the report, so stop tracking and broadcasting it
-        if (Hashes.check_hashed_string(reported_string)) {
-            DbStorage.Delete(HashReportsCollectionName, reported_string);
-            resolved_count++;
-            continue;
-        }
-
-        logging::write(logging::type::warning, "Client-reported hash is still unresolvable on the server: '{}'", reported_string);
-        loaded.emplace_back(reported_string);
-    }
-
-    size_t total {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        _reportedStrings.insert(loaded.begin(), loaded.end());
-        total = _reportedStrings.size();
-    }
-
-    if (total != 0 || resolved_count != 0) {
-        logging::write("Loaded {} unresolved client-reported hash(es), {} now resolved", total, resolved_count);
     }
 }
 
@@ -3513,6 +3517,63 @@ void ServerEngine::Process_UnresolvedHash(ptr<ServerConnection> connection)
     in_buf.Unlock();
 
     RegisterClientReportedHash(connection, hash);
+}
+
+auto ServerEngine::FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>
+{
+    for (const auto& [texts_lang_name, texts] : _serverTexts) {
+        if (texts_lang_name == lang_name) {
+            return texts;
+        }
+    }
+
+    return nullptr;
+}
+
+// A client tells its language right after the handshake and on every change; what it was delivered comes again in
+// that language once the connection's budget allows it
+void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
+{
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    auto lang_name {in_buf->Read<string>()};
+
+    in_buf.Unlock();
+
+    constexpr size_t max_lang_name_length {32};
+    bool valid_lang_name {!lang_name.empty() && lang_name.length() <= max_lang_name_length && std::ranges::all_of(lang_name, [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'; })};
+
+    if (!valid_lang_name) {
+        throw ClientDataValidationException("Language name is empty, too long or has characters outside letters, digits, '_' and '-'", lang_name.length());
+    }
+
+    if (_serverTexts.empty()) {
+        return;
+    }
+
+    connection->RequestLanguage(lang_name);
+    ApplyLanguageChange(connection, nanotime::now());
+}
+
+// A change the budget holds back lands from ProcessConnection when its window allows. A language the server has no
+// texts for reads the default one
+void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)
+{
+    optional<string> lang_name {connection->TakeLanguageChange(time)};
+
+    if (!lang_name.has_value()) {
+        return;
+    }
+
+    shared_ptr<const TextPack> texts {FindServerTexts(*lang_name)};
+
+    if (!texts) {
+        logging::write(logging::type::warning, "Client {} reads language '{}' the server has no texts for, delivering '{}'", connection->GetHost(), *lang_name, Settings->Client.Language);
+        texts = FindServerTexts(Settings->Client.Language);
+    }
+
+    ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
+    out_buf->ChangeTexts(std::move(texts));
 }
 
 void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection)
@@ -3536,88 +3597,49 @@ void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection
     RegisterClientReportedHash(connection, hash);
 }
 
+// A client reports a hash it could not resolve. Only a hash this connection was sent is answered, so a peer cannot
+// probe the server's strings; a report means a delivery missed its message, and the first few of a connection are logged
 void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash)
 {
     FO_TRACE_ZONE(Network);
 
-    if (hash == 0) {
+    if (hash == hstring::hash_t {}) {
         return;
     }
 
-    bool failed {false};
-    hstring hstr {Hashes.resolve_hash(hash, &failed)};
+    // A peer chooses what it reports, so one connection may write only a few report warnings
+    bool log_allowed {connection->TryRegisterHashReportLog()};
 
-    if (failed) {
-        // The server can't resolve it either - a deeper content/version mismatch. Log each one once per session
-        bool first_report {};
-        {
+    if (!connection->IsHashKnownByPeer(hash)) {
+        constexpr size_t max_logged_hashes {1000};
+        bool log_report {};
+
+        if (log_allowed) {
             scoped_lock locker {_reportedHashesLocker};
 
-            first_report = _unresolvableReportedHashes.emplace(hash).second;
+            log_report = _loggedUnsentHashes.size() < max_logged_hashes && _loggedUnsentHashes.emplace(hash).second;
         }
 
-        if (first_report) {
-            logging::write(logging::type::warning, "Client {} reported hash {} that the server can't resolve either", connection->GetHost(), hash);
+        if (log_report) {
+            logging::write(logging::type::warning, "Client {} reported hash {} that the server never sent to it", connection->GetHost(), hash);
         }
 
         return;
     }
 
-    string reported_string {hstr.as_str()};
+    hstring hstr {Hashes.resolve_hash(hash)};
 
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        // emplace is the atomic check-and-insert; already-known strings (already broadcast and persisted)
-        // return false and are skipped, so only the first reporter persists and broadcasts it
-        if (!_reportedStrings.emplace(reported_string).second) {
-            return;
-        }
+    if (log_allowed) {
+        logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
     }
 
-    logging::write(logging::type::warning, "Client {} couldn't resolve hash {}: '{}'", connection->GetHost(), hash, reported_string);
-
-    // Persist so the list survives a server restart and preloads new clients immediately
-    AnyData::Document doc {};
-    doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, reported_string);
-    DbStorage.Insert(HashReportsCollectionName, reported_string, doc);
-
-    // Teach the freshly learned string to clients that are already connected
-    BroadcastReportedString(reported_string);
-}
-
-void ServerEngine::SendAllReportedHashes(ptr<Player> player)
-{
-    vector<string> snapshot {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        snapshot.assign(_reportedStrings.begin(), _reportedStrings.end());
-    }
-
-    if (snapshot.empty()) {
+    if (connection->IsHardDisconnected()) {
         return;
     }
 
-    player->Send_HashList(snapshot);
-}
-
-void ServerEngine::BroadcastReportedString(string_view reported_string)
-{
-    vector<string> hash_strings {string(reported_string)};
-
-    for (auto player : copy_hold_ref(EntityMngr.GetPlayers())) {
-        player->Send_HashList(hash_strings);
-    }
-
-    {
-        scoped_lock locker {_notLoggedInPlayersLocker};
-
-        for (auto& player : _notLoggedInPlayers) {
-            player->Send_HashList(hash_strings);
-        }
-    }
+    ServerConnection::OutBufAccessor out_buf {connection, NetMessage::HashList};
+    out_buf->Write(numeric_cast<uint32_t>(1));
+    out_buf->Write(string(hstr.as_str()));
 }
 
 void ServerEngine::Process_Ping(ptr<Player> player)
@@ -5168,18 +5190,21 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
-void ServerEngine::OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop)
+void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop)
 {
+    // PicMap, MultihexLines
     ignore_unused(prop);
 
     auto item {entity.dyn_cast<Item>()};
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
-        auto map_holder {require_refcount_ptr(item->GetParent<Map>())};
-        ignore_unused(map_holder);
+        auto map {require_refcount_ptr(item->GetParent<Map>())};
 
-        throw NotImplementedException(FO_LINE_STR);
+        // Map teardown removes its items together with their footprint, so there is nothing to register again
+        if (!map->IsDestroying()) {
+            map->RefreshItemFootprint(item);
+        }
     }
 }
 

@@ -629,7 +629,7 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
 
     auto settings {MakeServerTestSettings()};
 #if FO_DATABASE_SQLITE
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", fs::path_to_string(snapshot_root)).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", fs::path_to_string(snapshot_root)).str());
 #endif
 
     ScriptFuncDesc event_desc {};
@@ -800,12 +800,12 @@ TEST_CASE("ServerMoveItemToMapRefusedPlacementKeepsTheItemWithItsHolder")
 
     // A placement the map refuses is refused before the item leaves the critter, so it is not left without a holder
     mpos outside_hex {SERVER_TEST_MAP_SIZE.width, SERVER_TEST_MAP_SIZE.height};
-    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex), VerificationException);
+    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex, item->GetDir()), VerificationException);
     CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
     CHECK(item->GetCritterId() == critter->GetId());
     CHECK(static_cast<bool>(critter->GetInvItem(item->GetId())));
 
-    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX)};
+    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX, item->GetDir())};
     REQUIRE(static_cast<bool>(moved));
     CHECK(item->GetOwnership() == ItemOwnership::MapHex);
     CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
@@ -909,7 +909,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", source_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", source_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings)};
 
         string startup_error {ServerEngineTests::WaitForServerStart(server)};
@@ -964,7 +964,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // A state that disagrees with its payload must fail before gameplay hooks run
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto mismatched_state {captured_state};
         mismatched_state.LastEntityId = ident_t {captured_state.LastEntityId.underlying_value() + 1};
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {mismatched_state, captured_payload})};
@@ -980,13 +980,13 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // An empty payload is rejected at construction rather than producing an empty world
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", (storage_root / "empty-payload").generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", (storage_root / "empty-payload").generic_string()).str());
         CHECK_THROWS_AS(ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, {}}), ServerSnapshotException);
     }
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, captured_payload})};
 
         auto shutdown {scope_exit([&server]() noexcept {
@@ -1028,7 +1028,7 @@ TEST_CASE("ServerEngineSnapshotRestoresEntityTimersBeforeInitEvents")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
         auto server {MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForServerStart(server).empty());
@@ -1061,7 +1061,7 @@ TEST_CASE("ServerEngineSnapshotRestoresEntityTimersBeforeInitEvents")
     }
 
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
     auto server {MakeServerEngine(settings, ServerSnapshotRestore {state, payload})};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerStart(server).empty());
@@ -1095,7 +1095,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
         auto server {MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForServerStart(server).empty());
@@ -1161,7 +1161,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
     }
 
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
     SECTION("RejectMalformedStateBeforeRestoringDatabase")
     {
         SECTION("NegativeSubMillisecondDelay")

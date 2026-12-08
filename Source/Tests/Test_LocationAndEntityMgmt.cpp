@@ -226,7 +226,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();
@@ -322,7 +322,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();
@@ -414,7 +414,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();

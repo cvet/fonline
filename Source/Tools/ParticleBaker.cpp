@@ -6,6 +6,7 @@
 #include "EffekseerCompiler.h"
 #include "EffekseerExtension.h"
 #include "ImageDependencyGraph.h"
+#include "ResourceDefaults.h"
 #include "SparkExtension.h"
 
 #if FO_SPARK_PARTICLES || FO_EFFEKSEER_PARTICLES
@@ -313,8 +314,8 @@ auto ParticleBaker::CollectResourceDependencies(const FileCollection& files, str
     string extension {static_cast<string&&>(strex(path).get_file_extension())};
 
 #if FO_SPARK_PARTICLES
-    if (extension == "spk") {
-        File source {files.FindFileByPath(strex(path).change_file_extension("spark"))};
+    if (extension == ResourceExtensions::Spk) {
+        File source {files.FindFileByPath(strex(path).change_file_extension(ResourceExtensions::Spark))};
         FO_VERIFY_AND_THROW(source, "SPARK dependency source is missing", path);
         const_span<uint8_t> data {source.GetDataSpan()};
         auto system {_sparkContext->getIOManager().loadFromBuffer("xml", make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<uint32_t>(data.size()))};
@@ -340,7 +341,7 @@ auto ParticleBaker::CollectResourceDependencies(const FileCollection& files, str
     }
 #endif
 #if FO_EFFEKSEER_PARTICLES
-    if (extension == "efk") {
+    if (extension == ResourceExtensions::Efk) {
         auto resources {_context->GetPackBakedFiles() ? _context->GetPackBakedFiles() : _context->GetBakedFiles()};
         FO_VERIFY_AND_THROW(resources, "Effekseer dependency collection has no baked resources", path);
         File file {resources->ReadFile(path)};
@@ -396,12 +397,12 @@ void ParticleBaker::BakeFiles(const FileCollection& files, string_view target_pa
             string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
 #if FO_SPARK_PARTICLES
-            if (ext == "spk") {
+            if (ext == ResourceExtensions::Spk) {
                 throw ParticleBakerException("Authored SPARK particles must use the text .spark format", file_header.GetPath());
             }
 
-            if (ext == "spark") {
-                string output_path {static_cast<string&&>(strex(file_header.GetPath()).change_file_extension("spk"))};
+            if (ext == ResourceExtensions::Spark) {
+                string output_path {static_cast<string&&>(strex(file_header.GetPath()).change_file_extension(ResourceExtensions::Spk))};
 
                 if (!_context->HasBakeChecker() || _context->CheckOutput(output_path, file_header.GetWriteTime())) {
                     spark_files.emplace_back(File::Load(file_header));
@@ -412,12 +413,12 @@ void ParticleBaker::BakeFiles(const FileCollection& files, string_view target_pa
 #endif
 
 #if FO_EFFEKSEER_PARTICLES
-            if (ext == "efk") {
+            if (ext == ResourceExtensions::Efk) {
                 throw ParticleBakerException("Authored Effekseer particles must use the text .efkproj format", file_header.GetPath());
             }
 
-            if (ext == "efkproj") {
-                string output_path {static_cast<string&&>(strex(file_header.GetPath()).change_file_extension("efk"))};
+            if (ext == ResourceExtensions::Efkproj) {
+                string output_path {static_cast<string&&>(strex(file_header.GetPath()).change_file_extension(ResourceExtensions::Efk))};
                 optional<uint64_t> dependency_write_time {TryGetCachedEffekseerDependencyWriteTime(*_context, file_header, output_path)};
 
                 if (dependency_write_time) {
@@ -440,8 +441,8 @@ void ParticleBaker::BakeFiles(const FileCollection& files, string_view target_pa
     }
     else {
 #if FO_SPARK_PARTICLES
-        if (target_ext == "spk") {
-            string source_path {static_cast<string&&>(strex(target_path).change_file_extension("spark"))};
+        if (target_ext == ResourceExtensions::Spk) {
+            string source_path {static_cast<string&&>(strex(target_path).change_file_extension(ResourceExtensions::Spark))};
 
             if (files.FindFileByPath(target_path)) {
                 throw ParticleBakerException("Authored SPARK particles must use the text .spark format", source_path);
@@ -455,9 +456,9 @@ void ParticleBaker::BakeFiles(const FileCollection& files, string_view target_pa
         }
 #endif
 #if FO_EFFEKSEER_PARTICLES
-        if (target_ext == "efk") {
-            string source_path {static_cast<string&&>(strex(target_path).change_file_extension("efkproj"))};
-            string output_path {static_cast<string&&>(strex(source_path).change_file_extension("efk"))};
+        if (target_ext == ResourceExtensions::Efk) {
+            string source_path {static_cast<string&&>(strex(target_path).change_file_extension(ResourceExtensions::Efkproj))};
+            string output_path {static_cast<string&&>(strex(source_path).change_file_extension(ResourceExtensions::Efk))};
 
             if (files.FindFileByPath(output_path)) {
                 throw ParticleBakerException("Authored Effekseer particles must use the text .efkproj format", source_path);
@@ -508,7 +509,7 @@ void ParticleBaker::BakeSparkFile(const File& file) const
     FO_TRACE_ZONE(Baking);
 
     string_view source_path {file.GetPath()};
-    string output_path {static_cast<string&&>(strex(source_path).change_file_extension("spk"))};
+    string output_path {static_cast<string&&>(strex(source_path).change_file_extension(ResourceExtensions::Spk))};
 
     // Load SPARK XML
     const_span<uint8_t> file_data {file.GetDataSpan()};
@@ -597,7 +598,8 @@ void ParticleBaker::BakeSparkFile(const File& file) const
     // Save to SPARK binary format
     ostringstream oss {std::ios::binary};
 
-    if (!_sparkContext->getIOManager().save("spk", oss, system)) {
+    // SPARK's IO manager is specified on std::string; the constant converts through its character pointer
+    if (!_sparkContext->getIOManager().save(ResourceExtensions::Spk.c_str(), oss, system)) {
         throw ParticleBakerException("Failed to save SPARK particle binary", source_path);
     }
 
@@ -952,7 +954,7 @@ void ParticleBaker::BakeEffekseerFiles(const_span<File> files) const
         }
 
         string project_path {fs::resolve_path(file.GetDiskPath())};
-        string output_path {static_cast<string&&>(strex(file.GetPath()).change_file_extension("efk"))};
+        string output_path {static_cast<string&&>(strex(file.GetPath()).change_file_extension(ResourceExtensions::Efk))};
         EffekseerCompilerOutput compiled {};
 
         try {

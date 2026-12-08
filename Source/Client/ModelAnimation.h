@@ -7,6 +7,8 @@
 
 #if FO_ENABLE_3D
 
+#include "ModelAnimationData.h"
+
 FO_BEGIN_NAMESPACE
 
 enum class ModelAnimFlags : uint8_t
@@ -19,17 +21,17 @@ enum class ModelAnimFlags : uint8_t
     NoRotate = 0x10,
 };
 
-struct ModelAnimationCallback
+// Clip event as one registered animation plays it: hashed identity and the track position that reaches it
+struct ModelAnimationPlaybackEvent
 {
-    CritterStateAnim StateAnim {};
-    CritterActionAnim ActionAnim {};
-    float32_t NormalizedTime {};
-    function<void()> Callback {};
+    hstring Name {};
+    hstring Bone {};
+    timespan Time {};
 };
 
 auto BuildModelAnimationBoundBones(const_span<hstring> canonical_joint_names, const_span<hstring> runtime_joint_names, const_span<uint8_t> canonical_joint_present, string_view context) -> unordered_set<hstring>;
 auto ScaleModelAnimationTime(timespan time, float64_t factor) -> timespan;
-auto IsModelAnimationCallbackReached(timespan previous, timespan current, timespan duration, float32_t normalized_time, bool looping = true) -> bool;
+auto IsModelAnimationTimeReached(timespan previous, timespan current, timespan duration, timespan time, bool looping = true) -> bool;
 
 class ModelAnimationController final
 {
@@ -53,6 +55,8 @@ public:
     ~ModelAnimationController() = default;
 
     [[nodiscard]] auto GetAnimDuration(int32_t index) const -> timespan;
+    [[nodiscard]] auto GetAnimEvents(int32_t index) const -> const_span<ModelAnimationPlaybackEvent>;
+    [[nodiscard]] auto GetTrackAnimation(int32_t track) const -> int32_t;
     [[nodiscard]] auto GetTrackEnable(int32_t track) const -> bool;
     [[nodiscard]] auto GetTrackPosition(int32_t track) const -> timespan;
     [[nodiscard]] auto GetTrackSpeed(int32_t track) const -> float32_t;
@@ -61,7 +65,7 @@ public:
     [[nodiscard]] auto GetAnimationsCount() const -> int32_t;
 
     auto Copy() const -> ModelAnimationController;
-    auto RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones) -> int32_t;
+    auto RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones, vector<ModelAnimationPlaybackEvent> events = {}) -> int32_t;
     void SetTrackAnimation(int32_t track, int32_t anim_index, nptr<const unordered_set<hstring>> allowed_bones);
     void ResetBonesTransition(int32_t skip_track, const vector<hstring>& bone_names);
     void ResetEvents();
@@ -81,6 +85,7 @@ private:
         timespan Duration {};
         bool Reversed {};
         unordered_set<hstring> BoundBones {};
+        vector<ModelAnimationPlaybackEvent> Events {};
     };
 
     struct Track
@@ -182,6 +187,7 @@ public:
     [[nodiscard]] auto GetSourceSignature() const noexcept -> uint64_t;
     [[nodiscard]] auto GetDuration() const noexcept -> float32_t;
     [[nodiscard]] auto GetJointPresence() const noexcept -> const_span<uint8_t>;
+    [[nodiscard]] auto GetEvents() const noexcept -> const_span<ModelAnimationEvent>;
 
 private:
     class Impl;

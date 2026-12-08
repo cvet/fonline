@@ -23,6 +23,7 @@ SETTING_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ROLE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 NON_INTERACTIVE_SETTING = "Common.NonInteractive"
+FATAL_ON_REPORTED_ERROR_SETTING = "Common.FatalOnReportedError"
 EMBEDDED_CLIENTS_SETTING = "Server.AutoStartClientOnServer"
 DEFAULT_SEARCH_DIRS = ("Binaries", "Build", "Workspace")
 EXIT_STOP_TIMEOUT_MS = 3000
@@ -441,6 +442,7 @@ class Orchestrator:
 
             if profile.non_interactive:
                 settings[NON_INTERACTIVE_SETTING] = True
+                settings[FATAL_ON_REPORTED_ERROR_SETTING] = True
 
         settings.update(overrides)
         return settings, plan

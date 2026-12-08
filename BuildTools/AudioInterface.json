@@ -10,7 +10,7 @@
       "WAV authoring and Ogg Vorbis native resource inputs accepted by AudioBaker",
       "AudioBaker delivery and AudioManager resource-path indexing",
       "AudioManager decoding, conversion, streaming, mixing, placement, repeat, and stop behavior",
-      "Game.PlaySound, Game.UpdateSound, and Game.PlayMusic client script entry points",
+      "Client script playback, lifetime and placement methods for sounds and music",
       "Audio settings, headless behavior, diagnostics, and project validation boundaries"
     ],
     "excluded": [
@@ -126,7 +126,7 @@
       "extension": ".acm",
       "role": "Optional authoring input",
       "stability": "experimental",
-      "requirement": "Enable FO_AUDIO_ACM before baking Interplay ACM version 1 inputs through the Audio baker; the option defaults to OFF, and disabled requests fail with the authored path.",
+      "requirement": "Enable FO_AUDIO_ACM before baking Interplay ACM version 1 inputs through the Audio baker; the option defaults to OFF.",
       "rationale": "The guarded Engine importer decodes ACM to signed 16-bit PCM and uses the same checked Vorbis encoder and preserved resource path as WAV. There is no ACM runtime decoder.",
       "source": [
         {
@@ -139,8 +139,7 @@
         {
           "path": "Source/Tools/AudioBaker.cpp",
           "anchors": [
-            "AddLoader(AudioBakerAcm::Load, {\"acm\"})",
-            "Audio importer is disabled; enable FO_AUDIO_ACM"
+            "AddLoader(AudioBakerAcm::Load, {ResourceExtensions::Acm})"
           ]
         }
       ]
@@ -156,7 +155,7 @@
       "source": [
         {
           "path": "Source/Tools/AudioBaker.h",
-          "anchors": ["class AudioBaker", "NATIVE_EXTENSION {\"ogg\"}", "GetOrder() const"]
+          "anchors": ["class AudioBaker", "NATIVE_EXTENSION {ResourceExtensions::Ogg}", "GetOrder() const"]
         },
         {
           "path": "Source/Tools/AudioBaker.cpp",
@@ -406,6 +405,40 @@
       ]
     },
     {
+      "id": "audio.playback.loop-and-stop",
+      "name": "Looping sound handles",
+      "stability": "experimental",
+      "requirement": "Use Game.PlaySoundLoop to repeat an effect seamlessly on the sound channel. Retain its handle for Game.UpdateSound or Game.StopSound.",
+      "rationale": "The effect remains in the same mixer entry across repeat boundaries. Stopping a handle removes only that effect and reports whether it was live.",
+      "source": [
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": ["Client_Game_PlaySoundLoop", "Client_Game_StopSound"]
+        },
+        {
+          "path": "Source/Client/AudioManager.cpp",
+          "anchors": ["auto AudioManager::PlaySoundLoop", "auto AudioManager::StopSound"]
+        }
+      ]
+    },
+    {
+      "id": "audio.playback.music-state",
+      "name": "Game.IsMusicPlaying",
+      "stability": "experimental",
+      "requirement": "Query Game.IsMusicPlaying for the lifetime of the music track independently of the music volume setting.",
+      "rationale": "The audio-device lock protects the query from removal of finished sounds by the mixer.",
+      "source": [
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": ["Client_Game_IsMusicPlaying"]
+        },
+        {
+          "path": "Source/Client/AudioManager.cpp",
+          "anchors": ["auto AudioManager::IsMusicPlaying", "_audio->LockDevice()"]
+        }
+      ]
+    },
+    {
       "id": "audio.playback.music-api",
       "name": "Game.PlayMusic",
       "stability": "experimental",
@@ -436,11 +469,11 @@
       "name": "Repeat interval",
       "stability": "experimental",
       "requirement": "Pass a nonzero repeatTime to replay after completion; values at or below one millisecond repeat immediately, and larger values insert that delay.",
-      "rationale": "ProcessSound schedules NextPlayTime using a one-millisecond threshold and rewinds retained Ogg streams before replay.",
+      "rationale": "ProcessSound schedules delays using a one-millisecond threshold. Immediate repeats fill the same mixer buffer and rewind retained Vorbis streams to the first PCM frame.",
       "source": [
         {
           "path": "Source/Client/AudioManager.cpp",
-          "anchors": ["sound->RepeatTime", "std::chrono::milliseconds {1}", "ov_raw_seek", "NextPlayTime"]
+          "anchors": ["sound->RepeatTime", "std::chrono::milliseconds {1}", "ov_pcm_seek", "NextPlayTime"]
         }
       ]
     },
@@ -506,7 +539,7 @@
       "id": "audio.validation.raw-copy",
       "name": "Audio baking gate",
       "stability": "experimental",
-      "requirement": "Bake representative PCM/float WAV, native Ogg and enabled ACM inputs, verify authored paths and ACM mono/stereo channels, inspect the audio counters, and open every output as Vorbis. With FO_AUDIO_ACM disabled, both collection and targeted ACM bakes must fail explicitly.",
+      "requirement": "Bake representative PCM/float WAV, native Ogg and enabled ACM inputs, verify authored paths and ACM mono/stereo channels, inspect the audio counters, and open every output as Vorbis.",
       "rationale": "Focused tests prove conversion and passthrough, while an embedding-project bake proves that its pack actually selects Audio and ships the resources consumed by its scripts.",
       "source": [
         {

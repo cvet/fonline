@@ -342,6 +342,107 @@ TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
     CHECK(connection->GetDisconnectReason() == DisconnectReason::None);
 }
 
+TEST_CASE("ServerConnectionBoundsHashReportLogs")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+
+    // Reports of delivered and never-sent hashes share one budget, so neither kind floods the log from one peer
+    for (int32_t i {0}; i < 4; i++) {
+        CHECK(connection->TryRegisterHashReportLog());
+    }
+
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+}
+
+TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    unique_ptr<SecureChannel> client_channel {EstablishClientChannel(*net_connection, identity.GetPublicKey())};
+    vector<uint8_t> update_data {vector<uint8_t>(2 * ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE, uint8_t {0xAB})};
+
+    REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
+    vector<uint8_t> active_batch {net_connection->SendCallback()};
+    REQUIRE_FALSE(active_batch.empty());
+
+    // A ping answer waiting in the same queue must not make the next full response look like an overflow
+    CHECK_NOTHROW([&] {
+        ServerConnection::OutBufAccessor control_out_buf {make_ptr(connection.get()), NetMessage::Ping};
+        control_out_buf->Push(vector<uint8_t>(64, uint8_t {0xEF}));
+    }());
+
+    REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
+    CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    CHECK_THROWS_AS(
+        [&] {
+            ServerConnection::OutBufAccessor rejected_out_buf(make_ptr(connection.get()), NetMessage::Ping);
+            rejected_out_buf->Push(vector<uint8_t>(ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE + 1, uint8_t {0xCD}));
+        }(),
+        NetBufferException);
+    CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    vector<uint8_t> plaintext {};
+    client_channel->Receive(active_batch, plaintext);
+
+    NetInBuffer response {plaintext.size()};
+    response.AddData(plaintext);
+    REQUIRE(response.NeedProcess());
+    REQUIRE(response.ReadMsg() == NetMessage::UpdateFileData);
+    REQUIRE(response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
+
+    vector<uint8_t> received_data {};
+    received_data.resize(update_data.size());
+    response.Pop(received_data.data(), received_data.size());
+    CHECK(received_data == update_data);
+
+    vector<uint8_t> next_batch {net_connection->SendCallback()};
+    REQUIRE_FALSE(next_batch.empty());
+
+    plaintext.clear();
+    client_channel->Receive(next_batch, plaintext);
+
+    NetInBuffer next_response {plaintext.size()};
+    next_response.AddData(plaintext);
+
+    // The ping answer was queued before the second response, so it leaves first
+    REQUIRE(next_response.NeedProcess());
+    REQUIRE(next_response.ReadMsg() == NetMessage::Ping);
+
+    vector<uint8_t> control_payload {};
+    control_payload.resize(next_response.GetUnreadSize());
+    next_response.Pop(control_payload.data(), control_payload.size());
+    CHECK(control_payload == vector<uint8_t>(64, uint8_t {0xEF}));
+
+    REQUIRE(next_response.NeedProcess());
+    REQUIRE(next_response.ReadMsg() == NetMessage::UpdateFileData);
+    REQUIRE(next_response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
+
+    vector<uint8_t> next_received_data {};
+    next_received_data.resize(update_data.size());
+    next_response.Pop(next_received_data.data(), next_received_data.size());
+    CHECK(next_received_data == update_data);
+
+    CHECK(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    connection->ClearUpdateOutputLimit();
+
+    CHECK_NOTHROW([&] {
+        ServerConnection::OutBufAccessor out_buf {make_ptr(connection.get()), NetMessage::Ping};
+        out_buf->Push(vector<uint8_t>(128, uint8_t {0xCD}));
+    }());
+}
+
 TEST_CASE("ServerConnectionDestructionWaitsForRunningNetworkCallback")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -490,6 +591,63 @@ TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
     auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
 
     CHECK_FALSE(unlimited_connection->IsHandshakeTimedOut(after_deadline));
+}
+
+TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
+{
+    auto settings {MakeServerNetworkSettings()};
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime start {timespan {std::chrono::seconds {10}}};
+    vector<string> languages {"russ", "engl"};
+
+    SECTION("nothing requested changes nothing")
+    {
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request in force spends no budget")
+    {
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start) == optional<string> {"russ"});
+
+        connection->RequestLanguage("russ");
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request over the budget waits for the next window, and a later one replaces it")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        // The tenth change left "engl" in force
+        connection->RequestLanguage("ru18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+
+        connection->RequestLanguage("en18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"en18"});
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+    }
+
+    SECTION("a waiting request that returns to the language in force is dropped")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        connection->RequestLanguage("russ");
+        connection->RequestLanguage("engl");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"russ"});
+    }
 }
 
 TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")

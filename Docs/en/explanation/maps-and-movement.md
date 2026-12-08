@@ -80,7 +80,7 @@ The map camera uses a world frame of `+X` right, `+Y` up, and `+Z` map-south, wi
 - map hex/tile to projected screen/map coordinate conversion: `GetHexPos()`, `GetHexPosCoord()`, `GetHexOffset()`;
 - hex/offset canonicalization: `NormalizeHexOffset()` rewrites a projected point to the nearest in-bounds hex plus a small local offset;
 - axial-coordinate helpers: `GetHexAxialCoord()`, `GetAxialHexes()`;
-- distance and direction: `GetDistance()`, `GetHexDir()`, `GetDirAngle()`, angle-difference helpers;
+- distance and direction: `GetDistance()`, `GetDistanceToHexes()` (nearest of a hex set), `FindNearestHexes()` (nearest pair of two hex sets), `GetBodyContactHex()` (hex of a multihex body nearest to a target), `GetHexDir()`, `GetDirAngle()`, angle-difference helpers;
 - radius and line/circle checks: `HexesInRadius()`, `IntersectCircleLine()`;
 - movement stepping: `MoveHexByDir()`, `MoveHexByDirUnsafe()`, `MoveHexAroundAway()`;
 - multihex traversal helpers: `ForEachMultihexLines()`.
@@ -246,7 +246,8 @@ When gameplay code changes blocker semantics, update the callback provider and t
 Server-side `Map::IsHexMovable()` / `IsHexShootable()` combine two grids: the map's own `Field`, recomputed by `RecacheHexFlags()` from dynamic items and manual blocks, and the static `StaticMap::Field` for the same hex. The static half is read through `Map::GetStaticField()`, which is where per-instance static item removal is applied — see below.
 
 Map item blocking flags are cached across the item's entire registered footprint:
-the origin, `MultihexMesh` cells and the `MultihexLines` expanded from each origin.
+the origin, `MultihexMesh` cells and the lines expanded from each origin, as
+[resolved from the item and its sprite geometry](#item-direction-and-footprint).
 Changes to `NoBlock`, `ShootThru`, `IsGag` or `IsTrigger` recache all those fields.
 Recaching only the sprite origin leaves stale server blockers after a wide door
 opens even when the client already admits the route. The `MapHexOperations`
@@ -269,6 +270,159 @@ static wall. Removing that static item through the instance overlay releases
 its blocking contribution; a remaining dynamic gag still needs an accepting
 predicate. `MapPathGagChecksRespectStaticBlockers` covers exact path queries,
 batch reachability and the removal transition using baked static items.
+
+## Item direction and footprint
+
+`Item.Dir` is the facing of a map item: a persistent `mdir` whose angle is in
+degrees, 0 pointing up the screen and growing clockwise. A prototype supplies
+the default. Scripts read it but cannot assign it; it changes only through the
+`dir` argument of `Map.AddItem` and `Game.MoveItem`. The footprint of an item is
+the set of hexes it occupies, and the engine derives it from the item's data and
+the baked [sprite geometry](content-pipeline/baking.md#sprite-geometry-index) in
+one place, `ItemFootprint` (`Source/Common/ItemFootprint.h`), for the server,
+the client and static map loading alike.
+
+An item gets its footprint in one of two supported ways. Without geometry the
+author writes it as the item's `MultihexLines` and `MultihexMesh`, one prototype
+per facing. With geometry the engine derives it from the baked box of the angle
+that serves `Dir`. Both feed the same resolver, and a manual `MultihexLines` on
+a geometry item wins for the mechanics.
+[Choose How to Build Map Items](content-pipeline/choosing-item-presentation.md)
+compares the routes.
+
+Resolution order:
+
+1. The origin hex, always first. Callers rely on this order.
+2. The `MultihexLines` expanded from the origin. A non-empty item `MultihexLines`
+   (a manual footprint) wins. Otherwise the lines are those of the sprite-geometry angle that serves
+   `Dir` for the item's `PicMap`: the baked angle nearest to `Dir`, measured on
+   the circle, with a tie going to the smaller angle. A `PicMap` without geometry
+   contributes no lines.
+3. Every valid `MultihexMesh` hex other than the origin, each with the same lines
+   expanded around it.
+
+Hexes outside the map are skipped and a hex reached twice is reported once. The
+engine never restricts where an item may be placed: the footprint is not
+checked against blockers, critters or other items, and an item may stand next to
+the map edge with part of its footprint outside. Only the origin hex must lie on
+the map. Placement policy belongs to the game scripts.
+
+### Rotation is re-placement
+
+Facing is part of placement. `Map.AddItem(hex, dir, proto)` and
+`Game.MoveItem(item, map, hex, dir)` take the direction explicitly; the
+overloads without `dir` use the prototype's `Dir` (property-map overloads use
+the `Dir` of the resulting properties) and keep the item's current `Dir`
+respectively. Rotating an item means moving it to the same or another hex with
+the new direction. When hex or direction differs the server removes the item
+from the map and adds it again, so viewers receive the usual leave and appear
+events, and the footprint is registered again around the main hex for the new
+angle. A call with the same map, hex and direction does nothing. `Dir` is
+read-only for scripts, so this call is the only way to rotate an item.
+
+The direction travels with the item: `AddItemOnMap` carries `dir` after `hex`,
+and the client keeps it on the `ItemHexView`. The footprint is also registered
+again when `PicMap` or the item `MultihexLines` change, on the server and, for
+`PicMap`, on the client; the server skips this while the map is being destroyed.
+`MultihexLines` is neither `Mutable` nor synchronized, so only native code can
+change it on a map item, and that change refreshes the server footprint only;
+the client never receives the change and keeps its previous footprint.
+Static and runtime static items receive their footprint when the static map is
+loaded, because the static map holds no engine metadata.
+
+### Editing direction in the Mapper
+
+The Mapper sets `Dir` without re-placement, because it edits the authored item
+itself, not an item on a live server map. `R` and `Shift+R` (or the Rotate button),
+placement with a chosen direction, and Inspector edits of `Dir` or `PicMap`
+change the `Dir` of map items, `Static` ones included, and the saved map keeps
+it as `Dir`. After such an edit the Mapper refreshes the item animation and puts
+the item into its field again (`MapView::RefreshItem`), which registers the
+footprint of the new angle and draws the strips for it. The baked map carries
+`Dir` with the item, and baked static items receive their footprint when the
+static map is loaded. Controls and layers are in the
+[Mapper interactive manual](../how-to/tools/mapper-interactive.md#sprite-geometry-items).
+
+### Distances and footprint queries
+
+`GetDistance` involving an item measures from the nearest footprint hex, through
+`GeometryHelper::GetDistanceToHexes`: critter-to-item, hex-to-item and
+item-to-critter use that hex, item-to-item takes the minimum over the pairs of
+footprint hexes. The critter's multihex radius is still subtracted where it was
+before. The signatures are unchanged and nothing fails to compile or bake, so
+the results of existing calls change for every item that has `MultihexLines`,
+`MultihexMesh` or baked sprite geometry; items without any keep their results.
+Find affected call sites by searching scripts for `GetDistance(` calls that take
+an `Item` or `StaticItem`. The server adds `Game.GetDistance` overloads for a critter
+and a `StaticItem` in both orders.
+
+`Game.GetContactHexes(a, b, aHex, bHex)` takes the same argument pairs as
+`GetDistance` (server: `Critter`, `Item`, `StaticItem`, `mpos`; client:
+`CritterView`, `ItemView`, `mpos`), in the same order and with the same
+exceptions. It returns exactly the `GetDistance` value and writes the two hexes
+that distance is measured between: `aHex` belongs to the footprint or body of the
+first argument, `bHex` to the second, and
+`GeometryHelper::GetDistance(aHex, bHex)` equals the returned value. The body of
+a critter is the hexes within its multihex radius, and its contact hex is the one
+nearest to the other side. When the entities overlap the value is `0` and both
+hexes are the same shared hex. `GetDistance` is computed from the same contacts,
+so the two never disagree.
+
+Ties are resolved deterministically. For item footprints the first pair wins in
+the order of the first argument's hexes, then the second's. A critter body walks
+from its center toward the other contact, one hex at a time: each step shortens
+the distance by one and stays inside the raw coordinate box of the current hex
+and the target, so the walk never leaves the map for two on-map entities. Among
+the directions that satisfy both conditions the sector direction of
+`GeometryHelper::GetHexDir` goes first, then the others in index order. A
+negative multihex radius keeps the `GetDistance` arithmetic of subtracting it and
+gives the center as the body contact.
+
+The `GetContactHexes` overloads that take an `mpos` read the map of the entity
+and throw `Hex is outside the map` for a hex outside it. `GetDistance` with an
+`mpos` does not read the map and keeps accepting any hex. All other overloads add
+no entity cover or map access beyond what the matching `GetDistance` overload
+needed. Native code uses `GeometryHelper::FindNearestHexes(from, to)` for two hex
+sets and `GeometryHelper::GetBodyContactHex(center, radius, target)` for a body.
+
+Scripts read the footprint through these methods, each returning the hexes with
+the origin first:
+
+- `Item.GetFootprintHexes()` on the server and the client, for an item on a map.
+  In Managed C# a server `StaticItem` is an `AbstractItem` and calls it too,
+  including an item of `Game.GetStaticItemsForProtoMap` with no live map: static
+  map loading assigns the footprint before the item is registered. AngelScript's
+  `StaticItem` carries no methods and reads it through
+  `Map.GetStaticItemFootprintHexes`;
+- `Map.GetItemFootprintHexes(proto, hex, dir)` on the server and the client, for
+  a prototype that is not placed yet;
+- `Map.GetStaticItemFootprintHexes(staticItem)` on the server;
+- `Game.GetSpriteAngles(picMap)` and `Game.ResolveSpriteAngle(picMap, dir)` on
+  every side, listing the baked angles of a picture or resolving a direction to
+  the angle that serves it, or returning the direction itself without geometry;
+- `Game.LoadMapSprite(picMap, dir)` on the client, loading the angle that serves
+  the direction for a script preview; `Map.DrawMapSprite` then applies the screen
+  shift of that angle as `ItemHexView` does for a placed item.
+
+`Map.CheckPlaceForItem` (both overloads) and the native
+`Map::IsValidPlaceForItem` are removed, and a script that calls them fails to
+compile: AngelScript reports `No matching signatures to
+'Map::CheckPlaceForItem(...)'`, Managed C# reports `CS1061`. The old check
+answered whether `IsHexMovable(hex)` held and no critter stood on the cells of the
+prototype's `MultihexLines` walked from `hex`, ignoring `MultihexMesh`, the sprite
+geometry and the direction. For the `hstring` overload resolve the prototype with
+`Game.GetProtoItem(pid)` first, and pass the prototype's own `proto.Dir`. For a
+prototype without mesh and sprite geometry the footprint beyond the origin is
+exactly its line cells, so the equivalent is, in AngelScript, `mpos[] fp =
+map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]);
+for (uint i = 1; ok && i < fp.length(); i++) { ok =
+map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }` and, in
+Managed C#, `List<mpos> fp = ...; bool ok = map.IsHexMovable(fp[0]); for (int i = 1;
+ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i],
+CritterFindType.Any).Count == 0; }`. With a mesh or sprite geometry the same
+code also covers those cells, which is the new footprint. Requiring `IsHexMovable` for every footprint
+hex is a stricter policy, not the old check. The full migration record is in the
+[changelog](../reference/changelog.md).
 
 ## Static item removal
 

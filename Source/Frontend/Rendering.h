@@ -19,8 +19,9 @@ constexpr size_t EFFECT_SCRIPT_VALUES {FO_EFFECT_SCRIPT_VALUES};
 constexpr float32_t ORTHO_DEPTH_DEFAULT_NEAR {-10.0f};
 constexpr float32_t ORTHO_DEPTH_DEFAULT_FAR {10.0f};
 
-#if FO_ENABLE_3D
 constexpr size_t MODEL_LAYERS_COUNT {FO_MODEL_LAYERS_COUNT};
+
+#if FO_ENABLE_3D
 constexpr size_t MODEL_MAX_TEXTURES {FO_MODEL_MAX_TEXTURES};
 constexpr size_t MODEL_MAX_BONES {FO_MODEL_MAX_BONES};
 constexpr size_t MODEL_BONES_PER_VERTEX {FO_MODEL_BONES_PER_VERTEX};
@@ -375,7 +376,8 @@ public:
 #if FO_ENABLE_3D
     // GLSL: uniform ModelBuf { vec4 LightColor; vec4 GroundPosition; mat4 WorldMatrices[MAX_BONES]; };
     //   LightColor       = RGBA tint of the current map light.
-    //   GroundPosition.xyz = world-space ground position; .w reserved (0).
+    //   GroundPosition.xyz = world-space ground position; .w = 0, or a model whose cut parts must not show below the
+    //                        ground plane: the tolerance under it, in the same units as the position.
     //   WorldMatrices    = per-bone skinning matrices, count == effect->MatrixCount.
     // (ModelInstance::DrawCombinedMesh in ModelInstance.cpp.)
     struct ModelBuffer

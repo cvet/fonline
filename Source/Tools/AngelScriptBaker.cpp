@@ -7,6 +7,7 @@
 
 #include "AngelScriptScripting.h"
 #include "Application.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -23,7 +24,7 @@ void AngelScriptBaker::BakeFiles(const FileCollection& files, string_view target
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fos-")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourcePrefixes::Fos)) {
         return;
     }
 
@@ -34,7 +35,7 @@ void AngelScriptBaker::BakeFiles(const FileCollection& files, string_view target
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fos") {
+        if (ext != ResourceExtensions::Fos) {
             continue;
         }
 
@@ -46,9 +47,9 @@ void AngelScriptBaker::BakeFiles(const FileCollection& files, string_view target
         return;
     }
 
-    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fos-bin-server", max_write_time)};
-    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fos-bin-client", max_write_time)};
-    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(_context->GetPackName() + ".fos-bin-mapper", max_write_time)};
+    bool bake_server {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinServer), max_write_time)};
+    bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinClient), max_write_time)};
+    bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinMapper), max_write_time)};
 
     if (!bake_server && !bake_client && !bake_mapper) {
         return;
@@ -78,21 +79,21 @@ void AngelScriptBaker::BakeFiles(const FileCollection& files, string_view target
         file_bakings.emplace_back(run_async(script_compile_mode, "BakeAngelScript-Server", [&] {
             auto engine {BakerServerEngine(*_context->GetBakedFiles())};
             auto data {CompileAngelScript(&engine, *_context->GetSettings(), filtered_files, message_callback)};
-            _context->WriteData(_context->GetPackName() + ".fos-bin-server", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinServer), data);
         }));
     }
     if (bake_client) {
         file_bakings.emplace_back(run_async(script_compile_mode, "BakeAngelScript-Client", [&] {
             auto engine {BakerClientEngine(*_context->GetBakedFiles())};
             auto data {CompileAngelScript(&engine, *_context->GetSettings(), filtered_files, message_callback)};
-            _context->WriteData(_context->GetPackName() + ".fos-bin-client", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinClient), data);
         }));
     }
     if (bake_mapper) {
         file_bakings.emplace_back(run_async(script_compile_mode, "BakeAngelScript-Mapper", [&] {
             auto engine {BakerMapperEngine(*_context->GetBakedFiles())};
             auto data {CompileAngelScript(&engine, *_context->GetSettings(), filtered_files, message_callback)};
-            _context->WriteData(_context->GetPackName() + ".fos-bin-mapper", data);
+            _context->WriteData(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FosBinMapper), data);
         }));
     }
 
