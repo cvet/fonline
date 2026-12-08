@@ -168,9 +168,12 @@ The report is a diagnostic, not a delivery channel. `ServerEngine::RegisterClien
 hash this connection was sent or resolves by itself, re-sending that one string to the reporter alone and
 logging the missed delivery; nothing is stored or broadcast. A hash the server never sent to the reporter is
 logged, at most a thousand distinct ones per process, and left unanswered, so a peer cannot probe the server's
-strings. Reports are read before and after login, and a hard-disconnected connection is checked for a pending
-report before cleanup. `ServerAnswersUnresolvedHashOnlyForHashesItSent`, `OutboundHashCollector` and
-`NetHashDelivery` in `Source/Tests` pin these rules.
+strings. Each connection writes at most four report warnings of either kind, so a peer cannot flood the log
+by repeating a report; later reports are still answered. Reports are read before and after login, and a
+hard-disconnected connection is checked for a pending report before cleanup.
+`ServerAnswersUnresolvedHashOnlyForHashesItSent`, `ServerBoundsUnresolvableHashReportsPerConnection`,
+`ServerConnectionBoundsHashReportLogs`, `OutboundHashCollector` and `NetHashDelivery` in `Source/Tests` pin these
+rules.
 
 ### Server text delivery
 

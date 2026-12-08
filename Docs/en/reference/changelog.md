@@ -14,6 +14,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-08
 
+### Fixed
+
+- A connected client could flood the server log through `NetMessage::UnresolvedHash`. Every report of a hash the connection could resolve wrote a `could not resolve delivered hash` warning, and such hashes include everything baked into the client packs, so repeating one value wrote a line per message without limit. Reports of hashes the server never sent were already bounded to 1000 distinct values per server, but one connection could fill that set alone. `ServerConnection::TryRegisterHashReportLog` now gives each connection four report warnings shared by both kinds; later reports are still processed, and a delivered hash is still answered with its string, but they write nothing. `ServerConnectionBoundsHashReportLogs` and `ServerBoundsUnresolvableHashReportsPerConnection` cover the budget.
+- `ServerConnectionBoundsQueuedUpdaterOutput` expected the second updater response at the start of the next transport batch, but the ping answer it queues first leaves first, so the test always failed on its message id. It now reads that ping answer before the response.
+
+### Migration
+
+- Projects require no migration: the wire protocol and the answers are unchanged, and only repeated report warnings of one connection are dropped. Look for the first warnings of a connection when diagnosing a delivery that missed its hash.
+
+## 2026.1.205-dev - 2026-12-08
+
 ### Added
 
 - Playback speed and pose weight for sprite animations. `Sprite::SetSpeed(speed)` sets a playback rate multiplier (finite, `>= 0`; `1` keeps the authored timing, `0` holds the pose) that persists across later `Play` calls; `SpriteSheet` scales its elapsed frame time by it. `Sprite::SetWeight(weight)` sets the `0..1` share of the clip pose over the rest pose for sprites that have one, such as skeletal sprites of an embedding project; the base implementation and `SpriteSheet` ignore it. Both default to `1`.

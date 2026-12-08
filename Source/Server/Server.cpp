@@ -3575,7 +3575,7 @@ void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection
 }
 
 // A client reports a hash it could not resolve. Only a hash this connection was sent is answered, so a peer cannot
-// probe the server's strings; every report means a delivery missed its message and is logged
+// probe the server's strings; a report means a delivery missed its message, and the first few of a connection are logged
 void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash)
 {
     FO_TRACE_ZONE(Network);
@@ -3584,11 +3584,14 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
         return;
     }
 
+    // A peer chooses what it reports, so one connection may write only a few report warnings
+    bool log_allowed {connection->TryRegisterHashReportLog()};
+
     if (!connection->IsHashKnownByPeer(hash)) {
         constexpr size_t max_logged_hashes {1000};
         bool log_report {};
 
-        {
+        if (log_allowed) {
             scoped_lock locker {_reportedHashesLocker};
 
             log_report = _loggedUnsentHashes.size() < max_logged_hashes && _loggedUnsentHashes.emplace(hash).second;
@@ -3602,7 +3605,10 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
     }
 
     hstring hstr {Hashes.resolve_hash(hash)};
-    logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
+
+    if (log_allowed) {
+        logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
+    }
 
     if (connection->IsHardDisconnected()) {
         return;

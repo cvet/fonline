@@ -160,6 +160,7 @@ public:
     // a request over that waits for the next window, and a later request replaces the waiting one
     void RequestLanguage(string_view lang_name);
     auto TakeLanguageChange(nanotime time) -> optional<string>;
+    auto TryRegisterHashReportLog() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
@@ -229,6 +230,7 @@ private:
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
+    std::atomic<int32_t> _hashReportLogs {};
     shared_ptr<RuntimeState> _runtimeState {};
     size_t _accountedInputBytes FO_TSA_GUARDED_BY(_inBufLocker) {};
 };
