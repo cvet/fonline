@@ -19140,6 +19140,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added and Migration.",
       "compatibility": "Runtime compatibility 0.0.97; earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 are unchanged.",
       "owner": "client-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.908f4b2428623962",
+      "baseline_contract_sha256": "80ce7b27fbf31afd87e67eb748872a268af573869576e06bfabf4762a6c1cb35",
+      "current_contract_sha256": "435a2bd5ea78c4e34342956f9e44f6661cd449d0492e41071980824a9e15d160",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2690 to 2692 symbols: DrawOrderType gains GroundCritter (20) and GroundItem (21), the ground-row band layers that flattened critters and flattened dynamic items are cut into. The pinned inventory changes intentionally; existing enum values keep their numbers and meanings.",
+      "migration": "No script or content conversion is required. Regenerate script bindings and API artifacts, rebuild every role and rebake. Review the visible order and fog layers at FlatCritter or FlatItemAfterLight as the Migration section of the Unreleased changelog entry describes.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Changed and Migration.",
+      "compatibility": "Client-only draw order; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
+      "owner": "Engine client map rendering maintainers"
     }
   ]
 }

@@ -1126,6 +1126,14 @@
           "source_sha256": "5a75dfa86873bd757345670b23a616c4e248ec4cc93a6e591af44543caa03fbe",
           "translation": "Плоский слой предметов, отрисовываемый до освещения карты."
         },
+        "/symbols/@id=script.enum-value.DrawOrderType.GroundCritter/description": {
+          "source_sha256": "b1e85bbdec677f6ae445901a766eef780502c365b61bd21972d777e101a353d2",
+          "translation": "Полоса строки земли плоского существа, рисуемая перед стоящими спрайтами своей строки"
+        },
+        "/symbols/@id=script.enum-value.DrawOrderType.GroundItem/description": {
+          "source_sha256": "0c2ba6a507f3ef486cba5b7832c63ab31cb8d2cc80432e19489bc23cbf0ccd14",
+          "translation": "Полоса строки земли плоского динамического предмета, рисуемая после полос существ своей строки"
+        },
         "/symbols/@id=script.enum-value.DrawOrderType.HexGrid/description": {
           "source_sha256": "953c10fce3597b25e4a17b5406ecccce6f2033b8ca8e6f978ef40c1810366848",
           "translation": "Слой наложения гекс-сетки, отрисовываемый до примитивов освещения."

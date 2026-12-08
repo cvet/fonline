@@ -474,6 +474,121 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
     }
 }
 
+TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
+{
+    class RecordingSceneSprite final : public Sprite
+    {
+    public:
+        explicit RecordingSceneSprite(ptr<SpriteManager> manager) :
+            Sprite(manager, isize32 {8, 8}, ipos32 {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
+
+        auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& position, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(buffer, position, colors);
+            return 0;
+        }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(position, depth);
+            Calls++;
+        }
+
+        mutable int32_t Calls {};
+    };
+
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("GroundBody.png", BakerTests::MakeMinimalBakedSprite(64, 32));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    constexpr irect32 draw_area {0, 0, 320, 200};
+    constexpr ipos32 hex_offset {12, -17};
+    constexpr mpos hex {3, 3};
+    constexpr msize map_size {20, 20};
+    ipos32 field_offset {100, 100};
+    constexpr int32_t center_y {83};
+    constexpr float32_t margin {1.0e-4f};
+
+    auto draw {[&](MapSpriteList& list) {
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, draw_area, 0, false, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, ucolor {10, 10, 10}, &effect);
+    }};
+    auto add_bands {[&](MapSpriteList& list, nptr<const Sprite> sprite) {
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto [first_shift, last_shift] {origin->GetGroundBandShifts(map_size)};
+        origin->SetGroundBand(0, first_shift, last_shift);
+
+        for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
+            if (row_shift != 0) {
+                auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                band->SetGroundBand(row_shift, first_shift, last_shift);
+            }
+        }
+
+        return pair<int32_t, int32_t> {first_shift, last_shift};
+    }};
+
+    SECTION("BandsJoinIntoTheWholeSpriteWithoutADepthSlope")
+    {
+        auto sprite {client->ResMngr.LoadSpriteAsQuad(client->Hashes.to_hashed_string("GroundBody.png"), AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        MapSpriteList list {};
+        auto [first_shift, last_shift] {add_bands(list, sprite.get())};
+
+        // The picture stands on the hex center and is 32 pixels tall, so it reaches three rows up
+        CHECK(first_shift == -3);
+        CHECK(last_shift == 0);
+
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        const auto& vertices {effect.Draws.front().Vertices};
+        REQUIRE(vertices.size() == 16);
+
+        float32_t depth {vertices.front().PosZ};
+        float32_t expected_top {numeric_cast<float32_t>(center_y - 32)};
+
+        // Bands come farthest first and each starts where the previous one ended
+        for (size_t band {0}; band < 4; band++) {
+            CAPTURE(band);
+            float32_t top {std::numeric_limits<float32_t>::max()};
+            float32_t bottom {std::numeric_limits<float32_t>::lowest()};
+
+            for (size_t index {band * 4}; index < band * 4 + 4; index++) {
+                top = std::min(top, vertices[index].PosY);
+                bottom = std::max(bottom, vertices[index].PosY);
+                CHECK(vertices[index].PosZ == Catch::Approx(depth).margin(margin));
+            }
+
+            CHECK(top == Catch::Approx(expected_top).margin(margin));
+            expected_top = bottom;
+        }
+
+        CHECK(expected_top == Catch::Approx(numeric_cast<float32_t>(center_y)).margin(margin));
+    }
+
+    SECTION("UncuttableSpriteIsDrawnOnceByTheBandAtTheHexCenter")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetGroundBand(0, -1, 1);
+
+        for (int32_t row_shift : {-1, 1}) {
+            auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            band->SetGroundBand(row_shift, -1, 1);
+        }
+
+        draw(list);
+        CHECK(visual.Calls == 1);
+    }
+}
+
 TEST_CASE("AtlasSpriteRegionColorsFollowTheRequestedRectangle")
 {
     auto settings {MakeClientTestSettings()};

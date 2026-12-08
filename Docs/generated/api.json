@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2690,
-      "inventory_sha256": "74b77689ca8ae7f5be193c3baef26e4121b425097b287fc62b2a2355b703b43a",
+      "symbol_count": 2692,
+      "inventory_sha256": "dc21acaec8a6d5b2d88bc51f3a407922ed3362add523dcec8b298f99006a368e",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,11 +72,11 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2690,
+    "symbol_count": 2692,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
-      "enum-value": 777,
+      "enum-value": 779,
       "event": 119,
       "method": 1082,
       "migration-rule": 27,
@@ -89,17 +89,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2689,
+      "experimental": 2691,
       "internal": 1
     },
     "explicit_contract_declaration_count": 10,
-    "explicit_contract_symbol_count": 2690,
+    "explicit_contract_symbol_count": 2692,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2689,
+      "experimental": 2691,
       "internal": 1
     },
-    "described_symbol_count": 2690,
+    "described_symbol_count": 2692,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -5047,7 +5047,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 43
+        "line": 45
       },
       "contract": {
         "explicit": true,
@@ -5208,6 +5208,78 @@
       "generated": false
     },
     {
+      "id": "script.enum-value.DrawOrderType.GroundCritter",
+      "family_id": "script.enum-value.DrawOrderType.GroundCritter",
+      "kind": "enum-value",
+      "name": "GroundCritter",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "DrawOrderType",
+      "signature": "DrawOrderType.GroundCritter = 20",
+      "description": "Ground-row band of a flattened critter, drawn before the standing sprites of its row",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Client/MapSprite.h",
+        "line": 42
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.DrawOrderType",
+      "value": "20",
+      "evaluated_value": 20,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.DrawOrderType.GroundItem",
+      "family_id": "script.enum-value.DrawOrderType.GroundItem",
+      "kind": "enum-value",
+      "name": "GroundItem",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "DrawOrderType",
+      "signature": "DrawOrderType.GroundItem = 21",
+      "description": "Ground-row band of a flattened dynamic item, drawn after the ground critters of its row",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Client/MapSprite.h",
+        "line": 43
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.DrawOrderType",
+      "value": "21",
+      "evaluated_value": 21,
+      "generated": false
+    },
+    {
       "id": "script.enum-value.DrawOrderType.HexGrid",
       "family_id": "script.enum-value.DrawOrderType.HexGrid",
       "kind": "enum-value",
@@ -5263,7 +5335,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 42
+        "line": 44
       },
       "contract": {
         "explicit": true,
@@ -5299,7 +5371,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 54
+        "line": 56
       },
       "contract": {
         "explicit": true,
@@ -5407,7 +5479,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 45
+        "line": 47
       },
       "contract": {
         "explicit": true,
@@ -5443,7 +5515,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 44
+        "line": 46
       },
       "contract": {
         "explicit": true,
@@ -5515,7 +5587,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 47
+        "line": 49
       },
       "contract": {
         "explicit": true,
@@ -5551,7 +5623,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 48
+        "line": 50
       },
       "contract": {
         "explicit": true,
@@ -5587,7 +5659,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 49
+        "line": 51
       },
       "contract": {
         "explicit": true,
@@ -5623,7 +5695,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 50
+        "line": 52
       },
       "contract": {
         "explicit": true,
@@ -5659,7 +5731,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 51
+        "line": 53
       },
       "contract": {
         "explicit": true,
@@ -5695,7 +5767,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 52
+        "line": 54
       },
       "contract": {
         "explicit": true,
@@ -6559,7 +6631,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 62
+        "line": 64
       },
       "contract": {
         "explicit": true,
@@ -6595,7 +6667,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 63
+        "line": 65
       },
       "contract": {
         "explicit": true,
@@ -6631,7 +6703,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 65
+        "line": 67
       },
       "contract": {
         "explicit": true,
@@ -6667,7 +6739,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 66
+        "line": 68
       },
       "contract": {
         "explicit": true,
@@ -6703,7 +6775,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 64
+        "line": 66
       },
       "contract": {
         "explicit": true,
@@ -6739,7 +6811,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 61
+        "line": 63
       },
       "contract": {
         "explicit": true,
@@ -29908,7 +29980,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 58
+        "line": 60
       },
       "contract": {
         "explicit": true,
@@ -100623,7 +100695,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100657,7 +100729,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100691,7 +100763,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100725,7 +100797,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100759,7 +100831,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100793,7 +100865,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100827,7 +100899,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100861,7 +100933,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100895,7 +100967,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100929,7 +101001,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100963,7 +101035,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -100997,7 +101069,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101031,7 +101103,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101065,7 +101137,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101099,7 +101171,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101133,7 +101205,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101167,7 +101239,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101201,7 +101273,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101235,7 +101307,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101269,7 +101341,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -101578,7 +101650,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,
@@ -102859,7 +102931,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 220
+        "line": 236
       },
       "contract": {
         "explicit": true,

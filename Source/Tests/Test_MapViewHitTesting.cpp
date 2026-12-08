@@ -969,8 +969,81 @@ TEST_CASE("MapViewPreLightSpritesTakeNoVertexLight")
     CHECK(flat->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemPreLight);
     CHECK_FALSE(flat->GetMapSprite()->GetLight());
     CHECK(standing->GetMapSprite()->GetLight());
-    CHECK(flat_after_light->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemAfterLight);
+    CHECK(flat_after_light->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundItem);
     CHECK(flat_after_light->GetMapSprite()->GetLight());
+}
+
+TEST_CASE("MapViewFlatDynamicItemIsDrawnAsGroundBands")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    ptr<ItemHexView> decal {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestFlatStatic"), mpos {8, 8}, nullptr)};
+    ptr<ItemHexView> loot {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestFlatStatic"), mpos {10, 8}, nullptr)};
+    decal->SetStatic(true);
+    loot->SetStatic(false);
+    map->InstantScrollTo(mpos {8, 8});
+    map->RebuildMap();
+    REQUIRE(decal->IsMapSpriteVisible());
+    REQUIRE(loot->IsMapSpriteVisible());
+
+    // A static decal is drawn under the light pass and stays whole
+    CHECK(decal->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemPreLight);
+    CHECK_FALSE(decal->GetMapSprite()->GetClipY().has_value());
+    CHECK_FALSE(decal->HasExtraMapSprites());
+
+    // The 16 pixels tall picture standing on the hex center reaches one row up, so the loot gets two bands
+    ptr<const MapSprite> origin {loot->GetMapSprite()};
+    REQUIRE(loot->GetExtraMapSprites());
+    REQUIRE(loot->GetExtraMapSprites()->size() == 1);
+    ptr<const MapSprite> upper {loot->GetExtraMapSprites()->front().first.as_ptr()};
+
+    for (ptr<const MapSprite> band : {origin, upper}) {
+        CHECK(band->GetDrawOrder() == DrawOrderType::GroundItem);
+        CHECK(band->GetHex() == mpos {10, 8});
+        CHECK(band->GetLight() == origin->GetLight());
+        CHECK(band->GetItemOwner().get() == loot.get());
+        REQUIRE(band->GetClipMapY().has_value());
+    }
+
+    CHECK(origin->IsClipYOrigin());
+    CHECK_FALSE(upper->IsClipYOrigin());
+    CHECK(upper->GetClipMapY()->first == std::numeric_limits<int32_t>::min());
+    CHECK(upper->GetClipMapY()->second == origin->GetClipMapY()->first);
+    CHECK(origin->GetClipMapY()->second == std::numeric_limits<int32_t>::max());
+
+    // A click resolves to the band drawn under the pointer
+    irect32 rect {origin->GetDrawRect()};
+    int32_t center_x {rect.x + rect.width / 2};
+    int32_t boundary {origin->GetClipMapY()->first};
+    bool item_egg {false};
+    auto upper_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary - 1}), item_egg, 0, false)};
+    auto origin_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary}), item_egg, 0, false)};
+    CHECK(upper_hit.first == loot);
+    CHECK(upper_hit.second.get() == upper.get());
+    CHECK(origin_hit.first == loot);
+    CHECK(origin_hit.second.get() == origin.get());
+
+    // Hiding the item hides every band, and the bands are created again with the map
+    loot->SetSpriteVisiblity(false);
+    CHECK(origin->IsHidden());
+    CHECK(upper->IsHidden());
+    CHECK_FALSE(map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary - 1}), item_egg, 0, false).first);
+    loot->SetSpriteVisiblity(true);
+
+    map->RebuildMap();
+    REQUIRE(loot->GetExtraMapSprites());
+    CHECK(loot->GetExtraMapSprites()->size() == 1);
+    CHECK(loot->GetMapSprite()->GetClipY().has_value());
 }
 
 TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
@@ -992,10 +1065,14 @@ TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
     REQUIRE(cr->IsMapSpriteValid());
     cr->SetCondition(CritterCondition::Alive);
     cr->SetDrawFlatten(true);
-    CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatCritter);
+    CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundCritter);
+    CHECK(cr->GetMapSprite()->GetClipY().has_value());
+    CHECK(cr->GetMapSprite()->IsClipYOrigin());
     cr->SetCondition(CritterCondition::Dead);
     cr->SetDrawFlatten(false);
     CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::Critter);
+    CHECK_FALSE(cr->GetMapSprite()->GetClipY().has_value());
+    CHECK_FALSE(cr->HasExtraMapSprites());
 }
 
 TEST_CASE("MapViewPathfindingUsesProjectObstacleProperty")

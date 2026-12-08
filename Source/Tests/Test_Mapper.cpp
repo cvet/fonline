@@ -3478,7 +3478,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
     SECTION("MapperAppliesDrawFlattenWithoutExplicitReapply")
     {
         critter->SetDrawFlatten(true);
-        CHECK(critter->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatCritter);
+        CHECK(critter->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundCritter);
         critter->SetDrawFlatten(false);
         CHECK(critter->GetMapSprite()->GetDrawOrder() == DrawOrderType::Critter);
     }
