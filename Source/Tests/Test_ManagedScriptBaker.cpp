@@ -2100,9 +2100,10 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
         ManagedScriptBaker baker {rig.MakeContext()};
         REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
         string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
+        string_view native_define {FO_NATIVE_SCRIPTING ? ";NATIVE_SCRIPTING" : ""};
 
         for (string_view role : {"SERVER", "CLIENT", "MAPPER"}) {
-            CHECK(project.find(strex("<DefineConstants>TRACE;{};DEVTOOLS;Extra_2</DefineConstants>", role).str()) != string::npos);
+            CHECK(project.find(strex("<DefineConstants>TRACE;{}{};DEVTOOLS;Extra_2</DefineConstants>", role, native_define).str()) != string::npos);
         }
 
         // The host compiles engine-owned source, which no project symbol may change

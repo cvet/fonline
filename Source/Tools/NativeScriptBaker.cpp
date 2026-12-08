@@ -70,6 +70,8 @@ static void AppendValueType(string& out, const EngineMetadata& meta, const strin
 static void AppendValueTypeOperators(string& out, string_view name, const StructLayoutDesc& layout);
 static void AppendTimeHelpers(string& out);
 static void AppendValueTypes(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
+static void AppendValueRefType(string& out, const EngineMetadata& meta, const string& name, unordered_set<string>& emitted, unordered_set<string>& type_names);
+static void AppendValueRefTypes(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
 static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names) -> map<string, NativeScriptClassText>;
 static void AppendProtoGetters(map<string, NativeScriptClassText>& classes, const NativeScriptManifest& manifest);
 static void AppendHolderAccessors(map<string, NativeScriptClassText>& classes, const NativeScriptManifest& manifest);
@@ -111,6 +113,7 @@ auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManif
 
     AppendEnums(out, meta, manifest, type_names);
     AppendValueTypes(out, meta, manifest, type_names);
+    AppendValueRefTypes(out, meta, manifest, type_names);
 
     map<string, NativeScriptClassText> classes {MakeEntityClasses(meta, manifest, type_names)};
 
@@ -1112,6 +1115,74 @@ static void AppendValueTypes(string& out, const EngineMetadata& meta, const Nati
 
     for (const string& name : manifest.ValueTypes) {
         AppendValueType(out, meta, name, emitted, type_names);
+    }
+}
+
+// A script RefType becomes a value class with its fields in registrar order, the order of its wire
+static void AppendValueRefType(string& out, const EngineMetadata& meta, const string& name, unordered_set<string>& emitted, unordered_set<string>& type_names)
+{
+    if (emitted.contains(name)) {
+        return;
+    }
+
+    emitted.emplace(name);
+
+    ptr<const PropertyRegistrar> fields_registrar {meta.GetRefTypes().at(name).FieldsRegistrar};
+    vector<ptr<const Property>> fields {};
+
+    for (size_t i {1}; i < fields_registrar->GetPropertiesCount(); i++) {
+        fields.emplace_back(fields_registrar->GetPropertyByIndexUnsafe(i));
+    }
+
+    // A nested script RefType has to be complete before the field that holds it
+    for (ptr<const Property> field : fields) {
+        if (field->GetBaseType().IsRefType) {
+            AppendValueRefType(out, meta, field->GetBaseType().Name, emitted, type_names);
+        }
+    }
+
+    string cpp_name {MakeCppIdentifier(name)};
+    CheckGeneratedTypeName(cpp_name, type_names);
+
+    out += strex("    struct {}\n", cpp_name).str();
+    out += "    {\n";
+
+    for (ptr<const Property> field : fields) {
+        out += strex("        {} {} {{}};\n", MakeCppType(MakeNativeScriptPropertyType(field), true), MakeCppIdentifier(field->GetName())).str();
+    }
+
+    out += "\n";
+    out += strex("        friend auto operator==(const {}& left, const {}& right) -> bool = default;\n", cpp_name, cpp_name).str();
+    out += "    };\n\n";
+
+    out += strex("    inline void EncodeValue(Detail::Writer& writer, const {}& value)\n", cpp_name).str();
+    out += "    {\n";
+
+    for (ptr<const Property> field : fields) {
+        out += strex("        Detail::Encode(writer, value.{});\n", MakeCppIdentifier(field->GetName())).str();
+    }
+
+    out += "    }\n\n";
+    out += strex("    inline void DecodeValue(Detail::Reader& reader, {}& value)\n", cpp_name).str();
+    out += "    {\n";
+
+    for (ptr<const Property> field : fields) {
+        out += strex("        Detail::Decode(reader, value.{});\n", MakeCppIdentifier(field->GetName())).str();
+    }
+
+    out += "    }\n\n";
+    out += strex("    constexpr auto NativeTypeName(Detail::TypeTag<{}> /*tag*/) noexcept -> std::string_view\n", cpp_name).str();
+    out += "    {\n";
+    out += strex("        return \"{}\";\n", name).str();
+    out += "    }\n\n";
+}
+
+static void AppendValueRefTypes(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names)
+{
+    unordered_set<string> emitted {};
+
+    for (const string& name : manifest.ValueRefTypes) {
+        AppendValueRefType(out, meta, name, emitted, type_names);
     }
 }
 

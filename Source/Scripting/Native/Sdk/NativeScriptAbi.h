@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 9u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 10u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"

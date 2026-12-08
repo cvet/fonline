@@ -14,6 +14,7 @@ FO_BEGIN_NAMESPACE
 FO_DECLARE_EXCEPTION(NativeScriptValueException);
 
 class Entity;
+class EngineMetadata;
 class NativeScriptValueStorage;
 
 // Script functions a library created. The library holds each one until it releases it and the engine through every
@@ -63,12 +64,12 @@ struct NativeScriptDictData
     ptr<NativeScriptValueStorage> Storage;
 };
 
-// Engine-typed values of one boundary call, laid out the way FuncCallData arguments expect them. Scalars and handles
-// take inline slots; collections use the native data accessor, callbacks become descriptors shared out of `funcs`
+// Engine-typed values of one boundary call in FuncCallData layout: scalars, handles and held script RefType
+// instances take inline slots; collections use the native data accessor, callbacks are descriptors from `funcs`
 class NativeScriptValueStorage final
 {
 public:
-    NativeScriptValueStorage(ptr<hash_resolver> hashes, nptr<const NativeScriptFuncRegistry> funcs) noexcept;
+    NativeScriptValueStorage(ptr<EngineMetadata> meta, nptr<const NativeScriptFuncRegistry> funcs) noexcept;
     NativeScriptValueStorage(const NativeScriptValueStorage&) = delete;
     NativeScriptValueStorage(NativeScriptValueStorage&&) noexcept = delete;
     auto operator=(const NativeScriptValueStorage&) = delete;
@@ -85,7 +86,7 @@ private:
         alignas(std::max_align_t) uint8_t Bytes[sizeof(uint64_t) * 2] {};
     };
 
-    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
+    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, refcount_nptr<DynamicRefTypeInstance>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
 
     static constexpr size_t INLINE_SLOTS {8};
 
@@ -94,9 +95,10 @@ private:
     auto AllocateBytes(size_t size) -> ptr<uint8_t>;
     auto AllocateHandle(nptr<Entity> entity) -> ptr<void>;
     auto AllocateRefObject(nptr<void> object) -> ptr<void>;
+    auto AllocateRefValue(refcount_nptr<DynamicRefTypeInstance> value) -> ptr<void>;
     void DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination);
 
-    ptr<hash_resolver> _hashes;
+    ptr<EngineMetadata> _meta;
     nptr<const NativeScriptFuncRegistry> _funcs;
     array<PlainBytes, INLINE_SLOTS> _plainSlots {};
     size_t _plainSlotsUsed {};
@@ -109,8 +111,8 @@ auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>;
 
 // Wire encoding of an engine value read through the accessor of the call that produced it; `add_entity_refs`
 // hands every encoded entity handle a reference the library adopts, as result values require
-void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, bool add_entity_refs);
-void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, bool add_entity_refs);
+void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs);
+void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs);
 
 // Decodes a library value into storage owned by another backend: simple values in place, collections through
 // the accessor of the call that owns `destination`

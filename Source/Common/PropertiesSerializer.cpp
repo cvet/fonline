@@ -386,22 +386,52 @@ static auto ReadFiniteCursorFloat(RawReadCursor& cursor, string_view type_name) 
     return value;
 }
 
-static auto ReadCursorEnumValue(RawReadCursor& cursor, size_t size) -> int32_t
+// A narrow enum keeps the width and signedness of its underlying type
+static auto ReadRawEnumValue(const BaseTypeDesc& enum_type, span<const uint8_t> data) -> int32_t
 {
-    FO_VERIFY_AND_THROW(size <= sizeof(int32_t), "Enum value size is larger than its int32 storage");
+    bool is_signed {enum_type.EnumUnderlyingType->IsSignedInt};
 
-    cursor.Pos = align_up(cursor.Pos, alignment_for_size(size));
-
-    int32_t enum_value {0};
-    auto bytes {ReadCursorBytes(cursor, size)};
-
-    if (!bytes.empty()) {
-        auto bytes_ptr {RawBytesPtr(bytes)};
-        auto enum_value_ptr {RawMutableObjectBytes(enum_value)};
-        memory::copy(enum_value_ptr, bytes_ptr, bytes.size());
+    switch (enum_type.Size) {
+    case sizeof(uint8_t):
+        return is_signed ? numeric_cast<int32_t>(ReadRawValue<int8_t>(data)) : numeric_cast<int32_t>(ReadRawValue<uint8_t>(data));
+    case sizeof(uint16_t):
+        return is_signed ? numeric_cast<int32_t>(ReadRawValue<int16_t>(data)) : numeric_cast<int32_t>(ReadRawValue<uint16_t>(data));
+    case sizeof(int32_t):
+        return ReadRawValue<int32_t>(data);
+    default:
+        break;
     }
 
-    return enum_value;
+    throw PropertySerializationException("Enum value size is not supported", enum_type.Name, enum_type.Size);
+}
+
+template<typename Fn>
+static void VisitRawEnumValue(const BaseTypeDesc& enum_type, int32_t enum_value, Fn&& fn)
+{
+    bool is_signed {enum_type.EnumUnderlyingType->IsSignedInt};
+
+    switch (enum_type.Size) {
+    case sizeof(uint8_t):
+        is_signed ? fn(numeric_cast<int8_t>(enum_value)) : fn(numeric_cast<uint8_t>(enum_value));
+        return;
+    case sizeof(uint16_t):
+        is_signed ? fn(numeric_cast<int16_t>(enum_value)) : fn(numeric_cast<uint16_t>(enum_value));
+        return;
+    case sizeof(int32_t):
+        fn(enum_value);
+        return;
+    default:
+        break;
+    }
+
+    throw PropertySerializationException("Enum value size is not supported", enum_type.Name, enum_type.Size);
+}
+
+static auto ReadCursorEnumValue(RawReadCursor& cursor, const BaseTypeDesc& enum_type) -> int32_t
+{
+    cursor.Pos = align_up(cursor.Pos, alignment_for_size(enum_type.Size));
+
+    return ReadRawEnumValue(enum_type, ReadCursorBytes(cursor, enum_type.Size));
 }
 
 static auto TakePropertyRawBytes(ptr<const Property> prop, string_view message, span<const uint8_t> raw_data, size_t& data_pos, size_t size) -> span<const uint8_t>
@@ -473,22 +503,9 @@ static void WriteCursorValue(RawWriteCursor& cursor, T value)
     WriteCursorBytes(cursor, value_bytes, sizeof(value));
 }
 
-static void WriteCursorEnumValue(RawWriteCursor& cursor, int32_t enum_value, size_t size)
+static void WriteCursorEnumValue(RawWriteCursor& cursor, int32_t enum_value, const BaseTypeDesc& enum_type)
 {
-    FO_VERIFY_AND_THROW(size <= sizeof(int32_t), "Enum value size is larger than its int32 storage");
-
-    cursor.Pos = align_up(cursor.Pos, alignment_for_size(size));
-
-    if (size == sizeof(uint8_t)) {
-        WriteCursorValue(cursor, numeric_cast<uint8_t>(enum_value));
-    }
-    else if (size == sizeof(uint16_t)) {
-        WriteCursorValue(cursor, numeric_cast<uint16_t>(enum_value));
-    }
-    else {
-        auto enum_value_bytes {RawObjectBytes(enum_value)};
-        WriteCursorBytes(cursor, enum_value_bytes, size);
-    }
+    VisitRawEnumValue(enum_type, enum_value, [&cursor](auto value) { WriteCursorValue(cursor, value); });
 }
 
 static void WriteRawString(ptr<uint8_t> target, size_t& data_pos, string_view value)
@@ -862,17 +879,7 @@ static void AppendBaseTypeFromText(vector<uint8_t>& data, ptr<const Property> pr
             enum_value = ResolveEnumValueWithMigration(base_type, hashes, name_resolver, decoded);
         }
 
-        if (base_type.Size == sizeof(uint8_t)) {
-            auto value {numeric_cast<uint8_t>(enum_value)};
-            AppendRawScalarBytes(data, &value, sizeof(value));
-        }
-        else if (base_type.Size == sizeof(uint16_t)) {
-            auto value {numeric_cast<uint16_t>(enum_value)};
-            AppendRawScalarBytes(data, &value, sizeof(value));
-        }
-        else {
-            AppendRawScalarBytes(data, &enum_value, base_type.Size);
-        }
+        VisitRawEnumValue(base_type, enum_value, [&data](auto value) { AppendRawScalarBytes(data, &value, sizeof(value)); });
     }
     else if (base_type.IsPrimitive || base_type.IsSimpleStruct) {
         const auto& primitive_type {base_type.IsSimpleStruct ? base_type.StructLayout->Fields.front().Type : base_type};
@@ -966,7 +973,7 @@ static void AppendBaseTypeToCodedString(string& result, const BaseTypeDesc& base
         StringEscaping::AppendCodeString(result, hashes.resolve_hash(hash).as_str());
     }
     else if (base_type.IsEnum) {
-        int32_t enum_value {ReadCursorEnumValue(cursor, base_type.Size)};
+        int32_t enum_value {ReadCursorEnumValue(cursor, base_type)};
         StringEscaping::AppendCodeString(result, name_resolver.ResolveEnumValueName(base_type.Name, enum_value));
     }
     else if (base_type.IsPrimitive || base_type.IsSimpleStruct) {
@@ -1014,7 +1021,7 @@ static auto RawDataToValue(const BaseTypeDesc& base_type, hash_resolver& hashes,
         return string(hashes.resolve_hash(hash).as_str());
     }
     else if (base_type.IsEnum) {
-        int32_t enum_value {ReadCursorEnumValue(cursor, base_type.Size)};
+        int32_t enum_value {ReadCursorEnumValue(cursor, base_type)};
         return string(name_resolver.ResolveEnumValueName(base_type.Name, enum_value));
     }
     else if (base_type.IsPrimitive || base_type.IsSimpleStruct) {
@@ -1402,20 +1409,7 @@ auto PropertiesSerializer::SavePropertyToValue(ptr<const Property> prop, span<co
                     return string(hashes.resolve_hash(hash).as_str());
                 }
                 else if (dict_key_type->IsEnum) {
-                    int32_t enum_value {0};
-
-                    if (dict_key_type->Size == sizeof(uint8_t)) {
-                        enum_value = numeric_cast<int32_t>(ReadRawValue<uint8_t>(key_data.first(sizeof(uint8_t))));
-                    }
-                    else if (dict_key_type->Size == sizeof(uint16_t)) {
-                        enum_value = numeric_cast<int32_t>(ReadRawValue<uint16_t>(key_data.first(sizeof(uint16_t))));
-                    }
-                    else if (dict_key_type->Size == sizeof(int32_t)) {
-                        enum_value = ReadRawValue<int32_t>(key_data.first(sizeof(int32_t)));
-                    }
-                    else {
-                        FO_UNREACHABLE_PLACE();
-                    }
+                    int32_t enum_value {ReadRawEnumValue(*dict_key_type, key_data)};
 
                     return string(name_resolver.ResolveEnumValueName(dict_key_type->Name, enum_value));
                 }
@@ -1931,7 +1925,7 @@ static void ConvertFixedValue(ptr<const Property> prop, const BaseTypeDesc& base
             throw PropertySerializationException("Wrong enum value type (not string or int)");
         }
 
-        WriteCursorEnumValue(cursor, enum_value, base_type.Size);
+        WriteCursorEnumValue(cursor, enum_value, base_type);
     }
     else if (base_type.IsPrimitive || base_type.IsSimpleStruct) {
         const auto& primitive_type {base_type.IsSimpleStruct ? base_type.StructLayout->Fields.front().Type : base_type};
@@ -2304,17 +2298,7 @@ void PropertiesSerializer::LoadPropertyFromValue(ptr<const Property> prop, const
             else if (dict_key_type->IsEnum) {
                 int32_t enum_value {ResolveEnumValueWithMigration(*dict_key_type, hashes, name_resolver, dict_key)};
 
-                if (dict_key_type->Size == sizeof(uint8_t)) {
-                    auto converted_value {numeric_cast<uint8_t>(enum_value)};
-                    write_key_data(&converted_value, sizeof(converted_value));
-                }
-                else if (dict_key_type->Size == sizeof(uint16_t)) {
-                    auto converted_value {numeric_cast<uint16_t>(enum_value)};
-                    write_key_data(&converted_value, sizeof(converted_value));
-                }
-                else {
-                    write_key_data(&enum_value, dict_key_type->Size);
-                }
+                VisitRawEnumValue(*dict_key_type, enum_value, [&write_key_data](auto value) { write_key_data(&value, sizeof(value)); });
             }
             else if (dict_key_type->IsInt8) {
                 auto converted_value {numeric_cast<int8_t>(ParseStrictIntText(dict_key))};

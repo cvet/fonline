@@ -109,6 +109,8 @@ if(FO_NATIVE_SCRIPTING)
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptManifest.cpp"
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptValues.h"
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptValues.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptPropertyCodec.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptPropertyCodec.cpp"
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptHost.h"
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptHost.cpp"
         "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptBackend.h"

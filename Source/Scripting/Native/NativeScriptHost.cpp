@@ -7,7 +7,8 @@
 
 #include "Entity.h"
 #include "EntityProtos.h"
-#include "PropertiesSerializer.h"
+#include "NativeScriptPropertyCodec.h"
+#include "RemoteCallWire.h"
 #include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
@@ -75,24 +76,17 @@ static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result)
 static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body);
 static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, timespan total_duration, timespan lock_wait_duration);
 
-// Property values: plain data, strings and plain arrays map onto the wire directly, the rest through AnyData
+// Property values travel in the encoding of NativeScriptPropertyCodec
 static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData;
 static auto MakePropertyCallbackArgs(nptr<const Entity> entity, const_span<uint8_t> value) -> vector<uint8_t>;
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
 static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> value, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
-static auto IsPlainWireArray(ptr<const Property> prop) noexcept -> bool;
-static void VerifyPlainWireHashes(const_span<uint8_t> data, const BaseTypeDesc& type, const hash_resolver& hashes);
-static void WriteAnyValue(data_writer& writer, const AnyData::Value& value, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names);
-static auto ReadAnyValue(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> AnyData::Value;
-static void WriteAnyArray(data_writer& writer, const AnyData::Value& value, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names);
-static auto ReadAnyArray(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> AnyData::Array;
-static void WriteAnyKey(data_writer& writer, string_view key, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names);
-static auto ReadAnyKey(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> string;
-static void WriteWirePrimitive(data_writer& writer, const BaseTypeDesc& type, const AnyData::Value& value);
-static auto ReadWirePrimitive(data_reader& reader, const BaseTypeDesc& type) -> AnyData::Value;
-static void WriteWireInteger(data_writer& writer, size_t size, bool is_signed, int64_t value);
-static auto ReadWireInteger(data_reader& reader, size_t size, bool is_signed) -> int64_t;
-static auto ResolveHashName(const hash_resolver& hashes, hstring::hash_t hash) -> string;
+
+// The remote wire carries a script RefType as its serialized raw data and the library as its fields, so a call with
+// one is re-encoded on the way out and on the way in
+static auto HasValueRefTypeArgs(const RemoteCallDesc& call) noexcept -> bool;
+static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> args, ptr<EngineMetadata> meta) -> vector<uint8_t>;
+static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> data, ptr<EngineMetadata> meta) -> vector<uint8_t>;
 
 auto MakeNativeScriptSink(vector<uint8_t>& output) noexcept -> FONativeSink
 {
@@ -242,7 +236,7 @@ auto NativeScriptHost::ToHash(string_view text) const -> uint64_t
 
 auto NativeScriptHost::ResolveHash(uint64_t hash) const -> string
 {
-    return ResolveHashName(_meta->Hashes, hash);
+    return ResolveNativeScriptHash(_meta->Hashes, hash);
 }
 
 auto NativeScriptHost::AcquireGlobalEntity() -> ptr<Entity>
@@ -431,7 +425,7 @@ void NativeScriptHost::SetPlainProperty(ptr<Entity> entity, int32_t property_id,
     const NativeScriptManifestProperty& entry {ResolvePlainProperty(entity, property_id, data.size())};
     FO_VERIFY_AND_THROW(entry.Writable, "Native script property is read-only", entry.Owner, entry.Name);
 
-    VerifyPlainWireHashes(data, entry.Prop->GetBaseType(), _meta->Hashes);
+    VerifyNativeScriptPlainHashes(data, entry.Prop->GetBaseType(), _meta->Hashes);
 
     entity->LockForPropertyAccess();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
@@ -549,7 +543,7 @@ auto NativeScriptHost::InvokeMethod(const NativeScriptManifestMethod& entry, ptr
     FO_VERIFY_AND_THROW(method.Call, "Native script method has no implementation", entry.Owner, method.Name);
     FO_VERIFY_AND_THROW(method.Args.size() + 1 <= MAX_CALL_ARGS, "Native script method has too many arguments", entry.Owner, method.Name);
 
-    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
+    NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
     args_data.emplace_back(self_slot);
@@ -575,12 +569,12 @@ auto NativeScriptHost::InvokeMethod(const NativeScriptManifestMethod& entry, ptr
     if (IsTypeDefined(method.Ret)) {
         // A PassOwnership export already hands over the reference the library adopts
         bool passes_reference {method.PassOwnership && method.Ret.Kind == ComplexTypeKind::Simple && (IsNativeScriptHandleType(method.Ret.BaseType) || method.Ret.BaseType.IsRefType)};
-        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), method.Ret, *call.Accessor, !passes_reference);
+        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), method.Ret, *call.Accessor, *_meta, !passes_reference);
     }
 
     for (size_t i {0}; i < method.Args.size(); i++) {
         if (method.Args[i].Type.IsMutable) {
-            EncodeNativeScriptValue(writer, args_data[i + 1], method.Args[i].Type, *call.Accessor, true);
+            EncodeNativeScriptValue(writer, args_data[i + 1], method.Args[i].Type, *call.Accessor, *_meta, true);
         }
     }
 
@@ -593,7 +587,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     ptr<const EntityEventDesc> event {entry.Event};
     bool is_global {entry.IsGlobal};
     nptr<BaseEngine> engine {_engine};
-    ptr<hash_resolver> hashes {&_meta->Hashes};
+    ptr<EngineMetadata> meta {_meta};
     uintptr_t subscription {make_ptr(callback.get()).as_uintptr()};
 
     Entity::EventCallbackData callback_data {};
@@ -601,7 +595,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     callback_data.SubscriptionOwner = make_ptr(this).as_uintptr();
     callback_data.Priority = static_cast<Entity::EventPriority>(priority);
     callback_data.HasExplicitResult = has_result;
-    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result, engine, hashes](FuncCallData& call) mutable -> Entity::EventResult {
+    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result, engine, meta](FuncCallData& call) mutable -> Entity::EventResult {
         size_t first_arg {is_global ? size_t {0} : size_t {1}};
         FO_VERIFY_AND_THROW(call.ArgsData.size() == event->Args.size() + first_arg, "Native script event argument count mismatch", event->Name);
 
@@ -614,7 +608,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         }
 
         for (size_t i {0}; i < event->Args.size(); i++) {
-            EncodeNativeScriptValue(writer, call.ArgsData[i + first_arg], event->Args[i].Type, *call.Accessor, false);
+            EncodeNativeScriptValue(writer, call.ArgsData[i + first_arg], event->Args[i].Type, *call.Accessor, *meta, false);
         }
 
         vector<uint8_t> result {};
@@ -623,7 +617,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         // The chain result comes first, then the mutable arguments go back into the variables of the firing code
         data_reader reader {result};
         bool stop_chain {has_result && reader.read<int32_t>() != 0};
-        NativeScriptValueStorage storage {hashes, nullptr};
+        NativeScriptValueStorage storage {meta, nullptr};
 
         for (size_t i {0}; i < event->Args.size(); i++) {
             if (event->Args[i].Type.IsMutable) {
@@ -653,7 +647,7 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     entity->ValidateAccess();
 
-    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
+    NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
     nptr<Entity> owner_slot {entity};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
@@ -680,7 +674,7 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     for (size_t i {0}; i < event.Args.size(); i++) {
         if (event.Args[i].Type.IsMutable) {
-            EncodeNativeScriptValue(writer, args_data[i + first_arg], event.Args[i].Type, *call.Accessor, true);
+            EncodeNativeScriptValue(writer, args_data[i + first_arg], event.Args[i].Type, *call.Accessor, *_meta, true);
         }
     }
 
@@ -695,7 +689,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     const vector<ComplexTypeDesc>& callback_args {*callback_type.CallbackArgs};
     nptr<ScriptSystem> script_sys {register_globally ? nptr<ScriptSystem> {GetScriptSystem()} : nptr<ScriptSystem> {}};
     hstring func_name {_meta->Hashes.to_hashed_string(name)};
-    ptr<hash_resolver> hashes {&_meta->Hashes};
+    ptr<EngineMetadata> meta {_meta};
     nptr<BaseEngine> engine {_engine};
 
     shared_ptr<ScriptFuncDesc> func {safe_alloc::make_shared<ScriptFuncDesc>()};
@@ -713,14 +707,14 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
 
     // The descriptor owns its call, so the call refers back to it without a reference that would keep it alive
     ptr<const ScriptFuncDesc> func_desc {func.get()};
-    func->Call = [callback = std::move(callback), func_desc, hashes, engine](FuncCallData& call) mutable {
+    func->Call = [callback = std::move(callback), func_desc, meta, engine](FuncCallData& call) mutable {
         FO_VERIFY_AND_THROW(call.ArgsData.size() == func_desc->Args.size(), "Native script function argument count mismatch", func_desc->Name);
 
         vector<uint8_t> args {};
         data_writer writer {args, VALUE_BUFFER_RESERVE};
 
         for (size_t i {0}; i < func_desc->Args.size(); i++) {
-            EncodeNativeScriptValue(writer, call.ArgsData[i], func_desc->Args[i].Type, *call.Accessor, false);
+            EncodeNativeScriptValue(writer, call.ArgsData[i], func_desc->Args[i].Type, *call.Accessor, *meta, false);
         }
 
         vector<uint8_t> result {};
@@ -730,7 +724,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
             FO_VERIFY_AND_THROW(call.RetData, "Native script function result has no storage", func_desc->Name);
 
             data_reader reader {result};
-            NativeScriptValueStorage storage {hashes, nullptr};
+            NativeScriptValueStorage storage {meta, nullptr};
             DecodeNativeScriptValueInto(reader, func_desc->Ret, call.RetData.as_ptr(), *call.Accessor, storage);
             reader.verify_end();
         }
@@ -760,7 +754,7 @@ auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8
     FO_VERIFY_AND_THROW(func->Call, "Native script function has no implementation", func->Name);
     FO_VERIFY_AND_THROW(func->Args.size() <= MAX_CALL_ARGS, "Native script function has too many arguments", func->Name);
 
-    NativeScriptValueStorage storage {&_meta->Hashes, &_scriptFuncs};
+    NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
     small_vector<ptr<void>, MAX_CALL_ARGS> args_data {};
 
@@ -783,7 +777,7 @@ auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8
 
     if (IsTypeDefined(func->Ret)) {
         data_writer writer {result, VALUE_BUFFER_RESERVE};
-        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), func->Ret, *call.Accessor, true);
+        EncodeNativeScriptValue(writer, call.RetData.as_ptr(), func->Ret, *call.Accessor, *_meta, true);
     }
 
     return result;
@@ -812,25 +806,39 @@ void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> calle
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, false)};
     FO_VERIFY_AND_THROW(caller, "Native script remote call has no caller", entry.Name);
 
-    GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args);
+    if (HasValueRefTypeArgs(*entry.Call)) {
+        vector<uint8_t> data {LibraryToRemoteArgs(*entry.Call, args, _meta)};
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data);
+    }
+    else {
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args);
+    }
 }
 
 void NativeScriptHost::BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback)
 {
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
     ptr<BaseEngine> engine {GetEngine()};
+    ptr<const RemoteCallDesc> call {entry.Call};
+    ptr<EngineMetadata> meta {_meta};
 
-    auto handler {[callback = std::move(callback), engine](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
+    auto handler {[callback = std::move(callback), engine, call, meta](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
         // The completion token keeps the detached call accounted until the handler returns
         ignore_unused(completion);
 
-        vector<uint8_t> args {};
-        data_writer writer {args, sizeof(uint64_t) + data.size()};
-        writer.write<uint64_t>(numeric_cast<uint64_t>(caller.as_uintptr()));
-        writer.write_bytes(data);
-
         // A handler fails on whatever payload a peer sends, so the engine policy reports it, as for the other backends
         try {
+            vector<uint8_t> args {};
+            data_writer writer {args, sizeof(uint64_t) + data.size()};
+            writer.write<uint64_t>(numeric_cast<uint64_t>(caller.as_uintptr()));
+
+            if (HasValueRefTypeArgs(*call)) {
+                writer.write_byte_vector(RemoteToLibraryArgs(*call, data, meta));
+            }
+            else {
+                writer.write_bytes(data);
+            }
+
             RunNativeScriptEntry(engine, "remote call", name, [&] { (void)callback->Invoke(args); });
         }
         catch (const std::exception& ex) {
@@ -862,7 +870,7 @@ void NativeScriptHost::LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> c
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
 
     // The handler may keep reading the payload, so it gets its own copy rather than the library buffer
-    vector<uint8_t> data {args.begin(), args.end()};
+    vector<uint8_t> data {HasValueRefTypeArgs(*entry.Call) ? LibraryToRemoteArgs(*entry.Call, args, _meta) : vector<uint8_t> {args.begin(), args.end()}};
     GetEngine()->HandleInboundRemoteCall(entry.Call->Name, caller, data);
 }
 
@@ -1496,396 +1504,125 @@ static auto MakePropertyCallbackArgs(nptr<const Entity> entity, const_span<uint8
 
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>
 {
-    vector<uint8_t> result {};
-    data_writer writer {result, VALUE_BUFFER_RESERVE};
-
-    if (prop->IsPlainData()) {
-        if (raw_data.empty()) {
-            // An unset nullable reference reads as the zero hash
-            FO_VERIFY_AND_THROW(prop->IsNullable(), "Native script plain property has no data", prop->GetName());
-            result.resize(prop->GetBaseSize());
-            return result;
-        }
-
-        FO_VERIFY_AND_THROW(raw_data.size() == prop->GetBaseSize(), "Native script plain property size mismatch", prop->GetName(), raw_data.size());
-        writer.write_bytes(raw_data);
-        return result;
-    }
-
     // A string and a plain array are a count before the stored bytes, so the buffer grows once
-    if (prop->IsString()) {
-        result.reserve(sizeof(int32_t) + raw_data.size());
-        writer.write<int32_t>(numeric_cast<int32_t>(raw_data.size()));
-        writer.write_bytes(raw_data);
-        return result;
-    }
-
-    if (IsPlainWireArray(prop)) {
-        FO_VERIFY_AND_THROW(raw_data.size() % prop->GetBaseSize() == 0, "Native script array property size mismatch", prop->GetName(), raw_data.size());
-        result.reserve(sizeof(int32_t) + raw_data.size());
-        writer.write<int32_t>(numeric_cast<int32_t>(raw_data.size() / prop->GetBaseSize()));
-        writer.write_bytes(raw_data);
-        return result;
-    }
-
-    FO_VERIFY_AND_THROW(!prop->IsVirtual(), "Native script virtual property type is not supported", prop->GetName());
-
-    AnyData::Value value {PropertiesSerializer::SavePropertyToValue(prop, raw_data, hashes, names)};
-    const BaseTypeDesc& base_type {prop->GetBaseType()};
-
-    if (prop->IsArray()) {
-        WriteAnyArray(writer, value, base_type, hashes, names);
-    }
-    else if (prop->IsDict()) {
-        const AnyData::Dict& dict {value.AsDict()};
-        writer.write<int32_t>(numeric_cast<int32_t>(dict.Size()));
-
-        for (const auto& [key, entry] : dict) {
-            WriteAnyKey(writer, key, prop->GetDictKeyType(), hashes, names);
-
-            if (prop->IsDictOfArray()) {
-                WriteAnyArray(writer, entry, base_type, hashes, names);
-            }
-            else {
-                WriteAnyValue(writer, entry, base_type, hashes, names);
-            }
-        }
-    }
-    else {
-        throw NativeScriptHostException("Native script property type is not supported", prop->GetName());
-    }
-
+    vector<uint8_t> result {};
+    data_writer writer {result, sizeof(int32_t) + raw_data.size()};
+    WriteNativeScriptPropertyValue(writer, prop, raw_data, hashes, names);
     return result;
 }
 
 static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> value, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>
 {
     data_reader reader {value};
-    vector<uint8_t> raw_data {};
-
-    if (prop->IsPlainData()) {
-        const_span<uint8_t> bytes {reader.read_bytes(prop->GetBaseSize())};
-        reader.verify_end();
-        VerifyPlainWireHashes(bytes, prop->GetBaseType(), hashes);
-        raw_data.assign(bytes.begin(), bytes.end());
-        return raw_data;
-    }
-
-    if (prop->IsString()) {
-        int32_t length {reader.read<int32_t>()};
-        FO_VERIFY_AND_THROW(length >= 0, "Native script string length is negative", prop->GetName(), length);
-        const_span<uint8_t> bytes {reader.read_bytes(numeric_cast<size_t>(length))};
-        reader.verify_end();
-        raw_data.assign(bytes.begin(), bytes.end());
-        return raw_data;
-    }
-
-    if (IsPlainWireArray(prop)) {
-        int32_t count {reader.read<int32_t>()};
-        FO_VERIFY_AND_THROW(count >= 0, "Native script array length is negative", prop->GetName(), count);
-        reader.verify_payload_count(numeric_cast<size_t>(count), prop->GetBaseSize());
-        const_span<uint8_t> bytes {reader.read_bytes(checked_mul(numeric_cast<size_t>(count), prop->GetBaseSize()))};
-        reader.verify_end();
-
-        for (size_t offset {0}; offset < bytes.size(); offset += prop->GetBaseSize()) {
-            VerifyPlainWireHashes(bytes.subspan(offset, prop->GetBaseSize()), prop->GetBaseType(), hashes);
-        }
-
-        raw_data.assign(bytes.begin(), bytes.end());
-        return raw_data;
-    }
-
-    FO_VERIFY_AND_THROW(!prop->IsVirtual(), "Native script virtual property type is not supported", prop->GetName());
-
-    const BaseTypeDesc& base_type {prop->GetBaseType()};
-    optional<AnyData::Value> any_value {};
-
-    if (prop->IsArray()) {
-        any_value.emplace(ReadAnyArray(reader, base_type, hashes, names));
-    }
-    else if (prop->IsDict()) {
-        int32_t count {reader.read<int32_t>()};
-        FO_VERIFY_AND_THROW(count >= 0, "Native script dictionary length is negative", prop->GetName(), count);
-        reader.verify_payload_count(numeric_cast<size_t>(count), 2);
-
-        AnyData::Dict dict {};
-
-        for (int32_t i {0}; i < count; i++) {
-            string key {ReadAnyKey(reader, prop->GetDictKeyType(), hashes, names)};
-
-            if (prop->IsDictOfArray()) {
-                dict.Assign(key, ReadAnyArray(reader, base_type, hashes, names));
-            }
-            else {
-                dict.Assign(key, ReadAnyValue(reader, base_type, hashes, names));
-            }
-        }
-
-        any_value.emplace(std::move(dict));
-    }
-    else {
-        throw NativeScriptHostException("Native script property type is not supported", prop->GetName());
-    }
-
+    vector<uint8_t> raw_data {ReadNativeScriptPropertyValue(reader, prop, hashes, names)};
     reader.verify_end();
-    PropertiesSerializer::LoadPropertyFromValue(prop, *any_value, [&raw_data](const_span<uint8_t> data) { raw_data.assign(data.begin(), data.end()); }, hashes, names);
     return raw_data;
 }
 
-static auto IsPlainWireArray(ptr<const Property> prop) noexcept -> bool
+static auto HasValueRefTypeArgs(const RemoteCallDesc& call) noexcept -> bool
 {
-    const BaseTypeDesc& base_type {prop->GetBaseType()};
-    return prop->IsArray() && !prop->IsArrayOfString() && !base_type.IsRefType && !base_type.IsString && base_type.Size != 0;
+    return std::ranges::any_of(call.Args, [](const ArgDesc& arg) { return arg.Type.BaseType.IsRefType; });
 }
 
-static void VerifyPlainWireHashes(const_span<uint8_t> data, const BaseTypeDesc& type, const hash_resolver& hashes)
+static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> args, ptr<EngineMetadata> meta) -> vector<uint8_t>
 {
-    if (type.IsHashedString || type.IsFixedType || type.IsEntityProto) {
-        data_reader reader {data};
-        (void)ResolveHashName(hashes, reader.read<hstring::hash_t>());
-    }
-    else if (type.IsStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout, "Native script value type has no layout", type.Name);
+    NativeScriptValueStorage storage {meta, nullptr};
+    data_reader reader {args};
+    vector<uint8_t> data {};
+    data_writer writer {data, args.size()};
 
-        for (const FieldDesc& field : type.StructLayout->Fields) {
-            FO_VERIFY_AND_THROW(field.Offset + field.Type.Size <= data.size(), "Native script value type field exceeds its data", type.Name, field.Name);
-            VerifyPlainWireHashes(data.subspan(field.Offset, field.Type.Size), field.Type, hashes);
+    RemoteCallWireHooks hooks {
+        .RefTypeToRaw = [](const BaseTypeDesc& type, ptr<void> value) -> vector<uint8_t> {
+            nptr<DynamicRefTypeInstance> instance {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value)};
+            FO_VERIFY_AND_THROW(instance, "Native script remote call value is null", type.Name);
+            const_span<uint8_t> raw_data {instance->GetSerializedRawData(type)};
+            return vector<uint8_t> {raw_data.begin(), raw_data.end()};
+        },
+    };
+
+    for (const ArgDesc& arg : call.Args) {
+        ptr<void> value {storage.Decode(reader, arg.Type)};
+
+        if (arg.Type.Kind == ComplexTypeKind::Simple) {
+            WriteRemoteCallSimple(writer, value, arg.Type.BaseType, hooks);
+        }
+        else if (arg.Type.Kind == ComplexTypeKind::Array) {
+            auto array {value.reinterpret_as<NativeScriptArrayData>()};
+            writer.write<int32_t>(numeric_cast<int32_t>(array->Elements.size()));
+
+            for (ptr<void> element : array->Elements) {
+                WriteRemoteCallSimple(writer, element, arg.Type.BaseType, hooks);
+            }
+        }
+        else if (arg.Type.Kind == ComplexTypeKind::Dict && arg.Type.KeyType.has_value()) {
+            auto dict {value.reinterpret_as<NativeScriptDictData>()};
+            writer.write<int32_t>(numeric_cast<int32_t>(dict->Entries.size()));
+
+            for (const auto& [key, entry] : dict->Entries) {
+                WriteRemoteCallSimple(writer, key, *arg.Type.KeyType, hooks);
+                WriteRemoteCallSimple(writer, entry, arg.Type.BaseType, hooks);
+            }
+        }
+        else {
+            throw NativeScriptHostException("Native script remote call argument kind is not supported", call.Name, arg.Name);
         }
     }
+
+    reader.verify_end();
+    return data;
 }
 
-static void WriteAnyValue(data_writer& writer, const AnyData::Value& value, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names)
+static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> data, ptr<EngineMetadata> meta) -> vector<uint8_t>
 {
-    if (type.IsString) {
-        string_view text {value.AsString()};
-        writer.write<int32_t>(numeric_cast<int32_t>(text.size()));
-        writer.write_string_bytes(text);
-    }
-    else if (type.IsHashedString || type.IsFixedType || type.IsEntityProto) {
-        writer.write<hstring::hash_t>(hashes.to_hashed_string(value.AsString()).as_hash());
-    }
-    else if (type.IsEnum) {
-        bool failed {false};
-        int32_t enum_value {names.ResolveEnumValue(type.Name, value.AsString(), &failed)};
-        FO_VERIFY_AND_THROW(!failed, "Native script enum value is unknown", type.Name, value.AsString());
-        FO_VERIFY_AND_THROW(type.EnumUnderlyingType, "Native script enum has no underlying type", type.Name);
-        WriteWireInteger(writer, type.Size, type.EnumUnderlyingType->IsSignedInt, enum_value);
-    }
-    else if (type.IsPrimitive) {
-        WriteWirePrimitive(writer, type, value);
-    }
-    else if (type.IsSimpleStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout && type.StructLayout->Fields.size() == 1, "Native script simple value type has no single field", type.Name);
-        WriteAnyValue(writer, value, type.StructLayout->Fields.front().Type, hashes, names);
-    }
-    else if (type.IsComplexStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout, "Native script value type has no layout", type.Name);
-        const AnyData::Array& fields {value.AsArray()};
-        FO_VERIFY_AND_THROW(fields.Size() == type.StructLayout->Fields.size(), "Native script value type field count mismatch", type.Name);
+    RemoteCallReadStorage storage {};
+    list<refcount_ptr<DynamicRefTypeInstance>> instances {};
+    data_reader reader {data};
+    vector<uint8_t> args {};
+    data_writer writer {args, data.size()};
 
-        for (size_t i {0}; i < fields.Size(); i++) {
-            WriteAnyValue(writer, fields[i], type.StructLayout->Fields[i].Type, hashes, names);
+    RemoteCallWireHooks hooks {
+        .RawToRefType = [&instances](const BaseTypeDesc& type, span<const uint8_t> raw_data) -> ptr<void> {
+            FO_VERIFY_AND_THROW(type.RefType && type.RefType->FieldsRegistrar, "Native script remote call RefType has no fields", type.Name);
+            auto& instance {instances.emplace_back(safe_alloc::make_refcounted<DynamicRefTypeInstance>(type.RefType->FieldsRegistrar))};
+            instance->LoadFromRawData(type, raw_data);
+            return make_ptr(instance.get_pp()).void_cast();
+        },
+    };
+
+    for (const ArgDesc& arg : call.Args) {
+        const BaseTypeDesc& type {arg.Type.BaseType};
+
+        if (arg.Type.Kind == ComplexTypeKind::Simple) {
+            EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+        }
+        else if (arg.Type.Kind == ComplexTypeKind::Array) {
+            int32_t count {reader.read<int32_t>()};
+            FO_VERIFY_AND_THROW(count >= 0, "Native script remote call array length is negative", call.Name, arg.Name, count);
+            reader.verify_payload_count(numeric_cast<size_t>(count), 1);
+            writer.write<int32_t>(count);
+
+            for (int32_t i {0}; i < count; i++) {
+                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+            }
+        }
+        else if (arg.Type.Kind == ComplexTypeKind::Dict && arg.Type.KeyType.has_value()) {
+            int32_t count {reader.read<int32_t>()};
+            FO_VERIFY_AND_THROW(count >= 0, "Native script remote call dictionary length is negative", call.Name, arg.Name, count);
+            reader.verify_payload_count(numeric_cast<size_t>(count), 2);
+            writer.write<int32_t>(count);
+
+            for (int32_t i {0}; i < count; i++) {
+                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, *arg.Type.KeyType, meta->Hashes, storage, hooks), *arg.Type.KeyType, *meta, false);
+                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+            }
+        }
+        else {
+            throw NativeScriptHostException("Native script remote call argument kind is not supported", call.Name, arg.Name);
         }
     }
-    else {
-        throw NativeScriptHostException("Native script property value type is not supported", type.Name);
-    }
-}
 
-static auto ReadAnyValue(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> AnyData::Value
-{
-    if (type.IsString) {
-        int32_t length {reader.read<int32_t>()};
-        FO_VERIFY_AND_THROW(length >= 0, "Native script string length is negative", length);
-        return string {reader.read_string_view(numeric_cast<size_t>(length))};
-    }
-    if (type.IsHashedString || type.IsFixedType || type.IsEntityProto) {
-        return ResolveHashName(hashes, reader.read<hstring::hash_t>());
-    }
-    if (type.IsEnum) {
-        FO_VERIFY_AND_THROW(type.EnumUnderlyingType, "Native script enum has no underlying type", type.Name);
-        int32_t enum_value {numeric_cast<int32_t>(ReadWireInteger(reader, type.Size, type.EnumUnderlyingType->IsSignedInt))};
-        bool failed {false};
-        string_view value_name {names.ResolveEnumValueName(type.Name, enum_value, &failed)};
-        FO_VERIFY_AND_THROW(!failed, "Native script enum value is unknown", type.Name, enum_value);
-        return string {value_name};
-    }
-    if (type.IsPrimitive) {
-        return ReadWirePrimitive(reader, type);
-    }
-    if (type.IsSimpleStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout && type.StructLayout->Fields.size() == 1, "Native script simple value type has no single field", type.Name);
-        return ReadAnyValue(reader, type.StructLayout->Fields.front().Type, hashes, names);
-    }
-    if (type.IsComplexStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout, "Native script value type has no layout", type.Name);
-        AnyData::Array fields {};
-        fields.Reserve(type.StructLayout->Fields.size());
-
-        for (const FieldDesc& field : type.StructLayout->Fields) {
-            fields.EmplaceBack(ReadAnyValue(reader, field.Type, hashes, names));
-        }
-
-        return fields;
-    }
-
-    throw NativeScriptHostException("Native script property value type is not supported", type.Name);
-}
-
-static void WriteAnyArray(data_writer& writer, const AnyData::Value& value, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names)
-{
-    const AnyData::Array& array {value.AsArray()};
-    writer.write<int32_t>(numeric_cast<int32_t>(array.Size()));
-
-    for (const AnyData::Value& element : array) {
-        WriteAnyValue(writer, element, type, hashes, names);
-    }
-}
-
-static auto ReadAnyArray(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> AnyData::Array
-{
-    int32_t count {reader.read<int32_t>()};
-    FO_VERIFY_AND_THROW(count >= 0, "Native script array length is negative", type.Name, count);
-    reader.verify_payload_count(numeric_cast<size_t>(count), 1);
-
-    AnyData::Array array {};
-    array.Reserve(numeric_cast<size_t>(count));
-
-    for (int32_t i {0}; i < count; i++) {
-        array.EmplaceBack(ReadAnyValue(reader, type, hashes, names));
-    }
-
-    return array;
-}
-
-static void WriteAnyKey(data_writer& writer, string_view key, const BaseTypeDesc& type, hash_resolver& hashes, const NameResolver& names)
-{
-    if (type.IsString || type.IsHashedString || type.IsEnum) {
-        WriteAnyValue(writer, string {key}, type, hashes, names);
-    }
-    else if (type.IsSimpleStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout && type.StructLayout->Fields.size() == 1, "Native script simple value type has no single field", type.Name);
-        WriteAnyKey(writer, key, type.StructLayout->Fields.front().Type, hashes, names);
-    }
-    else if (type.IsBool) {
-        WriteWirePrimitive(writer, type, key == "True");
-    }
-    else if (type.IsFloat) {
-        WriteWirePrimitive(writer, type, strvex(key).to_float64());
-    }
-    else if (type.IsInt) {
-        WriteWirePrimitive(writer, type, strvex(key).to_int64());
-    }
-    else {
-        throw NativeScriptHostException("Native script dictionary key type is not supported", type.Name);
-    }
-}
-
-static auto ReadAnyKey(data_reader& reader, const BaseTypeDesc& type, const hash_resolver& hashes, const NameResolver& names) -> string
-{
-    if (type.IsString || type.IsHashedString || type.IsEnum) {
-        AnyData::Value value {ReadAnyValue(reader, type, hashes, names)};
-        return string {value.AsString()};
-    }
-    if (type.IsSimpleStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout && type.StructLayout->Fields.size() == 1, "Native script simple value type has no single field", type.Name);
-        return ReadAnyKey(reader, type.StructLayout->Fields.front().Type, hashes, names);
-    }
-    if (type.IsPrimitive) {
-        AnyData::Value value {ReadWirePrimitive(reader, type)};
-        return AnyData::ValueToString(value);
-    }
-
-    throw NativeScriptHostException("Native script dictionary key type is not supported", type.Name);
-}
-
-static void WriteWirePrimitive(data_writer& writer, const BaseTypeDesc& type, const AnyData::Value& value)
-{
-    if (type.IsBool) {
-        writer.write<bool>(value.AsBool());
-    }
-    else if (type.IsSingleFloat) {
-        writer.write<float32_t>(numeric_cast<float32_t>(value.AsDouble()));
-    }
-    else if (type.IsDoubleFloat) {
-        writer.write<float64_t>(value.AsDouble());
-    }
-    else if (type.IsInt) {
-        WriteWireInteger(writer, type.Size, type.IsSignedInt, value.AsInt64());
-    }
-    else {
-        throw NativeScriptHostException("Native script primitive type is not supported", type.Name);
-    }
-}
-
-static auto ReadWirePrimitive(data_reader& reader, const BaseTypeDesc& type) -> AnyData::Value
-{
-    if (type.IsBool) {
-        return reader.read<bool>();
-    }
-    if (type.IsSingleFloat) {
-        return numeric_cast<float64_t>(reader.read<float32_t>());
-    }
-    if (type.IsDoubleFloat) {
-        return reader.read<float64_t>();
-    }
-    if (type.IsInt) {
-        return ReadWireInteger(reader, type.Size, type.IsSignedInt);
-    }
-
-    throw NativeScriptHostException("Native script primitive type is not supported", type.Name);
-}
-
-static void WriteWireInteger(data_writer& writer, size_t size, bool is_signed, int64_t value)
-{
-    switch (size) {
-    case 1:
-        is_signed ? writer.write<int8_t>(numeric_cast<int8_t>(value)) : writer.write<uint8_t>(numeric_cast<uint8_t>(value));
-        return;
-    case 2:
-        is_signed ? writer.write<int16_t>(numeric_cast<int16_t>(value)) : writer.write<uint16_t>(numeric_cast<uint16_t>(value));
-        return;
-    case 4:
-        is_signed ? writer.write<int32_t>(numeric_cast<int32_t>(value)) : writer.write<uint32_t>(numeric_cast<uint32_t>(value));
-        return;
-    case 8:
-        writer.write<int64_t>(value);
-        return;
-    default:
-        break;
-    }
-
-    throw NativeScriptHostException("Native script integer size is not supported", size);
-}
-
-static auto ReadWireInteger(data_reader& reader, size_t size, bool is_signed) -> int64_t
-{
-    switch (size) {
-    case 1:
-        return is_signed ? numeric_cast<int64_t>(reader.read<int8_t>()) : numeric_cast<int64_t>(reader.read<uint8_t>());
-    case 2:
-        return is_signed ? numeric_cast<int64_t>(reader.read<int16_t>()) : numeric_cast<int64_t>(reader.read<uint16_t>());
-    case 4:
-        return is_signed ? numeric_cast<int64_t>(reader.read<int32_t>()) : numeric_cast<int64_t>(reader.read<uint32_t>());
-    case 8:
-        return reader.read<int64_t>();
-    default:
-        break;
-    }
-
-    throw NativeScriptHostException("Native script integer size is not supported", size);
-}
-
-static auto ResolveHashName(const hash_resolver& hashes, hstring::hash_t hash) -> string
-{
-    if (hash == 0) {
-        return {};
-    }
-
-    bool failed {false};
-    hstring value {hashes.resolve_hash(hash, &failed)};
-    FO_VERIFY_AND_THROW(!failed, "Native script hash is not registered", hash);
-    return string {value.as_str()};
+    reader.verify_end();
+    return args;
 }
 
 FO_END_NAMESPACE

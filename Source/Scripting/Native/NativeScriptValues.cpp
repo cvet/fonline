@@ -5,8 +5,10 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "EngineBase.h"
 #include "Entity.h"
 #include "NativeScriptManifest.h"
+#include "NativeScriptPropertyCodec.h"
 #include "RemoteCallWire.h"
 
 FO_BEGIN_NAMESPACE
@@ -57,6 +59,7 @@ public:
 static const NativeScriptDataAccessor NATIVE_SCRIPT_DATA_ACCESSOR {};
 
 static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination);
+static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool;
 
 // Handles are addresses this process gave the library earlier; turning one back is the boundary conversion
 template<typename T>
@@ -155,8 +158,8 @@ auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_d
     return make_unique_del_ptr(func, [owner = std::move(owner)](ptr<ScriptFuncDesc> desc) noexcept { ignore_unused(desc); });
 }
 
-NativeScriptValueStorage::NativeScriptValueStorage(ptr<hash_resolver> hashes, nptr<const NativeScriptFuncRegistry> funcs) noexcept :
-    _hashes {hashes},
+NativeScriptValueStorage::NativeScriptValueStorage(ptr<EngineMetadata> meta, nptr<const NativeScriptFuncRegistry> funcs) noexcept :
+    _meta {meta},
     _funcs {funcs}
 {
 }
@@ -243,6 +246,10 @@ auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> va
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(NativeDataProvider::ReadTypedHandleSlot<Entity>(value));
     }
+    if (IsScriptRefType(type)) {
+        nptr<DynamicRefTypeInstance> instance {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value)};
+        return AllocateRefValue(refcount_nptr<DynamicRefTypeInstance>::from_addref(instance.get()));
+    }
     if (type.IsString) {
         auto& str {std::get<string>(_items.emplace_back(*value.reinterpret_as<const string>()))};
         return ptr<void> {&str};
@@ -266,6 +273,9 @@ auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeD
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
     }
+    if (IsScriptRefType(type)) {
+        return AllocateRefValue(ReadNativeScriptRefTypeValue(reader, type, _meta->Hashes, *_meta));
+    }
     // The library keeps its reference for the whole call, so the engine borrows the object
     if (type.IsRefType) {
         FO_VERIFY_AND_THROW(IsNativeScriptAbiRefType(type), "Native script RefType does not cross the library boundary", type.Name);
@@ -279,7 +289,7 @@ auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeD
     }
     if (type.IsHashedString) {
         hstring::hash_t hash {reader.read<hstring::hash_t>()};
-        auto& hstr {std::get<hstring>(_items.emplace_back(_hashes->resolve_hash(hash)))};
+        auto& hstr {std::get<hstring>(_items.emplace_back(_meta->Hashes.resolve_hash(hash)))};
         return ptr<void> {&hstr};
     }
     if (type.IsPrimitive || type.IsEnum) {
@@ -302,6 +312,10 @@ auto NativeScriptValueStorage::MakeSimpleOutput(const BaseTypeDesc& type) -> ptr
 {
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(nullptr);
+    }
+    // A script function hands a foreign caller the reference of its result, which the slot adopts
+    if (IsScriptRefType(type)) {
+        return AllocateRefValue(nullptr);
     }
     if (type.IsRefType) {
         return AllocateRefObject(nullptr);
@@ -359,6 +373,12 @@ auto NativeScriptValueStorage::AllocateRefObject(nptr<void> object) -> ptr<void>
     return make_ptr(slot.get_pp()).void_cast();
 }
 
+auto NativeScriptValueStorage::AllocateRefValue(refcount_nptr<DynamicRefTypeInstance> value) -> ptr<void>
+{
+    auto& slot {std::get<refcount_nptr<DynamicRefTypeInstance>>(_items.emplace_back(std::move(value)))};
+    return make_ptr(slot.get_pp()).void_cast();
+}
+
 void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const BaseTypeDesc& type, ptr<uint8_t> destination)
 {
     FO_VERIFY_AND_THROW(type.StructLayout, "Native script value type has no layout", type.Name);
@@ -368,7 +388,7 @@ void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const Bas
         ptr<uint8_t> field_destination {destination.offset(field.Offset)};
 
         if (field.Type.IsHashedString) {
-            hstring value {_hashes->resolve_hash(reader.read<hstring::hash_t>())};
+            hstring value {_meta->Hashes.resolve_hash(reader.read<hstring::hash_t>())};
             memory::copy(field_destination, &value, sizeof(value));
         }
         else if (field.Type.IsStruct) {
@@ -381,7 +401,7 @@ void NativeScriptValueStorage::DecodeStructFields(data_reader& reader, const Bas
     }
 }
 
-void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, bool add_entity_refs)
+void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs)
 {
     if (IsNativeScriptHandleType(type)) {
         nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(data)};
@@ -391,6 +411,11 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
         }
 
         writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
+        return;
+    }
+
+    if (IsScriptRefType(type)) {
+        WriteNativeScriptRefTypeValue(writer, type, NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(data), meta.Hashes, meta);
         return;
     }
 
@@ -412,18 +437,18 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
     WriteRemoteCallSimple(writer, data, type, RemoteCallWireHooks {});
 }
 
-void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, bool add_entity_refs)
+void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs)
 {
     switch (type.Kind) {
     case ComplexTypeKind::Simple:
-        EncodeNativeScriptSimpleValue(writer, data, type.BaseType, add_entity_refs);
+        EncodeNativeScriptSimpleValue(writer, data, type.BaseType, meta, add_entity_refs);
         return;
     case ComplexTypeKind::Array: {
         size_t count {accessor.GetArraySize(data)};
         writer.write<int32_t>(numeric_cast<int32_t>(count));
 
         for (size_t i {0}; i < count; i++) {
-            EncodeNativeScriptSimpleValue(writer, accessor.GetArrayElement(data, i), type.BaseType, add_entity_refs);
+            EncodeNativeScriptSimpleValue(writer, accessor.GetArrayElement(data, i), type.BaseType, meta, add_entity_refs);
         }
 
         return;
@@ -435,8 +460,8 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
 
         for (size_t i {0}; i < count; i++) {
             auto [key, value] {accessor.GetDictElement(data, i)};
-            EncodeNativeScriptSimpleValue(writer, key, *type.KeyType, add_entity_refs);
-            EncodeNativeScriptSimpleValue(writer, value, type.BaseType, add_entity_refs);
+            EncodeNativeScriptSimpleValue(writer, key, *type.KeyType, meta, add_entity_refs);
+            EncodeNativeScriptSimpleValue(writer, value, type.BaseType, meta, add_entity_refs);
         }
 
         return;
@@ -502,6 +527,12 @@ static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> so
     else {
         throw NativeScriptValueException("Native script result type is not supported", type.Name);
     }
+}
+
+// A script RefType has fields and crosses as a value; an engine one crosses as an object handle
+static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 FO_END_NAMESPACE

@@ -124,6 +124,8 @@ struct NativeScriptManifest
     vector<NativeScriptManifestRemoteCall> RemoteCalls {};
     vector<string> Enums {};
     vector<string> ValueTypes {};
+    // Script RefTypes whose fields all cross, sorted by name; the library holds them as value classes
+    vector<string> ValueRefTypes {};
 };
 
 auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> NativeScriptManifest;
@@ -133,8 +135,9 @@ auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noe
 auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool;
 auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool;
 auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool;
-// An engine RefType crosses as a reference-counted object, a script RefType with fields does not
+// An engine RefType crosses as a reference-counted object, a script RefType with fields as a copy of its fields
 auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool;
+auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool;
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>;
 
 // Metadata spelling of a type: `int32`, `string[]`, `hstring=>int32[]`, `callback(void,int32)`

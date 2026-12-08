@@ -10,12 +10,19 @@
 
 FO_BEGIN_NAMESPACE
 
+// A script RefType that holds itself has no finite value, so nesting past this depth refuses it
+static constexpr size_t MAX_VALUE_REFTYPE_DEPTH {16};
+
 auto GetServerSettingsTyped() -> vector<pair<string, string>>;
 auto GetClientSettingsTyped() -> vector<pair<string, string>>;
 auto GetMapperSettingsTyped() -> vector<pair<string, string>>;
 
 static auto GetEngineSettingsTyped(string_view role) -> vector<pair<string, string>>;
-static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool;
+static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t depth) noexcept -> bool;
+static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
+static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
+static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -> bool;
+static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool;
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
 static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t;
 static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
@@ -88,18 +95,34 @@ auto MakeNativeScriptLibraryFileName(string_view pack_name, string_view role, st
 
 auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool
 {
-    // A RefType object crosses alone: containers and mutable slots would hand references over implicitly
-    if (type.Kind != ComplexTypeKind::Callback && (type.BaseType.IsRefType || (type.KeyType.has_value() && type.KeyType->IsRefType))) {
-        return type.Kind == ComplexTypeKind::Simple && !type.IsMutable && IsNativeScriptAbiRefType(type.BaseType);
+    return IsAbiType(type, allow_callback, 0);
+}
+
+static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t depth) noexcept -> bool
+{
+    if (type.Kind != ComplexTypeKind::Callback) {
+        if (type.KeyType.has_value() && type.KeyType->IsRefType) {
+            return false;
+        }
+
+        // A RefType object crosses alone: containers and mutable slots would hand references over implicitly
+        if (type.BaseType.IsRefType && !IsScriptRefType(type.BaseType)) {
+            return type.Kind == ComplexTypeKind::Simple && !type.IsMutable && IsNativeScriptAbiRefType(type.BaseType);
+        }
+
+        // A script RefType value is a copy, which a mutable argument could not put back into the slot of another backend
+        if (type.BaseType.IsRefType && type.IsMutable) {
+            return false;
+        }
     }
 
     switch (type.Kind) {
     case ComplexTypeKind::Simple:
     case ComplexTypeKind::Array:
-        return IsNativeScriptAbiBaseType(type.BaseType);
+        return IsAbiBaseType(type.BaseType, depth);
     case ComplexTypeKind::Dict:
     case ComplexTypeKind::DictOfArray:
-        return type.KeyType.has_value() && IsNativeScriptAbiBaseType(*type.KeyType) && !type.KeyType->IsEntity && !type.KeyType->IsEntityProto && IsNativeScriptAbiBaseType(type.BaseType);
+        return type.KeyType.has_value() && IsAbiBaseType(*type.KeyType, depth) && !type.KeyType->IsEntity && !type.KeyType->IsEntityProto && IsAbiBaseType(type.BaseType, depth);
     case ComplexTypeKind::Callback:
         if (!allow_callback || !type.CallbackArgs || type.CallbackArgs->empty()) {
             return false;
@@ -108,15 +131,15 @@ auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noe
         for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
             const ComplexTypeDesc& arg {(*type.CallbackArgs)[i]};
 
-            // The first entry is the return type, which is undefined for void; a library function returns no RefType
-            // object, as nothing would own the reference it hands back
+            // The first entry is the return type, which is undefined for void; a library function returns no RefType,
+            // as nothing would own the reference it hands back to the slot of another backend
             if (i == 0 && !IsTypeDefined(arg)) {
                 continue;
             }
             if (i == 0 && arg.BaseType.IsRefType) {
                 return false;
             }
-            if (!IsNativeScriptAbiType(arg, false) || arg.IsMutable) {
+            if (!IsAbiType(arg, false, depth) || arg.IsMutable) {
                 return false;
             }
         }
@@ -150,7 +173,7 @@ auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool
 {
     return std::ranges::all_of(call.Args, [](const ArgDesc& arg) {
         const BaseTypeDesc& base {arg.Type.BaseType};
-        return !arg.Type.IsMutable && arg.Type.Kind != ComplexTypeKind::Callback && IsNativeScriptCallType(arg.Type, false) && !base.IsEntity && !base.IsEntityProto && !base.IsFixedType && !base.IsRefType;
+        return !arg.Type.IsMutable && arg.Type.Kind != ComplexTypeKind::Callback && IsNativeScriptCallType(arg.Type, false) && !base.IsEntity && !base.IsEntityProto && !base.IsFixedType && (!base.IsRefType || IsNativeScriptAbiValueRefType(base));
     });
 }
 
@@ -161,6 +184,11 @@ auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool
     }
 
     return FindNativeScriptRefTypeMethod(*type.RefType, "__AddRef") && FindNativeScriptRefTypeMethod(*type.RefType, "__Release");
+}
+
+auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    return IsValueRefType(type, 0);
 }
 
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>
@@ -391,8 +419,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
 
             ComplexTypeDesc prop_type {MakeNativeScriptPropertyType(prop.as_ptr())};
 
-            // A property stores prototypes and fixed types by name, but holds no reference to a live entity or object
-            if (!IsNativeScriptAbiType(prop_type, false) || (prop_type.BaseType.IsEntity && !prop_type.BaseType.IsEntityProto) || prop_type.BaseType.IsRefType) {
+            if (!IsPropertyType(prop_type, 0)) {
                 continue;
             }
 
@@ -500,6 +527,25 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         }
     }
 
+    // Script RefTypes follow, sorted by name, each with its fields in registrar order, the order of their wire
+    for (const auto& [type_name, ref_type] : ref_types) {
+        if (ref_type->FieldsRegistrar && IsNativeScriptAbiValueRefType(meta.GetBaseType(type_name))) {
+            manifest.ValueRefTypes.emplace_back(type_name);
+        }
+    }
+
+    for (const string& type_name : manifest.ValueRefTypes) {
+        ptr<const PropertyRegistrar> fields {meta.GetRefTypes().at(type_name).FieldsRegistrar};
+        MixManifestHash(hash, "valuereftype");
+        MixManifestHash(hash, type_name);
+
+        for (size_t i {1}; i < fields->GetPropertiesCount(); i++) {
+            ptr<const Property> field {fields->GetPropertyByIndexUnsafe(i)};
+            MixManifestHash(hash, field->GetName());
+            MixManifestHash(hash, MakeNativeScriptTypeSignature(MakeNativeScriptPropertyType(field)));
+        }
+    }
+
     auto append_remote_calls {[&](ptr<const unordered_map<hstring, RemoteCallDesc>> calls, bool inbound) {
         vector<pair<string, ptr<const RemoteCallDesc>>> sorted_calls {};
 
@@ -546,20 +592,54 @@ static auto GetEngineSettingsTyped(string_view role) -> vector<pair<string, stri
     return {};
 }
 
-static auto IsNativeScriptAbiBaseType(const BaseTypeDesc& type) noexcept -> bool
+static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bool
 {
     if (type.IsPrimitive || type.IsEnum || type.IsString || type.IsHashedString || type.IsFixedType || type.IsEntityProto || type.IsEntity) {
         return true;
     }
     if (type.IsRefType) {
-        return IsNativeScriptAbiRefType(type);
+        return IsNativeScriptAbiRefType(type) || IsValueRefType(type, depth);
     }
     // A value type without fields has no wire representation the library could mirror
     if (type.IsStruct && type.StructLayout && !type.StructLayout->Fields.empty()) {
-        return std::ranges::all_of(type.StructLayout->Fields, [](const FieldDesc& field) { return field.Type.IsPrimitive || field.Type.IsEnum || field.Type.IsHashedString || (field.Type.IsStruct && IsNativeScriptAbiBaseType(field.Type)); });
+        return std::ranges::all_of(type.StructLayout->Fields, [depth](const FieldDesc& field) { return field.Type.IsPrimitive || field.Type.IsEnum || field.Type.IsHashedString || (field.Type.IsStruct && IsAbiBaseType(field.Type, depth)); });
     }
 
     return false;
+}
+
+static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool
+{
+    if (!IsScriptRefType(type) || depth > MAX_VALUE_REFTYPE_DEPTH) {
+        return false;
+    }
+
+    ptr<const PropertyRegistrar> fields {type.RefType->FieldsRegistrar};
+
+    for (size_t i {1}; i < fields->GetPropertiesCount(); i++) {
+        if (!IsPropertyType(MakeNativeScriptPropertyType(fields->GetPropertyByIndexUnsafe(i)), depth + 1)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// A property stores prototypes and fixed types by name, but holds no reference to a live entity or engine object
+static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -> bool
+{
+    const BaseTypeDesc& base {type.BaseType};
+
+    if ((base.IsEntity && !base.IsEntityProto) || (base.IsRefType && !IsScriptRefType(base))) {
+        return false;
+    }
+
+    return IsAbiType(type, false, depth);
+}
+
+static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 // Calls pass dictionary values through the data accessor as plain values, which an array value is not

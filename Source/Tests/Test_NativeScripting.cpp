@@ -21,6 +21,7 @@
 #include "NativeScriptBaker.h"
 #include "NativeScriptManifest.h"
 #include "NativeScripting.h"
+#include "RemoteCallWire.h"
 
 namespace NativeScriptingTests
 {
@@ -53,6 +54,69 @@ namespace NativeScriptingTests
     {
         return "NativeTestCounter";
     }
+
+    // Library views of the test script RefTypes as the generator writes them: fields in registrar order
+    struct SdkProbePoint
+    {
+        int32_t X {};
+        int32_t Y {};
+
+        friend auto operator==(const SdkProbePoint& left, const SdkProbePoint& right) -> bool = default;
+    };
+
+    inline void EncodeValue(NativeApi::Detail::Writer& writer, const SdkProbePoint& value)
+    {
+        NativeApi::Detail::Encode(writer, value.X);
+        NativeApi::Detail::Encode(writer, value.Y);
+    }
+
+    inline void DecodeValue(NativeApi::Detail::Reader& reader, SdkProbePoint& value)
+    {
+        NativeApi::Detail::Decode(reader, value.X);
+        NativeApi::Detail::Decode(reader, value.Y);
+    }
+
+    constexpr auto NativeTypeName(NativeApi::Detail::TypeTag<SdkProbePoint> /*tag*/) noexcept -> std::string_view
+    {
+        return "NativeTestPoint";
+    }
+
+    struct SdkProbeRecord
+    {
+        int32_t Count {};
+        std::string Label {};
+        std::vector<NativeApi::HString> Tags {};
+        SdkProbeKind Kind {};
+        SdkProbePoint Origin {};
+        std::vector<SdkProbePoint> Path {};
+
+        friend auto operator==(const SdkProbeRecord& left, const SdkProbeRecord& right) -> bool = default;
+    };
+
+    inline void EncodeValue(NativeApi::Detail::Writer& writer, const SdkProbeRecord& value)
+    {
+        NativeApi::Detail::Encode(writer, value.Count);
+        NativeApi::Detail::Encode(writer, value.Label);
+        NativeApi::Detail::Encode(writer, value.Tags);
+        NativeApi::Detail::Encode(writer, value.Kind);
+        NativeApi::Detail::Encode(writer, value.Origin);
+        NativeApi::Detail::Encode(writer, value.Path);
+    }
+
+    inline void DecodeValue(NativeApi::Detail::Reader& reader, SdkProbeRecord& value)
+    {
+        NativeApi::Detail::Decode(reader, value.Count);
+        NativeApi::Detail::Decode(reader, value.Label);
+        NativeApi::Detail::Decode(reader, value.Tags);
+        NativeApi::Detail::Decode(reader, value.Kind);
+        NativeApi::Detail::Decode(reader, value.Origin);
+        NativeApi::Detail::Decode(reader, value.Path);
+    }
+
+    constexpr auto NativeTypeName(NativeApi::Detail::TypeTag<SdkProbeRecord> /*tag*/) noexcept -> std::string_view
+    {
+        return "NativeTestRecord";
+    }
 }
 
 FO_BEGIN_NAMESPACE
@@ -60,9 +124,11 @@ FO_BEGIN_NAMESPACE
 namespace NativeScriptingTests
 {
     using ::NativeScriptingTests::SdkProbeKind;
+    using ::NativeScriptingTests::SdkProbePoint;
+    using ::NativeScriptingTests::SdkProbeRecord;
 
-    // Server metadata with a script enum, setting, properties, a component, global scalars, remote calls (one of them in
-    // a native module), a custom entity the game holds and a fixed type; the property Name meets Entity::GetName
+    // Server metadata covering every native boundary kind, script RefTypes nested in each other and remote calls,
+    // one of them in a native module; the property Name meets Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
@@ -74,6 +140,7 @@ namespace NativeScriptingTests
                 {"Entity", {{"NativeTestMemento", "HasProtos"}}},
                 {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}}},
                 {"FixedType", {{"NativeTestWeather"}}},
+                {"RefType", {{"NativeTestPoint", "X", "int32", "0", "Y", "int32", "0"}, {"NativeTestRecord", "Count", "int32", "0", "Label", "string", "0", "Tags", "hstring[]", "0", "Kind", "NativeTestKind", "0", "Origin", "NativeTestPoint", "0", "Path", "NativeTestPoint[]", "0"}}},
                 {"Event", {{"Game", "OnNativeTestRef", "int32", "", "base", "string &", "", "label"}}},
                 {"Property",
                     {
@@ -89,8 +156,16 @@ namespace NativeScriptingTests
                         {"Game", "Server", "int32", "NativeTestDoubled", "Virtual"},
                         {"NativeTestMemento", "Server", "int32", "NativeTestValue", "Mutable"},
                         {"NativeTestWeather", "Common", "int32", "NativeTestWind"},
+                        {"Game", "Server", "NativeTestRecord", "NativeTestRecord", "Mutable"},
+                        {"Game", "Server", "NativeTestRecord[]", "NativeTestRecords", "Mutable"},
                     }},
-                {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}, {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"}}},
+                {"RemoteCall",
+                    {
+                        {"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"},
+                        {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"},
+                        {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"},
+                        {"NativeTestRecordCall", "Test", "In", "NativeTestRecord", "", "record", "NativeTestPoint[]", "", "path", "int32=>NativeTestPoint", "", "marks", "Limits", "0", "0"},
+                    }},
             }));
 
         FileSystem resources {};
@@ -143,6 +218,26 @@ namespace NativeScriptingTests
     private:
         int32_t _requests {};
         NativeApi::ScriptFunc<void()> _kept {};
+    };
+
+    // Script RefType values the library side received, and the functions it made for them
+    struct ValueRefProbe
+    {
+        std::vector<SdkProbeRecord> Records {};
+        std::vector<SdkProbePoint> Path {};
+        std::map<int32_t, SdkProbePoint> Marks {};
+        int32_t Calls {};
+    };
+
+    inline auto GetValueRefProbe() -> ValueRefProbe&
+    {
+        static ValueRefProbe probe {};
+        return probe;
+    }
+
+    struct ValueRefFuncState
+    {
+        NativeApi::ScriptFunc<int32_t(SdkProbeRecord, std::vector<SdkProbeRecord>, std::map<int32_t, SdkProbeRecord>)> Records {};
     };
 
     // Functions the release probe keeps in its module state until the engine asks it to drop one
@@ -422,9 +517,9 @@ namespace NativeScriptingTests
     class DirectLibrary final
     {
     public:
-        explicit DirectLibrary(ptr<const FONativeScriptHostApi> api, function<void(NativeApi::Detail::ContextBase&)> init = {})
+        explicit DirectLibrary(ptr<const FONativeScriptHostApi> api, function<void(RemoteCallProbeContext&)> init = {})
         {
-            int32_t status {NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &_instance, nullptr, [&init](NativeApi::Detail::ContextBase& context) {
+            int32_t status {NativeApi::Detail::InitInstance<RemoteCallProbeContext>(api.get(), &_instance, nullptr, [&init](RemoteCallProbeContext& context) {
                 if (init) {
                     init(context);
                 }
@@ -1255,6 +1350,169 @@ TEST_CASE("NativeScriptRefTypes", "[native][scripting]")
         CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("NativeTestCounter[]"), false));
         CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("callback(NativeTestCounter)"), true));
         CHECK(IsNativeScriptAbiType(engine.ResolveComplexType("callback(void,NativeTestCounter)"), true));
+    }
+}
+
+TEST_CASE("NativeScriptValueRefTypes", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+    NativeScriptingTests::ValueRefProbe& probe {NativeScriptingTests::GetValueRefProbe()};
+    probe = {};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> record_prop {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestRecord")};
+    nptr<const NativeScriptManifestProperty> records_prop {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestRecords")};
+    REQUIRE(record_prop);
+    REQUIRE(records_prop);
+
+    auto record_call {std::ranges::find(manifest.RemoteCalls, string {"NativeTestRecordCall"}, &NativeScriptManifestRemoteCall::Name)};
+    REQUIRE(record_call != manifest.RemoteCalls.end());
+    int32_t record_call_id {record_call->Id};
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+
+    // The library binds the remote call and makes a function that takes values in every container
+    NativeScriptingTests::DirectLibrary library {api, [record_call_id](NativeScriptingTests::RemoteCallProbeContext& context) {
+        using Record = NativeScriptingTests::SdkProbeRecord;
+        using Point = NativeScriptingTests::SdkProbePoint;
+
+        context.BindRemoteCall<Record, std::vector<Point>, std::map<int32_t, Point>>(record_call_id, [](const NativeApi::Entity& caller, Record record, std::vector<Point> path, std::map<int32_t, Point> marks) {
+            ignore_unused(caller);
+            NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
+            seen.Records = {std::move(record)};
+            seen.Path = std::move(path);
+            seen.Marks = std::move(marks);
+            seen.Calls++;
+        });
+
+        context.GetModuleState<NativeScriptingTests::ValueRefFuncState>().Records = context.MakeGlobalScriptFunc("NativeProbe::Records", [](Record one, std::vector<Record> many, std::map<int32_t, Record> keyed) -> int32_t {
+            NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
+            seen.Records = {std::move(one)};
+            seen.Records.insert(seen.Records.end(), many.begin(), many.end());
+
+            for (const auto& entry : keyed) {
+                seen.Records.emplace_back(entry.second);
+            }
+
+            seen.Calls++;
+            return static_cast<int32_t>(seen.Records.size());
+        });
+    }};
+
+    ptr<NativeApi::Detail::InstanceState> instance {library.GetState()};
+    FONativeEntity game_handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &game_handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(instance.get(), game_handle)};
+
+    auto hash {[&engine](string_view name) { return NativeApi::HString {engine.Hashes.to_hashed_string(name).as_hash()}; }};
+
+    // Every field kind: a string, hashed names, an enumeration, a nested value and a list of them
+    NativeScriptingTests::SdkProbeRecord sample {.Count = 42, .Label = "north", .Tags = {hash("NativeProbe::Red"), hash("NativeProbe::Blue")}, .Kind = NativeScriptingTests::SdkProbeKind::Large, .Origin = {.X = 3, .Y = -4}, .Path = {{.X = 1, .Y = 2}, {.X = 5, .Y = 6}}};
+    NativeScriptingTests::SdkProbeRecord other {.Count = -7, .Label = "", .Tags = {}, .Kind = NativeScriptingTests::SdkProbeKind::Small, .Origin = {}, .Path = {{.X = 9, .Y = 9}}};
+    const BaseTypeDesc& record_type {engine.GetBaseType("NativeTestRecord")};
+
+    SECTION("The manifest lists script RefTypes and takes them in calls, properties and remote calls")
+    {
+        auto point_it {std::ranges::find(manifest.ValueRefTypes, string {"NativeTestPoint"})};
+        auto record_it {std::ranges::find(manifest.ValueRefTypes, string {"NativeTestRecord"})};
+        REQUIRE(point_it != manifest.ValueRefTypes.end());
+        REQUIRE(record_it != manifest.ValueRefTypes.end());
+        CHECK(std::ranges::is_sorted(manifest.ValueRefTypes));
+        CHECK(IsNativeScriptAbiValueRefType(record_type));
+        CHECK_FALSE(IsNativeScriptAbiRefType(record_type));
+
+        CHECK(IsNativeScriptAbiType(engine.ResolveComplexType("NativeTestRecord[]"), false));
+        CHECK(IsNativeScriptAbiType(engine.ResolveComplexType("int32=>NativeTestRecord"), false));
+        CHECK(IsNativeScriptAbiType(engine.ResolveComplexType("callback(void,NativeTestRecord[])"), true));
+
+        // A mutable argument and a library function result would hand a copy back into the slot of another backend
+        ComplexTypeDesc mutable_record {engine.ResolveComplexType("NativeTestRecord")};
+        mutable_record.IsMutable = true;
+        CHECK_FALSE(IsNativeScriptAbiType(mutable_record, false));
+        CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("callback(NativeTestRecord)"), true));
+        CHECK_FALSE(IsNativeScriptAbiType(engine.ResolveComplexType("callback(NativeTestRecord[])"), true));
+
+        // Fields follow the registrar order, a nested type comes before the type that holds it
+        string generated {GenerateNativeScriptApi(engine, manifest)};
+        size_t point_pos {generated.find("struct NativeTestPoint\n")};
+        size_t record_pos {generated.find("struct NativeTestRecord\n")};
+        REQUIRE(point_pos != string::npos);
+        REQUIRE(record_pos != string::npos);
+        CHECK(point_pos < record_pos);
+        CHECK(generated.find("        int32_t Count {};\n        std::string Label {};\n        std::vector<NativeApi::HString> Tags {};\n        NativeApi::NativeTestKind Kind {};\n        NativeApi::NativeTestPoint Origin {};\n        std::vector<NativeApi::NativeTestPoint> Path {};\n") != string::npos);
+        CHECK(generated.find("inline void EncodeValue(Detail::Writer& writer, const NativeTestRecord& value)") != string::npos);
+        CHECK(generated.find("auto GetNativeTestRecord() const -> NativeApi::NativeTestRecord;") != string::npos);
+    }
+
+    SECTION("A property keeps the value the library writes, alone or in a list, in the engine layout")
+    {
+        CHECK(NativeApi::Detail::GetProperty<NativeScriptingTests::SdkProbeRecord>(game, record_prop->Id) == NativeScriptingTests::SdkProbeRecord {});
+
+        NativeApi::Detail::SetProperty(game, record_prop->Id, sample);
+        NativeApi::Detail::SetProperty(game, records_prop->Id, std::vector<NativeScriptingTests::SdkProbeRecord> {sample, other});
+
+        CHECK(NativeApi::Detail::GetProperty<NativeScriptingTests::SdkProbeRecord>(game, record_prop->Id) == sample);
+        CHECK(NativeApi::Detail::GetProperty<std::vector<NativeScriptingTests::SdkProbeRecord>>(game, records_prop->Id) == std::vector<NativeScriptingTests::SdkProbeRecord> {sample, other});
+
+        auto stored {safe_alloc::make_refcounted<DynamicRefTypeInstance>(ptr<const PropertyRegistrar> {record_type.RefType->FieldsRegistrar})};
+        stored->LoadFromRawData(record_type, engine.GetProperties()->GetRawData(record_prop->Prop));
+        nptr<const Property> count_field {record_type.RefType->FieldsRegistrar->FindProperty("Count")};
+        REQUIRE(count_field);
+        span<const uint8_t> count_raw {stored->GetRawData(count_field.as_ptr())};
+        REQUIRE(count_raw.size() == sizeof(int32_t));
+        CHECK(*reinterpret_cast<const int32_t*>(count_raw.data()) == 42);
+    }
+
+    SECTION("A script function receives values in every container and the library reads them back unchanged")
+    {
+        auto& func {instance->GetModuleState<NativeScriptingTests::ValueRefFuncState>().Records};
+        CHECK(func(sample, {other, sample}, {{5, other}}) == 4);
+        REQUIRE(probe.Calls == 1);
+        CHECK(probe.Records == std::vector<NativeScriptingTests::SdkProbeRecord> {sample, other, sample, other});
+    }
+
+    SECTION("A remote call carries values in the engine wire format both ways")
+    {
+        NativeApi::Detail::Writer writer {};
+        NativeApi::Detail::Encode(writer, sample);
+        NativeApi::Detail::Encode(writer, std::vector<NativeScriptingTests::SdkProbePoint> {{.X = 7, .Y = 8}});
+        NativeApi::Detail::Encode(writer, std::map<int32_t, NativeScriptingTests::SdkProbePoint> {{2, {.X = -1, .Y = -2}}});
+        CHECK(api->LoopbackRemoteCall(api->Host, record_call_id, nullptr, writer.GetBuffer()) == FO_NATIVE_SCRIPT_OK);
+        REQUIRE(probe.Calls == 1);
+        CHECK(probe.Records == std::vector<NativeScriptingTests::SdkProbeRecord> {sample});
+        CHECK(probe.Path == std::vector<NativeScriptingTests::SdkProbePoint> {{.X = 7, .Y = 8}});
+        CHECK(probe.Marks == std::map<int32_t, NativeScriptingTests::SdkProbePoint> {{2, {.X = -1, .Y = -2}}});
+
+        // The engine writes the value as its serialized raw data, as another backend sends it
+        NativeApi::Detail::SetProperty(game, record_prop->Id, other);
+        nptr<void> stored {nullptr};
+        auto stored_instance {safe_alloc::make_refcounted<DynamicRefTypeInstance>(ptr<const PropertyRegistrar> {record_type.RefType->FieldsRegistrar})};
+        stored_instance->LoadFromRawData(record_type, engine.GetProperties()->GetRawData(record_prop->Prop));
+        stored = stored_instance.get();
+
+        RemoteCallWireHooks hooks {
+            .RefTypeToRaw = [](const BaseTypeDesc& type, ptr<void> value) -> vector<uint8_t> {
+                ptr<DynamicRefTypeInstance> ref {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value).as_ptr()};
+                const_span<uint8_t> raw_data {ref->GetSerializedRawData(type)};
+                return vector<uint8_t> {raw_data.begin(), raw_data.end()};
+            },
+        };
+
+        vector<uint8_t> data {};
+        data_writer wire {data};
+        WriteRemoteCallSimple(wire, make_ptr(stored.get_pp()).void_cast(), record_type, hooks);
+        wire.write<int32_t>(0);
+        wire.write<int32_t>(0);
+        engine.HandleInboundRemoteCall(engine.Hashes.to_hashed_string("NativeTestRecordCall"), nullptr, data);
+
+        REQUIRE(probe.Calls == 2);
+        CHECK(probe.Records == std::vector<NativeScriptingTests::SdkProbeRecord> {other});
+        CHECK(probe.Path.empty());
+        CHECK(probe.Marks.empty());
     }
 }
 
