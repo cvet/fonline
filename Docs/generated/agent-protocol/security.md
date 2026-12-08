@@ -28,6 +28,9 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/securi
 <a id="entry-agent-protocol-security-audit-fa019fb945"></a>
 - [`entry-agent-protocol-security-audit-fa019fb945`](../../en/reference/agent-protocol/security.md#entry-agent-protocol-security-audit-fa019fb945)
 
+<a id="entry-agent-protocol-security-call-policy-0b139d7c77"></a>
+- [`entry-agent-protocol-security-call-policy-0b139d7c77`](../../en/reference/agent-protocol/security.md#entry-agent-protocol-security-call-policy-0b139d7c77)
+
 <a id="entry-agent-protocol-security-endpoint-files-fcfa2968af"></a>
 - [`entry-agent-protocol-security-endpoint-files-fcfa2968af`](../../en/reference/agent-protocol/security.md#entry-agent-protocol-security-endpoint-files-fcfa2968af)
 

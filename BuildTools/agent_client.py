@@ -55,6 +55,7 @@ ERROR_CODES = {
     "forbidden": -32003,
     "not_found": -32004,
     "audit_failed": -32005,
+    "rate_limited": -32006,
 }
 ENDPOINT_FILE_PATTERN = re.compile(r"^(?P<role>[a-z0-9_]+)-(?P<pid>[0-9]+)(?:-(?P<index>[1-9][0-9]*))?\.json$")
 TOKEN_ENV_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

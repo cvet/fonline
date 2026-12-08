@@ -75,6 +75,7 @@ NATIVE_ERROR_NAMES = {
     "forbidden": "FORBIDDEN",
     "not_found": "NOT_FOUND",
     "audit_failed": "AUDIT_FAILED",
+    "rate_limited": "RATE_LIMITED",
 }
 
 

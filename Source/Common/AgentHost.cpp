@@ -27,6 +27,8 @@ static constexpr int32_t AGENT_DEFAULT_EVENT_LIMIT {100};
 static constexpr int32_t AGENT_MAX_EVENT_LIMIT {500};
 static constexpr int32_t AGENT_MAX_TOPIC_FILTERS {32};
 static constexpr int32_t AGENT_MAX_PENDING_AUDIT_RECORDS {1024};
+static constexpr int32_t AGENT_MAX_POLICY_REASON_BYTES {1024};
+static constexpr timespan AGENT_RATE_WINDOW {std::chrono::minutes(1)};
 
 static constexpr int32_t AGENT_ERROR_PARSE {-32700};
 static constexpr int32_t AGENT_ERROR_INVALID_REQUEST {-32600};
@@ -37,6 +39,7 @@ static constexpr int32_t AGENT_ERROR_QUEUE_FULL {-32002};
 static constexpr int32_t AGENT_ERROR_FORBIDDEN {-32003};
 static constexpr int32_t AGENT_ERROR_NOT_FOUND {-32004};
 static constexpr int32_t AGENT_ERROR_AUDIT_FAILED {-32005};
+static constexpr int32_t AGENT_ERROR_RATE_LIMITED {-32006};
 
 static constexpr string_view AGENT_AUDIT_TOPIC {"app.audit"};
 
@@ -162,6 +165,7 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
     config.MaxConnections = settings.Agent.MaxConnections;
     config.MaxQueuedOperations = settings.Agent.MaxQueuedOperations;
     config.MaxEvents = settings.Agent.MaxEvents;
+    config.OperateCallsPerMinute = settings.Agent.OperateCallsPerMinute;
 
     if (config.EmbeddedIndex < 0) {
         throw AgentInterfaceException("Agent.EmbeddedIndex must not be negative", config.EmbeddedIndex);
@@ -473,6 +477,16 @@ void AgentHost::SetAuditHandler(AgentAuditHandler handler)
     _auditHandler = std::move(handler);
 }
 
+void AgentHost::SetCallPolicy(AgentCallPolicy policy)
+{
+    // Connection threads read the policy without a lock, so it is fixed before they start
+    if (_started) {
+        throw AgentInterfaceException("Agent call policy must be set before the host starts");
+    }
+
+    _callPolicy = std::move(policy);
+}
+
 void AgentHost::SetMainLoopWakeup(AgentMainLoopWakeup wakeup)
 {
     // Connection threads read the wakeup without a lock, so it is fixed before they start
@@ -501,6 +515,10 @@ void AgentHost::Start(AgentHostConfig config)
 
     if (config.MaxConnections <= 0 || config.MaxQueuedOperations <= 0 || config.MaxEvents <= 0 || config.MaxRetainedOperations <= 0) {
         throw AgentInterfaceException("Agent host limits must be positive", config.MaxConnections, config.MaxQueuedOperations, config.MaxEvents, config.MaxRetainedOperations);
+    }
+
+    if (config.OperateCallsPerMinute < 0) {
+        throw AgentInterfaceException("Agent operate rate limit must not be negative", config.OperateCallsPerMinute);
     }
 
     for (const AgentToken& token : config.Tokens) {
@@ -1220,6 +1238,14 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
 
     bool audited {_config.AuditEveryCall || desc.Scope == AgentScope::Develop || desc.Scope == AgentScope::Operate};
 
+    if (auto denial {CheckCallAdmission(call, desc)}) {
+        if (audited) {
+            WriteDeniedAudit(call, desc, denial->second);
+        }
+
+        return MakeError(request.Id, denial->first, denial->second);
+    }
+
     // The record precedes execution, so a call that cannot be audited never runs
     if (audited) {
         nlohmann::json masked_arguments {arguments};
@@ -1240,6 +1266,7 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
         record["arguments"] = std::move(masked_arguments);
 
         if (!WriteAudit(DumpJson(record))) {
+            ReturnOperateCallSlot(call, desc);
             return MakeError(request.Id, AGENT_ERROR_AUDIT_FAILED, "Audit record could not be written; call cancelled");
         }
     }
@@ -1273,6 +1300,8 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
     }
 
     if (queue_full) {
+        ReturnOperateCallSlot(call, desc);
+
         if (audited) {
             nlohmann::json record {};
             record["type"] = "result";
@@ -1476,6 +1505,73 @@ auto AgentHost::HandleEventsRead(const Request& request, const Session& session)
     }
 
     return MakeResult(request.Id, BuildEventsJsonLocked(after_seq, limit, topics, session));
+}
+
+auto AgentHost::CheckCallAdmission(const AgentCall& call, const AgentToolDesc& desc) -> optional<pair<int32_t, string>>
+{
+    // The project policy sees only calls the host itself would run, and a refused call does not use up the rate
+    if (_callPolicy) {
+        string denial {_callPolicy(call, desc)};
+
+        if (!denial.empty()) {
+            return pair {AGENT_ERROR_FORBIDDEN, strex("Call denied by policy: {}", LimitText(denial, AGENT_MAX_POLICY_REASON_BYTES)).str()};
+        }
+    }
+
+    if (desc.Scope == AgentScope::Operate && _config.OperateCallsPerMinute != 0) {
+        nanotime now {nanotime::now()};
+
+        scoped_lock locker {_locker};
+
+        deque<nanotime>& times {_operateCallTimes[call.TokenLabel]};
+
+        while (!times.empty() && now - times.front() >= AGENT_RATE_WINDOW) {
+            times.pop_front();
+        }
+
+        if (numeric_cast<int32_t>(times.size()) >= _config.OperateCallsPerMinute) {
+            return pair {AGENT_ERROR_RATE_LIMITED, strex("Operate rate limit of {} calls per minute reached", _config.OperateCallsPerMinute).str()};
+        }
+
+        times.emplace_back(now);
+    }
+
+    return std::nullopt;
+}
+
+void AgentHost::WriteDeniedAudit(const AgentCall& call, const AgentToolDesc& desc, string_view error)
+{
+    nlohmann::json record {};
+    record["type"] = "denied";
+    record["time"] = MakeUtcTimestamp();
+    record["appRole"] = string_view {_config.AppRole};
+    record["instanceId"] = string_view {_config.InstanceId};
+    record["operationId"] = call.OperationId;
+    record["tool"] = string_view {call.ToolName};
+    record["scope"] = ScopeName(desc.Scope);
+    record["token"] = string_view {call.TokenLabel};
+    record["actor"] = call.ActorJson.empty() ? nlohmann::json {} : nlohmann::json::parse(call.ActorJson);
+    record["reason"] = string_view {call.Reason};
+    record["dryRun"] = call.DryRun;
+    record["error"] = error;
+
+    // The call is refused whether or not its record lands, so a write failure only reaches the log
+    (void)WriteAudit(DumpJson(record));
+}
+
+// A call rejected after admission never ran, so it gives back the rate slot it took; any slot of the label serves,
+// because the window only counts them
+void AgentHost::ReturnOperateCallSlot(const AgentCall& call, const AgentToolDesc& desc)
+{
+    if (desc.Scope != AgentScope::Operate || _config.OperateCallsPerMinute == 0) {
+        return;
+    }
+
+    scoped_lock locker {_locker};
+
+    if (auto it {_operateCallTimes.find(call.TokenLabel)}; it != _operateCallTimes.end() && !it->second.empty()) {
+        it->second.pop_back();
+    }
 }
 
 auto AgentHost::FindVisibleOperation(uint64_t operation_id, const Session& session) const -> bool

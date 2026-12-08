@@ -27,8 +27,8 @@
           "translation": "Клиент отличает недостающее разрешение от отсутствующего tool."
         },
         "/error_codes/@id=agent-protocol.error.forbidden/requirement": {
-          "source_sha256": "aeb2d20519d2c2e8ba48f9e79c7d7c6a8019035467e51dc708ce30533d2c3067",
-          "translation": "Tool существует, но требует scope, который сессии не выдан."
+          "source_sha256": "d74b656cac96ab7d239ee7bac99c82f3261c468cda6dba3d4e19b78c09937e03",
+          "translation": "Tool существует, но требует scope, который сессии не выдан, или политика вызовов приложения отклонила вызов; сообщение содержит причину политики."
         },
         "/error_codes/@id=agent-protocol.error.invalid-params/name": {
           "source_sha256": "7a57cdae960dbe660269d9d3fa3c03c4ef58f73c314a75626d3561377cd4fce2",
@@ -101,6 +101,18 @@
         "/error_codes/@id=agent-protocol.error.queue-full/requirement": {
           "source_sha256": "78c246b17d8f614f6e8510d37eb8181ab5bd04473372d85564d3a5a778c64a33",
           "translation": "Очередь операций достигла Agent.MaxQueuedOperations или host достиг Agent.MaxConnections."
+        },
+        "/error_codes/@id=agent-protocol.error.rate-limited/name": {
+          "source_sha256": "a06130a5a2818ae524dd3b9b83846510af328eeeee38fb620eb0b398436cd552",
+          "translation": "Превышен лимит частоты"
+        },
+        "/error_codes/@id=agent-protocol.error.rate-limited/rationale": {
+          "source_sha256": "c3926b1d5b5028af0e6924312c0ce127d927a921dfce4b02057af29c83d5378b",
+          "translation": "Вышедший из-под контроля агент не может завалить работающий сервис действиями operate."
+        },
+        "/error_codes/@id=agent-protocol.error.rate-limited/requirement": {
+          "source_sha256": "b773e8f5ff495203f1ef4e8c25cc4d56f0b5d3acc0753aa73dc60b776c20530a",
+          "translation": "Метка token уже начала Agent.OperateCallsPerMinute вызовов operate, включая пробные запуски, за последнюю минуту; tool не выполнялся."
         },
         "/error_codes/@id=agent-protocol.error.unauthorized/name": {
           "source_sha256": "d089c8a9fc28e4e50223eb38c9409e362521be9380a37341304fbac7a4cd9e5f",
@@ -223,8 +235,8 @@
           "translation": "Общие инструменты работают ещё до того, как проект что-либо зарегистрирует."
         },
         "/integration_rules/@id=agent-protocol.integration.role-tools/requirement": {
-          "source_sha256": "44cb0544f2ecf08050b449fef80928ec667cdb1348c12a6e6ecc5a25124ecbb3",
-          "translation": "Каждый host предоставляет app.info и app.status; роль клиента добавляет client.state, а роль сервера — server.status."
+          "source_sha256": "2a2f7be75de0589e4fbbab745cbd1192592c25c4c12e389f7cbb4fd218e221da",
+          "translation": "Каждый host предоставляет app.info и app.status; роль клиента добавляет client.state, а роль сервера — server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
         },
         "/integration_rules/@id=agent-protocol.integration.script-api/name": {
           "source_sha256": "5d269b4aaba8fb6250343bf00496ca2197c2fadfc769b35c1bd129de81fed6b2",
@@ -383,8 +395,8 @@
           "translation": "Подотчётности нужна запись, даже если действие обрушит приложение."
         },
         "/security_rules/@id=agent-protocol.security.audit/requirement": {
-          "source_sha256": "39c7b1adddb4cd5d901d4a29b70c196166d85d9dda1a49d094335d2c8b348514",
-          "translation": "Вызовы develop и operate, а при Agent.AuditEveryCall и все вызовы, записываются с инициатором, причиной, меткой token и замаскированными аргументами до выполнения, а затем с результатом."
+          "source_sha256": "cf6f9da2b174cdfeae40f83fc1f4aaf2358c1b9f6c73fca8a10203f6fcef3688",
+          "translation": "Вызовы develop и operate, а при Agent.AuditEveryCall и все вызовы, записываются с инициатором, причиной, меткой token и замаскированными аргументами до выполнения, а затем с результатом; вызов, отклонённый политикой или лимитом частоты, оставляет вместо этого запись denied."
         },
         "/security_rules/@id=agent-protocol.security.build-opt-in/name": {
           "source_sha256": "d42cc1023d70d1d5cb3c4487d00b2fc351e070d3699ec350ce898f1802694b6d",
@@ -397,6 +409,18 @@
         "/security_rules/@id=agent-protocol.security.build-opt-in/requirement": {
           "source_sha256": "d8a05b3afe4393eddd5b092c00015d8294359da5543918079cd1338f20b948a3",
           "translation": "Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client."
+        },
+        "/security_rules/@id=agent-protocol.security.call-policy/name": {
+          "source_sha256": "94fbda35d6234580482c06953407350456db70cb883def1aedaaf3bdb246d106",
+          "translation": "Политика вызовов приложения"
+        },
+        "/security_rules/@id=agent-protocol.security.call-policy/rationale": {
+          "source_sha256": "da35d485e88d7b15b68a343e0662a607eeddaf5f2e9e4a33710b90c9f995c40b",
+          "translation": "Проекты применяют правила окружения, например какие tools допускает production-экземпляр, не создавая собственную копию host."
+        },
+        "/security_rules/@id=agent-protocol.security.call-policy/requirement": {
+          "source_sha256": "3d1dff25d3d300738d86b1252d5d6da1c5dce1cdd3de9958709be0e6ea57bb79",
+          "translation": "Приложение может установить одну нативную политику вызовов до запуска host; она видит каждый проверенный вызов вместе с дескриптором его tool и отклоняет его с причиной до записи аудита и выполнения."
         },
         "/security_rules/@id=agent-protocol.security.disabled-by-default/name": {
           "source_sha256": "beed7b79dbbafc1e51fca1460de7aa2533d5f1efd97b521c0485dabc79e8a699",
@@ -10585,6 +10609,10 @@
         "/symbols/@id=setting.common.Agent.MaxQueuedOperations/description": {
           "source_sha256": "b72381fc44a14c4aba140a10ab57af054c8257c3118f6e3f542a8241e50374e2",
           "translation": "Число вызовов tools, ожидающих главного цикла или воркера, после которого новые отклоняются"
+        },
+        "/symbols/@id=setting.common.Agent.OperateCallsPerMinute/description": {
+          "source_sha256": "2935edabd849cc6415f6991e96a94ab1e9fae876c08f84aa84a51e3e17dd62c8",
+          "translation": "Число вызовов operate tools, которое каждая метка token может начать за минуту, включая пробные запуски; 0 снимает ограничение"
         },
         "/symbols/@id=setting.common.Agent.Port/description": {
           "source_sha256": "fdaba598d3b489ef9dd28909d578d69b6ca3193865f50e1135e2afca7261a79f",

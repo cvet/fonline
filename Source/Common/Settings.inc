@@ -357,6 +357,7 @@ SETTING(vector<string>, Agent, Tokens); // Access tokens as 'label:scope,scope:s
 SETTING(vector<string>, Agent, Scopes, "observe", "control", "develop", "operate"); // Runtime scope cap of the host, which only narrows the scopes the build compiled into the role
 SETTING(string, Agent, AuditFile); // Append-only JSON lines journal of audited calls; empty keeps audit records in the log and events only
 SETTING(bool, Agent, AuditEveryCall, false); // If true, every tool call is audited, not only develop and operate calls; production servers with the operate scope should enable it
+SETTING(int32_t, Agent, OperateCallsPerMinute, 30); // Operate tool calls each token label may start per minute, dry runs included; 0 removes the limit
 SETTING(int32_t, Agent, MaxConnections, 4); // Simultaneous agent connections the host serves
 SETTING(int32_t, Agent, MaxQueuedOperations, 64); // Tool calls waiting for the main loop or the worker before new ones are rejected
 SETTING(int32_t, Agent, MaxEvents, 2048); // Events the host retains for events/read cursors

@@ -328,6 +328,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-agent-maxqueuedoperations-37ea5ae451"></a>
 - [`symbol-setting-common-agent-maxqueuedoperations-37ea5ae451`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxqueuedoperations-37ea5ae451)
 
+<a id="symbol-setting-common-agent-operatecallsperminute-7ccfe5b937"></a>
+- [`symbol-setting-common-agent-operatecallsperminute-7ccfe5b937`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-operatecallsperminute-7ccfe5b937)
+
 <a id="symbol-setting-common-agent-port-5f40d3e53d"></a>
 - [`symbol-setting-common-agent-port-5f40d3e53d`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-port-5f40d3e53d)
 

@@ -62,7 +62,8 @@
       "queue_full": -32002,
       "forbidden": -32003,
       "not_found": -32004,
-      "audit_failed": -32005
+      "audit_failed": -32005,
+      "rate_limited": -32006
     }
   },
   "wire_rules": [
@@ -293,9 +294,9 @@
       "name": "Forbidden",
       "code": -32003,
       "stability": "experimental",
-      "requirement": "The tool exists but requires a scope the session was not granted.",
+      "requirement": "The tool exists but requires a scope the session was not granted, or the application call policy refused the call; the message carries the policy reason.",
       "rationale": "A client can tell a missing permission from a missing tool.",
-      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["static constexpr int32_t AGENT_ERROR_FORBIDDEN {-32003};"]}]
+      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["static constexpr int32_t AGENT_ERROR_FORBIDDEN {-32003};", "\"Call denied by policy: {}\""]}]
     },
     {
       "id": "agent-protocol.error.not-found",
@@ -314,6 +315,15 @@
       "requirement": "An audited call was rejected because its audit record could not be written; the tool did not run.",
       "rationale": "An audited action never runs without its record.",
       "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["static constexpr int32_t AGENT_ERROR_AUDIT_FAILED {-32005};"]}]
+    },
+    {
+      "id": "agent-protocol.error.rate-limited",
+      "name": "Rate limited",
+      "code": -32006,
+      "stability": "experimental",
+      "requirement": "The token label already started Agent.OperateCallsPerMinute operate calls, dry runs included, within the last minute; the tool did not run.",
+      "rationale": "A runaway agent cannot flood a running service with operations actions.",
+      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["static constexpr int32_t AGENT_ERROR_RATE_LIMITED {-32006};"]}, {"path": "Source/Common/Settings.inc", "anchors": ["SETTING(int32_t, Agent, OperateCallsPerMinute, 30);"]}]
     }
   ],
   "scopes": [
@@ -484,9 +494,17 @@
       "id": "agent-protocol.security.audit",
       "name": "Audit before execution",
       "stability": "experimental",
-      "requirement": "Develop and operate calls, and every call with Agent.AuditEveryCall, are recorded with actor, reason, token label, and masked arguments before they run, then with their outcome.",
+      "requirement": "Develop and operate calls, and every call with Agent.AuditEveryCall, are recorded with actor, reason, token label, and masked arguments before they run, then with their outcome; a call refused by the policy or the rate limit leaves a denied record instead.",
       "rationale": "Accountability needs the record even when the action crashes the application.",
       "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["item = \"***\";"]}, {"path": "Source/Common/Settings.inc", "anchors": ["SETTING(bool, Agent, AuditEveryCall, false);"]}]
+    },
+    {
+      "id": "agent-protocol.security.call-policy",
+      "name": "Application call policy",
+      "stability": "experimental",
+      "requirement": "An application may install one native call policy before the host starts; it sees every validated call with its tool descriptor and refuses it with a reason before the audit record and execution.",
+      "rationale": "Projects enforce environment rules, such as which tools a production instance admits, without forking the host.",
+      "source": [{"path": "Source/Common/AgentHost.h", "anchors": ["using AgentCallPolicy = function<string(const AgentCall&, const AgentToolDesc&)>;"]}]
     },
     {
       "id": "agent-protocol.security.endpoint-files",
@@ -510,9 +528,9 @@
       "id": "agent-protocol.integration.role-tools",
       "name": "Built-in tools",
       "stability": "experimental",
-      "requirement": "Every host offers app.info and app.status; the client role adds client.state and the server role adds server.status.",
+      "requirement": "Every host offers app.info and app.status; the client role adds client.state and the server role adds server.status, server.players, server.maps, and server.entity, which never return connection addresses and mask properties named like Common.SecretSettingTokens.",
       "rationale": "Generic tooling works before a project registers anything.",
-      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["info.Name = \"app.info\";", "status.Name = \"app.status\";"]}, {"path": "Source/Client/Client-Agent.cpp", "anchors": ["state.Name = \"client.state\";"]}, {"path": "Source/Server/Server-Agent.cpp", "anchors": ["status.Name = \"server.status\";"]}]
+      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["info.Name = \"app.info\";", "status.Name = \"app.status\";"]}, {"path": "Source/Client/Client-Agent.cpp", "anchors": ["state.Name = \"client.state\";"]}, {"path": "Source/Server/Server-Agent.cpp", "anchors": ["status.Name = \"server.status\";", "MakeReadToolDesc(\"server.players\"", "MakeReadToolDesc(\"server.entity\""]}]
     },
     {
       "id": "agent-protocol.integration.script-api",

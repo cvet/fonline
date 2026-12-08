@@ -73,6 +73,7 @@ struct AgentHostConfig
     int32_t MaxQueuedOperations {64};
     int32_t MaxEvents {1024};
     int32_t MaxRetainedOperations {256};
+    int32_t OperateCallsPerMinute {30}; // Operate calls one token label may start per minute, dry runs included; 0 removes the limit
 };
 
 struct AgentToolDesc
@@ -120,6 +121,9 @@ struct AgentToolResult
 // An empty result leaves the operation running until AgentHost::CompleteOperation
 using AgentToolHandler = function<optional<AgentToolResult>(const AgentCall&)>;
 using AgentAuditHandler = function<void(string_view)>;
+// Returns an empty string to admit a validated call or the reason to refuse it. Runs on a connection thread before the
+// audit record, so it reads only state it synchronizes itself and never calls back into the host
+using AgentCallPolicy = function<string(const AgentCall&, const AgentToolDesc&)>;
 using AgentMainLoopWakeup = function<void()>;
 
 // Comma-separated scope names (observe, control, develop, operate) or "all"; throws on an unknown name
@@ -163,6 +167,7 @@ public:
     void RegisterTool(AgentToolDesc desc, AgentToolHandler handler);
     void RegisterResource(AgentResourceDesc desc);
     void SetAuditHandler(AgentAuditHandler handler);
+    void SetCallPolicy(AgentCallPolicy policy);
     // An owner that dispatches on demand is told about queued main-loop calls and pending audit records; any host
     // thread calls it, so it only signals the owner and never calls back into the host
     void SetMainLoopWakeup(AgentMainLoopWakeup wakeup);
@@ -240,6 +245,9 @@ private:
     auto HandleResourcesList(const Request& request, const Session& session) const -> string;
     auto HandleResourcesRead(const Request& request, const Session& session) const -> string;
     auto HandleEventsRead(const Request& request, const Session& session) -> string;
+    auto CheckCallAdmission(const AgentCall& call, const AgentToolDesc& desc) -> optional<pair<int32_t, string>>;
+    void WriteDeniedAudit(const AgentCall& call, const AgentToolDesc& desc, string_view error);
+    void ReturnOperateCallSlot(const AgentCall& call, const AgentToolDesc& desc);
     auto FindVisibleOperation(uint64_t operation_id, const Session& session) const -> bool;
     auto WaitOperationJson(uint64_t operation_id, timespan wait) -> string;
     string BuildOperationJsonLocked(uint64_t operation_id) const FO_TSA_REQUIRES(_locker);
@@ -276,6 +284,7 @@ private:
     std::atomic_bool _running {};
     string _logCallbackKey {};
     AgentAuditHandler _auditHandler {};
+    AgentCallPolicy _callPolicy {};
     AgentMainLoopWakeup _mainLoopWakeup {};
 
     mutable mutex _locker {};
@@ -290,6 +299,7 @@ private:
     deque<uint64_t> _finishedOperations FO_TSA_GUARDED_BY(_locker) {};
     deque<StoredEvent> _events FO_TSA_GUARDED_BY(_locker) {};
     deque<string> _pendingAuditRecords FO_TSA_GUARDED_BY(_locker) {};
+    unordered_map<string, deque<nanotime>> _operateCallTimes FO_TSA_GUARDED_BY(_locker) {}; // Start times within the last minute per token label
     vector<unique_ptr<Connection>> _connections FO_TSA_GUARDED_BY(_locker) {};
     uint64_t _nextOperationId FO_TSA_GUARDED_BY(_locker) {};
     uint64_t _nextEventSeq FO_TSA_GUARDED_BY(_locker) {};

@@ -90,6 +90,7 @@ Agent.Tokens =
 Agent.Scopes = observe control develop operate
 Agent.AuditFile =
 Agent.AuditEveryCall = False
+Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
 Agent.MaxEvents = 2048
@@ -106,6 +107,7 @@ Agent.MaxEvents = 2048
 | `Agent.Scopes` | Runtime scope cap; must keep `observe`, and only narrows the build cap. `all` is accepted. |
 | `Agent.AuditFile` | Append-only JSON lines journal of audited calls. |
 | `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
+| `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
 
 Relative `Agent.EndpointDir` and `Agent.AuditFile` paths resolve against
@@ -123,7 +125,15 @@ has the generated descriptions.
 | Client embedded into a server process | Like a client, with `Agent.EmbeddedIndex` set by the server | Like a client | Like a client |
 
 Built-in tools are `app.info` and `app.status` on every host, `client.state` on
-client and mapper hosts, and `server.status` on the server host. Between stop and
+client and mapper hosts, and `server.status`, `server.players`, `server.maps` and
+`server.entity` on the server host. The three entity tools run in the agent job,
+take each entity's cover themselves and skip entities destroyed after the registry
+snapshot. `server.players` and `server.maps` accept an optional `limit` (default 200,
+at most 5000) and report `total` and `truncated`. `server.players` returns no
+connection addresses. `server.entity {id}` returns the type, name, proto and
+non-default text properties of one entity, with values of properties whose names
+contain a `Common.SecretSettingTokens` entry replaced by `***`; an unknown or
+destroyed entity fails the operation. Between stop and
 release a server host accepts no calls, but `OnFinish` handlers may still publish
 resources and events into it.
 
@@ -211,7 +221,7 @@ FO_END_NAMESPACE
 | `CompleteOperation(operationId, result)` | Ends a running operation exactly once; a second completion throws. |
 | `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Let a long handler stop early and read the call it serves. |
 | `SetReady(ready, detail)` | Reported by `app.status` and `app.lifecycle` events. |
-| `SetAuditHandler(handler)`, `SetMainLoopWakeup(wakeup)` | Only before `Start`; both throw afterwards. The audit handler receives each audit record on the owner thread. |
+| `SetAuditHandler(handler)`, `SetCallPolicy(policy)`, `SetMainLoopWakeup(wakeup)` | Only before `Start`; each throws afterwards. The audit handler receives each audit record on the owner thread. The call policy runs on a connection thread for every validated call and returns an empty string to admit it or the reason to refuse it, see [Tokens and audit](#tokens-and-audit). |
 
 Registration throws `AgentInterfaceException` with the offending name. Every handler
 must capture only state that lives as long as the host.
@@ -299,6 +309,19 @@ compute agent ports.
   `Common.SecretSettingTokens` are masked.
 - If the audit file cannot be written, the call fails with error `-32005`
   (`Audit record could not be written; call cancelled`) and never runs.
+- A native call policy installed with `AgentHost::SetCallPolicy` before `Start` sees
+  each call after its arguments pass the schema, together with the tool descriptor,
+  and may refuse it with a reason: the call fails with `-32003`
+  (`Call denied by policy: <reason>`) and never runs. The policy runs on a connection
+  thread, so it reads only state it synchronizes itself. An exception thrown by the
+  policy closes the connection and the call does not run. A server project installs
+  the policy from `ServerInitHook` through `ServerEngine::GetAgentHost`.
+- Each token label may start `Agent.OperateCallsPerMinute` `operate` calls per minute;
+  a further call fails with `-32006` (`Operate rate limit of <n> calls per minute reached`).
+  Calls without a token share the empty label. A call that is later refused with
+  `-32005` or `-32002` never ran and gives its slot back.
+- A refused call that would be audited leaves a `denied` record with the error instead
+  of a `call` record.
 
 ## Keep the host out of shipping clients
 

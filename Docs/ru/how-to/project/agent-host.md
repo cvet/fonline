@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"e7e3b0f064e9dd8955aceb1cab2d4f3930c2207e9deb065ef5227e3a75d54871"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"b1a4af69080db6f6c3dccd2ab9f8503aa7ef8adb470fd0368c3826a66b6a00ff"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -92,6 +92,7 @@ Agent.Tokens =
 Agent.Scopes = observe control develop operate
 Agent.AuditFile =
 Agent.AuditEveryCall = False
+Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
 Agent.MaxEvents = 2048
@@ -108,6 +109,7 @@ Agent.MaxEvents = 2048
 | `Agent.Scopes` | Ограничение scopes времени выполнения; должно сохранять `observe` и только сужает ограничение сборки. Допускается `all`. |
 | `Agent.AuditFile` | Журнал аудируемых вызовов в формате JSON lines, только дозапись. |
 | `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
+| `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
 
 Относительные пути `Agent.EndpointDir` и `Agent.AuditFile` разрешаются от
@@ -125,7 +127,15 @@ Agent.MaxEvents = 2048
 | Клиент, встроенный в процесс сервера | Как клиент, с `Agent.EmbeddedIndex`, заданным сервером | Как клиент | Как клиент |
 
 Встроенные tools: `app.info` и `app.status` на каждом host, `client.state` на host
-клиента и mapper и `server.status` на host сервера. Между остановкой и освобождением
+клиента и mapper и `server.status`, `server.players`, `server.maps` и `server.entity`
+на host сервера. Три tools сущностей выполняются в задаче агента, сами берут покрытие
+каждой сущности и пропускают сущности, уничтоженные после снимка реестра.
+`server.players` и `server.maps` принимают необязательный `limit` (по умолчанию 200,
+не больше 5000) и сообщают `total` и `truncated`. `server.players` не возвращает
+сетевых адресов. `server.entity {id}` возвращает тип, имя, proto и нестандартные
+текстовые свойства одной сущности; значения свойств, в имени которых есть запись
+`Common.SecretSettingTokens`, заменяются на `***`; неизвестная или уничтоженная
+сущность завершает операцию ошибкой. Между остановкой и освобождением
 серверный host не принимает вызовы, но обработчики `OnFinish` ещё могут публиковать
 в него resources и события.
 
@@ -215,7 +225,7 @@ FO_END_NAMESPACE
 | `CompleteOperation(operationId, result)` | Завершает выполняющуюся операцию ровно один раз; повторное завершение выбрасывает исключение. |
 | `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Позволяют долгому обработчику остановиться раньше и прочитать обслуживаемый вызов. |
 | `SetReady(ready, detail)` | Сообщается через `app.status` и события `app.lifecycle`. |
-| `SetAuditHandler(handler)`, `SetMainLoopWakeup(wakeup)` | Только до `Start`; после него оба выбрасывают исключение. Обработчик аудита получает каждую запись аудита в потоке владельца. |
+| `SetAuditHandler(handler)`, `SetCallPolicy(policy)`, `SetMainLoopWakeup(wakeup)` | Только до `Start`; после него каждый выбрасывает исключение. Обработчик аудита получает каждую запись аудита в потоке владельца. Политика вызовов выполняется в потоке соединения для каждого проверенного вызова и возвращает пустую строку, чтобы допустить его, или причину отказа, см. [Токены и аудит](#токены-и-аудит). |
 
 Регистрация выбрасывает `AgentInterfaceException` с проблемным именем. Каждый
 обработчик должен захватывать только состояние, которое живёт не меньше host.
@@ -305,6 +315,20 @@ endpoint-файл. Это назначение принадлежит движк
   `Common.SecretSettingTokens`, маскируются.
 - Если файл аудита записать не удалось, вызов завершается ошибкой `-32005`
   (`Audit record could not be written; call cancelled`) и не выполняется.
+- Нативная политика вызовов, установленная через `AgentHost::SetCallPolicy` до `Start`,
+  видит каждый вызов после проверки его аргументов по схеме вместе с дескриптором tool
+  и может отклонить его с причиной: вызов завершается ошибкой `-32003`
+  (`Call denied by policy: <reason>`) и не выполняется. Политика работает в потоке
+  соединения, поэтому читает только состояние, которое синхронизирует сама. Исключение
+  из политики закрывает соединение, и вызов не выполняется. Серверный проект
+  устанавливает политику из `ServerInitHook` через `ServerEngine::GetAgentHost`.
+- Каждая метка токена может начать `Agent.OperateCallsPerMinute` вызовов `operate` за
+  минуту; следующий вызов завершается ошибкой `-32006`
+  (`Operate rate limit of <n> calls per minute reached`). Вызовы без токена делят
+  пустую метку. Вызов, отклонённый затем с `-32005` или `-32002`, не выполнялся и
+  возвращает своё место.
+- Отклонённый вызов, который аудировался бы, оставляет запись `denied` с ошибкой вместо
+  записи `call`.
 
 ## Host вне поставляемых клиентов
 

@@ -303,6 +303,7 @@ Agent.Tokens =
 Agent.Scopes = observe control develop operate
 Agent.AuditFile =
 Agent.AuditEveryCall = False
+Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
 Agent.MaxEvents = 2048

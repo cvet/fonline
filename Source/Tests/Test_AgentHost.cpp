@@ -833,6 +833,102 @@ TEST_CASE("AgentHostAudit")
         // Observe calls are not audited unless the host audits every call
         CHECK(GetAgentTestResult(client.Call("tools/call", {{"name", "app.status"}}))["status"] == "completed");
     }
+
+    SECTION("PolicyDeniesCallsBeforeTheyRun")
+    {
+        string dir {MakeAgentTestDir("audit_policy")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+        string audit_path {strex("{}/agent-audit.jsonl", dir).str()};
+
+        AgentHost host {AgentScope::All};
+        std::atomic_int calls {};
+        host.RegisterTool(MakeEchoTool("test.develop", AgentScope::Develop, AgentExecution::Immediate), [&calls](const AgentCall& call) -> optional<AgentToolResult> {
+            calls++;
+            return EchoHandler(call);
+        });
+        host.SetCallPolicy([](const AgentCall& call, const AgentToolDesc& desc) -> string {
+            if (desc.Scope == AgentScope::Develop && call.ActorJson.find("intern") != string::npos) {
+                return "interns may not develop";
+            }
+
+            return {};
+        });
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.AuditFile = audit_path;
+        host.Start(config);
+
+        CHECK_THROWS_AS(host.SetCallPolicy({}), AgentInterfaceException);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json denied {client.Call("tools/call", {{"name", "test.develop"}, {"arguments", {{"text", "x"}}}, {"actor", {{"kind", "intern"}}}})};
+        CHECK(GetAgentTestErrorCode(denied) == -32003);
+        CHECK(denied["error"]["message"].get<string>().find("interns may not develop") != string::npos);
+        CHECK(calls == 0);
+
+        CHECK(GetAgentTestResult(client.Call("tools/call", {{"name", "test.develop"}, {"arguments", {{"text", "x"}}}, {"actor", {{"kind", "lead"}}}}))["status"] == "completed");
+        CHECK(calls == 1);
+
+        string audit_text {ReadAgentTestFile(audit_path)};
+        nlohmann::json first_record {nlohmann::json::parse(audit_text.substr(0, audit_text.find('\n')))};
+        CHECK(first_record["type"] == "denied");
+        CHECK(first_record["tool"] == "test.develop");
+        CHECK(first_record["actor"]["kind"] == "intern");
+    }
+
+    SECTION("OperateCallsAreRateLimitedPerToken")
+    {
+        AgentHost host {AgentScope::All};
+        std::atomic_int calls {};
+        host.RegisterTool(MakeEchoTool("test.operate", AgentScope::Operate, AgentExecution::Immediate), [&calls](const AgentCall& call) -> optional<AgentToolResult> {
+            calls++;
+            return EchoHandler(call);
+        });
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.OperateCallsPerMinute = 2;
+        config.Tokens.emplace_back(AgentToken {.Label = "ops-a", .Secret = "secret-a", .Scopes = AgentScope::All});
+        config.Tokens.emplace_back(AgentToken {.Label = "ops-b", .Secret = "secret-b", .Scopes = AgentScope::All});
+        host.Start(config);
+
+        AgentTestClient first {host.GetPort()};
+        GetAgentTestResult(first.Initialize("secret-a"));
+        AgentTestClient second {host.GetPort()};
+        GetAgentTestResult(second.Initialize("secret-b"));
+
+        nlohmann::json call_params {{"name", "test.operate"}, {"arguments", {{"text", "x"}}}, {"reason", "Rate test"}};
+        CHECK(GetAgentTestResult(first.Call("tools/call", call_params))["status"] == "completed");
+        CHECK(GetAgentTestResult(first.Call("tools/call", call_params))["status"] == "completed");
+        CHECK(GetAgentTestErrorCode(first.Call("tools/call", call_params)) == -32006);
+        CHECK(calls == 2);
+
+        // The window belongs to the token label, and observe calls never count
+        CHECK(GetAgentTestResult(second.Call("tools/call", call_params))["status"] == "completed");
+        CHECK(GetAgentTestResult(first.Call("tools/call", {{"name", "app.status"}}))["status"] == "completed");
+        CHECK(calls == 3);
+
+        // A call refused after admission never ran, so it does not use up the window
+        string dir {MakeAgentTestDir("rate_audit_fail")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+        AgentHost unaudited_host {AgentScope::All};
+        unaudited_host.RegisterTool(MakeEchoTool("test.operate", AgentScope::Operate, AgentExecution::Immediate), EchoHandler);
+        AgentHostConfig unaudited_config {MakeAgentTestConfig()};
+        unaudited_config.OperateCallsPerMinute = 1;
+        unaudited_config.AuditFile = strex("{}/missing/agent-audit.jsonl", dir).str();
+        unaudited_host.Start(unaudited_config);
+
+        AgentTestClient unaudited {unaudited_host.GetPort()};
+        GetAgentTestResult(unaudited.Initialize());
+        CHECK(GetAgentTestErrorCode(unaudited.Call("tools/call", call_params)) == -32005);
+        CHECK(GetAgentTestErrorCode(unaudited.Call("tools/call", call_params)) == -32005);
+
+        AgentHost negative_host {AgentScope::All};
+        AgentHostConfig negative_config {MakeAgentTestConfig()};
+        negative_config.OperateCallsPerMinute = -1;
+        CHECK_THROWS_AS(negative_host.Start(negative_config), AgentInterfaceException);
+    }
 }
 
 TEST_CASE("AgentHostResourcesAndEvents")

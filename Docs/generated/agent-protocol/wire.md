@@ -60,3 +60,6 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/wire.m
 
 <a id="entry-agent-protocol-error-audit-failed-7fa7d490a4"></a>
 - [`entry-agent-protocol-error-audit-failed-7fa7d490a4`](../../en/reference/agent-protocol/wire.md#entry-agent-protocol-error-audit-failed-7fa7d490a4)
+
+<a id="entry-agent-protocol-error-rate-limited-ca8f53860c"></a>
+- [`entry-agent-protocol-error-rate-limited-ca8f53860c`](../../en/reference/agent-protocol/wire.md#entry-agent-protocol-error-rate-limited-ca8f53860c)

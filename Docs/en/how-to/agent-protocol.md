@@ -32,6 +32,9 @@ revision and treat every enabled host as a security-sensitive surface.
   clients, and `server.status` on the server. `server.status` returns
   `sessionState`, `simulationPaused`, and `stats` (online and peak connections,
   entity counts, job throughput, database load, and CPU), sampled once a second.
+  `server.players`, `server.maps`, and `server.entity` read players, maps, and one
+  entity's properties in the agent job, without connection addresses and with
+  secret-looking property values masked.
 - The `Game.Agent*` script methods of the client and server roles.
 - The standard-library reference client `BuildTools/agent_client.py`, the sample
   host, the MCP gateway `BuildTools/agent_mcp`, the generated contract, and their
@@ -139,8 +142,12 @@ cursors start over.
   changes a running service.
 - `develop` and `operate` calls are audited before they run, with the declared
   actor, the reason, the token label, and arguments whose secret-looking keys are
-  masked. `operate` calls must carry a reason. Only `develop` and `operate`
-  sessions see `app.audit` events.
+  masked. `operate` calls must carry a reason, and each token label may start
+  only `Agent.OperateCallsPerMinute` of them per minute (`-32006` beyond that).
+  Only `develop` and `operate` sessions see `app.audit` events.
+- An application may install a native call policy that refuses calls with a
+  reason (`-32003`) before they are audited or run; a refused audited call leaves
+  a `denied` record.
 - Endpoint files and audit records never hold token secrets. Keep secrets out of
   configs, command lines, logs, screenshots, and reports.
 - The transport has no TLS. Reach a remote server through an authenticated
