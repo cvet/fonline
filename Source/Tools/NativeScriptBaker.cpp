@@ -70,6 +70,7 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
 static void AppendProtoGetters(map<string, NativeScriptClassText>& classes, const NativeScriptManifest& manifest);
 static void AppendHolderAccessors(map<string, NativeScriptClassText>& classes, const NativeScriptManifest& manifest);
 static void AppendClass(string& out, const NativeScriptClassText& cls);
+static void AppendPropertyTags(string& out, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
 static void AppendSettings(string& out, string& definitions, const NativeScriptManifest& manifest);
 static void AppendModuleContext(string& out, string& definitions, const NativeScriptManifest& manifest);
 static auto FindGlobalEntity(const NativeScriptManifest& manifest) -> nptr<const NativeScriptManifestEntity>;
@@ -136,6 +137,8 @@ auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManif
             definitions += definition;
         }
     }
+
+    AppendPropertyTags(out, manifest, type_names);
 
     if (manifest.Role != "Baker") {
         AppendSettings(out, definitions, manifest);
@@ -1354,6 +1357,41 @@ static void AppendClass(string& out, const NativeScriptClassText& cls)
     append_block(cls.Operations);
 
     out += "    };\n\n";
+}
+
+// Property callbacks name their property by a tag `<Owner>Props::<Property>` carrying its owner, value type and
+// identifier; a fixed type entry never changes, and a component marker belongs to the engine
+static void AppendPropertyTags(string& out, const NativeScriptManifest& manifest, unordered_set<string>& type_names)
+{
+    map<string, vector<ptr<const NativeScriptManifestProperty>>> owner_props {};
+
+    for (const NativeScriptManifestProperty& prop : manifest.Properties) {
+        auto owner_it {std::ranges::find(manifest.Entities, prop.Owner, &NativeScriptManifestEntity::Name)};
+        FO_VERIFY_AND_THROW(owner_it != manifest.Entities.end(), "Property owner is outside the manifest", prop.Owner, prop.Name);
+
+        if (!owner_it->IsFixedType && !prop.IsComponent) {
+            owner_props[MakeCppIdentifier(prop.Owner)].emplace_back(&prop);
+        }
+    }
+
+    for (const auto& [owner, props] : owner_props) {
+        string namespace_name {strex("{}Props", owner).str()};
+        CheckGeneratedTypeName(namespace_name, type_names);
+
+        out += strex("    // Property tags of {} for property callbacks\n", owner).str();
+        out += strex("    namespace {}\n", namespace_name).str();
+        out += "    {\n";
+
+        for (ptr<const NativeScriptManifestProperty> prop : props) {
+            string type {MakeCppType(prop->Type, true)};
+            string_view is_virtual {prop->Prop->IsVirtual() ? "true" : "false"};
+            string_view is_engine_property {prop->Prop->IsCoreProperty() ? "true" : "false"};
+
+            out += strex("        using {} = Detail::PropertyTag<{}, {}, {}, {}, {}>;\n", MakeCppIdentifier(prop->Name), owner, type, prop->Id, is_virtual, is_engine_property).str();
+        }
+
+        out += "    }\n\n";
+    }
 }
 
 static void AppendSettings(string& out, string& definitions, const NativeScriptManifest& manifest)

@@ -382,6 +382,8 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
             MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
             MixManifestHash(hash, numeric_cast<uint64_t>(entry.PlainSize));
+            // Property callbacks depend on these: only a virtual property takes a getter, an engine one no setter
+            MixManifestHash(hash, numeric_cast<uint64_t>((prop->IsVirtual() ? 1 : 0) | (prop->IsCoreProperty() ? 2 : 0)));
             manifest.Properties.emplace_back(std::move(entry));
         }
 

@@ -84,6 +84,11 @@ public:
     void GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data);
     void SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data);
 
+    // The engine keeps property callbacks without synchronization, so they join only while the library initializes
+    void SetPropertyGetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+    void AddPropertySetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+    void AddPropertyPostSetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+
     auto CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
 
     auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
@@ -118,6 +123,7 @@ private:
     auto ResolveHolderEntry(ptr<const Entity> holder, int32_t holder_entry_id) const -> const NativeScriptManifestHolderEntry&;
     auto ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&;
+    auto ResolveCallbackProperty(int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
     auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
     auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;

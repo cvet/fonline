@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 6u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 7u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -104,6 +104,12 @@ typedef struct FONativeScriptHostApi
     // A scalar property the manifest marks plain travels as its `size` raw bytes, without an encoded value
     int32_t (*GetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size);
     int32_t (*SetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size);
+
+    // Accepted only while the library initializes; arguments are the borrowed entity handle, then for a setter the
+    // incoming value. A getter writes the value of a virtual property, a setter the value to store
+    int32_t (*SetPropertyGetter)(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release);
+    int32_t (*AddPropertySetter)(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release);
+    int32_t (*AddPropertyPostSetter)(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release);
 
     // Writes the return value, then the mutable arguments in declaration order
     int32_t (*CallMethod)(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result);

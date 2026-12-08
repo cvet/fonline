@@ -66,6 +66,7 @@ namespace NativeScriptingTests
                         {"Game", "Server", "hstring", "NativeTestTag", "Mutable"},
                         {"Game", "Server", "bool", "NativeTestFlag", "Mutable"},
                         {"Game", "Server", "string", "NativeTestNote", "Mutable"},
+                        {"Game", "Server", "int32", "NativeTestDoubled", "Virtual"},
                         {"NativeTestMemento", "Server", "int32", "NativeTestValue", "Mutable"},
                         {"NativeTestWeather", "Common", "int32", "NativeTestWind"},
                     }},
@@ -316,9 +317,13 @@ namespace NativeScriptingTests
     class DirectLibrary final
     {
     public:
-        explicit DirectLibrary(ptr<const FONativeScriptHostApi> api)
+        explicit DirectLibrary(ptr<const FONativeScriptHostApi> api, function<void(NativeApi::Detail::ContextBase&)> init = {})
         {
-            int32_t status {NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &_instance, nullptr, [](NativeApi::Detail::ContextBase& context) { ignore_unused(context); })};
+            int32_t status {NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &_instance, nullptr, [&init](NativeApi::Detail::ContextBase& context) {
+                if (init) {
+                    init(context);
+                }
+            })};
             FO_VERIFY_AND_THROW(status == FO_NATIVE_SCRIPT_OK, "Direct native library failed to initialize");
         }
 
@@ -490,6 +495,17 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("[[nodiscard]] auto GetMemento(const NativeApi::ident& id) const -> NativeApi::NativeTestMemento;") != string::npos);
         CHECK(api.find("auto AddMemento(const NativeApi::HString& pid) const -> NativeApi::NativeTestMemento;") != string::npos);
         CHECK(api.find("SetMementoIds(") == string::npos);
+
+        // Property callbacks name a property by its tag, which tells a virtual and an engine property apart
+        nptr<const NativeScriptManifestProperty> doubled {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestDoubled")};
+        nptr<const NativeScriptManifestProperty> hex {NativeScriptingTests::FindManifestProperty(manifest, "Critter", "Hex")};
+        REQUIRE(doubled);
+        REQUIRE(hex);
+        CHECK(api.find(strex("using NativeTestDoubled = Detail::PropertyTag<Game, int32_t, {}, true, false>;", doubled->Id).str()) != string::npos);
+        CHECK(api.find(strex("using Hex = Detail::PropertyTag<Critter, NativeApi::mpos, {}, false, true>;", hex->Id).str()) != string::npos);
+        CHECK(api.find("using NativeTestRole_Level = Detail::PropertyTag<Critter, int32_t, ") != string::npos);
+        CHECK(api.find("using NativeTestRole = ") == string::npos);
+        CHECK(api.find("namespace NativeTestWeatherProps") == string::npos);
 
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
@@ -869,6 +885,91 @@ TEST_CASE("NativeScriptProtosAndHolders", "[native][scripting]")
         CHECK_FALSE(NativeApi::Detail::GetInnerEntity<NativeApi::Entity>(game, memento->Id, 1));
         CHECK_THROWS_WITH(NativeApi::Detail::CreateInnerEntity<NativeApi::Entity>(game, memento->Id, NativeApi::HString {}), Catch::Matchers::ContainsSubstring("only where an entity manager exists"));
         CHECK_THROWS_WITH(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, numeric_cast<int32_t>(manifest.HolderEntries.size())), Catch::Matchers::ContainsSubstring("holder entry id is out of range"));
+    }
+}
+
+TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> score {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestScore")};
+    nptr<const NativeScriptManifestProperty> doubled {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestDoubled")};
+    auto engine_prop {std::ranges::find_if(manifest.Properties, [](const NativeScriptManifestProperty& prop) { return prop.Owner == "Game" && prop.Prop->IsCoreProperty(); })};
+    REQUIRE(score);
+    REQUIRE(doubled);
+    REQUIRE(engine_prop != manifest.Properties.end());
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    int32_t post_sets {};
+    vector<string> refusals {};
+
+    // The getter doubles the stored score, the setter keeps the score within 0..100 and the post-setter counts stores
+    host.SetLibraryInitializing(true);
+    NativeScriptingTests::DirectLibrary library {api, [&](NativeApi::Detail::ContextBase& context) {
+        NativeApi::Detail::InstanceState* instance {context.GetInstance()};
+        int32_t score_id {score->Id};
+
+        NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [score_id](const NativeApi::Entity& game) { return NativeApi::Detail::GetPlainProperty<int32_t>(game, score_id) * 2; });
+        NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game, int32_t& value) {
+            ignore_unused(game);
+            value = std::clamp(value, 0, 100);
+        });
+        NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, score_id, [&post_sets](const NativeApi::Entity& game) {
+            ignore_unused(game);
+            post_sets++;
+        });
+
+        auto refuse {[&refusals](const function<void()>& bind) {
+            try {
+                bind();
+                refusals.emplace_back("accepted");
+            }
+            catch (const NativeApi::ScriptError& ex) {
+                refusals.emplace_back(ex.what());
+            }
+        }};
+
+        refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
+        refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
+        refuse([&] { NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, engine_prop->Id, [](const NativeApi::Entity& game, int32_t& value) { ignore_unused(game, value); }); });
+    }};
+    host.SetLibraryInitializing(false);
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
+
+    SECTION("A getter computes a virtual property and a setter reshapes the stored value on every write path")
+    {
+        NativeApi::Detail::SetPlainProperty<int32_t>(game, score->Id, 500);
+
+        CHECK(NativeApi::Detail::GetPlainProperty<int32_t>(game, score->Id) == 100);
+        CHECK(post_sets == 1);
+        CHECK(NativeApi::Detail::GetPlainProperty<int32_t>(game, doubled->Id) == 200);
+        CHECK(NativeApi::Detail::GetProperty<int32_t>(game, doubled->Id) == 200);
+        CHECK(engine.GetProperties()->GetValue<int32_t>(doubled->Prop) == 200);
+
+        engine.GetPropertiesForEdit()->SetValue<int32_t>(score->Prop, -5);
+        CHECK(engine.GetProperties()->GetValue<int32_t>(score->Prop) == 0);
+        CHECK(post_sets == 2);
+
+        // An equal value is no store, so neither callback runs
+        NativeApi::Detail::SetProperty<int32_t>(game, score->Id, 0);
+        CHECK(post_sets == 2);
+    }
+
+    SECTION("A getter needs a free virtual property, an engine property takes no setter and callbacks join only at init")
+    {
+        REQUIRE(refusals.size() == 3);
+        CHECK(refusals[0].find("requires a virtual property") != string::npos);
+        CHECK(refusals[1].find("already has a getter") != string::npos);
+        CHECK(refusals[2].find("accepts post-setters only") != string::npos);
+        CHECK_THROWS_WITH(NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(library.GetState().get(), score->Id, [](const NativeApi::Entity& owner) { ignore_unused(owner); }), Catch::Matchers::ContainsSubstring("only while the library initializes"));
     }
 }
 

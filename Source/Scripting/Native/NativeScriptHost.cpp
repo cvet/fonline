@@ -48,6 +48,9 @@ static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t;
 static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t;
 static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size) noexcept -> int32_t;
+static auto HostSetPropertyGetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
+static auto HostAddPropertySetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
+static auto HostAddPropertyPostSetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
 static auto HostSubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription) noexcept -> int32_t;
 static auto HostUnsubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription) noexcept -> int32_t;
@@ -69,6 +72,7 @@ static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_
 
 // Property values: plain data, strings and plain arrays map onto the wire directly, the rest through AnyData
 static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData;
+static auto MakePropertyCallbackArgs(nptr<const Entity> entity, const_span<uint8_t> value) -> vector<uint8_t>;
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
 static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> value, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
 static auto IsPlainWireArray(ptr<const Property> prop) noexcept -> bool;
@@ -171,6 +175,9 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.SetProperty = &HostSetProperty;
     _api.GetPlainProperty = &HostGetPlainProperty;
     _api.SetPlainProperty = &HostSetPlainProperty;
+    _api.SetPropertyGetter = &HostSetPropertyGetter;
+    _api.AddPropertySetter = &HostAddPropertySetter;
+    _api.AddPropertyPostSetter = &HostAddPropertyPostSetter;
     _api.CallMethod = &HostCallMethod;
     _api.SubscribeEvent = &HostSubscribeEvent;
     _api.UnsubscribeEvent = &HostUnsubscribeEvent;
@@ -424,6 +431,59 @@ void NativeScriptHost::SetPlainProperty(ptr<Entity> entity, int32_t property_id,
     PropertyRawData prop_data {};
     prop_data.Set(data.data(), data.size());
     entity->GetPropertiesForEdit()->SetValue(entry.Prop, prop_data);
+}
+
+void NativeScriptHost::SetPropertyGetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback)
+{
+    const NativeScriptManifestProperty& entry {ResolveCallbackProperty(property_id)};
+    ptr<const Property> prop {entry.Prop};
+    FO_VERIFY_AND_THROW(prop->IsVirtual(), "Native script property getter requires a virtual property", entry.Owner, entry.Name);
+    // A second getter would silently replace the engine or another backend one
+    FO_VERIFY_AND_THROW(!*prop->GetGetter(), "Native script property already has a getter", entry.Owner, entry.Name);
+
+    ptr<EngineMetadata> meta {_meta};
+    nptr<BaseEngine> engine {_engine};
+
+    prop->SetGetter([callback = std::move(callback), prop, meta, engine](nptr<Entity> entity, ptr<const Property>) mutable -> PropertyRawData {
+        vector<uint8_t> args {MakePropertyCallbackArgs(entity, {})};
+        vector<uint8_t> value {};
+        RunNativeScriptEntry(engine, "property getter", prop->GetName(), [&] { value = callback->Invoke(args); });
+
+        vector<uint8_t> raw_bytes {DecodePropertyValue(prop, value, meta->Hashes, *meta)};
+        PropertyRawData prop_data {};
+        prop_data.Set(raw_bytes.data(), raw_bytes.size());
+        return prop_data;
+    });
+}
+
+void NativeScriptHost::AddPropertySetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback)
+{
+    const NativeScriptManifestProperty& entry {ResolveCallbackProperty(property_id)};
+    ptr<const Property> prop {entry.Prop};
+    ptr<EngineMetadata> meta {_meta};
+    nptr<BaseEngine> engine {_engine};
+
+    prop->AddSetter([callback = std::move(callback), prop, meta, engine](nptr<Entity> entity, ptr<const Property>, PropertyRawData& prop_data) mutable {
+        vector<uint8_t> value {EncodePropertyValue(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()}, meta->Hashes, *meta)};
+        vector<uint8_t> args {MakePropertyCallbackArgs(entity, value)};
+        vector<uint8_t> result {};
+        RunNativeScriptEntry(engine, "property setter", prop->GetName(), [&] { result = callback->Invoke(args); });
+
+        vector<uint8_t> raw_bytes {DecodePropertyValue(prop, result, meta->Hashes, *meta)};
+        prop_data.Set(raw_bytes.data(), raw_bytes.size());
+    });
+}
+
+void NativeScriptHost::AddPropertyPostSetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback)
+{
+    const NativeScriptManifestProperty& entry {ResolveCallbackProperty(property_id)};
+    ptr<const Property> prop {entry.Prop};
+    nptr<BaseEngine> engine {_engine};
+
+    prop->AddPostSetter([callback = std::move(callback), prop, engine](nptr<Entity> entity, ptr<const Property>) mutable {
+        vector<uint8_t> args {MakePropertyCallbackArgs(entity, {})};
+        RunNativeScriptEntry(engine, "property post-setter", prop->GetName(), [&] { (void)callback->Invoke(args); });
+    });
 }
 
 auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>
@@ -805,6 +865,16 @@ auto NativeScriptHost::ResolvePlainProperty(ptr<const Entity> entity, int32_t pr
     return entry;
 }
 
+auto NativeScriptHost::ResolveCallbackProperty(int32_t property_id) const -> const NativeScriptManifestProperty&
+{
+    FO_VERIFY_AND_THROW(property_id >= 0 && numeric_cast<size_t>(property_id) < _manifest.Properties.size(), "Native script property id is out of range", property_id);
+
+    const NativeScriptManifestProperty& entry {_manifest.Properties[numeric_cast<size_t>(property_id)]};
+    FO_VERIFY_AND_THROW(_libraryInitializing, "Native script property callbacks join only while the library initializes", entry.Owner, entry.Name);
+
+    return entry;
+}
+
 auto NativeScriptHost::ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&
 {
     FO_VERIFY_AND_THROW(method_id >= 0 && numeric_cast<size_t>(method_id) < _manifest.Methods.size(), "Native script method id is out of range", method_id);
@@ -1092,6 +1162,30 @@ static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t prop
     });
 }
 
+static auto HostSetPropertyGetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        auto record {self->MakeCallback(callback, context, release)};
+        self->SetPropertyGetter(property_id, std::move(record));
+    });
+}
+
+static auto HostAddPropertySetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        auto record {self->MakeCallback(callback, context, release)};
+        self->AddPropertySetter(property_id, std::move(record));
+    });
+}
+
+static auto HostAddPropertyPostSetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        auto record {self->MakeCallback(callback, context, release)};
+        self->AddPropertyPostSetter(property_id, std::move(record));
+    });
+}
+
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self_entity, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
 {
     // The sink is checked first: a call writes its results and hands out entity references before they reach it
@@ -1264,6 +1358,16 @@ static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) ->
     }
 
     return prop_data;
+}
+
+// The entity of a callback is borrowed for the call; a setter also passes the incoming value
+static auto MakePropertyCallbackArgs(nptr<const Entity> entity, const_span<uint8_t> value) -> vector<uint8_t>
+{
+    vector<uint8_t> args {};
+    data_writer writer {args, sizeof(uint64_t) + value.size()};
+    writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
+    writer.write_bytes(value);
+    return args;
 }
 
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>

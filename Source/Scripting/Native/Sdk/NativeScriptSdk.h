@@ -1219,6 +1219,78 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             CheckHost(host, host->UnsubscribeEvent(host->Host, EntityAccess::GetHandle(owner), event_id, subscription));
         }
 
+        // Generated `<Owner>Props::<Property>` aliases name a property for its callbacks
+        template<typename OwnerType, typename ValueType, int32_t PropertyId, bool Virtual, bool EngineProperty>
+        struct PropertyTag
+        {
+            using Owner = OwnerType;
+            using Value = ValueType;
+
+            static constexpr int32_t Id {PropertyId};
+            static constexpr bool IsVirtual {Virtual};
+            // The engine commits its own properties together with derived state, so scripts react after the store
+            static constexpr bool IsEngineProperty {EngineProperty};
+        };
+
+        // `fn(const Owner&) -> Value` computes the value of a virtual property on every read
+        template<typename Owner, typename Value, typename Fn>
+        void BindPropertyGetter(InstanceState* instance, int32_t property_id, Fn fn)
+        {
+            static_assert(std::is_convertible_v<std::invoke_result_t<Fn&, const Owner&>, Value>, "Native property getters return the property value");
+
+            const FONativeScriptHostApi* host {GetHostOf(instance)};
+            CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                Owner owner = Read<Owner>(reader);
+                reader.VerifyEnd();
+
+                Value value = fn(std::as_const(owner));
+                Encode(writer, value);
+            }};
+
+            CallbackShell* shell {instance->MakeShell(std::move(func))};
+            CheckHost(host, host->SetPropertyGetter(host->Host, property_id, &InvokeShell, shell, &ReleaseShell));
+        }
+
+        // `fn(const Owner&, Value&)` may change the incoming value before the engine stores it
+        template<typename Owner, typename Value, typename Fn>
+        void BindPropertySetter(InstanceState* instance, int32_t property_id, Fn fn)
+        {
+            static_assert(std::is_invocable_v<Fn&, const Owner&, Value&>, "Native property setters take the entity and the incoming value");
+
+            const FONativeScriptHostApi* host {GetHostOf(instance)};
+            CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                Owner owner = Read<Owner>(reader);
+                Value value = Read<Value>(reader);
+                reader.VerifyEnd();
+
+                fn(std::as_const(owner), value);
+                Encode(writer, value);
+            }};
+
+            CallbackShell* shell {instance->MakeShell(std::move(func))};
+            CheckHost(host, host->AddPropertySetter(host->Host, property_id, &InvokeShell, shell, &ReleaseShell));
+        }
+
+        // `fn(const Owner&)` reacts once the engine has stored the value
+        template<typename Owner, typename Fn>
+        void BindPropertyPostSetter(InstanceState* instance, int32_t property_id, Fn fn)
+        {
+            static_assert(std::is_invocable_v<Fn&, const Owner&>, "Native property post-setters take the entity");
+
+            const FONativeScriptHostApi* host {GetHostOf(instance)};
+            CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
+                (void)writer;
+
+                Owner owner = Read<Owner>(reader);
+                reader.VerifyEnd();
+
+                fn(std::as_const(owner));
+            }};
+
+            CallbackShell* shell {instance->MakeShell(std::move(func))};
+            CheckHost(host, host->AddPropertyPostSetter(host->Host, property_id, &InvokeShell, shell, &ReleaseShell));
+        }
+
         inline auto GetSettingText(InstanceState* instance, int32_t setting_id) -> std::string
         {
             const FONativeScriptHostApi* host {GetHostOf(instance)};
@@ -1424,6 +1496,28 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 FONativeScriptFunc func {};
                 CheckHost(host, host->FindScriptFunc(host->Host, ToBuffer(name), ToBuffer(signature), &func));
                 return ScriptFunc<Signature> {_state.get(), func};
+            }
+
+            // Property callbacks name the property by its generated tag `<Owner>Props::<Property>` and join the engine
+            // only from a module initializer. They run inside the property access that triggers them
+            template<typename Prop, typename Fn>
+            void SetPropertyGetter(Fn fn) const
+            {
+                static_assert(Prop::IsVirtual, "A property getter serves a virtual property");
+                BindPropertyGetter<typename Prop::Owner, typename Prop::Value>(_state.get(), Prop::Id, std::move(fn));
+            }
+
+            template<typename Prop, typename Fn>
+            void AddPropertySetter(Fn fn) const
+            {
+                static_assert(!Prop::IsEngineProperty, "An engine property accepts post-setters only");
+                BindPropertySetter<typename Prop::Owner, typename Prop::Value>(_state.get(), Prop::Id, std::move(fn));
+            }
+
+            template<typename Prop, typename Fn>
+            void AddPropertyPostSetter(Fn fn) const
+            {
+                BindPropertyPostSetter<typename Prop::Owner>(_state.get(), Prop::Id, std::move(fn));
             }
 
         protected:
