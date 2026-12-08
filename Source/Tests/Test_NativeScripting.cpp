@@ -55,6 +55,7 @@ namespace NativeScriptingTests
                 {"Entity", {{"NativeTestMemento", "HasProtos"}}},
                 {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}}},
                 {"FixedType", {{"NativeTestWeather"}}},
+                {"Event", {{"Game", "OnNativeTestRef", "int32", "", "base", "string &", "", "label"}}},
                 {"Property",
                     {
                         {"Critter", "Server", "int32", "NativeTestCounter", "Mutable"},
@@ -400,6 +401,9 @@ TEST_CASE("NativeScriptManifest", "[native][scripting]")
 
         auto engine_setting {std::ranges::find_if(manifest.Settings, [](const NativeScriptManifestSetting& entry) { return entry.Name == "Common.GameName"; })};
         CHECK(engine_setting != manifest.Settings.end());
+
+        // An event with a mutable argument joins, as its handlers write the value back
+        CHECK(std::ranges::any_of(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Event->Name == "OnNativeTestRef"; }));
     }
 
     SECTION("Fixed types follow the entity types, holder entries keep their target and engine links stay read-only")
@@ -506,6 +510,9 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("using NativeTestRole_Level = Detail::PropertyTag<Critter, int32_t, ") != string::npos);
         CHECK(api.find("using NativeTestRole = ") == string::npos);
         CHECK(api.find("namespace NativeTestWeatherProps") == string::npos);
+
+        // A mutable event argument is a reference that handlers change and the firing code reads back
+        CHECK(api.find("[[nodiscard]] auto OnNativeTestRef() const -> GlobalEvent<int32_t, std::string&>;") != string::npos);
 
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
@@ -970,6 +977,50 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
         CHECK(refusals[1].find("already has a getter") != string::npos);
         CHECK(refusals[2].find("accepts post-setters only") != string::npos);
         CHECK_THROWS_WITH(NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(library.GetState().get(), score->Id, [](const NativeApi::Entity& owner) { ignore_unused(owner); }), Catch::Matchers::ContainsSubstring("only while the library initializes"));
+    }
+}
+
+TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    auto event {std::ranges::find_if(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Event->Name == "OnNativeTestRef"; })};
+    REQUIRE(event != manifest.Events.end());
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    NativeScriptingTests::DirectLibrary library {api};
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
+
+    // A handler with a chain result writes the result first and its mutable argument after it
+    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::High, [](int32_t base, std::string& label) -> NativeApi::EventResult {
+        label += std::to_string(base);
+        return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
+    });
+    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::Low, [](int32_t base, std::string& label) {
+        ignore_unused(base);
+        label += "v";
+    });
+
+    SECTION("Every handler changes the argument in turn and the firing code reads the result back")
+    {
+        std::string label {"x"};
+        CHECK_FALSE(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, 7, label));
+        CHECK(label == "x7v");
+    }
+
+    SECTION("A stopped chain keeps the changes made before the stop")
+    {
+        std::string label {"x"};
+        CHECK(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, -1, label));
+        CHECK(label == "x-1");
     }
 }
 

@@ -134,7 +134,7 @@ auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool
 
 auto IsNativeScriptAbiEvent(const EntityEventDesc& event) noexcept -> bool
 {
-    return std::ranges::all_of(event.Args, [](const ArgDesc& arg) { return !arg.Type.IsMutable && IsNativeScriptCallType(arg.Type, false); });
+    return std::ranges::all_of(event.Args, [](const ArgDesc& arg) { return IsNativeScriptCallType(arg.Type, false); });
 }
 
 auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool

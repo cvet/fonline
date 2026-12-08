@@ -54,7 +54,7 @@ static auto HostAddPropertyPostSetter(void* host, int32_t property_id, FONativeC
 static auto HostCallMethod(void* host, int32_t method_id, FONativeEntity self, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
 static auto HostSubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription) noexcept -> int32_t;
 static auto HostUnsubscribeEvent(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription) noexcept -> int32_t;
-static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped) noexcept -> int32_t;
+static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped, FONativeSink* mutable_args) noexcept -> int32_t;
 static auto HostCreateScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer signature, FONativeScriptFunc* func) noexcept -> int32_t;
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
@@ -541,6 +541,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     ptr<const EntityEventDesc> event {entry.Event};
     bool is_global {entry.IsGlobal};
     nptr<BaseEngine> engine {_engine};
+    ptr<hash_resolver> hashes {&_meta->Hashes};
     uintptr_t subscription {make_ptr(callback.get()).as_uintptr()};
 
     Entity::EventCallbackData callback_data {};
@@ -548,7 +549,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     callback_data.SubscriptionOwner = make_ptr(this).as_uintptr();
     callback_data.Priority = static_cast<Entity::EventPriority>(priority);
     callback_data.HasExplicitResult = has_result;
-    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result, engine](FuncCallData& call) mutable -> Entity::EventResult {
+    callback_data.Callback = [callback = std::move(callback), event, is_global, has_result, engine, hashes](FuncCallData& call) mutable -> Entity::EventResult {
         size_t first_arg {is_global ? size_t {0} : size_t {1}};
         FO_VERIFY_AND_THROW(call.ArgsData.size() == event->Args.size() + first_arg, "Native script event argument count mismatch", event->Name);
 
@@ -567,12 +568,19 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         vector<uint8_t> result {};
         RunNativeScriptEntry(engine, "event", event->Name, [&] { result = callback->Invoke(args); });
 
-        if (has_result && result.size() == sizeof(int32_t)) {
-            data_reader reader {result};
-            return reader.read<int32_t>() != 0 ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
+        // The chain result comes first, then the mutable arguments go back into the variables of the firing code
+        data_reader reader {result};
+        bool stop_chain {has_result && reader.read<int32_t>() != 0};
+        NativeScriptValueStorage storage {hashes, nullptr};
+
+        for (size_t i {0}; i < event->Args.size(); i++) {
+            if (event->Args[i].Type.IsMutable) {
+                DecodeNativeScriptValueInto(reader, event->Args[i].Type, call.ArgsData[i + first_arg], *call.Accessor, storage);
+            }
         }
 
-        return Entity::EventResult::ContinueChain;
+        reader.verify_end();
+        return stop_chain ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
     };
 
     entity->SubscribeEvent(event->Name, std::move(callback_data));
@@ -585,7 +593,7 @@ void NativeScriptHost::UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, ui
     entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription));
 }
 
-auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> bool
+auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
 {
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     const EntityEventDesc& event {*entry.Event};
@@ -610,7 +618,21 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
     call.ArgsData = const_span<ptr<void>> {args_data.data(), args_data.size()};
-    return entity->FireEvent(event.Name, call) == Entity::EventResult::StopChain;
+
+    NativeScriptFiredEvent fired {};
+    fired.Stopped = entity->FireEvent(event.Name, call) == Entity::EventResult::StopChain;
+
+    // Entities a handler left in a mutable argument carry references the library adopts, as results do
+    data_writer writer {fired.MutableArgs, VALUE_BUFFER_RESERVE};
+    size_t first_arg {entry.IsGlobal ? size_t {0} : size_t {1}};
+
+    for (size_t i {0}; i < event.Args.size(); i++) {
+        if (event.Args[i].Type.IsMutable) {
+            EncodeNativeScriptValue(writer, args_data[i + first_arg], event.Args[i].Type, *call.Accessor, true);
+        }
+    }
+
+    return fired;
 }
 
 auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>
@@ -1211,13 +1233,17 @@ static auto HostUnsubscribeEvent(void* host, FONativeEntity entity, int32_t even
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->UnsubscribeEvent(RequireEntity(entity), event_id, subscription); });
 }
 
-static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped) noexcept -> int32_t
+static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped, FONativeSink* mutable_args) noexcept -> int32_t
 {
+    // The sink is checked first: handlers run and hand out entity references before the arguments reach it
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
-        bool chain_stopped {self->FireEvent(RequireEntity(entity), event_id, ToBytes(args))};
+        CheckSink(mutable_args);
+
+        NativeScriptFiredEvent fired {self->FireEvent(RequireEntity(entity), event_id, ToBytes(args))};
+        WriteSink(mutable_args, fired.MutableArgs);
 
         if (stopped != nullptr) {
-            *stopped = chain_stopped ? 1 : 0;
+            *stopped = fired.Stopped ? 1 : 0;
         }
     });
 }

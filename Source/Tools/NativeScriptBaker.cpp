@@ -823,12 +823,13 @@ static auto MakeCppParams(const vector<ArgDesc>& args, bool allow_mutable, strin
     return {params, call_args};
 }
 
+// A mutable event argument is a reference the handlers change and the firing code reads back
 static auto JoinCppParamTypes(const vector<ArgDesc>& args) -> string
 {
     vector<string> types {};
 
     for (const ArgDesc& arg : args) {
-        types.emplace_back(MakeCppType(arg.Type, false));
+        types.emplace_back(arg.Type.IsMutable ? strex("{}&", MakeCppType(arg.Type, false)).str() : MakeCppType(arg.Type, false));
     }
 
     return strex(", ").join(types).str();

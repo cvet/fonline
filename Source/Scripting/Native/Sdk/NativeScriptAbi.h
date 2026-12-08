@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 7u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 8u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -47,8 +47,8 @@ typedef struct FONativeSink
 // Values travel in the remote-call wire format, entities as reference-counted handles; the encoding is in
 // Docs/en/explanation/scripting-runtime/index.md (Managed and native scripting roots)
 
-// Library callback; `args` holds the encoded arguments. On success `result` receives the encoded return value
-// (an event callback may write an int32 chain result), on failure the UTF-8 error message
+// Library callback; `args` holds the encoded arguments. On success `result` receives the encoded return value (an
+// event callback its int32 chain result when it has one, then its mutable arguments), on failure the error message
 typedef int32_t (*FONativeCallback)(void* context, FONativeBuffer args, FONativeSink* result);
 
 // Releases a callback context when the host drops the subscription, handler or script function. The host owns a
@@ -117,7 +117,8 @@ typedef struct FONativeScriptHostApi
     // Arguments of an entity event start with the owner entity; a global event passes only its declared arguments
     int32_t (*SubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, int32_t priority, int32_t has_result, FONativeCallback callback, void* context, FONativeContextRelease release, uint64_t* subscription);
     int32_t (*UnsubscribeEvent)(void* host, FONativeEntity entity, int32_t event_id, uint64_t subscription);
-    int32_t (*FireEvent)(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped);
+    // Writes the mutable arguments in declaration order, as the handlers left them
+    int32_t (*FireEvent)(void* host, FONativeEntity entity, int32_t event_id, FONativeBuffer args, int32_t* stopped, FONativeSink* mutable_args);
 
     // `signature` is the metadata callback spelling `callback(ret,arg0,arg1,...)`, with `void` for no result
     int32_t (*CreateScriptFunc)(void* host, FONativeBuffer name, FONativeBuffer signature, int32_t register_globally, FONativeCallback callback, void* context, FONativeContextRelease release, FONativeScriptFunc* func);

@@ -920,6 +920,42 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             reader.VerifyEnd();
             return std::apply(fn, std::move(args));
         }
+
+        // An event argument declared as a non-const lvalue reference is mutable: handlers change it in place and the
+        // firing code reads it back
+        template<typename T>
+        inline constexpr bool IsMutableArg {std::is_lvalue_reference_v<T> && !std::is_const_v<std::remove_reference_t<T>>};
+
+        template<typename T, typename V>
+        void WriteBackArg(Writer& writer, const V& value)
+        {
+            if constexpr (IsMutableArg<T>) {
+                Encode(writer, value);
+            }
+            else {
+                (void)writer;
+                (void)value;
+            }
+        }
+
+        template<typename T, typename V>
+        void ReadBackArg(Reader& reader, V& value)
+        {
+            if constexpr (IsMutableArg<T>) {
+                Decode(reader, value);
+            }
+            else {
+                (void)reader;
+                (void)value;
+            }
+        }
+
+        template<typename... Args, size_t... Indices>
+        void WriteBackArgs(Writer& writer, const std::tuple<std::remove_cvref_t<Args>...>& args, std::index_sequence<Indices...> indices)
+        {
+            (void)indices;
+            (WriteBackArg<Args>(writer, std::get<Indices>(args)), ...);
+        }
     }
 
     namespace Detail
@@ -1185,7 +1221,21 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
             const FONativeScriptHostApi* host {EntityAccess::GetHost(owner)};
             CallbackFunc func {[fn = std::move(fn)](Reader& reader, Writer& writer) mutable {
-                if constexpr (std::is_void_v<Result>) {
+                if constexpr ((IsMutableArg<HandlerArgs> || ...)) {
+                    // The handler changes mutable arguments in place; they travel back after the chain result
+                    std::tuple<std::remove_cvref_t<HandlerArgs>...> args {Read<std::remove_cvref_t<HandlerArgs>>(reader)...};
+                    reader.VerifyEnd();
+
+                    if constexpr (std::is_void_v<Result>) {
+                        std::apply(fn, args);
+                    }
+                    else {
+                        writer.WritePod<int32_t>(static_cast<int32_t>(std::apply(fn, args)));
+                    }
+
+                    WriteBackArgs<HandlerArgs...>(writer, args, std::index_sequence_for<HandlerArgs...> {});
+                }
+                else if constexpr (std::is_void_v<Result>) {
                     (void)writer;
                     ApplyDecoded<HandlerArgs...>(reader, fn);
                 }
@@ -1201,6 +1251,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             return subscription;
         }
 
+        // `Args` keep the declared reference of a mutable argument, which receives the value the handlers left
         template<typename... Args>
         auto FireEvent(const Entity& owner, int32_t event_id, const Args&... args) -> bool
         {
@@ -1209,7 +1260,12 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             (Encode(writer, args), ...);
 
             int32_t stopped {0};
-            CheckHost(host, host->FireEvent(host->Host, EntityAccess::GetHandle(owner), event_id, writer.GetBuffer(), &stopped));
+            BufferSink mutable_args {};
+            CheckHost(host, host->FireEvent(host->Host, EntityAccess::GetHandle(owner), event_id, writer.GetBuffer(), &stopped, mutable_args.Get()));
+
+            Reader reader {EntityAccess::GetInstance(owner), mutable_args.GetData().data(), mutable_args.GetData().size(), true};
+            (ReadBackArg<Args>(reader, args), ...);
+            reader.VerifyEnd();
             return stopped != 0;
         }
 
@@ -1387,8 +1443,8 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
 
-        // Returns whether a handler stopped the chain
-        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent(_owner, _eventId, args...); }
+        // Returns whether a handler stopped the chain; a mutable argument receives the value the handlers left
+        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent<Args...>(_owner, _eventId, args...); }
 
     private:
         Entity _owner;
@@ -1414,7 +1470,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
 
-        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent(_owner, _eventId, args...); }
+        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent<Args...>(_owner, _eventId, args...); }
 
     private:
         Entity _owner;

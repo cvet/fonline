@@ -19,6 +19,13 @@ FO_DECLARE_EXCEPTION(NativeScriptHostException);
 
 class Entity;
 
+// Outcome of an event a library fires: whether a handler stopped the chain and the encoded mutable arguments
+struct NativeScriptFiredEvent
+{
+    bool Stopped {};
+    vector<uint8_t> MutableArgs {};
+};
+
 // Sink that stores a library-written result in `output`
 auto MakeNativeScriptSink(vector<uint8_t>& output) noexcept -> FONativeSink;
 
@@ -93,7 +100,7 @@ public:
 
     auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
     void UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, uint64_t subscription);
-    auto FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> bool;
+    auto FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent;
 
     auto CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>;
     auto FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>;
