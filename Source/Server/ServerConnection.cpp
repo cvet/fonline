@@ -697,15 +697,17 @@ auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size
     {
         scoped_lock locker {_outBufLocker};
 
-        // Freeze on the first response: one transport batch may stall, but later requests cannot ratchet the plaintext queue
+        // Freeze on the first response: one transport batch may stall, but later requests cannot ratchet the plaintext queue.
+        // The control reserve keeps a pending ping answer from rejecting a full response
         if (!_updateOutputLimit) {
             size_t queued_size {_outBuf.GetDataSize()};
+            size_t reserved_message_size {checked_add(max_message_size, UPDATE_OUTPUT_CONTROL_RESERVE)};
 
-            if (max_message_size > std::numeric_limits<size_t>::max() - queued_size) {
+            if (reserved_message_size > std::numeric_limits<size_t>::max() - queued_size) {
                 return false;
             }
 
-            _updateOutputLimit = checked_add(queued_size, max_message_size);
+            _updateOutputLimit = checked_add(queued_size, reserved_message_size);
             _outBuf.SetMaxBufLen(*_updateOutputLimit);
         }
 

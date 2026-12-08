@@ -352,11 +352,17 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
     auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
     unique_ptr<SecureChannel> client_channel {EstablishClientChannel(*net_connection, identity.GetPublicKey())};
-    vector<uint8_t> update_data {vector<uint8_t>(32, uint8_t {0xAB})};
+    vector<uint8_t> update_data {vector<uint8_t>(2 * ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE, uint8_t {0xAB})};
 
     REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
     vector<uint8_t> active_batch {net_connection->SendCallback()};
     REQUIRE_FALSE(active_batch.empty());
+
+    // A ping answer waiting in the same queue must not make the next full response look like an overflow
+    CHECK_NOTHROW([&] {
+        ServerConnection::OutBufAccessor control_out_buf {make_ptr(connection.get()), NetMessage::Ping};
+        control_out_buf->Push(vector<uint8_t>(64, uint8_t {0xEF}));
+    }());
 
     REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
     CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
@@ -364,7 +370,7 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
     CHECK_THROWS_AS(
         [&] {
             ServerConnection::OutBufAccessor rejected_out_buf(make_ptr(connection.get()), NetMessage::Ping);
-            ignore_unused(rejected_out_buf);
+            rejected_out_buf->Push(vector<uint8_t>(ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE + 1, uint8_t {0xCD}));
         }(),
         NetBufferException);
     CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));

@@ -354,7 +354,7 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 The server caps each portion by `Network.UpdateFileMaxPortionSize` (default 1,000,000 bytes). It rejects invalid bounds, a mismatched advertised artifact hash, and failed reads. The client requests the remainder of a bounded range, so complete-file downloads resume from the temporary file on reconnect without server-side state. Resource ranges select catalogs or complete encoded resources rather than binary deltas within a resource.
 
-When the first `UpdateFileData` is queued, the server freezes that pre-login connection's plaintext output ceiling at the bytes already waiting plus one maximum response. The transport may retain one sealed batch while that bounded plaintext queue waits, but another updater response that does not fit closes the connection with `UpdaterError`. A successful login removes the updater-only ceiling before normal player state is sent.
+When the first `UpdateFileData` is queued, the server freezes that pre-login connection's plaintext output ceiling at the bytes already waiting plus one maximum response and a small reserve (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) for the ping answers and time syncs that share the queue. The transport may retain one sealed batch while that bounded plaintext queue waits, but another updater response that does not fit closes the connection with `UpdaterError`. A successful login removes the updater-only ceiling before normal player state is sent.
 
 The updater connection also participates in the shared connection-stage protocol. After `InitData`, a
 server may send `NetMessage::HashList` (message id 122) to teach clients strings that were previously
