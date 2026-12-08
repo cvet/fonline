@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 5u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 6u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -85,6 +85,19 @@ typedef struct FONativeScriptHostApi
     int32_t (*GetEntityInfo)(void* host, FONativeEntity entity, FONativeEntityInfo* info);
     // The engine name the logs print for the entity
     int32_t (*GetEntityName)(void* host, FONativeEntity entity, FONativeSink* name);
+
+    // Prototype of an entity type or entry of a fixed type by its name hash, null when there is none;
+    // `entity_type_id` indexes the manifest entity types. Returned handles carry references the library adopts
+    int32_t (*GetProto)(void* host, int32_t entity_type_id, uint64_t proto_id, FONativeEntity* proto);
+    // Every prototype of the type ordered by name, encoded as an entity array
+    int32_t (*GetProtos)(void* host, int32_t entity_type_id, FONativeSink* protos);
+
+    // Inner entities under a manifest holder entry, encoded as an entity array in their engine order
+    int32_t (*GetInnerEntities)(void* host, FONativeEntity holder, int32_t holder_entry_id, FONativeSink* entities);
+    // The inner entity with this identifier, null when the entry holds none
+    int32_t (*GetInnerEntity)(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t id, FONativeEntity* entity);
+    // Server only; `proto_id` is zero for a target type without prototypes
+    int32_t (*CreateInnerEntity)(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t proto_id, FONativeEntity* entity);
 
     int32_t (*GetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result);
     int32_t (*SetProperty)(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value);

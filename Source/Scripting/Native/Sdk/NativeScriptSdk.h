@@ -1110,6 +1110,73 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             }
         }
 
+        template<typename T>
+        auto ReadAdoptedEntities(const Entity& anchor, const BufferSink& sink) -> std::vector<T>
+        {
+            Reader reader {EntityAccess::GetInstance(anchor), sink.GetData().data(), sink.GetData().size(), true};
+            std::vector<T> entities {Read<std::vector<T>>(reader)};
+            reader.VerifyEnd();
+            return entities;
+        }
+
+        // A prototype or fixed-type entry by name, null when there is none; `anchor` names the library instance
+        template<typename T>
+        auto FindProto(const Entity& anchor, int32_t entity_type_id, const HString& pid) -> T
+        {
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(anchor)};
+            FONativeEntity handle {};
+            CheckHost(host, host->GetProto(host->Host, entity_type_id, pid.GetHash(), &handle));
+            return T {EntityAccess::Adopt(EntityAccess::GetInstance(anchor), handle)};
+        }
+
+        template<typename T>
+        auto GetProto(const Entity& anchor, int32_t entity_type_id, const HString& pid) -> T
+        {
+            T proto {FindProto<T>(anchor, entity_type_id, pid)};
+
+            if (!proto) {
+                throw ScriptError("Native script prototype is not found (check it with the Check accessor first)");
+            }
+
+            return proto;
+        }
+
+        template<typename T>
+        auto GetProtos(const Entity& anchor, int32_t entity_type_id) -> std::vector<T>
+        {
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(anchor)};
+            BufferSink sink {};
+            CheckHost(host, host->GetProtos(host->Host, entity_type_id, sink.Get()));
+            return ReadAdoptedEntities<T>(anchor, sink);
+        }
+
+        template<typename T>
+        auto GetInnerEntities(const Entity& holder, int32_t holder_entry_id) -> std::vector<T>
+        {
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(holder)};
+            BufferSink sink {};
+            CheckHost(host, host->GetInnerEntities(host->Host, EntityAccess::GetHandle(holder), holder_entry_id, sink.Get()));
+            return ReadAdoptedEntities<T>(holder, sink);
+        }
+
+        template<typename T>
+        auto GetInnerEntity(const Entity& holder, int32_t holder_entry_id, int64_t id) -> T
+        {
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(holder)};
+            FONativeEntity handle {};
+            CheckHost(host, host->GetInnerEntity(host->Host, EntityAccess::GetHandle(holder), holder_entry_id, static_cast<uint64_t>(id), &handle));
+            return T {EntityAccess::Adopt(EntityAccess::GetInstance(holder), handle)};
+        }
+
+        template<typename T>
+        auto CreateInnerEntity(const Entity& holder, int32_t holder_entry_id, const HString& pid) -> T
+        {
+            const FONativeScriptHostApi* host {EntityAccess::GetHost(holder)};
+            FONativeEntity handle {};
+            CheckHost(host, host->CreateInnerEntity(host->Host, EntityAccess::GetHandle(holder), holder_entry_id, pid.GetHash(), &handle));
+            return T {EntityAccess::Adopt(EntityAccess::GetInstance(holder), handle)};
+        }
+
         template<typename... HandlerArgs, typename Fn>
         auto SubscribeEvent(const Entity& owner, int32_t event_id, EventPriority priority, Fn fn) -> uint64_t
         {

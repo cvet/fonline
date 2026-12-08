@@ -42,8 +42,8 @@ namespace NativeScriptingTests
 {
     using ::NativeScriptingTests::SdkProbeKind;
 
-    // Server metadata with a script enum, setting, properties, a component, global scalars and remote calls, one of them
-    // in a native module, baked with a Server library; the property named Name meets NativeApi::Entity::GetName
+    // Server metadata with a script enum, setting, properties, a component, global scalars, remote calls (one of them in
+    // a native module), a custom entity the game holds and a fixed type; the property Name meets Entity::GetName
     inline auto MakeMetadataResources() -> FileSystem
     {
         auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NativeScriptingMetadata")};
@@ -52,6 +52,9 @@ namespace NativeScriptingTests
                 {"NativeScript", {{"Server"}}},
                 {"Enum", {{"NativeTestKind", "int16", "Small", "-2", "Large", "700"}}},
                 {"Setting", {{"NativeTest.Magic", "int32"}}},
+                {"Entity", {{"NativeTestMemento", "HasProtos"}}},
+                {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}}},
+                {"FixedType", {{"NativeTestWeather"}}},
                 {"Property",
                     {
                         {"Critter", "Server", "int32", "NativeTestCounter", "Mutable"},
@@ -63,6 +66,8 @@ namespace NativeScriptingTests
                         {"Game", "Server", "hstring", "NativeTestTag", "Mutable"},
                         {"Game", "Server", "bool", "NativeTestFlag", "Mutable"},
                         {"Game", "Server", "string", "NativeTestNote", "Mutable"},
+                        {"NativeTestMemento", "Server", "int32", "NativeTestValue", "Mutable"},
+                        {"NativeTestWeather", "Common", "int32", "NativeTestWind"},
                     }},
                 {"RemoteCall", {{"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"}, {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"}, {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"}}},
             }));
@@ -307,6 +312,28 @@ namespace NativeScriptingTests
         NativeApi::Detail::ShutdownInstance(instance);
     }
 
+    // Library state without modules for tests that call the host table directly; shut down with the scope
+    class DirectLibrary final
+    {
+    public:
+        explicit DirectLibrary(ptr<const FONativeScriptHostApi> api)
+        {
+            int32_t status {NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &_instance, nullptr, [](NativeApi::Detail::ContextBase& context) { ignore_unused(context); })};
+            FO_VERIFY_AND_THROW(status == FO_NATIVE_SCRIPT_OK, "Direct native library failed to initialize");
+        }
+
+        DirectLibrary(const DirectLibrary&) = delete;
+        DirectLibrary(DirectLibrary&&) noexcept = delete;
+        auto operator=(const DirectLibrary&) = delete;
+        auto operator=(DirectLibrary&&) noexcept = delete;
+        ~DirectLibrary() { NativeApi::Detail::ShutdownInstance(_instance); }
+
+        [[nodiscard]] auto GetState() const -> ptr<NativeApi::Detail::InstanceState> { return static_cast<NativeApi::Detail::InstanceHandle*>(_instance)->State.get(); }
+
+    private:
+        void* _instance {};
+    };
+
     inline auto MakeProbeModuleInfo(const NativeScriptManifest& manifest) -> FONativeScriptModuleInfo
     {
         return FONativeScriptModuleInfo {
@@ -370,6 +397,39 @@ TEST_CASE("NativeScriptManifest", "[native][scripting]")
         CHECK(engine_setting != manifest.Settings.end());
     }
 
+    SECTION("Fixed types follow the entity types, holder entries keep their target and engine links stay read-only")
+    {
+        NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+
+        for (size_t i {0}; i < manifest.Entities.size(); i++) {
+            CHECK(manifest.Entities[i].Id == numeric_cast<int32_t>(i));
+        }
+
+        auto weather {std::ranges::find(manifest.Entities, "NativeTestWeather", &NativeScriptManifestEntity::Name)};
+        REQUIRE(weather != manifest.Entities.end());
+        CHECK(weather->IsFixedType);
+        CHECK(weather->HasProtos);
+        CHECK(std::ranges::all_of(manifest.Entities.begin(), weather, [](const NativeScriptManifestEntity& entity) { return !entity.IsFixedType; }));
+
+        nptr<const NativeScriptManifestProperty> wind {NativeScriptingTests::FindManifestProperty(manifest, "NativeTestWeather", "NativeTestWind")};
+        REQUIRE(wind);
+        CHECK_FALSE(wind->Writable);
+
+        auto memento {std::ranges::find(manifest.HolderEntries, "Memento", &NativeScriptManifestHolderEntry::Name)};
+        REQUIRE(memento != manifest.HolderEntries.end());
+        CHECK(memento->Owner == "Game");
+        CHECK(memento->Target == "NativeTestMemento");
+
+        // The engine keeps the identifiers of a holder entry and the holder link of a custom entity itself
+        nptr<const NativeScriptManifestProperty> memento_ids {NativeScriptingTests::FindManifestProperty(manifest, "Game", "MementoIds")};
+        REQUIRE(memento_ids);
+        CHECK_FALSE(memento_ids->Writable);
+
+        nptr<const NativeScriptManifestProperty> holder_id {NativeScriptingTests::FindManifestProperty(manifest, "NativeTestMemento", "CustomHolderId")};
+        REQUIRE(holder_id);
+        CHECK_FALSE(holder_id->Writable);
+    }
+
     SECTION("The baker role sees only enums and value types")
     {
         NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Baker")};
@@ -420,6 +480,17 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(last_getter < first_setter);
         CHECK(api.find("[[nodiscard]] constexpr") == string::npos);
 
+        // Custom prototypes and fixed-type entries are found through the game, inner entities through their holder
+        CHECK(api.find("[[nodiscard]] auto GetProtoNativeTestMemento(const NativeApi::HString& pid) const -> NativeApi::ProtoNativeTestMemento;") != string::npos);
+        CHECK(api.find("[[nodiscard]] auto CheckNativeTestWeather(const NativeApi::HString& pid) const -> bool;") != string::npos);
+        CHECK(api.find("[[nodiscard]] auto GetNativeTestWeathers() const -> std::vector<NativeApi::NativeTestWeather>;") != string::npos);
+        CHECK(api.find("[[nodiscard]] auto GetNativeTestWind() const -> int32_t;") != string::npos);
+        CHECK(api.find("SetNativeTestWind(") == string::npos);
+        CHECK(api.find("[[nodiscard]] auto GetMementos() const -> std::vector<NativeApi::NativeTestMemento>;") != string::npos);
+        CHECK(api.find("[[nodiscard]] auto GetMemento(const NativeApi::ident& id) const -> NativeApi::NativeTestMemento;") != string::npos);
+        CHECK(api.find("auto AddMemento(const NativeApi::HString& pid) const -> NativeApi::NativeTestMemento;") != string::npos);
+        CHECK(api.find("SetMementoIds(") == string::npos);
+
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
         CHECK(api.find("void Loopback_NativeTestReport(const Entity& caller, const NativeApi::NativeTestKind& caller_) const;") != string::npos);
@@ -440,8 +511,11 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         // A property accessor yields its name to an Entity member or an engine method and takes the Property suffix
         CHECK(api.find("[[nodiscard]] auto GetNameProperty() const -> std::string;") != string::npos);
         CHECK(api.find("void SetName(const std::string& value) const;") != string::npos);
-        CHECK(api.find("void SetDirProperty(const NativeApi::mdir& value) const;") != string::npos);
         CHECK(api.find("auto SetDir(") != string::npos);
+
+        // An engine property without the mutable flag changes through engine methods alone, as in Managed
+        CHECK(api.find("SetDirProperty(") == string::npos);
+        CHECK(api.find("void SetHex(const NativeApi::mpos& value) const;") == string::npos);
         CHECK(api.find("is not generated") == string::npos);
     }
 
@@ -722,14 +796,11 @@ TEST_CASE("NativeScriptPlainProperty", "[native][scripting]")
     // The library side reaches the host through its table alone, as a loaded library does
     NativeScriptHost host {&engine, &settings, manifest};
     ptr<const FONativeScriptHostApi> api {host.GetApi()};
-    void* instance {};
-    REQUIRE(NativeApi::Detail::InitInstance<NativeApi::Detail::ContextBase>(api.get(), &instance, nullptr, [](NativeApi::Detail::ContextBase& context) { ignore_unused(context); }) == FO_NATIVE_SCRIPT_OK);
-    auto shutdown_library {scope_exit([instance]() noexcept { NativeApi::Detail::ShutdownInstance(instance); })};
-    ptr<NativeApi::Detail::InstanceState> library {static_cast<NativeApi::Detail::InstanceHandle*>(instance)->State.get()};
+    NativeScriptingTests::DirectLibrary library {api};
 
     FONativeEntity handle {};
     REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
-    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.get(), handle)};
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
 
     SECTION("A plain scalar travels as its bytes and reads the same on the encoded path")
     {
@@ -753,6 +824,51 @@ TEST_CASE("NativeScriptPlainProperty", "[native][scripting]")
         CHECK_THROWS_WITH(NativeApi::Detail::GetPlainProperty<int32_t>(game, note->Id), Catch::Matchers::ContainsSubstring("not plain data"));
         CHECK_THROWS_WITH(NativeApi::Detail::SetPlainProperty<NativeApi::HString>(game, tag->Id, NativeApi::HString {0x5EED}), Catch::Matchers::ContainsSubstring("hash is not registered"));
         CHECK(NativeApi::Detail::GetPlainProperty<NativeApi::HString>(game, tag->Id).IsEmpty());
+    }
+}
+
+TEST_CASE("NativeScriptProtosAndHolders", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    auto weather {std::ranges::find(manifest.Entities, "NativeTestWeather", &NativeScriptManifestEntity::Name)};
+    auto game_type {std::ranges::find(manifest.Entities, "Game", &NativeScriptManifestEntity::Name)};
+    auto memento {std::ranges::find(manifest.HolderEntries, "Memento", &NativeScriptManifestHolderEntry::Name)};
+    REQUIRE(weather != manifest.Entities.end());
+    REQUIRE(game_type != manifest.Entities.end());
+    REQUIRE_FALSE(game_type->HasProtos);
+    REQUIRE(memento != manifest.HolderEntries.end());
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    NativeScriptingTests::DirectLibrary library {api};
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
+
+    SECTION("A missing prototype reads as null and a type without prototypes is refused")
+    {
+        NativeApi::HString calm {engine.Hashes.to_hashed_string("NativeProbe::Calm").as_hash()};
+
+        CHECK_FALSE(NativeApi::Detail::FindProto<NativeApi::Entity>(game, weather->Id, calm));
+        CHECK_FALSE(NativeApi::Detail::FindProto<NativeApi::Entity>(game, weather->Id, NativeApi::HString {0x5EED}));
+        CHECK(NativeApi::Detail::GetProtos<NativeApi::Entity>(game, weather->Id).empty());
+        CHECK_THROWS_WITH(NativeApi::Detail::GetProto<NativeApi::Entity>(game, weather->Id, calm), Catch::Matchers::ContainsSubstring("prototype is not found"));
+        CHECK_THROWS_WITH(NativeApi::Detail::FindProto<NativeApi::Entity>(game, game_type->Id, calm), Catch::Matchers::ContainsSubstring("has no prototypes"));
+        CHECK_THROWS_WITH(NativeApi::Detail::GetProtos<NativeApi::Entity>(game, numeric_cast<int32_t>(manifest.Entities.size())), Catch::Matchers::ContainsSubstring("entity type id is out of range"));
+    }
+
+    SECTION("A holder entry lists its inner entities and creates them only where an entity manager exists")
+    {
+        CHECK(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, memento->Id).empty());
+        CHECK_FALSE(NativeApi::Detail::GetInnerEntity<NativeApi::Entity>(game, memento->Id, 1));
+        CHECK_THROWS_WITH(NativeApi::Detail::CreateInnerEntity<NativeApi::Entity>(game, memento->Id, NativeApi::HString {}), Catch::Matchers::ContainsSubstring("only where an entity manager exists"));
+        CHECK_THROWS_WITH(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, numeric_cast<int32_t>(manifest.HolderEntries.size())), Catch::Matchers::ContainsSubstring("holder entry id is out of range"));
     }
 }
 

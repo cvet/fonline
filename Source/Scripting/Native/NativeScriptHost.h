@@ -72,6 +72,13 @@ public:
     auto GetEntityInfo(ptr<const Entity> entity) const -> FONativeEntityInfo;
     auto GetEntityName(ptr<const Entity> entity) const -> string;
 
+    // Returned entities carry the reference the library adopts, encoded arrays one per entity
+    auto GetProto(int32_t entity_type_id, uint64_t proto_id) const -> nptr<const Entity>;
+    auto GetProtos(int32_t entity_type_id) const -> vector<uint8_t>;
+    auto GetInnerEntities(ptr<Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>;
+    auto GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>;
+    auto CreateInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t proto_id) -> ptr<Entity>;
+
     auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
     void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
     void GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data);
@@ -107,6 +114,8 @@ public:
 private:
     auto GetEngine() -> ptr<BaseEngine>;
     auto GetScriptSystem() -> ptr<ScriptSystem>;
+    auto ResolveEntityType(int32_t entity_type_id) const -> const NativeScriptManifestEntity&;
+    auto ResolveHolderEntry(ptr<const Entity> holder, int32_t holder_entry_id) const -> const NativeScriptManifestHolderEntry&;
     auto ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&;
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;

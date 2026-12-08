@@ -66,9 +66,23 @@ struct NativeScriptManifestSetting
 
 struct NativeScriptManifestEntity
 {
+    int32_t Id {};
     string Name {};
     bool IsGlobal {};
     bool HasProtos {};
+    // A fixed type has only its entries, the read-only prototypes the bake loads
+    bool IsFixedType {};
+    ptr<const EntityTypeDesc> Desc;
+};
+
+// Inner entities an entity holds under one entry name, all of the target custom entity type
+struct NativeScriptManifestHolderEntry
+{
+    int32_t Id {};
+    string Owner {};
+    string Name {};
+    string Target {};
+    hstring Entry {};
 };
 
 struct NativeScriptManifestRemoteCall
@@ -88,6 +102,7 @@ struct NativeScriptManifest
     // Bake the manifest comes from; a library carries it apart from the hash, which covers the API alone
     string MetadataVersion {};
     vector<NativeScriptManifestEntity> Entities {};
+    vector<NativeScriptManifestHolderEntry> HolderEntries {};
     vector<NativeScriptManifestProperty> Properties {};
     vector<NativeScriptManifestMethod> Methods {};
     vector<NativeScriptManifestEvent> Events {};

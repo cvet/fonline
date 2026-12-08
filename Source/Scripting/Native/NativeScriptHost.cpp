@@ -17,6 +17,7 @@ static constexpr size_t VALUE_BUFFER_RESERVE {0};
 
 // Handles at the C boundary are the addresses of engine objects this process handed to the library
 static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity;
+static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> vector<uint8_t>;
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>;
 static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>;
 static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>;
@@ -38,6 +39,11 @@ static void HostAddEntityRef(void* host, FONativeEntity entity) noexcept;
 static void HostReleaseEntityRef(void* host, FONativeEntity entity) noexcept;
 static auto HostGetEntityInfo(void* host, FONativeEntity entity, FONativeEntityInfo* info) noexcept -> int32_t;
 static auto HostGetEntityName(void* host, FONativeEntity entity, FONativeSink* name) noexcept -> int32_t;
+static auto HostGetProto(void* host, int32_t entity_type_id, uint64_t proto_id, FONativeEntity* proto) noexcept -> int32_t;
+static auto HostGetProtos(void* host, int32_t entity_type_id, FONativeSink* protos) noexcept -> int32_t;
+static auto HostGetInnerEntities(void* host, FONativeEntity holder, int32_t holder_entry_id, FONativeSink* entities) noexcept -> int32_t;
+static auto HostGetInnerEntity(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t id, FONativeEntity* entity) noexcept -> int32_t;
+static auto HostCreateInnerEntity(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t proto_id, FONativeEntity* entity) noexcept -> int32_t;
 static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeSink* result) noexcept -> int32_t;
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t;
 static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t;
@@ -156,6 +162,11 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.ReleaseEntityRef = &HostReleaseEntityRef;
     _api.GetEntityInfo = &HostGetEntityInfo;
     _api.GetEntityName = &HostGetEntityName;
+    _api.GetProto = &HostGetProto;
+    _api.GetProtos = &HostGetProtos;
+    _api.GetInnerEntities = &HostGetInnerEntities;
+    _api.GetInnerEntity = &HostGetInnerEntity;
+    _api.CreateInnerEntity = &HostCreateInnerEntity;
     _api.GetProperty = &HostGetProperty;
     _api.SetProperty = &HostSetProperty;
     _api.GetPlainProperty = &HostGetPlainProperty;
@@ -246,6 +257,106 @@ auto NativeScriptHost::GetEntityInfo(ptr<const Entity> entity) const -> FONative
 auto NativeScriptHost::GetEntityName(ptr<const Entity> entity) const -> string
 {
     return string {entity->GetName()};
+}
+
+auto NativeScriptHost::GetProto(int32_t entity_type_id, uint64_t proto_id) const -> nptr<const Entity>
+{
+    const NativeScriptManifestEntity& entry {ResolveEntityType(entity_type_id)};
+
+    // A name the engine never hashed belongs to no prototype either
+    bool unknown {};
+    hstring pid {_meta->Hashes.resolve_hash(proto_id, &unknown)};
+
+    if (unknown || !pid) {
+        return nullptr;
+    }
+
+    nptr<const ProtoEntity> proto {_meta->GetProtoEntity(entry.Desc->PropRegistrar->GetTypeName(), pid)};
+
+    if (proto) {
+        proto->AddRef();
+    }
+
+    return proto;
+}
+
+auto NativeScriptHost::GetProtos(int32_t entity_type_id) const -> vector<uint8_t>
+{
+    const NativeScriptManifestEntity& entry {ResolveEntityType(entity_type_id)};
+    const auto& protos {_meta->GetProtoEntities(entry.Desc->PropRegistrar->GetTypeName())};
+
+    vector<pair<string_view, ptr<const Entity>>> sorted {};
+    sorted.reserve(protos.size());
+
+    for (const auto& [pid, proto] : protos) {
+        sorted.emplace_back(pid.as_str(), proto.get());
+    }
+
+    std::ranges::sort(sorted, {}, [](const auto& item) { return item.first; });
+
+    vector<ptr<const Entity>> entities {};
+    entities.reserve(sorted.size());
+
+    for (const auto& [pid, proto] : sorted) {
+        entities.emplace_back(proto);
+    }
+
+    return EncodeAdoptedEntities(entities);
+}
+
+auto NativeScriptHost::GetInnerEntities(ptr<Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>
+{
+    const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
+    holder->ValidateAccess();
+
+    vector<ptr<const Entity>> entities {};
+
+    if (auto inner {holder->GetInnerEntities(entry.Entry)}; inner) {
+        entities.reserve(inner->size());
+
+        for (const auto& entity : *inner) {
+            FO_VERIFY_AND_THROW(!entity->IsDestroyed(), "Native script inner entity is destroyed", entry.Owner, entry.Name);
+            entities.emplace_back(entity.get());
+        }
+    }
+
+    return EncodeAdoptedEntities(entities);
+}
+
+auto NativeScriptHost::GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>
+{
+    const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
+    holder->ValidateAccess();
+
+    ident_t entity_id {std::bit_cast<int64_t>(id)};
+
+    if (auto inner {holder->GetInnerEntities(entry.Entry)}; inner) {
+        for (auto& entity : *inner) {
+            if (entity->GetId() == entity_id) {
+                FO_VERIFY_AND_THROW(!entity->IsDestroyed(), "Native script inner entity is destroyed", entry.Owner, entry.Name);
+                entity->AddRef();
+                return entity.get();
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+auto NativeScriptHost::CreateInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t proto_id) -> ptr<Entity>
+{
+    const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
+    nptr<EntityManagerApi> entity_mngr {_meta.dyn_cast<EntityManagerApi>()};
+    FO_VERIFY_AND_THROW(entity_mngr, "Native script inner entities are created only where an entity manager exists", entry.Owner, entry.Name);
+
+    holder->ValidateAccess();
+
+    hstring pid {proto_id != 0 ? _meta->Hashes.resolve_hash(proto_id) : hstring {}};
+    nptr<Entity> entity {entity_mngr->CreateCustomInnerEntity(holder, entry.Entry, pid)};
+    FO_VERIFY_AND_THROW(entity, "Native script inner entity creation failed", entry.Owner, entry.Name);
+
+    entity->AddRef();
+    return entity.as_ptr();
 }
 
 auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>
@@ -655,6 +766,26 @@ auto NativeScriptHost::GetScriptSystem() -> ptr<ScriptSystem>
     return _scriptSys.as_ptr();
 }
 
+auto NativeScriptHost::ResolveEntityType(int32_t entity_type_id) const -> const NativeScriptManifestEntity&
+{
+    FO_VERIFY_AND_THROW(entity_type_id >= 0 && numeric_cast<size_t>(entity_type_id) < _manifest.Entities.size(), "Native script entity type id is out of range", entity_type_id);
+
+    const NativeScriptManifestEntity& entry {_manifest.Entities[numeric_cast<size_t>(entity_type_id)]};
+    FO_VERIFY_AND_THROW(entry.HasProtos, "Native script entity type has no prototypes", entry.Name);
+
+    return entry;
+}
+
+auto NativeScriptHost::ResolveHolderEntry(ptr<const Entity> holder, int32_t holder_entry_id) const -> const NativeScriptManifestHolderEntry&
+{
+    FO_VERIFY_AND_THROW(holder_entry_id >= 0 && numeric_cast<size_t>(holder_entry_id) < _manifest.HolderEntries.size(), "Native script holder entry id is out of range", holder_entry_id);
+
+    const NativeScriptManifestHolderEntry& entry {_manifest.HolderEntries[numeric_cast<size_t>(holder_entry_id)]};
+    FO_VERIFY_AND_THROW(holder->GetTypeName().as_str() == entry.Owner, "Native script holder entry does not belong to the entity", entry.Owner, entry.Name, holder->GetTypeName());
+
+    return entry;
+}
+
 auto NativeScriptHost::ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&
 {
     FO_VERIFY_AND_THROW(property_id >= 0 && numeric_cast<size_t>(property_id) < _manifest.Properties.size(), "Native script property id is out of range", property_id);
@@ -720,6 +851,21 @@ auto NativeScriptHost::ResolveCallbackSignature(string_view signature) const -> 
 static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity
 {
     return reinterpret_cast<FONativeEntity>(entity.as_uintptr());
+}
+
+// Reserves the whole encoding first, so nothing throws once the references are added
+static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> vector<uint8_t>
+{
+    vector<uint8_t> result {};
+    data_writer writer {result, sizeof(int32_t) + entities.size() * sizeof(uint64_t)};
+    writer.write<int32_t>(numeric_cast<int32_t>(entities.size()));
+
+    for (ptr<const Entity> entity : entities) {
+        entity->AddRef();
+        writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
+    }
+
+    return result;
 }
 
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>
@@ -871,6 +1017,47 @@ static auto HostGetEntityName(void* host, FONativeEntity entity, FONativeSink* n
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         string text {self->GetEntityName(RequireEntity(entity))};
         WriteSink(name, {make_ptr(text.data()).reinterpret_as<const uint8_t>().get(), text.size()});
+    });
+}
+
+static auto HostGetProto(void* host, int32_t entity_type_id, uint64_t proto_id, FONativeEntity* proto) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(proto != nullptr, "Native script prototype output is null");
+        *proto = ToEntityHandle(self->GetProto(entity_type_id, proto_id));
+    });
+}
+
+static auto HostGetProtos(void* host, int32_t entity_type_id, FONativeSink* protos) noexcept -> int32_t
+{
+    // The sink is checked before the references are handed out, as for a method result
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        CheckSink(protos);
+        WriteSink(protos, self->GetProtos(entity_type_id));
+    });
+}
+
+static auto HostGetInnerEntities(void* host, FONativeEntity holder, int32_t holder_entry_id, FONativeSink* entities) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        CheckSink(entities);
+        WriteSink(entities, self->GetInnerEntities(RequireEntity(holder), holder_entry_id));
+    });
+}
+
+static auto HostGetInnerEntity(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t id, FONativeEntity* entity) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(entity != nullptr, "Native script inner entity output is null");
+        *entity = ToEntityHandle(self->GetInnerEntity(RequireEntity(holder), holder_entry_id, id));
+    });
+}
+
+static auto HostCreateInnerEntity(void* host, FONativeEntity holder, int32_t holder_entry_id, uint64_t proto_id, FONativeEntity* entity) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(entity != nullptr, "Native script inner entity output is null");
+        *entity = ToEntityHandle(self->CreateInnerEntity(RequireEntity(holder), holder_entry_id, proto_id));
     });
 }
 

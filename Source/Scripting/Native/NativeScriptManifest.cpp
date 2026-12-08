@@ -300,24 +300,56 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         manifest.Settings.emplace_back(std::move(setting));
     }
 
-    vector<pair<string, ptr<const EntityTypeDesc>>> entity_types {};
+    // Entity types come first, then fixed types, each sorted by name
+    vector<tuple<string, ptr<const EntityTypeDesc>, bool>> entity_types {};
 
     for (const auto& [type_name, desc] : meta.GetEntityTypes()) {
-        entity_types.emplace_back(string {type_name.as_str()}, &desc);
+        entity_types.emplace_back(string {type_name.as_str()}, &desc, false);
     }
 
-    std::ranges::sort(entity_types, {}, [](const auto& entry) -> const string& { return entry.first; });
+    std::ranges::sort(entity_types, {}, [](const auto& entry) -> const string& { return std::get<0>(entry); });
+    size_t entity_types_count {entity_types.size()};
 
-    for (const auto& [type_name, desc] : entity_types) {
-        NativeScriptManifestEntity entity {};
+    for (const auto& [type_name, desc] : meta.GetFixedTypes()) {
+        entity_types.emplace_back(string {type_name.as_str()}, &desc, true);
+    }
+
+    std::ranges::sort(entity_types.begin() + numeric_cast<ptrdiff_t>(entity_types_count), entity_types.end(), {}, [](const auto& entry) -> const string& { return std::get<0>(entry); });
+
+    for (const auto& [type_name, desc, is_fixed_type] : entity_types) {
+        NativeScriptManifestEntity entity {.Desc = desc};
+        entity.Id = numeric_cast<int32_t>(manifest.Entities.size());
         entity.Name = type_name;
         entity.IsGlobal = desc->IsGlobal;
         entity.HasProtos = desc->HasProtos;
-        MixManifestHash(hash, "entity");
+        entity.IsFixedType = is_fixed_type;
+        MixManifestHash(hash, is_fixed_type ? "fixed" : "entity");
         MixManifestHash(hash, entity.Name);
         MixManifestHash(hash, numeric_cast<uint64_t>(entity.IsGlobal ? 1 : 0));
         MixManifestHash(hash, numeric_cast<uint64_t>(entity.HasProtos ? 1 : 0));
         manifest.Entities.emplace_back(std::move(entity));
+
+        vector<pair<hstring, ptr<const EntityTypeDesc::HolderEntryDesc>>> holder_entries {};
+
+        for (const auto& [entry_name, holder_entry] : desc->HolderEntries) {
+            holder_entries.emplace_back(entry_name, &holder_entry);
+        }
+
+        std::ranges::sort(holder_entries, {}, [](const auto& entry) -> string_view { return entry.first.as_str(); });
+
+        for (const auto& [entry_name, holder_entry] : holder_entries) {
+            NativeScriptManifestHolderEntry entry {};
+            entry.Id = numeric_cast<int32_t>(manifest.HolderEntries.size());
+            entry.Owner = type_name;
+            entry.Name = entry_name.as_str();
+            entry.Target = holder_entry->TargetType.as_str();
+            entry.Entry = entry_name;
+            MixManifestHash(hash, "holder");
+            MixManifestHash(hash, entry.Owner);
+            MixManifestHash(hash, entry.Name);
+            MixManifestHash(hash, entry.Target);
+            manifest.HolderEntries.emplace_back(std::move(entry));
+        }
 
         ptr<const PropertyRegistrar> registrar {desc->PropRegistrar.get()};
 
@@ -341,7 +373,8 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             entry.Name = prop->GetName();
             entry.Type = std::move(prop_type);
             entry.IsComponent = prop->IsComponentItself();
-            entry.Writable = !entry.IsComponent && (prop->IsMutable() || prop->IsCoreProperty());
+            // Core properties without the mutable flag belong to the engine: holder entries, custom holder links
+            entry.Writable = !entry.IsComponent && !is_fixed_type && prop->IsMutable();
             entry.PlainSize = GetNativeScriptPlainSize(prop.as_ptr());
             MixManifestHash(hash, entry.IsComponent ? "component" : "property");
             MixManifestHash(hash, entry.Owner);
