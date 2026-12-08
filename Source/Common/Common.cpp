@@ -162,6 +162,76 @@ auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t
     throw NotSupportedException("Unsupported simple remote call argument type", type.Name);
 }
 
+auto HasRemoteCallFixedWireSize(const BaseTypeDesc& type) -> bool
+{
+    return type.IsPrimitive || type.IsEnum || type.IsHashedString || type.IsStruct;
+}
+
+auto FindRemoteCallLimit(RemoteCallArgLimits& limits, const ComplexTypeDesc& type, string_view selector) -> nptr<RemoteCallLimit>
+{
+    bool is_collection {type.Kind == ComplexTypeKind::Array || type.Kind == ComplexTypeKind::Dict || type.Kind == ComplexTypeKind::DictOfArray};
+    bool is_dict {type.Kind == ComplexTypeKind::Dict || type.Kind == ComplexTypeKind::DictOfArray};
+    bool value_size_varies {type.Kind == ComplexTypeKind::DictOfArray || (type.Kind == ComplexTypeKind::Dict && !HasRemoteCallFixedWireSize(type.BaseType))};
+    bool item_size_varies {!HasRemoteCallFixedWireSize(type.BaseType)};
+
+    // MaxBytes of a whole collection of fixed-size items stays valid: it narrows the bound its counts give
+    if (selector == "MaxBytes" && (is_collection || (type.Kind == ComplexTypeKind::Simple && !HasRemoteCallFixedWireSize(type.BaseType)))) {
+        return &limits.Arg.MaxBytes;
+    }
+    if (selector == "MaxCount" && is_collection) {
+        return &limits.Arg.MaxCount;
+    }
+    if (selector == "Key.MaxBytes" && is_dict && !HasRemoteCallFixedWireSize(type.KeyType.value())) {
+        return &limits.Key.MaxBytes;
+    }
+    if (selector == "Value.MaxBytes" && value_size_varies) {
+        return &limits.Value.MaxBytes;
+    }
+    if (selector == "Value.MaxCount" && type.Kind == ComplexTypeKind::DictOfArray) {
+        return &limits.Value.MaxCount;
+    }
+    if (selector == "Item.MaxBytes" && type.Kind == ComplexTypeKind::Array && item_size_varies) {
+        return &limits.Item.MaxBytes;
+    }
+    if (selector == "Value.Item.MaxBytes" && type.Kind == ComplexTypeKind::DictOfArray && item_size_varies) {
+        return &limits.Item.MaxBytes;
+    }
+
+    return nullptr;
+}
+
+auto IsRemoteCallArgBounded(const ComplexTypeDesc& type, const RemoteCallArgLimits& limits) -> bool
+{
+    auto is_declared {[](const RemoteCallLimit& limit) { return limit.Value != 0 || !limit.SettingName.empty(); }};
+    auto is_node_bounded {[&](const BaseTypeDesc& node_type, const RemoteCallNodeLimits& node) { return HasRemoteCallFixedWireSize(node_type) || is_declared(node.MaxBytes); }};
+
+    // A whole-argument MaxBytes does not count: each level needs its own count and each value of variable size its own size
+    if (type.Kind == ComplexTypeKind::Simple) {
+        return is_node_bounded(type.BaseType, limits.Arg);
+    }
+    if (type.Kind == ComplexTypeKind::Array) {
+        return is_declared(limits.Arg.MaxCount) && is_node_bounded(type.BaseType, limits.Item);
+    }
+    if (type.Kind == ComplexTypeKind::Dict) {
+        return is_declared(limits.Arg.MaxCount) && is_node_bounded(type.KeyType.value(), limits.Key) && is_node_bounded(type.BaseType, limits.Value);
+    }
+    if (type.Kind == ComplexTypeKind::DictOfArray) {
+        return is_declared(limits.Arg.MaxCount) && is_node_bounded(type.KeyType.value(), limits.Key) && is_declared(limits.Value.MaxCount) && is_node_bounded(type.BaseType, limits.Item);
+    }
+
+    return false;
+}
+
+auto ParseRemoteCallLimitValue(string_view text) -> optional<int64_t>
+{
+    // Eighteen digits always fit int64_t, so the conversion below cannot overflow
+    if (text.empty() || text.size() > 18 || !std::ranges::all_of(text, [](char ch) { return ch >= '0' && ch <= '9'; })) {
+        return std::nullopt;
+    }
+
+    return strvex(text).to_int64();
+}
+
 FrameBalancer::FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps) :
     _enabled {enabled && (sleep >= 0 || fixed_fps > 0)},
     _sleep {std::chrono::milliseconds {std::max(sleep, 0)}},

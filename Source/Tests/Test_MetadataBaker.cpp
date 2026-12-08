@@ -736,7 +736,7 @@ namespace TestSettings
         // Version 5 stored an initial value in every Setting record, and a token layout change leaves the
         // metadata version untouched, so only the file layout version can stop such a pack from being read
         constexpr uint16_t value_carrying_layout {5};
-        STATIC_REQUIRE(METADATA_FILE_VERSION == value_carrying_layout + 1);
+        STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
         vector<uint8_t> outdated_metadata {};
         auto writer {data_writer(outdated_metadata)};
@@ -764,13 +764,18 @@ namespace TestSettings
 
     SECTION("serializes events and remote calls")
     {
+        ConfigFile config {"Coverage.LineCount = 32\n"};
+        rig.Settings.ApplyConfigFile(config, "");
         rig.AddSourceFile("Scripts/TestEventsAndRemoteCalls.fos", R"(
 namespace TestEventsAndRemoteCalls
 {
+///@ Setting Common int32 Coverage.LineCount
 ///@ Event Server Critter CoverageEvent ( )
 ///@ Event Server Critter CoverageEventArgs ( int32 amount , string? note )
-///@ RemoteCall Server CoverageCall ( int32 amount , string? note ) MaxBytes 4096 MaxCollectionSize 32
-///@ RemoteCall Client ClientCoverage ( )
+///@ RemoteCall Server CoverageCall ( int32 amount , [MaxBytes 4096] string? note , [MaxCount Coverage.LineCount, Item.MaxBytes 256, MaxBytes ServerNetwork.MaxRemoteCallPayloadSize] string[] lines )
+///@ RemoteCall Server CountedCoverage ( [MaxCount 4] int32[] counts )
+///@ RemoteCall Server GroupedCoverage ( [Value.Item.MaxBytes 64, MaxCount 8, Key.MaxBytes 32, Value.MaxCount 4] string=>string[] groups )
+///@ RemoteCall Client ClientCoverage ( string text , int32[] values )
 }
 )");
 
@@ -787,8 +792,11 @@ namespace TestEventsAndRemoteCalls
         CHECK(std::ranges::count(event_it->second, vector<string> {"Critter", "CoverageEventArgs", "int32", "", "amount", "string", "?", "note"}) == 1);
 
         REQUIRE(remote_call_it != tags.end());
-        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"CoverageCall", "TestEventsAndRemoteCalls.fos", "In", "int32", "", "amount", "string", "?", "note", "Limits", "4096", "32"}) == 1);
-        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"ClientCoverage", "TestEventsAndRemoteCalls.fos", "Out", "Limits", "0", "0"}) == 1);
+        // Each argument lists the count of its limits, then selector and value pairs in the canonical selector order
+        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"CoverageCall", "TestEventsAndRemoteCalls.fos", "In", "int32", "", "amount", "0", "string", "?", "note", "1", "MaxBytes", "4096", "string [ ]", "", "lines", "3", "MaxBytes", "ServerNetwork.MaxRemoteCallPayloadSize", "MaxCount", "Coverage.LineCount", "Item.MaxBytes", "256"}) == 1);
+        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"CountedCoverage", "TestEventsAndRemoteCalls.fos", "In", "int32 [ ]", "", "counts", "1", "MaxCount", "4"}) == 1);
+        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"GroupedCoverage", "TestEventsAndRemoteCalls.fos", "In", "string = > string [ ]", "", "groups", "4", "MaxCount", "8", "Key.MaxBytes", "32", "Value.MaxCount", "4", "Value.Item.MaxBytes", "64"}) == 1);
+        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"ClientCoverage", "TestEventsAndRemoteCalls.fos", "Out", "string", "", "text", "0", "int32 [ ]", "", "values", "0"}) == 1);
     }
 
     SECTION("rejects invalid event declarations")
@@ -817,10 +825,32 @@ namespace TestEventsAndRemoteCalls
             {"///@ RemoteCall Server CoverageCall ( MissingType value )", "cannot resolve arg type"},
             {"///@ RemoteCall Server CoverageCall ( int32", "expected arg name after it's type"},
             {"///@ RemoteCall Server CoverageCall ( int32 value bool next )", "expected ')' or ',' after arg"},
-            {"///@ RemoteCall Server CoverageCall ( ) MaxBytes", "requires a non-negative integer value"},
-            {"///@ RemoteCall Server CoverageCall ( ) MaxBytes -1", "must not be negative"},
-            {"///@ RemoteCall Server CoverageCall ( ) UnknownLimit 1", "unknown structural limit"},
-            {"///@ RemoteCall Server CoverageCall ( ) MaxBytes 1 MaxBytes 2", "duplicate MaxBytes"},
+            {"///@ RemoteCall Server CoverageCall ( string value ) MaxBytes 1", "declare limits per argument"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes ] string value )", "requires a positive integer or a Group.Name setting"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes -1 ] string value )", "requires a positive integer or a Group.Name setting"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 1 string value )", "requires a positive integer or a Group.Name setting"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 0 ] string value )", "must be positive"},
+            {"///@ RemoteCall Server CoverageCall ( [ ] string value )", "unknown argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ UnknownLimit 1 ] string value )", "unknown argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCollectionSize 4 ] int32[] values )", "unknown argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ Item.MaxCount 4 ] string[] values )", "unknown argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 1 , MaxBytes 2 ] string value )", "duplicate argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 1 , Item.MaxBytes 8 , MaxCount 2 ] string[] value )", "duplicate argument limit"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 8 ] int32 value )", "names no value of variable size or collection"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 8 ] string value )", "names no value of variable size or collection"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 8 , Item.MaxBytes 8 ] int32[] values )", "names no value of variable size or collection"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 8 , Key.MaxBytes 8 ] string[] values )", "names no value of variable size or collection"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 8 , Value.Item.MaxBytes 8 ] string[] values )", "names no value of variable size or collection"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes Missing.Setting ] string value )", "unknown setting"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes ServerNetwork.DisableNetworking ] string value )", "must have an integer type"},
+            {"///@ Setting Common bool Coverage.Flag\n///@ RemoteCall Server CoverageCall ( [ MaxBytes Coverage.Flag ] string value )", "must have an integer type"},
+            {"///@ Setting Server int32 Coverage.Limit\n///@ RemoteCall Client CoverageCall ( [ MaxBytes Coverage.Limit ] string value )", "not available on the receiving side"},
+            {"///@ RemoteCall Server CoverageCall ( int32 amount , string value )", "needs MaxCount on every collection level"},
+            {"///@ RemoteCall Server CoverageCall ( int32[] values )", "needs MaxCount on every collection level"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 64 ] int32[] values )", "needs MaxCount on every collection level"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 4 ] string[] values )", "needs MaxCount on every collection level"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 4 , MaxBytes 4096 ] string[] values )", "needs MaxCount on every collection level"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxCount 4 , Key.MaxBytes 8 ] string=>int32[] groups )", "needs MaxCount on every collection level"},
         };
 
         for (const auto& [script, message] : cases) {
@@ -1357,8 +1387,8 @@ namespace TestManagedRemoteCall
         auto server_tags {ReadMetadataTags(rig.Outputs.at("TestPack.fometa-server"))};
 
         // The handler is resolved by name, so its source file never reaches either side
-        CHECK(std::ranges::count(client_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "In", "int32", "", "value", "Limits", "0", "0"}) == 1);
-        CHECK(std::ranges::count(server_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "Out", "int32", "", "value", "Limits", "0", "0"}) == 1);
+        CHECK(std::ranges::count(client_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "In", "int32", "", "value", "0"}) == 1);
+        CHECK(std::ranges::count(server_tags.at("RemoteCall"), vector<string> {"RefreshPanel", "cs", "Out", "int32", "", "value", "0"}) == 1);
     }
 
     SECTION("RejectsASharedPropertyTypedBySideOnlyFixedType")
@@ -1450,7 +1480,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     }
 
     constexpr uint16_t value_carrying_layout {5};
-    STATIC_REQUIRE(METADATA_FILE_VERSION == value_carrying_layout + 1);
+    STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
     vector<uint8_t> outdated_metadata {};
     auto writer {data_writer(outdated_metadata)};

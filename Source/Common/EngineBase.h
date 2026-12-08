@@ -196,6 +196,7 @@ public:
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace = false);
     void VerifyBindedRemoteCalls() const noexcept(false);
+    void VerifyInboundRemoteCallLimits() const;
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
     virtual void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept;
 
@@ -221,5 +222,11 @@ private:
     mutable random_generator _randomGenerator FO_TSA_GUARDED_BY(_randomGeneratorLocker) {};
     unordered_map<hstring, RemoteCallHandler> _inboundRemoteCallHandlers {};
 };
+
+// A setting-backed limit reads the receiving side's current value, which must be a positive integer
+auto ResolveRemoteCallLimit(const RemoteCallLimit& limit, const GlobalSettings& settings) -> size_t;
+auto ResolveRemoteCallArgLimits(const RemoteCallArgLimits& limits, const GlobalSettings& settings) -> RemoteCallArgBounds;
+// The largest legitimate body of a call, or none while the declared limits of some argument leave it unbounded
+auto GetRemoteCallMaxPayloadSize(const RemoteCallDesc& remote_call, const GlobalSettings& settings) -> optional<size_t>;
 
 FO_END_NAMESPACE

@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Экипировка в слот по одному общему правилу
-<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"5348b4b3743f138ac625ad4337382cdeb5ba2b57340d9c7bb375f673385bf683"} -->
+<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"2e6ebf7161deabfe5c435609477ddad43922fdf3b8eecaf8404fec4c54291555"} -->
 Игрок перетаскивает броню на слот брони. Интерфейс должен сразу знать, разрешено ли это, а сервер должен решить по-настоящему. Этот рецепт пишет правило один раз, компилирует его для обеих сторон, применяет в единственном серверном обработчике запроса и исправляет любое перемещение, обошедшее этот обработчик. Он же показывает факт движка, определяющий весь замысел: события, которое могло бы наложить вето на перемещение предмета до того, как оно произойдёт, нет.
 
 | Backend | Статус |
@@ -64,15 +64,15 @@ recipe_kind: primitive
 
 ### 1. Объявите слот, данные предмета и вызовы
 
-В enum движка есть `Inventory = 0`, `Main = 1` и `Outside = 255`. Скрипт может добавлять к нему значения; `Armor = 2` — третий слот. `EquipSlot` — задаваемое авторами свойство `Common`, поэтому обе стороны читают слот, к которому подходит предмет. Удалённые вызовы несут только идентификатор предмета и желаемый слот, а `MaxBytes 9` — это один `ident` плюс один байт enum:
+В enum движка есть `Inventory = 0`, `Main = 1` и `Outside = 255`. Скрипт может добавлять к нему значения; `Armor = 2` — третий слот. `EquipSlot` — задаваемое авторами свойство `Common`, поэтому обе стороны читают слот, к которому подходит предмет. Удалённые вызовы несут только идентификатор предмета и желаемый слот, поэтому каждое тело занимает ровно девять байт, один `ident` плюс один байт enum, и сервер выводит этот предел без объявленных ограничений:
 
 ```angelscript
 ///@ Enum CritterItemSlot Armor = 2
 
 ///@ Property Item Common CritterItemSlot EquipSlot
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9
-///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9
+///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 ```
 
 ### 2. Включите слот в конфигурации

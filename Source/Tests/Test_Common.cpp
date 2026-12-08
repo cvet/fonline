@@ -393,6 +393,89 @@ TEST_CASE("CommonRemoteCallWireSizes")
         unsupported.Name = "Unsupported";
         CHECK_THROWS_AS(GetRemoteCallSimpleValueMinWireSize(unsupported), NotSupportedException);
     }
+
+    SECTION("ArgumentsAreBoundedByFixedSizeOrDeclaredLimits")
+    {
+        BaseTypeDesc string_type {};
+        string_type.Name = "string";
+        string_type.IsString = true;
+
+        ComplexTypeDesc fixed_value {ComplexTypeKind::Simple, make_primitive("int32", sizeof(int32_t))};
+        ComplexTypeDesc string_value {ComplexTypeKind::Simple, string_type};
+        ComplexTypeDesc fixed_array {ComplexTypeKind::Array, make_primitive("int32", sizeof(int32_t))};
+        ComplexTypeDesc string_array {ComplexTypeKind::Array, string_type};
+        ComplexTypeDesc string_dict {ComplexTypeKind::Dict, string_type, make_primitive("int32", sizeof(int32_t))};
+        ComplexTypeDesc string_groups {ComplexTypeKind::DictOfArray, string_type, string_type};
+
+        RemoteCallArgLimits limits {};
+        CHECK(IsRemoteCallArgBounded(fixed_value, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_value, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(fixed_array, limits));
+
+        limits.Arg.MaxBytes.Value = 64;
+        CHECK(IsRemoteCallArgBounded(string_value, limits));
+        // A whole-argument size does not replace the count of a collection or the size of its items
+        CHECK_FALSE(IsRemoteCallArgBounded(fixed_array, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_array, limits));
+
+        limits.Arg.MaxCount.SettingName = "Coverage.MaxCount";
+        CHECK(IsRemoteCallArgBounded(fixed_array, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_array, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_dict, limits));
+
+        limits.Item.MaxBytes.Value = 16;
+        CHECK(IsRemoteCallArgBounded(string_array, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_dict, limits));
+
+        limits.Value.MaxBytes.Value = 16;
+        CHECK(IsRemoteCallArgBounded(string_dict, limits));
+        CHECK_FALSE(IsRemoteCallArgBounded(string_groups, limits));
+
+        limits.Key.MaxBytes.Value = 16;
+        CHECK_FALSE(IsRemoteCallArgBounded(string_groups, limits));
+
+        limits.Value.MaxCount.Value = 4;
+        CHECK(IsRemoteCallArgBounded(string_groups, limits));
+    }
+
+    SECTION("LimitSelectorsNameOnlyNodesTheTypeHas")
+    {
+        BaseTypeDesc string_type {};
+        string_type.Name = "string";
+        string_type.IsString = true;
+
+        BaseTypeDesc int_type {make_primitive("int32", sizeof(int32_t))};
+        ComplexTypeDesc fixed_value {ComplexTypeKind::Simple, int_type};
+        ComplexTypeDesc string_value {ComplexTypeKind::Simple, string_type};
+        ComplexTypeDesc fixed_array {ComplexTypeKind::Array, int_type};
+        ComplexTypeDesc string_array {ComplexTypeKind::Array, string_type};
+        ComplexTypeDesc string_keyed_dict {ComplexTypeKind::Dict, int_type, string_type};
+        ComplexTypeDesc string_groups {ComplexTypeKind::DictOfArray, string_type, string_type};
+
+        RemoteCallArgLimits limits {};
+        CHECK(FindRemoteCallLimit(limits, string_value, "MaxBytes") == &limits.Arg.MaxBytes);
+        CHECK_FALSE(FindRemoteCallLimit(limits, fixed_value, "MaxBytes"));
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_value, "MaxCount"));
+
+        // A whole collection of fixed-size items may still narrow its counted size
+        CHECK(FindRemoteCallLimit(limits, fixed_array, "MaxBytes") == &limits.Arg.MaxBytes);
+        CHECK(FindRemoteCallLimit(limits, fixed_array, "MaxCount") == &limits.Arg.MaxCount);
+        CHECK_FALSE(FindRemoteCallLimit(limits, fixed_array, "Item.MaxBytes"));
+        CHECK(FindRemoteCallLimit(limits, string_array, "Item.MaxBytes") == &limits.Item.MaxBytes);
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_array, "Value.MaxBytes"));
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_array, "Value.Item.MaxBytes"));
+
+        CHECK(FindRemoteCallLimit(limits, string_keyed_dict, "Key.MaxBytes") == &limits.Key.MaxBytes);
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_keyed_dict, "Value.MaxBytes"));
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_keyed_dict, "Value.MaxCount"));
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_keyed_dict, "Item.MaxBytes"));
+
+        CHECK(FindRemoteCallLimit(limits, string_groups, "Value.MaxBytes") == &limits.Value.MaxBytes);
+        CHECK(FindRemoteCallLimit(limits, string_groups, "Value.MaxCount") == &limits.Value.MaxCount);
+        CHECK(FindRemoteCallLimit(limits, string_groups, "Value.Item.MaxBytes") == &limits.Item.MaxBytes);
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_groups, "Item.MaxBytes"));
+        CHECK_FALSE(FindRemoteCallLimit(limits, string_groups, "MaxCollectionSize"));
+    }
 }
 
 TEST_CASE("SpriteDurationsRequireExactSerializedMilliseconds")

@@ -16,6 +16,7 @@ static void RegisterDynamicMetadataEvents(ptr<EngineMetadata> meta, const vector
 static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
 static void RegisterDynamicMetadataSettings(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
 static void RegisterDynamicMetadataMigrationRules(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data);
+static auto ParseRemoteCallLimit(string_view call_name, string_view arg_name, string_view token) -> RemoteCallLimit;
 static auto ReadMetadataHeader(data_reader& reader) -> string_view;
 static auto ReadMetadataSections(data_reader& reader) -> map<string_view, vector<vector<string_view>>>;
 
@@ -304,22 +305,37 @@ static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const v
     FO_TRACE_ZONE(Engine);
 
     for (const auto& tokens : engine_data) {
-        FO_VERIFY_AND_THROW(tokens.size() >= 6, "RemoteCall metadata record is missing call name, subsystem hint, direction or structural limits", tokens.size());
-        FO_VERIFY_AND_THROW(tokens[tokens.size() - 3] == "Limits", "RemoteCall metadata record must end with the structural limits triple", tokens[0], tokens[tokens.size() - 3]);
-        size_t args_end {tokens.size() - 3};
-        FO_VERIFY_AND_THROW((args_end - 3) % 3 == 0, "RemoteCall metadata arguments must be encoded as type/nullability/name triples", tokens[0], tokens[1], tokens[2], tokens.size());
+        FO_VERIFY_AND_THROW(tokens.size() >= 3, "RemoteCall metadata record is missing call name, subsystem hint or direction", tokens.size());
+        FO_VERIFY_AND_THROW(tokens[2] == "In" || tokens[2] == "Out", "RemoteCall metadata direction must be In or Out", tokens[0], tokens[2]);
         RemoteCallDesc remote_call {};
         remote_call.Name = meta->Hashes.to_hashed_string(tokens[0]);
         remote_call.SubsystemHint = tokens[1];
-        remote_call.MaxPayloadSize = numeric_cast<size_t>(strvex(tokens[tokens.size() - 2]).to_int64());
-        remote_call.MaxCollectionSize = numeric_cast<size_t>(strvex(tokens[tokens.size() - 1]).to_int64());
         bool inbound {tokens[2] == "In"};
 
-        for (size_t i {3}; i + 3 <= args_end; i += 3) {
+        // Each argument is type, nullability, name, then the count of its limits and a selector/value pair per limit
+        for (size_t i {3}; i < tokens.size();) {
+            FO_VERIFY_AND_THROW(tokens.size() - i >= 4, "RemoteCall metadata argument record is truncated", tokens[0], i, tokens.size());
+            optional<int64_t> limits_count {ParseRemoteCallLimitValue(tokens[i + 3])};
+            FO_VERIFY_AND_THROW(limits_count.has_value(), "RemoteCall metadata argument limit count is not a number", tokens[0], tokens[i + 2], tokens[i + 3]);
+            size_t limits_end {checked_add(i + 4, checked_mul(numeric_cast<size_t>(limits_count.value()), size_t {2}))};
+            FO_VERIFY_AND_THROW(limits_end <= tokens.size(), "RemoteCall metadata argument limits are truncated", tokens[0], tokens[i + 2], limits_count.value());
+
             auto arg_type {meta->ResolveComplexType(tokens[i])};
             bool arg_nullable {tokens[i + 1] == "?"};
             string arg_name {string(tokens[i + 2])};
+
+            RemoteCallArgLimits arg_limits {};
+
+            for (size_t j {i + 4}; j < limits_end; j += 2) {
+                nptr<RemoteCallLimit> limit {FindRemoteCallLimit(arg_limits, arg_type, tokens[j])};
+                FO_VERIFY_AND_THROW(limit, "RemoteCall metadata argument limit does not apply to the argument type", tokens[0], arg_name, tokens[j]);
+                FO_VERIFY_AND_THROW(limit->Value == 0 && limit->SettingName.empty(), "RemoteCall metadata argument limit is duplicated", tokens[0], arg_name, tokens[j]);
+                *limit = ParseRemoteCallLimit(tokens[0], arg_name, tokens[j + 1]);
+            }
+
             remote_call.Args.emplace_back(std::move(arg_name), std::move(arg_type), arg_nullable);
+            remote_call.ArgLimits.emplace_back(std::move(arg_limits));
+            i = limits_end;
         }
 
         if (inbound) {
@@ -329,6 +345,24 @@ static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const v
             meta->RegisterOutboundRemoteCall(std::move(remote_call));
         }
     }
+}
+
+// A limit token is a positive literal or the Group.Name setting the receiving side reads
+static auto ParseRemoteCallLimit(string_view call_name, string_view arg_name, string_view token) -> RemoteCallLimit
+{
+    RemoteCallLimit limit {};
+
+    if (optional<int64_t> value {ParseRemoteCallLimitValue(token)}; value.has_value()) {
+        FO_VERIFY_AND_THROW(value.value() != 0, "RemoteCall metadata limit must be positive", call_name, arg_name, token);
+        limit.Value = numeric_cast<size_t>(value.value());
+        return limit;
+    }
+
+    size_t dot_pos {token.find('.')};
+    FO_VERIFY_AND_THROW(dot_pos != string_view::npos && dot_pos != 0 && dot_pos + 1 != token.size(), "RemoteCall metadata limit must be a positive integer or a Group.Name setting", call_name, arg_name, token);
+    limit.SettingName = token;
+
+    return limit;
 }
 
 static void RegisterDynamicMetadataSettings(ptr<EngineMetadata> meta, const vector<vector<string_view>>& engine_data)

@@ -1383,9 +1383,59 @@ void MetadataBaker::ParseEvent(TagsParsingContext& ctx) const
     ctx.ResultTags[METADATA_EVENT_SECTION] = std::move(result_tag_event);
 }
 
+// A Setting tag names its setting by the tokens after its type; dots between them are optional
+static auto JoinSettingNameTokens(span<const string_view> tokens) -> string
+{
+    string name {};
+
+    for (string_view token : tokens) {
+        if (token == ".") {
+            if (!name.empty() && name.back() != '.') {
+                name += '.';
+            }
+
+            continue;
+        }
+
+        if (!name.empty() && name.back() != '.') {
+            name += '.';
+        }
+
+        name += token;
+    }
+
+    return name;
+}
+
+// Engine settings are fixed at compile time, so only their declared type tells an integer from anything else
+static auto FindEngineSettingIsInteger(string_view name) -> optional<bool>
+{
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#define SETTING(type, group, setting_name, ...) \
+    if (name == SettingNames::group##_##setting_name) { \
+        return std::is_integral_v<type> && !std::is_same_v<type, bool>; \
+    }
+#include "Settings.inc"
+#undef SETTING
+#undef SETTING_GROUP
+#undef SETTING_GROUP_END
+
+    return std::nullopt;
+}
+
 void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
 {
     FO_TRACE_ZONE(Baking);
+
+    // A limit may name a game setting declared on any target; the receiving side must be able to read it
+    unordered_map<string, pair<string_view, string_view>> game_settings {};
+
+    for (const auto& tag_desc : ctx.CodeGenTags[METADATA_SETTING_SECTION]) {
+        if (tag_desc.Tokens.size() >= 3) {
+            game_settings.emplace(JoinSettingNameTokens(span(tag_desc.Tokens).subspan(2)), pair {tag_desc.Tokens[0], tag_desc.Tokens[1]});
+        }
+    }
 
     vector<vector<string>> result_tag_remote_call {};
 
@@ -1409,9 +1459,6 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
             throw MetadataBakerException("Invalid RemoteCall codegen tag: expected '(' after remote call name", tag_desc.SourceFile, tag_desc.LineNumber);
         }
 
-        RemoteCallDesc recote_call_desc {};
-        recote_call_desc.Name = ctx.Meta.Hashes.to_hashed_string(remote_call_name);
-
         // A managed handler is found by name, so only its backend reaches the metadata; an AngelScript handler lives
         // in the namespace its file names
         string source_file_name {strvex(tag_desc.SourceFile).extract_file_name()};
@@ -1422,17 +1469,118 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
         tag_tokens.emplace_back(subsystem_hint);
         tag_tokens.emplace_back(inbound ? "In" : "Out");
 
-        size_t max_payload_size {0};
-        size_t max_collection_size {0};
-        bool has_max_payload_size {false};
-        bool has_max_collection_size {false};
+        auto parse_limit_value {[&](string_view option, size_t& cur_token) -> string {
+            size_t value_begin {cur_token};
+
+            while (cur_token < tokens.size() && tokens[cur_token] != "," && tokens[cur_token] != "]") {
+                cur_token++;
+            }
+
+            span<const string_view> value_tokens {span(tokens).subspan(value_begin, cur_token - value_begin)};
+
+            if (value_tokens.empty()) {
+                throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit requires a positive integer or a Group.Name setting", tag_desc.SourceFile, tag_desc.LineNumber, option);
+            }
+
+            if (optional<int64_t> literal {value_tokens.size() == 1 ? ParseRemoteCallLimitValue(value_tokens[0]) : std::nullopt}; literal.has_value()) {
+                if (literal.value() == 0) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit must be positive, omit it to leave the argument unbounded", tag_desc.SourceFile, tag_desc.LineNumber, option);
+                }
+
+                return string(value_tokens[0]);
+            }
+
+            bool setting_form {value_tokens.size() >= 3 && value_tokens.size() % 2 == 1};
+
+            for (size_t i {0}; setting_form && i < value_tokens.size(); i++) {
+                bool is_dot {value_tokens[i] == "."};
+                char first_char {value_tokens[i].empty() ? '\0' : value_tokens[i].front()};
+                bool is_name {(first_char >= 'A' && first_char <= 'Z') || (first_char >= 'a' && first_char <= 'z') || first_char == '_'};
+                setting_form = i % 2 == 1 ? is_dot : is_name;
+            }
+
+            if (!setting_form) {
+                throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit requires a positive integer or a Group.Name setting", tag_desc.SourceFile, tag_desc.LineNumber, option, strex(" ").join(value_tokens).str());
+            }
+
+            string setting_name {JoinSettingNameTokens(value_tokens)};
+
+            if (optional<bool> engine_integer {FindEngineSettingIsInteger(setting_name)}; engine_integer.has_value()) {
+                if (!engine_integer.value()) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting must have an integer type", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name);
+                }
+            }
+            else if (auto it {game_settings.find(setting_name)}; it != game_settings.end()) {
+                auto [setting_target, setting_type] {it->second};
+
+                if (!ctx.Meta.IsValidBaseType(setting_type) || !ctx.Meta.GetBaseType(setting_type).IsInt) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting must have an integer type", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name, setting_type);
+                }
+                if (setting_target != "Common" && setting_target != target) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting is not available on the receiving side", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name, setting_target, target);
+                }
+            }
+            else {
+                throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit names an unknown setting", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name);
+            }
+
+            // The configuration this bake uses must already hold a usable value; runtime profiles are checked at startup
+            if (auto setting_value {_context->GetSettings()->FindSettingValue(setting_name)}; setting_value) {
+                optional<int64_t> value {ParseRemoteCallLimitValue(*setting_value)};
+
+                if (!value.has_value() || value.value() == 0) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting must hold a positive integer", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name, *setting_value);
+                }
+            }
+
+            return setting_name;
+        }};
 
         size_t cur_token {3};
+        string_view unbounded_arg_name {};
 
         while (true) {
             if (cur_token == 3 && tokens[cur_token] == ")") {
                 cur_token++;
                 break;
+            }
+
+            // Selector and value text of each declared limit, in declaration order
+            vector<pair<string, string>> declared_limits {};
+
+            if (cur_token < tokens.size() && tokens[cur_token] == "[") {
+                cur_token++;
+
+                while (true) {
+                    if (cur_token == tokens.size()) {
+                        throw MetadataBakerException("Invalid RemoteCall codegen tag: expected argument limit before ']'", tag_desc.SourceFile, tag_desc.LineNumber);
+                    }
+
+                    string selector {tokens[cur_token++]};
+
+                    while (cur_token + 1 < tokens.size() && tokens[cur_token] == ".") {
+                        selector += strex(".{}", tokens[cur_token + 1]).str();
+                        cur_token += 2;
+                    }
+
+                    if (std::ranges::find(REMOTE_CALL_LIMIT_SELECTORS, selector) == REMOTE_CALL_LIMIT_SELECTORS.end()) {
+                        throw MetadataBakerException("Invalid RemoteCall codegen tag: unknown argument limit, expected MaxBytes or MaxCount, optionally after Key., Value., Item. or Value.Item.", tag_desc.SourceFile, tag_desc.LineNumber, selector);
+                    }
+                    if (std::ranges::any_of(declared_limits, [&](const auto& limit) { return limit.first == selector; })) {
+                        throw MetadataBakerException("Invalid RemoteCall codegen tag: duplicate argument limit", tag_desc.SourceFile, tag_desc.LineNumber, selector);
+                    }
+
+                    string value {parse_limit_value(selector, cur_token)};
+                    declared_limits.emplace_back(std::move(selector), std::move(value));
+
+                    if (cur_token == tokens.size()) {
+                        throw MetadataBakerException("Invalid RemoteCall codegen tag: expected ',' or ']' after argument limit", tag_desc.SourceFile, tag_desc.LineNumber);
+                    }
+
+                    if (tokens[cur_token++] == "]") {
+                        break;
+                    }
+                }
             }
 
             ComplexTypeDesc type {};
@@ -1462,8 +1610,39 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
 
             auto name {tokens[cur_token]};
             tag_tokens.emplace_back(name);
-            recote_call_desc.Args.emplace_back(string(name), std::move(type), nullable);
             cur_token++;
+
+            RemoteCallArgLimits arg_limits {};
+
+            for (const auto& [selector, value] : declared_limits) {
+                nptr<RemoteCallLimit> limit {FindRemoteCallLimit(arg_limits, type, selector)};
+
+                if (!limit) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit names no value of variable size or collection in the argument type", tag_desc.SourceFile, tag_desc.LineNumber, name, selector);
+                }
+
+                if (optional<int64_t> literal {ParseRemoteCallLimitValue(value)}; literal.has_value()) {
+                    limit->Value = numeric_cast<size_t>(literal.value());
+                }
+                else {
+                    limit->SettingName = value;
+                }
+            }
+
+            if (unbounded_arg_name.empty() && !IsRemoteCallArgBounded(type, arg_limits)) {
+                unbounded_arg_name = name;
+            }
+
+            tag_tokens.emplace_back(strex("{}", declared_limits.size()).str());
+
+            for (string_view selector : REMOTE_CALL_LIMIT_SELECTORS) {
+                for (auto& [declared_selector, value] : declared_limits) {
+                    if (declared_selector == selector) {
+                        tag_tokens.emplace_back(std::move(declared_selector));
+                        tag_tokens.emplace_back(std::move(value));
+                    }
+                }
+            }
 
             if (cur_token == tokens.size() || (tokens[cur_token] != "," && tokens[cur_token] != ")")) {
                 throw MetadataBakerException("Invalid RemoteCall codegen tag: expected ')' or ',' after arg", tag_desc.SourceFile, tag_desc.LineNumber);
@@ -1474,56 +1653,15 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
             }
         }
 
-        while (cur_token < tokens.size()) {
-            string_view option {tokens[cur_token++]};
-
-            if (cur_token == tokens.size() || (!strvex(tokens[cur_token]).is_number() && tokens[cur_token] != "-")) {
-                throw MetadataBakerException("Invalid RemoteCall codegen tag: structural limit requires a non-negative integer value", tag_desc.SourceFile, tag_desc.LineNumber, option);
-            }
-
-            int64_t value {};
-
-            if (tokens[cur_token] == "-") {
-                cur_token++;
-
-                if (cur_token == tokens.size() || !strvex(tokens[cur_token]).is_number()) {
-                    throw MetadataBakerException("Invalid RemoteCall codegen tag: structural limit requires a non-negative integer value", tag_desc.SourceFile, tag_desc.LineNumber, option);
-                }
-
-                value = -strvex(tokens[cur_token++]).to_int64();
-            }
-            else {
-                value = strvex(tokens[cur_token++]).to_int64();
-            }
-
-            if (value < 0) {
-                throw MetadataBakerException("Invalid RemoteCall codegen tag: structural limit must not be negative", tag_desc.SourceFile, tag_desc.LineNumber, option, value);
-            }
-
-            if (option == "MaxBytes") {
-                if (has_max_payload_size) {
-                    throw MetadataBakerException("Invalid RemoteCall codegen tag: duplicate MaxBytes option", tag_desc.SourceFile, tag_desc.LineNumber);
-                }
-
-                max_payload_size = numeric_cast<size_t>(value);
-                has_max_payload_size = true;
-            }
-            else if (option == "MaxCollectionSize") {
-                if (has_max_collection_size) {
-                    throw MetadataBakerException("Invalid RemoteCall codegen tag: duplicate MaxCollectionSize option", tag_desc.SourceFile, tag_desc.LineNumber);
-                }
-
-                max_collection_size = numeric_cast<size_t>(value);
-                has_max_collection_size = true;
-            }
-            else {
-                throw MetadataBakerException("Invalid RemoteCall codegen tag: unknown structural limit", tag_desc.SourceFile, tag_desc.LineNumber, option);
-            }
+        // Limits once followed the closing parenthesis and bounded the whole call; each argument now declares its own
+        if (cur_token != tokens.size()) {
+            throw MetadataBakerException("Invalid RemoteCall codegen tag: unexpected tokens after ')', declare limits per argument as [MaxCount N, Item.MaxBytes N] before its type", tag_desc.SourceFile, tag_desc.LineNumber, tokens[cur_token]);
         }
 
-        tag_tokens.emplace_back("Limits");
-        tag_tokens.emplace_back(strex("{}", max_payload_size).str());
-        tag_tokens.emplace_back(strex("{}", max_collection_size).str());
+        // Every call a client sends must have a bounded body, so the server never accepts input it cannot size up front
+        if (target == "Server" && !unbounded_arg_name.empty()) {
+            throw MetadataBakerException("Invalid RemoteCall codegen tag: a Server remote call needs MaxCount on every collection level and MaxBytes on every string or ref-type value, such as [MaxCount N, Item.MaxBytes N] string[]", tag_desc.SourceFile, tag_desc.LineNumber, remote_call_name, unbounded_arg_name);
+        }
 
         result_tag_remote_call.emplace_back(std::move(tag_tokens));
     }
@@ -1553,25 +1691,7 @@ void MetadataBaker::ParseSetting(TagsParsingContext& ctx) const
         }
 
         auto type_str {tag_desc.Tokens[1]};
-        string raw_name {};
-
-        for (size_t i {2}; i < tag_desc.Tokens.size(); i++) {
-            auto token {tag_desc.Tokens[i]};
-
-            if (token == ".") {
-                if (!raw_name.empty() && raw_name.back() != '.') {
-                    raw_name += '.';
-                }
-
-                continue;
-            }
-
-            if (!raw_name.empty() && raw_name.back() != '.') {
-                raw_name += '.';
-            }
-
-            raw_name += token;
-        }
+        string raw_name {JoinSettingNameTokens(span(tag_desc.Tokens).subspan(2))};
 
         // A setting is named by its group, so the tag carries the whole name and nothing here guesses the
         // group from a bare one - that guess is what made a short name global across every group

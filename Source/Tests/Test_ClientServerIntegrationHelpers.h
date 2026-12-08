@@ -1008,13 +1008,13 @@ namespace ClientServerIntegrationClient
                 }},
             {"RemoteCall",
                 {
-                    {"UnitTestLogin", "ClientServerIntegrationServer.fos", "In", "Limits", "0", "0"},
-                    {"UnitTestWorldStep", "ClientServerIntegrationServer.fos", "In", "int32", "", "step", "Limits", "0", "0"},
-                    {"UnitTestClientPing", "ClientServerIntegrationServer.fos", "Out", "int32", "", "value", "Limits", "0", "0"},
+                    {"UnitTestLogin", "ClientServerIntegrationServer.fos", "In"},
+                    {"UnitTestWorldStep", "ClientServerIntegrationServer.fos", "In", "int32", "", "step", "0"},
+                    {"UnitTestClientPing", "ClientServerIntegrationServer.fos", "Out", "int32", "", "value", "0"},
                     // One call per direction carrying every wire-representable argument shape, so the
                     // marshalling walks each type's own branch on both sides
-                    {"UnitTestEveryArgToServer", "ClientServerIntegrationServer.fos", "In", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
-                    {"UnitTestEveryArgToClient", "ClientServerIntegrationServer.fos", "Out", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
+                    {"UnitTestEveryArgToServer", "ClientServerIntegrationServer.fos", "In", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
+                    {"UnitTestEveryArgToClient", "ClientServerIntegrationServer.fos", "Out", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
                 }},
         })};
 
@@ -1073,11 +1073,11 @@ namespace ClientServerIntegrationClient
                 }},
             {"RemoteCall",
                 {
-                    {"UnitTestLogin", "ClientServerIntegrationClient.fos", "Out", "Limits", "0", "0"},
-                    {"UnitTestWorldStep", "ClientServerIntegrationClient.fos", "Out", "int32", "", "step", "Limits", "0", "0"},
-                    {"UnitTestClientPing", "ClientServerIntegrationClient.fos", "In", "int32", "", "value", "Limits", "0", "0"},
-                    {"UnitTestEveryArgToServer", "ClientServerIntegrationClient.fos", "Out", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
-                    {"UnitTestEveryArgToClient", "ClientServerIntegrationClient.fos", "In", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
+                    {"UnitTestLogin", "ClientServerIntegrationClient.fos", "Out"},
+                    {"UnitTestWorldStep", "ClientServerIntegrationClient.fos", "Out", "int32", "", "step", "0"},
+                    {"UnitTestClientPing", "ClientServerIntegrationClient.fos", "In", "int32", "", "value", "0"},
+                    {"UnitTestEveryArgToServer", "ClientServerIntegrationClient.fos", "Out", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
+                    {"UnitTestEveryArgToClient", "ClientServerIntegrationClient.fos", "In", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
                 }},
         })};
 
