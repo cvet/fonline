@@ -7,12 +7,27 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"75f6e30f91c13fbe255a872541c623da8e5be1575db0eddb0b572f909c5e30e9"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"28bcc40a2c020aa4bef09fe571ab80b4b4614fd7657018615bf796c7a91a2745"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-07
+## Current - 2026-12-08
+
+### Изменено
+
+- Провайдер SQLite в `Server.DbStorage` называется `SQLite` вместо `DbSQLite`, как и `JSON`, `Mongo` и `Memory`: файловая база SQLite настраивается как `SQLite <directory>`. `DbSQLite <directory>` больше не распознаётся и завершается ошибкой `Wrong storage options`.
+
+### Исправлено
+
+- Учётные данные MongoDB больше не попадают в стартовую диагностику. `Server.DbStorage` содержит всю строку подключения (`Mongo mongodb://user:password@host/... <database>`), и её могли напечатать три пути: журнал переопределений командной строки писал `Set Server.DbStorage to <value>`, `ConnectToDataBase` журналировал первое слово любого значения как провайдер и помещал всё значение в исключение `Wrong storage options`, а `DbMongo` копировал в `DbMongo Failed to parse URI` сообщение драйвера о разборе, которое может цитировать хост и значения параметров. `Common.SecretSettingTokens` теперь включает `dbstorage`, а `GlobalSettings::IsSecretSettingName` маскирует `Server.DbStorage`, даже если проект заменяет этот список. `ConnectToDataBase` журналирует только известные имена провайдеров `JSON`, `SQLite`, `Mongo` и `Memory` и бросает `Wrong storage options` без значения. Ошибка разбора URI Mongo несёт только домен и код ошибки драйвера. Юнит-тесты проводят canary-учётные данные через каждый путь и проверяют, что они не попадают ни в журнал, ни в сообщение исключения.
+
+### Миграция
+
+- Замените `DbSQLite <directory>` на `SQLite <directory>` в каждом значении `Server.DbStorage`: в конфигах, sub-config, командных строках и запусках тестов и инструментов. Каталог хранилища и его `Storage.sqlite` остаются как есть и не требуют преобразования.
+- Маскирование не требует миграции. Проект, который задаёт собственный `Common.SecretSettingTokens`, сохраняет маскирование `Server.DbStorage`, не перечисляя его. Отклонённую строку хранилища диагностируйте по её настроенному значению, а не по журналу; ошибка разбора URI Mongo сообщает домен и код ошибки libmongoc.
+
+## 2026.1.203-dev - 2026-12-07
 
 ### Исправлено
 

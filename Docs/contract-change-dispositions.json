@@ -19080,6 +19080,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-07 (version 2026.1.199-dev), sections Added, Changed, Removed and Migration.",
       "compatibility": "Existing FOFRM inputs keep their meaning and baked output. Descriptors with DirAngle sections need a rebake with matching binaries under marker 0 0 96.",
       "owner": "Engine image baker maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.079b965a95633bbc",
+      "baseline_contract_sha256": "dd0f5b7d69f209adc9c870b85436558b4b72ebe392b9c224524d6da311759916",
+      "current_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "classification": "compatible",
+      "rationale": "The default Common.SecretSettingTokens list gains dbstorage so that the command-line override log masks Server.DbStorage, whose value carries the MongoDB connection string with its credentials. The setting keeps its name, type and meaning, and only a log line changes.",
+      "migration": "No conversion is required. A project that replaces the list keeps its own entries, and Server.DbStorage stays masked regardless; see the Migration section of the current changelog entry.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-08 (version 2026.1.204-dev), sections Fixed and Migration.",
+      "compatibility": "Settings values, saved data and the wire protocol are unchanged. Only command-line override log lines for names containing dbstorage now show *** instead of the value.",
+      "owner": "Engine settings maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.7aead1101fbc4281",
+      "baseline_contract_sha256": "dd0f5b7d69f209adc9c870b85436558b4b72ebe392b9c224524d6da311759916",
+      "current_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "classification": "compatible",
+      "rationale": "Server.DbStorage is now reported as redacted by default because GlobalSettings::IsSecretSettingName masks it unconditionally: its value is the full database connection string, including MongoDB credentials.",
+      "migration": "No conversion is required; the setting is read and applied as before. Diagnose a rejected storage string from its configured value rather than from the log.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-08 (version 2026.1.204-dev), sections Fixed and Migration.",
+      "compatibility": "The setting value, its default and its application are unchanged; only its command-line override log line is masked.",
+      "owner": "Engine settings maintainers"
     }
   ]
 }
