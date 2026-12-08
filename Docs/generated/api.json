@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2684,
-      "inventory_sha256": "9bd6e864f1407b4c0cae901eabc5cfeb8598c2e77943213bab26d4583858e361",
+      "symbol_count": 2686,
+      "inventory_sha256": "20d84ff209a37199bda7d379c3074ebbed87f5b66ace73e646f1c7991215a751",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2684,
+    "symbol_count": 2686,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 777,
       "event": 119,
-      "method": 1076,
+      "method": 1078,
       "migration-rule": 27,
       "property": 138,
       "ref-field": 43,
@@ -89,21 +89,21 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2683,
+      "experimental": 2685,
       "internal": 1
     },
-    "explicit_contract_declaration_count": 8,
-    "explicit_contract_symbol_count": 2684,
+    "explicit_contract_declaration_count": 10,
+    "explicit_contract_symbol_count": 2686,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2683,
+      "experimental": 2685,
       "internal": 1
     },
-    "described_symbol_count": 2684,
+    "described_symbol_count": 2686,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
-    "contract_source_file_count": 6
+    "contract_source_file_count": 7
   },
   "metadata_source_files": [
     "Source/Client/Client.h",
@@ -49812,7 +49812,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 256
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -49852,7 +49852,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 235
+        "line": 263
       },
       "contract": {
         "explicit": true,
@@ -49932,7 +49932,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 219
+        "line": 247
       },
       "contract": {
         "explicit": true,
@@ -50169,7 +50169,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 199
+        "line": 227
       },
       "contract": {
         "explicit": true,
@@ -50249,7 +50249,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 210
+        "line": 238
       },
       "contract": {
         "explicit": true,
@@ -50366,7 +50366,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientItemScriptMethods.cpp",
-        "line": 247
+        "line": 275
       },
       "contract": {
         "explicit": true,
@@ -50484,6 +50484,102 @@
       "arguments": [
         {
           "name": "normalizedPhase",
+          "type": "float32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Item.SetAnimSpeed",
+      "family_id": "script.method.client.Item.SetAnimSpeed",
+      "kind": "method",
+      "name": "SetAnimSpeed",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Item",
+      "signature": "void Item.SetAnimSpeed(float32 speed)",
+      "description": "Sets the playback rate multiplier of a map item's sprite animation, kept across picture changes; 1 is the authored rate, 0 holds the pose; does nothing for items outside the map view",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.205-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientItemScriptMethods.cpp",
+        "line": 200
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.client.Item.SetAnimSpeed",
+        "source": {
+          "path": "Source/Scripting/ClientItemScriptMethods.cpp",
+          "line": 198
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Item"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "speed",
+          "type": "float32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Item.SetAnimWeight",
+      "family_id": "script.method.client.Item.SetAnimWeight",
+      "kind": "method",
+      "name": "SetAnimWeight",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Item",
+      "signature": "void Item.SetAnimWeight(float32 weight)",
+      "description": "Sets the 0..1 share of a map item's skeletal animation pose over its rest pose, kept across picture changes; sprites without a rest pose ignore it; does nothing for items outside the map view",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.205-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientItemScriptMethods.cpp",
+        "line": 214
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.client.Item.SetAnimWeight",
+        "source": {
+          "path": "Source/Scripting/ClientItemScriptMethods.cpp",
+          "line": 212
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Item"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "weight",
           "type": "float32",
           "nullable": false,
           "by_reference": false,
