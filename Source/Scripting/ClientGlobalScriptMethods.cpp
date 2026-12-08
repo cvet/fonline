@@ -2286,157 +2286,171 @@ FO_SCRIPT_API void Client_Game_SetScreenKeyboard(ptr<ClientEngine> client, bool 
     client->SprMngr.GetInput()->SetScreenKeyboardEnabled(enabled);
 }
 
-#if FO_HAVE_AI_CONTROL
-static auto GetAiControlListener(ptr<ClientEngine> client) -> ptr<AiControlListener>
+#if FO_HAVE_AGENT_CLIENT
+static auto GetClientAgentHost(ptr<ClientEngine> client) -> ptr<AgentHost>
 {
-    auto listener {client->GetAiControl()};
+    auto host {client->GetAgentHost()};
 
-    if (!listener) {
-        throw AiControlException("AiControl listener is already released by client shutdown");
+    if (!host) {
+        throw AgentInterfaceException("Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown");
     }
 
-    return listener;
+    return host;
 }
 #endif
 
-// Returns whether this build compiled the development AiControl listener (FO_AI_CONTROL on a desktop platform)
+// Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set
 ///@ ExportMethod GlobalGetter
-FO_SCRIPT_API bool Client_Game_AiControlAvailable(ptr<ClientEngine> client)
+FO_SCRIPT_API bool Client_Game_AgentAvailable(ptr<ClientEngine> client)
 {
-    ignore_unused(client);
-
-#if FO_HAVE_AI_CONTROL
-    return true;
-#else
-    return false;
-#endif
-}
-
-// Starts the AiControl listener with project-supplied endpoint, token and bounds; throws when the build excludes it, it already runs, or the configuration is unsafe
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlStart(ptr<ClientEngine> client, string_view host, int32_t port, string_view token, int32_t maxQueuedCommands, int32_t maxEvents)
-{
-#if FO_HAVE_AI_CONTROL
-    if (port <= 0 || port > std::numeric_limits<uint16_t>::max()) {
-        throw AiControlException("Invalid AiControl port", port);
-    }
-
-    AiControlListenerConfig config {};
-    config.Host = string {host};
-    config.Port = numeric_cast<uint16_t>(port);
-    config.Token = string {token};
-    config.MaxQueuedCommands = maxQueuedCommands;
-    config.MaxEvents = maxEvents;
-
-    GetAiControlListener(client)->Start(config);
-#else
-    ignore_unused(client, host, port, token, maxQueuedCommands, maxEvents);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Stops the AiControl listener, closes its connection and fails still queued commands; does nothing when it is not running
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlStop(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    if (auto listener {client->GetAiControl()}) {
-        listener->Stop();
-    }
-#else
-    ignore_unused(client);
-#endif
-}
-
-// Returns whether the AiControl listener thread is accepting connections
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Game_AiControlIsRunning(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    auto listener {client->GetAiControl()};
-    return listener && listener->IsRunning();
+#if FO_HAVE_AGENT_CLIENT
+    return !!client->GetAgentHost();
 #else
     ignore_unused(client);
     return false;
 #endif
 }
 
-// Takes the next queued command when no native handler claims it and returns false otherwise; claimed commands run in the per-frame dispatch before OnLoop, outside script calls; paramsJson keeps the complete act params object
+// Registers a project tool; the handler runs on the client loop with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later
 ///@ ExportMethod
-FO_SCRIPT_API bool Client_Game_AiControlPullCommand(ptr<ClientEngine> client, uint32_t& commandSeq, string& type, ident_t& targetId, ident_t& itemId, ident_t& auxId, int32_t& x, int32_t& y, int32_t& screenX, int32_t& screenY, int32_t& intArg, string& stringArg, bool& append, string& paramsJson)
+FO_SCRIPT_API void Client_Game_AgentRegisterTool(ptr<ClientEngine> client, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler)
 {
-    AiControlCommand command {};
+#if FO_HAVE_AGENT_CLIENT
+    auto host {GetClientAgentHost(client)};
+    AgentToolDesc desc {ParseAgentToolDesc(name, descriptorJson, AgentExecution::MainLoop)};
+    auto script_handler {safe_alloc::make_shared<ScriptFunc<void, uint64_t, string>>(std::move(handler))};
 
-#if FO_HAVE_AI_CONTROL
-    auto listener {client->GetAiControl()};
-    bool pulled {listener && listener->TryPullCommand(command)};
+    host->RegisterTool(std::move(desc), [script_handler](const AgentCall& call) mutable -> optional<AgentToolResult> {
+        // A failed handler has already reported its exception; an operation it completed before failing stays as completed
+        if (!script_handler->Call(call.OperationId, call.ArgumentsJson)) {
+            return AgentToolResult {.Success = false, .ResultJson = {}, .Error = "Script tool handler failed"};
+        }
+
+        return std::nullopt;
+    });
+#else
+    ignore_unused(client, name, descriptorJson, handler);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Declares a project resource readable through resources/read; its content comes from AgentPublishResource
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentRegisterResource(ptr<ClientEngine> client, string_view uri, string_view descriptorJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->RegisterResource(ParseAgentResourceDesc(uri, descriptorJson));
+#else
+    ignore_unused(client, uri, descriptorJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Replaces the content of a registered resource with a complete JSON document
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentPublishResource(ptr<ClientEngine> client, string_view uri, string_view json)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->PublishResource(uri, json);
+#else
+    ignore_unused(client, uri, json);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Appends one event with a project topic and JSON data to the bounded event history
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, string_view dataJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->PushEvent(topic, dataJson);
+#else
+    ignore_unused(client, topic, dataJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Reports the progress of a running operation as a fraction from 0 to 1 with a short message
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->ReportProgress(operationId, progress, message);
+#else
+    ignore_unused(client, operationId, progress, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Completes a running operation successfully with any JSON value as its result; empty text means null
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->CompleteOperation(operationId, AgentToolResult {.Success = true, .ResultJson = string {resultJson}, .Error = {}});
+#else
+    ignore_unused(client, operationId, resultJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Fails a running operation with an error message for the agent
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->CompleteOperation(operationId, AgentToolResult {.Success = false, .ResultJson = {}, .Error = string {error}});
+#else
+    ignore_unused(client, operationId, error);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->IsCancelRequested(operationId);
+#else
+    ignore_unused(client, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun
+///@ ExportMethod
+FO_SCRIPT_API string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->GetCallInfoJson(operationId);
+#else
+    ignore_unused(client, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->SetReady(ready, detail);
+#else
+    ignore_unused(client, ready, detail);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns the host status object served by app.status as JSON text
+///@ ExportMethod
+FO_SCRIPT_API string Client_Game_AgentGetStatus(ptr<ClientEngine> client)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->GetStatusJson();
 #else
     ignore_unused(client);
-    bool pulled {false};
-#endif
-
-    commandSeq = command.Seq;
-    type = std::move(command.Type);
-    targetId = command.TargetId;
-    itemId = command.ItemId;
-    auxId = command.AuxId;
-    x = command.X;
-    y = command.Y;
-    screenX = command.ScreenX;
-    screenY = command.ScreenY;
-    intArg = command.IntArg;
-    stringArg = std::move(command.StringArg);
-    append = command.Append;
-    paramsJson = std::move(command.ParamsJson);
-
-    return pulled;
-}
-
-// Replaces the published observation with a complete JSON object snapshot; throws for invalid JSON, a non-object or an oversized snapshot
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlSetObservation(ptr<ClientEngine> client, string_view observationJson)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->SetObservation(observationJson);
-#else
-    ignore_unused(client, observationJson);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Appends one project event object to the bounded AiControl event history
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlPushEvent(ptr<ClientEngine> client, string_view eventJson)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->PushEvent(eventJson);
-#else
-    ignore_unused(client, eventJson);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Appends the terminal command_completed event for a pulled command
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlCompleteCommand(ptr<ClientEngine> client, uint32_t commandSeq, bool success, string_view message)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->CompleteCommand(commandSeq, success, message);
-#else
-    ignore_unused(client, commandSeq, success, message);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Returns the listener status object served by the status method as JSON text
-///@ ExportMethod
-FO_SCRIPT_API string Client_Game_AiControlGetStatus(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    return GetAiControlListener(client)->GetStatusJson();
-#else
-    ignore_unused(client);
-    throw AiControlException("AiControl listener is not compiled into this build");
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
 #endif
 }
 

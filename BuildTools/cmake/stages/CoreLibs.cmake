@@ -49,6 +49,12 @@ if(FO_BUILD_COMMON_LIB)
         LINK_LIBS EssentialsLib ${FO_COMMON_SYSTEM_LIBS} ${FO_COMMON_LIBS})
 
     TargetIncludeDirectories(CommonLib PUBLIC "${FO_ENGINE_ROOT}/Source/Scripting/AngelScript")
+
+    if(FO_HAVE_AGENT_INTERFACE)
+        AddCoreStaticLibrary(AgentLib FO_AGENT_SOURCE
+            APPEND_TO_GROUP FO_CORE_LIBS_GROUP
+            LINK_LIBS CommonLib)
+    endif()
 endif()
 
 if(FO_ANGELSCRIPT_SCRIPTING)
@@ -99,13 +105,13 @@ endif()
 if(FO_BUILD_CLIENT_LIB)
     AddCoreStaticLibrary(ClientLib FO_CLIENT_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS CommonLib ${FO_CLIENT_SYSTEM_LIBS} ${FO_CLIENT_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting>)
+        LINK_LIBS CommonLib ${FO_CLIENT_SYSTEM_LIBS} ${FO_CLIENT_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_CLIENT}>:AgentLib>)
 endif()
 
 if(FO_BUILD_SERVER_LIB)
     AddCoreStaticLibrary(ServerLib FO_SERVER_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS CommonLib ${FO_SERVER_SYSTEM_LIBS} ${FO_SERVER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting>)
+        LINK_LIBS CommonLib ${FO_SERVER_SYSTEM_LIBS} ${FO_SERVER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_SERVER}>:AgentLib>)
 endif()
 
 if(FO_BUILD_MAPPER_LIB)
@@ -129,5 +135,5 @@ endif()
 if(FO_BUILD_BAKER_LIB)
     AddCoreStaticLibrary(BakerLib FO_BAKER_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS ClientLib CommonLib ${FO_BAKER_SYSTEM_LIBS} ${FO_BAKER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting>)
+        LINK_LIBS ClientLib CommonLib ${FO_BAKER_SYSTEM_LIBS} ${FO_BAKER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_BAKER}>:AgentLib>)
 endif()

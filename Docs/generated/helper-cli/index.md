@@ -23,8 +23,8 @@ Continue with the [canonical reference](../../en/reference/helper-cli/index.md).
 <a id="entry-helper-cli-gameplay-test-runner-b34ed8deb4"></a>
 - [`entry-helper-cli-gameplay-test-runner-b34ed8deb4`](../../en/reference/helper-cli/index.md#entry-helper-cli-gameplay-test-runner-b34ed8deb4)
 
-<a id="entry-helper-cli-ai-control-client-35184e9731"></a>
-- [`entry-helper-cli-ai-control-client-35184e9731`](../../en/reference/helper-cli/index.md#entry-helper-cli-ai-control-client-35184e9731)
+<a id="entry-helper-cli-agent-client-a9efd3483a"></a>
+- [`entry-helper-cli-agent-client-a9efd3483a`](../../en/reference/helper-cli/index.md#entry-helper-cli-agent-client-a9efd3483a)
 
 <a id="entry-helper-cli-format-content-55dd5b4af8"></a>
 - [`entry-helper-cli-format-content-55dd5b4af8`](../../en/reference/helper-cli/index.md#entry-helper-cli-format-content-55dd5b4af8)
@@ -35,8 +35,8 @@ Continue with the [canonical reference](../../en/reference/helper-cli/index.md).
 <a id="entry-helper-cli-migration-guard-3e5c9b3e72"></a>
 - [`entry-helper-cli-migration-guard-3e5c9b3e72`](../../en/reference/helper-cli/index.md#entry-helper-cli-migration-guard-3e5c9b3e72)
 
-<a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a>
-- [`entry-helper-cli-ai-control-mcp-f5daba9e92`](../../en/reference/helper-cli/index.md#entry-helper-cli-ai-control-mcp-f5daba9e92)
+<a id="entry-helper-cli-agent-mcp-179f0b7e52"></a>
+- [`entry-helper-cli-agent-mcp-179f0b7e52`](../../en/reference/helper-cli/index.md#entry-helper-cli-agent-mcp-179f0b7e52)
 
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>
 - [`entry-helper-cli-windows7-import-check-a0c7e4cb59`](../../en/reference/helper-cli/index.md#entry-helper-cli-windows7-import-check-a0c7e4cb59)

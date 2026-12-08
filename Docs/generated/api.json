@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2684,
-      "inventory_sha256": "9bd6e864f1407b4c0cae901eabc5cfeb8598c2e77943213bab26d4583858e361",
+      "symbol_count": 2712,
+      "inventory_sha256": "3e81b7c2839c8e831e874efe4ce1353e02108da6dec11e8c4ae7dc6571a2466e",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,34 +72,34 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2684,
+    "symbol_count": 2712,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 61,
       "enum-value": 777,
       "event": 119,
-      "method": 1076,
+      "method": 1091,
       "migration-rule": 27,
       "property": 138,
       "ref-field": 43,
       "ref-method": 30,
       "ref-type": 7,
-      "setting": 307,
+      "setting": 320,
       "value-field": 69,
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2683,
+      "experimental": 2711,
       "internal": 1
     },
     "explicit_contract_declaration_count": 8,
-    "explicit_contract_symbol_count": 2684,
+    "explicit_contract_symbol_count": 2712,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2683,
+      "experimental": 2711,
       "internal": 1
     },
-    "described_symbol_count": 2684,
+    "described_symbol_count": 2712,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -34944,7 +34944,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 298
+        "line": 302
       },
       "contract": {
         "explicit": true,
@@ -34984,7 +34984,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 295
+        "line": 299
       },
       "contract": {
         "explicit": true,
@@ -35031,7 +35031,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 310
+        "line": 314
       },
       "contract": {
         "explicit": true,
@@ -35085,7 +35085,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 301
+        "line": 305
       },
       "contract": {
         "explicit": true,
@@ -35125,7 +35125,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 256
+        "line": 260
       },
       "contract": {
         "explicit": true,
@@ -35172,7 +35172,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 292
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -35212,7 +35212,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 307
+        "line": 311
       },
       "contract": {
         "explicit": true,
@@ -35252,7 +35252,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 259
+        "line": 263
       },
       "contract": {
         "explicit": true,
@@ -35299,7 +35299,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 262
+        "line": 266
       },
       "contract": {
         "explicit": true,
@@ -35339,7 +35339,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 265
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -35386,7 +35386,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 304
+        "line": 308
       },
       "contract": {
         "explicit": true,
@@ -35426,7 +35426,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 231
+        "line": 235
       },
       "contract": {
         "explicit": true,
@@ -35458,7 +35458,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 225
+        "line": 229
       },
       "contract": {
         "explicit": true,
@@ -35490,7 +35490,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 268
+        "line": 272
       },
       "contract": {
         "explicit": true,
@@ -35530,7 +35530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 271
+        "line": 275
       },
       "contract": {
         "explicit": true,
@@ -35570,7 +35570,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 222
+        "line": 226
       },
       "contract": {
         "explicit": true,
@@ -35602,7 +35602,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 316
+        "line": 320
       },
       "contract": {
         "explicit": true,
@@ -35642,7 +35642,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 313
+        "line": 317
       },
       "contract": {
         "explicit": true,
@@ -35689,7 +35689,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 277
+        "line": 281
       },
       "contract": {
         "explicit": true,
@@ -35729,7 +35729,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 274
+        "line": 278
       },
       "contract": {
         "explicit": true,
@@ -35776,7 +35776,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 286
+        "line": 290
       },
       "contract": {
         "explicit": true,
@@ -35823,7 +35823,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 289
+        "line": 293
       },
       "contract": {
         "explicit": true,
@@ -35870,7 +35870,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 283
+        "line": 287
       },
       "contract": {
         "explicit": true,
@@ -35910,7 +35910,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 280
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -35957,7 +35957,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 244
+        "line": 248
       },
       "contract": {
         "explicit": true,
@@ -36011,7 +36011,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 253
+        "line": 257
       },
       "contract": {
         "explicit": true,
@@ -36065,7 +36065,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 238
+        "line": 242
       },
       "contract": {
         "explicit": true,
@@ -36112,7 +36112,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -36152,7 +36152,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 250
+        "line": 254
       },
       "contract": {
         "explicit": true,
@@ -36206,7 +36206,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 247
+        "line": 251
       },
       "contract": {
         "explicit": true,
@@ -36260,7 +36260,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 228
+        "line": 232
       },
       "contract": {
         "explicit": true,
@@ -36292,7 +36292,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 319
+        "line": 323
       },
       "contract": {
         "explicit": true,
@@ -40735,17 +40735,17 @@
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlAvailable",
-      "family_id": "script.method.client.Game.AiControlAvailable",
+      "id": "script.method.client.Game.AgentAvailable",
+      "family_id": "script.method.client.Game.AgentAvailable",
       "kind": "method",
-      "name": "AiControlAvailable",
+      "name": "AgentAvailable",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "bool Game.AiControlAvailable()",
-      "description": "Returns whether this build compiled the development AiControl listener (FO_AI_CONTROL on a desktop platform)",
+      "signature": "bool Game.AgentAvailable()",
+      "description": "Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set",
       "flags": [
         "GlobalGetter"
       ],
@@ -40777,17 +40777,17 @@
       "arguments": []
     },
     {
-      "id": "script.method.client.Game.AiControlCompleteCommand",
-      "family_id": "script.method.client.Game.AiControlCompleteCommand",
+      "id": "script.method.client.Game.AgentCompleteOperation",
+      "family_id": "script.method.client.Game.AgentCompleteOperation",
       "kind": "method",
-      "name": "AiControlCompleteCommand",
+      "name": "AgentCompleteOperation",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "void Game.AiControlCompleteCommand(uint32 commandSeq, bool success, string message)",
-      "description": "Appends the terminal command_completed event for a pulled command",
+      "signature": "void Game.AgentCompleteOperation(uint64 operationId, string resultJson)",
+      "description": "Completes a running operation successfully with any JSON value as its result; empty text means null",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -40795,7 +40795,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2420
+        "line": 2386
       },
       "contract": {
         "explicit": true,
@@ -40816,21 +40816,14 @@
       },
       "arguments": [
         {
-          "name": "commandSeq",
-          "type": "uint32",
+          "name": "operationId",
+          "type": "uint64",
           "nullable": false,
           "by_reference": false,
           "default": null
         },
         {
-          "name": "success",
-          "type": "bool",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "message",
+          "name": "resultJson",
           "type": "string",
           "nullable": false,
           "by_reference": false,
@@ -40839,17 +40832,17 @@
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlGetStatus",
-      "family_id": "script.method.client.Game.AiControlGetStatus",
+      "id": "script.method.client.Game.AgentFailOperation",
+      "family_id": "script.method.client.Game.AgentFailOperation",
       "kind": "method",
-      "name": "AiControlGetStatus",
+      "name": "AgentFailOperation",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "string Game.AiControlGetStatus()",
-      "description": "Returns the listener status object served by the status method as JSON text",
+      "signature": "void Game.AgentFailOperation(uint64 operationId, string error)",
+      "description": "Fails a running operation with an error message for the agent",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -40857,7 +40850,110 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2432
+        "line": 2398
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.AgentGetCallInfo",
+      "family_id": "script.method.client.Game.AgentGetCallInfo",
+      "kind": "method",
+      "name": "AgentGetCallInfo",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.AgentGetCallInfo(uint64 operationId)",
+      "description": "Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 2422
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "string",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.AgentGetStatus",
+      "family_id": "script.method.client.Game.AgentGetStatus",
+      "kind": "method",
+      "name": "AgentGetStatus",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.AgentGetStatus()",
+      "description": "Returns the host status object served by app.status as JSON text",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 2446
       },
       "contract": {
         "explicit": true,
@@ -40879,17 +40975,17 @@
       "arguments": []
     },
     {
-      "id": "script.method.client.Game.AiControlIsRunning",
-      "family_id": "script.method.client.Game.AiControlIsRunning",
+      "id": "script.method.client.Game.AgentIsCancelRequested",
+      "family_id": "script.method.client.Game.AgentIsCancelRequested",
       "kind": "method",
-      "name": "AiControlIsRunning",
+      "name": "AgentIsCancelRequested",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "bool Game.AiControlIsRunning()",
-      "description": "Returns whether the AiControl listener thread is accepting connections",
+      "signature": "bool Game.AgentIsCancelRequested(uint64 operationId)",
+      "description": "Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -40897,47 +40993,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2352
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "declared_target": "client",
-      "receivers": [
-        "Game"
-      ],
-      "return": {
-        "type": "bool",
-        "nullable": false
-      },
-      "arguments": []
-    },
-    {
-      "id": "script.method.client.Game.AiControlPullCommand",
-      "family_id": "script.method.client.Game.AiControlPullCommand",
-      "kind": "method",
-      "name": "AiControlPullCommand",
-      "runtime_sides": [
-        "client",
-        "mapper"
-      ],
-      "receiver": "Game",
-      "signature": "bool Game.AiControlPullCommand(uint32& commandSeq, string& type, ident& targetId, ident& itemId, ident& auxId, int32& x, int32& y, int32& screenX, int32& screenY, int32& intArg, string& stringArg, bool& append, string& paramsJson)",
-      "description": "Takes the next queued command when no native handler claims it and returns false otherwise; claimed commands run in the per-frame dispatch before OnLoop, outside script calls; paramsJson keeps the complete act params object",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2365
+        "line": 2410
       },
       "contract": {
         "explicit": true,
@@ -40958,110 +41014,26 @@
       },
       "arguments": [
         {
-          "name": "commandSeq",
-          "type": "uint32&",
+          "name": "operationId",
+          "type": "uint64",
           "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "type",
-          "type": "string&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "targetId",
-          "type": "ident&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "itemId",
-          "type": "ident&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "auxId",
-          "type": "ident&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "x",
-          "type": "int32&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "y",
-          "type": "int32&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "screenX",
-          "type": "int32&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "screenY",
-          "type": "int32&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "intArg",
-          "type": "int32&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "stringArg",
-          "type": "string&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "append",
-          "type": "bool&",
-          "nullable": false,
-          "by_reference": true,
-          "default": null
-        },
-        {
-          "name": "paramsJson",
-          "type": "string&",
-          "nullable": false,
-          "by_reference": true,
+          "by_reference": false,
           "default": null
         }
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlPushEvent",
-      "family_id": "script.method.client.Game.AiControlPushEvent",
+      "id": "script.method.client.Game.AgentPublishResource",
+      "family_id": "script.method.client.Game.AgentPublishResource",
       "kind": "method",
-      "name": "AiControlPushEvent",
+      "name": "AgentPublishResource",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "void Game.AiControlPushEvent(string eventJson)",
-      "description": "Appends one project event object to the bounded AiControl event history",
+      "signature": "void Game.AgentPublishResource(string uri, string json)",
+      "description": "Replaces the content of a registered resource with a complete JSON document",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -41069,7 +41041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2408
+        "line": 2350
       },
       "contract": {
         "explicit": true,
@@ -41090,7 +41062,14 @@
       },
       "arguments": [
         {
-          "name": "eventJson",
+          "name": "uri",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "json",
           "type": "string",
           "nullable": false,
           "by_reference": false,
@@ -41099,17 +41078,17 @@
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlSetObservation",
-      "family_id": "script.method.client.Game.AiControlSetObservation",
+      "id": "script.method.client.Game.AgentPushEvent",
+      "family_id": "script.method.client.Game.AgentPushEvent",
       "kind": "method",
-      "name": "AiControlSetObservation",
+      "name": "AgentPushEvent",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "void Game.AiControlSetObservation(string observationJson)",
-      "description": "Replaces the published observation with a complete JSON object snapshot; throws for invalid JSON, a non-object or an oversized snapshot",
+      "signature": "void Game.AgentPushEvent(string topic, string dataJson)",
+      "description": "Appends one event with a project topic and JSON data to the bounded event history",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -41117,7 +41096,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2396
+        "line": 2362
       },
       "contract": {
         "explicit": true,
@@ -41138,7 +41117,14 @@
       },
       "arguments": [
         {
-          "name": "observationJson",
+          "name": "topic",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "dataJson",
           "type": "string",
           "nullable": false,
           "by_reference": false,
@@ -41147,17 +41133,17 @@
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlStart",
-      "family_id": "script.method.client.Game.AiControlStart",
+      "id": "script.method.client.Game.AgentRegisterResource",
+      "family_id": "script.method.client.Game.AgentRegisterResource",
       "kind": "method",
-      "name": "AiControlStart",
+      "name": "AgentRegisterResource",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "void Game.AiControlStart(string host, int32 port, string token, int32 maxQueuedCommands, int32 maxEvents)",
-      "description": "Starts the AiControl listener with project-supplied endpoint, token and bounds; throws when the build excludes it, it already runs, or the configuration is unsafe",
+      "signature": "void Game.AgentRegisterResource(string uri, string descriptorJson)",
+      "description": "Declares a project resource readable through resources/read; its content comes from AgentPublishResource",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -41165,7 +41151,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2316
+        "line": 2338
       },
       "contract": {
         "explicit": true,
@@ -41186,36 +41172,15 @@
       },
       "arguments": [
         {
-          "name": "host",
+          "name": "uri",
           "type": "string",
           "nullable": false,
           "by_reference": false,
           "default": null
         },
         {
-          "name": "port",
-          "type": "int32",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "token",
+          "name": "descriptorJson",
           "type": "string",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "maxQueuedCommands",
-          "type": "int32",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        },
-        {
-          "name": "maxEvents",
-          "type": "int32",
           "nullable": false,
           "by_reference": false,
           "default": null
@@ -41223,17 +41188,17 @@
       ]
     },
     {
-      "id": "script.method.client.Game.AiControlStop",
-      "family_id": "script.method.client.Game.AiControlStop",
+      "id": "script.method.client.Game.AgentRegisterTool",
+      "family_id": "script.method.client.Game.AgentRegisterTool",
       "kind": "method",
-      "name": "AiControlStop",
+      "name": "AgentRegisterTool",
       "runtime_sides": [
         "client",
         "mapper"
       ],
       "receiver": "Game",
-      "signature": "void Game.AiControlStop()",
-      "description": "Stops the AiControl listener, closes its connection and fails still queued commands; does nothing when it is not running",
+      "signature": "void Game.AgentRegisterTool(string name, string descriptorJson, callback(void,uint64,string) handler)",
+      "description": "Registers a project tool; the handler runs on the client loop with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -41241,7 +41206,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2339
+        "line": 2315
       },
       "contract": {
         "explicit": true,
@@ -41260,7 +41225,146 @@
         "type": "void",
         "nullable": false
       },
-      "arguments": []
+      "arguments": [
+        {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "descriptorJson",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "handler",
+          "type": "callback(void,uint64,string)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.AgentReportProgress",
+      "family_id": "script.method.client.Game.AgentReportProgress",
+      "kind": "method",
+      "name": "AgentReportProgress",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentReportProgress(uint64 operationId, float32 progress, string message)",
+      "description": "Reports the progress of a running operation as a fraction from 0 to 1 with a short message",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 2374
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "progress",
+          "type": "float32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.AgentSetReady",
+      "family_id": "script.method.client.Game.AgentSetReady",
+      "kind": "method",
+      "name": "AgentSetReady",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentSetReady(bool ready, string detail)",
+      "description": "Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 2434
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "ready",
+          "type": "bool",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
     },
     {
       "id": "script.method.client.Game.BindFont",
@@ -80232,6 +80336,626 @@
       ]
     },
     {
+      "id": "script.method.server.Game.AgentAvailable",
+      "family_id": "script.method.server.Game.AgentAvailable",
+      "kind": "method",
+      "name": "AgentAvailable",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "bool Game.AgentAvailable()",
+      "description": "Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set",
+      "flags": [
+        "GlobalGetter"
+      ],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2191
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
+      "id": "script.method.server.Game.AgentCompleteOperation",
+      "family_id": "script.method.server.Game.AgentCompleteOperation",
+      "kind": "method",
+      "name": "AgentCompleteOperation",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentCompleteOperation(uint64 operationId, string resultJson)",
+      "description": "Completes a running operation successfully with any JSON value as its result; empty text means null",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2274
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "resultJson",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentFailOperation",
+      "family_id": "script.method.server.Game.AgentFailOperation",
+      "kind": "method",
+      "name": "AgentFailOperation",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentFailOperation(uint64 operationId, string error)",
+      "description": "Fails a running operation with an error message for the agent",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2286
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentGetCallInfo",
+      "family_id": "script.method.server.Game.AgentGetCallInfo",
+      "kind": "method",
+      "name": "AgentGetCallInfo",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.AgentGetCallInfo(uint64 operationId)",
+      "description": "Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2310
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "string",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentGetStatus",
+      "family_id": "script.method.server.Game.AgentGetStatus",
+      "kind": "method",
+      "name": "AgentGetStatus",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.AgentGetStatus()",
+      "description": "Returns the host status object served by app.status as JSON text",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2334
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "string",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
+      "id": "script.method.server.Game.AgentIsCancelRequested",
+      "family_id": "script.method.server.Game.AgentIsCancelRequested",
+      "kind": "method",
+      "name": "AgentIsCancelRequested",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "bool Game.AgentIsCancelRequested(uint64 operationId)",
+      "description": "Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2298
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentPublishResource",
+      "family_id": "script.method.server.Game.AgentPublishResource",
+      "kind": "method",
+      "name": "AgentPublishResource",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentPublishResource(string uri, string json)",
+      "description": "Replaces the content of a registered resource with a complete JSON document",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2238
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "uri",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "json",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentPushEvent",
+      "family_id": "script.method.server.Game.AgentPushEvent",
+      "kind": "method",
+      "name": "AgentPushEvent",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentPushEvent(string topic, string dataJson)",
+      "description": "Appends one event with a project topic and JSON data to the bounded event history",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2250
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "topic",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "dataJson",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentRegisterResource",
+      "family_id": "script.method.server.Game.AgentRegisterResource",
+      "kind": "method",
+      "name": "AgentRegisterResource",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentRegisterResource(string uri, string descriptorJson)",
+      "description": "Declares a project resource readable through resources/read; its content comes from AgentPublishResource",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2226
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "uri",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "descriptorJson",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentRegisterTool",
+      "family_id": "script.method.server.Game.AgentRegisterTool",
+      "kind": "method",
+      "name": "AgentRegisterTool",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentRegisterTool(string name, string descriptorJson, callback(void,uint64,string) handler)",
+      "description": "Registers a project tool; the handler runs in a server worker job with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2203
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "descriptorJson",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "handler",
+          "type": "callback(void,uint64,string)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentReportProgress",
+      "family_id": "script.method.server.Game.AgentReportProgress",
+      "kind": "method",
+      "name": "AgentReportProgress",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentReportProgress(uint64 operationId, float32 progress, string message)",
+      "description": "Reports the progress of a running operation as a fraction from 0 to 1 with a short message",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2262
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "operationId",
+          "type": "uint64",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "progress",
+          "type": "float32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.AgentSetReady",
+      "family_id": "script.method.server.Game.AgentSetReady",
+      "kind": "method",
+      "name": "AgentSetReady",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.AgentSetReady(bool ready, string detail)",
+      "description": "Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 2322
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "ready",
+          "type": "bool",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.CallStaticItemFunction",
       "family_id": "script.method.server.Game.CallStaticItemFunction",
       "kind": "method",
@@ -106560,7 +107284,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106601,7 +107325,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106640,7 +107364,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106679,7 +107403,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106720,7 +107444,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106761,7 +107485,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106802,7 +107526,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106843,7 +107567,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106884,7 +107608,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106925,7 +107649,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -106966,7 +107690,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107007,7 +107731,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107048,7 +107772,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107089,7 +107813,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107130,7 +107854,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107171,7 +107895,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -107212,7 +107936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 366
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -108071,7 +108795,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 348
+        "line": 365
       },
       "contract": {
         "explicit": true,
@@ -108112,7 +108836,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 348
+        "line": 365
       },
       "contract": {
         "explicit": true,
@@ -108153,7 +108877,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108194,7 +108918,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108235,7 +108959,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108276,7 +109000,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108317,7 +109041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108358,7 +109082,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108399,7 +109123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -108440,7 +109164,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 354
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -109393,6 +110117,549 @@
         "0.25f"
       ],
       "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.AuditEveryCall",
+      "family_id": "setting.common.Agent.AuditEveryCall",
+      "kind": "setting",
+      "name": "Agent.AuditEveryCall",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "bool Agent.AuditEveryCall = false",
+      "description": "If true, every tool call is audited, not only develop and operate calls; production servers with the operate scope should enable it",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "bool",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "false"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.AuditFile",
+      "family_id": "setting.common.Agent.AuditFile",
+      "kind": "setting",
+      "name": "Agent.AuditFile",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string Agent.AuditFile",
+      "description": "Append-only JSON lines journal of audited calls; empty keeps audit records in the log and events only",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "string",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.EmbeddedIndex",
+      "family_id": "setting.common.Agent.EmbeddedIndex",
+      "kind": "setting",
+      "name": "Agent.EmbeddedIndex",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.EmbeddedIndex = 0",
+      "description": "Read only. One-based index a server gives each of its embedded clients, 0 for every other application",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "0"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.Enabled",
+      "family_id": "setting.common.Agent.Enabled",
+      "kind": "setting",
+      "name": "Agent.Enabled",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "bool Agent.Enabled = false",
+      "description": "If true and this build compiles the agent interface into the application role, the application starts its agent host",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "bool",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "false"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.EndpointDir",
+      "family_id": "setting.common.Agent.EndpointDir",
+      "kind": "setting",
+      "name": "Agent.EndpointDir",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string Agent.EndpointDir",
+      "description": "Directory for the endpoint file of each running host, named after its role and process; empty writes none",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "string",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.Host",
+      "family_id": "setting.common.Agent.Host",
+      "kind": "setting",
+      "name": "Agent.Host",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string Agent.Host = 127.0.0.1",
+      "description": "Agent host bind address; an address beyond loopback requires Agent.Tokens",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "string",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "127.0.0.1"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.MaxConnections",
+      "family_id": "setting.common.Agent.MaxConnections",
+      "kind": "setting",
+      "name": "Agent.MaxConnections",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.MaxConnections = 4",
+      "description": "Simultaneous agent connections the host serves",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "4"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.MaxEvents",
+      "family_id": "setting.common.Agent.MaxEvents",
+      "kind": "setting",
+      "name": "Agent.MaxEvents",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.MaxEvents = 2048",
+      "description": "Events the host retains for events/read cursors",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "2048"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.MaxQueuedOperations",
+      "family_id": "setting.common.Agent.MaxQueuedOperations",
+      "kind": "setting",
+      "name": "Agent.MaxQueuedOperations",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.MaxQueuedOperations = 64",
+      "description": "Tool calls waiting for the main loop or the worker before new ones are rejected",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "64"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.Port",
+      "family_id": "setting.common.Agent.Port",
+      "kind": "setting",
+      "name": "Agent.Port",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.Port = 0",
+      "description": "Agent host port, 0 selects a free port reported through the endpoint file",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "0"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.PortStride",
+      "family_id": "setting.common.Agent.PortStride",
+      "kind": "setting",
+      "name": "Agent.PortStride",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "int32 Agent.PortStride = 1",
+      "description": "With a fixed Agent.Port, embedded client N of a server listens on Port + N * PortStride",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "1"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.Scopes",
+      "family_id": "setting.common.Agent.Scopes",
+      "kind": "setting",
+      "name": "Agent.Scopes",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string[] Agent.Scopes = observe, control, develop, operate",
+      "description": "Runtime scope cap of the host, which only narrows the scopes the build compiled into the role",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "string[]",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "observe",
+        "control",
+        "develop",
+        "operate"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.common.Agent.Tokens",
+      "family_id": "setting.common.Agent.Tokens",
+      "kind": "setting",
+      "name": "Agent.Tokens",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "string[] Agent.Tokens",
+      "description": "Access tokens as 'label:scope,scope:secret' entries; keep secrets in $TARGET_ENV or $TARGET_FILE references. Empty admits loopback peers with the whole scope cap",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 348
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "common",
+      "group": "Agent",
+      "type": "string[]",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
+      "command_line_redacted_by_default": true,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
@@ -110780,7 +112047,7 @@
       ],
       "receiver": null,
       "signature": "bool Common.FatalOnReportedError = false",
-      "description": "If true, an unattended process requests a failed exit on any reported error, as automated test and AI-control runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit",
+      "description": "If true, an unattended process requests a failed exit on any reported error, as automated test and agent-driven runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -117010,7 +118277,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117050,7 +118317,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117090,7 +118357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117130,7 +118397,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117170,7 +118437,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117210,7 +118477,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117250,7 +118517,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117290,7 +118557,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117330,7 +118597,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117370,7 +118637,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117410,7 +118677,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117450,7 +118717,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117490,7 +118757,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117530,7 +118797,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117570,7 +118837,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117610,7 +118877,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117650,7 +118917,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117690,7 +118957,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117730,7 +118997,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117770,7 +119037,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117810,7 +119077,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117850,7 +119117,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117890,7 +119157,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -117930,7 +119197,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Settings.inc",
-        "line": 387
+        "line": 404
       },
       "contract": {
         "explicit": true,

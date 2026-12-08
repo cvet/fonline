@@ -220,6 +220,11 @@ if(FO_MANAGED_SCRIPTING)
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs")
 endif()
 
+# Agent interface core; AgentLib is linked only into roles listed in FO_AGENT_INTERFACE_ROLES
+AppendList(FO_AGENT_SOURCE
+    "${FO_ENGINE_ROOT}/Source/Common/AgentHost.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/AgentHost.h")
+
 AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.h"
@@ -263,6 +268,7 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/OutboundHashes.h"
     "${FO_ENGINE_ROOT}/Source/Server/Player.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Player.h"
+    "${FO_ENGINE_ROOT}/Source/Server/Server-Agent.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Server.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Server.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerConnection.cpp"
@@ -286,10 +292,9 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Scripting/ServerLocationScriptMethods.cpp")
 
 AppendList(FO_CLIENT_BASE_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Client/AiControlListener.cpp"
-    "${FO_ENGINE_ROOT}/Source/Client/AiControlListener.h"
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.h"
+    "${FO_ENGINE_ROOT}/Source/Client/Client-Agent.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/Client.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/Client.h"
     "${FO_ENGINE_ROOT}/Source/Client/ClientConnection.cpp"
@@ -574,7 +579,7 @@ AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Scripting/CommonGlobalScriptMethods.cpp")
 
 AppendList(FO_TESTS_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_AiControlListener.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_AgentHost.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AnyData.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ApplicationHeadless.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AudioBaker.cpp"

@@ -807,11 +807,11 @@
       "commands": []
     },
     {
-      "id": "helper-cli.ai-control-client",
-      "name": "AiControl protocol client",
-      "source": "BuildTools/ai_control_client.py",
+      "id": "helper-cli.agent-client",
+      "name": "Agent protocol client",
+      "source": "BuildTools/agent_client.py",
       "factory": "create_parser",
-      "program": "ai_control_client.py",
+      "program": "agent_client.py",
       "owner": "tooling",
       "audiences": [
         "game-developer",
@@ -819,14 +819,46 @@
         "tool-developer",
         "ci-maintainer"
       ],
-      "invocation_owner": "embedding-project AI adapters, protocol smoke tests, and direct developer diagnostics",
-      "description": "Call an Engine-compatible project AiControl bridge through the versioned NDJSON/TCP envelope without exposing shared tokens on the command line.",
-      "parser_description": "Call an Engine-compatible AiControl bridge over NDJSON/TCP.",
-      "usage": "usage: ai_control_client.py [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] {ping,status,observe,events,act} ...",
-      "help_output": "usage: ai_control_client.py [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] {ping,status,observe,events,act} ...\n\nCall an Engine-compatible AiControl bridge over NDJSON/TCP.\n\npositional arguments:\n  {ping,status,observe,events,act}\n    ping                Check bridge liveness.\n    status              Read bridge status and queue limits.\n    observe             Read the latest project observation.\n    events              Read events after a sequence cursor.\n    act                 Enqueue one project-defined command.\n\noptions:\n  -h, --help            show this help message and exit\n  --host HOST           Bridge host.\n  --port PORT           Bridge port.\n  --timeout TIMEOUT     Socket timeout in seconds.\n  --token-env TOKEN_ENV\n                        Environment variable containing the shared token.\n  --allow-remote        Permit a non-loopback endpoint; transport remains unencrypted.\n",
+      "invocation_owner": "embedding-project automation, the agent MCP gateway, protocol smoke tests, and direct developer diagnostics",
+      "description": "Discover agent hosts and call their tools, operations, resources, and events through the versioned NDJSON JSON-RPC protocol without exposing tokens on the command line.",
+      "parser_description": "Call an application agent host over the FOnline Agent Protocol (fonline-agent/1).",
+      "usage": "usage: agent_client.py [-h] [--endpoint-file ENDPOINT_FILE] [--endpoint-dir ENDPOINT_DIR] [--host HOST] [--port PORT] [--role ROLE] [--pid PID] [--embedded-index EMBEDDED_INDEX] [--include-stale] [--timeout TIMEOUT]\n                       [--token-env TOKEN_ENV] [--scopes SCOPES] [--allow-remote] [--pretty]\n                       {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events} ...",
+      "help_output": "usage: agent_client.py [-h] [--endpoint-file ENDPOINT_FILE] [--endpoint-dir ENDPOINT_DIR] [--host HOST] [--port PORT] [--role ROLE] [--pid PID] [--embedded-index EMBEDDED_INDEX] [--include-stale] [--timeout TIMEOUT]\n                       [--token-env TOKEN_ENV] [--scopes SCOPES] [--allow-remote] [--pretty]\n                       {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events} ...\n\nCall an application agent host over the FOnline Agent Protocol (fonline-agent/1).\n\npositional arguments:\n  {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events}\n    endpoints           List the endpoint files of --endpoint-dir without connecting.\n    info                Print the initialize result: identity, granted scopes and limits.\n    ping                Check host liveness.\n    status              Read host readiness, queues and event occupancy.\n    tools               List the tools the session may call.\n    call                Call one tool and print its operation.\n    operation           Read one operation.\n    cancel              Request cancellation of one operation.\n    resources           List the resources the session may read.\n    read                Read one resource document.\n    events              Read events after a sequence cursor.\n\noptions:\n  -h, --help            show this help message and exit\n  --timeout TIMEOUT     Socket timeout in seconds, added to every host-side wait.\n  --token-env TOKEN_ENV\n                        Environment variable containing the access token secret.\n  --scopes SCOPES       Comma-separated scopes to request; default is everything the token allows.\n  --allow-remote        Permit a non-loopback endpoint; it also needs a token and the transport stays unencrypted.\n  --pretty              Indent the printed JSON instead of the compact form.\n\nendpoint selection (exactly one source):\n  --endpoint-file ENDPOINT_FILE\n                        Endpoint file a running host wrote into Agent.EndpointDir.\n  --endpoint-dir ENDPOINT_DIR\n                        Agent.EndpointDir to search; the filters must select one running host.\n  --host HOST           Host address used with --port.\n  --port PORT           Host port; Agent.Port 0 hosts publish theirs in the endpoint file.\n  --role ROLE           With --endpoint-dir: application role, for example client or mapper.\n  --pid PID             With --endpoint-dir: process id of the application.\n  --embedded-index EMBEDDED_INDEX\n                        With --endpoint-dir: embedded client index, 0 for none.\n  --include-stale       With --endpoint-dir: keep files whose process is gone.\n",
       "global_arguments": [
         {
-          "id": "helper-cli.ai-control-client.argument.host",
+          "id": "helper-cli.agent-client.argument.endpoint_file",
+          "destination": "endpoint_file",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--endpoint-file"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "Endpoint file a running host wrote into Agent.EndpointDir."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.endpoint_dir",
+          "destination": "endpoint_dir",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--endpoint-dir"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "Agent.EndpointDir to search; the filters must select one running host."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.host",
           "destination": "host",
           "kind": "option",
           "action": "store",
@@ -839,10 +871,10 @@
           "choices": null,
           "default": "127.0.0.1",
           "type": null,
-          "description": "Bridge host."
+          "description": "Host address used with --port."
         },
         {
-          "id": "helper-cli.ai-control-client.argument.port",
+          "id": "helper-cli.agent-client.argument.port",
           "destination": "port",
           "kind": "option",
           "action": "store",
@@ -853,12 +885,76 @@
           "required": false,
           "nargs": 1,
           "choices": null,
-          "default": 43011,
+          "default": null,
           "type": "int",
-          "description": "Bridge port."
+          "description": "Host port; Agent.Port 0 hosts publish theirs in the endpoint file."
         },
         {
-          "id": "helper-cli.ai-control-client.argument.timeout",
+          "id": "helper-cli.agent-client.argument.role",
+          "destination": "role",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--role"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "With --endpoint-dir: application role, for example client or mapper."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.pid",
+          "destination": "pid",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--pid"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "int",
+          "description": "With --endpoint-dir: process id of the application."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.embedded_index",
+          "destination": "embedded_index",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--embedded-index"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "int",
+          "description": "With --endpoint-dir: embedded client index, 0 for none."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.include_stale",
+          "destination": "include_stale",
+          "kind": "option",
+          "action": "store_true",
+          "option_strings": [
+            "--include-stale"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 0,
+          "choices": null,
+          "default": false,
+          "type": null,
+          "description": "With --endpoint-dir: keep files whose process is gone."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.timeout",
           "destination": "timeout",
           "kind": "option",
           "action": "store",
@@ -871,10 +967,10 @@
           "choices": null,
           "default": 5.0,
           "type": "float",
-          "description": "Socket timeout in seconds."
+          "description": "Socket timeout in seconds, added to every host-side wait."
         },
         {
-          "id": "helper-cli.ai-control-client.argument.token_env",
+          "id": "helper-cli.agent-client.argument.token_env",
           "destination": "token_env",
           "kind": "option",
           "action": "store",
@@ -885,12 +981,28 @@
           "required": false,
           "nargs": 1,
           "choices": null,
-          "default": "FONLINE_AI_TOKEN",
+          "default": "FONLINE_AGENT_TOKEN",
           "type": null,
-          "description": "Environment variable containing the shared token."
+          "description": "Environment variable containing the access token secret."
         },
         {
-          "id": "helper-cli.ai-control-client.argument.allow_remote",
+          "id": "helper-cli.agent-client.argument.scopes",
+          "destination": "scopes",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--scopes"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "Comma-separated scopes to request; default is everything the token allows."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.allow_remote",
           "destination": "allow_remote",
           "kind": "option",
           "action": "store_true",
@@ -903,47 +1015,331 @@
           "choices": null,
           "default": false,
           "type": null,
-          "description": "Permit a non-loopback endpoint; transport remains unencrypted."
+          "description": "Permit a non-loopback endpoint; it also needs a token and the transport stays unencrypted."
+        },
+        {
+          "id": "helper-cli.agent-client.argument.pretty",
+          "destination": "pretty",
+          "kind": "option",
+          "action": "store_true",
+          "option_strings": [
+            "--pretty"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 0,
+          "choices": null,
+          "default": false,
+          "type": null,
+          "description": "Indent the printed JSON instead of the compact form."
         }
       ],
       "commands": [
         {
-          "id": "helper-cli.ai-control-client.command.ping",
+          "id": "helper-cli.agent-client.command.endpoints",
+          "name": "endpoints",
+          "summary": "List the endpoint files of --endpoint-dir without connecting.",
+          "description": null,
+          "usage": "usage: agent_client.py endpoints [-h]",
+          "help_output": "usage: agent_client.py endpoints [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "arguments": []
+        },
+        {
+          "id": "helper-cli.agent-client.command.info",
+          "name": "info",
+          "summary": "Print the initialize result: identity, granted scopes and limits.",
+          "description": null,
+          "usage": "usage: agent_client.py info [-h]",
+          "help_output": "usage: agent_client.py info [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "arguments": []
+        },
+        {
+          "id": "helper-cli.agent-client.command.ping",
           "name": "ping",
-          "summary": "Check bridge liveness.",
+          "summary": "Check host liveness.",
           "description": null,
-          "usage": "usage: ai_control_client.py ping [-h]",
-          "help_output": "usage: ai_control_client.py ping [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "usage": "usage: agent_client.py ping [-h]",
+          "help_output": "usage: agent_client.py ping [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
           "arguments": []
         },
         {
-          "id": "helper-cli.ai-control-client.command.status",
+          "id": "helper-cli.agent-client.command.status",
           "name": "status",
-          "summary": "Read bridge status and queue limits.",
+          "summary": "Read host readiness, queues and event occupancy.",
           "description": null,
-          "usage": "usage: ai_control_client.py status [-h]",
-          "help_output": "usage: ai_control_client.py status [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "usage": "usage: agent_client.py status [-h]",
+          "help_output": "usage: agent_client.py status [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
           "arguments": []
         },
         {
-          "id": "helper-cli.ai-control-client.command.observe",
-          "name": "observe",
-          "summary": "Read the latest project observation.",
+          "id": "helper-cli.agent-client.command.tools",
+          "name": "tools",
+          "summary": "List the tools the session may call.",
           "description": null,
-          "usage": "usage: ai_control_client.py observe [-h]",
-          "help_output": "usage: ai_control_client.py observe [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "usage": "usage: agent_client.py tools [-h] [--group GROUP]",
+          "help_output": "usage: agent_client.py tools [-h] [--group GROUP]\n\noptions:\n  -h, --help     show this help message and exit\n  --group GROUP  Only tools of this group.\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-client.command.tools.argument.group",
+              "destination": "group",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--group"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Only tools of this group."
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-client.command.call",
+          "name": "call",
+          "summary": "Call one tool and print its operation.",
+          "description": null,
+          "usage": "usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name",
+          "help_output": "usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name\n\npositional arguments:\n  name                  Tool name, for example app.status.\n\noptions:\n  -h, --help            show this help message and exit\n  --arguments ARGUMENTS\n                        Tool arguments as a JSON object.\n  --arguments-file ARGUMENTS_FILE\n                        File holding the tool arguments as a JSON object.\n  --actor ACTOR         Declared initiator as a JSON object, recorded in the audit.\n  --reason REASON       Reason recorded in the audit; operate tools require it.\n  --dry-run             Ask a tool that supports it to only report what it would do.\n  --wait-ms WAIT_MS     Host-side wait for the terminal status, at most 60000.\n  --wait WAIT           Keep waiting client-side up to this many seconds for a terminal status.\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-client.command.call.argument.name",
+              "destination": "name",
+              "kind": "positional",
+              "action": "store",
+              "option_strings": [],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Tool name, for example app.status."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.arguments",
+              "destination": "arguments",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--arguments"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Tool arguments as a JSON object."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.arguments_file",
+              "destination": "arguments_file",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--arguments-file"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "File holding the tool arguments as a JSON object."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.actor",
+              "destination": "actor",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--actor"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Declared initiator as a JSON object, recorded in the audit."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.reason",
+              "destination": "reason",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--reason"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Reason recorded in the audit; operate tools require it."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.dry_run",
+              "destination": "dry_run",
+              "kind": "option",
+              "action": "store_true",
+              "option_strings": [
+                "--dry-run"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 0,
+              "choices": null,
+              "default": false,
+              "type": null,
+              "description": "Ask a tool that supports it to only report what it would do."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.wait_ms",
+              "destination": "wait_ms",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--wait-ms"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "int",
+              "description": "Host-side wait for the terminal status, at most 60000."
+            },
+            {
+              "id": "helper-cli.agent-client.command.call.argument.wait",
+              "destination": "wait",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--wait"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "float",
+              "description": "Keep waiting client-side up to this many seconds for a terminal status."
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-client.command.operation",
+          "name": "operation",
+          "summary": "Read one operation.",
+          "description": null,
+          "usage": "usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id",
+          "help_output": "usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id\n\npositional arguments:\n  operation_id       Operation id from call.\n\noptions:\n  -h, --help         show this help message and exit\n  --wait-ms WAIT_MS  Wait for a terminal status, at most 60000.\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-client.command.operation.argument.operation_id",
+              "destination": "operation_id",
+              "kind": "positional",
+              "action": "store",
+              "option_strings": [],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "int",
+              "description": "Operation id from call."
+            },
+            {
+              "id": "helper-cli.agent-client.command.operation.argument.wait_ms",
+              "destination": "wait_ms",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--wait-ms"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "int",
+              "description": "Wait for a terminal status, at most 60000."
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-client.command.cancel",
+          "name": "cancel",
+          "summary": "Request cancellation of one operation.",
+          "description": null,
+          "usage": "usage: agent_client.py cancel [-h] operation_id",
+          "help_output": "usage: agent_client.py cancel [-h] operation_id\n\npositional arguments:\n  operation_id  Operation id from call.\n\noptions:\n  -h, --help    show this help message and exit\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-client.command.cancel.argument.operation_id",
+              "destination": "operation_id",
+              "kind": "positional",
+              "action": "store",
+              "option_strings": [],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "int",
+              "description": "Operation id from call."
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-client.command.resources",
+          "name": "resources",
+          "summary": "List the resources the session may read.",
+          "description": null,
+          "usage": "usage: agent_client.py resources [-h]",
+          "help_output": "usage: agent_client.py resources [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
           "arguments": []
         },
         {
-          "id": "helper-cli.ai-control-client.command.events",
+          "id": "helper-cli.agent-client.command.read",
+          "name": "read",
+          "summary": "Read one resource document.",
+          "description": null,
+          "usage": "usage: agent_client.py read [-h] uri",
+          "help_output": "usage: agent_client.py read [-h] uri\n\npositional arguments:\n  uri         Resource URI, for example fo://client/state.\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-client.command.read.argument.uri",
+              "destination": "uri",
+              "kind": "positional",
+              "action": "store",
+              "option_strings": [],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Resource URI, for example fo://client/state."
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-client.command.events",
           "name": "events",
           "summary": "Read events after a sequence cursor.",
           "description": null,
-          "usage": "usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]",
-          "help_output": "usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]\n\noptions:\n  -h, --help            show this help message and exit\n  --after-seq AFTER_SEQ\n                        Exclusive event cursor.\n  --limit LIMIT         Maximum events to return.\n",
+          "usage": "usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]",
+          "help_output": "usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]\n\noptions:\n  -h, --help            show this help message and exit\n  --after-seq AFTER_SEQ\n                        Exclusive event cursor.\n  --limit LIMIT         Maximum events to return, at most 500.\n  --topic TOPIC         Topic filter; matches the topic and its dotted children. Repeatable.\n  --wait-ms WAIT_MS     Long-poll until a matching event arrives, at most 60000.\n",
           "arguments": [
             {
-              "id": "helper-cli.ai-control-client.command.events.argument.after_seq",
+              "id": "helper-cli.agent-client.command.events.argument.after_seq",
               "destination": "after_seq",
               "kind": "option",
               "action": "store",
@@ -959,7 +1355,7 @@
               "description": "Exclusive event cursor."
             },
             {
-              "id": "helper-cli.ai-control-client.command.events.argument.limit",
+              "id": "helper-cli.agent-client.command.events.argument.limit",
               "destination": "limit",
               "kind": "option",
               "action": "store",
@@ -970,43 +1366,17 @@
               "required": false,
               "nargs": 1,
               "choices": null,
-              "default": 100,
-              "type": "int",
-              "description": "Maximum events to return."
-            }
-          ]
-        },
-        {
-          "id": "helper-cli.ai-control-client.command.act",
-          "name": "act",
-          "summary": "Enqueue one project-defined command.",
-          "description": null,
-          "usage": "usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]",
-          "help_output": "usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]\n\noptions:\n  -h, --help            show this help message and exit\n  --type TYPE           Project-defined command type.\n  --target-id TARGET_ID\n                        Optional target entity identifier.\n  --item-id ITEM_ID     Optional item entity identifier.\n  --aux-id AUX_ID       Optional auxiliary entity identifier.\n  --x X                 Optional project world X coordinate.\n  --y Y                 Optional project world Y coordinate.\n  --screen-x SCREEN_X   Optional screen X coordinate.\n  --screen-y SCREEN_Y   Optional screen Y coordinate.\n  --int-arg INT_ARG     Optional integer payload.\n  --string-arg STRING_ARG\n                        Optional string payload.\n  --append              Request project queue append semantics.\n",
-          "arguments": [
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.type",
-              "destination": "type",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--type"
-              ],
-              "metavar": null,
-              "required": true,
-              "nargs": 1,
-              "choices": null,
               "default": null,
-              "type": null,
-              "description": "Project-defined command type."
+              "type": "int",
+              "description": "Maximum events to return, at most 500."
             },
             {
-              "id": "helper-cli.ai-control-client.command.act.argument.target_id",
-              "destination": "target_id",
+              "id": "helper-cli.agent-client.command.events.argument.topic",
+              "destination": "topic",
               "kind": "option",
-              "action": "store",
+              "action": "append",
               "option_strings": [
-                "--target-id"
+                "--topic"
               ],
               "metavar": null,
               "required": false,
@@ -1014,47 +1384,15 @@
               "choices": null,
               "default": null,
               "type": null,
-              "description": "Optional target entity identifier."
+              "description": "Topic filter; matches the topic and its dotted children. Repeatable."
             },
             {
-              "id": "helper-cli.ai-control-client.command.act.argument.item_id",
-              "destination": "item_id",
+              "id": "helper-cli.agent-client.command.events.argument.wait_ms",
+              "destination": "wait_ms",
               "kind": "option",
               "action": "store",
               "option_strings": [
-                "--item-id"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": null,
-              "description": "Optional item entity identifier."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.aux_id",
-              "destination": "aux_id",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--aux-id"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": null,
-              "description": "Optional auxiliary entity identifier."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.x",
-              "destination": "x",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--x"
+                "--wait-ms"
               ],
               "metavar": null,
               "required": false,
@@ -1062,103 +1400,7 @@
               "choices": null,
               "default": null,
               "type": "int",
-              "description": "Optional project world X coordinate."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.y",
-              "destination": "y",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--y"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": "int",
-              "description": "Optional project world Y coordinate."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.screen_x",
-              "destination": "screen_x",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--screen-x"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": "int",
-              "description": "Optional screen X coordinate."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.screen_y",
-              "destination": "screen_y",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--screen-y"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": "int",
-              "description": "Optional screen Y coordinate."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.int_arg",
-              "destination": "int_arg",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--int-arg"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": "int",
-              "description": "Optional integer payload."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.string_arg",
-              "destination": "string_arg",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--string-arg"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": null,
-              "description": "Optional string payload."
-            },
-            {
-              "id": "helper-cli.ai-control-client.command.act.argument.append",
-              "destination": "append",
-              "kind": "option",
-              "action": "store_true",
-              "option_strings": [
-                "--append"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 0,
-              "choices": null,
-              "default": false,
-              "type": null,
-              "description": "Request project queue append semantics."
+              "description": "Long-poll until a matching event arrives, at most 60000."
             }
           ]
         }
@@ -1684,25 +1926,25 @@
       "commands": []
     },
     {
-      "id": "helper-cli.ai-control-mcp",
-      "name": "AiControl MCP adapter",
-      "source": "BuildTools/ai_control_mcp/cli.py",
+      "id": "helper-cli.agent-mcp",
+      "name": "Agent MCP gateway",
+      "source": "BuildTools/agent_mcp/cli.py",
       "factory": "create_parser",
-      "program": "ai_control_mcp",
+      "program": "agent_mcp",
       "owner": "tooling",
       "audiences": [
         "game-developer",
         "tool-developer",
         "ci-maintainer"
       ],
-      "invocation_owner": "embedding-project MCP client configurations, project tool modules, and AI playtest runners",
-      "description": "Serve an AiControl bridge to an MCP client over stdio with generic protocol, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped.",
-      "parser_description": "Serve an AiControl bridge to an MCP client over stdio; a development tool, never shipped.",
-      "usage": "usage: ai_control_mcp [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]\n                      [--launch-profile LAUNCH_PROFILE] [--tool-prefix TOOL_PREFIX] [--server-name SERVER_NAME] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]",
-      "help_output": "usage: ai_control_mcp [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]\n                      [--launch-profile LAUNCH_PROFILE] [--tool-prefix TOOL_PREFIX] [--server-name SERVER_NAME] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]\n\nServe an AiControl bridge to an MCP client over stdio; a development tool, never shipped.\n\noptions:\n  -h, --help            show this help message and exit\n  --host HOST           Default bridge host.\n  --port PORT           Default bridge port and base port for launches.\n  --timeout TIMEOUT     Bridge socket timeout in seconds.\n  --token-env TOKEN_ENV\n                        Environment variable containing the shared bridge token.\n  --allow-remote        Permit non-loopback bridges; they also require a token.\n  --project-root PROJECT_ROOT\n                        Root for launch paths, binaries and logs.\n  --project-module PROJECT_MODULE\n                        Dotted module name or .py file whose register(registry) adds project tools; repeatable.\n  --module-path MODULE_PATH\n                        Directory added to the import path for dotted project modules.\n  --launch-profile LAUNCH_PROFILE\n                        JSON launch profile; overrides a profile set by a project module.\n  --tool-prefix TOOL_PREFIX\n                        Prefix of the core tool names.\n  --server-name SERVER_NAME\n                        MCP serverInfo name.\n  --keep-processes-on-exit\n                        Leave launched processes running after the adapter exits; their trees must then be stopped manually.\n  --max-message-bytes MAX_MESSAGE_BYTES\n                        Largest accepted MCP message line.\n  --list-tools          Print the registered tool names and descriptions as JSON, then exit.\n",
+      "invocation_owner": "embedding-project MCP client configurations, project tool modules, operations sessions, and AI playtest runners",
+      "description": "Serve agent hosts to an MCP client over stdio with one generated tool per application tool, operation, event, resource, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped.",
+      "parser_description": "Serve FOnline application agent hosts to an MCP client over stdio; a development and operations tool, never shipped.",
+      "usage": "usage: agent_mcp [-h] [--host HOST] [--port PORT] [--endpoint-file ENDPOINT_FILE] [--discover DISCOVER] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--profile PROFILE] [--groups GROUPS] [--scopes SCOPES]\n                 [--tool-prefix TOOL_PREFIX] [--app-tool-prefix APP_TOOL_PREFIX] [--actor-json ACTOR_JSON] [--server-name SERVER_NAME] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]\n                 [--launch-profile LAUNCH_PROFILE] [--endpoint-root ENDPOINT_ROOT] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]",
+      "help_output": "usage: agent_mcp [-h] [--host HOST] [--port PORT] [--endpoint-file ENDPOINT_FILE] [--discover DISCOVER] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--profile PROFILE] [--groups GROUPS] [--scopes SCOPES]\n                 [--tool-prefix TOOL_PREFIX] [--app-tool-prefix APP_TOOL_PREFIX] [--actor-json ACTOR_JSON] [--server-name SERVER_NAME] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]\n                 [--launch-profile LAUNCH_PROFILE] [--endpoint-root ENDPOINT_ROOT] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]\n\nServe FOnline application agent hosts to an MCP client over stdio; a development and operations tool, never shipped.\n\noptions:\n  -h, --help            show this help message and exit\n  --max-message-bytes MAX_MESSAGE_BYTES\n                        Largest accepted MCP message line.\n  --list-tools          Print the tool names and descriptions of the active profile as JSON, then exit.\n\nendpoints:\n  --host HOST           Host of the endpoint registered by --port.\n  --port PORT           Register the agent host at --host:PORT as endpoint 'default'.\n  --endpoint-file ENDPOINT_FILE\n                        Register the host an endpoint file describes; repeatable.\n  --discover DISCOVER   Register the running hosts of an Agent.EndpointDir at startup; repeatable.\n  --timeout TIMEOUT     Agent socket timeout in seconds, added to every host-side wait.\n  --token-env TOKEN_ENV\n                        Environment variable containing the agent token secret.\n  --allow-remote        Permit non-loopback endpoints; they also need a token and get observe and operate only.\n\nexposure:\n  --profile PROFILE     Tool profile: full, operations or a project profile.\n  --groups GROUPS       Comma-separated gateway tool groups; overrides the profile's groups.\n  --scopes SCOPES       Comma-separated scopes requested at initialize; overrides the profile's scopes.\n  --tool-prefix TOOL_PREFIX\n                        Prefix of the gateway tool names.\n  --app-tool-prefix APP_TOOL_PREFIX\n                        Prefix of the tools generated from application catalogs; default is --tool-prefix.\n  --actor-json ACTOR_JSON\n                        JSON object merged into the actor declared on every tool call.\n  --server-name SERVER_NAME\n                        MCP serverInfo name.\n\nproject:\n  --project-root PROJECT_ROOT\n                        Root for launch paths, binaries and logs.\n  --project-module PROJECT_MODULE\n                        Dotted module name or .py file whose register(registry) adds project tools; repeatable.\n  --module-path MODULE_PATH\n                        Directory added to the import path for dotted project modules.\n  --launch-profile LAUNCH_PROFILE\n                        JSON launch profile; overrides a profile set by a project module.\n  --endpoint-root ENDPOINT_ROOT\n                        Directory for per-launch Agent.EndpointDir folders; default is a temporary one.\n  --keep-processes-on-exit\n                        Leave launched processes running after the gateway exits; their trees must then be stopped manually.\n",
       "global_arguments": [
         {
-          "id": "helper-cli.ai-control-mcp.argument.host",
+          "id": "helper-cli.agent-mcp.argument.host",
           "destination": "host",
           "kind": "option",
           "action": "store",
@@ -1715,10 +1957,10 @@
           "choices": null,
           "default": "127.0.0.1",
           "type": null,
-          "description": "Default bridge host."
+          "description": "Host of the endpoint registered by --port."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.port",
+          "id": "helper-cli.agent-mcp.argument.port",
           "destination": "port",
           "kind": "option",
           "action": "store",
@@ -1729,12 +1971,44 @@
           "required": false,
           "nargs": 1,
           "choices": null,
-          "default": 43011,
+          "default": null,
           "type": "int",
-          "description": "Default bridge port and base port for launches."
+          "description": "Register the agent host at --host:PORT as endpoint 'default'."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.timeout",
+          "id": "helper-cli.agent-mcp.argument.endpoint_file",
+          "destination": "endpoint_file",
+          "kind": "option",
+          "action": "append",
+          "option_strings": [
+            "--endpoint-file"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": [],
+          "type": null,
+          "description": "Register the host an endpoint file describes; repeatable."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.discover",
+          "destination": "discover",
+          "kind": "option",
+          "action": "append",
+          "option_strings": [
+            "--discover"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": [],
+          "type": null,
+          "description": "Register the running hosts of an Agent.EndpointDir at startup; repeatable."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.timeout",
           "destination": "timeout",
           "kind": "option",
           "action": "store",
@@ -1747,10 +2021,10 @@
           "choices": null,
           "default": 5.0,
           "type": "float",
-          "description": "Bridge socket timeout in seconds."
+          "description": "Agent socket timeout in seconds, added to every host-side wait."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.token_env",
+          "id": "helper-cli.agent-mcp.argument.token_env",
           "destination": "token_env",
           "kind": "option",
           "action": "store",
@@ -1761,12 +2035,12 @@
           "required": false,
           "nargs": 1,
           "choices": null,
-          "default": "FONLINE_AI_TOKEN",
+          "default": "FONLINE_AGENT_TOKEN",
           "type": null,
-          "description": "Environment variable containing the shared bridge token."
+          "description": "Environment variable containing the agent token secret."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.allow_remote",
+          "id": "helper-cli.agent-mcp.argument.allow_remote",
           "destination": "allow_remote",
           "kind": "option",
           "action": "store_true",
@@ -1779,10 +2053,122 @@
           "choices": null,
           "default": false,
           "type": null,
-          "description": "Permit non-loopback bridges; they also require a token."
+          "description": "Permit non-loopback endpoints; they also need a token and get observe and operate only."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.project_root",
+          "id": "helper-cli.agent-mcp.argument.profile",
+          "destination": "profile",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--profile"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": "full",
+          "type": null,
+          "description": "Tool profile: full, operations or a project profile."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.groups",
+          "destination": "groups",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--groups"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "Comma-separated gateway tool groups; overrides the profile's groups."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.scopes",
+          "destination": "scopes",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--scopes"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "Comma-separated scopes requested at initialize; overrides the profile's scopes."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.tool_prefix",
+          "destination": "tool_prefix",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--tool-prefix"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": "fo_",
+          "type": null,
+          "description": "Prefix of the gateway tool names."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.app_tool_prefix",
+          "destination": "app_tool_prefix",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--app-tool-prefix"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "Prefix of the tools generated from application catalogs; default is --tool-prefix."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.actor_json",
+          "destination": "actor_json",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--actor-json"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": null,
+          "description": "JSON object merged into the actor declared on every tool call."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.server_name",
+          "destination": "server_name",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--server-name"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": "fonline-agent",
+          "type": null,
+          "description": "MCP serverInfo name."
+        },
+        {
+          "id": "helper-cli.agent-mcp.argument.project_root",
           "destination": "project_root",
           "kind": "option",
           "action": "store",
@@ -1798,7 +2184,7 @@
           "description": "Root for launch paths, binaries and logs."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.project_module",
+          "id": "helper-cli.agent-mcp.argument.project_module",
           "destination": "project_module",
           "kind": "option",
           "action": "append",
@@ -1814,7 +2200,7 @@
           "description": "Dotted module name or .py file whose register(registry) adds project tools; repeatable."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.module_path",
+          "id": "helper-cli.agent-mcp.argument.module_path",
           "destination": "module_path",
           "kind": "option",
           "action": "append",
@@ -1830,7 +2216,7 @@
           "description": "Directory added to the import path for dotted project modules."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.launch_profile",
+          "id": "helper-cli.agent-mcp.argument.launch_profile",
           "destination": "launch_profile",
           "kind": "option",
           "action": "store",
@@ -1846,39 +2232,23 @@
           "description": "JSON launch profile; overrides a profile set by a project module."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.tool_prefix",
-          "destination": "tool_prefix",
+          "id": "helper-cli.agent-mcp.argument.endpoint_root",
+          "destination": "endpoint_root",
           "kind": "option",
           "action": "store",
           "option_strings": [
-            "--tool-prefix"
+            "--endpoint-root"
           ],
           "metavar": null,
           "required": false,
           "nargs": 1,
           "choices": null,
-          "default": "fo_",
+          "default": null,
           "type": null,
-          "description": "Prefix of the core tool names."
+          "description": "Directory for per-launch Agent.EndpointDir folders; default is a temporary one."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.server_name",
-          "destination": "server_name",
-          "kind": "option",
-          "action": "store",
-          "option_strings": [
-            "--server-name"
-          ],
-          "metavar": null,
-          "required": false,
-          "nargs": 1,
-          "choices": null,
-          "default": "fonline-ai-control",
-          "type": null,
-          "description": "MCP serverInfo name."
-        },
-        {
-          "id": "helper-cli.ai-control-mcp.argument.keep_processes_on_exit",
+          "id": "helper-cli.agent-mcp.argument.keep_processes_on_exit",
           "destination": "keep_processes_on_exit",
           "kind": "option",
           "action": "store_true",
@@ -1891,10 +2261,10 @@
           "choices": null,
           "default": false,
           "type": null,
-          "description": "Leave launched processes running after the adapter exits; their trees must then be stopped manually."
+          "description": "Leave launched processes running after the gateway exits; their trees must then be stopped manually."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.max_message_bytes",
+          "id": "helper-cli.agent-mcp.argument.max_message_bytes",
           "destination": "max_message_bytes",
           "kind": "option",
           "action": "store",
@@ -1910,7 +2280,7 @@
           "description": "Largest accepted MCP message line."
         },
         {
-          "id": "helper-cli.ai-control-mcp.argument.list_tools",
+          "id": "helper-cli.agent-mcp.argument.list_tools",
           "destination": "list_tools",
           "kind": "option",
           "action": "store_true",
@@ -1923,7 +2293,7 @@
           "choices": null,
           "default": false,
           "type": null,
-          "description": "Print the registered tool names and descriptions as JSON, then exit."
+          "description": "Print the tool names and descriptions of the active profile as JSON, then exit."
         }
       ],
       "commands": []
@@ -6114,9 +6484,9 @@
   ],
   "summary": {
     "helper_count": 25,
-    "command_count": 26,
-    "global_argument_count": 153,
-    "command_argument_count": 176
+    "command_count": 32,
+    "global_argument_count": 169,
+    "command_argument_count": 180
   },
-  "contract_digest": "ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0"
+  "contract_digest": "b6682b77b8b53027b93243d5c013f7f796a450728c56cb6ed5d42b8d05de681a"
 }

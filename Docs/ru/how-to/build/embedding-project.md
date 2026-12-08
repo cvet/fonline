@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/embedding-project.html
 ---
 
 # Встраивание FOnline в игровой проект
-<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"69ae4a9256aec9ab8f8a17ac7b6d75ca32fb3cd5b5b29428d25ae4e543f83c50"} -->
+<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"81ae568f3352762311f6fc46a107c56af22e106fb7f9959a209b943292cd3fae"} -->
 FOnline рассчитан на подключение как source submodule. Репозиторий движка
 поставляет переиспользуемую технологию, а репозиторий игры создает конкретный
 продукт. Раздел [Жизненный цикл проекта](../project/index.md) шаг за шагом
@@ -88,10 +88,11 @@ extensions и bakers либо через отдельно версионируе
   [Native Extensions](../../../NativeExtensions.md) определяет composition, hooks
   и bindings, а [Project Dependencies](../../../ProjectDependencies.md) владеет
   выбором library/SDK, role-scoped linking, package delivery и updates;
-- project-level AI observations, game actions, MCP tools и listener shipping
-  policy; [протокол AiControl](../ai-control-protocol.md) владеет только
-  reusable transport, command lifecycle, threat boundary, reference client и
-  protocol evidence;
+- tools агентов проекта, документы resources, условия готовности, модули
+  gateway и выбор ролей, в которые компилируется agent host;
+  [Agent Protocol](../agent-protocol.md) владеет только reusable host,
+  wire-протоколом, operation lifecycle, границей безопасности, reference client,
+  gateway и protocol evidence;
 - project presets, product identifiers, package names, signing/deployment
   choices и CI policy;
 - game design и content workflow documentation.

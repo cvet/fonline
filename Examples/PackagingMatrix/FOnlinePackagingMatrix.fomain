@@ -292,6 +292,21 @@ DataBase.JsonIndent = 4
 DataBase.MongoEscapeChar = :
 DataBase.CustomCollections =
 
+# Agent
+Agent.Enabled = False
+Agent.Host = 127.0.0.1
+Agent.Port = 0
+Agent.PortStride = 1
+Agent.EmbeddedIndex = 0
+Agent.EndpointDir =
+Agent.Tokens =
+Agent.Scopes = observe control develop operate
+Agent.AuditFile =
+Agent.AuditEveryCall = False
+Agent.MaxConnections = 4
+Agent.MaxQueuedOperations = 64
+Agent.MaxEvents = 2048
+
 # Input
 Input.DisableGamepad = False
 Input.ConsoleHistorySize = 100

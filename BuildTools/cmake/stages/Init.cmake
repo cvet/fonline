@@ -48,7 +48,8 @@ DeclareValueOptions(
 	FO_TRACE_CATEGORIES "Profiling categories compiled into Tracy configurations: empty for every zone category, Name to keep, +Name to add (opt-in Memory, Log), -Name to drop" ""
 	FO_MSAN_LIBCXX_ROOT "Path to an MSan-instrumented libc++ install prefix for San_Memory builds" ""
 	FO_MSAN_IGNORELIST "Path to MemorySanitizer ignorelist" "${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/sanitizers/msan-ignorelist.txt"
-	FO_RESHARPER_SETTINGS "Path to ReSharper solution settings (empty is default config)" "")
+	FO_RESHARPER_SETTINGS "Path to ReSharper solution settings (empty is default config)" ""
+	FO_AGENT_INTERFACE_ROLES "Roles that compile the agent interface in, as space-separated Role[:scopes] entries over Client, Server, Mapper, Viewers and Baker with scopes observe,control,develop,operate. Empty compiles it out" "")
 
 DeclareBoolOptions(BAKING
 	FO_MAP_WIDE_COORDS "Signed 32-bit map cell coordinates instead of 16-bit" OFF
@@ -76,7 +77,6 @@ DeclareBoolOptions(
 	FO_DATABASE_JSON "Enable the JSON file database provider" OFF
 	FO_DATABASE_SQLITE "Enable the SQLite CBOR database provider" OFF
 	FO_DATABASE_MONGO "Enable the MongoDB database provider" OFF
-	FO_AI_CONTROL "Compile the development AiControl listener into desktop clients" OFF
 	FO_DISABLE_ASIO "Force disable using of Asio" OFF
 	FO_DISABLE_WEB_SOCKETS "Force disable using of WebSockets" OFF
 	FO_DISABLE_NAMESPACE "Force disable using of FOnline namespace" OFF
@@ -749,9 +749,73 @@ if(NOT FO_DISABLE_SDL_GPU AND NOT FO_HEADLESS_ONLY AND NOT FO_WEB)
 	SetValue(FO_HAVE_SDL_GPU 1)
 endif()
 
-# AiControl listener is a development remote-control surface; it compiles only into opted-in desktop builds
-if(FO_AI_CONTROL AND (FO_WINDOWS OR FO_LINUX OR FO_MAC))
-	SetValue(FO_HAVE_AI_CONTROL 1)
+# Agent interface: every Role[:scopes] entry compiles the agent host into that role, capped at the listed scopes.
+# Roles absent from the list carry no transport, registry or role tools, so shipping clients omit Client
+SetValue(FO_AGENT_ROLE_NAMES Client Server Mapper Viewers Baker)
+SetValue(FO_AGENT_SCOPE_NAMES observe control develop operate)
+
+foreach(agentRole CLIENT SERVER MAPPER VIEWERS BAKER)
+	SetValue(FO_HAVE_AGENT_${agentRole} 0)
+	SetValue(FO_AGENT_${agentRole}_SCOPES 0)
+endforeach()
+
+SetValue(FO_HAVE_AGENT_INTERFACE 0)
+
+if(FO_AGENT_INTERFACE_ROLES AND (FO_WINDOWS OR FO_LINUX OR FO_MAC))
+	# Spaces separate entries as well as semicolons, so projects can pass the list through SetOptionValues
+	StringReplace(" " ";" agentRoleEntries "${FO_AGENT_INTERFACE_ROLES}")
+
+	foreach(agentEntry ${agentRoleEntries})
+		StringRegexMatch("^([A-Za-z]+)(:([a-z,]+))?$" agentEntryMatch "${agentEntry}")
+
+		if(NOT agentEntryMatch)
+			AbortMessage("FO_AGENT_INTERFACE_ROLES entry '${agentEntry}' must be Role or Role:scope,scope")
+		endif()
+
+		SetValue(agentRoleName "${CMAKE_MATCH_1}")
+		SetValue(agentScopeText "${CMAKE_MATCH_3}")
+		StringToUpper("${agentRoleName}" agentRoleUpper)
+		ListFind(FO_AGENT_ROLE_NAMES "${agentRoleName}" agentRoleIndex)
+
+		if(agentRoleIndex EQUAL -1)
+			AbortMessage("FO_AGENT_INTERFACE_ROLES role '${agentRoleName}' is not one of ${FO_AGENT_ROLE_NAMES}")
+		endif()
+
+		if(FO_HAVE_AGENT_${agentRoleUpper})
+			AbortMessage("FO_AGENT_INTERFACE_ROLES lists role '${agentRoleName}' twice")
+		endif()
+
+		if(NOT agentScopeText)
+			SetValue(agentScopeText "observe,control,develop,operate")
+		endif()
+
+		StringReplace("," ";" agentScopeList "${agentScopeText}")
+		SetValue(agentScopeMask 0)
+
+		foreach(agentScope ${agentScopeList})
+			ListFind(FO_AGENT_SCOPE_NAMES "${agentScope}" agentScopeIndex)
+
+			if(agentScopeIndex EQUAL -1)
+				AbortMessage("FO_AGENT_INTERFACE_ROLES scope '${agentScope}' is not one of ${FO_AGENT_SCOPE_NAMES}")
+			endif()
+
+			MathExpr(agentScopeMask "${agentScopeMask} | (1 << ${agentScopeIndex})")
+		endforeach()
+
+		# Observation is the baseline of every host: identity, status and events
+		MathExpr(agentScopeMask "${agentScopeMask} | 1")
+		SetValue(FO_HAVE_AGENT_${agentRoleUpper} 1)
+		SetValue(FO_AGENT_${agentRoleUpper}_SCOPES ${agentScopeMask})
+		SetValue(FO_HAVE_AGENT_INTERFACE 1)
+		StatusMessage("Agent interface: ${agentRoleName} with scope mask ${agentScopeMask}")
+	endforeach()
+
+	# Mapper and viewers are built on ClientLib, whose agent code is the Client role
+	if((FO_HAVE_AGENT_MAPPER OR FO_HAVE_AGENT_VIEWERS) AND NOT FO_HAVE_AGENT_CLIENT)
+		AbortMessage("FO_AGENT_INTERFACE_ROLES Mapper and Viewers require the Client role")
+	endif()
+elseif(FO_AGENT_INTERFACE_ROLES)
+	StatusMessage("Agent interface: disabled on this platform")
 endif()
 
 AddCompileDefinitionsList(
@@ -767,7 +831,17 @@ AddCompileDefinitionsList(
 	FO_HAVE_METAL=${FO_HAVE_METAL}
 	FO_HAVE_VULKAN=${FO_HAVE_VULKAN}
 	FO_HAVE_SDL_GPU=${FO_HAVE_SDL_GPU}
-	FO_HAVE_AI_CONTROL=${FO_HAVE_AI_CONTROL})
+	FO_HAVE_AGENT_INTERFACE=${FO_HAVE_AGENT_INTERFACE}
+	FO_HAVE_AGENT_CLIENT=${FO_HAVE_AGENT_CLIENT}
+	FO_HAVE_AGENT_SERVER=${FO_HAVE_AGENT_SERVER}
+	FO_HAVE_AGENT_MAPPER=${FO_HAVE_AGENT_MAPPER}
+	FO_HAVE_AGENT_VIEWERS=${FO_HAVE_AGENT_VIEWERS}
+	FO_HAVE_AGENT_BAKER=${FO_HAVE_AGENT_BAKER}
+	FO_AGENT_CLIENT_SCOPES=${FO_AGENT_CLIENT_SCOPES}
+	FO_AGENT_SERVER_SCOPES=${FO_AGENT_SERVER_SCOPES}
+	FO_AGENT_MAPPER_SCOPES=${FO_AGENT_MAPPER_SCOPES}
+	FO_AGENT_VIEWERS_SCOPES=${FO_AGENT_VIEWERS_SCOPES}
+	FO_AGENT_BAKER_SCOPES=${FO_AGENT_BAKER_SCOPES})
 
 if(FO_CODE_COVERAGE)
 	SetValue(FO_COVERAGE_VARIANT "")

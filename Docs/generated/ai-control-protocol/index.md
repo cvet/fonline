@@ -1,15 +1,5 @@
-# Generated AiControl Protocol Reference
-
 > Legacy route.
 
-The canonical generated reference moved to locale-specific paths.
+# Generated AiControl Protocol Reference (Retired)
 
-[English](../../en/reference/ai-control-protocol/index.md) | [Russian](../../ru/reference/ai-control-protocol/index.md)
-
-## Contract status
-
-Continue with the [canonical reference](../../en/reference/ai-control-protocol/index.md).
-
-## Boundary
-
-Continue with the [canonical reference](../../en/reference/ai-control-protocol/index.md).
+This durable legacy route now points to the [Generated Agent Protocol Reference](../../en/reference/agent-protocol/index.md). The AiControl client listener and its protocol were replaced by the Engine agent interface, which every opted-in application role carries.

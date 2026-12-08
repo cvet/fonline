@@ -98,14 +98,15 @@ immediately before client construction:
   runtime library) call it for the standalone client with `clientIndex = 1` and
   `embedded = false`.
 - `ServerApp.cpp` calls it for each GUI embedded client after copying app
-  settings into a client-owned `GlobalSettings`.
+  settings into a client-owned `GlobalSettings` and setting its
+  `Agent.EmbeddedIndex`.
 - `ServerHeadlessApp.cpp` calls it for each headless embedded client after
-  copying app settings into a client-owned `GlobalSettings`.
+  copying app settings into a client-owned `GlobalSettings` and setting its
+  `Agent.EmbeddedIndex`.
 
 Server-hosted embedded clients keep separate settings objects alive for the
 lifetime of their `ClientEngine`. This lets an embedding project adjust
-per-client settings such as auth identity, AI-control ports, diagnostics, or
-transport toggles without mutating the server's `App->Settings` or other
+per-client settings such as auth identity, diagnostics, or transport toggles without mutating the server's `App->Settings` or other
 already-created clients. The hook is for startup-time configuration only;
 after `ClientEngine` construction, normal client/server authority and
 script-visible settings rules still apply.
@@ -114,6 +115,30 @@ The standalone animation and particle viewers also construct `ClientEngine`,
 but they intentionally use their application settings directly and do not call
 the gameplay startup hook: they have no account, network session, or embedded
 client index.
+
+## Agent host per application
+
+Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started with
+`Agent.Enabled` run an [agent host](../how-to/project/agent-host.md):
+
+- `ClientApp.cpp` and `ClientLib.cpp`: the client host, created before the client
+  modules initialize and started after them; main-loop calls run once per frame
+  before `OnLoop`.
+- `ServerApp.cpp`, `ServerHeadlessApp.cpp`, `ServerDaemonApp.cpp` and
+  `ServerServiceApp.cpp`: the server host, created by `ServerEngine` and started in
+  its last start-up job; main-loop calls run in a worker pool job that keeps running
+  while the simulation is paused.
+- Embedded clients of `ServerApp.cpp` and `ServerHeadlessApp.cpp`: a client host per
+  client. The server sets the one-based `Agent.EmbeddedIndex` before
+  `ClientStartupSettingsHook`, and a fixed `Agent.Port` is offset by
+  `Agent.EmbeddedIndex * Agent.PortStride`.
+- `MapperApp.cpp`: a host with the `Mapper` role; main-loop calls run once per frame
+  before `OnLoop`.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` and `GeometryViewerApp.cpp`: no
+  host. They throw
+  `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`) before
+  creating their `ClientEngine` when `Agent.Enabled` is set.
+- `BakerApp.cpp`: no host; the `Baker` role entry is reserved.
 
 ## Which entry point should I inspect?
 

@@ -94,7 +94,7 @@ jobs:
         BuildTools/tests/test_buildtools_managed_project.py
         BuildTools/tests/test_managed_shutdown.py
         BuildTools/tests/test_buildtools_host_workspace.py
-        BuildTools/tests/test_ai_control_mcp.py
+        BuildTools/tests/test_agent_mcp.py
         BuildTools/tests/test_script_test_harness_example.py
         BuildTools/tests/test_mechanics_recipes.py
         BuildTools/tests/test_mechanics_sandbox.py
@@ -337,8 +337,8 @@ jobs:
     - run: python3 BuildTools/tests/test_bitmap_font_to_ttf.py
     - run: python3 BuildTools/tests/test_docs_audio.py
     - run: python3 BuildTools/tests/test_docs_video.py
-    - run: python3 BuildTools/tests/test_ai_control_protocol.py
-    - run: python3 BuildTools/tests/test_docs_ai_control_protocol.py
+    - run: python3 BuildTools/tests/test_agent_protocol.py
+    - run: python3 BuildTools/tests/test_docs_agent_protocol.py
     - run: python3 BuildTools/tests/test_docs_package.py
     - run: python3 BuildTools/tests/test_package_security.py
     - run: python3 BuildTools/tests/test_docs_security_and_secrets.py
@@ -384,7 +384,7 @@ jobs:
     - run: python3 BuildTools/docs_font_format.py --check
     - run: python3 BuildTools/docs_audio.py --check
     - run: python3 BuildTools/docs_video.py --check
-    - run: python3 BuildTools/docs_ai_control_protocol.py --check
+    - run: python3 BuildTools/docs_agent_protocol.py --check
     - run: python3 BuildTools/docs_package.py --check
     - run: python3 BuildTools/docs_examples.py --check
     - run: python3 BuildTools/docs_support_matrix.py --check

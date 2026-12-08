@@ -5,10 +5,10 @@ locale: ru
 document_id: api-change-management
 permalink: /Docs/ru/contributing/contract-change-management.html
 ---
-<!-- docs-translation: {"document_id":"api-change-management","locale":"ru","source_path":"Docs/en/contributing/contract-change-management.md","source_sha256":"1df0bc92d706119352e53d4d4dff24642124d4f7490c55fadc1723b39428a42f"} -->
+<!-- docs-translation: {"document_id":"api-change-management","locale":"ru","source_path":"Docs/en/contributing/contract-change-management.md","source_sha256":"c325a6711b2888a52d5bb15f002d4d586eef1b0ca47a272f26249b61298ad0c7"} -->
 # Управление изменениями генерируемых контрактов
 
-> Руководство для сопровождающих движок. Используйте эту страницу, чтобы сравнивать между ревизиями генерируемые контракты native API, CMake, основного и вспомогательного BuildTools CLI, package, native extensions, форматов prototype, map, model, text, effect, image, particle и font, audio, video и протокола AiControl и принимать решения по изменениям, чувствительным к совместимости, до слияния.
+> Руководство для сопровождающих движок. Используйте эту страницу, чтобы сравнивать между ревизиями генерируемые контракты native API, CMake, основного и вспомогательного BuildTools CLI, package, native extensions, форматов prototype, map, model, text, effect, image, particle и font, audio, video и Agent Protocol и принимать решения по изменениям, чувствительным к совместимости, до слияния.
 
 ## Назначение
 
@@ -21,7 +21,7 @@ Gate отвечает на четыре отдельных вопроса:
 3. Обещала ли baseline-ревизия совместимость для этой записи или домена?
 4. Если требуется review, где записаны решение владельца, миграция, release note и обработка совместимости?
 
-Comparator сообщает о внутреннем churn, но не повышает internal surface до публичного API. Стабильность остаётся принадлежащей исходникам: native symbols используют `///@ ApiContract`; модели CMake, main CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video и AiControl protocol используют объявленную стабильность домена или записи.
+Comparator сообщает о внутреннем churn, но не повышает internal surface до публичного API. Стабильность остаётся принадлежащей исходникам: native symbols используют `///@ ApiContract`; модели CMake, main CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video и Agent Protocol используют объявленную стабильность домена или записи.
 
 Classification и stability являются разными стадиями. Сначала классифицируйте
 наблюдаемое изменение shape/prose/policy как additive, documentation, policy или
@@ -60,7 +60,7 @@ breaking; затем используйте baseline stability, чтобы ре�
 | Font format | [generated/font-format.json](../../generated/font-format.json) | IDs face format, binding, authoring (converter), layout, rendering и validation `font-format.*` | Контракт client text pipeline только на TrueType имеет статус `experimental`; cache internals остаются `internal`, а project slot assignment, glyph coverage, typography и visual acceptance остаются вне модели |
 | Audio | [generated/audio.json](../../generated/audio.json) | IDs format, delivery, decoding, playback и validation `audio.*` | Baking WAV/Ogg, runtime decoding Vorbis и client playback имеют статус `experimental`; записи documentation/test gap остаются `internal`, а project catalogs, spatial/music policy, mastering, licensing и audible acceptance остаются вне модели |
 | Video | [generated/video.json](../../generated/video.json) | IDs format, delivery, decoding, fullscreen, embedded и validation `video.*` | Ogg/Theora и client presentation имеют статус `experimental`; missing fixture и loop risk остаются явными, а project cinematics, subtitles, policy, assets, provenance, budgets и visible acceptance остаются вне модели |
-| AiControl protocol | [generated/ai-control-protocol.json](../../generated/ai-control-protocol.json) | IDs transport, method, command/event, security, integration и validation `ai-control-protocol.*` | Повторно используемые wire и control protocol имеют статус `experimental`; game-specific schemas, actions, administrator tools и MCP namespaces остаются проектными |
+| Agent Protocol | [generated/agent-protocol.json](../../generated/agent-protocol.json) | IDs wire, method, error, scope, shape, event topic, security, integration и validation `agent-protocol.*` | Повторно используемый протокол agent host имеет статус `experimental`; словари tools проекта, документы resources, условия готовности и профили gateway остаются проектными |
 
 Изменения источника модели, repository/scope или контракта уровня модели считаются консервативными domain breaks и всегда требуют disposition. Так comparator или граница владения не могут молча переопределить охват gate.
 
@@ -96,8 +96,8 @@ breaking; затем используйте baseline stability, чтобы ре�
 - `BuildTools/docs_audio.py`
 - `BuildTools/VideoInterface.json`
 - `BuildTools/docs_video.py`
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/docs_ai_control_protocol.py`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/docs_agent_protocol.py`
 - `BuildTools/docs_package.py`
 - `BuildTools/docs_contract_diff.py`
 - `BuildTools/docs_validate.py`
@@ -115,7 +115,7 @@ breaking; затем используйте baseline stability, чтобы ре�
 - `BuildTools/tests/test_docs_font_format.py`
 - `BuildTools/tests/test_docs_audio.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `Docs/generated/api.json`
 - `Docs/generated/cmake.json`
 - `Docs/generated/cli.json`
@@ -131,7 +131,7 @@ breaking; затем используйте baseline stability, чтобы ре�
 - `Docs/generated/font-format.json`
 - `Docs/generated/audio.json`
 - `Docs/generated/video.json`
-- `Docs/generated/ai-control-protocol.json`
+- `Docs/generated/agent-protocol.json`
 - `Docs/generated/package.json`
 - `Docs/contract-change-dispositions.json`
 - `Docs/en/contributing/decisions/0002-public-api-stability-contract.md`
@@ -162,7 +162,7 @@ Native comparator сохраняет специфичное для символ�
 - изменение сигнатуры перегрузки выглядит как один удалённый ID и один добавленный ID под одним `family_id`;
 - перемещение source path и line не может стать ложным breaking change.
 
-Comparators CMake, main CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video и AiControl protocol разворачивают принадлежащие модели коллекции записей по стабильному ID. Source provenance, включая производные enum source paths/line numbers, generated summaries, derived usage strings и model digests, не создают повторных изменений. Вложенные изменения description/help остаются documentation changes; defaults, choices, cardinality, required flags, ownership/invocation metadata, platform/target matrices, signatures, stage order, hook fallbacks/call sites, role routing, применимость grammar и resources prototype/map/model/text/effect/image/particle/font/audio/video, compile limits, language normalization, runtime lookup, поведение shader/image/particle/font/audio/video/AiControl runtime и payload semantics являются структурными данными контракта.
+Comparators CMake, main CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video и Agent Protocol разворачивают принадлежащие модели коллекции записей по стабильному ID. Source provenance, включая производные enum source paths/line numbers, generated summaries, derived usage strings и model digests, не создают повторных изменений. Вложенные изменения description/help остаются documentation changes; defaults, choices, cardinality, required flags, ownership/invocation metadata, platform/target matrices, signatures, stage order, hook fallbacks/call sites, role routing, применимость grammar и resources prototype/map/model/text/effect/image/particle/font/audio/video, compile limits, language normalization, runtime lookup, поведение shader/image/particle/font/audio/video/agent host runtime и payload semantics являются структурными данными контракта.
 
 Каждый домен записывает два хеша:
 
@@ -210,7 +210,7 @@ python BuildTools/docs_particle_format.py --write
 python BuildTools/docs_font_format.py --write
 python BuildTools/docs_audio.py --write
 python BuildTools/docs_video.py --write
-python BuildTools/docs_ai_control_protocol.py --write
+python BuildTools/docs_agent_protocol.py --write
 python BuildTools/docs_package.py --write
 ```
 
@@ -239,7 +239,7 @@ python BuildTools/docs_contract_diff.py \
 
 `--check` вычисляет и проверяет результат, не записывая файлы отчёта. При устранении ошибки предпочтителен `--write`, поскольку Markdown-отчёт включает готовые для заполнения шаблоны реестра.
 
-`BuildTools/docs_api_diff.py` остаётся доступным для исследования нативных символов и regression tests. CI использует aggregate command, поэтому зелёный отчёт только API не может скрыть drift CMake, CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video или AiControl protocol.
+`BuildTools/docs_api_diff.py` остаётся доступным для исследования нативных символов и regression tests. CI использует aggregate command, поэтому зелёный отчёт только API не может скрыть drift CMake, CLI, package, helper CLI, native extension, prototype format, map format, model format, text format, effect format, image format, particle format, font format, audio, video или Agent Protocol.
 
 ## Поведение bootstrap
 
@@ -253,7 +253,7 @@ Directory baseline обязан содержать все семнадцать �
 
 `Docs/contract-change-dispositions.json` является накопительным реестром schema v2. Каждая запись содержит:
 
-- `domain`: `api`, `cmake`, `cli`, `package`, `helper-cli`, `native-extension`, `prototype-format`, `map-format`, `model-format`, `text-format`, `effect-format`, `image-format`, `particle-format`, `font-format`, `audio`, `video`, `gui-runtime` или `ai-control-protocol`;
+- `domain`: `api`, `cmake`, `cli`, `package`, `helper-cli`, `native-extension`, `prototype-format`, `map-format`, `model-format`, `text-format`, `effect-format`, `image-format`, `particle-format`, `font-format`, `audio`, `video`, `agent-protocol` или выведенные из эксплуатации домены исторических записей `gui-runtime` и `ai-control-protocol`;
 - детерминированный `change_id` с префиксом домена;
 - значения `contract_sha256` baseline и current домена;
 - классификацию владельца: `breaking` или `compatible`;
@@ -320,7 +320,7 @@ Aggregate report не может обнаружить:
 - был ли успешно выполнен migration guide или package path;
 - поддержку между линиями выпусков, которые ещё не объявлены и не отмечены tags.
 
-По-прежнему обязательны тесты runtime, structural CMake, native extension, prototype/map/model/text/effect/image/particle/font/audio/video/AiControl protocol, package, starter и embedding project. Зелёный отчёт семнадцати доменов доказывает только принятую смену ревизии для моделируемых declarative surfaces.
+По-прежнему обязательны тесты runtime, structural CMake, native extension, prototype/map/model/text/effect/image/particle/font/audio/video/Agent Protocol, package, starter и embedding project. Зелёный отчёт семнадцати доменов доказывает только принятую смену ревизии для моделируемых declarative surfaces.
 
 ## Устранение неполадок
 

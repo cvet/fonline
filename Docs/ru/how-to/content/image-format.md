@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"e0d607c7addc5f651636821a4a4b36004fd05cfef1d02cff925c1451393bbfc8"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"a08ac6816def0be91af3ac2d4fc4715a53da61075dd7f46bec701388f52b0fda"} -->
 
 # Форматы изображений и спрайтов
 
@@ -493,6 +493,21 @@ Handle удаляется до Stop. Исключение остановки н�
 направлениям. Неявных правил Fallout нет. [Миграция](../migration/script-owned-sprite-animations.md)
 описывает удалённые события, оба backend, массивы, владение, длительности, ошибки, проверки и откат.
 
+
+<a id="read-baked-images-on-the-server"></a>
+
+## Чтение собранных изображений на сервере
+
+Серверные скрипты могут читать пиксели собранного изображения, например маски карты мира,
+без клиента и атласа. Engine предоставляет такое чтение как ссылочный тип, которым владеет скрипт:
+
+| Script API | Поведение |
+| --- | --- |
+| `Game.LoadImage(imageName)` | Читает собранный ресурс изображения ровно с одним направлением и одним кадром и возвращает новый `ServerImage`. Выбрасывает `ScriptException` для пустого имени, отсутствующего файла, нескольких направлений или кадров, кадра со ссылкой на другой кадр или пустого кадра. |
+| `ServerImage.GetSize()` | Ширина и высота в пикселях. |
+| `ServerImage.GetColor(pos)` | `ucolor` одного пикселя; выбрасывает `ScriptException` для позиции вне изображения. |
+
+Изображение живёт, пока скрипт хранит ссылку на него; нумерованных слотов, которые нужно освобождать, нет. Проект с экспортами `Game.LoadImage(slot, name)` и `Game.GetImageColor(slot, pos)` удаляет их (codegen сообщает о дублирующемся `Game.LoadImage`, пока они есть), хранит возвращённый `ServerImage` в переменной скрипта и заменяет `GetImageColor(slot, pos)` на `image.GetColor(pos)`. Модульные тесты теперь получают настоящее изображение или исключение вместо пустого размера.
 
 ## Практики авторинга
 

@@ -21,7 +21,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | Since | Not declared |
 | Support policy | Helper command lines are revision-pinned implementation interfaces; automation must pin an engine revision. |
 | Source manifest | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Contract digest | <code>ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0</code> |
+| Contract digest | <code>b6682b77b8b53027b93243d5c013f7f796a450728c56cb6ed5d42b8d05de681a</code> |
 
 ## Inventory
 
@@ -30,11 +30,11 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | <a id="entry-helper-cli-codegen-60abdf415d"></a><code>helper-cli.codegen</code> | [Code generation](commands.md#entry-helper-cli-codegen-60abdf415d) | <code>build-release</code> | BuildTools/cmake/stages/Codegen.cmake | [BuildTools/codegen.py](https://github.com/cvet/fonline/blob/master/BuildTools/codegen.py) | 0 / 10 |
 | <a id="entry-helper-cli-codecoverage-b014400e5e"></a><code>helper-cli.codecoverage</code> | [Code coverage](commands.md#entry-helper-cli-codecoverage-b014400e5e) | <code>quality</code> | BuildTools/cmake/stages/Applications.cmake | [BuildTools/codecoverage.py](https://github.com/cvet/fonline/blob/master/BuildTools/codecoverage.py) | 4 / 0 |
 | <a id="entry-helper-cli-gameplay-test-runner-b34ed8deb4"></a><code>helper-cli.gameplay-test-runner</code> | [Gameplay test runner](commands.md#entry-helper-cli-gameplay-test-runner-b34ed8deb4) | <code>quality</code> | embedding-project CMake targets and CI gameplay smoke jobs | [BuildTools/gameplay_test_runner.py](https://github.com/cvet/fonline/blob/master/BuildTools/gameplay_test_runner.py) | 0 / 3 |
-| <a id="entry-helper-cli-ai-control-client-35184e9731"></a><code>helper-cli.ai-control-client</code> | [AiControl protocol client](commands.md#entry-helper-cli-ai-control-client-35184e9731) | <code>tooling</code> | embedding-project AI adapters, protocol smoke tests, and direct developer diagnostics | [BuildTools/ai_control_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_client.py) | 5 / 5 |
+| <a id="entry-helper-cli-agent-client-a9efd3483a"></a><code>helper-cli.agent-client</code> | [Agent protocol client](commands.md#entry-helper-cli-agent-client-a9efd3483a) | <code>tooling</code> | embedding-project automation, the agent MCP gateway, protocol smoke tests, and direct developer diagnostics | [BuildTools/agent_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_client.py) | 11 / 13 |
 | <a id="entry-helper-cli-format-content-55dd5b4af8"></a><code>helper-cli.format-content</code> | [Content formatter](commands.md#entry-helper-cli-format-content-55dd5b4af8) | <code>tooling</code> | BuildTools/buildtools.py format-content, embedding-project format tasks and CI drift checks | [BuildTools/format_content.py](https://github.com/cvet/fonline/blob/master/BuildTools/format_content.py) | 0 / 8 |
 | <a id="entry-helper-cli-fo-formats-9aa60fdd1b"></a><code>helper-cli.fo-formats</code> | [Engine content format reader](commands.md#entry-helper-cli-fo-formats-9aa60fdd1b) | <code>tooling</code> | embedding-project content tools and direct developer diagnostics | [BuildTools/fo_formats.py](https://github.com/cvet/fonline/blob/master/BuildTools/fo_formats.py) | 3 / 0 |
 | <a id="entry-helper-cli-migration-guard-3e5c9b3e72"></a><code>helper-cli.migration-guard</code> | [Identity migration guard](commands.md#entry-helper-cli-migration-guard-3e5c9b3e72) | <code>quality</code> | embedding-project local validation tasks and CI content gates | [BuildTools/migration_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/migration_guard.py) | 0 / 11 |
-| <a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a><code>helper-cli.ai-control-mcp</code> | [AiControl MCP adapter](commands.md#entry-helper-cli-ai-control-mcp-f5daba9e92) | <code>tooling</code> | embedding-project MCP client configurations, project tool modules, and AI playtest runners | [BuildTools/ai_control_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_mcp/cli.py) | 0 / 14 |
+| <a id="entry-helper-cli-agent-mcp-179f0b7e52"></a><code>helper-cli.agent-mcp</code> | [Agent MCP gateway](commands.md#entry-helper-cli-agent-mcp-179f0b7e52) | <code>tooling</code> | embedding-project MCP client configurations, project tool modules, operations sessions, and AI playtest runners | [BuildTools/agent_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_mcp/cli.py) | 0 / 22 |
 | <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a><code>helper-cli.windows7-import-check</code> | [Windows 7 import validation](commands.md#entry-helper-cli-windows7-import-check-a0c7e4cb59) | <code>quality</code> | embedding-project Windows 7 CI and release validation | [BuildTools/check_windows7_imports.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_windows7_imports.py) | 0 / 2 |
 | <a id="entry-helper-cli-markdown-links-dd3ef679c3"></a><code>helper-cli.markdown-links</code> | [Markdown link check](commands.md#entry-helper-cli-markdown-links-dd3ef679c3) | <code>quality</code> | embedding-project documentation wrappers, local tasks, and CI documentation jobs | [BuildTools/markdown_links.py](https://github.com/cvet/fonline/blob/master/BuildTools/markdown_links.py) | 0 / 11 |
 | <a id="entry-helper-cli-native-source-audit-b6c759ee81"></a><code>helper-cli.native-source-audit</code> | [Native source audits](commands.md#entry-helper-cli-native-source-audit-b6c759ee81) | <code>quality</code> | Engine validation CI, embedding-project native audit wrappers and direct developer use | [BuildTools/native_source_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_source_audit.py) | 5 / 0 |
@@ -55,7 +55,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 
 ## Coverage
 
-The model contains 25 helpers, 26 subcommands, 153 global arguments, and 176 subcommand arguments.
+The model contains 25 helpers, 32 subcommands, 169 global arguments, and 180 subcommand arguments.
 
 Included:
 

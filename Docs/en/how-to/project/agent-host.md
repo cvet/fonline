@@ -1,0 +1,320 @@
+---
+layout: default
+title: Embed the Agent Host in Engine Applications
+locale: en
+document_id: project-agent-host
+permalink: /Docs/en/how-to/project/agent-host.html
+---
+
+# Embed the Agent Host in Engine Applications
+
+Every application role that a build opts in to carries an Engine-owned agent host:
+the endpoint of the [Agent Protocol](../agent-protocol.md) inside that process. This
+page is the embedding guide for game projects and native extensions. It covers the
+build option and its compile definitions, the `Agent.*` settings, which application
+owns the host and when it starts and stops, the execution contexts of tool calls,
+native registration, the `Game.Agent*` script API, embedded clients, tokens, audit,
+and how to keep the host out of shipping clients. The wire contract itself is the
+[generated Agent Protocol reference](../../reference/agent-protocol/index.md); AI
+clients connect through the [agent MCP gateway](agent-mcp.md).
+
+## Source paths inspected
+
+- `Source/Common/AgentHost.h`
+- `Source/Common/AgentHost.cpp`
+- `Source/Common/Settings.inc`
+- `Source/Client/Client.h`
+- `Source/Client/Client.cpp`
+- `Source/Client/Client-Agent.cpp`
+- `Source/Server/Server.h`
+- `Source/Server/Server.cpp`
+- `Source/Server/Server-Agent.cpp`
+- `Source/Server/WorkerPool.h`
+- `Source/Tools/Mapper.cpp`
+- `Source/Applications/ServerApp.cpp`
+- `Source/Applications/ServerHeadlessApp.cpp`
+- `Source/Scripting/ClientGlobalScriptMethods.cpp`
+- `Source/Scripting/ServerGlobalScriptMethods.cpp`
+- `Source/Tests/Test_AgentHost.cpp`
+- `BuildTools/cmake/stages/Init.cmake`
+- `BuildTools/cmake/stages/CoreLibs.cmake`
+- `BuildTools/cmake/stages/EngineSources.cmake`
+- `BuildTools/cmake/ProjectInterface.json`
+
+## Compile the host into chosen roles
+
+`FO_AGENT_INTERFACE_ROLES` (default empty, see the
+[CMake option reference](../../reference/cmake/options.md)) lists the roles that
+compile the host in, as space- or semicolon-separated `Role[:scopes]` entries:
+
+```cmake
+# Development builds; release and package jobs configure with an empty list
+SetOption(FO_AGENT_INTERFACE_ROLES "Client:observe,control Server:observe,operate Mapper")
+```
+
+| Rule | Behavior |
+| --- | --- |
+| Roles | `Client`, `Server`, `Mapper`, `Viewers` and `Baker`. An unknown role, an unknown scope or a role listed twice aborts configuration. |
+| Scopes | `observe`, `control`, `develop` and `operate`, comma-separated. An entry without scopes gets all four. `observe` is always added, because identity, status and events need it. |
+| Dependencies | `Mapper` and `Viewers` are built on the client library, whose agent code is the `Client` role; listing either without `Client` aborts configuration. |
+| Platforms | Windows, Linux and macOS only. Elsewhere configuration prints `Agent interface: disabled on this platform` and every define stays `0`. |
+| Empty list | No define is set and no host code is linked. |
+
+Configuration sets `FO_HAVE_AGENT_INTERFACE`, `FO_HAVE_AGENT_<ROLE>` (`0` or `1`) and
+`FO_AGENT_<ROLE>_SCOPES` (the scope bit mask: observe `1`, control `2`, develop `4`,
+operate `8`) for `CLIENT`, `SERVER`, `MAPPER`, `VIEWERS` and `BAKER`. Native code tests
+the role define, never the option. `AgentLib` (`Source/Common/AgentHost.*`) is linked
+into the client, server and baker libraries only for their listed roles.
+
+The build cap is the release guarantee: a role registers no tool and no resource whose
+scope exceeds its compiled mask, and the runtime settings can only narrow it. The
+`Viewers` and `Baker` entries are accepted and set their defines, and `Baker` links the
+library into the baker, but no application code uses them yet: the viewers and the
+baker start no host.
+
+## Configure it with the `Agent.*` settings
+
+The `Agent` settings group belongs to the client and server setting sets. A project
+main config that lists settings must declare the whole group explicitly, otherwise the
+config baker logs `Uninitialized server setting Agent.<Name>` and
+`Uninitialized client setting Agent.<Name>` and fails with `Main config baking error`:
+
+```ini
+Agent.Enabled = False
+Agent.Host = 127.0.0.1
+Agent.Port = 0
+Agent.PortStride = 1
+Agent.EmbeddedIndex = 0
+Agent.EndpointDir =
+Agent.Tokens =
+Agent.Scopes = observe control develop operate
+Agent.AuditFile =
+Agent.AuditEveryCall = False
+Agent.MaxConnections = 4
+Agent.MaxQueuedOperations = 64
+Agent.MaxEvents = 2048
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `Agent.Enabled` | Starts the host when the build compiled the role in. |
+| `Agent.Host` | Bind address. Any address beyond loopback requires `Agent.Tokens`. |
+| `Agent.Port`, `Agent.PortStride` | `0` selects a free port reported through the endpoint file; a fixed port is offset for embedded clients. |
+| `Agent.EmbeddedIndex` | Read only. The server sets it for its embedded clients; `0` elsewhere. |
+| `Agent.EndpointDir` | Directory for `<role>-<pid>.json` (`client-<pid>-<index>.json` for embedded clients) with the address and identity; empty writes none. |
+| `Agent.Tokens` | Access tokens, see below. Empty admits loopback peers with the whole cap. |
+| `Agent.Scopes` | Runtime scope cap; must keep `observe`, and only narrows the build cap. `all` is accepted. |
+| `Agent.AuditFile` | Append-only JSON lines journal of audited calls. |
+| `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
+| `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
+
+Relative `Agent.EndpointDir` and `Agent.AuditFile` paths resolve against
+`Common.UserWritablePath`. The [settings reference](../../reference/script-api/settings.md)
+has the generated descriptions.
+
+## Host ownership per application
+
+| Application | Created | Started | Stopped and released |
+| --- | --- | --- | --- |
+| Client (`ClientEngine`) | Before the modules initialize, so `ClientInitHook` and module initialization register their tools | After the modules, right before the client reports itself started | Released in `ClientEngine::Shutdown` after `OnFinish` and the deferred teardown pass |
+| Mapper (`MapperEngine`) | In the mapper constructor of `ClientEngine`, with the `Mapper` role and its scope mask | At the end of the `MapperEngine` constructor | With the client engine |
+| Animation, particle and geometry viewers | Never: with `Agent.Enabled` they throw before creating their `ClientEngine` | - | - |
+| Server (`ServerEngine`), in every server application | In the constructor | In `InitDoneJob`, after the worker pool resumes; the host reports itself ready with `Server is running` | Stopped in `Shutdown` with the network listeners, before `OnFinish`; released after `OnFinish`, before the script teardown |
+| Client embedded into a server process | Like a client, with `Agent.EmbeddedIndex` set by the server | Like a client | Like a client |
+
+Built-in tools are `app.info` and `app.status` on every host, `client.state` on
+client and mapper hosts, and `server.status` on the server host. Between stop and
+release a server host accepts no calls, but `OnFinish` handlers may still publish
+resources and events into it.
+
+When `Agent.Enabled` is set but the build lacks the role, the client and the mapper
+throw `AgentInterfaceException` at startup
+(`Agent.Enabled is set, but this build does not compile the agent interface into the client role`,
+or `... into the mapper role`), because an agent would otherwise wait for an endpoint
+that never appears. The server logs
+`Agent.Enabled is set, but this build does not compile the agent interface into the server role`
+and continues, because the setting may target the hosts of its embedded clients. The
+animation, particle and geometry viewers throw `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`)
+whenever `Agent.Enabled` is set, because their frames never dispatch main-loop calls.
+
+## Execution contexts
+
+Each tool declares where its handler runs:
+
+| Execution | Runs on | Use for |
+| --- | --- | --- |
+| `Immediate` | The connection thread | Thread-safe reads of host-owned or published state only. |
+| `MainLoop` | The owner thread inside `AgentHost::DispatchMainLoop` | Anything that touches engine state or scripts. Every script tool runs here. |
+| `Worker` | The host worker thread | Long native work that touches no engine state. |
+
+On the client, `ClientEngine::MainLoop` calls `DispatchMainLoop` once per frame
+before `OnLoop`, between script calls; the mapper does the same in
+`MapperEngine::MapperMainLoop`, after its deferred teardown pass. On the server, main-loop calls run in a worker
+pool job of type `WorkerJobType::Agent`. `AgentHost::SetMainLoopWakeup` wakes that job
+when a call or an audit record is queued, so it needs no polling; the job runs inside
+the pool's synchronization context like other server jobs, and the pool never holds
+it, so agents keep working while the simulation is paused. The server's main worker is
+not used, because it drives the synchronization handshake that main-loop calls would
+wait on.
+
+## Register tools natively
+
+A native extension reaches the host through `ClientEngine::GetAgentHost()` or
+`ServerEngine::GetAgentHost()`, which exist only when the role define is `1` and return
+null while the host is disabled. Register from `ClientInitHook` or `ServerInitHook`
+(see [native extension hooks](../../reference/native-extension/hooks.md)):
+
+```cpp
+#include "Common.h"
+
+#include "Client.h"
+
+FO_BEGIN_NAMESPACE
+
+///@ EngineHook
+FO_SCRIPT_API void ClientInitHook(ptr<ClientEngine> client);
+
+void ClientInitHook(ptr<ClientEngine> client)
+{
+#if FO_HAVE_AGENT_CLIENT
+    nptr<AgentHost> host {client->GetAgentHost()};
+
+    if (host) {
+        AgentToolDesc desc {};
+        desc.Name = "project.connected";
+        desc.Title = "Connection state";
+        desc.Description = "Whether this client is connected to its server";
+        desc.Group = "project";
+        desc.Scope = AgentScope::Observe;
+        desc.Execution = AgentExecution::MainLoop;
+        desc.ReadOnly = true;
+        desc.Idempotent = true;
+
+        host->RegisterTool(std::move(desc), [client](const AgentCall&) -> optional<AgentToolResult> {
+            return AgentToolResult {.Success = true, .ResultJson = client->IsConnected() ? "true" : "false", .Error = {}};
+        });
+    }
+#else
+    ignore_unused(client);
+#endif
+}
+
+FO_END_NAMESPACE
+```
+
+| `AgentHost` method | Contract |
+| --- | --- |
+| `RegisterTool(desc, handler)` | Valid name, exactly one scope within the build cap, an object input schema (empty accepts any object). A duplicate name throws. A handler that returns an empty result leaves the operation running. Tools stay registered until the host is released. |
+| `RegisterResource(desc)` | Declares a URI readable through `resources/read`; `PublishResource(uri, json)` replaces its content. |
+| `PushEvent(topic, dataJson)` | Appends one event with a JSON payload to the journal. |
+| `ReportProgress(operationId, progress, message)` | Updates a running operation. |
+| `CompleteOperation(operationId, result)` | Ends a running operation exactly once; a second completion throws. |
+| `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Let a long handler stop early and read the call it serves. |
+| `SetReady(ready, detail)` | Reported by `app.status` and `app.lifecycle` events. |
+| `SetAuditHandler(handler)`, `SetMainLoopWakeup(wakeup)` | Only before `Start`; both throw afterwards. The audit handler receives each audit record on the owner thread. |
+
+Registration throws `AgentInterfaceException` with the offending name. Every handler
+must capture only state that lives as long as the host.
+
+## Register tools from scripts
+
+The client and server roles export the same methods. The server forms take
+`ptr<ServerEngine> server` instead of `ptr<ClientEngine> client`:
+
+```cpp
+bool Client_Game_AgentAvailable(ptr<ClientEngine> client); // ///@ ExportMethod GlobalGetter: Game.AgentAvailable
+void Client_Game_AgentRegisterTool(ptr<ClientEngine> client, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler);
+void Client_Game_AgentRegisterResource(ptr<ClientEngine> client, string_view uri, string_view descriptorJson);
+void Client_Game_AgentPublishResource(ptr<ClientEngine> client, string_view uri, string_view json);
+void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, string_view dataJson);
+void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message);
+void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson);
+void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error);
+bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId);
+string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId);
+void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail);
+string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
+```
+
+- `Game.AgentAvailable` is `true` only when the role is compiled in and the host
+  exists. Every other method throws `AgentInterfaceException`: with
+  `Agent interface is not compiled into the client role of this build` (or `server`)
+  when the role is absent, and with
+  `Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown`
+  (or `server shutdown`) when the host is not there.
+- Script tools always run as `MainLoop`. The descriptor is a JSON object with the keys
+  `title`, `description`, `group`, `inputSchema`, `scope`, `readOnly`, `destructive`,
+  `idempotent` and `supportsDryRun`; resource descriptors accept `name`,
+  `description` and `scope`. Unknown keys throw.
+- The handler receives the operation id and the validated arguments object as JSON
+  text, and must finish the operation with `Game.AgentCompleteOperation` or
+  `Game.AgentFailOperation`, in the same call or later. A handler that throws fails
+  its operation with `Script tool handler failed`.
+- `Game.AgentGetCallInfo` returns `operationId`, `tool`, `arguments`, `actor`,
+  `reason`, `token` (the label) and `dryRun`.
+- The server reports itself ready when it starts. Client scripts call
+  `Game.AgentSetReady` when their own conditions hold.
+
+```angelscript
+#if SERVER
+
+[[ModuleInit]]
+void InitAgentTools()
+{
+    if (!Game.AgentAvailable) {
+        return;
+    }
+
+    Game.AgentRegisterTool("project.ping", "{\"title\":\"Project ping\",\"scope\":\"observe\",\"readOnly\":true,\"idempotent\":true}", OnAgentPing);
+}
+
+void OnAgentPing(uint64 operationId, string argumentsJson)
+{
+    Game.AgentCompleteOperation(operationId, "{\"pong\":true}");
+}
+
+#endif
+```
+
+## Embedded clients
+
+A server application that runs clients in its own process gives each of them a
+one-based `Agent.EmbeddedIndex` before `ClientStartupSettingsHook`. With a fixed
+`Agent.Port`, client `N` listens on `Agent.Port + N * Agent.PortStride`; the server keeps
+`Agent.Port`. With `Agent.Port = 0` every host takes a free port and writes its own
+endpoint file. The Engine owns this assignment, so a project startup hook does not
+compute agent ports.
+
+## Tokens and audit
+
+- An `Agent.Tokens` entry is `label:scope,scope:secret`. The secret is the last field
+  and may contain colons; errors name only the label. Keep secrets in
+  `$TARGET_ENV{NAME}` or `$TARGET_FILE{path}`, which resolve only on the target host
+  (see [Security and Secrets](../release/security-and-secrets.md)).
+- A session gets the token scopes intersected with `Agent.Scopes`, the build cap, and
+  the scopes it requested.
+- `develop` and `operate` calls are always audited before they run; with
+  `Agent.AuditEveryCall` every call is. Records reach the log, `Agent.AuditFile`, the
+  `app.audit` event topic, and the native audit handler. Arguments whose keys match
+  `Common.SecretSettingTokens` are masked.
+- If the audit file cannot be written, the call fails with error `-32005`
+  (`Audit record could not be written; call cancelled`) and never runs.
+
+## Keep the host out of shipping clients
+
+Configure release, store and package builds with a `FO_AGENT_INTERFACE_ROLES` value
+that omits `Client`, or with an empty value. `Agent.Enabled` alone is not enough: it
+leaves the transport in the binary. A server may keep its role with a narrow cap
+such as `Server:observe,operate`, tokens and `Agent.AuditEveryCall = True`.
+
+## Validation checklist
+
+- Development configurations list the intended roles; shipping client configurations
+  omit `Client`, and their builds report `Game.AgentAvailable == false`.
+- Every main config that lists settings declares the `Agent` group.
+- Project tools use the narrowest scope, validate their arguments through the input
+  schema, act through ordinary game paths, and finish every operation they start.
+- Non-loopback hosts have tokens whose secrets come from target directives.
+- The Engine unit tests in `Source/Tests/Test_AgentHost.cpp` pass, and
+  `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` reaches each
+  enabled role of a running build.

@@ -1,566 +1,670 @@
 {
   "domains": {
-    "ai-control-protocol": {
+    "agent-protocol": {
       "entries": {
-        "/command_fields/@id=ai-control-protocol.command.append/rationale": {
-          "source_sha256": "fd01cb45a50df9ba5a700b7ac58c4eb0980a1e1ffe2567e05032eaa9467a6421",
-          "translation": "Семантика очереди остаётся рекомендательной, пока её не определит обработчик действий проекта."
-        },
-        "/command_fields/@id=ai-control-protocol.command.append/requirement": {
-          "source_sha256": "e243a0cbe5f1a3ea59c841ab1bbee0d1211464dbc6a5585d31d58fe30a5c202e",
-          "translation": "Необязательный запрос проектной семантики append вместо replace."
-        },
-        "/command_fields/@id=ai-control-protocol.command.aux-id/rationale": {
-          "source_sha256": "08a5074214c83f4ea31aafa1dd8a0a3c8cc5cf523438d2c0ba893016f4c2ab01",
-          "translation": "Общее вспомогательное поле; интерпретация остаётся за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.aux-id/requirement": {
-          "source_sha256": "e829af64dc924517abb1d540767f5faebddc70ba3aaec447793c8a1851322b9f",
-          "translation": "Необязательный вспомогательный идентификатор."
-        },
-        "/command_fields/@id=ai-control-protocol.command.int-arg/rationale": {
-          "source_sha256": "17717590d487f4e4326b64895cc6e4789bd21fb66c33fd221beab4227213a33f",
-          "translation": "Generic slot позволяет не менять транспорт ради узких scalar arguments."
-        },
-        "/command_fields/@id=ai-control-protocol.command.int-arg/requirement": {
-          "source_sha256": "95b03b6925cb1de35da2d9125bcda32897fac75da4b6e4cd9919f3bf62d1199e",
-          "translation": "Необязательный целочисленный payload с проектным смыслом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.item-id/rationale": {
-          "source_sha256": "08a5074214c83f4ea31aafa1dd8a0a3c8cc5cf523438d2c0ba893016f4c2ab01",
-          "translation": "Общее вспомогательное поле; интерпретация остаётся за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.item-id/requirement": {
-          "source_sha256": "6f466604330aa164ffc981924918cfbad4e5691de972b7e7c12c7921ba9d24c2",
-          "translation": "Необязательный идентификатор предмета."
-        },
-        "/command_fields/@id=ai-control-protocol.command.screen-x/rationale": {
-          "source_sha256": "3b3e750857092ddc23b8b81362e3b4f4cca512f0e9ed7afa543164a9bbde8d36",
-          "translation": "Начало координат pixels и семантика UI остаются за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.screen-x/requirement": {
-          "source_sha256": "41edd7b4e03d1d8127d1443565ae87bf75848ce150477ed1074af95d82609885",
-          "translation": "Необязательная экранная координата X."
-        },
-        "/command_fields/@id=ai-control-protocol.command.screen-y/rationale": {
-          "source_sha256": "3b3e750857092ddc23b8b81362e3b4f4cca512f0e9ed7afa543164a9bbde8d36",
-          "translation": "Начало координат pixels и семантика UI остаются за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.screen-y/requirement": {
-          "source_sha256": "5267c851403b7639476ff28d289ebe271f301c864daab458017103cd7cc88906",
-          "translation": "Необязательная экранная координата Y."
-        },
-        "/command_fields/@id=ai-control-protocol.command.string-arg/rationale": {
-          "source_sha256": "cc89e625818c60b1e227c3587b96d18b053975f1985674c89f96fb92de52ed9b",
-          "translation": "Generic slot позволяет не менять транспорт ради узких text arguments."
-        },
-        "/command_fields/@id=ai-control-protocol.command.string-arg/requirement": {
-          "source_sha256": "95bd9d730a56d431a7ddba067aba74753ff2c4220ad894444961b89e4d1304ad",
-          "translation": "Необязательный строковый payload с проектным смыслом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.target-id/rationale": {
-          "source_sha256": "08a5074214c83f4ea31aafa1dd8a0a3c8cc5cf523438d2c0ba893016f4c2ab01",
-          "translation": "Общее вспомогательное поле; интерпретация остаётся за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.target-id/requirement": {
-          "source_sha256": "c3027ca5043fc912e99906128f52359a576d4783071ed95fc9e43d1eaba0dbd1",
-          "translation": "Необязательный идентификатор основной цели."
-        },
-        "/command_fields/@id=ai-control-protocol.command.type/rationale": {
-          "source_sha256": "8781cd980f67eb8c994f144ebaca824d80a7cb53d9dcec58593622c45ebe2a94",
-          "translation": "Транспорт маршрутизирует команды, не владея их именами."
-        },
-        "/command_fields/@id=ai-control-protocol.command.type/requirement": {
-          "source_sha256": "75e2b6b30a86ef9a3ae39788cae9aab865d2caece300b8af3d440b44b624710a",
-          "translation": "Обязательный непустой discriminator проектной команды."
-        },
-        "/command_fields/@id=ai-control-protocol.command.x/rationale": {
-          "source_sha256": "52edc70cc16c3408a805b155d1213bb0b943456fa2aa1453432dcf5776fc64e7",
-          "translation": "Система координат и единицы измерения остаются за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.x/requirement": {
-          "source_sha256": "71c9fdf4d14bd36612e6eb5c28a7da95dc83fb965f0b7df166ba3b30895374b6",
-          "translation": "Необязательная проектная координата X мира или сетки."
-        },
-        "/command_fields/@id=ai-control-protocol.command.y/rationale": {
-          "source_sha256": "52edc70cc16c3408a805b155d1213bb0b943456fa2aa1453432dcf5776fc64e7",
-          "translation": "Система координат и единицы измерения остаются за проектом."
-        },
-        "/command_fields/@id=ai-control-protocol.command.y/requirement": {
-          "source_sha256": "ae86991c4a637642fc9e2dd23aee981ed14ab3644a486853532f2ce516c53adb",
-          "translation": "Необязательная проектная координата Y мира или сетки."
-        },
         "/description": {
-          "source_sha256": "a0d55021c2ae9df82f15897c49490141e7437f1e3c509aea44531ea1adb6724c",
-          "translation": "Нейтральная к проекту граница транспорта, envelope, жизненного цикла команд и безопасности для включаемых AI control bridges."
+          "source_sha256": "dc700190daf09c10d8568b4a362d2228ebc4bb7979780ea604fd92f683d85003",
+          "translation": "Транспорт, методы, scopes, операции, события и граница безопасности FOnline Agent Protocol, который обслуживает agent host движка."
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-params/name": {
+        "/error_codes/@id=agent-protocol.error.audit-failed/name": {
+          "source_sha256": "892c84891df2323ac3a604ce8a9bcb9316ebd25f01eb41f28c5db1eeed8cac65",
+          "translation": "Сбой аудита"
+        },
+        "/error_codes/@id=agent-protocol.error.audit-failed/rationale": {
+          "source_sha256": "c6ce3bc30f8f7c116897f07b9b7784d08fefa1cd9a7c736a624b3679c996ec09",
+          "translation": "Аудируемое действие никогда не выполняется без своей записи."
+        },
+        "/error_codes/@id=agent-protocol.error.audit-failed/requirement": {
+          "source_sha256": "eda20bd7ff33c1b23e16f48c53c30bd84d96ba4b0118c089b65010bbe9840dc7",
+          "translation": "Аудируемый вызов отклонён, потому что его запись аудита не удалось сохранить; tool не выполнялся."
+        },
+        "/error_codes/@id=agent-protocol.error.forbidden/name": {
+          "source_sha256": "78342a0905a72ce44da083dcb5d23b8ea0c16992ba2a82eece97e033d76ba3d3",
+          "translation": "Запрещено"
+        },
+        "/error_codes/@id=agent-protocol.error.forbidden/rationale": {
+          "source_sha256": "460be8adc0781ec9adc42c3fbba3e2b39144bdca75447ab3fcac2bd5cfc84c34",
+          "translation": "Клиент отличает недостающее разрешение от отсутствующего tool."
+        },
+        "/error_codes/@id=agent-protocol.error.forbidden/requirement": {
+          "source_sha256": "aeb2d20519d2c2e8ba48f9e79c7d7c6a8019035467e51dc708ce30533d2c3067",
+          "translation": "Tool существует, но требует scope, который сессии не выдан."
+        },
+        "/error_codes/@id=agent-protocol.error.invalid-params/name": {
           "source_sha256": "7a57cdae960dbe660269d9d3fa3c03c4ef58f73c314a75626d3561377cd4fce2",
-          "translation": "Некорректные параметры"
+          "translation": "Неверные параметры"
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-params/rationale": {
-          "source_sha256": "be083ee0635fb9cec69dcc2be36b2db1bf2c1688abdc6e03976b74480433f0d0",
-          "translation": "Некорректные вызовы не должны попадать в очередь проектных команд."
+        "/error_codes/@id=agent-protocol.error.invalid-params/rationale": {
+          "source_sha256": "a36a553fc546de55d90d620843c6bd1d57f9ab4b5b9a23ed4b68ad9ac63ae769",
+          "translation": "Стандартный код JSON-RPC с сообщением, по которому можно действовать."
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-params/requirement": {
-          "source_sha256": "c32444ba82c3c3ca76f11379334f2a850ab35a193ece5fd58886e617dc2425b0",
-          "translation": "Отклоняет отсутствующий тип команды или структурно неверные параметры метода."
+        "/error_codes/@id=agent-protocol.error.invalid-params/requirement": {
+          "source_sha256": "39ea75dd69c1ce47a8c34e0f017ee8878d656b6e5fd35ba142131a05f0d596a0",
+          "translation": "Отклонены параметры, аргументы tool, отсутствующая причина operate-вызова или неподдерживаемый dryRun; сообщение называет поле."
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-request/name": {
+        "/error_codes/@id=agent-protocol.error.invalid-request/name": {
           "source_sha256": "330509caa0f2887db626f7c8e31732090558da1931406299ed6632b20c8ab66b",
-          "translation": "Некорректный запрос"
+          "translation": "Неверный запрос"
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-request/rationale": {
-          "source_sha256": "05df7242aebba4f5edd0c9477a273ab793148736099cf19197df7e3d964c4f53",
-          "translation": "Ошибки envelope отличаются от валидации проектных команд."
+        "/error_codes/@id=agent-protocol.error.invalid-request/rationale": {
+          "source_sha256": "6acf9ba705ebf6644e5d19b1a9fd51aba236caa098947e963bb3b85dcddc5795",
+          "translation": "Стандартный код JSON-RPC."
         },
-        "/error_codes/@id=ai-control-protocol.error.invalid-request/requirement": {
-          "source_sha256": "a7426fdca407cd13d66e8b4dd21887b907169d4cc3d2789bf3e278d4bc5a25f7",
-          "translation": "Отклоняет не-объект, неверный конверт, отсутствующий method или слишком большой запрос."
+        "/error_codes/@id=agent-protocol.error.invalid-request/requirement": {
+          "source_sha256": "20835bf42bf7ad9dee504197907213db8d569e29136b3c998af87ffd2526d1be",
+          "translation": "Конверт искажён или запрос превышает лимит строки."
         },
-        "/error_codes/@id=ai-control-protocol.error.method-not-found/name": {
+        "/error_codes/@id=agent-protocol.error.method-not-found/name": {
           "source_sha256": "a362d1ab7712da5f028ea69102bf8846c191ec6292c58675967675e9790ea10a",
           "translation": "Метод не найден"
         },
-        "/error_codes/@id=ai-control-protocol.error.method-not-found/rationale": {
-          "source_sha256": "1abde5154b21b081d38792375e7f3b870a0daced1e1c69e24769bde60c2397c1",
-          "translation": "Имена проектных действий находятся внутри act и не являются transport methods."
+        "/error_codes/@id=agent-protocol.error.method-not-found/rationale": {
+          "source_sha256": "6acf9ba705ebf6644e5d19b1a9fd51aba236caa098947e963bb3b85dcddc5795",
+          "translation": "Стандартный код JSON-RPC."
         },
-        "/error_codes/@id=ai-control-protocol.error.method-not-found/requirement": {
-          "source_sha256": "403f9742ff68e57ea01bd69f33a8a634f105183e3ab8e3fd53798e8975e262b8",
-          "translation": "Отклоняет неизвестный метод протокола."
+        "/error_codes/@id=agent-protocol.error.method-not-found/requirement": {
+          "source_sha256": "e1098eb2bfffdf037582d6f0b56f2b219ecb7fdc651dbdc823bcb9a21a848f65",
+          "translation": "Метод не входит в число методов протокола."
         },
-        "/error_codes/@id=ai-control-protocol.error.parse/name": {
+        "/error_codes/@id=agent-protocol.error.not-found/name": {
+          "source_sha256": "e3ebaa16dd9d9b9fc107c42183fb6cf9d22927e1af03dbbdfa0ccc38e4e4ac31",
+          "translation": "Не найдено"
+        },
+        "/error_codes/@id=agent-protocol.error.not-found/rationale": {
+          "source_sha256": "e83b8e971fd2e7cb62b2c85997ccf5f37ab46fd2bf042301465e0821d195fb60",
+          "translation": "Неизвестные имена отклоняются, не раскрывая скрытые регистрации."
+        },
+        "/error_codes/@id=agent-protocol.error.not-found/requirement": {
+          "source_sha256": "299e062f62f89bd9cf11c96325749ef6892672c3360584c872d96f7f111b8b4b",
+          "translation": "Tool, операция или resource не существует либо не виден сессии."
+        },
+        "/error_codes/@id=agent-protocol.error.parse/name": {
           "source_sha256": "65837ce7a4bea5d7d8b9a250bed9b2f4eee46eb268afaae135be5a835b7b6e38",
           "translation": "Ошибка разбора"
         },
-        "/error_codes/@id=ai-control-protocol.error.parse/rationale": {
-          "source_sha256": "a38ed7dc96b85d857ffe6dceb41817d6f4864b4bed830858ccdfdffdad0c8560",
-          "translation": "Запрос нельзя безопасно интерпретировать."
+        "/error_codes/@id=agent-protocol.error.parse/rationale": {
+          "source_sha256": "6acf9ba705ebf6644e5d19b1a9fd51aba236caa098947e963bb3b85dcddc5795",
+          "translation": "Стандартный код JSON-RPC."
         },
-        "/error_codes/@id=ai-control-protocol.error.parse/requirement": {
-          "source_sha256": "b158d8848790f702c688c84e3dca3dc63df9ebcae8d7bed30f78f43021809e06",
-          "translation": "Отклоняет неверный UTF-8 JSON."
+        "/error_codes/@id=agent-protocol.error.parse/requirement": {
+          "source_sha256": "f1af3b344c6bf7201e8fc5e04b441d8606451a6831843f14f734ed10623063c3",
+          "translation": "Строка не является корректным JSON; id ошибки равен null."
         },
-        "/error_codes/@id=ai-control-protocol.error.queue-full/name": {
-          "source_sha256": "8a3717650e2563545ff52a9af1b2b28444b0b7b0b9ebf6c9cb314434d29ff2ce",
-          "translation": "Очередь команд заполнена"
+        "/error_codes/@id=agent-protocol.error.queue-full/name": {
+          "source_sha256": "4ad672a94c1af12dbf676bc20beb7c741883b93df57f2d328204406e84cbd9e7",
+          "translation": "Очередь заполнена"
         },
-        "/error_codes/@id=ai-control-protocol.error.queue-full/rationale": {
-          "source_sha256": "14cd974e8d2a68e97b3d4e74c33b241f91929c01448eb732b4fc102a48085951",
-          "translation": "Back-pressure выражается явно и не может незаметно отбрасывать команды."
+        "/error_codes/@id=agent-protocol.error.queue-full/rationale": {
+          "source_sha256": "65fce2689acc89bb55284c29e9fcdbc603bdd5f7d769c26b49cdbe704a187e76",
+          "translation": "Противодавление явное, и запрос можно повторить."
         },
-        "/error_codes/@id=ai-control-protocol.error.queue-full/requirement": {
-          "source_sha256": "ba3a767c261f67ba6eb70af9b03ebf901613b3ddf176a32292d3f089b5881c8c",
-          "translation": "Отклоняет act, когда в ограниченной проектной очереди команд нет места."
+        "/error_codes/@id=agent-protocol.error.queue-full/requirement": {
+          "source_sha256": "78c246b17d8f614f6e8510d37eb8181ab5bd04473372d85564d3a5a778c64a33",
+          "translation": "Очередь операций достигла Agent.MaxQueuedOperations или host достиг Agent.MaxConnections."
         },
-        "/error_codes/@id=ai-control-protocol.error.unauthorized/name": {
+        "/error_codes/@id=agent-protocol.error.unauthorized/name": {
           "source_sha256": "d089c8a9fc28e4e50223eb38c9409e362521be9380a37341304fbac7a4cd9e5f",
-          "translation": "Нет авторизации"
+          "translation": "Не авторизован"
         },
-        "/error_codes/@id=ai-control-protocol.error.unauthorized/rationale": {
-          "source_sha256": "09d0c4049330cf1778b251073178b0ce1deaac07194b7c071d33c3da3ce58802",
-          "translation": "Соединение никогда не должно наследовать авторизацию от другого socket."
+        "/error_codes/@id=agent-protocol.error.unauthorized/rationale": {
+          "source_sha256": "bcf17616b455637655cba788759153dbd4f31cf7d36e0b0127cde0fc13082df2",
+          "translation": "Сбои аутентификации отличаются от нехватки разрешений."
         },
-        "/error_codes/@id=ai-control-protocol.error.unauthorized/requirement": {
-          "source_sha256": "31caf0b2b0043db0aee075c6d61db44299c561bc701d2de5e0ed945537b8f836",
-          "translation": "Если token настроен, отклоняет все методы, кроме auth, пока соединение не авторизовано."
+        "/error_codes/@id=agent-protocol.error.unauthorized/requirement": {
+          "source_sha256": "041dd3d8be537bc100cf56c47b6bb639b3728dc22a4d15613ab0e0b0cd3cf423",
+          "translation": "initialize не предъявил подходящий token, или другой метод вызван до initialize."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.bounded-state/name": {
-          "source_sha256": "617e02e2b433eb6895a15c19064cc1b1981f12f090ee4156d4f5746656c00f64",
-          "translation": "Ограниченные очереди и история"
+        "/event_topics/@id=agent-protocol.event.app-audit/rationale": {
+          "source_sha256": "44fa18e7097b1e1668cec2cde99914c908ed845dc13d3f6d36cc5dc9d8f446a2",
+          "translation": "Содержимое аудита остаётся у тех, кто отвечает за аудируемые действия."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.bounded-state/rationale": {
-          "source_sha256": "db35273924056437e4c62fa679ee282067aaf3dff1f4f43b3f2b49f586c14d30",
-          "translation": "Остановившийся клиентский цикл не должен вызывать неограниченный рост памяти или молчаливую потерю команд."
+        "/event_topics/@id=agent-protocol.event.app-audit/requirement": {
+          "source_sha256": "e3775ad0a01bcbb4e16be0eec8c4ab38ac1aadc01f1f85142ca00d361f0b3aee",
+          "translation": "Несёт записи аудита вызовов и их результатов; видят её только сессии с develop или operate."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.bounded-state/requirement": {
-          "source_sha256": "e3a68f975ce723f98c1fa3fb645b7e7c8564e4357d3de42eb99039da55d3adcf",
-          "translation": "Очередь команд и сохранённая история событий имеют положительные настраиваемые пределы, видимые через status; заполненная очередь отклоняет команды, не перезаписывая их."
+        "/event_topics/@id=agent-protocol.event.app-lifecycle/rationale": {
+          "source_sha256": "8b0cec94c95d03bb9321dabd78285370ec4ae29a14adee6ff3658b61f15a8168",
+          "translation": "Ожидание готовности может следовать за событиями вместо опроса."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.command-completion/name": {
-          "source_sha256": "e8999b5daf1e361c753be2bcff9aace8db750fa7df7b599836d23eb642cd4547",
-          "translation": "Событие завершения"
+        "/event_topics/@id=agent-protocol.event.app-lifecycle/requirement": {
+          "source_sha256": "1272629194aeaea95ffc54b9d7dc8f9b5e66ee2641c3cc4a30a024498e0c4a1a",
+          "translation": "Публикуется при запуске host и при каждой установке готовности приложением, с состоянием started, ready или notReady."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.command-completion/rationale": {
-          "source_sha256": "affa6e7b6ae4872a4fe6c0a637f1101358acc7dd81dd3d6eab41bf4a07a0630d",
-          "translation": "Принятие доказывает только вставку в очередь; агентам нужен связанный терминальный результат."
+        "/event_topics/@id=agent-protocol.event.app-log/rationale": {
+          "source_sha256": "04a9e803c1e5cc084944a727440e3cd381bcdf5f7469eabd8bcac477e656679c",
+          "translation": "Агенты видят сбои, не читая файлы журналов."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.command-completion/requirement": {
-          "source_sha256": "5e3a8ed95c7813f3b9e4e96f9500c44b051a09eadf98c1d69232494bc6b04273",
-          "translation": "Каждая принятая команда в итоге создаёт command_completed с commandSeq, success и message, включая неподдерживаемые или неудачные проектные действия."
+        "/event_topics/@id=agent-protocol.event.app-log/requirement": {
+          "source_sha256": "0e921291c461dc64b2e4f20eb9bdb7763e469b53a943bb7dc40693f03bae4574",
+          "translation": "Несёт предупреждения и ошибки приложения из журнала движка вместе с их классификацией."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.loop-ownership/name": {
-          "source_sha256": "91fbef61ec28b9d2a99db118229285b40fc7932a438d220fcd55e2199346f025",
-          "translation": "Извлечение команд в игровом цикле"
+        "/event_topics/@id=agent-protocol.event.operation-completed/rationale": {
+          "source_sha256": "278de2638222f65aa93dcbc5749493f49e0946bf1e30a77a17145c4c83d89266",
+          "translation": "Ожидающий клиент узнаёт результат из потока событий."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.loop-ownership/rationale": {
-          "source_sha256": "e2efaa31d42ede1408b567933d21939de18ea2abca41d6a8827b325182724fcd",
-          "translation": "Игровые объекты и состояние script runtime не являются socket-thread-safe."
+        "/event_topics/@id=agent-protocol.event.operation-completed/requirement": {
+          "source_sha256": "3e76c49d37089d71533ac176240c0046e759ee1ab3610a8aa1e699c94090726f",
+          "translation": "Публикуется один раз, когда операция достигает completed, failed или cancelled."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.loop-ownership/requirement": {
-          "source_sha256": "db9084fdc8a504ab3125b16181131265e7dd6acaaf59ca44a94785c1793c5f4e",
-          "translation": "Сетевой поток только проверяет запросы act и ставит их в очередь; клиентский цикл проекта-владельца извлекает команды и изменяет состояние клиента."
+        "/event_topics/@id=agent-protocol.event.operation-progress/rationale": {
+          "source_sha256": "e526d4fe3443c11fb06f7147668f349873968c4313f7bf60ff5aa13d25674e67",
+          "translation": "Клиенты следят за долгими вызовами, не опрашивая каждую операцию."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.mcp-boundary/name": {
-          "source_sha256": "f95250ddc9657143e206a0c451a355851e8e6d5bb671451c537e613d29d35100",
-          "translation": "Граница MCP-адаптера"
+        "/event_topics/@id=agent-protocol.event.operation-progress/requirement": {
+          "source_sha256": "5c1fd857a6b92ab5152726bcf4714610d46efddc378af73781585923e2170817",
+          "translation": "Публикуется, когда выполняющаяся операция сообщает прогресс."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.mcp-boundary/rationale": {
-          "source_sha256": "622116c9a6cc9c681d4c55f5cd5f250940f8d251ce387f85be5c392443d14790",
-          "translation": "Совместимость транспорта не должна ложно стандартизировать QA-поверхность одной игры."
+        "/integration_rules/@id=agent-protocol.integration.embedded-clients/name": {
+          "source_sha256": "db50eeb3e5b3e5165af1e412f9853140d9fa5c45baa097b618b9f86221bd14ae",
+          "translation": "Host встроенных клиентов"
         },
-        "/integration_rules/@id=ai-control-protocol.integration.mcp-boundary/requirement": {
-          "source_sha256": "1ebe2526c5fc3c204541116f2b75c2a03c965e187b17007b025f937a2f9cf988",
-          "translation": "MCP-адаптер может отображать проектные наблюдения/действия в семантические инструменты. Ядро адаптера в Engine даёт только MCP-фрейминг, работу с endpoint и курсорами событий, общие для протокола инструменты, механику запуска и управление собственными процессами; имена проектных инструментов, профили запуска, условия готовности, память, prompts и игровые политики принадлежат проекту и подключаются через зарегистрированный проектный модуль."
+        "/integration_rules/@id=agent-protocol.integration.embedded-clients/rationale": {
+          "source_sha256": "505464600a381f1fdd23a6e438ca886920be4f7d79c5aa6fd15c9da39eeeca79",
+          "translation": "Сервер и клиенты одного процесса остаются адресуемыми по отдельности."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.native-extension/name": {
-          "source_sha256": "3e5894ad3b6ae3f082b11510cdc23b9a5ad879935c45bccd27b97507bbdb3d80",
-          "translation": "Опциональный клиентский listener"
+        "/integration_rules/@id=agent-protocol.integration.embedded-clients/requirement": {
+          "source_sha256": "90b35982bb9e22b6f582d9224686e747ddadc2dcb6d9ef43e1b57124ab5a4cde",
+          "translation": "Каждый встроенный клиент сервера запускает собственный host с Agent.EmbeddedIndex, равным его индексу от единицы; фиксированный Agent.Port смещается на индекс, умноженный на Agent.PortStride."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.native-extension/rationale": {
-          "source_sha256": "2cab7e065c407241a57b9a686b4e0a6df5a3b4c07ff3b7d48b3883776b0a91b2",
-          "translation": "Транспорт переиспользуем, но политика listener и shipping-риски остаются ответственностью проекта."
+        "/integration_rules/@id=agent-protocol.integration.execution/name": {
+          "source_sha256": "1523bf611f36c3017c3b986aef8063ecd7a57a715d4aede23707e280397c6dca",
+          "translation": "Контексты выполнения"
         },
-        "/integration_rules/@id=ai-control-protocol.integration.native-extension/requirement": {
-          "source_sha256": "194e179b5c2e6479f2c0ba8c15d225a327afe403d56ed2f069f00aa19dc9f389",
-          "translation": "Компилируйте listener только в клиенты для разработки: либо необязательный listener Engine, выбираемый опцией FO_AI_CONTROL, либо опциональное native-расширение встраиваемого проекта; включение, настройки, наблюдения и набор команд принадлежат проекту."
+        "/integration_rules/@id=agent-protocol.integration.execution/rationale": {
+          "source_sha256": "405227a14d5ebe5d64e028d70f6921d866715bba44020faad479b6ac29d962e6",
+          "translation": "Игровое состояние затрагивается только там, где им владеет приложение."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.observation-schema/name": {
-          "source_sha256": "824ae231f4fd42aa619887d746f6344baad3e8fd71addde4e692c2437277ec86",
-          "translation": "Версионирование проектных наблюдений"
+        "/integration_rules/@id=agent-protocol.integration.execution/requirement": {
+          "source_sha256": "bd28032b5caf4d2d900837931ad1ec708ffbcf10faf6ae5819c1271e3b9c14c1",
+          "translation": "Immediate tools выполняются в потоке соединения и читают только потокобезопасное состояние, main-loop tools выполняются в потоке-владельце между кадрами клиента или в задании сервера, а worker tools выполняются в worker-потоке host."
         },
-        "/integration_rules/@id=ai-control-protocol.integration.observation-schema/rationale": {
-          "source_sha256": "0013b04ecb650274e8806cd7a44be37016e4c5176bc197eecdd39236ad49b8a0",
-          "translation": "Last Frontier и TLA обоснованно предоставляют разные игровые модели."
+        "/integration_rules/@id=agent-protocol.integration.gateway/name": {
+          "source_sha256": "7659e5e39f146f76d81e1aff278563be4755e5dd91fd6a34b2a29175e22ed4a0",
+          "translation": "Gateway для MCP"
         },
-        "/integration_rules/@id=ai-control-protocol.integration.observation-schema/requirement": {
-          "source_sha256": "4b9d396c98cb47b0dbafc430ee3f9927c876f8afc24ac859559c98fc558faf1f",
-          "translation": "Объект наблюдения содержит принадлежащую проекту версию схемы и достаточные для адаптера метаданные готовности/действий; протокол Engine не определяет игровые поля."
+        "/integration_rules/@id=agent-protocol.integration.gateway/rationale": {
+          "source_sha256": "3d3d1e2389221cdd33cbf6f5d938bdf5b9385b6c6e5c3f2990db6c33878f6d84",
+          "translation": "ИИ-клиенты используют протокол без проектных адаптеров."
         },
-        "/methods/@id=ai-control-protocol.method.act/rationale": {
-          "source_sha256": "745dfc9891a26b8ca5e2182c8818a8146a1e1157d83c77b74e820259a5dc58b9",
-          "translation": "Изменением игрового состояния владеет project client loop, а не socket thread."
+        "/integration_rules/@id=agent-protocol.integration.gateway/requirement": {
+          "source_sha256": "2c60e4369a66bfb76c1e3d320c07227f83beaf558c18d87b9f63cb00ef5febd9",
+          "translation": "BuildTools/agent_mcp предоставляет hosts MCP-клиентам: tools, сгенерированные из tools/list, tools операций, событий и resources, обнаружение endpoints и запуски, настроенные через параметры Agent."
         },
-        "/methods/@id=ai-control-protocol.method.act/requirement": {
-          "source_sha256": "e3ace9ab24cea760e765b82743866852ae87bf872a1c24ed419836064575a73e",
-          "translation": "Ставит в очередь одну проектную команду и возвращает её sequence; принятие не означает завершение или игровой успех."
+        "/integration_rules/@id=agent-protocol.integration.input-schemas/name": {
+          "source_sha256": "5462e93f075ae4fb3d3bcf87eca3e6e20e0a39cbfbf352622ebdcd93d3a96cbe",
+          "translation": "Проверенные аргументы"
         },
-        "/methods/@id=ai-control-protocol.method.auth/rationale": {
-          "source_sha256": "27a9a20d03c0168c7257da637253245c316b1b960c37eb5724c50ded4564d1ae",
-          "translation": "Состояние авторизации локально для соединения и никогда не выводится из предыдущего соединения."
+        "/integration_rules/@id=agent-protocol.integration.input-schemas/rationale": {
+          "source_sha256": "15ca62a07c9de80b69bf502b45baff88538fce6df46612bee95619fc756672a0",
+          "translation": "Каждый проект получает единообразные ошибки аргументов без собственной проверки."
         },
-        "/methods/@id=ai-control-protocol.method.auth/requirement": {
-          "source_sha256": "bbaaaccff763e0e9ab9b7839f740095342abb6e783c058601ba3d5a0d62f3306",
-          "translation": "Аутентифицирует текущее соединение настроенным общим token; неудачная попытка оставляет его неавторизованным, а следующая попытка может завершиться успешно."
+        "/integration_rules/@id=agent-protocol.integration.input-schemas/requirement": {
+          "source_sha256": "f6b90733391002974d04d62a90598bc00171a690edca9056715269bd38ba27f2",
+          "translation": "Host проверяет аргументы tool по объявленному подмножеству input schema до постановки в очередь, поэтому обработчики получают только корректные аргументы."
         },
-        "/methods/@id=ai-control-protocol.method.events/rationale": {
-          "source_sha256": "dcb4a2e4285dbd84df8f1b7c828a1ea6a880b358e239e7fb48fed37bb9696bce",
-          "translation": "Cursor обеспечивает возобновляемый polling, не заставляя observations хранить временные результаты."
+        "/integration_rules/@id=agent-protocol.integration.readiness/name": {
+          "source_sha256": "60eb32c6a2a8e9d89f7aa2b49f54f476f788302fff45cb868adeb2de6848597b",
+          "translation": "Готовность приложения"
         },
-        "/methods/@id=ai-control-protocol.method.events/requirement": {
-          "source_sha256": "37b087fdc2b4ecb85a1e27d5c0531d4341768466c48cf9209c0dfbbb4b54e516",
-          "translation": "Возвращает сохранённые события с seq больше afterSeq по возрастанию; ограничивает limit диапазоном 1..500."
+        "/integration_rules/@id=agent-protocol.integration.readiness/rationale": {
+          "source_sha256": "b33c62005a2caceb43089b9ccf17e89343ee56fbabc466896ef65177cbff2cc6",
+          "translation": "Средства запуска ждут осмысленного состояния, а не только открытого порта."
         },
-        "/methods/@id=ai-control-protocol.method.observe/rationale": {
-          "source_sha256": "6f2d2b35e7092a5919d4b5f9178ee4728a4a11086f5b4528502f6d1c46829725",
-          "translation": "Envelope может быть стабильным, пока каждая игра владеет своей схемой состояния."
+        "/integration_rules/@id=agent-protocol.integration.readiness/requirement": {
+          "source_sha256": "021571b82849f9e1a30b61e2b5eef2c2098b450ce693b6c38a60ea3665e62e24",
+          "translation": "status.ready сообщает то, что приложение установило последним: сервер устанавливает готовность после запуска и снимает её перед остановкой, а скрипты клиента устанавливают её, когда выполнены их собственные условия."
         },
-        "/methods/@id=ai-control-protocol.method.observe/requirement": {
-          "source_sha256": "4d329928aa397241ede54d4e76567c757b43eb98b6efbc07e28dfb7e0c384507",
-          "translation": "Возвращает последний полный проектный снимок наблюдения и монотонно возрастающий sequence его замены."
+        "/integration_rules/@id=agent-protocol.integration.role-tools/name": {
+          "source_sha256": "f575ea148f895735e5961fec7f659df35a9c23a4c2d87d93f506503c2747a2cb",
+          "translation": "Встроенные tools"
         },
-        "/methods/@id=ai-control-protocol.method.ping/rationale": {
-          "source_sha256": "77ff5bfbd4aec845c2276168cfdd5651827f3d237431451d3f8d0455d38f45b6",
-          "translation": "Исправность транспорта должна отличаться от готовности проекта."
+        "/integration_rules/@id=agent-protocol.integration.role-tools/rationale": {
+          "source_sha256": "c5466184a525c9e17a1320d727ee4c91e84bbdd6e89034caff73f889dad1774b",
+          "translation": "Общие инструменты работают ещё до того, как проект что-либо зарегистрирует."
         },
-        "/methods/@id=ai-control-protocol.method.ping/requirement": {
-          "source_sha256": "0cd756e1d2732f9784d8e5f7621b834387e9d4bff609fb7b6471ddd860edb8c2",
-          "translation": "Сообщает о доступности bridge после авторизации."
+        "/integration_rules/@id=agent-protocol.integration.role-tools/requirement": {
+          "source_sha256": "44cb0544f2ecf08050b449fef80928ec667cdb1348c12a6e6ecc5a25124ecbb3",
+          "translation": "Каждый host предоставляет app.info и app.status; роль клиента добавляет client.state, а роль сервера — server.status."
         },
-        "/methods/@id=ai-control-protocol.method.status/rationale": {
-          "source_sha256": "daa0ac434e46ff87ca76ecd49b3f0487dec0bbffe50f98889d9d7f553b07d586",
-          "translation": "Операторам нужна ограниченная информация о состоянии без разбора игрового observation."
+        "/integration_rules/@id=agent-protocol.integration.script-api/name": {
+          "source_sha256": "5d269b4aaba8fb6250343bf00496ca2197c2fadfc769b35c1bd129de81fed6b2",
+          "translation": "Регистрация из скриптов"
         },
-        "/methods/@id=ai-control-protocol.method.status/requirement": {
-          "source_sha256": "46d566e988808236a84583715dc25b5a5bf1d4cbb84c1f3782199a999e458255",
-          "translation": "Возвращает состояние транспорта, заполнение и пределы очереди/событий, sequence последнего наблюдения и последнюю ошибку bridge."
+        "/integration_rules/@id=agent-protocol.integration.script-api/rationale": {
+          "source_sha256": "4f418e8932b061f2ca0a23bd6a75a542681a1f11ab278cdcb2ba0cf4165ed0ec",
+          "translation": "Проекты владеют собственным словарём tools без нативного кода."
+        },
+        "/integration_rules/@id=agent-protocol.integration.script-api/requirement": {
+          "source_sha256": "b95872b14ba7b795e03fb0b368cdfce321228f497ed424eb658fe3bb61137bc3",
+          "translation": "Скрипты клиента и сервера регистрируют tools и resources, публикуют состояние, отправляют события, сообщают прогресс, завершают операции успешно или с ошибкой и устанавливают готовность через методы Game.Agent*."
+        },
+        "/methods/@id=agent-protocol.method.events-read/rationale": {
+          "source_sha256": "b16582ae2aec4f77c3ee75e1eb3ff74a5e2753e5f5336227ee6f009ef21cdf67",
+          "translation": "Курсор и long polling дают доставку, близкую к push, поверх канала запросов."
+        },
+        "/methods/@id=agent-protocol.method.events-read/requirement": {
+          "source_sha256": "4cd077d9b2ab87ced2a8b813736b4f15e692b6f5d455031958c660177334034b",
+          "translation": "Вернуть события новее afterSeq по возрастанию, не более limit (по умолчанию 100, не более 500), отфильтрованные по 32 точным темам или префиксам с точкой, ожидая до waitMs, если подходящих нет."
+        },
+        "/methods/@id=agent-protocol.method.initialize/rationale": {
+          "source_sha256": "f89cd21cd7fdececbce74e4316b9344ecfc12ac34523ddaf37435ea78a9bd1e3",
+          "translation": "Одно рукопожатие сообщает идентичность, выданные права и лимиты до любого другого вызова."
+        },
+        "/methods/@id=agent-protocol.method.initialize/requirement": {
+          "source_sha256": "6159eb6d758578731031b7852d3c2decf5d272f1260bd8c8d09ad48e2e834d92",
+          "translation": "Начать сессию: проверить версию протокола, сопоставить token, если у host есть tokens, и выдать scopes token, пересечённые с runtime-ограничением и запрошенными scopes."
+        },
+        "/methods/@id=agent-protocol.method.operations-cancel/rationale": {
+          "source_sha256": "9d90e22546b9ea047b29744d0b6b7cf1e9d5f180b948320ea48682dcf38db542",
+          "translation": "Отмена никогда не прерывает обработчик в неизвестном состоянии."
+        },
+        "/methods/@id=agent-protocol.method.operations-cancel/requirement": {
+          "source_sha256": "0fcf096cebcf36a1e1248597189abee4e9d05dec9b90c56c940a01034e9fbd71",
+          "translation": "Сразу отменить операцию в очереди или установить cancelRequested выполняющейся, обработчик которой замечает это и завершается сам."
+        },
+        "/methods/@id=agent-protocol.method.operations-get/rationale": {
+          "source_sha256": "e95d933508940624c6b48f5e8edd0e3b31d0f6064b20ae0e29e084f6214563d0",
+          "translation": "Клиенты опрашивают долгий вызов или ждут его через long polling, не держа поток на каждый вызов."
+        },
+        "/methods/@id=agent-protocol.method.operations-get/requirement": {
+          "source_sha256": "49ff50522e975f2b4fa96a6f350bbefab8b61b7812e7351c5efdb366d979f202",
+          "translation": "Вернуть текущую операцию, при необходимости ожидая до waitMs конечного статуса; неизвестные или устаревшие операции завершаются ошибкой -32004."
+        },
+        "/methods/@id=agent-protocol.method.ping/rationale": {
+          "source_sha256": "b1eb540eb2b8410ff0dcd74f5ddb28da3faf08bca6edff0173b6c09d5d029800",
+          "translation": "Клиенты дёшево проверяют host перед настоящей работой."
+        },
+        "/methods/@id=agent-protocol.method.ping/requirement": {
+          "source_sha256": "9f7686d1332efd5f48717b805f18a5ef21aea5deeade7a5d704b2e7d67eae70d",
+          "translation": "Сообщить, что инициализированное соединение живо, не затрагивая состояние приложения."
+        },
+        "/methods/@id=agent-protocol.method.resources-list/rationale": {
+          "source_sha256": "9fc0fa7f8b6327f8fcf179debd97abd593915b512fe75c0a692d31eb570397f4",
+          "translation": "Клиенты читают опубликованное состояние без вызова tool."
+        },
+        "/methods/@id=agent-protocol.method.resources-list/requirement": {
+          "source_sha256": "c11cf8f2c69a75d1706dd176ac16eead99edce7dec8d65141b21e45f0010572f",
+          "translation": "Перечислить resources, scope которых есть у сессии, с номером их последней публикации."
+        },
+        "/methods/@id=agent-protocol.method.resources-read/rationale": {
+          "source_sha256": "9930498f704c294f9e2468998e03ef895c6f89a684544d73f83c97dace8504c9",
+          "translation": "Приложения публикуют состояние из собственного потока, и читатели никогда его не блокируют."
+        },
+        "/methods/@id=agent-protocol.method.resources-read/requirement": {
+          "source_sha256": "211601362e8828519cbc430bf528999ea62739acb1e015a5ef287ae9e56d911e",
+          "translation": "Вернуть последний опубликованный JSON-документ resource; неизвестный, скрытый или неопубликованный resource завершается ошибкой -32004."
+        },
+        "/methods/@id=agent-protocol.method.status/rationale": {
+          "source_sha256": "b1d14d85e50ff46a6c4a2c2b3677230f0a3cbc3ddbd342bff1563ca9b17a2bf2",
+          "translation": "Проверкам готовности и мониторингу нужен один дешёвый снимок."
+        },
+        "/methods/@id=agent-protocol.method.status/requirement": {
+          "source_sha256": "30466f4bb56614de6ca2422adc7f3f634ec0e7aebc9d9f9fa743601aa07e9c4f",
+          "translation": "Сообщить здоровье host, флаг готовности, который устанавливает приложение, глубину очередей и номер новейшего события."
+        },
+        "/methods/@id=agent-protocol.method.tools-call/rationale": {
+          "source_sha256": "a12affbd6bc2f36bf543fc946a7874426021141d84cb3d8e9408015a392a1e75",
+          "translation": "Короткие вызовы завершаются за один обмен, а долгие продолжаются как операции."
+        },
+        "/methods/@id=agent-protocol.method.tools-call/requirement": {
+          "source_sha256": "0841e6c0384d94431fd4b167274e848edc0c728d9860c5cd0e571c29425d634a",
+          "translation": "Проверить вызов и его аргументы по input schema tool, записать аудит, если он требуется, поставить вызов в очередь и ждать до waitMs (по умолчанию 10000, не более 60000) конечного статуса, прежде чем вернуть операцию."
+        },
+        "/methods/@id=agent-protocol.method.tools-list/rationale": {
+          "source_sha256": "d67f367141c0f7a2254347fd2939f31354ec5e57a4fe467cdb98a99917b7bfe1",
+          "translation": "Клиент находит только то, что может вызвать; скрытые tools не раскрывают свои схемы."
+        },
+        "/methods/@id=agent-protocol.method.tools-list/requirement": {
+          "source_sha256": "391a258b4dc15ace9984d071cc9d92639886b43870e358deb31754044c3ad440",
+          "translation": "Перечислить tools, scope которых есть у сессии, при необходимости отфильтровав по группе, в порядке регистрации."
         },
         "/scope/excluded": {
-          "source_sha256": "d7c553458056818c02c566fa100b02bc2a80bbabe058a465c9fd9c451945ef04",
+          "source_sha256": "464f2cad0109617d1bc095a5fac7bb761d7ed62d1070a2de9c378936e14831cd",
           "translation": [
-            "listener, включённый по умолчанию или скомпилированный в shipping-клиенты",
-            "проектные поля наблюдений, имена игровых действий, семантика сущностей и критерии готовности",
-            "имена MCP-инструментов, рецепты оркестрации, игровые политики и prompts моделей",
-            "обход server authority, команды администратора, TLS, discovery и публикация в интернете"
+            "agent host в роли, которую не перечисляет FO_AGENT_INTERFACE_ROLES",
+            "имена tools проекта, схемы аргументов, документы resources и темы событий",
+            "политики игры, промпты моделей и настройка MCP-клиентов",
+            "обход server authority, TLS, доступ из интернета без tokens и обнаружение сервисов сверх endpoint files"
           ]
         },
         "/scope/included": {
-          "source_sha256": "8c898e18805be0eec05e0a92e715eaeb6c3cec2f71a8dab818dbe65f759c73aa",
+          "source_sha256": "d78a01c48fc77e49396a636d135c986d1e38e52e710cf98d16469b1ff8ffe2c4",
           "translation": [
-            "UTF-8 JSON с одним сообщением на строку поверх потока байтов TCP",
-            "конверты request, result и error по форме JSON-RPC",
-            "методы авторизации, liveness, status, наблюдения, событий и действий",
-            "ограниченные transport, очередь команд и история событий",
-            "жизненный цикл принятой команды и её асинхронного завершения",
-            "граница угроз с loopback по умолчанию и эталонная проверка"
+            "UTF-8 JSON-RPC 2.0 с разделением строк поверх потока байтов TCP",
+            "рукопожатие initialize, авторизация по token и выдача scopes",
+            "обнаружение tools, вызовы tools и жизненный цикл операций",
+            "публикуемые resources и журнал событий",
+            "endpoint files, ограничения scopes сборки и runtime, журнал аудита",
+            "эталонный клиент, образец host и контракт MCP gateway"
           ]
         },
         "/scope/support_note": {
-          "source_sha256": "1b143d7753446420fd89b304dccb0ebc5bb658be7ee396be0dbac4a3e1fd3a3e",
-          "translation": "Конверт версионируется, но остаётся экспериментальным; встраиваемые проекты должны закреплять ревизию Engine и владеть своими схемами наблюдений и действий."
+          "source_sha256": "33698a76dcfebe20e8b1d439ece68900721e8ce6a7678dba1b7bfae00a8b2f4d",
+          "translation": "Протокол имеет версию fonline-agent/1, но остаётся экспериментальным; имена tools, resources и событий, которые регистрирует проект, принадлежат этому проекту и не входят в контракт."
         },
-        "/security_rules/@id=ai-control-protocol.security.disabled-default/name": {
+        "/scopes/@id=agent-protocol.scope.control/rationale": {
+          "source_sha256": "7d7dd48fdcf1f23dc1b385cc31e1b349c354a1ed6647448a964ab73048319050",
+          "translation": "Управление игрой отделено от изменения того, как она работает."
+        },
+        "/scopes/@id=agent-protocol.scope.control/requirement": {
+          "source_sha256": "7ccd64a88edaa010b0f4d749cc6eacfe3d61e3f026f14f14659a4a0cacbb95ef",
+          "translation": "Tools, которые действуют внутри приложения так, как действовал бы его пользователь, например перемещают персонажа или нажимают элемент управления."
+        },
+        "/scopes/@id=agent-protocol.scope.develop/rationale": {
+          "source_sha256": "67960b6318410a7cb8a87f8f6f9a83d8017c5f56229c9190da658b50ee38e742",
+          "translation": "Возможности разработчика не попадают в выпускаемые сборки и права эксплуатации."
+        },
+        "/scopes/@id=agent-protocol.scope.develop/requirement": {
+          "source_sha256": "7155f47a489e7f986e9968b4f356fdd3eb9413164476d44ab1cdf2cbd5cd99e3",
+          "translation": "Инструменты разработки сверх возможностей игрока, например создание контента или просмотр внутреннего состояния; вызовы аудируются."
+        },
+        "/scopes/@id=agent-protocol.scope.observe/rationale": {
+          "source_sha256": "13f5159332bdadcf2faf5a4c19670ffabd9bb29bf05268730ad964a990641b05",
+          "translation": "Наблюдение — минимальное полезное и самое безопасное разрешение."
+        },
+        "/scopes/@id=agent-protocol.scope.observe/requirement": {
+          "source_sha256": "d8c2521ea427e769f6d844494130bce1fccff112c76e675d72f4cd495a861aab",
+          "translation": "Tools только для чтения, resources и события; этот scope сохраняется в любой выдаче."
+        },
+        "/scopes/@id=agent-protocol.scope.operate/rationale": {
+          "source_sha256": "0a6a4cab5cdc06f0bcd5b7418f67ad532f3e6611e29434fea89e148a2be7f644",
+          "translation": "Действия эксплуатации должны быть атрибутируемыми и обоснованными."
+        },
+        "/scopes/@id=agent-protocol.scope.operate/requirement": {
+          "source_sha256": "ab67bbb8539f55784e4886099c503afbdf4619ab1c0c033d15a087d654cc1990",
+          "translation": "Tools эксплуатации, которые меняют работающий сервис, например обслуживание или остановку; вызовам нужна причина, и они аудируются."
+        },
+        "/security_rules/@id=agent-protocol.security.audit/name": {
+          "source_sha256": "32567f2270bf658639f0d0c806d8a09b6ccf7bf09b1de8d335c98c63d360ca71",
+          "translation": "Аудит до выполнения"
+        },
+        "/security_rules/@id=agent-protocol.security.audit/rationale": {
+          "source_sha256": "b1e00ef40cf262f6e51c942c45129768fd960f19ba30a837af6d8a2332daebfb",
+          "translation": "Подотчётности нужна запись, даже если действие обрушит приложение."
+        },
+        "/security_rules/@id=agent-protocol.security.audit/requirement": {
+          "source_sha256": "39c7b1adddb4cd5d901d4a29b70c196166d85d9dda1a49d094335d2c8b348514",
+          "translation": "Вызовы develop и operate, а при Agent.AuditEveryCall и все вызовы, записываются с инициатором, причиной, меткой token и замаскированными аргументами до выполнения, а затем с результатом."
+        },
+        "/security_rules/@id=agent-protocol.security.build-opt-in/name": {
+          "source_sha256": "d42cc1023d70d1d5cb3c4487d00b2fc351e070d3699ec350ce898f1802694b6d",
+          "translation": "Включение в сборку по ролям"
+        },
+        "/security_rules/@id=agent-protocol.security.build-opt-in/rationale": {
+          "source_sha256": "3588cf15d02ba0f11aed6d355395aa19c254d2eb8e649023ec8e057b152878bf",
+          "translation": "Поверхность, которая не скомпилирована, нельзя включить конфигурацией."
+        },
+        "/security_rules/@id=agent-protocol.security.build-opt-in/requirement": {
+          "source_sha256": "d8a05b3afe4393eddd5b092c00015d8294359da5543918079cd1338f20b948a3",
+          "translation": "Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client."
+        },
+        "/security_rules/@id=agent-protocol.security.disabled-by-default/name": {
           "source_sha256": "beed7b79dbbafc1e51fca1460de7aa2533d5f1efd97b521c0485dabc79e8a699",
-          "translation": "По умолчанию выключен"
+          "translation": "Выключен по умолчанию"
         },
-        "/security_rules/@id=ai-control-protocol.security.disabled-default/rationale": {
-          "source_sha256": "8ddc5beec632eee74066cea322e903cccbfd2393c7e8b415cc2d9b5d820dcd07",
-          "translation": "Listener управления — чувствительная с точки зрения безопасности функция разработки."
+        "/security_rules/@id=agent-protocol.security.disabled-by-default/rationale": {
+          "source_sha256": "351272ddd9623bb21cadf07ff45067e3f8df51d71ff62f2a4f2b7f6137a0c506",
+          "translation": "Включение канала — явное решение того, кто настраивает экземпляр."
         },
-        "/security_rules/@id=ai-control-protocol.security.disabled-default/requirement": {
-          "source_sha256": "a01831d5ea79cc786f8f6087a548183ef1dc65dac9f6eb9bff369fa773eb815e",
-          "translation": "Встраиваемый проект обязан требовать явную настройку для запуска listener."
+        "/security_rules/@id=agent-protocol.security.disabled-by-default/requirement": {
+          "source_sha256": "d6776fa726eb2cf84c7cce1e78d6966104366427b10defdcac300b9d786b7faf",
+          "translation": "Скомпилированный host запускается, только если Agent.Enabled равен true."
         },
-        "/security_rules/@id=ai-control-protocol.security.loopback-default/name": {
-          "source_sha256": "559dc421550d314135b3305d2f60e67ee2a6d41ae5fa5eeda41b605bab17cfec",
-          "translation": "Сначала loopback"
+        "/security_rules/@id=agent-protocol.security.endpoint-files/name": {
+          "source_sha256": "5995ecba02d85a6a62a54f2bb85654ed0e918d4853de92569db352ef1c5f97af",
+          "translation": "Endpoint files без секретов"
         },
-        "/security_rules/@id=ai-control-protocol.security.loopback-default/rationale": {
-          "source_sha256": "39d229f84e5836f201b451d9c7448316b6369b46f8a314113a9f11acccb7987e",
-          "translation": "В протоколе нет шифрования транспорта или идентификации peer, кроме общего token."
+        "/security_rules/@id=agent-protocol.security.endpoint-files/rationale": {
+          "source_sha256": "f84203a2ffe414ee1ee4a28415b7d9c8a7f5044ecc400c51056bc09d41e56711",
+          "translation": "Обнаружение не должно распространять учётные данные."
         },
-        "/security_rules/@id=ai-control-protocol.security.loopback-default/requirement": {
-          "source_sha256": "3bbe1640875717dad9d2caaf740a2e5024913f146379fac3a45e391173d8cd2b",
-          "translation": "Listeners и клиенты по умолчанию используют 127.0.0.1 и отказываются работать за пределами loopback без явного разрешения оператора."
+        "/security_rules/@id=agent-protocol.security.endpoint-files/requirement": {
+          "source_sha256": "c203adf14d00c81b4e8c4042b1466e6ab77717e3b43fbd6bea330f36417994f6",
+          "translation": "Endpoint files описывают только идентичность и адрес; клиенты берут tokens из окружения, а не из файлов или аргументов командной строки."
         },
-        "/security_rules/@id=ai-control-protocol.security.plaintext/name": {
-          "source_sha256": "759cc8e9b5a56d97bc4c61962b8e9eb85cf5547ce328420a8cd20976bc92f81a",
-          "translation": "Нет TLS"
+        "/security_rules/@id=agent-protocol.security.loopback/name": {
+          "source_sha256": "6e10619ca1e21165748535e72a9d137efef47784ca0d227ee6b9c405687b8ccd",
+          "translation": "Loopback без tokens"
         },
-        "/security_rules/@id=ai-control-protocol.security.plaintext/rationale": {
-          "source_sha256": "e0cc39e6df5db390d7c1958b8d11fd2663de46b95de72dc245154d3b79023a63",
-          "translation": "Аутентификация token не обеспечивает конфиденциальность или защиту от повторов."
+        "/security_rules/@id=agent-protocol.security.loopback/rationale": {
+          "source_sha256": "fa7494b62a0a45a9474d0a7373b86cead50216b705e9c846192147fafd9dacd9",
+          "translation": "Неаутентифицированный канал никогда не покидает машину."
         },
-        "/security_rules/@id=ai-control-protocol.security.plaintext/requirement": {
-          "source_sha256": "829d45cd8aa529d3cdb556818b5fb5f66f0dc642c196dc3042c0b276c5889840",
-          "translation": "Считайте общий token и все payload открытым текстом в TCP; если non-loopback-транспорт неизбежен, используйте аутентифицированный зашифрованный туннель."
+        "/security_rules/@id=agent-protocol.security.loopback/requirement": {
+          "source_sha256": "5e76fd34be6e7806b854472b7eac346705c24da92cecf1d3fa4fd4cdab366453",
+          "translation": "Без Agent.Tokens host привязывается только к loopback-адресу и выдаёт каждому клиенту всё runtime-ограничение; адрес вне loopback требует tokens."
         },
-        "/security_rules/@id=ai-control-protocol.security.remote-token/name": {
-          "source_sha256": "eda775475a57f93aa36e5374fcdd206547f04485563eb5ea29a6b38dc256f763",
-          "translation": "Для удалённой работы нужен token"
+        "/security_rules/@id=agent-protocol.security.remote-gateway/name": {
+          "source_sha256": "4b2d481f42eed059d14463ed625b23d844444fb927df7648fe1e76587d66d310",
+          "translation": "Удалённо только эксплуатация"
         },
-        "/security_rules/@id=ai-control-protocol.security.remote-token/rationale": {
-          "source_sha256": "5a61a35e2de12943af622eec29845917df9ab4a62b81e7de46a4d0f4eafc6f40",
-          "translation": "Удалённый listener с пустым token является неаутентифицированным каналом управления процессом."
+        "/security_rules/@id=agent-protocol.security.remote-gateway/rationale": {
+          "source_sha256": "a3773b92d703345e044b85cb9bdc8aa4180681612d74bc93d4d89178355296c3",
+          "translation": "Удалённый доступ служит эксплуатации, а не управлению боевыми экземплярами в целях разработки."
         },
-        "/security_rules/@id=ai-control-protocol.security.remote-token/requirement": {
-          "source_sha256": "3e32da21412a352793939b11e6cc18e9394b4bd90315d2188645319215bd3cf3",
-          "translation": "Пример или проектный listener, доступный за пределами loopback, требует непустой token в дополнение к явному разрешению удалённой работы."
+        "/security_rules/@id=agent-protocol.security.remote-gateway/requirement": {
+          "source_sha256": "3322000b55a7a377ea7aed8a47906f20f6e494dc83bcde4d75be940760f0cda7",
+          "translation": "Эталонный клиент и gateway отказываются работать с hosts вне loopback без явного флага разрешения и token, а gateway запрашивает у них только observe и operate."
         },
-        "/security_rules/@id=ai-control-protocol.security.secret-input/name": {
-          "source_sha256": "5b8eefeee583b30e07c148c2cd7d45a49ed35f9ccf0a6337cacac184ff5340f5",
-          "translation": "Token из окружения"
+        "/security_rules/@id=agent-protocol.security.scope-intersection/name": {
+          "source_sha256": "abdebc8a1103297a5f1a4c7d6582c3b6c0906fde000577c8492a49450f17bba6",
+          "translation": "Пересечение scopes"
         },
-        "/security_rules/@id=ai-control-protocol.security.secret-input/rationale": {
-          "source_sha256": "0ff62aa3b391387416924722dc023d2ceadcef56026f0a22befc4e9da1124f38",
-          "translation": "Командные строки, списки процессов, история shell и отчёты часто раскрывают секреты."
+        "/security_rules/@id=agent-protocol.security.scope-intersection/rationale": {
+          "source_sha256": "153efe5380dbf940244a21b44191a878ac0cd8dd1d78a625dfef17747ba43196",
+          "translation": "Каждый уровень может только сузить, но не расширить то, что разрешено клиенту."
         },
-        "/security_rules/@id=ai-control-protocol.security.secret-input/requirement": {
-          "source_sha256": "b84e062a90df503c350a7e581df3c1fdf205c817db0308c6f1ccf4c16f0fa4a4",
-          "translation": "Эталонные инструменты читают tokens из именованной переменной окружения и не принимают или не выводят сырой token в аргументах."
+        "/security_rules/@id=agent-protocol.security.scope-intersection/requirement": {
+          "source_sha256": "9da71c3509473edb7cca71d545824a711a9fb3a6b444b7288af928dc61e3f5b0",
+          "translation": "Сессия получает scopes token, пересечённые с Agent.Scopes, ограничением сборки для роли и scopes, запрошенными в initialize."
         },
-        "/security_rules/@id=ai-control-protocol.security.server-authority/name": {
-          "source_sha256": "1f6bf3d57672f5a670cbd580e71eaa85e4b501edfba42dbd13f4a7e98403cc62",
-          "translation": "Сохранение server authority"
+        "/security_rules/@id=agent-protocol.security.tokens/name": {
+          "source_sha256": "d695e1518a70469d7b4a3bf2739276c4eab2081d4de9ed6001104e0b4338df09",
+          "translation": "Tokens с метками"
         },
-        "/security_rules/@id=ai-control-protocol.security.server-authority/rationale": {
-          "source_sha256": "175329b26d680a06ce1977f4be142e43b1f2c25f9eef11f95e6e54d6a4f9c406",
-          "translation": "AI QA должен проходить ту же границу валидации, что и игрок."
+        "/security_rules/@id=agent-protocol.security.tokens/rationale": {
+          "source_sha256": "f01c5f38abfe626e2a0a146357f073060094daf4d1390cb780fa6d58dec19f43",
+          "translation": "Секреты не попадают в конфигурации, журналы, endpoint files и записи аудита."
         },
-        "/security_rules/@id=ai-control-protocol.security.server-authority/requirement": {
-          "source_sha256": "94546a639ea77991cdd2af1cf3ad2d5e79508d108386c2433436e0803a6a7e68",
-          "translation": "Проектные действия используют обычный клиентский ввод или аутентифицированные gameplay RPC; bridge по умолчанию не даёт server authority или возможностей администратора."
+        "/security_rules/@id=agent-protocol.security.tokens/requirement": {
+          "source_sha256": "97d4c3d9e9b9e058a79d79200c033e5acf628b1ca26f1a87cb9b5f91e4d5a1e9",
+          "translation": "Записи Agent.Tokens имеют вид label:scopes:secret; секрет берётся из $TARGET_ENV или $TARGET_FILE, каждый token сравнивается за постоянное время, а записи аудита называют только метку."
         },
-        "/security_rules/@id=ai-control-protocol.security.shipping-build/name": {
-          "source_sha256": "34c702ae92b14cc1654c04366872228402d86c9e209c10d24b90ce491b57239f",
-          "translation": "Исключение из shipping-сборки"
+        "/shapes/@id=agent-protocol.shape.endpoint-file/rationale": {
+          "source_sha256": "f9f407ef35af377fe3b0a41bb300ef7f9735ea93bbd2461bce2ccf234b4f4f49",
+          "translation": "Средства запуска находят временные порты и встроенных клиентов без заранее распределённых портов."
         },
-        "/security_rules/@id=ai-control-protocol.security.shipping-build/rationale": {
-          "source_sha256": "9569811d193f381549a638854b2c8a18691c5b285701b05195981b02f9665b49",
-          "translation": "Удаление socket и пути команд сокращает поверхность атак и эвристик антивируса."
+        "/shapes/@id=agent-protocol.shape.endpoint-file/requirement": {
+          "source_sha256": "d118b842213efa6ef30f38a11c0bd2cf25cf356d517bda5d554112487a78183c",
+          "translation": "Записывается в Agent.EndpointDir как <role>-<pid>.json или <role>-<pid>-<index>.json для встроенного клиента и удаляется при остановке; никогда не содержит token."
         },
-        "/security_rules/@id=ai-control-protocol.security.shipping-build/requirement": {
-          "source_sha256": "c4c0a7e64217d19cad9f65a0291860caacd73395d33ed41c3ad67c4aaae5dbfc",
-          "translation": "Проекты должны исключать listener и путь удалённых команд из production-клиентов на этапе компиляции, а не только выключать runtime-настройкой."
+        "/shapes/@id=agent-protocol.shape.event/rationale": {
+          "source_sha256": "34f2e795142fe857a97849665f21444b46eb64bfc40698661f205eda7912fdcf",
+          "translation": "Читатели продолжают с курсора и замечают пропуски."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.finite-timeout/name": {
-          "source_sha256": "a3077be97043e969565ceba5ff277345428b7579c7d4e3dd936af9d6a9cf582e",
-          "translation": "Конечный таймаут клиента"
+        "/shapes/@id=agent-protocol.shape.event/requirement": {
+          "source_sha256": "c8712ec709aba49a3beee7146c4732f1d0e78c48b112307afe0bad1cf9972f78",
+          "translation": "Несёт возрастающий номер, общий для host; журнал хранит новейшие Agent.MaxEvents записей, а oldestSeq сообщает читателю, что было отброшено."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.finite-timeout/rationale": {
-          "source_sha256": "b2773bf6e8f3f9dfb32767a1ef41235e04b3db05a2ecc0386a7f751df1a2392f",
-          "translation": "NaN и бесконечность не задают ограниченный срок подключения или ожидания ответа."
+        "/shapes/@id=agent-protocol.shape.identity/rationale": {
+          "source_sha256": "59a3a178e5c18989a1501c843febbdb481ede56f656f7d2312150c6c77406230",
+          "translation": "Несколько экземпляров одной роли работают рядом в тестах и на серверах."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.finite-timeout/requirement": {
-          "source_sha256": "b02d063f5fab45aff4227d528d9e79f0408fd81d4729f76191a5ff677fcd06c4",
-          "translation": "Конструктор эталонного клиента требует конечный положительный числовой таймаут, представимый как Python float, и отклоняет неверные значения с ValueError до подключения."
+        "/shapes/@id=agent-protocol.shape.identity/requirement": {
+          "source_sha256": "e4158d1d809e0b198b460c600ceb48970c00a7c1376f28b24b35814944a03f93",
+          "translation": "Описывает экземпляр приложения; instanceId меняется при каждом запуске, поэтому клиенты замечают перезапуски и сбрасывают курсоры событий."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.gameplay-authority/name": {
-          "source_sha256": "ce52d1913f1e5de0a81214a678b26f70c09567c4ad5f5cc5e76928166fa28e12",
-          "translation": "Обычный игровой путь"
+        "/shapes/@id=agent-protocol.shape.operation/rationale": {
+          "source_sha256": "23be7ab96747ed513f44b70227af6d06b64565958b0f9f8b476cd55c311c4333",
+          "translation": "Одна структура обслуживает immediate, main-loop и worker tools."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.gameplay-authority/rationale": {
-          "source_sha256": "5cad66f9e78ac91de38448ec8311d591ba25970534766e1464f6cd4061bd0a3b",
-          "translation": "Успешный smoke-тест протокола не доказывает игровую авторизацию или anti-cheat-границы."
+        "/shapes/@id=agent-protocol.shape.operation/requirement": {
+          "source_sha256": "583af2d9b5ca85157efa582c5d8ed1ae6795b5c042124fce978ff2fd8ab76409",
+          "translation": "Описывает один вызов: running добавляет progress, message и cancelRequested; failed и cancelled добавляют error; completed добавляет result."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.gameplay-authority/requirement": {
-          "source_sha256": "3c00e2bda8dd2870f594b75aa978ad35365aa3de3ccac294b27069ac5b6176e6",
-          "translation": "Проектные тесты показывают, что типичные действия проходят обычную серверную валидацию, а отклонённые игровые действия завершаются ошибкой."
+        "/shapes/@id=agent-protocol.shape.tool-descriptor/rationale": {
+          "source_sha256": "7fa47878fd14586a11b31523e0d6be9e7d37326a2778690184e3aa18d405f90e",
+          "translation": "Gateways генерируют типизированные tools из дескрипторов без проектного кода."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.malformed-peer/name": {
-          "source_sha256": "94309a03e2a7fcbe6c6302b7419ef0ca6f8b07cf4d977b8f5ece67a94e0891e0",
-          "translation": "Неверные ответы peer"
+        "/shapes/@id=agent-protocol.shape.tool-descriptor/requirement": {
+          "source_sha256": "1e5d168be854ee054d14daed1f402f2b05ab46cc8cf7f63d1b5db30284e413c2",
+          "translation": "Описывает tool, чтобы клиент мог проверить аргументы и выбрать безопасные вызовы до вызова."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.malformed-peer/rationale": {
-          "source_sha256": "345cc8c95952acafe486fd0efcd6ce6f1ceb169953c5c13b6ce1fb416b9bcf71",
-          "translation": "Автоматизация должна завершаться закрыто, а не принимать неоднозначные данные."
+        "/validation_rules/@id=agent-protocol.validation.gateway-tests/name": {
+          "source_sha256": "4f80a932d6eef088dcb0de7dfc00ef074339e5566dc4eb5b9c036699a8a36d48",
+          "translation": "Тесты gateway"
         },
-        "/validation_rules/@id=ai-control-protocol.validation.malformed-peer/requirement": {
-          "source_sha256": "3dc825e3b0adbf9911b03aa6a6efcae88783c2d93504402a60cd1a57288c842f",
-          "translation": "Клиентские тесты отклоняют неверный JSON, неподдерживаемые конверты, несовпадающие id, одновременные result/error и слишком длинные строки."
+        "/validation_rules/@id=agent-protocol.validation.gateway-tests/rationale": {
+          "source_sha256": "153a16df7cac3b237e4faf64dee99788b0360c06b20aad1361da43724414433b",
+          "translation": "Большинство агентов работает через gateway."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.project-native/name": {
-          "source_sha256": "ba89b2092820512c8d2cda262fa6e182dc57fe0bc0ef93c05d40053ebb404b09",
-          "translation": "Native-интеграция проекта"
+        "/validation_rules/@id=agent-protocol.validation.gateway-tests/requirement": {
+          "source_sha256": "31ecf8cb5dcb191c8e8651ee7d7c516da287a2ae5105f48a7af0fefbe015853b",
+          "translation": "Тесты gateway проверяют сгенерированные tools, профили, уведомления, обнаружение, запуски и владение процессами на образце host."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.project-native/rationale": {
-          "source_sha256": "d2ce0a0a604edbf42222f32f0ef5aa8acabb53fbef55427738de67c49e591dee",
-          "translation": "Пример Python доказывает протокол, а не native runtime FOnline."
+        "/validation_rules/@id=agent-protocol.validation.generated-reference/name": {
+          "source_sha256": "2f02ab856ddb2f36e9db952c8ced40cfe01dc6722ed745ba69fe7fe1aa67cb4f",
+          "translation": "Сгенерированный справочник"
         },
-        "/validation_rules/@id=ai-control-protocol.validation.project-native/requirement": {
-          "source_sha256": "9ac0456b7b7fd6618b0eeaef0715cbc132af0f263ce16da57b3db81d0e90145f",
-          "translation": "Настоящий проект отдельно собирает native bridge, запускает настоящий клиент, проверяет извлечение очереди в клиентском цикле и корректные shutdown/reconnect."
+        "/validation_rules/@id=agent-protocol.validation.generated-reference/rationale": {
+          "source_sha256": "76ebd805b495f566d0e87b6cd99de794ff18ede317c315d538a431b4abfef6b4",
+          "translation": "Документация ломает сборку, когда перестаёт описывать код."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.protocol-smoke/name": {
-          "source_sha256": "a3d77802ac21fd0eab6536075384293bce1c0b2f9e47d344836380ad8072951f",
-          "translation": "Smoke-тест протокола"
+        "/validation_rules/@id=agent-protocol.validation.generated-reference/requirement": {
+          "source_sha256": "81c7821db5f00b649059efb9edb337d8ffcc740e1879fb3236d491e47c6a1d71",
+          "translation": "Этот справочник генерируется из BuildTools/AgentProtocol.json, outputs которого должны совпадать с константами клиента и нативного host."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.protocol-smoke/rationale": {
-          "source_sha256": "e75b014a34ce6cec0a7f2c3fce9378f0846058fe5a00e5b5579fc95ffd79d3ce",
-          "translation": "Одна отрисованная схема не доказывает состояние соединения и асинхронный жизненный цикл."
+        "/validation_rules/@id=agent-protocol.validation.native-tests/name": {
+          "source_sha256": "6ebdfee81f24f8dbf3c6cf8155a3cf0f0f33612eacbeae7ccfa192329fd01624",
+          "translation": "Нативные тесты host"
         },
-        "/validation_rules/@id=ai-control-protocol.validation.protocol-smoke/requirement": {
-          "source_sha256": "3bfd7c867449a575dd9ca5e1dffb2c371e10d646291924a213c311d0f0ff6197",
-          "translation": "Запустите эталонный клиент с примером сервера и докажите auth, liveness, status, наблюдение, неверный ввод, принятие действия, завершение, обновление состояния и поведение event cursor."
+        "/validation_rules/@id=agent-protocol.validation.native-tests/rationale": {
+          "source_sha256": "6af3199eade8b5804d07eb208d8a1e5b89ac17862c773cc3584f1c8ca8d67ddc",
+          "translation": "Host — источник истины для wire-контракта."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.security/name": {
-          "source_sha256": "54b619f768522782ec364b3deb187ae16cd5f63537426d0d6002051012036ec2",
-          "translation": "Тесты границы безопасности"
+        "/validation_rules/@id=agent-protocol.validation.native-tests/requirement": {
+          "source_sha256": "f1ae0fe4868a132f7cc7d0798bdab584e3563dedb37c0330c438ae4c1b4055bb",
+          "translation": "Модульные тесты движка проверяют конфигурацию, рукопожатие, tokens и scopes, проверку аргументов, лимиты и каждый контекст выполнения host."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.security/rationale": {
-          "source_sha256": "9406bd1974da574c5f7f80e66e2bfb1425163a780d7c712cd489b004d0f4740f",
-          "translation": "Требования безопасности должны оставаться исполняемыми при развитии helper."
+        "/validation_rules/@id=agent-protocol.validation.reference-tests/name": {
+          "source_sha256": "614c20a1d91f4884609019b8c2ab5f1a37a1e12c4cf9f331a56f6d329970d127",
+          "translation": "Тесты эталонного клиента и образца"
         },
-        "/validation_rules/@id=ai-control-protocol.validation.security/requirement": {
-          "source_sha256": "2310b90df72246f907f73bc6b4685cd67a89bb0e2dcc024a268d0df4348f6cdf",
-          "translation": "Тесты доказывают отказ для non-loopback, отдельную для соединения авторизацию, отклонение неверного token и отсутствие token в аргументах командной строки."
+        "/validation_rules/@id=agent-protocol.validation.reference-tests/rationale": {
+          "source_sha256": "ca9f1c5beac91348bcf8e8e1dfbb7e8edb7dfde7db38edecf7a601436338ebbd",
+          "translation": "Python-реализации не могут незаметно разойтись с нативным host."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.shipping-artifact/name": {
-          "source_sha256": "cd1f8a3aa8bd6c1202556f4d9a054085de50c2cba39a6b73b02ba86ee4bf70ce",
-          "translation": "Инспекция shipping-артефакта"
+        "/validation_rules/@id=agent-protocol.validation.reference-tests/requirement": {
+          "source_sha256": "bf505f4001af4b50a31bec294645fb721feb77a8cafd13bd48119ca7ad4bcd7c",
+          "translation": "Python-тесты проверяют клиент, обнаружение endpoints и образец host и сравнивают константы протокола и scopes с нативными исходниками."
         },
-        "/validation_rules/@id=ai-control-protocol.validation.shipping-artifact/rationale": {
-          "source_sha256": "75b2601ab3138ed03e8d3e57b87010717725407cdd84f00f8d773997bd73b474",
-          "translation": "Выключение по умолчанию слабее отсутствия в поставляемом бинарном файле."
+        "/validation_rules/@id=agent-protocol.validation.sample-smoke/name": {
+          "source_sha256": "5286666c86ec71f5b37208b1891105b361126cddb7d0d362d2ab8c5e49f50887",
+          "translation": "Smoke образца"
         },
-        "/validation_rules/@id=ai-control-protocol.validation.shipping-artifact/requirement": {
-          "source_sha256": "f7760b78c63218feae41d921f9976fa773076eb40e44784f746e4777163ad850",
-          "translation": "Release-проверка подтверждает, что production-клиенты не могут открыть listener AiControl и не содержат проектную реализацию удалённых команд."
+        "/validation_rules/@id=agent-protocol.validation.sample-smoke/rationale": {
+          "source_sha256": "4f75ac0c1147e4f0d5fb666ca86ef9f60cf09fdd10a275a84bced14772bcfbc7",
+          "translation": "Одна команда доказывает работу всей цепочки инструментов."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.line-limit/name": {
+        "/validation_rules/@id=agent-protocol.validation.sample-smoke/requirement": {
+          "source_sha256": "cb8abdd179f196deb07856051577bcc998d9417fd6778dd711962ce4bc8eba28",
+          "translation": "Smoke образца запускает образец host, проводит его через клиент и MCP gateway и сообщает каждую пройденную проверку."
+        },
+        "/wire_rules/@id=agent-protocol.wire.connection-errors/name": {
+          "source_sha256": "a3600e4d2bb114941cb0f056884b61b8a3d52d3dd2c7d05d0cf82ba3c42a0832",
+          "translation": "Ошибки уровня соединения"
+        },
+        "/wire_rules/@id=agent-protocol.wire.connection-errors/rationale": {
+          "source_sha256": "b56cc46b58fb5ed8182bce9331a4ad53fe5c056bb27f2b10d037daf3c3490c83",
+          "translation": "Клиент отличает отклонённое соединение от неудачного вызова и переподключается осознанно."
+        },
+        "/wire_rules/@id=agent-protocol.wire.connection-errors/requirement": {
+          "source_sha256": "16f827fc59ecab3bad0300d38a565f0de2728d37a523f6400609541d802f48db",
+          "translation": "Ошибки, не относящиеся к запросу, несут id null: ошибки разбора, неверные конверты, слишком большой запрос и -32002 Too many agent connections, после чего host закрывает соединение."
+        },
+        "/wire_rules/@id=agent-protocol.wire.initialize-first/name": {
+          "source_sha256": "e94e696216a1f51ae4f49372d2786ed129fe84b4c369b42282d246ce90beca3f",
+          "translation": "Сначала initialize"
+        },
+        "/wire_rules/@id=agent-protocol.wire.initialize-first/rationale": {
+          "source_sha256": "675ee145bfa47349c1d5586db0e7a8fa2603c3cb837cb6ebbbacb97f58293ea3",
+          "translation": "Авторизация и scopes явно задаются для каждого соединения и никогда не наследуются от предыдущего."
+        },
+        "/wire_rules/@id=agent-protocol.wire.initialize-first/requirement": {
+          "source_sha256": "26e0b6c5f236f924a06512303b36450a8c88fb230e370d8a1c8c8184548a1373",
+          "translation": "Любой метод, кроме initialize, завершается ошибкой -32001 Not initialized, пока соединение не выполнит initialize; выданные права принадлежат только этому соединению."
+        },
+        "/wire_rules/@id=agent-protocol.wire.line-limit/name": {
           "source_sha256": "eb050aa0d8a63ca44771453d9f315a27a49ee861b1ec87a741682ebed6c4586c",
           "translation": "Ограниченный размер строки"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.line-limit/rationale": {
-          "source_sha256": "eb0f6f50e7cba969be2d958fddd0a0b43a2309849efe0fe5c9d52dfae3a6be7e",
-          "translation": "Даже локальному каналу автоматизации нужны детерминированные пределы памяти."
+        "/wire_rules/@id=agent-protocol.wire.line-limit/rationale": {
+          "source_sha256": "0d560ae44739c1de9cadb1c6c008fa67a8f9c027a3c338836fdd3fe8a43d6d97",
+          "translation": "Даже инструментальному каналу нужны детерминированные границы памяти на обеих сторонах."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.line-limit/requirement": {
-          "source_sha256": "aa932ff3cb6e218952ff4d46e52c089f49c606ef8e0129d2559364acecafc326",
-          "translation": "JSON payload запроса или ответа не превышает 1 МиБ до LF; слишком большой ввод отклоняется, а соединение может быть закрыто."
+        "/wire_rules/@id=agent-protocol.wire.line-limit/requirement": {
+          "source_sha256": "b8ee359494e9980b13efe46bc70d00e481433e802be3144e0b6ed0eda10bb3b5",
+          "translation": "Строка запроса или ответа занимает не более 1 MiB; на слишком большой запрос host отвечает -32600 Request too large и закрывает соединение."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.ndjson/name": {
+        "/wire_rules/@id=agent-protocol.wire.ndjson/name": {
           "source_sha256": "10445f36fe62694f8c7914963aeb4de0ca2766a649ff1d4d7fa2ead8b573b9ec",
-          "translation": "Один объект JSON в строке"
+          "translation": "Один JSON-объект на строку"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.ndjson/rationale": {
-          "source_sha256": "105d71913a97e1a1b1a9e5dc904e620f9a78d56cce514ec4f2e2c03b90b4a39e",
-          "translation": "Строчный framing допускает потоковую обработку, удобен для инспекции и используется обоими проверенными проектными bridges."
+        "/wire_rules/@id=agent-protocol.wire.ndjson/rationale": {
+          "source_sha256": "65c91f938c084b8ab6443e88ef2a987c2be4b316bb17ba9cb1d5ea522e95cada",
+          "translation": "Построчный framing поддерживает потоковую обработку, удобен для просмотра и не требует префикса длины."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.ndjson/requirement": {
-          "source_sha256": "69401bcfc0233c03bd928964886ebae5b6e190aeb47d4870c9b0172adf6e4d59",
-          "translation": "Каждый запрос и ответ является одним объектом JSON, завершённым LF; peers обрабатывают строки в порядке соединения."
+        "/wire_rules/@id=agent-protocol.wire.ndjson/requirement": {
+          "source_sha256": "684d8aaf40b5f6992b5b7e005239ce1d075fe3f274637b30fc5207571748d4ed",
+          "translation": "Каждый запрос и ответ — один JSON-объект, завершённый LF; ответы в соединении следуют в порядке его запросов."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.request-envelope/name": {
+        "/wire_rules/@id=agent-protocol.wire.request-envelope/name": {
           "source_sha256": "e8977fce752983e0339fe88cfbdb941241fefb2dbe13d5dfb03aa5d41601cc8f",
           "translation": "Конверт запроса"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.request-envelope/rationale": {
-          "source_sha256": "8b0aca1f85ea4e05792128c3c6d62e3e8f1feb3afa8115c40e53c14e5f8f1baf",
-          "translation": "Небольшой конверт по форме JSON-RPC даёт корреляцию, не заявляя полную спецификацию JSON-RPC."
+        "/wire_rules/@id=agent-protocol.wire.request-envelope/rationale": {
+          "source_sha256": "0fcac963e02a4ff8d0831ec5b01de086fdfa2d73bfa942bb214ccdedc93551c8",
+          "translation": "Строгие конверты делают сопоставление однозначным для любого клиента."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.request-envelope/requirement": {
-          "source_sha256": "a9592522760ede6040b13ed1c4b3021e28130b08f9260f5a62c7e26b93605532",
-          "translation": "Объект запроса содержит jsonrpc=2.0, выбранный вызывающей стороной id, непустую строку method и объект params."
+        "/wire_rules/@id=agent-protocol.wire.request-envelope/requirement": {
+          "source_sha256": "4139dba55d81c8da4330d472a0e76e9b8958abedaf73a25bdde2f2b93ac4758d",
+          "translation": "Запрос несёт jsonrpc 2.0, строковый или целочисленный id, непустой method и необязательный объект params; любая другая форма получает -32600 Invalid request."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.response-envelope/name": {
+        "/wire_rules/@id=agent-protocol.wire.response-envelope/name": {
           "source_sha256": "322e2a2be6a84e7981517231c6aa540cd1cea051b882142254fba0b8d5b5bb1d",
           "translation": "Конверт ответа"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.response-envelope/rationale": {
-          "source_sha256": "8d0e2d4fa281a1c2522bd8f5e55a234e110b625cbaaf957f912489417af3fa7f",
-          "translation": "Строгая корреляция не позволяет одному шагу автоматизации получить результат другого шага."
+        "/wire_rules/@id=agent-protocol.wire.response-envelope/rationale": {
+          "source_sha256": "8b52072522f76d46e9553e278256641dbfcb152f6a9065d5bfa2ae19f3eea52a",
+          "translation": "Клиент никогда не должен принять результат, принадлежащий другому запросу."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.response-envelope/requirement": {
-          "source_sha256": "ebe39e8136e973db6322e2bfa337922df9cdcf150d8b8f6c6dceee466c618911",
-          "translation": "Ответ повторяет jsonrpc=2.0 и id запроса, затем содержит ровно одно из result или error; error содержит целочисленный code и строковый message."
+        "/wire_rules/@id=agent-protocol.wire.response-envelope/requirement": {
+          "source_sha256": "40b7bb7f90e8ff4a8217a4fcd21e72f1dcd527e8e0a0836836574105e60d4216",
+          "translation": "Ответ повторяет jsonrpc 2.0 и id запроса и содержит ровно одно из result или error; error содержит целочисленный code и строковый message."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.sequential-connection/name": {
-          "source_sha256": "7598c90446f694586ea19203cd02cfa30b2beee7e58717b5a94cd461460f716d",
-          "translation": "Последовательная обработка запросов"
-        },
-        "/wire_rules/@id=ai-control-protocol.wire.sequential-connection/rationale": {
-          "source_sha256": "49d0ddbcc45a4816f56f3c2e0cd9fa31053e056c178530560803231dd278948e",
-          "translation": "Контракт остаётся реализуемым одним проектным listener и не создаёт скрытых гонок порядка."
-        },
-        "/wire_rules/@id=ai-control-protocol.wire.sequential-connection/requirement": {
-          "source_sha256": "539e5166fc259e1005c9944ca263891f61a4042fc58d7185f330c495746394b9",
-          "translation": "Клиент отправляет запрос и получает соответствующий ответ до повторного использования соединения; клиенты не должны требовать multiplexing или нескольких одновременных запросов."
-        },
-        "/wire_rules/@id=ai-control-protocol.wire.tcp-stream/name": {
+        "/wire_rules/@id=agent-protocol.wire.tcp-stream/name": {
           "source_sha256": "c71d3d8f1ada6fb9b71273e1e2eee861fea3c13347147aefb1f99c98d8490bc6",
           "translation": "Поток байтов TCP"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.tcp-stream/rationale": {
-          "source_sha256": "62218e4a4392f0009b97f211d94360923c2e46d8eca26a0d547a06aa76704773",
-          "translation": "Общие проектные реализации являются локальными каналами инструментов, а не протоколом интернет-сервиса."
+        "/wire_rules/@id=agent-protocol.wire.tcp-stream/rationale": {
+          "source_sha256": "d77dd8e42438fc786c2000f76aabf8738616aa640c2520c31c3d69837b6478a8",
+          "translation": "Протокол — канал разработки и эксплуатации одного экземпляра приложения, а не интернет-сервис."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.tcp-stream/requirement": {
-          "source_sha256": "13e1baab21a4b3e28b8336e71721d0beb6b9da1cefad5cae000413230af4e8c0",
-          "translation": "Bridge принимает явно настроенный TCP endpoint; клиенты не должны предполагать наличие discovery, TLS, HTTP или WebSocket framing."
+        "/wire_rules/@id=agent-protocol.wire.tcp-stream/requirement": {
+          "source_sha256": "f870d008e7624e9498c54c53be12159e5b3ac4b6e064f1e6ebad8ec8ede86342",
+          "translation": "Host слушает Agent.Host и Agent.Port или свободный порт, если Agent.Port равен 0; клиенты находят фактический порт в endpoint file и не должны предполагать framing TLS, HTTP или WebSocket."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.utf8/name": {
+        "/wire_rules/@id=agent-protocol.wire.utf8/name": {
           "source_sha256": "d0d4e1dd383da71638d28070b3c40b3318810093f20472c8d5139650581083cc",
           "translation": "Кодировка UTF-8"
         },
-        "/wire_rules/@id=ai-control-protocol.wire.utf8/rationale": {
-          "source_sha256": "aff0ee222473b242a34c3203c2551ebdd6bea45a20f62b535499d4f463f0ed28",
-          "translation": "Проектные наблюдения и payload действий могут содержать локализованный текст."
+        "/wire_rules/@id=agent-protocol.wire.utf8/rationale": {
+          "source_sha256": "057de50875b5f621558fd7e175bc5800b145c74c2ca0e6c04049e83b87fa37f6",
+          "translation": "Аргументы tools, результаты и события журнала могут содержать локализованный текст."
         },
-        "/wire_rules/@id=ai-control-protocol.wire.utf8/requirement": {
-          "source_sha256": "0175d09e10554f1431a3b5bcaf323e2be655b0ea138b2d61b0d8b76c0b61bbb4",
-          "translation": "Строки JSON кодируются и декодируются как строгий UTF-8; неверные данные получают parse error или приводят к закрытию соединения."
+        "/wire_rules/@id=agent-protocol.wire.utf8/requirement": {
+          "source_sha256": "d9d471a41be09119c7ba77bd2a1c3dc4baeb500120ada0f12d3ffa519a0e5aed",
+          "translation": "Строки — строгий UTF-8 JSON; строка, которая не разбирается, получает ошибку разбора с id null."
         }
       }
     },
@@ -4826,41 +4930,53 @@
           "source_sha256": "8a63e0febd6d42389f93894f9ed031abc28a4c7f496b2d83c908a3eb3ae6b7b5",
           "translation": "Во время RenderIface помещает в стек переиспользуемую offscreen-цель размером с экран и очищает её при явном запросе, загрязнении или изменении размера; активные поверхности нужно передавать на экран в порядке стека."
         },
-        "/symbols/@id=script.method.client.Game.AiControlAvailable/description": {
-          "source_sha256": "2e2bccb2860d01678c25c2427e0895ebfe62dc938fed114a0a2af74b6215393f",
-          "translation": "Возвращает, скомпилирован ли в эту сборку listener AiControl для разработки (FO_AI_CONTROL на настольной платформе)"
+        "/symbols/@id=script.method.client.Game.AgentAvailable/description": {
+          "source_sha256": "4bc77828182e0436a0709815282310e817fa86e3555f6f3b7f967162316cdfda",
+          "translation": "Возвращает, работает ли в этом приложении agent host: сборка скомпилировала интерфейс агентов в роль и установлен Agent.Enabled"
         },
-        "/symbols/@id=script.method.client.Game.AiControlCompleteCommand/description": {
-          "source_sha256": "a51790dff068e92c132fe6fed81c1bdee7456c1fc0162742f728b294c371050c",
-          "translation": "Добавляет завершающее событие command_completed для извлечённой команды"
+        "/symbols/@id=script.method.client.Game.AgentCompleteOperation/description": {
+          "source_sha256": "d0f3af80af7b22b59d4fedbbc62ea4368d5684e511fe4bb349eee5b6b643eb70",
+          "translation": "Успешно завершает выполняющуюся операцию с любым JSON-значением в качестве результата; пустой текст означает null"
         },
-        "/symbols/@id=script.method.client.Game.AiControlGetStatus/description": {
-          "source_sha256": "f3e79df03a1dc9f56a46941edf3c99e4704d1553957c5baa1fcfcad39c8ef06c",
-          "translation": "Возвращает объект состояния listener, отдаваемый методом status, в виде текста JSON"
+        "/symbols/@id=script.method.client.Game.AgentFailOperation/description": {
+          "source_sha256": "2adcabd0fd00a095795b0f4ad754376ce3de49f8eda6539f28eb6790fdf91cba",
+          "translation": "Завершает выполняющуюся операцию ошибкой с сообщением для агента"
         },
-        "/symbols/@id=script.method.client.Game.AiControlIsRunning/description": {
-          "source_sha256": "fc8556be54c5538bcb5e5963fa8d65b5308a9572ca4b21003cef59deb0d4e70d",
-          "translation": "Возвращает, принимает ли поток listener AiControl соединения"
+        "/symbols/@id=script.method.client.Game.AgentGetCallInfo/description": {
+          "source_sha256": "d5d89eccd06c2892ced42a16ca3425236bb6570c26580cbecf4163c34d5cdcba",
+          "translation": "Возвращает вызов операции как JSON-объект: operationId, tool, arguments, actor, reason, token и dryRun"
         },
-        "/symbols/@id=script.method.client.Game.AiControlPullCommand/description": {
-          "source_sha256": "b27c7ce65d2367041dea7b8c430a7bfcb0e616d52720ed367906f4cdf880e587",
-          "translation": "Берёт следующую поставленную в очередь команду, если её не забирает ни один нативный обработчик, и иначе возвращает false; забранные команды выполняются в покадровой диспетчеризации перед OnLoop, вне скриптовых вызовов; paramsJson хранит полный объект params команды act"
+        "/symbols/@id=script.method.client.Game.AgentGetStatus/description": {
+          "source_sha256": "2945f1207d7058b18dc37dea8d0be6e0d276ed686bdde5506b99439c90e9040c",
+          "translation": "Возвращает объект статуса host, который отдаёт app.status, как JSON-текст"
         },
-        "/symbols/@id=script.method.client.Game.AiControlPushEvent/description": {
-          "source_sha256": "299e73efc6a4a49d21b42fce3598b87ea847d1dbe424d86ffd167684683b6de3",
-          "translation": "Добавляет один проектный объект события в ограниченную историю событий AiControl"
+        "/symbols/@id=script.method.client.Game.AgentIsCancelRequested/description": {
+          "source_sha256": "5f22f910b13c9881c896e42281f9bca48e18e9a6c8ce41375d7b1c642d80c2d5",
+          "translation": "Возвращает, запросил ли агент отмену выполняющейся операции; tool сам решает, как и когда остановиться"
         },
-        "/symbols/@id=script.method.client.Game.AiControlSetObservation/description": {
-          "source_sha256": "b6a11810f703c6992a405f73aa5e51eed97c8d53b8e29e8640ab97df78ff9bc8",
-          "translation": "Заменяет опубликованное наблюдение полным снимком в виде объекта JSON; выбрасывает исключение для некорректного JSON, не объекта или слишком большого снимка"
+        "/symbols/@id=script.method.client.Game.AgentPublishResource/description": {
+          "source_sha256": "2a14759b750c934e955ef3079e73cab7971f9d014c7a43eb69f58aed338c0b8b",
+          "translation": "Заменяет содержимое зарегистрированного resource полным JSON-документом"
         },
-        "/symbols/@id=script.method.client.Game.AiControlStart/description": {
-          "source_sha256": "957838f10406dbb67043a4bbb354ebf812fbf835d3d93c4a697864937a27d24c",
-          "translation": "Запускает listener AiControl с заданными проектом endpoint, токеном и границами; выбрасывает исключение, если сборка его исключает, он уже запущен или конфигурация небезопасна"
+        "/symbols/@id=script.method.client.Game.AgentPushEvent/description": {
+          "source_sha256": "b44923a6308ed2e380d35a6fa10297e8083d2c74ef4257ed05d2eff29067a541",
+          "translation": "Добавляет одно событие с темой проекта и JSON-данными в ограниченную историю событий"
         },
-        "/symbols/@id=script.method.client.Game.AiControlStop/description": {
-          "source_sha256": "9e49f9b761b89ad4658a867ff483dcb8544f4eb88c6584b222cf2abc1458f8ac",
-          "translation": "Останавливает listener AiControl, закрывает его соединение и завершает ошибкой команды, всё ещё стоящие в очереди; ничего не делает, если он не запущен"
+        "/symbols/@id=script.method.client.Game.AgentRegisterResource/description": {
+          "source_sha256": "618ec507561d3b37a8992e12d563a91b795c39ae56fe3c2b9e7bb144689e522d",
+          "translation": "Объявляет resource проекта, читаемый через resources/read; его содержимое задаёт AgentPublishResource"
+        },
+        "/symbols/@id=script.method.client.Game.AgentRegisterTool/description": {
+          "source_sha256": "2935552be93e9e7f1f586dd8496c8f9cb4f828f421dbfd811850c80b3734810e",
+          "translation": "Регистрирует tool проекта; обработчик выполняется в клиентском цикле с id операции и проверенным объектом аргументов как JSON-текстом и должен завершить операцию через AgentCompleteOperation или AgentFailOperation сразу или позже"
+        },
+        "/symbols/@id=script.method.client.Game.AgentReportProgress/description": {
+          "source_sha256": "96866d1ab8f11d6977fe2d329db80c6dfe0a957808657ec4cbcc1f4ca42a8d0d",
+          "translation": "Сообщает прогресс выполняющейся операции долей от 0 до 1 с коротким сообщением"
+        },
+        "/symbols/@id=script.method.client.Game.AgentSetReady/description": {
+          "source_sha256": "097326959539ad02077630abc9bef6973062e073078e9fbeb761e171961808e4",
+          "translation": "Отмечает приложение готовым или не готовым к работе агентов с коротким пояснением; сообщается через app.status и события app.lifecycle"
         },
         "/symbols/@id=script.method.client.Game.BindFont/description": {
           "source_sha256": "ccff03967454adebbe5a6c1474c88be2ab4c86843ca9fd5f4658c1c5c082003c",
@@ -7786,6 +7902,54 @@
           "source_sha256": "2700e965a8ae4aa5a97b90c215eddcaf9f68533fec70246180d094d54ebca9ed",
           "translation": "Останавливает временные события, зарегистрированные для сущности и колбэка"
         },
+        "/symbols/@id=script.method.server.Game.AgentAvailable/description": {
+          "source_sha256": "4bc77828182e0436a0709815282310e817fa86e3555f6f3b7f967162316cdfda",
+          "translation": "Возвращает, работает ли в этом приложении agent host: сборка скомпилировала интерфейс агентов в роль и установлен Agent.Enabled"
+        },
+        "/symbols/@id=script.method.server.Game.AgentCompleteOperation/description": {
+          "source_sha256": "d0f3af80af7b22b59d4fedbbc62ea4368d5684e511fe4bb349eee5b6b643eb70",
+          "translation": "Успешно завершает выполняющуюся операцию с любым JSON-значением в качестве результата; пустой текст означает null"
+        },
+        "/symbols/@id=script.method.server.Game.AgentFailOperation/description": {
+          "source_sha256": "2adcabd0fd00a095795b0f4ad754376ce3de49f8eda6539f28eb6790fdf91cba",
+          "translation": "Завершает выполняющуюся операцию ошибкой с сообщением для агента"
+        },
+        "/symbols/@id=script.method.server.Game.AgentGetCallInfo/description": {
+          "source_sha256": "d5d89eccd06c2892ced42a16ca3425236bb6570c26580cbecf4163c34d5cdcba",
+          "translation": "Возвращает вызов операции как JSON-объект: operationId, tool, arguments, actor, reason, token и dryRun"
+        },
+        "/symbols/@id=script.method.server.Game.AgentGetStatus/description": {
+          "source_sha256": "2945f1207d7058b18dc37dea8d0be6e0d276ed686bdde5506b99439c90e9040c",
+          "translation": "Возвращает объект статуса host, который отдаёт app.status, как JSON-текст"
+        },
+        "/symbols/@id=script.method.server.Game.AgentIsCancelRequested/description": {
+          "source_sha256": "5f22f910b13c9881c896e42281f9bca48e18e9a6c8ce41375d7b1c642d80c2d5",
+          "translation": "Возвращает, запросил ли агент отмену выполняющейся операции; tool сам решает, как и когда остановиться"
+        },
+        "/symbols/@id=script.method.server.Game.AgentPublishResource/description": {
+          "source_sha256": "2a14759b750c934e955ef3079e73cab7971f9d014c7a43eb69f58aed338c0b8b",
+          "translation": "Заменяет содержимое зарегистрированного resource полным JSON-документом"
+        },
+        "/symbols/@id=script.method.server.Game.AgentPushEvent/description": {
+          "source_sha256": "b44923a6308ed2e380d35a6fa10297e8083d2c74ef4257ed05d2eff29067a541",
+          "translation": "Добавляет одно событие с темой проекта и JSON-данными в ограниченную историю событий"
+        },
+        "/symbols/@id=script.method.server.Game.AgentRegisterResource/description": {
+          "source_sha256": "618ec507561d3b37a8992e12d563a91b795c39ae56fe3c2b9e7bb144689e522d",
+          "translation": "Объявляет resource проекта, читаемый через resources/read; его содержимое задаёт AgentPublishResource"
+        },
+        "/symbols/@id=script.method.server.Game.AgentRegisterTool/description": {
+          "source_sha256": "119dcf9cf3798d8168a5aa20cfcaee94df64aad0d6b1c1fef507cc6fea2f0ef2",
+          "translation": "Регистрирует tool проекта; обработчик выполняется в задаче серверного воркера с id операции и проверенным объектом аргументов как JSON-текстом и должен завершить операцию через AgentCompleteOperation или AgentFailOperation сразу или позже"
+        },
+        "/symbols/@id=script.method.server.Game.AgentReportProgress/description": {
+          "source_sha256": "96866d1ab8f11d6977fe2d329db80c6dfe0a957808657ec4cbcc1f4ca42a8d0d",
+          "translation": "Сообщает прогресс выполняющейся операции долей от 0 до 1 с коротким сообщением"
+        },
+        "/symbols/@id=script.method.server.Game.AgentSetReady/description": {
+          "source_sha256": "097326959539ad02077630abc9bef6973062e073078e9fbeb761e171961808e4",
+          "translation": "Отмечает приложение готовым или не готовым к работе агентов с коротким пояснением; сообщается через app.status и события app.lifecycle"
+        },
         "/symbols/@id=script.method.server.Game.CallStaticItemFunction/description": {
           "source_sha256": "4214d3211e81ff311a0c85d33d01dac8856e2b69e8cc12bf3db9162b21665263",
           "translation": "Вызывает функцию скрипта статического предмета для существа и необязательного использованного предмета"
@@ -10386,6 +10550,58 @@
           "source_sha256": "87435303b603f1731bae8837314895ad1fb632ab3e1ef4a78d37989038f365b5",
           "translation": "Коэффициент вертикальной позиции в свободной высоте страницы: 0 = сверху, 0.5 = по центру, 1 = снизу"
         },
+        "/symbols/@id=setting.common.Agent.AuditEveryCall/description": {
+          "source_sha256": "a2474e3ea292f5f2f7e01b3bf9ebe546d39fc4878ec7412ba9aced05f46d66aa",
+          "translation": "При True аудируется каждый вызов tool, а не только вызовы develop и operate; production-серверам со scope operate следует его включить"
+        },
+        "/symbols/@id=setting.common.Agent.AuditFile/description": {
+          "source_sha256": "ebee856bf26be08781bafd2d133ad4026ee9966c0cd8976c163515cb7943404d",
+          "translation": "Журнал аудируемых вызовов в формате JSON lines, только дозапись; пустое значение оставляет записи аудита только в логе и событиях"
+        },
+        "/symbols/@id=setting.common.Agent.EmbeddedIndex/description": {
+          "source_sha256": "0e4c6ae8fd949a16f865c4214700fa563d886792ec68421ee375a6840750daba",
+          "translation": "Только для чтения. Индекс, начиная с единицы, который сервер даёт каждому своему встроенному клиенту; 0 для любого другого приложения"
+        },
+        "/symbols/@id=setting.common.Agent.Enabled/description": {
+          "source_sha256": "2022223d8e19c9b6b4273e8f0d22e8e409aac0e36fc41eec518ca0c9efc46c3b",
+          "translation": "При True, если сборка компилирует интерфейс агентов в роль приложения, приложение запускает свой agent host"
+        },
+        "/symbols/@id=setting.common.Agent.EndpointDir/description": {
+          "source_sha256": "5e60e62d1036bcbce771c14fa997653ad6117768c204ce7aaed5f707ec842312",
+          "translation": "Каталог для endpoint-файла каждого работающего host, названного по его роли и процессу; пустое значение не пишет файл"
+        },
+        "/symbols/@id=setting.common.Agent.Host/description": {
+          "source_sha256": "ae788373fbcdaaedd07ea7351ea19e52bb3bc54382c65544bc8dfe81ee6404b2",
+          "translation": "Адрес привязки agent host; адрес за пределами loopback требует Agent.Tokens"
+        },
+        "/symbols/@id=setting.common.Agent.MaxConnections/description": {
+          "source_sha256": "8253d22d169f79b475619063401b21e860e50bfee8343f301f6158fe798b0ecd",
+          "translation": "Число одновременных соединений агентов, которые обслуживает host"
+        },
+        "/symbols/@id=setting.common.Agent.MaxEvents/description": {
+          "source_sha256": "3cbdcfada8c9557b1a090a9b4aaa7aadaeb65136c51529885dcdd64422a46de7",
+          "translation": "Число событий, которые host хранит для курсоров events/read"
+        },
+        "/symbols/@id=setting.common.Agent.MaxQueuedOperations/description": {
+          "source_sha256": "b72381fc44a14c4aba140a10ab57af054c8257c3118f6e3f542a8241e50374e2",
+          "translation": "Число вызовов tools, ожидающих главного цикла или воркера, после которого новые отклоняются"
+        },
+        "/symbols/@id=setting.common.Agent.Port/description": {
+          "source_sha256": "fdaba598d3b489ef9dd28909d578d69b6ca3193865f50e1135e2afca7261a79f",
+          "translation": "Порт agent host; 0 выбирает свободный порт, о котором сообщает endpoint-файл"
+        },
+        "/symbols/@id=setting.common.Agent.PortStride/description": {
+          "source_sha256": "edd8413e2bbf086b2408a0a7728dafc6668cb1e9f944fa6f370898d708a2e55c",
+          "translation": "При фиксированном Agent.Port встроенный клиент N сервера слушает Port + N * PortStride"
+        },
+        "/symbols/@id=setting.common.Agent.Scopes/description": {
+          "source_sha256": "6ebea8befa325df3d27c83ed41e6daa44d2ff41bae0cbbff949520d0bec8211a",
+          "translation": "Ограничение scopes host во время выполнения, которое только сужает scopes, скомпилированные сборкой в роль"
+        },
+        "/symbols/@id=setting.common.Agent.Tokens/description": {
+          "source_sha256": "5dc3a7e808e6695d9f9890da7be3ab75eece67a21d16a182451449d190ea7f43",
+          "translation": "Токены доступа записями 'label:scope,scope:secret'; храните секреты в ссылках $TARGET_ENV или $TARGET_FILE. Пустое значение допускает loopback-пиров со всем ограничением scopes"
+        },
         "/symbols/@id=setting.common.AngelScript.AttributedFunctionDirectCallAllowedNamespaces/description": {
           "source_sha256": "02ea8d110e30b4507cd141bc298f6d73c687fdd0056052f126d75b2a4f98caa3",
           "translation": "Пространства имён AngelScript, сопоставляемые как префиксы, чьи функции могут напрямую вызывать атрибутированные функции ([[Event]], [[TimeEvent]] и другие), минуя runtime-диспетчер."
@@ -10519,8 +10735,8 @@
           "translation": "Каталог кэша"
         },
         "/symbols/@id=setting.common.Common.FatalOnReportedError/description": {
-          "source_sha256": "45dc276eed2c973fbfcdb69232be3ccc63d99c2abf2d70fdc2f6ca72279c7e18",
-          "translation": "При True неинтерактивный процесс запрашивает завершение с ошибкой на любую записанную ошибку, как нужно автоматическим тестам и запускам AI-control; при False он лишь пишет в лог записанную нефатальную ошибку и продолжает обслуживать остальных клиентов, а фатальная ошибка всегда запрашивает завершение с ошибкой."
+          "source_sha256": "6beb0d0067a2cdcb4cd711c283e09cbb4bd0a2690fa5cd63d9ca2bda5fc4cacd",
+          "translation": "При True неинтерактивный процесс запрашивает завершение с ошибкой на любую записанную ошибку, как нужно автоматическим тестам и запускам под управлением агентов; при False он лишь пишет в лог записанную нефатальную ошибку и продолжает обслуживать остальных клиентов, а фатальная ошибка всегда запрашивает завершение с ошибкой."
         },
         "/symbols/@id=setting.common.Common.GameName/description": {
           "source_sha256": "75a486c1d1e7dba9804fc9503a233d738fd39a69d7db1a239d4d6b3b78b1c0f0",
@@ -12075,9 +12291,9 @@
             "объявленное значение интерфейса по умолчанию"
           ]
         },
-        "/options/@id=cmake.option.FO_AI_CONTROL/description": {
-          "source_sha256": "f1a460abab57bc1d0ebecacd54026fc8b345e00b4bed83ad29a5f02023095a37",
-          "translation": "Компилировать listener AiControl для разработки в клиенты Windows, Linux и macOS; для поставляемых сборок оставляйте OFF."
+        "/options/@id=cmake.option.FO_AGENT_INTERFACE_ROLES/description": {
+          "source_sha256": "05900e4915efba2ea3d68b3d842fd99c24817af3d1f2275087d645186d11fbea",
+          "translation": "Компилировать интерфейс агентов в перечисленные роли Windows, Linux и macOS записями Role[:scopes]; в поставляемые клиенты Client не включайте."
         },
         "/options/@id=cmake.option.FO_ANGELSCRIPT_SCRIPTING/description": {
           "source_sha256": "94220ee86d5eb9635fa1e7653f8e14cb9ff45003c86e4563e0b861cbe6818e12",
@@ -13682,177 +13898,281 @@
           "source_sha256": "86c297656059f060d79a58f8a6860d2bf962c22555aa1ab5c41f9713227ba097",
           "translation": "Каноническая граница владения и публикации командных строк исполняемых helper scripts FOnline."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.append/description": {
-          "source_sha256": "3c87f95f31d1c4dd0a8bb83bf82087efe33ed7e8e6ac9ca42518476632a12285",
-          "translation": "Запросить проектную семантику добавления в очередь."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.actor/description": {
+          "source_sha256": "f9a6aa551a65fb6f10c08b200bb5515142c939b744e2e112dcefb8abdf25eb7a",
+          "translation": "Объявленный инициатор в виде JSON-объекта, записываемый в аудит."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.aux_id/description": {
-          "source_sha256": "1e8237dd7aead641543b6b75893b476f4f1740ed4e1f80991b307adf7bc731dd",
-          "translation": "Необязательный идентификатор вспомогательной сущности."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.arguments/description": {
+          "source_sha256": "164c8ae207a58e68c05799e7ce5a99fcfa6476a97926600b7a1583c20952a6bc",
+          "translation": "Аргументы tool в виде JSON-объекта."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.int_arg/description": {
-          "source_sha256": "7c8f2a72a9b9a30a7ecd51a61ad10e3c7e8474ac0ffe51ef8e04efd08e217378",
-          "translation": "Необязательный целочисленный payload."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.arguments_file/description": {
+          "source_sha256": "457f01eb1547c960f6eaa8cf315a88aad825b919f1936b8f693c8619fd1af471",
+          "translation": "Файл с аргументами tool в виде JSON-объекта."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.item_id/description": {
-          "source_sha256": "be720b16d40d29e2400d1f30a11b516415f05e02a06c65e52e3cc8f934bc3231",
-          "translation": "Необязательный идентификатор сущности предмета."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.dry_run/description": {
+          "source_sha256": "29856bf9a6a599cbd3b981677eb48bba974454489f6fce2bc801d8d5ce0ce871",
+          "translation": "Попросить tool, который это поддерживает, только сообщить, что он сделал бы."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.screen_x/description": {
-          "source_sha256": "cfcdd9e9d76e984a5f18012c039dc0e4ebd1212e1ac891f2699268875b5325b0",
-          "translation": "Необязательная экранная координата X."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.name/description": {
+          "source_sha256": "d084094b427540426a1b7f834a9745376d17daa35d08c4687647b34d3c7a130b",
+          "translation": "Имя tool, например app.status."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.screen_y/description": {
-          "source_sha256": "0799d31cfb18469a1a7b8480b266bc4f32c16c48de6c2f96eda26110d2bc739e",
-          "translation": "Необязательная экранная координата Y."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.reason/description": {
+          "source_sha256": "62f2e6aec74e9af951e263cea4714dcd83f073c48375714ffeee891b917dfd3b",
+          "translation": "Причина, записываемая в аудит; tools с operate требуют её."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.string_arg/description": {
-          "source_sha256": "f5becc641fd66d82ce8bc7845ed0c1c6f47245fc1679198e0e6d5347aa708ef3",
-          "translation": "Необязательный строковый payload."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.wait/description": {
+          "source_sha256": "5bfd7357829a6f5316db3784ba51af6f0748c7ea270e930e710eae582d3c4ddf",
+          "translation": "Продолжать ждать на стороне клиента до указанного числа секунд, пока статус не станет конечным."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.target_id/description": {
-          "source_sha256": "f307318b8d4c9eecfb1e3f8baeb42f049717f1504cbc0fc741f29cb9f6dabb21",
-          "translation": "Необязательный идентификатор целевой сущности."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/arguments/@id=helper-cli.agent-client.command.call.argument.wait_ms/description": {
+          "source_sha256": "31a6162c62d03e83791ef8e8c60f0a1f3e83bd6d41e6ccd9b5d0f0669e8a8586",
+          "translation": "Ожидание конечного статуса на стороне host, не более 60000."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.type/description": {
-          "source_sha256": "f90a32fa96d43366e607a91facec4d4f3b175bea804f2454c37a4fb169e2c71a",
-          "translation": "Определённый проектом тип команды."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.call/summary": {
+          "source_sha256": "daa7cf91aa7fa3ee0487b50a8ee09874963a35bdb343dba6ed8aaf4a81b502af",
+          "translation": "Вызвать один tool и напечатать его операцию."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.x/description": {
-          "source_sha256": "f995d572a5982ec24512c56fd4f9acbefd298274ad257fee60877efe1699e3a3",
-          "translation": "Необязательная мировая координата X проекта."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.cancel/arguments/@id=helper-cli.agent-client.command.cancel.argument.operation_id/description": {
+          "source_sha256": "c1a2f877558c7c7c2a0000b0f84434e0138cf3a7808ca0979da4a018b456ebf5",
+          "translation": "Идентификатор операции из call."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/arguments/@id=helper-cli.ai-control-client.command.act.argument.y/description": {
-          "source_sha256": "15bcbaef80d662d357eff8e93415b2e08410267e79bc5762b24f1fbd95896ad9",
-          "translation": "Необязательная мировая координата Y проекта."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.cancel/summary": {
+          "source_sha256": "5b7d04b7992b5f7b3ea38951618cc4c4971bc3e680d267dd30b201d382144e64",
+          "translation": "Запросить отмену одной операции."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.act/summary": {
-          "source_sha256": "1ed4f22db667a119f1006b09b815e08133b74191e11a0a974f9892264af6fdb6",
-          "translation": "Поставить в очередь одну определённую проектом команду."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.endpoints/summary": {
+          "source_sha256": "56d33818d20fd9ac163634020e4672e632bde5e98a831f633d22d08a97014104",
+          "translation": "Перечислить endpoint files из --endpoint-dir без подключения."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.events/arguments/@id=helper-cli.ai-control-client.command.events.argument.after_seq/description": {
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.events/arguments/@id=helper-cli.agent-client.command.events.argument.after_seq/description": {
           "source_sha256": "35310e3c4fe79c1b2c22581892dd9b7c911cf3a0c4d51bcc387d14ccad1dd23a",
-          "translation": "Исключающий cursor событий."
+          "translation": "Исключающий курсор событий."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.events/arguments/@id=helper-cli.ai-control-client.command.events.argument.limit/description": {
-          "source_sha256": "3cd79e44c929491c0dced34729204f695e3bda2433b20ea75b357ba8028eba53",
-          "translation": "Максимальное количество возвращаемых событий."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.events/arguments/@id=helper-cli.agent-client.command.events.argument.limit/description": {
+          "source_sha256": "7c1fa883061dbb3a442608bda966c1c6fdfe960d7bc2515c91aea20fd100e60e",
+          "translation": "Наибольшее число возвращаемых событий, не более 500."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.events/summary": {
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.events/arguments/@id=helper-cli.agent-client.command.events.argument.topic/description": {
+          "source_sha256": "91f23a6672e77ee8cfb789619751020cb4e16d89cfb78cce4b6b76caa5c46f15",
+          "translation": "Фильтр темы; совпадает с темой и её дочерними темами через точку. Можно повторять."
+        },
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.events/arguments/@id=helper-cli.agent-client.command.events.argument.wait_ms/description": {
+          "source_sha256": "5004af24afa46c78b89a31f0311785fe874c51c880ecb442776901f785e9d050",
+          "translation": "Long polling до прихода подходящего события, не более 60000."
+        },
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.events/summary": {
           "source_sha256": "7ce48257ca7e9bbb8d7c3ff566ece112196dc0c5404ee06bbd50d2283a35f63f",
-          "translation": "Прочитать события после sequence-cursor."
+          "translation": "Прочитать события после курсора последовательности."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.observe/summary": {
-          "source_sha256": "4523dc8486f85150e8adf3b136b88a9808ac808b5b1352782a1eef3e3ad94581",
-          "translation": "Прочитать последнее наблюдение проекта."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.info/summary": {
+          "source_sha256": "e44f0d9e3d81ccac8849a039a1cba6158698c2a036fddaddae1300a9ec55cc71",
+          "translation": "Напечатать результат initialize: идентичность, выданные scopes и лимиты."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.ping/summary": {
-          "source_sha256": "5b9bb51d9f6deece6596fb805775f11fc7ba81dff2f5cddb4fdd938415fca2ad",
-          "translation": "Проверить доступность моста."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.operation/arguments/@id=helper-cli.agent-client.command.operation.argument.operation_id/description": {
+          "source_sha256": "c1a2f877558c7c7c2a0000b0f84434e0138cf3a7808ca0979da4a018b456ebf5",
+          "translation": "Идентификатор операции из call."
         },
-        "/helpers/@id=helper-cli.ai-control-client/commands/@id=helper-cli.ai-control-client.command.status/summary": {
-          "source_sha256": "7698896eec46bbaf64ab19624178913d257498d92eb5e198f54149aba9cdcde3",
-          "translation": "Прочитать состояние моста и ограничения очереди."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.operation/arguments/@id=helper-cli.agent-client.command.operation.argument.wait_ms/description": {
+          "source_sha256": "9a97a0dd2351f8bda27c9c6d1035970ef82a66bc4775d37f3fee75fa3238e3eb",
+          "translation": "Ждать конечного статуса, не более 60000."
         },
-        "/helpers/@id=helper-cli.ai-control-client/description": {
-          "source_sha256": "70d41fc854d9e2c67ef16dab6c548de58c9483cb023161148eaf4797b7238166",
-          "translation": "Вызывает совместимый с Engine проектный мост AiControl через версионированный NDJSON/TCP envelope, не раскрывая shared tokens в командной строке."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.operation/summary": {
+          "source_sha256": "ec5518abedbc7ad73113a9d1242012ec6d386eadcc159614b10ca3f6324ed694",
+          "translation": "Прочитать одну операцию."
         },
-        "/helpers/@id=helper-cli.ai-control-client/global_arguments/@id=helper-cli.ai-control-client.argument.allow_remote/description": {
-          "source_sha256": "d41ce04dbe73e13396945ae5e7e60a5164e0af0b0634f833838960c867320ce6",
-          "translation": "Разрешить endpoint вне loopback; транспорт остаётся незашифрованным."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.ping/summary": {
+          "source_sha256": "4524820850b5652caf72609f29b077c51c7c9f37a8651522c02d3d62a884f39c",
+          "translation": "Проверить живость host."
         },
-        "/helpers/@id=helper-cli.ai-control-client/global_arguments/@id=helper-cli.ai-control-client.argument.host/description": {
-          "source_sha256": "a0ec88737b49428e936a7359a0a54d321d793accbc4c1d7b4e9acd51ee368d13",
-          "translation": "Host моста."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.read/arguments/@id=helper-cli.agent-client.command.read.argument.uri/description": {
+          "source_sha256": "292a2f6dad9953c3a2ad7846394e62a5d9fd87cf9b8b40952d1003282ee15419",
+          "translation": "URI resource, например fo://client/state."
         },
-        "/helpers/@id=helper-cli.ai-control-client/global_arguments/@id=helper-cli.ai-control-client.argument.port/description": {
-          "source_sha256": "3e926786ff592e90beba1c7e70df4fc5e27050cdc01bcc1780f72f91397d6afe",
-          "translation": "Порт моста."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.read/summary": {
+          "source_sha256": "8b05571f6b7a7bb5192858ae98f11be1891efb39ad8f4de19370c0811a9894c4",
+          "translation": "Прочитать один документ resource."
         },
-        "/helpers/@id=helper-cli.ai-control-client/global_arguments/@id=helper-cli.ai-control-client.argument.timeout/description": {
-          "source_sha256": "9380d77a0e3742471369315a58a641e5589ed9dc6679d44a0c328f163b1935a6",
-          "translation": "Timeout сокета в секундах."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.resources/summary": {
+          "source_sha256": "0370a6f80217af295371c538881deae71bf7fdacdbe1665bda8793f937f3f6c6",
+          "translation": "Перечислить resources, доступные сессии для чтения."
         },
-        "/helpers/@id=helper-cli.ai-control-client/global_arguments/@id=helper-cli.ai-control-client.argument.token_env/description": {
-          "source_sha256": "9385bec220b74f54308dc68cb7b658977906b3cd08811a088d0883404233c995",
-          "translation": "Переменная окружения с общим токеном."
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.status/summary": {
+          "source_sha256": "90c4d6e477fd867107bdc6aaa9320c8050a7f2431b55b9f23e98f092f8aee49c",
+          "translation": "Прочитать готовность host, очереди и заполненность журнала событий."
         },
-        "/helpers/@id=helper-cli.ai-control-client/invocation_owner": {
-          "source_sha256": "263fe0a3e68fc04367d8f396da22d155ab304f070e0d13adc1aefac5cb5fd72c",
-          "translation": "ИИ-адаптеры проекта, smoke-тесты протокола и непосредственная диагностика разработчиком"
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.tools/arguments/@id=helper-cli.agent-client.command.tools.argument.group/description": {
+          "source_sha256": "54b0b0891388257fe3d48090c3aa0f505766f01bca2284c98e8bb264712ae616",
+          "translation": "Только tools этой группы."
         },
-        "/helpers/@id=helper-cli.ai-control-client/name": {
-          "source_sha256": "1fce5be80b11fa71633553785ff984f41e5258d21c1f3ebbc06e469e2b65c4be",
-          "translation": "Клиент протокола AiControl"
+        "/helpers/@id=helper-cli.agent-client/commands/@id=helper-cli.agent-client.command.tools/summary": {
+          "source_sha256": "3b41fddea06eb9a7698a7de3fbffdf12019dc5940d886178d87525ff37236d94",
+          "translation": "Перечислить tools, доступные сессии для вызова."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/description": {
-          "source_sha256": "7d3bec96624ec173f4e8f4b197ade0c5d0b369ac158020732d9e109951d512cb",
-          "translation": "Предоставляет bridge AiControl MCP-клиенту через stdio: общие инструменты протокола, endpoint, готовности и собственных процессов плюс инструменты, зарегистрированные проектом; инструмент разработки, никогда не поставляется в выпуске."
+        "/helpers/@id=helper-cli.agent-client/description": {
+          "source_sha256": "a6f0022dd5b40e37a776c4be4aac6f7405a250f5655921fa10f37f92e64949e3",
+          "translation": "Находить agent hosts и вызывать их tools, операции, resources и события через версионируемый протокол NDJSON JSON-RPC, не раскрывая tokens в командной строке."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.allow_remote/description": {
-          "source_sha256": "6b1cbb8dddb7492d878940fc2427752eacb34df3fa0a8f1c736af862162a962a",
-          "translation": "Разрешить не-loopback bridges; им также нужен токен."
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.allow_remote/description": {
+          "source_sha256": "475a0dff9d62d29a8655bf7c2ef4e6848285fce5f4757f023c8d857c32d1d9bb",
+          "translation": "Разрешить endpoint вне loopback; ему также нужен token, а транспорт остаётся незашифрованным."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.host/description": {
-          "source_sha256": "1fc04af51c13180a03c5f584daa7453e69b3b9e48f03260c4eda98c7c020d219",
-          "translation": "Хост bridge по умолчанию."
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.embedded_index/description": {
+          "source_sha256": "1ed8dd3d3542e9cd7352a581402ac1c321a5fac3b1ccea0da4a2e284cb58e7f7",
+          "translation": "С --endpoint-dir: индекс встроенного клиента, 0 — без него."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.keep_processes_on_exit/description": {
-          "source_sha256": "1b84c8dd4e6fe55596d4bbd8a8e3b29f08148f5141c1770527ece046c528a2b5",
-          "translation": "Оставить запущенные процессы работать после выхода адаптера; их деревья затем нужно остановить вручную."
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.endpoint_dir/description": {
+          "source_sha256": "e42ca175221329eb0025caa94c5e96fa5cdafdb849d31a23678fb35a5c8204b8",
+          "translation": "Каталог Agent.EndpointDir для поиска; фильтры должны выбрать один работающий host."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.launch_profile/description": {
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.endpoint_file/description": {
+          "source_sha256": "aa6d37681b07a9d132c5d0c896acd6c00d5e21456a3c172f0e89eb377861078e",
+          "translation": "Endpoint file, который работающий host записал в Agent.EndpointDir."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.host/description": {
+          "source_sha256": "d7a78fc41514810f886c1dd8d6aac820cc8867a4a86909b26828b67f857ca483",
+          "translation": "Адрес host, используемый вместе с --port."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.include_stale/description": {
+          "source_sha256": "1390d66fd12ea781c440bc1447dadbcc3f043254a20828f0bb8ac1ea2500a14a",
+          "translation": "С --endpoint-dir: оставить файлы, процесс которых уже завершился."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.pid/description": {
+          "source_sha256": "0908b2c6bd04cf2776e225fe6ad084e7d506ff9ae912f40dcfd22582a4150073",
+          "translation": "С --endpoint-dir: идентификатор процесса приложения."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.port/description": {
+          "source_sha256": "7c6573d42a38e2a7fb911c6075101699dece1a70360970a99f79877a81351ed4",
+          "translation": "Порт host; hosts с Agent.Port 0 публикуют свой порт в endpoint file."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.pretty/description": {
+          "source_sha256": "b24120b359e2a964d9777d9405d8c6e5886265720ba7181ce029b631fd9c766d",
+          "translation": "Печатать JSON с отступами вместо компактной формы."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.role/description": {
+          "source_sha256": "60fc6903cc0390a419f8bcf5e930cc61ac895a1c8e64109053621ccaec484973",
+          "translation": "С --endpoint-dir: роль приложения, например client или mapper."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.scopes/description": {
+          "source_sha256": "85787577f67bbf94484c710a74299a5ecadd00e0842bbf18262972c82d36b92b",
+          "translation": "Запрашиваемые scopes через запятую; по умолчанию всё, что разрешает token."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.timeout/description": {
+          "source_sha256": "649d1c6d6f2448d853a1ffa5edea6962fc29d7306403a9e2e5003b1e7aa3f2fb",
+          "translation": "Тайм-аут сокета в секундах, добавляемый к каждому ожиданию на стороне host."
+        },
+        "/helpers/@id=helper-cli.agent-client/global_arguments/@id=helper-cli.agent-client.argument.token_env/description": {
+          "source_sha256": "fce2b38ebdf9322400ac68f313842dc4c3a118fa4cdb85d2c61588a2d99b3b0d",
+          "translation": "Переменная окружения с секретом токена доступа."
+        },
+        "/helpers/@id=helper-cli.agent-client/invocation_owner": {
+          "source_sha256": "04cc80d79e61137fcf9e3d0b143449ec0ae3887794fc59215e038d5d725be69d",
+          "translation": "автоматизация подключающего проекта, MCP gateway агентов, smoke-тесты протокола и прямая диагностика разработчиком"
+        },
+        "/helpers/@id=helper-cli.agent-client/name": {
+          "source_sha256": "79875424bfac3fa1930bcb6bea498cf72ff318993ebd7c8cf1f88c5e4429fc60",
+          "translation": "Клиент Agent Protocol"
+        },
+        "/helpers/@id=helper-cli.agent-mcp/description": {
+          "source_sha256": "063299ef3ded42cc3ea64fdfc5e03d81d569383355472253efd83b5da6191688",
+          "translation": "Предоставлять agent hosts MCP-клиенту через stdio: по одному сгенерированному tool на каждый tool приложения, tools операций, событий, resources, endpoints, готовности и собственных процессов, а также tools, зарегистрированные проектом; инструмент разработки, который никогда не поставляется."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.actor_json/description": {
+          "source_sha256": "7525ab27af31ae564ff78b59989f45b438aea4063d68d853f380bfda78c8d5b6",
+          "translation": "JSON-объект, добавляемый к инициатору, объявляемому в каждом вызове tool."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.allow_remote/description": {
+          "source_sha256": "63a3397cebdd0da122d98daf5e26b7aaf8c4c43ea5ab68e8e5207fe39ff06cc7",
+          "translation": "Разрешить endpoints вне loopback; им также нужен token, и они получают только observe и operate."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.app_tool_prefix/description": {
+          "source_sha256": "1b4647ff9432edbb83549db85772cb3a450c1166d107aa0abbc89f9db6daf0a3",
+          "translation": "Префикс tools, сгенерированных из каталогов приложений; по умолчанию --tool-prefix."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.discover/description": {
+          "source_sha256": "041a0ffc052ef327693ea3108247742b893b2d0de97372479c2ce77c107174ea",
+          "translation": "Зарегистрировать при запуске работающие hosts из каталога Agent.EndpointDir; можно повторять."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.endpoint_file/description": {
+          "source_sha256": "34f774b0abdd77371d86179e29ab0735e60e48ae4f3e94e35dc524b18e5a2577",
+          "translation": "Зарегистрировать host, описанный endpoint file; можно повторять."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.endpoint_root/description": {
+          "source_sha256": "f53842cdeaba9efe12811a55311646a6d8b6b6f0c212906791b6a5eb0228880e",
+          "translation": "Каталог для каталогов Agent.EndpointDir каждого запуска; по умолчанию временный."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.groups/description": {
+          "source_sha256": "88fe2f84bc6819990bfd989e8432b9fc280a0b312ce4363854919db205031850",
+          "translation": "Группы tools gateway через запятую; переопределяют группы профиля."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.host/description": {
+          "source_sha256": "889e9fb44266db04cde123499a03cfeb9ca8a48450fa5abc204cb8f3d14858bb",
+          "translation": "Адрес endpoint, регистрируемого через --port."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.keep_processes_on_exit/description": {
+          "source_sha256": "05b1e6c7aa0a16affb1e853db70426ae5d8d216e22dd0da8ddd94fc94ac7bec4",
+          "translation": "Оставить запущенные процессы после выхода gateway; их деревья тогда нужно останавливать вручную."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.launch_profile/description": {
           "source_sha256": "c64df46b66dc1d826f0ea2b6a20c460e1e8ced1c7bb77003a1a553ea099f78a4",
-          "translation": "JSON-профиль запуска; заменяет профиль, заданный проектным модулем."
+          "translation": "JSON-профиль запуска; переопределяет профиль, заданный проектным модулем."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.list_tools/description": {
-          "source_sha256": "685a2c2831a19c475597b0ae82f0df047af5ceaeba36656c742c9a4a7a059a9f",
-          "translation": "Напечатать имена и описания зарегистрированных инструментов в JSON и выйти."
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.list_tools/description": {
+          "source_sha256": "5df326f3a6b6a5bbd5d64b783eb922921cbe455e962e2f4437e11b3a6e6d3b8a",
+          "translation": "Напечатать имена и описания tools активного профиля в JSON и завершиться."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.max_message_bytes/description": {
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.max_message_bytes/description": {
           "source_sha256": "f5afc1d561ab1914044b2e445142126321a8d12466a6e81d07c171213a4f5f62",
-          "translation": "Самая длинная допустимая строка сообщения MCP."
+          "translation": "Наибольшая принимаемая строка сообщения MCP."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.module_path/description": {
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.module_path/description": {
           "source_sha256": "09cc6a2f56df618a03d9909f636afa15d87ca7d4d2621fcfbe814b74ba49d215",
           "translation": "Каталог, добавляемый в путь импорта для проектных модулей, заданных через точку."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.port/description": {
-          "source_sha256": "945eaa3efee077133c5f9916f890e32ff43f3d069c469947b7f8b22e766f456a",
-          "translation": "Порт bridge по умолчанию и базовый порт для запусков."
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.port/description": {
+          "source_sha256": "61448a07ba5acb937db38c131861b4c9a12731abd3a26515d941fd8b17cff49c",
+          "translation": "Зарегистрировать agent host по адресу --host:PORT как endpoint 'default'."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.project_module/description": {
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.profile/description": {
+          "source_sha256": "cddd82ab4b76de99cbba395ded95f47012f3ccab51f68777204c56078716469b",
+          "translation": "Профиль tools: full, operations или профиль проекта."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.project_module/description": {
           "source_sha256": "8b6722d32e5a97e2cdeb967185e7696f4ab9edaa573db31f3c0ac86239288cbf",
-          "translation": "Имя модуля через точку или файл .py, чей register(registry) добавляет проектные инструменты; можно повторять."
+          "translation": "Имя модуля через точку или .py-файл, функция register(registry) которого добавляет tools проекта; можно повторять."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.project_root/description": {
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.project_root/description": {
           "source_sha256": "127686b1f29e06dc1249fb26cfeb7a3b3a6106e9815e3310c46355ff4bbcbaa5",
           "translation": "Корень для путей запуска, бинарников и журналов."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.server_name/description": {
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.scopes/description": {
+          "source_sha256": "f89ccdc5168f96922b80ad9775699df7c716dc785b042230d215b5e907e642b7",
+          "translation": "Scopes через запятую, запрашиваемые в initialize; переопределяют scopes профиля."
+        },
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.server_name/description": {
           "source_sha256": "f554c44dc5b93d0c02560f0d9d9a93bbc78c533f6b5caba39f2b224a45e7b8c6",
           "translation": "Имя serverInfo для MCP."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.timeout/description": {
-          "source_sha256": "ae94bea71fb6507c7c11a5d5c4b63acacb0574eda5d9eb6bb9b860d76ef9dcb9",
-          "translation": "Тайм-аут сокета bridge в секундах."
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.timeout/description": {
+          "source_sha256": "32bccf4c1f3c5062fdb09e6d51ebb7ebef4484771a85a0d4653e7a5408618f00",
+          "translation": "Тайм-аут сокета агента в секундах, добавляемый к каждому ожиданию на стороне host."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.token_env/description": {
-          "source_sha256": "99630587625ddb0ce2716bb92ba38a517488225d552bec08476deaf4cf058fb3",
-          "translation": "Переменная окружения с общим токеном bridge."
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.token_env/description": {
+          "source_sha256": "f724aa58b48485358b96fe8af1c8f4933e67b0a37a17dbfa8fd850de820df25b",
+          "translation": "Переменная окружения с секретом token агента."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/global_arguments/@id=helper-cli.ai-control-mcp.argument.tool_prefix/description": {
-          "source_sha256": "f927aee3c999995e80a79866e2a635a0ec050d419fca298d9fb42d8e88ec3399",
-          "translation": "Префикс имён базовых инструментов."
+        "/helpers/@id=helper-cli.agent-mcp/global_arguments/@id=helper-cli.agent-mcp.argument.tool_prefix/description": {
+          "source_sha256": "9438c288d37e7a0c5772fc580559bb1cb27fd90473c77ea8cf95cdacb5264c08",
+          "translation": "Префикс имён tools gateway."
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/invocation_owner": {
-          "source_sha256": "53cc39fc1190e9ff408a998dedf04a8dc8c5f0feea594be8eee5450a750d5431",
-          "translation": "конфигурации MCP-клиентов встраивающего проекта, проектные модули инструментов и раннеры ИИ-плейтестов"
+        "/helpers/@id=helper-cli.agent-mcp/invocation_owner": {
+          "source_sha256": "529367db389179a8e4102d84a64ebf35c1ad04762b1816436597864188b0b044",
+          "translation": "конфигурации MCP-клиентов подключающего проекта, проектные модули tools, сессии эксплуатации и ИИ-плейтесты"
         },
-        "/helpers/@id=helper-cli.ai-control-mcp/name": {
-          "source_sha256": "b61a79a909ea01c6fbbc598329f4e7a4926cb27aca30ce8e8d51b442f5131b88",
-          "translation": "MCP-адаптер AiControl"
+        "/helpers/@id=helper-cli.agent-mcp/name": {
+          "source_sha256": "e3b09bb66b9df1f7df9e414da980a97474e4dba6c059cc3edd56cffa5cfa5e7b",
+          "translation": "MCP gateway агентов"
         },
         "/helpers/@id=helper-cli.android-device/commands/@id=helper-cli.android-device.command.connect/arguments/@id=helper-cli.android-device.command.connect.argument.device/description": {
           "source_sha256": "9f42ce387e09e93930a254405d53481bd9a716ec813c0372cfc549fa459f1469",

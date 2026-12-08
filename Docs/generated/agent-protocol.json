@@ -1,0 +1,1152 @@
+{
+  "schema_version": 1,
+  "generated_by": "BuildTools/docs_agent_protocol.py",
+  "source_manifest": "BuildTools/AgentProtocol.json",
+  "repository": "cvet/fonline",
+  "source_ref": "master",
+  "description": "Transport, methods, scopes, operations, events, and safety boundary of the FOnline Agent Protocol served by the Engine agent host.",
+  "scope": {
+    "surface": "agent-protocol",
+    "stability": "experimental",
+    "since": null,
+    "support_note": "The protocol is versioned as fonline-agent/1 but experimental; tool, resource, and event names registered by a project belong to that project and are not part of this contract.",
+    "included": [
+      "UTF-8 newline-delimited JSON-RPC 2.0 over a TCP byte stream",
+      "the initialize handshake, token authorization, and scope grants",
+      "tool discovery, tool calls, and the operation lifecycle",
+      "published resources and the event journal",
+      "endpoint files, build and runtime scope caps, and the audit trail",
+      "the reference client, the sample host, and the MCP gateway contract"
+    ],
+    "excluded": [
+      "an agent host compiled into a role that FO_AGENT_INTERFACE_ROLES does not list",
+      "project tool names, argument schemas, resource documents, and event topics",
+      "game-playing policies, model prompts, and MCP client configuration",
+      "server authority bypasses, TLS, internet exposure without tokens, and service discovery beyond endpoint files"
+    ]
+  },
+  "sources": {
+    "host_header": "Source/Common/AgentHost.h",
+    "host_source": "Source/Common/AgentHost.cpp",
+    "reference_client": "BuildTools/agent_client.py",
+    "gateway": "BuildTools/agent_mcp/cli.py",
+    "sample_host": "Examples/AgentSample/agent_sample.py",
+    "sample_smoke": "Examples/AgentSample/run_smoke.py",
+    "sample_readme": "Examples/AgentSample/README.md"
+  },
+  "outputs": {
+    "protocol_version": "fonline-agent/1",
+    "jsonrpc_version": "2.0",
+    "default_host": "127.0.0.1",
+    "max_line_bytes": 1048576,
+    "default_call_wait_ms": 10000,
+    "max_wait_ms": 60000,
+    "default_event_limit": 100,
+    "max_event_limit": 500,
+    "methods": [
+      "initialize",
+      "ping",
+      "status",
+      "tools/list",
+      "tools/call",
+      "operations/get",
+      "operations/cancel",
+      "resources/list",
+      "resources/read",
+      "events/read"
+    ],
+    "scopes": [
+      "observe",
+      "control",
+      "develop",
+      "operate"
+    ],
+    "operation_statuses": [
+      "queued",
+      "running",
+      "completed",
+      "failed",
+      "cancelled"
+    ],
+    "error_codes": {
+      "parse": -32700,
+      "invalid_request": -32600,
+      "method_not_found": -32601,
+      "invalid_params": -32602,
+      "unauthorized": -32001,
+      "queue_full": -32002,
+      "forbidden": -32003,
+      "not_found": -32004,
+      "audit_failed": -32005
+    }
+  },
+  "wire_rules": [
+    {
+      "id": "agent-protocol.wire.tcp-stream",
+      "name": "TCP byte stream",
+      "stability": "experimental",
+      "requirement": "A host listens on Agent.Host and Agent.Port, or on a free port when Agent.Port is 0; clients find the actual port in the endpoint file and must not assume TLS, HTTP, or WebSocket framing.",
+      "rationale": "The protocol is a development and operations channel of one application instance, not an internet service.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "uint16_t Port {}; // 0 selects a free port, reported by GetPort and the endpoint file"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.ndjson",
+      "name": "One JSON object per line",
+      "stability": "experimental",
+      "requirement": "Each request and response is one JSON object terminated by LF; responses on a connection follow the order of its requests.",
+      "rationale": "Line framing is streamable, inspectable, and needs no length prefix.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "response is not newline terminated"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.utf8",
+      "name": "UTF-8 encoding",
+      "stability": "experimental",
+      "requirement": "Lines are strict UTF-8 JSON; a line that does not parse receives a parse error with a null id.",
+      "rationale": "Tool arguments, results, and log events may contain localized text.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "response is not valid UTF-8 JSON"
+          ]
+        },
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Parse error\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.line-limit",
+      "name": "Bounded line size",
+      "stability": "experimental",
+      "requirement": "A request or response line is at most 1 MiB; the host answers an oversized request with -32600 Request too large and closes the connection.",
+      "rationale": "A tooling channel still needs deterministic memory bounds on both peers.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "static constexpr int32_t MAX_LINE_BYTES {1024 * 1024};"
+          ]
+        },
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Request too large\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.request-envelope",
+      "name": "Request envelope",
+      "stability": "experimental",
+      "requirement": "A request carries jsonrpc 2.0, a string or integer id, a non-empty method, and optional object params; any other shape receives -32600 Invalid request.",
+      "rationale": "Strict envelopes keep correlation unambiguous for every client.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Invalid request\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.response-envelope",
+      "name": "Response envelope",
+      "stability": "experimental",
+      "requirement": "A response echoes jsonrpc 2.0 and the request id and contains exactly one of result or error; an error has an integer code and a string message.",
+      "rationale": "Clients must never consume a result that belongs to another request.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "response must contain exactly one of result or error",
+            "response id does not match the request"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.connection-errors",
+      "name": "Connection-level errors",
+      "stability": "experimental",
+      "requirement": "Errors that belong to no request carry a null id: parse errors, invalid envelopes, an oversized request, and -32002 Too many agent connections, after which the host closes the connection.",
+      "rationale": "A client can tell a rejected connection from a failed call and reconnect deliberately.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Too many agent connections\""
+          ]
+        },
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "response id does not match the request"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.wire.initialize-first",
+      "name": "Initialize first",
+      "stability": "experimental",
+      "requirement": "Every method except initialize fails with -32001 Not initialized until the connection completes initialize; the grant belongs to that connection only.",
+      "rationale": "Authorization and scopes are explicit per connection and never inherited from an earlier one.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Not initialized\""
+          ]
+        }
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "id": "agent-protocol.method.initialize",
+      "name": "initialize",
+      "stability": "experimental",
+      "params": "{protocolVersion: \"fonline-agent/1\", token?: string, scopes?: string[]}",
+      "result": "{protocolVersion, app: identity, grantedScopes: string[], tokenLabel: string, limits: {maxLineBytes, maxWaitMs, maxEventLimit}}",
+      "requirement": "Start the session: verify the protocol version, match the token when the host has tokens, and grant the token scopes intersected with the runtime cap and the requested scopes.",
+      "rationale": "One handshake reports identity, grant, and limits before any other call.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "Unsupported protocol version, expected {}",
+            "result[\"grantedScopes\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.ping",
+      "name": "ping",
+      "stability": "experimental",
+      "params": "{}",
+      "result": "{ok: true}",
+      "requirement": "Report liveness of an initialized connection without touching application state.",
+      "rationale": "Clients can probe a host cheaply before real work.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "R\"({\"ok\":true})\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.status",
+      "name": "status",
+      "stability": "experimental",
+      "params": "{}",
+      "result": "{running, host, port, uptimeMs, ready, readyDetail, connections, maxConnections, queuedMainLoop, queuedWorker, runningOperations, maxQueuedOperations, tools, resources, latestEventSeq, events, maxEvents, lastError}",
+      "requirement": "Report host health, the readiness flag the application sets, queue depths, and the newest event sequence.",
+      "rationale": "Readiness gates and monitoring need one cheap snapshot.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "status[\"readyDetail\"]",
+            "status[\"latestEventSeq\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.tools-list",
+      "name": "tools/list",
+      "stability": "experimental",
+      "params": "{group?: string}",
+      "result": "{tools: tool descriptor[]}",
+      "requirement": "List the tools whose scope the session holds, optionally filtered by group, in registration order.",
+      "rationale": "A client discovers only what it may call; hidden tools do not leak their schemas.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "item[\"supportsDryRun\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.tools-call",
+      "name": "tools/call",
+      "stability": "experimental",
+      "params": "{name: string, arguments?: object, actor?: object, reason?: string, dryRun?: boolean, waitMs?: integer}",
+      "result": "operation",
+      "requirement": "Validate the call and its arguments against the tool input schema, audit it when required, queue it, and wait up to waitMs (default 10000, at most 60000) for a terminal status before returning the operation.",
+      "rationale": "Short calls finish in one round trip while long ones continue as operations.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Missing tool name\"",
+            "\"Operation queue full\""
+          ]
+        },
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "DEFAULT_CALL_WAIT_MS = 10000"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.operations-get",
+      "name": "operations/get",
+      "stability": "experimental",
+      "params": "{operationId: integer, waitMs?: integer}",
+      "result": "operation",
+      "requirement": "Return the current operation, optionally waiting up to waitMs for a terminal status; unknown or expired operations fail with -32004.",
+      "rationale": "Clients poll or long-poll a long call without holding a thread per call.",
+      "source": [
+        {
+          "path": "Examples/AgentSample/agent_sample.py",
+          "anchors": [
+            "\"Invalid operationId or waitMs\"",
+            "\"Operation not found\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.operations-cancel",
+      "name": "operations/cancel",
+      "stability": "experimental",
+      "params": "{operationId: integer}",
+      "result": "operation",
+      "requirement": "Cancel a queued operation at once or set cancelRequested on a running one, which its handler observes and ends itself.",
+      "rationale": "Cancellation never interrupts a handler in an unknown state.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Cancelled before start\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.resources-list",
+      "name": "resources/list",
+      "stability": "experimental",
+      "params": "{}",
+      "result": "{resources: [{uri, name, description, scope, mimeType, seq}]}",
+      "requirement": "List the resources whose scope the session holds with the sequence of their latest publication.",
+      "rationale": "Clients read published state without calling a tool.",
+      "source": [
+        {
+          "path": "Examples/AgentSample/agent_sample.py",
+          "anchors": [
+            "def _resources_list(self"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.resources-read",
+      "name": "resources/read",
+      "stability": "experimental",
+      "params": "{uri: string}",
+      "result": "{uri, mimeType, seq, json}",
+      "requirement": "Return the latest published JSON document of a resource; an unknown, hidden, or unpublished resource fails with -32004.",
+      "rationale": "Applications publish state from their own thread and readers never block it.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "resources/read result must echo the uri and carry an integer seq and json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.method.events-read",
+      "name": "events/read",
+      "stability": "experimental",
+      "params": "{afterSeq?: integer, limit?: integer, topics?: string[], waitMs?: integer}",
+      "result": "{latestSeq, oldestSeq, events: [{seq, topic, uptimeMs, data}]}",
+      "requirement": "Return events newer than afterSeq in ascending order, at most limit (default 100, at most 500), filtered by up to 32 exact or dotted-prefix topics, waiting up to waitMs when none match.",
+      "rationale": "A cursor and long polling give push-like delivery over a request channel.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_MAX_TOPIC_FILTERS {32};"
+          ]
+        },
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "events must be newer than afterSeq and in ascending order"
+          ]
+        }
+      ]
+    }
+  ],
+  "error_codes": [
+    {
+      "id": "agent-protocol.error.parse",
+      "name": "Parse error",
+      "code": -32700,
+      "stability": "experimental",
+      "requirement": "The line is not valid JSON; the error id is null.",
+      "rationale": "Standard JSON-RPC code.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_PARSE {-32700};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.invalid-request",
+      "name": "Invalid request",
+      "code": -32600,
+      "stability": "experimental",
+      "requirement": "The envelope is malformed or the request exceeds the line limit.",
+      "rationale": "Standard JSON-RPC code.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_INVALID_REQUEST {-32600};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.method-not-found",
+      "name": "Method not found",
+      "code": -32601,
+      "stability": "experimental",
+      "requirement": "The method is not one of the protocol methods.",
+      "rationale": "Standard JSON-RPC code.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_METHOD_NOT_FOUND {-32601};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.invalid-params",
+      "name": "Invalid params",
+      "code": -32602,
+      "stability": "experimental",
+      "requirement": "Parameters, tool arguments, a missing operate reason, or an unsupported dryRun were rejected; the message names the field.",
+      "rationale": "Standard JSON-RPC code with an actionable message.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_INVALID_PARAMS {-32602};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.unauthorized",
+      "name": "Unauthorized",
+      "code": -32001,
+      "stability": "experimental",
+      "requirement": "initialize presented no matching token, or another method was called before initialize.",
+      "rationale": "Authentication failures are distinct from permission failures.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_UNAUTHORIZED {-32001};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.queue-full",
+      "name": "Queue full",
+      "code": -32002,
+      "stability": "experimental",
+      "requirement": "The operation queue reached Agent.MaxQueuedOperations or the host reached Agent.MaxConnections.",
+      "rationale": "Back pressure is explicit and retryable.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_QUEUE_FULL {-32002};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.forbidden",
+      "name": "Forbidden",
+      "code": -32003,
+      "stability": "experimental",
+      "requirement": "The tool exists but requires a scope the session was not granted.",
+      "rationale": "A client can tell a missing permission from a missing tool.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_FORBIDDEN {-32003};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.not-found",
+      "name": "Not found",
+      "code": -32004,
+      "stability": "experimental",
+      "requirement": "The tool, operation, or resource does not exist or is not visible to the session.",
+      "rationale": "Unknown names fail without revealing hidden registrations.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_NOT_FOUND {-32004};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.error.audit-failed",
+      "name": "Audit failed",
+      "code": -32005,
+      "stability": "experimental",
+      "requirement": "An audited call was rejected because its audit record could not be written; the tool did not run.",
+      "rationale": "An audited action never runs without its record.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr int32_t AGENT_ERROR_AUDIT_FAILED {-32005};"
+          ]
+        }
+      ]
+    }
+  ],
+  "scopes": [
+    {
+      "id": "agent-protocol.scope.observe",
+      "name": "observe",
+      "stability": "experimental",
+      "requirement": "Read-only tools, resources, and events; every grant keeps it.",
+      "rationale": "Observation is the minimum useful and safest permission.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "Observe = 0x01,"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.scope.control",
+      "name": "control",
+      "stability": "experimental",
+      "requirement": "Tools that act inside the application as its user would, such as moving a character or pressing a control.",
+      "rationale": "Driving a game is separate from changing how it runs.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "Control = 0x02,"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.scope.develop",
+      "name": "develop",
+      "stability": "experimental",
+      "requirement": "Development tools beyond player capabilities, such as spawning content or inspecting internals; calls are audited.",
+      "rationale": "Developer power stays out of shipping and operations grants.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "Develop = 0x04,"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.scope.operate",
+      "name": "operate",
+      "stability": "experimental",
+      "requirement": "Operations tools that change a running service, such as maintenance or shutdown; calls need a reason and are audited.",
+      "rationale": "Operations actions must be attributable and justified.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "Operate = 0x08,"
+          ]
+        },
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"Operate tools require a reason\""
+          ]
+        }
+      ]
+    }
+  ],
+  "shapes": [
+    {
+      "id": "agent-protocol.shape.identity",
+      "name": "identity",
+      "stability": "experimental",
+      "value_type": "{protocolVersion, appRole, appName, instanceId, pid, embeddedIndex: integer|null, engineVersion, projectVersion, buildScopeCap, scopeCap, tokenRequired}",
+      "requirement": "Describe the application instance; instanceId changes on every start, so clients detect restarts and reset event cursors.",
+      "rationale": "Several instances of one role run side by side in tests and on servers.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "identity[\"instanceId\"]",
+            "identity[\"tokenRequired\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.shape.endpoint-file",
+      "name": "endpoint file",
+      "stability": "experimental",
+      "value_type": "identity + {host, port, startedAt}",
+      "requirement": "Written to Agent.EndpointDir as <role>-<pid>.json, or <role>-<pid>-<index>.json for an embedded client, and removed on stop; it never contains a token.",
+      "rationale": "Launchers discover ephemeral ports and embedded clients without fixed port plans.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "never holds a token"
+          ]
+        },
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "ENDPOINT_FILE_PATTERN = re.compile("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.shape.tool-descriptor",
+      "name": "tool descriptor",
+      "stability": "experimental",
+      "value_type": "{name, title, description, group, scope, execution: immediate|mainLoop|worker, supportsDryRun, annotations: {readOnly, destructive, idempotent}, inputSchema}",
+      "requirement": "Describe a tool so a client can validate arguments and choose safe calls before calling it.",
+      "rationale": "Gateways generate typed tools from descriptors without project code.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "item[\"execution\"]",
+            "item[\"inputSchema\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.shape.operation",
+      "name": "operation",
+      "stability": "experimental",
+      "value_type": "{operationId, tool, status, success, progress?, message?, cancelRequested?, error?, result?}",
+      "requirement": "Report one call: running adds progress, message, and cancelRequested; failed and cancelled add error; completed adds result.",
+      "rationale": "One shape serves immediate, main-loop, and worker tools.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "head[\"cancelRequested\"]"
+          ]
+        },
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "OPERATION_STATUSES = ("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.shape.event",
+      "name": "event",
+      "stability": "experimental",
+      "value_type": "{seq, topic, uptimeMs, data}",
+      "requirement": "Carry a host-wide increasing sequence; the journal keeps the newest Agent.MaxEvents entries and oldestSeq tells a reader what was dropped.",
+      "rationale": "Readers resume from a cursor and notice gaps.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "events/read result must contain integer latestSeq and oldestSeq and an events array"
+          ]
+        }
+      ]
+    }
+  ],
+  "event_topics": [
+    {
+      "id": "agent-protocol.event.app-lifecycle",
+      "name": "app.lifecycle",
+      "stability": "experimental",
+      "requirement": "Published when the host starts and whenever the application sets its readiness, with state started, ready, or notReady.",
+      "rationale": "Readiness waits can follow events instead of polling.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"app.lifecycle\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.event.app-log",
+      "name": "app.log",
+      "stability": "experimental",
+      "requirement": "Carries application warnings and errors from the Engine log with their classification.",
+      "rationale": "Agents see failures without reading log files.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"app.log\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.event.app-audit",
+      "name": "app.audit",
+      "stability": "experimental",
+      "requirement": "Carries audit records of calls and their outcomes; only sessions with develop or operate see it.",
+      "rationale": "Audit content stays with the people accountable for audited actions.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static constexpr string_view AGENT_AUDIT_TOPIC {\"app.audit\"};"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.event.operation-progress",
+      "name": "operation.progress",
+      "stability": "experimental",
+      "requirement": "Published when a running operation reports progress.",
+      "rationale": "Clients follow long calls without polling each operation.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"operation.progress\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.event.operation-completed",
+      "name": "operation.completed",
+      "stability": "experimental",
+      "requirement": "Published once when an operation reaches completed, failed, or cancelled.",
+      "rationale": "A waiting client learns the outcome from the event stream.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"operation.completed\""
+          ]
+        }
+      ]
+    }
+  ],
+  "security_rules": [
+    {
+      "id": "agent-protocol.security.build-opt-in",
+      "name": "Compiled in per role",
+      "stability": "experimental",
+      "requirement": "Only roles listed in FO_AGENT_INTERFACE_ROLES compile the host, each capped at its listed scopes; shipping clients leave Client out.",
+      "rationale": "A surface that is not compiled in cannot be enabled by configuration.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "explicit AgentHost(AgentScope build_scope_cap);"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.disabled-by-default",
+      "name": "Disabled by default",
+      "stability": "experimental",
+      "requirement": "A compiled-in host starts only when Agent.Enabled is true.",
+      "rationale": "Enabling the channel is an explicit decision of whoever configures the instance.",
+      "source": [
+        {
+          "path": "Source/Common/Settings.inc",
+          "anchors": [
+            "SETTING(bool, Agent, Enabled, false);"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.loopback",
+      "name": "Loopback without tokens",
+      "stability": "experimental",
+      "requirement": "Without Agent.Tokens the host binds only a loopback address and grants every peer the whole runtime cap; a non-loopback address requires tokens.",
+      "rationale": "An unauthenticated channel never leaves the machine.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "Agent host on a non-loopback address requires tokens"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.tokens",
+      "name": "Labelled tokens",
+      "stability": "experimental",
+      "requirement": "Agent.Tokens entries are label:scopes:secret; the secret comes from $TARGET_ENV or $TARGET_FILE, every token is compared in constant time, and audit records name only the label.",
+      "rationale": "Secrets stay out of configs, logs, endpoint files, and audit records.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "Agent.Tokens entry must be 'label:scope,scope:secret'"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.scope-intersection",
+      "name": "Scope intersection",
+      "stability": "experimental",
+      "requirement": "A session receives the token scopes intersected with Agent.Scopes, the build cap of the role, and the scopes requested at initialize.",
+      "rationale": "Every layer can only narrow, never widen, what a peer may do.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "granted = IntersectAgentScopes(granted, requested);"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.audit",
+      "name": "Audit before execution",
+      "stability": "experimental",
+      "requirement": "Develop and operate calls, and every call with Agent.AuditEveryCall, are recorded with actor, reason, token label, and masked arguments before they run, then with their outcome.",
+      "rationale": "Accountability needs the record even when the action crashes the application.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "item = \"***\";"
+          ]
+        },
+        {
+          "path": "Source/Common/Settings.inc",
+          "anchors": [
+            "SETTING(bool, Agent, AuditEveryCall, false);"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.endpoint-files",
+      "name": "Endpoint files hold no secrets",
+      "stability": "experimental",
+      "requirement": "Endpoint files describe identity and address only; clients take tokens from the environment, never from files or command arguments.",
+      "rationale": "Discovery must not distribute credentials.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "DEFAULT_TOKEN_ENV = \"FONLINE_AGENT_TOKEN\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.security.remote-gateway",
+      "name": "Remote operations only",
+      "stability": "experimental",
+      "requirement": "The reference client and the gateway refuse non-loopback hosts without an explicit allow flag and a token, and the gateway requests only observe and operate from them.",
+      "rationale": "Remote access serves operations, not development control of production instances.",
+      "source": [
+        {
+          "path": "BuildTools/agent_client.py",
+          "anchors": [
+            "non-loopback agent endpoints require explicit allow_remote=True"
+          ]
+        },
+        {
+          "path": "BuildTools/agent_mcp/session.py",
+          "anchors": [
+            "REMOTE_SCOPES = (\"observe\", \"operate\")"
+          ]
+        }
+      ]
+    }
+  ],
+  "integration_rules": [
+    {
+      "id": "agent-protocol.integration.role-tools",
+      "name": "Built-in tools",
+      "stability": "experimental",
+      "requirement": "Every host offers app.info and app.status; the client role adds client.state and the server role adds server.status.",
+      "rationale": "Generic tooling works before a project registers anything.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "info.Name = \"app.info\";",
+            "status.Name = \"app.status\";"
+          ]
+        },
+        {
+          "path": "Source/Client/Client-Agent.cpp",
+          "anchors": [
+            "state.Name = \"client.state\";"
+          ]
+        },
+        {
+          "path": "Source/Server/Server-Agent.cpp",
+          "anchors": [
+            "status.Name = \"server.status\";"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.script-api",
+      "name": "Script registration",
+      "stability": "experimental",
+      "requirement": "Client and server scripts register tools and resources, publish state, push events, report progress, complete or fail operations, and set readiness through the Game.Agent* methods.",
+      "rationale": "Projects own their tool vocabulary without native code.",
+      "source": [
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": [
+            "Client_Game_AgentRegisterTool("
+          ]
+        },
+        {
+          "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+          "anchors": [
+            "Server_Game_AgentRegisterTool("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.execution",
+      "name": "Execution contexts",
+      "stability": "experimental",
+      "requirement": "Immediate tools run on the connection thread and read only thread-safe state, main-loop tools run on the owner thread between client frames or in a server job, and worker tools run on the host worker.",
+      "rationale": "Game state is touched only where the application owns it.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.h",
+          "anchors": [
+            "MainLoop, // Owner thread inside DispatchMainLoop: between client frames or inside a server job"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.readiness",
+      "name": "Application readiness",
+      "stability": "experimental",
+      "requirement": "status.ready reports what the application last set: the server sets it after start and clears it before stop, and client scripts set it when their own readiness holds.",
+      "rationale": "Launchers wait for a meaningful state, not just an open port.",
+      "source": [
+        {
+          "path": "Source/Server/Server-Agent.cpp",
+          "anchors": [
+            "_agentHost->SetReady(true, \"Server is running\");"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.embedded-clients",
+      "name": "Embedded client hosts",
+      "stability": "experimental",
+      "requirement": "Each embedded client of a server runs its own host with Agent.EmbeddedIndex set to its one-based index; a fixed Agent.Port is offset by index times Agent.PortStride.",
+      "rationale": "Server and clients of one process stay individually addressable.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "settings.Agent.PortStride"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.input-schemas",
+      "name": "Validated arguments",
+      "stability": "experimental",
+      "requirement": "The host validates tool arguments against the declared input schema subset before queueing, so handlers receive only well-formed arguments.",
+      "rationale": "Every project gets consistent argument errors without its own validation.",
+      "source": [
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "static auto ValidateJsonValue("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.integration.gateway",
+      "name": "MCP gateway",
+      "stability": "experimental",
+      "requirement": "BuildTools/agent_mcp exposes hosts to MCP clients with tools generated from tools/list, operation, event, and resource tools, endpoint discovery, and launches configured through Agent settings.",
+      "rationale": "AI clients use the protocol without project adapters.",
+      "source": [
+        {
+          "path": "BuildTools/agent_mcp/cli.py",
+          "anchors": [
+            "prog=\"agent_mcp\""
+          ]
+        }
+      ]
+    }
+  ],
+  "validation_rules": [
+    {
+      "id": "agent-protocol.validation.native-tests",
+      "name": "Native host tests",
+      "stability": "experimental",
+      "requirement": "Engine unit tests cover configuration, the handshake, tokens and scopes, argument validation, limits, and every execution context of the host.",
+      "rationale": "The host is the source of truth for the wire contract.",
+      "source": [
+        {
+          "path": "Source/Tests/Test_AgentHost.cpp",
+          "anchors": [
+            "TEST_CASE(\"AgentHostProtocol\")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.validation.reference-tests",
+      "name": "Reference client and sample tests",
+      "stability": "experimental",
+      "requirement": "Python tests exercise the client, endpoint discovery, and the sample host, and compare protocol constants and scopes with the native sources.",
+      "rationale": "The Python implementations cannot drift from the native host unnoticed.",
+      "source": [
+        {
+          "path": "BuildTools/tests/test_agent_protocol.py",
+          "anchors": [
+            "class ProtocolContractTests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.validation.sample-smoke",
+      "name": "Sample smoke",
+      "stability": "experimental",
+      "requirement": "The sample smoke starts the sample host, drives it through the client and the MCP gateway, and reports every check it passed.",
+      "rationale": "One command proves the whole tool chain end to end.",
+      "source": [
+        {
+          "path": "Examples/AgentSample/run_smoke.py",
+          "anchors": [
+            "def run_smoke("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.validation.gateway-tests",
+      "name": "Gateway tests",
+      "stability": "experimental",
+      "requirement": "Gateway tests cover generated tools, profiles, notifications, discovery, launches, and process ownership against the sample host.",
+      "rationale": "The gateway is the path most agents use.",
+      "source": [
+        {
+          "path": "BuildTools/tests/test_agent_mcp.py",
+          "anchors": [
+            "def test_app_tools_are_generated_from_the_host_catalog("
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-protocol.validation.generated-reference",
+      "name": "Generated reference",
+      "stability": "experimental",
+      "requirement": "This reference is generated from BuildTools/AgentProtocol.json, whose outputs must match the client and the native host constants.",
+      "rationale": "Documentation fails the build when it no longer describes the code.",
+      "source": [
+        {
+          "path": "BuildTools/docs_agent_protocol.py",
+          "anchors": [
+            "def generate_agent_protocol_model("
+          ]
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "entry_count": 61,
+    "wire_rule_count": 8,
+    "method_count": 10,
+    "error_code_count": 9,
+    "scope_count": 4,
+    "shape_count": 5,
+    "event_topic_count": 5,
+    "security_rule_count": 8,
+    "integration_rule_count": 7,
+    "validation_rule_count": 5,
+    "entries_by_stability": {
+      "experimental": 61
+    }
+  },
+  "contract_digest": "8fb2b3bef068108cebee28c34b8d939475cb4215a16e1cf3c0d12d679f4c8fb9"
+}

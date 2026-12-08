@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"93255a50dfe72e49c8aa5fa875098b73f8c7e9a7eddb6995969788450f2a7032"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"ef6343f3f48beccdf0de9033d73a4df74987590d3ad3201736c48100b339e933"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -190,7 +190,7 @@ Mapper, Editor, tests и package flows используют разные flags �
 например исключение, которое `report_and_continue` записал из-за сбоя скриптового
 обработчика, прерывает только вызвавшее его действие; фатальная ошибка (`report_and_exit`,
 `FO_STRONG_ASSERT`, сбой запуска) по-прежнему запрашивает завершение с ошибкой. `True`
-предназначена для автоматических тестов и запусков AI-control: любой отчёт запрашивает
+предназначена для автоматических тестов и запусков под управлением агентов: любой отчёт запрашивает
 завершение с ошибкой, поэтому прогон не пройдёт мимо ошибки. Для процесса без
 неинтерактивного режима настройка ничего не меняет, а до создания приложения любая ошибка
 завершает процесс.

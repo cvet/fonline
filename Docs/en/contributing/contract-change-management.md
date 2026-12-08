@@ -8,7 +8,7 @@ permalink: /Docs/en/contributing/contract-change-management.html
 
 # Generated Contract Change Management
 
-> Engine-owned maintainer guide. Use this page to compare the generated native API, CMake, main/helper BuildTools CLI, package, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and AiControl protocol contracts across revisions and to dispose compatibility-sensitive changes before merge.
+> Engine-owned maintainer guide. Use this page to compare the generated native API, CMake, main/helper BuildTools CLI, package, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and agent protocol contracts across revisions and to dispose compatibility-sensitive changes before merge.
 
 ## Purpose
 
@@ -21,7 +21,7 @@ The gate answers four separate questions:
 3. Did the baseline revision promise compatibility for that entry or domain?
 4. If review is required, where are the owner decision, migration, release-note, and compatibility dispositions?
 
-The comparator reports internal churn but does not promote an internal surface to public API. Stability remains source-owned: native symbols use `///@ ApiContract`; CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and AiControl protocol models use their declared domain or entry stability.
+The comparator reports internal churn but does not promote an internal surface to public API. Stability remains source-owned: native symbols use `///@ ApiContract`; CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and agent protocol models use their declared domain or entry stability.
 
 Classification and stability are separate stages. First classify the observed
 shape/prose/policy change as additive, documentation, policy, or breaking;
@@ -59,7 +59,7 @@ finds changes; it does not make the owner's migration or release decision.
 | Font format | [generated/font-format.json](../../generated/font-format.json) | Face format, binding, authoring (converter), layout, rendering, and validation `font-format.*` IDs | The TrueType-only client text pipeline contract is `experimental`; cache internals remain `internal`, while project slot assignment, glyph coverage, typography, and visual acceptance remain outside the model |
 | Audio | [generated/audio.json](../../generated/audio.json) | Format, delivery, decoding, playback, and validation `audio.*` IDs | WAV/Ogg baking, Vorbis runtime decoding, and client playback are `experimental`; documentation/test-gap records remain `internal`, while project catalogs, spatial/music policy, mastering, licensing, and audible acceptance remain outside the model |
 | Video | [generated/video.json](../../generated/video.json) | Format, delivery, decoding, fullscreen, embedded, and validation `video.*` IDs | Ogg/Theora and client presentation are `experimental`; missing-fixture and loop-risk records stay explicit, while project cinematics, subtitles, policy, assets, provenance, budgets, and visible acceptance remain outside the model |
-| AiControl protocol | [generated/ai-control-protocol.json](../../generated/ai-control-protocol.json) | Transport, method, command/event, security, integration, and validation `ai-control-protocol.*` IDs | The reusable wire and control protocol is `experimental`; game-specific schemas, actions, administrator tools, and MCP namespaces remain project-owned |
+| Agent protocol | [generated/agent-protocol.json](../../generated/agent-protocol.json) | Wire, method, error, scope, shape, event-topic, security, integration, and validation `agent-protocol.*` IDs | The reusable agent host protocol is `experimental`; project tool vocabularies, resource documents, readiness conditions, and gateway profiles remain project-owned |
 
 Model source, repository/scope, or model-level contract changes are conservative domain breaks and always require disposition. This prevents a comparator or ownership boundary change from silently redefining what the gate covers.
 
@@ -95,8 +95,8 @@ Project-authored remote calls remain a separate baked project catalog. Remaining
 - `BuildTools/docs_audio.py`
 - `BuildTools/VideoInterface.json`
 - `BuildTools/docs_video.py`
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/docs_ai_control_protocol.py`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/docs_agent_protocol.py`
 - `BuildTools/docs_package.py`
 - `BuildTools/docs_contract_diff.py`
 - `BuildTools/docs_validate.py`
@@ -114,7 +114,7 @@ Project-authored remote calls remain a separate baked project catalog. Remaining
 - `BuildTools/tests/test_docs_font_format.py`
 - `BuildTools/tests/test_docs_audio.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `Docs/generated/api.json`
 - `Docs/generated/cmake.json`
 - `Docs/generated/cli.json`
@@ -130,7 +130,7 @@ Project-authored remote calls remain a separate baked project catalog. Remaining
 - `Docs/generated/font-format.json`
 - `Docs/generated/audio.json`
 - `Docs/generated/video.json`
-- `Docs/generated/ai-control-protocol.json`
+- `Docs/generated/agent-protocol.json`
 - `Docs/generated/package.json`
 - `Docs/contract-change-dispositions.json`
 - `Docs/en/contributing/decisions/0002-public-api-stability-contract.md`
@@ -161,7 +161,7 @@ The native comparator retains its symbol-specific behavior:
 - an overload signature change appears as one removed ID and one added ID under the same `family_id`;
 - source path and line movement cannot become a false breaking change.
 
-The CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and AiControl protocol comparators flatten their model-owned entry collections by stable ID. Source provenance, including derived enum source paths/line numbers, generated summaries, derived usage strings, and model digests do not create duplicate changes. Nested description/help edits remain documentation changes; defaults, choices, cardinality, required flags, ownership/invocation metadata, platform/target matrices, signatures, stage order, hook fallbacks/call sites, role routing, prototype/map/model/text/effect/image/particle/font/audio/video grammar and resource applicability, compile limits, language normalization, runtime lookup, shader/image/particle/font/audio/video/AiControl runtime behavior, and payload semantics are structural contract data.
+The CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and agent protocol comparators flatten their model-owned entry collections by stable ID. Source provenance, including derived enum source paths/line numbers, generated summaries, derived usage strings, and model digests do not create duplicate changes. Nested description/help edits remain documentation changes; defaults, choices, cardinality, required flags, ownership/invocation metadata, platform/target matrices, signatures, stage order, hook fallbacks/call sites, role routing, prototype/map/model/text/effect/image/particle/font/audio/video grammar and resource applicability, compile limits, language normalization, runtime lookup, shader/image/particle/font/audio/video/agent host runtime behavior, and payload semantics are structural contract data.
 
 Each domain records two hashes:
 
@@ -209,7 +209,7 @@ python BuildTools/docs_particle_format.py --write
 python BuildTools/docs_font_format.py --write
 python BuildTools/docs_audio.py --write
 python BuildTools/docs_video.py --write
-python BuildTools/docs_ai_control_protocol.py --write
+python BuildTools/docs_agent_protocol.py --write
 python BuildTools/docs_package.py --write
 ```
 
@@ -238,7 +238,7 @@ python BuildTools/docs_contract_diff.py \
 
 `--check` computes and enforces without writing report files. Prefer `--write` while resolving a failure because the Markdown report includes ready-to-fill ledger templates.
 
-`BuildTools/docs_api_diff.py` remains available for native-symbol investigation and regression tests. CI enforcement uses the aggregate command so a green API-only report cannot hide CMake, CLI, package, helper-CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, or AiControl protocol drift.
+`BuildTools/docs_api_diff.py` remains available for native-symbol investigation and regression tests. CI enforcement uses the aggregate command so a green API-only report cannot hide CMake, CLI, package, helper-CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, or agent protocol drift.
 
 ## Bootstrap behavior
 
@@ -252,7 +252,7 @@ After all models have landed, missing baseline files are not normal. Do not add 
 
 `Docs/contract-change-dispositions.json` is a cumulative schema-v2 ledger. Every entry contains:
 
-- `domain`: `api`, `cmake`, `cli`, `package`, `helper-cli`, `native-extension`, `prototype-format`, `map-format`, `model-format`, `text-format`, `effect-format`, `image-format`, `particle-format`, `font-format`, `audio`, `video`, `gui-runtime`, or `ai-control-protocol`;
+- `domain`: `api`, `cmake`, `cli`, `package`, `helper-cli`, `native-extension`, `prototype-format`, `map-format`, `model-format`, `text-format`, `effect-format`, `image-format`, `particle-format`, `font-format`, `audio`, `video`, `agent-protocol`, or the retired `gui-runtime` and `ai-control-protocol` domains of historical records;
 - deterministic domain-prefixed `change_id`;
 - the baseline and current domain `contract_sha256` values;
 - owner classification: `breaking` or `compatible`;
@@ -319,7 +319,7 @@ The aggregate report cannot detect:
 - whether a migration guide or package path was exercised successfully;
 - support across release lines that have not been declared and tagged.
 
-Runtime, structural CMake, native-extension, prototype/map/model/text/effect/image/particle/font/audio/video/AiControl protocol, package, starter, and embedding-project tests remain required. A green seventeen-domain report proves only that the modeled declarative surfaces have an accepted revision transition.
+Runtime, structural CMake, native-extension, prototype/map/model/text/effect/image/particle/font/audio/video/agent protocol, package, starter, and embedding-project tests remain required. A green seventeen-domain report proves only that the modeled declarative surfaces have an accepted revision transition.
 
 ## Troubleshooting
 

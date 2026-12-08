@@ -294,6 +294,52 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-web-verticalposfactor-8919a9416f"></a>
 - [`symbol-setting-client-web-verticalposfactor-8919a9416f`](../../en/reference/script-api/settings.md#symbol-setting-client-web-verticalposfactor-8919a9416f)
 
+<a id="group-setting-common-agent-587bc6db5a"></a>
+- [`group-setting-common-agent-587bc6db5a`](../../en/reference/script-api/settings.md#group-setting-common-agent-587bc6db5a)
+
+## <code>Agent</code> (common)
+
+Continue with the [canonical reference](../../en/reference/script-api/settings.md).
+
+<a id="symbol-setting-common-agent-auditeverycall-24218e5539"></a>
+- [`symbol-setting-common-agent-auditeverycall-24218e5539`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-auditeverycall-24218e5539)
+
+<a id="symbol-setting-common-agent-auditfile-fd518933f3"></a>
+- [`symbol-setting-common-agent-auditfile-fd518933f3`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-auditfile-fd518933f3)
+
+<a id="symbol-setting-common-agent-embeddedindex-dc82a73be6"></a>
+- [`symbol-setting-common-agent-embeddedindex-dc82a73be6`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-embeddedindex-dc82a73be6)
+
+<a id="symbol-setting-common-agent-enabled-b287a5e904"></a>
+- [`symbol-setting-common-agent-enabled-b287a5e904`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-enabled-b287a5e904)
+
+<a id="symbol-setting-common-agent-endpointdir-cefa7c9b3b"></a>
+- [`symbol-setting-common-agent-endpointdir-cefa7c9b3b`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-endpointdir-cefa7c9b3b)
+
+<a id="symbol-setting-common-agent-host-c2aa669d8a"></a>
+- [`symbol-setting-common-agent-host-c2aa669d8a`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-host-c2aa669d8a)
+
+<a id="symbol-setting-common-agent-maxconnections-6233e04de9"></a>
+- [`symbol-setting-common-agent-maxconnections-6233e04de9`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxconnections-6233e04de9)
+
+<a id="symbol-setting-common-agent-maxevents-4c5dc7770e"></a>
+- [`symbol-setting-common-agent-maxevents-4c5dc7770e`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxevents-4c5dc7770e)
+
+<a id="symbol-setting-common-agent-maxqueuedoperations-37ea5ae451"></a>
+- [`symbol-setting-common-agent-maxqueuedoperations-37ea5ae451`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxqueuedoperations-37ea5ae451)
+
+<a id="symbol-setting-common-agent-port-5f40d3e53d"></a>
+- [`symbol-setting-common-agent-port-5f40d3e53d`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-port-5f40d3e53d)
+
+<a id="symbol-setting-common-agent-portstride-7c6cbfa891"></a>
+- [`symbol-setting-common-agent-portstride-7c6cbfa891`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-portstride-7c6cbfa891)
+
+<a id="symbol-setting-common-agent-scopes-163d572bd7"></a>
+- [`symbol-setting-common-agent-scopes-163d572bd7`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-scopes-163d572bd7)
+
+<a id="symbol-setting-common-agent-tokens-9bc4da42b0"></a>
+- [`symbol-setting-common-agent-tokens-9bc4da42b0`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-tokens-9bc4da42b0)
+
 <a id="group-setting-common-angelscript-d2900d7f25"></a>
 - [`group-setting-common-angelscript-d2900d7f25`](../../en/reference/script-api/settings.md#group-setting-common-angelscript-d2900d7f25)
 

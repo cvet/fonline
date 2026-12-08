@@ -91,6 +91,8 @@ static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<Gl
                 settings->SetSettingValue(SettingNames::Common_ResourcesPath, strex(settings->Common.ResourcesPath).combine_path(CLIENT_RESOURCE_PACKS_SUBDIR).str());
             }
 
+            // The agent host of an embedded client reports its index and offsets a fixed port by it
+            settings->SetSettingValue(SettingNames::Agent_EmbeddedIndex, strex("{}", client_index).str());
             ClientStartupSettingsHook(*settings, client_index, true);
 
             ptr<GlobalSettings> settings_ptr {settings.get()};

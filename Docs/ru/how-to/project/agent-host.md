@@ -1,0 +1,326 @@
+---
+layout: default
+title: Встраивание agent host в приложения движка
+locale: ru
+document_id: project-agent-host
+permalink: /Docs/ru/how-to/project/agent-host.html
+---
+
+# Встраивание agent host в приложения движка
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"e7e3b0f064e9dd8955aceb1cab2d4f3930c2207e9deb065ef5227e3a75d54871"} -->
+Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
+движку: endpoint [Agent Protocol](../agent-protocol.md)
+внутри этого процесса. Эта страница — руководство по встраиванию для игровых
+проектов и native-расширений. Она описывает параметр сборки и его определения
+компиляции, настройки `Agent.*`, какое приложение владеет host и когда он
+запускается и останавливается, контексты выполнения вызовов tools, native-регистрацию,
+скриптовый API `Game.Agent*`, встроенные клиенты, токены, аудит и то, как не допустить
+host в поставляемые клиенты. Сам wire-контракт описан в
+[сгенерированном справочнике Agent Protocol](../../reference/agent-protocol/index.md);
+ИИ-клиенты подключаются через [MCP gateway агентов](agent-mcp.md).
+
+## Проверенные исходные пути
+
+- `Source/Common/AgentHost.h`
+- `Source/Common/AgentHost.cpp`
+- `Source/Common/Settings.inc`
+- `Source/Client/Client.h`
+- `Source/Client/Client.cpp`
+- `Source/Client/Client-Agent.cpp`
+- `Source/Server/Server.h`
+- `Source/Server/Server.cpp`
+- `Source/Server/Server-Agent.cpp`
+- `Source/Server/WorkerPool.h`
+- `Source/Tools/Mapper.cpp`
+- `Source/Applications/ServerApp.cpp`
+- `Source/Applications/ServerHeadlessApp.cpp`
+- `Source/Scripting/ClientGlobalScriptMethods.cpp`
+- `Source/Scripting/ServerGlobalScriptMethods.cpp`
+- `Source/Tests/Test_AgentHost.cpp`
+- `BuildTools/cmake/stages/Init.cmake`
+- `BuildTools/cmake/stages/CoreLibs.cmake`
+- `BuildTools/cmake/stages/EngineSources.cmake`
+- `BuildTools/cmake/ProjectInterface.json`
+
+## Компиляция host в выбранные роли
+
+`FO_AGENT_INTERFACE_ROLES` (по умолчанию пуст, см.
+[справочник параметров CMake](../../reference/cmake/options.md)) перечисляет роли,
+в которые компилируется host, записями `Role[:scopes]`, разделёнными пробелами или
+точками с запятой:
+
+```cmake
+# Development builds; release and package jobs configure with an empty list
+SetOption(FO_AGENT_INTERFACE_ROLES "Client:observe,control Server:observe,operate Mapper")
+```
+
+| Правило | Поведение |
+| --- | --- |
+| Роли | `Client`, `Server`, `Mapper`, `Viewers` и `Baker`. Неизвестная роль, неизвестный scope или роль, указанная дважды, прерывают конфигурацию. |
+| Scopes | `observe`, `control`, `develop` и `operate` через запятую. Запись без scopes получает все четыре. `observe` добавляется всегда, потому что он нужен для идентификации, статуса и событий. |
+| Зависимости | `Mapper` и `Viewers` построены на клиентской библиотеке, чей agent-код относится к роли `Client`; любая из них без `Client` прерывает конфигурацию. |
+| Платформы | Только Windows, Linux и macOS. На остальных конфигурация печатает `Agent interface: disabled on this platform`, и все определения остаются `0`. |
+| Пустой список | Определения не устанавливаются, код host не линкуется. |
+
+Конфигурация устанавливает `FO_HAVE_AGENT_INTERFACE`, `FO_HAVE_AGENT_<ROLE>` (`0` или `1`)
+и `FO_AGENT_<ROLE>_SCOPES` (битовая маска scopes: observe `1`, control `2`, develop `4`,
+operate `8`) для `CLIENT`, `SERVER`, `MAPPER`, `VIEWERS` и `BAKER`. Native-код проверяет
+определение роли, а не параметр. `AgentLib` (`Source/Common/AgentHost.*`) линкуется в
+клиентскую, серверную и baker-библиотеки только для перечисленных ролей.
+
+Ограничение сборки — гарантия для релиза: роль не регистрирует tool или resource,
+чей scope выходит за её скомпилированную маску, а настройки времени выполнения могут
+её только сузить. Записи `Viewers` и `Baker` принимаются и устанавливают свои определения, а `Baker`
+линкует библиотеку в baker, но код приложений их пока не использует: viewers и baker
+host не запускают.
+
+## Настройка через `Agent.*`
+
+Группа настроек `Agent` входит в наборы настроек клиента и сервера. Главный конфиг
+проекта, который перечисляет настройки, должен явно объявить всю группу, иначе config
+baker пишет `Uninitialized server setting Agent.<Name>` и
+`Uninitialized client setting Agent.<Name>` и завершается ошибкой `Main config baking error`:
+
+```ini
+Agent.Enabled = False
+Agent.Host = 127.0.0.1
+Agent.Port = 0
+Agent.PortStride = 1
+Agent.EmbeddedIndex = 0
+Agent.EndpointDir =
+Agent.Tokens =
+Agent.Scopes = observe control develop operate
+Agent.AuditFile =
+Agent.AuditEveryCall = False
+Agent.MaxConnections = 4
+Agent.MaxQueuedOperations = 64
+Agent.MaxEvents = 2048
+```
+
+| Настройка | Значение |
+| --- | --- |
+| `Agent.Enabled` | Запускает host, если сборка скомпилировала роль. |
+| `Agent.Host` | Адрес привязки. Любой адрес за пределами loopback требует `Agent.Tokens`. |
+| `Agent.Port`, `Agent.PortStride` | `0` выбирает свободный порт, о котором сообщает endpoint-файл; фиксированный порт смещается для встроенных клиентов. |
+| `Agent.EmbeddedIndex` | Только для чтения. Сервер задаёт его своим встроенным клиентам; в остальных приложениях `0`. |
+| `Agent.EndpointDir` | Каталог для `<role>-<pid>.json` (`client-<pid>-<index>.json` у встроенных клиентов) с адресом и идентификацией; пустое значение не пишет файл. |
+| `Agent.Tokens` | Токены доступа, см. ниже. Пустое значение допускает loopback-пиров со всем ограничением. |
+| `Agent.Scopes` | Ограничение scopes времени выполнения; должно сохранять `observe` и только сужает ограничение сборки. Допускается `all`. |
+| `Agent.AuditFile` | Журнал аудируемых вызовов в формате JSON lines, только дозапись. |
+| `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
+| `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
+
+Относительные пути `Agent.EndpointDir` и `Agent.AuditFile` разрешаются от
+`Common.UserWritablePath`. Сгенерированные описания находятся в
+[справочнике настроек](../../reference/script-api/settings.md).
+
+## Владение host в каждом приложении
+
+| Приложение | Создаётся | Запускается | Останавливается и освобождается |
+| --- | --- | --- | --- |
+| Клиент (`ClientEngine`) | До инициализации модулей, чтобы `ClientInitHook` и инициализация модулей регистрировали свои tools | После модулей, непосредственно перед тем, как клиент сообщает о запуске | Освобождается в `ClientEngine::Shutdown` после `OnFinish` и прохода отложенного разрушения |
+| Mapper (`MapperEngine`) | В конструкторе `ClientEngine` для mapper, с ролью `Mapper` и её маской scopes | В конце конструктора `MapperEngine` | Вместе с клиентским движком |
+| Viewers анимаций, частиц и геометрии | Никогда: при `Agent.Enabled` они выбрасывают исключение до создания своего `ClientEngine` | - | - |
+| Сервер (`ServerEngine`), в каждом серверном приложении | В конструкторе | В `InitDoneJob`, после возобновления пула воркеров; host сообщает о готовности с `Server is running` | Останавливается в `Shutdown` вместе с сетевыми слушателями, до `OnFinish`; освобождается после `OnFinish`, до разрушения скриптов |
+| Клиент, встроенный в процесс сервера | Как клиент, с `Agent.EmbeddedIndex`, заданным сервером | Как клиент | Как клиент |
+
+Встроенные tools: `app.info` и `app.status` на каждом host, `client.state` на host
+клиента и mapper и `server.status` на host сервера. Между остановкой и освобождением
+серверный host не принимает вызовы, но обработчики `OnFinish` ещё могут публиковать
+в него resources и события.
+
+Если `Agent.Enabled` установлен, а сборка не содержит роли, клиент и mapper выбрасывают
+`AgentInterfaceException` при запуске
+(`Agent.Enabled is set, but this build does not compile the agent interface into the client role`
+или `... into the mapper role`), потому что иначе агент ждал бы endpoint, который
+никогда не появится. Сервер пишет в лог
+`Agent.Enabled is set, but this build does not compile the agent interface into the server role`
+и продолжает работу, потому что настройка может относиться к host его встроенных клиентов.
+Viewers анимаций, частиц и геометрии выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`),
+если установлен `Agent.Enabled`, потому что их кадры никогда не обслуживают вызовы main loop.
+
+## Контексты выполнения
+
+Каждый tool объявляет, где выполняется его обработчик:
+
+| Execution | Выполняется | Для чего |
+| --- | --- | --- |
+| `Immediate` | В потоке соединения | Только потокобезопасное чтение состояния, которым владеет host или которое опубликовано. |
+| `MainLoop` | В потоке владельца внутри `AgentHost::DispatchMainLoop` | Всё, что касается состояния движка или скриптов. Здесь выполняется каждый скриптовый tool. |
+| `Worker` | В рабочем потоке host | Долгая native-работа, не касающаяся состояния движка. |
+
+На клиенте `ClientEngine::MainLoop` вызывает `DispatchMainLoop` раз в кадр перед
+`OnLoop`, между вызовами скриптов; mapper делает то же в
+`MapperEngine::MapperMainLoop` после прохода отложенного разрушения. На сервере вызовы main loop выполняются в задаче пула
+воркеров типа `WorkerJobType::Agent`. `AgentHost::SetMainLoopWakeup` будит эту задачу,
+когда в очередь попадает вызов или запись аудита, поэтому опрос не нужен; задача
+выполняется внутри контекста синхронизации пула, как другие серверные задачи, и пул её
+никогда не удерживает, поэтому агенты продолжают работать, пока симуляция на паузе.
+Главный воркер сервера не используется, потому что он ведёт handshake синхронизации,
+которого ждали бы вызовы main loop.
+
+<a id="register-tools-natively"></a>
+
+## Native-регистрация tools
+
+Native-расширение получает host через `ClientEngine::GetAgentHost()` или
+`ServerEngine::GetAgentHost()`; они существуют только при определении роли `1` и
+возвращают null, пока host выключен. Регистрируйте из `ClientInitHook` или
+`ServerInitHook` (см. [hooks native-расширений](../../reference/native-extension/hooks.md)):
+
+```cpp
+#include "Common.h"
+
+#include "Client.h"
+
+FO_BEGIN_NAMESPACE
+
+///@ EngineHook
+FO_SCRIPT_API void ClientInitHook(ptr<ClientEngine> client);
+
+void ClientInitHook(ptr<ClientEngine> client)
+{
+#if FO_HAVE_AGENT_CLIENT
+    nptr<AgentHost> host {client->GetAgentHost()};
+
+    if (host) {
+        AgentToolDesc desc {};
+        desc.Name = "project.connected";
+        desc.Title = "Connection state";
+        desc.Description = "Whether this client is connected to its server";
+        desc.Group = "project";
+        desc.Scope = AgentScope::Observe;
+        desc.Execution = AgentExecution::MainLoop;
+        desc.ReadOnly = true;
+        desc.Idempotent = true;
+
+        host->RegisterTool(std::move(desc), [client](const AgentCall&) -> optional<AgentToolResult> {
+            return AgentToolResult {.Success = true, .ResultJson = client->IsConnected() ? "true" : "false", .Error = {}};
+        });
+    }
+#else
+    ignore_unused(client);
+#endif
+}
+
+FO_END_NAMESPACE
+```
+
+| Метод `AgentHost` | Контракт |
+| --- | --- |
+| `RegisterTool(desc, handler)` | Корректное имя, ровно один scope в пределах ограничения сборки, схема входа — объект (пустая принимает любой объект). Повторное имя выбрасывает исключение. Обработчик, вернувший пустой результат, оставляет операцию выполняющейся. Tools остаются зарегистрированными до освобождения host. |
+| `RegisterResource(desc)` | Объявляет URI, читаемый через `resources/read`; `PublishResource(uri, json)` заменяет его содержимое. |
+| `PushEvent(topic, dataJson)` | Добавляет в журнал одно событие с JSON-данными. |
+| `ReportProgress(operationId, progress, message)` | Обновляет выполняющуюся операцию. |
+| `CompleteOperation(operationId, result)` | Завершает выполняющуюся операцию ровно один раз; повторное завершение выбрасывает исключение. |
+| `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Позволяют долгому обработчику остановиться раньше и прочитать обслуживаемый вызов. |
+| `SetReady(ready, detail)` | Сообщается через `app.status` и события `app.lifecycle`. |
+| `SetAuditHandler(handler)`, `SetMainLoopWakeup(wakeup)` | Только до `Start`; после него оба выбрасывают исключение. Обработчик аудита получает каждую запись аудита в потоке владельца. |
+
+Регистрация выбрасывает `AgentInterfaceException` с проблемным именем. Каждый
+обработчик должен захватывать только состояние, которое живёт не меньше host.
+
+<a id="register-tools-from-scripts"></a>
+
+## Регистрация tools из скриптов
+
+Роли клиента и сервера экспортируют одинаковые методы. Серверные варианты принимают
+`ptr<ServerEngine> server` вместо `ptr<ClientEngine> client`:
+
+```cpp
+bool Client_Game_AgentAvailable(ptr<ClientEngine> client); // ///@ ExportMethod GlobalGetter: Game.AgentAvailable
+void Client_Game_AgentRegisterTool(ptr<ClientEngine> client, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler);
+void Client_Game_AgentRegisterResource(ptr<ClientEngine> client, string_view uri, string_view descriptorJson);
+void Client_Game_AgentPublishResource(ptr<ClientEngine> client, string_view uri, string_view json);
+void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, string_view dataJson);
+void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message);
+void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson);
+void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error);
+bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId);
+string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId);
+void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail);
+string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
+```
+
+- `Game.AgentAvailable` равно `true`, только если роль скомпилирована и host существует.
+  Каждый другой метод выбрасывает `AgentInterfaceException`: с
+  `Agent interface is not compiled into the client role of this build` (или `server`),
+  если роли нет, и с
+  `Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown`
+  (или `server shutdown`), если нет host.
+- Скриптовые tools всегда выполняются как `MainLoop`. Дескриптор — JSON-объект с ключами
+  `title`, `description`, `group`, `inputSchema`, `scope`, `readOnly`, `destructive`,
+  `idempotent` и `supportsDryRun`; дескрипторы resources принимают `name`,
+  `description` и `scope`. Неизвестные ключи выбрасывают исключение.
+- Обработчик получает id операции и проверенный объект аргументов как JSON-текст и
+  должен завершить операцию через `Game.AgentCompleteOperation` или
+  `Game.AgentFailOperation` в том же вызове или позже. Обработчик, выбросивший
+  исключение, завершает операцию ошибкой `Script tool handler failed`.
+- `Game.AgentGetCallInfo` возвращает `operationId`, `tool`, `arguments`, `actor`,
+  `reason`, `token` (метку) и `dryRun`.
+- Сервер сообщает о готовности сам при запуске. Клиентские скрипты вызывают
+  `Game.AgentSetReady`, когда выполнены их собственные условия.
+
+```angelscript
+#if SERVER
+
+[[ModuleInit]]
+void InitAgentTools()
+{
+    if (!Game.AgentAvailable) {
+        return;
+    }
+
+    Game.AgentRegisterTool("project.ping", "{\"title\":\"Project ping\",\"scope\":\"observe\",\"readOnly\":true,\"idempotent\":true}", OnAgentPing);
+}
+
+void OnAgentPing(uint64 operationId, string argumentsJson)
+{
+    Game.AgentCompleteOperation(operationId, "{\"pong\":true}");
+}
+
+#endif
+```
+
+## Встроенные клиенты
+
+Серверное приложение, запускающее клиенты в своём процессе, даёт каждому из них
+`Agent.EmbeddedIndex`, начиная с единицы, до `ClientStartupSettingsHook`. С фиксированным
+`Agent.Port` клиент `N` слушает `Agent.Port + N * Agent.PortStride`; сервер сохраняет
+`Agent.Port`. С `Agent.Port = 0` каждый host берёт свободный порт и пишет собственный
+endpoint-файл. Это назначение принадлежит движку, поэтому startup hook проекта не
+вычисляет порты агентов.
+
+## Токены и аудит
+
+- Запись `Agent.Tokens` имеет вид `label:scope,scope:secret`. Секрет — последнее поле
+  и может содержать двоеточия; ошибки называют только метку. Храните секреты в
+  `$TARGET_ENV{NAME}` или `$TARGET_FILE{path}`, которые разрешаются только на целевом
+  хосте (см. [Безопасность и секреты](../release/security-and-secrets.md)).
+- Сессия получает пересечение scopes токена с `Agent.Scopes`, ограничением сборки и
+  запрошенными scopes.
+- Вызовы `develop` и `operate` всегда аудируются до выполнения; с
+  `Agent.AuditEveryCall` аудируется каждый вызов. Записи попадают в лог, `Agent.AuditFile`,
+  тему событий `app.audit` и native-обработчик аудита. Аргументы, чьи ключи совпадают с
+  `Common.SecretSettingTokens`, маскируются.
+- Если файл аудита записать не удалось, вызов завершается ошибкой `-32005`
+  (`Audit record could not be written; call cancelled`) и не выполняется.
+
+## Host вне поставляемых клиентов
+
+Настраивайте релизные, store- и package-сборки значением `FO_AGENT_INTERFACE_ROLES`
+без `Client` или пустым значением. Одного `Agent.Enabled` недостаточно: транспорт
+останется в бинарнике. Сервер может сохранить свою роль с узким ограничением вроде
+`Server:observe,operate`, токенами и `Agent.AuditEveryCall = True`.
+
+## Контрольный список проверки
+
+- Конфигурации разработки перечисляют нужные роли; конфигурации поставляемых клиентов
+  не содержат `Client`, а их сборки сообщают `Game.AgentAvailable == false`.
+- Каждый главный конфиг, перечисляющий настройки, объявляет группу `Agent`.
+- Tools проекта используют самый узкий scope, проверяют аргументы через схему входа,
+  действуют через обычные игровые пути и завершают каждую начатую операцию.
+- Host не на loopback имеет токены, секреты которых берутся из target-директив.
+- Модульные тесты движка в `Source/Tests/Test_AgentHost.cpp` проходят, и
+  `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` достигает
+  каждой включённой роли работающей сборки.

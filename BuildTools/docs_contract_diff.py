@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import docs_api
+import docs_agent_protocol
 import docs_api_diff
-import docs_ai_control_protocol
 import docs_audio
 import docs_cli
 import docs_cmake
@@ -50,7 +50,7 @@ DOMAIN_ORDER = (
     "font-format",
     "audio",
     "video",
-    "ai-control-protocol",
+    "agent-protocol",
 )
 DEFAULT_CURRENT_DIR = "Docs/generated"
 DEFAULT_DISPOSITIONS = docs_api_diff.DEFAULT_DISPOSITIONS
@@ -74,7 +74,7 @@ MODEL_FILES = {
     "font-format": Path(docs_font_format.DEFAULT_MODEL).name,
     "audio": Path(docs_audio.DEFAULT_MODEL).name,
     "video": Path(docs_video.DEFAULT_MODEL).name,
-    "ai-control-protocol": Path(docs_ai_control_protocol.DEFAULT_MODEL).name,
+    "agent-protocol": Path(docs_agent_protocol.DEFAULT_MODEL).name,
 }
 EXPECTED_SCHEMAS = {
     "api": docs_api.SCHEMA_VERSION,
@@ -93,7 +93,7 @@ EXPECTED_SCHEMAS = {
     "font-format": docs_font_format.SCHEMA_VERSION,
     "audio": docs_audio.SCHEMA_VERSION,
     "video": docs_video.SCHEMA_VERSION,
-    "ai-control-protocol": docs_ai_control_protocol.SCHEMA_VERSION,
+    "agent-protocol": docs_agent_protocol.SCHEMA_VERSION,
 }
 SOURCE_IDENTITY_FIELDS = {
     "cmake": ("source_manifest",),
@@ -125,7 +125,7 @@ SOURCE_IDENTITY_FIELDS = {
     "font-format": ("source_manifest",),
     "audio": ("source_manifest",),
     "video": ("source_manifest",),
-    "ai-control-protocol": ("source_manifest",),
+    "agent-protocol": ("source_manifest",),
 }
 LEGACY_OPTIONAL_SOURCE_IDENTITY_FIELDS = {
     "prototype-format": {"property_serializer"},
@@ -164,7 +164,7 @@ ENTRY_ID_PATTERN = {
     "font-format": re.compile(r"^font-format\."),
     "audio": re.compile(r"^audio\."),
     "video": re.compile(r"^video\."),
-    "ai-control-protocol": re.compile(r"^ai-control-protocol\."),
+    "agent-protocol": re.compile(r"^agent-protocol\."),
 }
 
 
@@ -400,20 +400,12 @@ def _flatten_entries(domain: str, model: dict[str, Any]) -> list[dict[str, Any]]
                 _require_array(model.get(collection), f"video.{collection}")
             ):
                 append_entry(entry, f"video.{collection}[{index}]")
-    elif domain == "ai-control-protocol":
-        for collection in (
-            "wire_rules",
-            "methods",
-            "error_codes",
-            "command_fields",
-            "security_rules",
-            "integration_rules",
-            "validation_rules",
-        ):
+    elif domain == "agent-protocol":
+        for collection in docs_agent_protocol.COLLECTION_KINDS:
             for index, entry in enumerate(
-                _require_array(model.get(collection), f"ai-control-protocol.{collection}")
+                _require_array(model.get(collection), f"agent-protocol.{collection}")
             ):
-                append_entry(entry, f"ai-control-protocol.{collection}[{index}]")
+                append_entry(entry, f"agent-protocol.{collection}[{index}]")
     else:
         raise ContractDiffError(f"Unsupported generic contract domain: {domain}")
 
@@ -572,7 +564,7 @@ def _model_metadata(domain: str, model: dict[str, Any]) -> dict[str, Any]:
         return {
             "outputs": _strip_fields(model.get("outputs"), IGNORED_FIELDS | DOC_FIELDS)
         }
-    if domain == "ai-control-protocol":
+    if domain == "agent-protocol":
         return {
             "outputs": _strip_fields(model.get("outputs"), IGNORED_FIELDS | DOC_FIELDS)
         }

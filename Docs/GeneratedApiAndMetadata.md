@@ -102,6 +102,10 @@ Continue with the [canonical English reference](en/reference/metadata/).
 
 Continue with the [canonical English reference](en/reference/metadata/).
 
+## Generated agent protocol reference
+
+Continue with the [canonical English reference](en/reference/metadata/).
+
 ## Generated AiControl protocol reference
 
 Continue with the [canonical English reference](en/reference/metadata/).

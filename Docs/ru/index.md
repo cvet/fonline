@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"c0f4e790923b6b56a5dd8dc66769a6dd35ee08a8f873b06ac1cd96d412edf0ef"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"b9c61a0bb17e2fc2abbdc95130daff663c92fb0ece383610643386c61d97a828"} -->
 # Документация движка FOnline
 
 [Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
@@ -148,10 +148,10 @@ FOnline. Она предназначена для разработчиков и�
   [отладка](troubleshooting/debugging.md) и
   [профилирование](how-to/quality/profiling.md) помогают выбрать достаточные
   доказательства для изменения.
-- [Протокол AiControl](how-to/ai-control-protocol.md) и
-  [исполняемый пример протокола](../../Examples/AiControlSample/README.ru.md)
-  определяют нейтральный к проекту транспорт автоматизации и его границу
-  безопасности.
+- [Agent Protocol](how-to/agent-protocol.md),
+  [исполняемый пример протокола](../../Examples/AgentSample/README.ru.md) и
+  [MCP gateway](how-to/project/agent-mcp.md) определяют интерфейс агентов
+  движка для автоматизации и ИИ-клиентов и его границу безопасности.
 
 ## Справочники
 

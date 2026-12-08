@@ -32,8 +32,8 @@
     "required_option_count": 8,
     "optional_option_count": 56,
     "options_by_cache_type": {
-      "BOOL": 38,
-      "STRING": 26
+      "BOOL": 37,
+      "STRING": 27
     },
     "options_by_category": {
       "capacity": 3,
@@ -314,6 +314,17 @@
       "description": "Maximum arguments of one script call including the entity or client receiver; a native script export that declares more fails to compile, and the value must be from 16 to 64.",
       "affects_baking": false,
       "id": "cmake.option.FO_MAX_CALL_ARGS"
+    },
+    {
+      "name": "FO_AGENT_INTERFACE_ROLES",
+      "cache_type": "STRING",
+      "value_kind": "string",
+      "required": false,
+      "default": "",
+      "category": "feature",
+      "description": "Compile the agent interface into the listed Windows, Linux, and macOS roles as Role[:scopes] entries; leave Client out of shipping clients.",
+      "affects_baking": false,
+      "id": "cmake.option.FO_AGENT_INTERFACE_ROLES"
     },
     {
       "name": "FO_TRACE_CATEGORIES",
@@ -600,17 +611,6 @@
       "description": "Enable the ACM audio importer.",
       "affects_baking": true,
       "id": "cmake.option.FO_AUDIO_ACM"
-    },
-    {
-      "name": "FO_AI_CONTROL",
-      "cache_type": "BOOL",
-      "value_kind": "boolean",
-      "required": false,
-      "default": "OFF",
-      "category": "feature",
-      "description": "Compile the development AiControl listener into Windows, Linux, and macOS clients; keep it OFF for shipping builds.",
-      "affects_baking": false,
-      "id": "cmake.option.FO_AI_CONTROL"
     },
     {
       "name": "FO_DISABLE_ASIO",

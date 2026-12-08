@@ -1,0 +1,942 @@
+// FOnline Engine
+// SPDX-License-Identifier: MIT
+
+#include "Common.h"
+
+#include "catch_amalgamated.hpp"
+
+#include "AgentHost.h"
+
+#if FO_HAVE_AGENT_INTERFACE
+
+FO_DISABLE_WARNINGS_PUSH()
+#include <json.hpp>
+FO_DISABLE_WARNINGS_POP()
+
+FO_BEGIN_NAMESPACE
+
+static constexpr timespan AGENT_TEST_TIMEOUT {std::chrono::seconds(5)};
+static constexpr timespan AGENT_TEST_LINE_TIMEOUT {std::chrono::seconds(20)};
+
+static auto MakeAgentTestDir(string_view name) -> string
+{
+    auto base {std::filesystem::temp_directory_path() / std::format("fo_agent_{}_{}", name, std::chrono::steady_clock::now().time_since_epoch().count())};
+    string dir {fs::path_to_string(base)};
+    REQUIRE(fs::create_directories(dir));
+    return dir;
+}
+
+static auto MakeAgentTestConfig() -> AgentHostConfig
+{
+    AgentHostConfig config {};
+    config.AppRole = "Test";
+    config.AppName = "AgentHostTest";
+    config.Host = "127.0.0.1";
+    config.Port = 0;
+    config.MaxConnections = 4;
+    config.MaxQueuedOperations = 4;
+    config.MaxEvents = 64;
+    config.MaxRetainedOperations = 16;
+    config.SecretKeyTokens = {"secret", "token", "password"};
+    return config;
+}
+
+static auto ReadAgentTestFile(string_view path) -> string
+{
+    optional<string> content {fs::read_file(path)};
+    REQUIRE(content.has_value());
+    return *content;
+}
+
+class AgentTestClient final
+{
+public:
+    explicit AgentTestClient(uint16_t port) { REQUIRE(_socket.connect("127.0.0.1", port)); }
+
+    auto Call(string_view method, const nlohmann::json& params) -> nlohmann::json
+    {
+        nlohmann::json request {};
+        request["jsonrpc"] = "2.0";
+        request["id"] = ++_nextId;
+        request["method"] = method;
+        request["params"] = params;
+
+        return CallLine(request.dump());
+    }
+
+    auto CallLine(string_view line) -> nlohmann::json
+    {
+        Send(strex("{}\n", line).str());
+
+        optional<string> response_line {ReadLine()};
+        REQUIRE(response_line.has_value());
+
+        nlohmann::json response {nlohmann::json::parse(*response_line)};
+        REQUIRE(response.is_object());
+        return response;
+    }
+
+    auto Initialize(string_view token = {}, const nlohmann::json& scopes = nullptr) -> nlohmann::json
+    {
+        nlohmann::json params {};
+        params["protocolVersion"] = AgentHost::PROTOCOL_VERSION;
+
+        if (!token.empty()) {
+            params["token"] = token;
+        }
+
+        if (!scopes.is_null()) {
+            params["scopes"] = scopes;
+        }
+
+        return Call("initialize", params);
+    }
+
+    void Send(string_view text)
+    {
+        const_span<uint8_t> remaining {make_const_span(text.data(), text.size())};
+
+        while (!remaining.empty()) {
+            REQUIRE(_socket.can_write(AGENT_TEST_TIMEOUT));
+            int32_t sent {_socket.send(remaining)};
+            REQUIRE(sent > 0);
+            remaining = remaining.subspan(numeric_cast<size_t>(sent));
+        }
+    }
+
+    // Returns an empty optional when the host closed the connection before a full line arrived
+    auto ReadLine() -> optional<string>
+    {
+        nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
+
+        while (true) {
+            size_t line_end {_pending.find('\n')};
+
+            if (line_end != string::npos) {
+                string line {_pending.substr(0, line_end)};
+                _pending.erase(0, line_end + 1);
+                return line;
+            }
+
+            REQUIRE(nanotime::now() < deadline);
+
+            if (!_socket.can_read(std::chrono::milliseconds(50))) {
+                continue;
+            }
+
+            array<uint8_t, 4096> buffer {};
+            int32_t received {_socket.receive(span<uint8_t> {buffer.data(), buffer.size()})};
+
+            if (received <= 0) {
+                return std::nullopt;
+            }
+
+            _pending.append(span_to_string(const_span<uint8_t> {buffer.data(), numeric_cast<size_t>(received)}));
+        }
+    }
+
+private:
+    tcp_socket _socket {};
+    string _pending {};
+    int32_t _nextId {};
+};
+
+static auto GetAgentTestErrorCode(const nlohmann::json& response) -> int64_t
+{
+    REQUIRE(response.contains("error"));
+    REQUIRE_FALSE(response.contains("result"));
+    return response["error"]["code"].get<int64_t>();
+}
+
+static auto GetAgentTestResult(const nlohmann::json& response) -> nlohmann::json
+{
+    INFO(response.dump());
+    REQUIRE(response.contains("result"));
+    return response["result"];
+}
+
+static auto MakeEchoTool(string_view name, AgentScope scope, AgentExecution execution) -> AgentToolDesc
+{
+    AgentToolDesc desc {};
+    desc.Name = string {name};
+    desc.Title = "Echo";
+    desc.Description = "Returns its arguments";
+    desc.Group = "test";
+    desc.Scope = scope;
+    desc.Execution = execution;
+    desc.InputSchemaJson = R"({"type":"object","properties":{"text":{"type":"string","maxLength":16},"count":{"type":"integer","minimum":0}},"required":["text"],"additionalProperties":false})";
+    return desc;
+}
+
+static auto EchoHandler(const AgentCall& call) -> optional<AgentToolResult>
+{
+    return AgentToolResult {.Success = true, .ResultJson = call.ArgumentsJson, .Error = {}};
+}
+
+static auto ListToolNames(const nlohmann::json& tools_result) -> vector<string>
+{
+    vector<string> names {};
+
+    for (const nlohmann::json& tool : tools_result["tools"]) {
+        names.emplace_back(tool["name"].get<string>());
+    }
+
+    return names;
+}
+
+TEST_CASE("AgentScopes")
+{
+    SECTION("ParsesFormatsAndCombines")
+    {
+        CHECK(ParseAgentScopes("observe, operate") == combine_enum(AgentScope::Observe, AgentScope::Operate));
+        CHECK(ParseAgentScopes("all") == AgentScope::All);
+        CHECK(ParseAgentScopes("") == AgentScope::None);
+        CHECK(FormatAgentScopes(combine_enum(AgentScope::Control, AgentScope::Develop)) == "control,develop");
+        CHECK(FormatAgentScopes(AgentScope::None) == "none");
+        CHECK(IntersectAgentScopes(AgentScope::All, AgentScope::Control) == AgentScope::Control);
+        CHECK(IsAgentScopeSubset(AgentScope::Observe, combine_enum(AgentScope::Observe, AgentScope::Operate)));
+        CHECK_FALSE(IsAgentScopeSubset(AgentScope::Develop, combine_enum(AgentScope::Observe, AgentScope::Operate)));
+        CHECK_THROWS_AS(ParseAgentScopes("observe,admin"), AgentInterfaceException);
+    }
+}
+
+TEST_CASE("AgentHostConfiguration")
+{
+    SECTION("BuildCapLimitsRegistrations")
+    {
+        CHECK_THROWS_AS(AgentHost {AgentScope::Operate}, AgentInterfaceException);
+
+        AgentHost host {combine_enum(AgentScope::Observe, AgentScope::Operate)};
+        CHECK_THROWS_AS(host.RegisterTool(MakeEchoTool("test.develop", AgentScope::Develop, AgentExecution::MainLoop), EchoHandler), AgentInterfaceException);
+        CHECK_THROWS_AS(host.RegisterTool(MakeEchoTool("test.multi", combine_enum(AgentScope::Observe, AgentScope::Operate), AgentExecution::MainLoop), EchoHandler), AgentInterfaceException);
+        CHECK_THROWS_AS(host.RegisterTool(MakeEchoTool("bad name", AgentScope::Observe, AgentExecution::MainLoop), EchoHandler), AgentInterfaceException);
+        CHECK_NOTHROW(host.RegisterTool(MakeEchoTool("test.operate", AgentScope::Operate, AgentExecution::MainLoop), EchoHandler));
+        CHECK_THROWS_AS(host.RegisterTool(MakeEchoTool("test.operate", AgentScope::Operate, AgentExecution::MainLoop), EchoHandler), AgentInterfaceException);
+
+        AgentToolDesc bad_schema {MakeEchoTool("test.schema", AgentScope::Observe, AgentExecution::MainLoop)};
+        bad_schema.InputSchemaJson = R"({"type":"array"})";
+        CHECK_THROWS_AS(host.RegisterTool(std::move(bad_schema), EchoHandler), AgentInterfaceException);
+    }
+
+    SECTION("RejectsUnsafeOrIncompleteConfiguration")
+    {
+        AgentHost host {AgentScope::All};
+
+        AgentHostConfig limits {MakeAgentTestConfig()};
+        limits.MaxQueuedOperations = 0;
+        CHECK_THROWS_AS(host.Start(limits), AgentInterfaceException);
+
+        AgentHostConfig remote {MakeAgentTestConfig()};
+        remote.Host = "0.0.0.0";
+        CHECK_THROWS_AS(host.Start(remote), AgentInterfaceException);
+
+        AgentHostConfig token {MakeAgentTestConfig()};
+        token.Tokens.emplace_back(AgentToken {.Label = "ops", .Secret = {}, .Scopes = AgentScope::Observe});
+        CHECK_THROWS_AS(host.Start(token), AgentInterfaceException);
+
+        AgentHostConfig no_observe {MakeAgentTestConfig()};
+        no_observe.ScopeCap = AgentScope::Control;
+        CHECK_THROWS_AS(host.Start(no_observe), AgentInterfaceException);
+
+        AgentHostConfig negative_index {MakeAgentTestConfig()};
+        negative_index.EmbeddedIndex = -1;
+        CHECK_THROWS_AS(host.Start(negative_index), AgentInterfaceException);
+
+        CHECK_FALSE(host.IsRunning());
+    }
+
+    SECTION("ConfigurationFromSettings")
+    {
+        GlobalSettings settings {false};
+        settings.SetSettingValue(SettingNames::Agent_Port, "43100");
+        settings.SetSettingValue(SettingNames::Agent_PortStride, "10");
+        settings.SetSettingValue(SettingNames::Agent_EmbeddedIndex, "2");
+        settings.SetSettingValue(SettingNames::Agent_EndpointDir, "AgentEndpoints");
+        settings.SetSettingValue(SettingNames::Agent_Scopes, "observe control");
+        settings.SetSettingValue(SettingNames::Agent_Tokens, "ops:observe,operate:sec:ret");
+
+        AgentHostConfig config {MakeAgentHostConfig(settings, "Client", "Game")};
+        CHECK(config.AppRole == "Client");
+        CHECK(config.AppName == "Game");
+        CHECK(config.EmbeddedIndex == 2);
+        CHECK(config.Port == 43120);
+        CHECK(config.ScopeCap == combine_enum(AgentScope::Observe, AgentScope::Control));
+        CHECK(config.EngineVersion == FO_ENGINE_VERSION);
+        CHECK(config.EndpointFile.find(strex("client-{}-2.json", platform::get_current_process_id_str()).str()) != string::npos);
+        REQUIRE(config.Tokens.size() == 1);
+        CHECK(config.Tokens[0].Label == "ops");
+        CHECK(config.Tokens[0].Scopes == combine_enum(AgentScope::Observe, AgentScope::Operate));
+        CHECK(config.Tokens[0].Secret == "sec:ret");
+
+        settings.SetSettingValue(SettingNames::Agent_Port, "0");
+        CHECK(MakeAgentHostConfig(settings, "Client", "Game").Port == 0);
+
+        settings.SetSettingValue(SettingNames::Agent_Port, "65530");
+        CHECK_THROWS_AS(MakeAgentHostConfig(settings, "Client", "Game"), AgentInterfaceException);
+
+        settings.SetSettingValue(SettingNames::Agent_Port, "0");
+        settings.SetSettingValue(SettingNames::Agent_Tokens, "ops-observe-secret");
+        CHECK_THROWS_AS(MakeAgentHostConfig(settings, "Client", "Game"), AgentInterfaceException);
+    }
+
+    SECTION("ScriptDescriptors")
+    {
+        AgentToolDesc tool {ParseAgentToolDesc("lf.act", R"({"title":"Act","group":"lf","scope":"control","readOnly":false,"supportsDryRun":true,"inputSchema":{"type":"object","required":["type"]}})", AgentExecution::MainLoop)};
+        CHECK(tool.Name == "lf.act");
+        CHECK(tool.Title == "Act");
+        CHECK(tool.Group == "lf");
+        CHECK(tool.Scope == AgentScope::Control);
+        CHECK(tool.Execution == AgentExecution::MainLoop);
+        CHECK(tool.SupportsDryRun);
+        CHECK(nlohmann::json::parse(tool.InputSchemaJson)["required"] == nlohmann::json {"type"});
+
+        CHECK(ParseAgentToolDesc("lf.empty", "", AgentExecution::MainLoop).Scope == AgentScope::Observe);
+        CHECK_THROWS_AS(ParseAgentToolDesc("lf.bad", R"({"scop":"control"})", AgentExecution::MainLoop), AgentInterfaceException);
+        CHECK_THROWS_AS(ParseAgentToolDesc("lf.bad", R"({"scope":"observe,control"})", AgentExecution::MainLoop), AgentInterfaceException);
+        CHECK_THROWS_AS(ParseAgentToolDesc("lf.bad", R"({"readOnly":"yes"})", AgentExecution::MainLoop), AgentInterfaceException);
+        CHECK_THROWS_AS(ParseAgentToolDesc("lf.bad", R"({"inputSchema":[]})", AgentExecution::MainLoop), AgentInterfaceException);
+        CHECK_THROWS_AS(ParseAgentToolDesc("lf.bad", "[]", AgentExecution::MainLoop), AgentInterfaceException);
+
+        AgentResourceDesc resource {ParseAgentResourceDesc("lf://client/observation", R"({"name":"Observation","scope":"observe"})")};
+        CHECK(resource.Uri == "lf://client/observation");
+        CHECK(resource.Name == "Observation");
+        CHECK(resource.Scope == AgentScope::Observe);
+        CHECK_THROWS_AS(ParseAgentResourceDesc("lf://client/observation", R"({"title":"Observation"})"), AgentInterfaceException);
+    }
+
+    SECTION("EphemeralPortAndEndpointFile")
+    {
+        string dir {MakeAgentTestDir("endpoint")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+        string endpoint_path {strex("{}/Agent/endpoint.json", dir).str()};
+
+        AgentHost host {AgentScope::All};
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.EndpointFile = endpoint_path;
+        config.InstanceId = "instance-1";
+        host.Start(config);
+
+        REQUIRE(host.IsRunning());
+        REQUIRE(host.GetPort() != 0);
+        CHECK_THROWS_AS(host.Start(MakeAgentTestConfig()), AgentInterfaceException);
+
+        nlohmann::json endpoint {nlohmann::json::parse(ReadAgentTestFile(endpoint_path))};
+        CHECK(endpoint["port"].get<uint16_t>() == host.GetPort());
+        CHECK(endpoint["host"] == "127.0.0.1");
+        CHECK(endpoint["appRole"] == "Test");
+        CHECK(endpoint["instanceId"] == "instance-1");
+        CHECK(endpoint["protocolVersion"].get<string>() == AgentHost::PROTOCOL_VERSION);
+        CHECK_FALSE(endpoint.contains("token"));
+
+        host.Stop();
+        CHECK_FALSE(host.IsRunning());
+        CHECK_FALSE(fs::exists(endpoint_path));
+    }
+
+    SECTION("FailedStartReleasesTheHost")
+    {
+        string dir {MakeAgentTestDir("failed_start")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+        string blocker_path {strex("{}/blocker", dir).str()};
+        REQUIRE(fs::write_file(blocker_path, "file"));
+
+        AgentHost host {AgentScope::All};
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.EndpointFile = strex("{}/endpoint.json", blocker_path).str();
+
+        CHECK_THROWS_AS(host.Start(config), AgentInterfaceException);
+        CHECK_FALSE(host.IsRunning());
+
+        // The same port binds again only if the failed start closed its listener
+        uint16_t failed_port {host.GetPort()};
+        REQUIRE(failed_port != 0);
+
+        AgentHostConfig retry {MakeAgentTestConfig()};
+        retry.Port = failed_port;
+        host.Start(retry);
+
+        CHECK(host.IsRunning());
+        CHECK(host.GetPort() == failed_port);
+
+        host.Stop();
+        CHECK_FALSE(host.IsRunning());
+    }
+}
+
+TEST_CASE("AgentHostProtocol")
+{
+    SECTION("InitializeIsRequiredAndReportsIdentity")
+    {
+        AgentHost host {combine_enum(AgentScope::Observe, AgentScope::Control)};
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.InstanceId = "identity";
+        config.EngineVersion = "1.2.3";
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        CHECK(GetAgentTestErrorCode(client.Call("ping", nlohmann::json::object())) == -32001);
+        CHECK(GetAgentTestErrorCode(client.Call("initialize", {{"protocolVersion", "fonline-agent/0"}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.CallLine("{not json")) == -32700);
+        CHECK(GetAgentTestErrorCode(client.CallLine(R"({"jsonrpc":"1.0","id":1,"method":"ping"})")) == -32600);
+
+        nlohmann::json initialized {GetAgentTestResult(client.Initialize())};
+        CHECK(initialized["protocolVersion"].get<string>() == AgentHost::PROTOCOL_VERSION);
+        CHECK(initialized["app"]["instanceId"] == "identity");
+        CHECK(initialized["app"]["engineVersion"] == "1.2.3");
+        CHECK(initialized["grantedScopes"] == nlohmann::json {"observe", "control"});
+        CHECK(initialized["tokenLabel"] == "loopback");
+
+        CHECK(GetAgentTestResult(client.Call("ping", nlohmann::json::object()))["ok"] == true);
+        CHECK(GetAgentTestResult(client.Call("status", nlohmann::json::object()))["running"] == true);
+        CHECK(GetAgentTestErrorCode(client.Call("observe", nlohmann::json::object())) == -32601);
+
+        nlohmann::json info {GetAgentTestResult(client.Call("tools/call", {{"name", "app.info"}}))};
+        CHECK(info["status"] == "completed");
+        CHECK(info["success"] == true);
+        CHECK(info["result"]["appName"] == "AgentHostTest");
+        CHECK(info["result"]["buildScopeCap"] == nlohmann::json {"observe", "control"});
+    }
+
+    SECTION("TokensGrantScopesAndHideTools")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.control", AgentScope::Control, AgentExecution::Immediate), EchoHandler);
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.Tokens.emplace_back(AgentToken {.Label = "watcher", .Secret = "watch-secret", .Scopes = AgentScope::Observe});
+        config.Tokens.emplace_back(AgentToken {.Label = "player", .Secret = "play-secret", .Scopes = combine_enum(AgentScope::Observe, AgentScope::Control)});
+        host.Start(config);
+
+        AgentTestClient anonymous {host.GetPort()};
+        CHECK(GetAgentTestErrorCode(anonymous.Initialize()) == -32001);
+        CHECK(GetAgentTestErrorCode(anonymous.Initialize("wrong")) == -32001);
+        CHECK(GetAgentTestErrorCode(anonymous.Call("tools/list", nlohmann::json::object())) == -32001);
+
+        AgentTestClient watcher {host.GetPort()};
+        CHECK(GetAgentTestResult(watcher.Initialize("watch-secret"))["tokenLabel"] == "watcher");
+        vector<string> watcher_tools {ListToolNames(GetAgentTestResult(watcher.Call("tools/list", nlohmann::json::object())))};
+        CHECK(std::ranges::find(watcher_tools, "app.info") != watcher_tools.end());
+        CHECK(std::ranges::find(watcher_tools, "test.control") == watcher_tools.end());
+        CHECK(GetAgentTestErrorCode(watcher.Call("tools/call", {{"name", "test.control"}, {"arguments", {{"text", "hi"}}}})) == -32003);
+
+        AgentTestClient player {host.GetPort()};
+        CHECK(GetAgentTestResult(player.Initialize("play-secret"))["grantedScopes"] == nlohmann::json {"observe", "control"});
+        CHECK(GetAgentTestResult(player.Call("tools/call", {{"name", "test.control"}, {"arguments", {{"text", "hi"}}}}))["result"]["text"] == "hi");
+
+        AgentTestClient narrowed {host.GetPort()};
+        CHECK(GetAgentTestResult(narrowed.Initialize("play-secret", {"observe"}))["grantedScopes"] == nlohmann::json {"observe"});
+        CHECK(GetAgentTestErrorCode(narrowed.Call("tools/call", {{"name", "test.control"}, {"arguments", {{"text", "hi"}}}})) == -32003);
+
+        CHECK(ListToolNames(GetAgentTestResult(player.Call("tools/list", {{"group", "test"}}))) == vector<string> {"test.control"});
+    }
+
+    SECTION("RuntimeCapNarrowsBuildCap")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.develop", AgentScope::Develop, AgentExecution::Immediate), EchoHandler);
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.ScopeCap = combine_enum(AgentScope::Observe, AgentScope::Control);
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        CHECK(GetAgentTestResult(client.Initialize())["grantedScopes"] == nlohmann::json {"observe", "control"});
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.develop"}, {"arguments", {{"text", "hi"}}}})) == -32003);
+    }
+
+    SECTION("ArgumentsFollowTheInputSchema")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.echo", AgentScope::Observe, AgentExecution::Immediate), EchoHandler);
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", 5}}}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", "hi"}, {"extra", 1}}}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", "hi"}, {"count", -1}}}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", "a very long text value"}}}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", "text"}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.missing"}})) == -32004);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", "hi"}}}, {"dryRun", true}})) == -32602);
+
+        nlohmann::json echo {GetAgentTestResult(client.Call("tools/call", {{"name", "test.echo"}, {"arguments", {{"text", "hi"}, {"count", 3}}}}))};
+        CHECK(echo["result"]["count"] == 3);
+    }
+
+    SECTION("OversizedRequestClosesTheConnection")
+    {
+        AgentHost host {AgentScope::All};
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        client.Send(string(numeric_cast<size_t>(AgentHost::MAX_LINE_BYTES) + 16, 'x'));
+
+        optional<string> response {client.ReadLine()};
+        REQUIRE(response.has_value());
+        CHECK(GetAgentTestErrorCode(nlohmann::json::parse(*response)) == -32600);
+        CHECK_FALSE(client.ReadLine().has_value());
+    }
+
+    SECTION("ConnectionLimitIsEnforced")
+    {
+        AgentHost host {AgentScope::All};
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.MaxConnections = 1;
+        host.Start(config);
+
+        AgentTestClient first {host.GetPort()};
+        GetAgentTestResult(first.Initialize());
+
+        AgentTestClient second {host.GetPort()};
+        optional<string> rejection {second.ReadLine()};
+        REQUIRE(rejection.has_value());
+        CHECK(GetAgentTestErrorCode(nlohmann::json::parse(*rejection)) == -32002);
+
+        CHECK(GetAgentTestResult(first.Call("ping", nlohmann::json::object()))["ok"] == true);
+    }
+}
+
+TEST_CASE("AgentHostOperations")
+{
+    SECTION("MainLoopToolsRunOnlyInDispatch")
+    {
+        AgentHost host {AgentScope::All};
+        std::atomic_int calls {};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), [&calls](const AgentCall& call) -> optional<AgentToolResult> {
+            calls++;
+            return EchoHandler(call);
+        });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "test.loop"}, {"arguments", {{"text", "loop"}}}, {"waitMs", 0}}))};
+        CHECK(queued["status"] == "queued");
+        CHECK(calls == 0);
+
+        uint64_t operation_id {queued["operationId"].get<uint64_t>()};
+        host.DispatchMainLoop();
+        CHECK(calls == 1);
+
+        nlohmann::json completed {GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}))};
+        CHECK(completed["status"] == "completed");
+        CHECK(completed["result"]["text"] == "loop");
+
+        nlohmann::json events {GetAgentTestResult(client.Call("events/read", {{"topics", {"operation"}}}))};
+        REQUIRE(events["events"].size() == 1);
+        CHECK(events["events"][0]["topic"] == "operation.completed");
+        CHECK(events["events"][0]["data"]["operationId"] == operation_id);
+        CHECK(GetAgentTestErrorCode(client.Call("operations/get", {{"operationId", 999}})) == -32004);
+    }
+
+    SECTION("CallWaitsForTheMainLoop")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), EchoHandler);
+        host.Start(MakeAgentTestConfig());
+
+        std::atomic_bool stop_loop {};
+        thread loop {run_thread("AgentTestLoop", [&host, &stop_loop] {
+            while (!stop_loop) {
+                host.DispatchMainLoop();
+                coarse_sleep(std::chrono::milliseconds(5));
+            }
+        })};
+        auto join_loop {scope_exit([&]() noexcept {
+            stop_loop = true;
+            safe_call([&loop] { loop.join(); });
+        })};
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json completed {GetAgentTestResult(client.Call("tools/call", {{"name", "test.loop"}, {"arguments", {{"text", "wait"}}}}))};
+        CHECK(completed["status"] == "completed");
+        CHECK(completed["result"]["text"] == "wait");
+    }
+
+    SECTION("WakeupSignalsMainLoopWorkOnly")
+    {
+        AgentHost host {AgentScope::All};
+        std::atomic_int wakeups {};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), EchoHandler);
+        host.RegisterTool(MakeEchoTool("test.now", AgentScope::Observe, AgentExecution::Immediate), EchoHandler);
+        host.SetMainLoopWakeup([&wakeups] { wakeups++; });
+        host.Start(MakeAgentTestConfig());
+
+        CHECK_THROWS_AS(host.SetMainLoopWakeup([] { }), AgentInterfaceException);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json immediate {GetAgentTestResult(client.Call("tools/call", {{"name", "test.now"}, {"arguments", {{"text", "now"}}}}))};
+        CHECK(immediate["status"] == "completed");
+        CHECK(wakeups == 0);
+
+        nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "test.loop"}, {"arguments", {{"text", "loop"}}}, {"waitMs", 0}}))};
+        CHECK(queued["status"] == "queued");
+        CHECK(wakeups == 1);
+
+        host.DispatchMainLoop();
+
+        nlohmann::json completed {GetAgentTestResult(client.Call("operations/get", {{"operationId", queued["operationId"]}}))};
+        CHECK(completed["status"] == "completed");
+    }
+
+    SECTION("WorkerToolsRunWithoutTheMainLoop")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.worker", AgentScope::Develop, AgentExecution::Worker), EchoHandler);
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json completed {GetAgentTestResult(client.Call("tools/call", {{"name", "test.worker"}, {"arguments", {{"text", "work"}}}}))};
+        CHECK(completed["status"] == "completed");
+        CHECK(completed["result"]["text"] == "work");
+    }
+
+    SECTION("AsyncHandlersCompleteLater")
+    {
+        AgentHost host {AgentScope::All};
+        std::atomic<uint64_t> pending_id {};
+        host.RegisterTool(MakeEchoTool("test.async", AgentScope::Control, AgentExecution::MainLoop), [&host, &pending_id](const AgentCall& call) -> optional<AgentToolResult> {
+            pending_id = call.OperationId;
+            host.ReportProgress(call.OperationId, 0.5, "half");
+            return std::nullopt;
+        });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "test.async"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}}))};
+        host.DispatchMainLoop();
+
+        uint64_t operation_id {queued["operationId"].get<uint64_t>()};
+        REQUIRE(pending_id == operation_id);
+
+        nlohmann::json running {GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}))};
+        CHECK(running["status"] == "running");
+        CHECK(running["progress"] == 0.5);
+        CHECK(running["message"] == "half");
+        CHECK_FALSE(host.IsCancelRequested(operation_id));
+
+        CHECK(GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}))["cancelRequested"] == true);
+        CHECK(host.IsCancelRequested(operation_id));
+
+        host.CompleteOperation(operation_id, AgentToolResult {.Success = false, .ResultJson = {}, .Error = "stopped on request"});
+
+        nlohmann::json failed {GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}))};
+        CHECK(failed["status"] == "failed");
+        CHECK(failed["error"] == "stopped on request");
+
+        CHECK_THROWS_AS(host.CompleteOperation(operation_id, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
+        CHECK_THROWS_AS(host.CompleteOperation(operation_id + 100, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
+    }
+
+    SECTION("QueuedOperationsCanBeCancelled")
+    {
+        AgentHost host {AgentScope::All};
+        std::atomic_int calls {};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), [&calls](const AgentCall& call) -> optional<AgentToolResult> {
+            calls++;
+            return EchoHandler(call);
+        });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        uint64_t operation_id {GetAgentTestResult(client.Call("tools/call", {{"name", "test.loop"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}}))["operationId"].get<uint64_t>()};
+        CHECK(GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}))["status"] == "cancelled");
+
+        host.DispatchMainLoop();
+        CHECK(calls == 0);
+    }
+
+    SECTION("QueueLimitRejectsCalls")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), EchoHandler);
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.MaxQueuedOperations = 2;
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json params {{"name", "test.loop"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}};
+        GetAgentTestResult(client.Call("tools/call", params));
+        GetAgentTestResult(client.Call("tools/call", params));
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", params)) == -32002);
+
+        host.DispatchMainLoop();
+        CHECK(GetAgentTestResult(client.Call("tools/call", params))["status"] == "queued");
+    }
+
+    SECTION("HandlerFailuresReachThePeerAndTheLoop")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.throw", AgentScope::Control, AgentExecution::MainLoop), [](const AgentCall&) -> optional<AgentToolResult> { throw GenericException("Handler failure"); });
+        host.RegisterTool(MakeEchoTool("test.invalid", AgentScope::Control, AgentExecution::Immediate), [](const AgentCall&) -> optional<AgentToolResult> { return AgentToolResult {.Success = true, .ResultJson = "{broken", .Error = {}}; });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        uint64_t operation_id {GetAgentTestResult(client.Call("tools/call", {{"name", "test.throw"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}}))["operationId"].get<uint64_t>()};
+        CHECK_THROWS_AS(host.DispatchMainLoop(), GenericException);
+
+        nlohmann::json failed {GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}))};
+        CHECK(failed["status"] == "failed");
+        CHECK(failed["error"].get<string>().find("Handler failure") != string::npos);
+
+        nlohmann::json invalid {GetAgentTestResult(client.Call("tools/call", {{"name", "test.invalid"}, {"arguments", {{"text", "x"}}}}))};
+        CHECK(invalid["status"] == "failed");
+        CHECK(invalid["error"] == "Tool result is not valid JSON");
+    }
+
+    SECTION("StopFailsUnfinishedOperations")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.loop", AgentScope::Control, AgentExecution::MainLoop), EchoHandler);
+        host.Start(MakeAgentTestConfig());
+
+        uint64_t operation_id {};
+
+        {
+            AgentTestClient client {host.GetPort()};
+            GetAgentTestResult(client.Initialize());
+            operation_id = GetAgentTestResult(client.Call("tools/call", {{"name", "test.loop"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}}))["operationId"].get<uint64_t>();
+        }
+
+        host.Stop();
+        CHECK(host.IsCancelRequested(operation_id));
+        CHECK_NOTHROW(host.CompleteOperation(operation_id, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}));
+    }
+}
+
+TEST_CASE("AgentHostAudit")
+{
+    SECTION("OperateCallsNeedReasonsAndLeaveRecords")
+    {
+        string dir {MakeAgentTestDir("audit")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+        string audit_path {strex("{}/agent-audit.jsonl", dir).str()};
+
+        AgentHost host {combine_enum(AgentScope::Observe, AgentScope::Operate)};
+        AgentToolDesc desc {};
+        desc.Name = "test.announce";
+        desc.Scope = AgentScope::Operate;
+        desc.Execution = AgentExecution::Immediate;
+        desc.Destructive = true;
+        desc.SupportsDryRun = true;
+        desc.InputSchemaJson = R"({"type":"object","properties":{"text":{"type":"string"},"apiToken":{"type":"string"}},"required":["text"]})";
+        bool last_dry_run {};
+        host.RegisterTool(std::move(desc), [&last_dry_run](const AgentCall& call) -> optional<AgentToolResult> {
+            last_dry_run = call.DryRun;
+            return AgentToolResult {.Success = true, .ResultJson = R"({"sent":true})", .Error = {}};
+        });
+
+        vector<string> hook_records {};
+        std::atomic_int wakeups {};
+        host.SetAuditHandler([&hook_records](string_view record) { hook_records.emplace_back(record); });
+        host.SetMainLoopWakeup([&wakeups] { wakeups++; });
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.AuditFile = audit_path;
+        config.AuditEveryCall = true;
+        config.Tokens.emplace_back(AgentToken {.Label = "ops-agent", .Secret = "ops-secret", .Scopes = combine_enum(AgentScope::Observe, AgentScope::Operate)});
+        config.Tokens.emplace_back(AgentToken {.Label = "watcher", .Secret = "watch-secret", .Scopes = AgentScope::Observe});
+        host.Start(config);
+
+        AgentTestClient ops {host.GetPort()};
+        GetAgentTestResult(ops.Initialize("ops-secret"));
+
+        nlohmann::json arguments {{"text", "Restart soon"}, {"apiToken", "hidden-value"}};
+        CHECK(GetAgentTestErrorCode(ops.Call("tools/call", {{"name", "test.announce"}, {"arguments", arguments}})) == -32602);
+
+        nlohmann::json actor {{"kind", "ops-card"}, {"id", "card-1"}};
+        nlohmann::json sent {GetAgentTestResult(ops.Call("tools/call", {{"name", "test.announce"}, {"arguments", arguments}, {"actor", actor}, {"reason", "Planned restart"}, {"dryRun", true}}))};
+        CHECK(sent["status"] == "completed");
+        CHECK(last_dry_run);
+
+        GetAgentTestResult(ops.Call("tools/call", {{"name", "app.status"}}));
+
+        vector<nlohmann::json> records {};
+        string audit_text {ReadAgentTestFile(audit_path)};
+
+        for (string_view rest {audit_text}; !rest.empty();) {
+            size_t line_end {rest.find('\n')};
+            REQUIRE(line_end != string_view::npos);
+            records.emplace_back(nlohmann::json::parse(rest.substr(0, line_end)));
+            rest = rest.substr(line_end + 1);
+        }
+
+        REQUIRE(records.size() == 4);
+        CHECK(records[0]["type"] == "call");
+        CHECK(records[0]["tool"] == "test.announce");
+        CHECK(records[0]["token"] == "ops-agent");
+        CHECK(records[0]["actor"] == actor);
+        CHECK(records[0]["reason"] == "Planned restart");
+        CHECK(records[0]["dryRun"] == true);
+        CHECK(records[0]["arguments"]["text"] == "Restart soon");
+        CHECK(records[0]["arguments"]["apiToken"] == "***");
+        CHECK(audit_text.find("hidden-value") == string::npos);
+        CHECK(records[1]["type"] == "result");
+        CHECK(records[1]["status"] == "completed");
+        CHECK(records[2]["tool"] == "app.status");
+
+        // Every record waiting for the project hook asks the owner for a main-loop pass
+        CHECK(hook_records.empty());
+        CHECK(wakeups == 4);
+        host.DispatchMainLoop();
+        CHECK(hook_records.size() == 4);
+
+        nlohmann::json ops_events {GetAgentTestResult(ops.Call("events/read", {{"topics", {"app.audit"}}}))};
+        CHECK(ops_events["events"].size() == 4);
+
+        AgentTestClient watcher {host.GetPort()};
+        GetAgentTestResult(watcher.Initialize("watch-secret"));
+        nlohmann::json watcher_events {GetAgentTestResult(watcher.Call("events/read", {{"topics", {"app.audit"}}}))};
+        CHECK(watcher_events["events"].empty());
+    }
+
+    SECTION("AuditFailureCancelsTheCall")
+    {
+        string dir {MakeAgentTestDir("audit_fail")};
+        auto cleanup {scope_exit([&dir]() noexcept { (void)fs::remove_dir_tree(dir); })};
+
+        AgentHost host {AgentScope::All};
+        std::atomic_int calls {};
+        host.RegisterTool(MakeEchoTool("test.develop", AgentScope::Develop, AgentExecution::Immediate), [&calls](const AgentCall& call) -> optional<AgentToolResult> {
+            calls++;
+            return EchoHandler(call);
+        });
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.AuditFile = strex("{}/missing/agent-audit.jsonl", dir).str();
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.develop"}, {"arguments", {{"text", "x"}}}})) == -32005);
+        CHECK(calls == 0);
+
+        // Observe calls are not audited unless the host audits every call
+        CHECK(GetAgentTestResult(client.Call("tools/call", {{"name", "app.status"}}))["status"] == "completed");
+    }
+}
+
+TEST_CASE("AgentHostResourcesAndEvents")
+{
+    SECTION("PublishedResourcesAreReadable")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterResource(AgentResourceDesc {.Uri = "fo://test/state", .Name = "State", .Description = "Test state", .Scope = AgentScope::Observe});
+        host.RegisterResource(AgentResourceDesc {.Uri = "fo://test/secret", .Name = "Secret", .Description = "Develop only", .Scope = AgentScope::Develop});
+        CHECK_THROWS_AS(host.RegisterResource(AgentResourceDesc {.Uri = "no-scheme", .Name = {}, .Description = {}, .Scope = AgentScope::Observe}), AgentInterfaceException);
+        CHECK_THROWS_AS(host.PublishResource("fo://test/unknown", "{}"), AgentInterfaceException);
+        CHECK_THROWS_AS(host.PublishResource("fo://test/state", "{broken"), AgentInterfaceException);
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.Tokens.emplace_back(AgentToken {.Label = "watcher", .Secret = "watch-secret", .Scopes = AgentScope::Observe});
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize("watch-secret"));
+
+        nlohmann::json empty {GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}}))};
+        CHECK(empty["seq"] == 0);
+        CHECK(empty["json"].is_null());
+
+        host.PublishResource("fo://test/state", "{\n  \"hp\": 5\n}");
+        nlohmann::json state {GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}}))};
+        CHECK(state["seq"] == 1);
+        CHECK(state["json"]["hp"] == 5);
+        CHECK(state["mimeType"] == "application/json");
+
+        nlohmann::json listed {GetAgentTestResult(client.Call("resources/list", nlohmann::json::object()))};
+        REQUIRE(listed["resources"].size() == 1);
+        CHECK(listed["resources"][0]["uri"] == "fo://test/state");
+        CHECK(GetAgentTestErrorCode(client.Call("resources/read", {{"uri", "fo://test/secret"}})) == -32004);
+    }
+
+    SECTION("EventsSupportCursorsFiltersAndLongPoll")
+    {
+        AgentHost host {AgentScope::All};
+        CHECK_THROWS_AS(host.PushEvent("bad topic", "{}"), AgentInterfaceException);
+        CHECK_THROWS_AS(host.PushEvent("game.test", "{broken"), AgentInterfaceException);
+
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.MaxEvents = 4;
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        host.PushEvent("game.first", R"({"n":1})");
+        host.PushEvent("other.event", R"({"n":2})");
+        host.PushEvent("game.second", R"({"n":3})");
+
+        nlohmann::json game {GetAgentTestResult(client.Call("events/read", {{"topics", {"game"}}}))};
+        REQUIRE(game["events"].size() == 2);
+        CHECK(game["events"][0]["data"]["n"] == 1);
+        CHECK(game["events"][1]["topic"] == "game.second");
+
+        uint64_t latest {game["latestSeq"].get<uint64_t>()};
+        nlohmann::json limited {GetAgentTestResult(client.Call("events/read", {{"afterSeq", 0}, {"limit", 1}}))};
+        CHECK(limited["events"].size() == 1);
+
+        host.PushEvent("game.third", R"({"n":4})");
+        host.PushEvent("game.fourth", R"({"n":5})");
+        nlohmann::json trimmed {GetAgentTestResult(client.Call("events/read", nlohmann::json::object()))};
+        CHECK(trimmed["events"].size() == 4);
+        CHECK(trimmed["oldestSeq"].get<uint64_t>() > 1);
+
+        thread pusher {run_thread("AgentTestPusher", [&host] {
+            coarse_sleep(std::chrono::milliseconds(200));
+            host.PushEvent("game.late", R"({"n":6})");
+        })};
+        auto join_pusher {scope_exit([&pusher]() noexcept { safe_call([&pusher] { pusher.join(); }); })};
+
+        nanotime start {nanotime::now()};
+        nlohmann::json waited {GetAgentTestResult(client.Call("events/read", {{"afterSeq", latest + 2}, {"topics", {"game.late"}}, {"waitMs", 5000}}))};
+        REQUIRE(waited["events"].size() == 1);
+        CHECK(waited["events"][0]["data"]["n"] == 6);
+        CHECK((nanotime::now() - start) < AGENT_TEST_TIMEOUT);
+
+        nlohmann::json timed_out {GetAgentTestResult(client.Call("events/read", {{"afterSeq", waited["latestSeq"]}, {"waitMs", 100}}))};
+        CHECK(timed_out["events"].empty());
+    }
+
+    SECTION("ReadinessIsReported")
+    {
+        AgentHost host {AgentScope::All};
+        host.Start(MakeAgentTestConfig());
+        host.SetReady(true, "map loaded");
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json status {GetAgentTestResult(client.Call("tools/call", {{"name", "app.status"}}))["result"]};
+        CHECK(status["ready"] == true);
+        CHECK(status["readyDetail"] == "map loaded");
+
+        nlohmann::json lifecycle {GetAgentTestResult(client.Call("events/read", {{"topics", {"app.lifecycle"}}}))};
+        REQUIRE(lifecycle["events"].size() == 2);
+        CHECK(lifecycle["events"][0]["data"]["state"] == "started");
+        CHECK(lifecycle["events"][1]["data"]["state"] == "ready");
+    }
+}
+
+FO_END_NAMESPACE
+
+#endif

@@ -66,15 +66,15 @@
       "description": "Run ordered multi-process gameplay smoke scenarios with readiness, marker, deadline, cleanup, and JSON-report contracts."
     },
     {
-      "id": "helper-cli.ai-control-client",
-      "name": "AiControl protocol client",
-      "source": "BuildTools/ai_control_client.py",
+      "id": "helper-cli.agent-client",
+      "name": "Agent protocol client",
+      "source": "BuildTools/agent_client.py",
       "factory": "create_parser",
-      "program": "ai_control_client.py",
+      "program": "agent_client.py",
       "owner": "tooling",
       "audiences": ["game-developer", "engine-contributor", "tool-developer", "ci-maintainer"],
-      "invocation_owner": "embedding-project AI adapters, protocol smoke tests, and direct developer diagnostics",
-      "description": "Call an Engine-compatible project AiControl bridge through the versioned NDJSON/TCP envelope without exposing shared tokens on the command line."
+      "invocation_owner": "embedding-project automation, the agent MCP gateway, protocol smoke tests, and direct developer diagnostics",
+      "description": "Discover agent hosts and call their tools, operations, resources, and events through the versioned NDJSON JSON-RPC protocol without exposing tokens on the command line."
     },
     {
       "id": "helper-cli.format-content",
@@ -110,15 +110,15 @@
       "description": "Require a MigrationRule for every removed or renamed prototype, property and enum value and refuse reuse of retired identifiers against a committed manifest."
     },
     {
-      "id": "helper-cli.ai-control-mcp",
-      "name": "AiControl MCP adapter",
-      "source": "BuildTools/ai_control_mcp/cli.py",
+      "id": "helper-cli.agent-mcp",
+      "name": "Agent MCP gateway",
+      "source": "BuildTools/agent_mcp/cli.py",
       "factory": "create_parser",
-      "program": "ai_control_mcp",
+      "program": "agent_mcp",
       "owner": "tooling",
       "audiences": ["game-developer", "tool-developer", "ci-maintainer"],
-      "invocation_owner": "embedding-project MCP client configurations, project tool modules, and AI playtest runners",
-      "description": "Serve an AiControl bridge to an MCP client over stdio with generic protocol, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped."
+      "invocation_owner": "embedding-project MCP client configurations, project tool modules, operations sessions, and AI playtest runners",
+      "description": "Serve agent hosts to an MCP client over stdio with one generated tool per application tool, operation, event, resource, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped."
     },
     {
       "id": "helper-cli.windows7-import-check",

@@ -202,10 +202,10 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-35184e9731"></a>
-- [`entry-helper-cli-ai-control-client-35184e9731`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-35184e9731)
+<a id="entry-helper-cli-agent-client-a9efd3483a"></a>
+- [`entry-helper-cli-agent-client-a9efd3483a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-a9efd3483a)
 
-## AiControl protocol client
+## Agent protocol client
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
@@ -213,98 +213,176 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-argument-host-0554537b33"></a>
-- [`entry-helper-cli-ai-control-client-argument-host-0554537b33`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-argument-host-0554537b33)
+<a id="entry-helper-cli-agent-client-argument-endpoint-file-45885bce5a"></a>
+- [`entry-helper-cli-agent-client-argument-endpoint-file-45885bce5a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-endpoint-file-45885bce5a)
 
-<a id="entry-helper-cli-ai-control-client-argument-port-fb6c2c628e"></a>
-- [`entry-helper-cli-ai-control-client-argument-port-fb6c2c628e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-argument-port-fb6c2c628e)
+<a id="entry-helper-cli-agent-client-argument-endpoint-dir-79d12477f5"></a>
+- [`entry-helper-cli-agent-client-argument-endpoint-dir-79d12477f5`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-endpoint-dir-79d12477f5)
 
-<a id="entry-helper-cli-ai-control-client-argument-timeout-3a4b9b5c1e"></a>
-- [`entry-helper-cli-ai-control-client-argument-timeout-3a4b9b5c1e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-argument-timeout-3a4b9b5c1e)
+<a id="entry-helper-cli-agent-client-argument-host-ef5ca50c36"></a>
+- [`entry-helper-cli-agent-client-argument-host-ef5ca50c36`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-host-ef5ca50c36)
 
-<a id="entry-helper-cli-ai-control-client-argument-token-env-4a7ef4dfd5"></a>
-- [`entry-helper-cli-ai-control-client-argument-token-env-4a7ef4dfd5`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-argument-token-env-4a7ef4dfd5)
+<a id="entry-helper-cli-agent-client-argument-port-0b5a6c9140"></a>
+- [`entry-helper-cli-agent-client-argument-port-0b5a6c9140`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-port-0b5a6c9140)
 
-<a id="entry-helper-cli-ai-control-client-argument-allow-remote-0d33b73a66"></a>
-- [`entry-helper-cli-ai-control-client-argument-allow-remote-0d33b73a66`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-argument-allow-remote-0d33b73a66)
+<a id="entry-helper-cli-agent-client-argument-role-699e075d17"></a>
+- [`entry-helper-cli-agent-client-argument-role-699e075d17`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-role-699e075d17)
+
+<a id="entry-helper-cli-agent-client-argument-pid-67f06e8f9f"></a>
+- [`entry-helper-cli-agent-client-argument-pid-67f06e8f9f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-pid-67f06e8f9f)
+
+<a id="entry-helper-cli-agent-client-argument-embedded-index-b4e607cfb3"></a>
+- [`entry-helper-cli-agent-client-argument-embedded-index-b4e607cfb3`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-embedded-index-b4e607cfb3)
+
+<a id="entry-helper-cli-agent-client-argument-include-stale-1fa25d0da2"></a>
+- [`entry-helper-cli-agent-client-argument-include-stale-1fa25d0da2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-include-stale-1fa25d0da2)
+
+<a id="entry-helper-cli-agent-client-argument-timeout-804d4df9d8"></a>
+- [`entry-helper-cli-agent-client-argument-timeout-804d4df9d8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-timeout-804d4df9d8)
+
+<a id="entry-helper-cli-agent-client-argument-token-env-e67faf4cff"></a>
+- [`entry-helper-cli-agent-client-argument-token-env-e67faf4cff`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-token-env-e67faf4cff)
+
+<a id="entry-helper-cli-agent-client-argument-scopes-9d62d86c32"></a>
+- [`entry-helper-cli-agent-client-argument-scopes-9d62d86c32`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-scopes-9d62d86c32)
+
+<a id="entry-helper-cli-agent-client-argument-allow-remote-8388db4d80"></a>
+- [`entry-helper-cli-agent-client-argument-allow-remote-8388db4d80`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-allow-remote-8388db4d80)
+
+<a id="entry-helper-cli-agent-client-argument-pretty-b11865713e"></a>
+- [`entry-helper-cli-agent-client-argument-pretty-b11865713e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-argument-pretty-b11865713e)
 
 ### Exact top-level `--help` output
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-command-ping-2a253f06de"></a>
-- [`entry-helper-cli-ai-control-client-command-ping-2a253f06de`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-ping-2a253f06de)
+<a id="entry-helper-cli-agent-client-command-endpoints-611a0afa4e"></a>
+- [`entry-helper-cli-agent-client-command-endpoints-611a0afa4e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-endpoints-611a0afa4e)
+
+### `endpoints`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-info-e762ef8deb"></a>
+- [`entry-helper-cli-agent-client-command-info-e762ef8deb`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-info-e762ef8deb)
+
+### `info`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-ping-19b64997b2"></a>
+- [`entry-helper-cli-agent-client-command-ping-19b64997b2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-ping-19b64997b2)
 
 ### `ping`
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-command-status-71ec51cb72"></a>
-- [`entry-helper-cli-ai-control-client-command-status-71ec51cb72`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-status-71ec51cb72)
+<a id="entry-helper-cli-agent-client-command-status-c8d39a7083"></a>
+- [`entry-helper-cli-agent-client-command-status-c8d39a7083`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-status-c8d39a7083)
 
 ### `status`
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-command-observe-38177f229e"></a>
-- [`entry-helper-cli-ai-control-client-command-observe-38177f229e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-observe-38177f229e)
+<a id="entry-helper-cli-agent-client-command-tools-edd7e31d6c"></a>
+- [`entry-helper-cli-agent-client-command-tools-edd7e31d6c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-tools-edd7e31d6c)
 
-### `observe`
+### `tools`
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-command-events-e9dd1890b0"></a>
-- [`entry-helper-cli-ai-control-client-command-events-e9dd1890b0`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-events-e9dd1890b0)
+<a id="entry-helper-cli-agent-client-command-tools-argument-group-217c5ed363"></a>
+- [`entry-helper-cli-agent-client-command-tools-argument-group-217c5ed363`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-tools-argument-group-217c5ed363)
+
+<a id="entry-helper-cli-agent-client-command-call-86e132f7b1"></a>
+- [`entry-helper-cli-agent-client-command-call-86e132f7b1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-86e132f7b1)
+
+### `call`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-call-argument-name-d6c25068a6"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-name-d6c25068a6`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-name-d6c25068a6)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-arguments-2844babf68"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-arguments-2844babf68`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-arguments-2844babf68)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-arguments-file-f2c0e10326"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-arguments-file-f2c0e10326`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-arguments-file-f2c0e10326)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-actor-10200eb99d"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-actor-10200eb99d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-actor-10200eb99d)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-reason-9aeeaada7e"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-reason-9aeeaada7e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-reason-9aeeaada7e)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-dry-run-8e8c44b5f1"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-dry-run-8e8c44b5f1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-dry-run-8e8c44b5f1)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-wait-ms-d69341deab"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-wait-ms-d69341deab`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-wait-ms-d69341deab)
+
+<a id="entry-helper-cli-agent-client-command-call-argument-wait-e89703dc16"></a>
+- [`entry-helper-cli-agent-client-command-call-argument-wait-e89703dc16`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-call-argument-wait-e89703dc16)
+
+<a id="entry-helper-cli-agent-client-command-operation-018c8a4c44"></a>
+- [`entry-helper-cli-agent-client-command-operation-018c8a4c44`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-operation-018c8a4c44)
+
+### `operation`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-operation-argument-operation-id-ac8c419297"></a>
+- [`entry-helper-cli-agent-client-command-operation-argument-operation-id-ac8c419297`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-operation-argument-operation-id-ac8c419297)
+
+<a id="entry-helper-cli-agent-client-command-operation-argument-wait-ms-4190314df6"></a>
+- [`entry-helper-cli-agent-client-command-operation-argument-wait-ms-4190314df6`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-operation-argument-wait-ms-4190314df6)
+
+<a id="entry-helper-cli-agent-client-command-cancel-e45cb67db7"></a>
+- [`entry-helper-cli-agent-client-command-cancel-e45cb67db7`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-cancel-e45cb67db7)
+
+### `cancel`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-cancel-argument-operation-id-40274a2b0f"></a>
+- [`entry-helper-cli-agent-client-command-cancel-argument-operation-id-40274a2b0f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-cancel-argument-operation-id-40274a2b0f)
+
+<a id="entry-helper-cli-agent-client-command-resources-ef0e1f0f37"></a>
+- [`entry-helper-cli-agent-client-command-resources-ef0e1f0f37`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-resources-ef0e1f0f37)
+
+### `resources`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-read-3aecafc516"></a>
+- [`entry-helper-cli-agent-client-command-read-3aecafc516`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-read-3aecafc516)
+
+### `read`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-client-command-read-argument-uri-50559c27f6"></a>
+- [`entry-helper-cli-agent-client-command-read-argument-uri-50559c27f6`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-read-argument-uri-50559c27f6)
+
+<a id="entry-helper-cli-agent-client-command-events-4c79fffa3e"></a>
+- [`entry-helper-cli-agent-client-command-events-4c79fffa3e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-events-4c79fffa3e)
 
 ### `events`
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-client-command-events-argument-after-seq-f5b3920536"></a>
-- [`entry-helper-cli-ai-control-client-command-events-argument-after-seq-f5b3920536`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-events-argument-after-seq-f5b3920536)
+<a id="entry-helper-cli-agent-client-command-events-argument-after-seq-d292a1fe81"></a>
+- [`entry-helper-cli-agent-client-command-events-argument-after-seq-d292a1fe81`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-events-argument-after-seq-d292a1fe81)
 
-<a id="entry-helper-cli-ai-control-client-command-events-argument-limit-a61d74a970"></a>
-- [`entry-helper-cli-ai-control-client-command-events-argument-limit-a61d74a970`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-events-argument-limit-a61d74a970)
+<a id="entry-helper-cli-agent-client-command-events-argument-limit-27a095ed20"></a>
+- [`entry-helper-cli-agent-client-command-events-argument-limit-27a095ed20`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-events-argument-limit-27a095ed20)
 
-<a id="entry-helper-cli-ai-control-client-command-act-a8414f2a7f"></a>
-- [`entry-helper-cli-ai-control-client-command-act-a8414f2a7f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-a8414f2a7f)
+<a id="entry-helper-cli-agent-client-command-events-argument-topic-01e563a64a"></a>
+- [`entry-helper-cli-agent-client-command-events-argument-topic-01e563a64a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-events-argument-topic-01e563a64a)
 
-### `act`
-
-Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-type-30243d4b4c"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-type-30243d4b4c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-type-30243d4b4c)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-target-id-cc6d8b017b"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-target-id-cc6d8b017b`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-target-id-cc6d8b017b)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-item-id-82973c779f"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-item-id-82973c779f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-item-id-82973c779f)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-aux-id-12c9597c1d"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-aux-id-12c9597c1d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-aux-id-12c9597c1d)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-x-4507b45828"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-x-4507b45828`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-x-4507b45828)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-y-4125d48b44"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-y-4125d48b44`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-y-4125d48b44)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-screen-x-180c94f1ff"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-screen-x-180c94f1ff`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-screen-x-180c94f1ff)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-screen-y-e60dd59502"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-screen-y-e60dd59502`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-screen-y-e60dd59502)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-int-arg-d52ef6d5f8"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-int-arg-d52ef6d5f8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-int-arg-d52ef6d5f8)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-string-arg-a167eef2cd"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-string-arg-a167eef2cd`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-string-arg-a167eef2cd)
-
-<a id="entry-helper-cli-ai-control-client-command-act-argument-append-460a176550"></a>
-- [`entry-helper-cli-ai-control-client-command-act-argument-append-460a176550`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-client-command-act-argument-append-460a176550)
+<a id="entry-helper-cli-agent-client-command-events-argument-wait-ms-63c1f04ea7"></a>
+- [`entry-helper-cli-agent-client-command-events-argument-wait-ms-63c1f04ea7`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-client-command-events-argument-wait-ms-63c1f04ea7)
 
 <a id="entry-helper-cli-format-content-55dd5b4af8"></a>
 - [`entry-helper-cli-format-content-55dd5b4af8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-format-content-55dd5b4af8)
@@ -453,10 +531,10 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a>
-- [`entry-helper-cli-ai-control-mcp-f5daba9e92`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-f5daba9e92)
+<a id="entry-helper-cli-agent-mcp-179f0b7e52"></a>
+- [`entry-helper-cli-agent-mcp-179f0b7e52`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-179f0b7e52)
 
-## AiControl MCP adapter
+## Agent MCP gateway
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
@@ -464,47 +542,71 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
-<a id="entry-helper-cli-ai-control-mcp-argument-host-7b34651295"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-host-7b34651295`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-host-7b34651295)
+<a id="entry-helper-cli-agent-mcp-argument-host-b61c8b7810"></a>
+- [`entry-helper-cli-agent-mcp-argument-host-b61c8b7810`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-host-b61c8b7810)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-port-abe34ef593"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-port-abe34ef593`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-port-abe34ef593)
+<a id="entry-helper-cli-agent-mcp-argument-port-18ca71f1d0"></a>
+- [`entry-helper-cli-agent-mcp-argument-port-18ca71f1d0`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-port-18ca71f1d0)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-timeout-fb4db925fb"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-timeout-fb4db925fb`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-timeout-fb4db925fb)
+<a id="entry-helper-cli-agent-mcp-argument-endpoint-file-8c9e876386"></a>
+- [`entry-helper-cli-agent-mcp-argument-endpoint-file-8c9e876386`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-endpoint-file-8c9e876386)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-token-env-860365e381"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-token-env-860365e381`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-token-env-860365e381)
+<a id="entry-helper-cli-agent-mcp-argument-discover-43c280b603"></a>
+- [`entry-helper-cli-agent-mcp-argument-discover-43c280b603`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-discover-43c280b603)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-allow-remote-198670fb65"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-allow-remote-198670fb65`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-allow-remote-198670fb65)
+<a id="entry-helper-cli-agent-mcp-argument-timeout-b8f2254dc2"></a>
+- [`entry-helper-cli-agent-mcp-argument-timeout-b8f2254dc2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-timeout-b8f2254dc2)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-project-root-7c11b8ad5e"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-project-root-7c11b8ad5e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-project-root-7c11b8ad5e)
+<a id="entry-helper-cli-agent-mcp-argument-token-env-cd67145cb9"></a>
+- [`entry-helper-cli-agent-mcp-argument-token-env-cd67145cb9`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-token-env-cd67145cb9)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-project-module-9c91958182"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-project-module-9c91958182`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-project-module-9c91958182)
+<a id="entry-helper-cli-agent-mcp-argument-allow-remote-aa92015879"></a>
+- [`entry-helper-cli-agent-mcp-argument-allow-remote-aa92015879`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-allow-remote-aa92015879)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-module-path-88a2b91f23"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-module-path-88a2b91f23`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-module-path-88a2b91f23)
+<a id="entry-helper-cli-agent-mcp-argument-profile-f28676f0f1"></a>
+- [`entry-helper-cli-agent-mcp-argument-profile-f28676f0f1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-profile-f28676f0f1)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-launch-profile-651c076ad8"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-launch-profile-651c076ad8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-launch-profile-651c076ad8)
+<a id="entry-helper-cli-agent-mcp-argument-groups-a0421ce6fc"></a>
+- [`entry-helper-cli-agent-mcp-argument-groups-a0421ce6fc`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-groups-a0421ce6fc)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-tool-prefix-81f493735e"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-tool-prefix-81f493735e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-tool-prefix-81f493735e)
+<a id="entry-helper-cli-agent-mcp-argument-scopes-3a8985cb69"></a>
+- [`entry-helper-cli-agent-mcp-argument-scopes-3a8985cb69`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-scopes-3a8985cb69)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-server-name-fc5871ec1c"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-server-name-fc5871ec1c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-server-name-fc5871ec1c)
+<a id="entry-helper-cli-agent-mcp-argument-tool-prefix-c62d73ef6a"></a>
+- [`entry-helper-cli-agent-mcp-argument-tool-prefix-c62d73ef6a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-tool-prefix-c62d73ef6a)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-keep-processes-on-exit-f35bb54895"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-keep-processes-on-exit-f35bb54895`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-keep-processes-on-exit-f35bb54895)
+<a id="entry-helper-cli-agent-mcp-argument-app-tool-prefix-2a0d9902ae"></a>
+- [`entry-helper-cli-agent-mcp-argument-app-tool-prefix-2a0d9902ae`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-app-tool-prefix-2a0d9902ae)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-max-message-bytes-54d556734f"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-max-message-bytes-54d556734f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-max-message-bytes-54d556734f)
+<a id="entry-helper-cli-agent-mcp-argument-actor-json-8a6a921bac"></a>
+- [`entry-helper-cli-agent-mcp-argument-actor-json-8a6a921bac`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-actor-json-8a6a921bac)
 
-<a id="entry-helper-cli-ai-control-mcp-argument-list-tools-734a9df574"></a>
-- [`entry-helper-cli-ai-control-mcp-argument-list-tools-734a9df574`](../../en/reference/helper-cli/commands.md#entry-helper-cli-ai-control-mcp-argument-list-tools-734a9df574)
+<a id="entry-helper-cli-agent-mcp-argument-server-name-e6f70f9462"></a>
+- [`entry-helper-cli-agent-mcp-argument-server-name-e6f70f9462`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-server-name-e6f70f9462)
+
+<a id="entry-helper-cli-agent-mcp-argument-project-root-3715988839"></a>
+- [`entry-helper-cli-agent-mcp-argument-project-root-3715988839`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-project-root-3715988839)
+
+<a id="entry-helper-cli-agent-mcp-argument-project-module-41abb99e1c"></a>
+- [`entry-helper-cli-agent-mcp-argument-project-module-41abb99e1c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-project-module-41abb99e1c)
+
+<a id="entry-helper-cli-agent-mcp-argument-module-path-6efe274d00"></a>
+- [`entry-helper-cli-agent-mcp-argument-module-path-6efe274d00`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-module-path-6efe274d00)
+
+<a id="entry-helper-cli-agent-mcp-argument-launch-profile-95694a4584"></a>
+- [`entry-helper-cli-agent-mcp-argument-launch-profile-95694a4584`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-launch-profile-95694a4584)
+
+<a id="entry-helper-cli-agent-mcp-argument-endpoint-root-b0f4c31703"></a>
+- [`entry-helper-cli-agent-mcp-argument-endpoint-root-b0f4c31703`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-endpoint-root-b0f4c31703)
+
+<a id="entry-helper-cli-agent-mcp-argument-keep-processes-on-exit-9508828797"></a>
+- [`entry-helper-cli-agent-mcp-argument-keep-processes-on-exit-9508828797`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-keep-processes-on-exit-9508828797)
+
+<a id="entry-helper-cli-agent-mcp-argument-max-message-bytes-8f32c3f61c"></a>
+- [`entry-helper-cli-agent-mcp-argument-max-message-bytes-8f32c3f61c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-max-message-bytes-8f32c3f61c)
+
+<a id="entry-helper-cli-agent-mcp-argument-list-tools-9d0fef7697"></a>
+- [`entry-helper-cli-agent-mcp-argument-list-tools-9d0fef7697`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-mcp-argument-list-tools-9d0fef7697)
 
 ### Exact top-level `--help` output
 

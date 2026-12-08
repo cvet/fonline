@@ -19104,6 +19104,138 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-08 (version 2026.1.204-dev), sections Fixed and Migration.",
       "compatibility": "The setting value, its default and its application are unchanged; only its command-line override log line is masked.",
       "owner": "Engine settings maintainers"
+    },
+    {
+      "domain": "cmake",
+      "change_id": "cmake-change.removed.359600d7e5092132",
+      "baseline_contract_sha256": "948be2fb11a8c4ffe9cf8547d17eff3772bc271941587cdee31ce13e42957b18",
+      "current_contract_sha256": "070da95f3c2493c747e625a48985a2107d9eefc902682e59b35b1748b1da719c",
+      "classification": "breaking",
+      "rationale": "FO_AI_CONTROL compiled the client-only AiControl listener; FO_AGENT_INTERFACE_ROLES now chooses the roles and scope caps of the ADR-0007 agent host, and ADR-0002 forbids an alias.",
+      "migration": "Follow Migration record 1: replace SetOption(FO_AI_CONTROL ...) with FO_AGENT_INTERFACE_ROLES (ON corresponds to Client Mapper, OFF to an empty value) and native FO_HAVE_AI_CONTROL guards with FO_HAVE_AGENT_<ROLE>.",
+      "release_note": "See Removed and Migration records 1 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror.",
+      "compatibility": "SetOption and SetOptionValues refuse FO_AI_CONTROL with targeted guidance; shipping clients keep no control surface when their value omits Client. No runtime compatibility marker changes.",
+      "owner": "build-release"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.b7d3b6bf87d85db5",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory changes from 2684 to 2712 symbols: 24 client and server Game.Agent* script methods and 13 Agent.* settings are added and 9 client Game.AiControl* script methods are removed by the ADR-0007 agent interface.",
+      "migration": "Regenerate the API model and script references, rebuild every role and rebake; port AiControl calls as Migration records 3 and 5 describe.",
+      "release_note": "See Removed and Migration records 3 and 5 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror.",
+      "compatibility": "Strict API-model consumers adopt the regenerated inventory. Engine binaries, generated metadata and baked configs update together; no network compatibility marker or persisted data change.",
+      "owner": "runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.8aa1fc78d0959dc1",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.d6bf35d4dda4fea9",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.7919d8d773bbc5f9",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.9b5b7d5d68c98d77",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.d57d30e8a65937c7",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.5dcdf4b44d2c9e23",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.361146e0b338cc03",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.f2c3b4c32543a239",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.9731218c6a4af209",
+      "baseline_contract_sha256": "7c44fdfec1f26c0c27c35b3505d0fc60abdade00b556347de24814f1ee5b7c26",
+      "current_contract_sha256": "83bb58194b172252ca80225c037a9df8d7e6876b5e6a3b2f55c0855025331aff",
+      "classification": "breaking",
+      "rationale": "The client-only AiControl listener and its script methods are replaced by the Engine agent host of ADR-0007, which every opted-in role carries; ADR-0002 forbids keeping the old names as aliases.",
+      "migration": "Follow Migration record 3: replace the AiControl calls with the Game.Agent* methods (tools, resources, events and operations) and start the host from the Agent settings instead of a script call.",
+      "compatibility": "No network compatibility marker, persisted data or resource format changes; scripts of every role must be recompiled and rebaked, and old calls fail at script compilation.",
+      "owner": "runtime",
+      "release_note": "See Removed and Migration records 2 and 3 under Current - 2026-12-08 in Docs/en/reference/changelog.md and its Russian mirror."
     }
   ]
 }

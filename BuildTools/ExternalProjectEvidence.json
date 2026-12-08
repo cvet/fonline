@@ -1090,18 +1090,18 @@
       "priority": "P2",
       "engine_targets": [
         "Docs/en/how-to/build/embedding-project.md",
-        "Docs/en/how-to/ai-control-protocol.md",
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "BuildTools/ai_control_client.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "Examples/AiControlSample",
-        "BuildTools/ai_control_mcp",
-        "BuildTools/tests/test_ai_control_mcp.py",
-        "Docs/en/how-to/project/ai-control-mcp.md",
-        "Source/Client/AiControlListener.h",
-        "Source/Client/AiControlListener.cpp",
-        "Source/Tests/Test_AiControlListener.cpp",
-        "Docs/en/how-to/project/native-ai-bridge.md"
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/reference/agent-protocol/index.md",
+        "BuildTools/agent_client.py",
+        "BuildTools/tests/test_agent_protocol.py",
+        "Examples/AgentSample",
+        "BuildTools/agent_mcp",
+        "BuildTools/tests/test_agent_mcp.py",
+        "Docs/en/how-to/project/agent-mcp.md",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Tests/Test_AgentHost.cpp",
+        "Docs/en/how-to/project/agent-host.md"
       ],
       "planned_targets": [],
       "external_targets": [],
@@ -1112,8 +1112,8 @@
         "quality",
         "documentation"
       ],
-      "promotion_gate": "Keep the generated experimental contract, loopback threat boundary, reference client, malformed-peer tests, protocol smoke, and runnable sample current; a native core listener still requires a separate runtime and security promotion.",
-      "decision": "Promote only the transport envelope, authorization, bounded command/event lifecycle, reference client, and protocol sample; keep every project's observation schema, action catalog, administrator tools, and MCP namespace project-owned. The generic MCP adapter core and the optional native client listener (FO_AI_CONTROL) are Engine-owned; game command sets, observation fields, launch recipes and scenario playtests stay with the projects."
+      "promotion_gate": "Keep the generated experimental Agent Protocol contract, the per-role build opt-in, the loopback and token boundary, the native host tests, the reference client, the sample smoke, and the gateway tests current.",
+      "decision": "The Engine owns the Agent Protocol: the agent host compiled into the roles FO_AGENT_INTERFACE_ROLES lists, its built-in tools, the script registration API, the reference client, the sample host, and the agent_mcp gateway. Game tool vocabularies, resource documents, readiness conditions, launch recipes, and scenario playtests stay with the projects."
     },
     {
       "id": "packaging-platform-and-release",

@@ -58,7 +58,7 @@ class DocumentationQualityFoundationsTests(unittest.TestCase):
         self.assertEqual(status["summary"]["missing_count"], 0)
         self.assertTrue(status["summary"]["complete"])
         for domain in (
-            "ai-control-protocol",
+            "agent-protocol",
             "api",
             "audio",
             "cli",

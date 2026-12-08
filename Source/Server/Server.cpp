@@ -97,6 +97,16 @@ ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         }
     }
 
+    // Scripts and native hooks register their agent tools while the starter initializes them
+#if FO_HAVE_AGENT_SERVER
+    CreateAgentHost();
+#else
+    // Not an error here: the setting may target the agent hosts of embedded clients
+    if (Settings->Agent.Enabled) {
+        logging::write("Agent.Enabled is set, but this build does not compile the agent interface into the server role");
+    }
+#endif
+
     _starter.set_exception_handler([this](const std::exception& ex) FO_DEFERRED {
         exceptions::report_and_continue(ex);
 
@@ -815,6 +825,10 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     }
     _workerPool->Resume();
 
+#if FO_HAVE_AGENT_SERVER
+    StartAgentHost();
+#endif
+
     // Set started flag AFTER workerPool is resumed and mainWorker has jobs queued so
     // external observers (tests, network OnNewConnection) only see a fully-running server
     FinishStartingUp();
@@ -876,6 +890,10 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     _stats.Uptime = cur_time - _stats.ServerStartTime;
     UpdateJobStats(cur_time);
     UpdateCpuStats(cur_time);
+
+#if FO_HAVE_AGENT_SERVER
+    UpdateAgentStatus(cur_time);
+#endif
 
 #if FO_TRACE_ENABLED
     TracyPlot("Server jobs per second", numeric_cast<int64_t>(_stats.JobsPerSecond));
@@ -1179,6 +1197,12 @@ void ServerEngine::Shutdown()
 
     _connectionServers.clear();
 
+    // The agent host is network IO as well, and its wakeups reach the pool
+#if FO_HAVE_AGENT_SERVER
+    logging::write("Shutdown stage: agent host");
+    StopAgentHost();
+#endif
+
     // Pending time events are cancelled before the drain, because a periodic event keeps re-scheduling itself
     // and would never let the pool go idle
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (entityCount={})", EntityMngr.GetEntitiesCount());
@@ -1266,6 +1290,11 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: OnFinish.Fire");
     OnFinish.Fire();
+
+    // Script tool handlers hold script functions, so the host goes before the script teardown
+#if FO_HAVE_AGENT_SERVER
+    _agentHost.reset();
+#endif
 
     logging::write("Shutdown stage: UnsubscribeAllEvents");
     UnsubscribeAllEvents();

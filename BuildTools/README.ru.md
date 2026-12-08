@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"9456c1ec3b17d833494681f8353a4bac571244a5460e0f1bdcbcfe74cf8dc278"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"4c6ace786e067091e9a86241de825fd1c721fc0e029b4db4f96887e53de1a8da"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -45,11 +45,14 @@ parser владеют синтаксисом; `HelperCliInterface.json` влад
 контракт и реальное доказательство headless server/client описаны в
 [Gameplay- и integration-тестирование](../Docs/ru/how-to/testing/gameplay-and-integration.md).
 
-`ai_control_client.py` является эталонным клиентом стандартной библиотеки для
-экспериментального независимого от проекта конверта AiControl NDJSON/TCP. Он
-читает общие токены из переменной окружения, отклоняет удалённые endpoint без
-явного разрешения и проверяется через [протокол AiControl](../Docs/ru/how-to/ai-control-protocol.md)
-и запускаемый [образец протокола](../Examples/AiControlSample/README.ru.md).
+`agent_client.py` является эталонным клиентом стандартной библиотеки для
+экспериментального протокола агентов движка: он находит hosts по их endpoint
+files и вызывает tools, операции, resources и события. Он читает токены из
+переменной окружения, отклоняет удалённые endpoint без явного разрешения и
+проверяется через [Agent Protocol](../Docs/ru/how-to/agent-protocol.md) и
+запускаемый [образец протокола](../Examples/AgentSample/README.ru.md). Пакет
+`agent_mcp` предоставляет agent hosts MCP-клиентам через stdio и запускает роли
+приложения с включённым host; см. [MCP gateway агентов](../Docs/ru/how-to/project/agent-mcp.md).
 
 Возможности деклараций пакетов и payload, реализованные в `package.py`,
 моделируются в `PackageInterface.json`, проверяются по реализации и отображаются
@@ -192,7 +195,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 
 - `docs_api.py` запускает существующий metadata parser `codegen.py` в режиме только чтения, применяет source-owned классификации `///@ ApiContract` и записывает/проверяет `Docs/generated/api.json`.
 - `docs_api_diff.py` предоставляет слой сравнения native symbols, включая overload families и source-owned stability.
-- `docs_contract_diff.py` сравнивает модели native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, GUI runtime и AiControl protocol в одном отчёте по паре revisions и требует точных dispositions общего ledger для baseline-public или model-contract breaks.
+- `docs_contract_diff.py` сравнивает модели native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video и Agent Protocol в одном отчёте по паре revisions и требует точных dispositions общего ledger для baseline-public или model-contract breaks.
 - `docs_public_api.py` записывает/проверяет канонические EN/RU индексы контрактов и корневой legacy-маршрут `PUBLIC_API.md` из всех восемнадцати машинных моделей и их сгенерированных human references; native inventory counts и default stability никогда не поддерживаются вручную.
 - `docs_external_evidence.py` проверяет pinned Last Frontier/TLA discovery inventory, owner review policy, dispositions, priorities, Engine/planned targets и детерминированный внутренний отчёт. При наличии обоих точных checkout он также доказывает через `git cat-file`, что каждый записанный путь существует в pinned commit.
 - `docs_cmake.py` проверяет `cmake/ProjectInterface.json` и записывает/проверяет `Docs/generated/cmake.json`, английский справочник Markdown в `Docs/en/reference/cmake/` и устойчивые указатели маршрутов в `Docs/generated/cmake/`.
@@ -208,7 +211,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 - `docs_particle_format.py` проверяет `ParticleFormatInterface.json` по raw-copy settings, SPARK XML/registry/descriptors, Engine renderer, ParticleEditor, client runtime, script/model integrations и tests, затем записывает/проверяет `Docs/generated/particle-format.json` вместе со страницами XML, object, renderer, tooling, runtime, integration и validation.
 - `docs_audio.py` проверяет `AudioInterface.json` по conversion/passthrough `AudioBaker`, indexing и Vorbis decoding `AudioManager`, script playback handles/spatial updates, frontend conversion/mixing, headless behavior и native-test inventory, затем записывает/проверяет `Docs/generated/audio.json` вместе со страницами format, delivery, decoding, playback и validation.
 - `docs_video.py` проверяет `VideoInterface.json` по raw-copy settings, декодированию Ogg/Theora, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies и native-test inventory, затем записывает/проверяет `Docs/generated/video.json` вместе со страницами format, delivery, decoding, fullscreen, embedded и validation.
-- `docs_ai_control_protocol.py` проверяет `AiControlProtocol.json` по reference client и запускаемому sample, затем записывает/проверяет `Docs/generated/ai-control-protocol.json` вместе со страницами wire, method, command/event, security и integration/validation.
+- `docs_agent_protocol.py` проверяет `AgentProtocol.json` по reference client и константам нативного agent host, затем записывает/проверяет `Docs/generated/agent-protocol.json` вместе со страницами wire, method, scope/event, security и integration/validation.
 - `docs_package.py` проверяет документационную модель package и исполняемый parser `package.py`, затем записывает/проверяет `Docs/generated/package.json` вместе со страницами package reference.
 - `docs_examples.py` проверяет `Examples/PublicRepositories.json` и governance overlay, записывает/проверяет `Docs/generated/public-examples.json` и его registry page, материализует source-ready example в новом чистом candidate directory и проверяет metadata внешнего repository, точные gitlink pins, обязательные файлы и байты provenance file.
 - `docs_reference.py` отображает каноническую модель API в совместимый с GitHub Pages Markdown в `Docs/generated/api/`.
@@ -256,7 +259,7 @@ python BuildTools/docs_particle_format.py --check
 python BuildTools/docs_font_format.py --check
 python BuildTools/docs_audio.py --check
 python BuildTools/docs_video.py --check
-python BuildTools/docs_ai_control_protocol.py --check
+python BuildTools/docs_agent_protocol.py --check
 python BuildTools/docs_package.py --check
 python BuildTools/docs_examples.py --check
 python BuildTools/docs_public_api.py --check

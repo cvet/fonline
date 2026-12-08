@@ -47,13 +47,13 @@ This section follows a game repository from the first workstation to routine mai
 | Generating `VERSION`, preflighting a release, writing package checksums, recording an Engine update | [Release Tooling for a Game Project](release-tooling.md) |
 | Building a gameplay mechanic with Engine primitives | [Build Game Mechanics](../mechanics/index.md) |
 | Working with AI coding agents | [Maintain a Project with AI Coding Agents](ai-assisted-maintenance.md) |
-| Letting an AI agent observe and play a development build | [Drive a Game with the AiControl MCP Adapter](ai-control-mcp.md), and [Embed the AiControl Listener in a Game Client](native-ai-bridge.md) for the client side |
+| Letting an AI agent observe and play a development build | [Connect AI Clients with the Agent MCP Gateway](agent-mcp.md), and [Agent Host](agent-host.md) for project tools in each application role |
 
 ## The lifecycle at a glance
 
 1. **Prepare.** Install the toolchain and verify it with the Engine-owned host check ([workstation setup](workstation-setup.md)).
 2. **Create.** Add Engine as a pinned submodule, write the root CMake file, presets and main configuration, and reach one green configure, bake and smoke run ([create a repository](create-repository.md)).
-3. **Work.** Use the editor integration and a task graph that always configures first ([VS Code workspace](vscode-workspace.md)). An AI agent can observe and play a development build through the Engine's [AiControl MCP adapter](ai-control-mcp.md).
+3. **Work.** Use the editor integration and a task graph that always configures first ([VS Code workspace](vscode-workspace.md)). An AI agent can observe and play a development build through the Engine's [agent MCP gateway](agent-mcp.md).
 4. **Guard.** Keep formatting, analysis, tests and generated-file checks in one local aggregate route and mirror it in CI ([quality gates](quality-gates.md), [project tests](project-tests.md), [continuous integration](continuous-integration.md)). The Engine ships the checks; the project passes its own scopes, configuration and baselines:
    - quality tools: [native source audits](native-source-audits.md), [entity cover and exception-safety audits](native-safety-audits.md), [script binding and AngelScript hygiene checks](script-and-binding-checks.md), [documentation link checks](documentation-checks.md) and the [script test harness](script-test-harness.md);
    - analyzers: the [engine-contract analyzers](engine-contract-analyzers.md) for Managed C#;

@@ -246,32 +246,41 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-activateoffscreensurface-07832eea0d"></a>
 - [`symbol-script-method-client-game-activateoffscreensurface-07832eea0d`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-activateoffscreensurface-07832eea0d)
 
-<a id="symbol-script-method-client-game-aicontrolavailable-25a5d05a1e"></a>
-- [`symbol-script-method-client-game-aicontrolavailable-25a5d05a1e`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolavailable-25a5d05a1e)
+<a id="symbol-script-method-client-game-agentavailable-9a0462d480"></a>
+- [`symbol-script-method-client-game-agentavailable-9a0462d480`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentavailable-9a0462d480)
 
-<a id="symbol-script-method-client-game-aicontrolcompletecommand-cab978aa71"></a>
-- [`symbol-script-method-client-game-aicontrolcompletecommand-cab978aa71`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolcompletecommand-cab978aa71)
+<a id="symbol-script-method-client-game-agentcompleteoperation-78982c1489"></a>
+- [`symbol-script-method-client-game-agentcompleteoperation-78982c1489`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentcompleteoperation-78982c1489)
 
-<a id="symbol-script-method-client-game-aicontrolgetstatus-2979716415"></a>
-- [`symbol-script-method-client-game-aicontrolgetstatus-2979716415`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolgetstatus-2979716415)
+<a id="symbol-script-method-client-game-agentfailoperation-ae5ba18e0b"></a>
+- [`symbol-script-method-client-game-agentfailoperation-ae5ba18e0b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentfailoperation-ae5ba18e0b)
 
-<a id="symbol-script-method-client-game-aicontrolisrunning-5d3d3bd49c"></a>
-- [`symbol-script-method-client-game-aicontrolisrunning-5d3d3bd49c`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolisrunning-5d3d3bd49c)
+<a id="symbol-script-method-client-game-agentgetcallinfo-73e8f8fded"></a>
+- [`symbol-script-method-client-game-agentgetcallinfo-73e8f8fded`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentgetcallinfo-73e8f8fded)
 
-<a id="symbol-script-method-client-game-aicontrolpullcommand-de4a14a835"></a>
-- [`symbol-script-method-client-game-aicontrolpullcommand-de4a14a835`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolpullcommand-de4a14a835)
+<a id="symbol-script-method-client-game-agentgetstatus-69a221cbc2"></a>
+- [`symbol-script-method-client-game-agentgetstatus-69a221cbc2`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentgetstatus-69a221cbc2)
 
-<a id="symbol-script-method-client-game-aicontrolpushevent-b093926443"></a>
-- [`symbol-script-method-client-game-aicontrolpushevent-b093926443`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolpushevent-b093926443)
+<a id="symbol-script-method-client-game-agentiscancelrequested-6d25cca3ac"></a>
+- [`symbol-script-method-client-game-agentiscancelrequested-6d25cca3ac`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentiscancelrequested-6d25cca3ac)
 
-<a id="symbol-script-method-client-game-aicontrolsetobservation-e5439182a2"></a>
-- [`symbol-script-method-client-game-aicontrolsetobservation-e5439182a2`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolsetobservation-e5439182a2)
+<a id="symbol-script-method-client-game-agentpublishresource-cde110b8e7"></a>
+- [`symbol-script-method-client-game-agentpublishresource-cde110b8e7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentpublishresource-cde110b8e7)
 
-<a id="symbol-script-method-client-game-aicontrolstart-fe3c2d8702"></a>
-- [`symbol-script-method-client-game-aicontrolstart-fe3c2d8702`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolstart-fe3c2d8702)
+<a id="symbol-script-method-client-game-agentpushevent-f58c8700a2"></a>
+- [`symbol-script-method-client-game-agentpushevent-f58c8700a2`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentpushevent-f58c8700a2)
 
-<a id="symbol-script-method-client-game-aicontrolstop-2c841bb947"></a>
-- [`symbol-script-method-client-game-aicontrolstop-2c841bb947`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-aicontrolstop-2c841bb947)
+<a id="symbol-script-method-client-game-agentregisterresource-946df33516"></a>
+- [`symbol-script-method-client-game-agentregisterresource-946df33516`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentregisterresource-946df33516)
+
+<a id="symbol-script-method-client-game-agentregistertool-a03d77a704"></a>
+- [`symbol-script-method-client-game-agentregistertool-a03d77a704`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentregistertool-a03d77a704)
+
+<a id="symbol-script-method-client-game-agentreportprogress-024bf80a8f"></a>
+- [`symbol-script-method-client-game-agentreportprogress-024bf80a8f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentreportprogress-024bf80a8f)
+
+<a id="symbol-script-method-client-game-agentsetready-6f80769c98"></a>
+- [`symbol-script-method-client-game-agentsetready-6f80769c98`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentsetready-6f80769c98)
 
 <a id="symbol-script-method-client-game-bindfont-487403157b"></a>
 - [`symbol-script-method-client-game-bindfont-487403157b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-bindfont-487403157b)
@@ -2522,6 +2531,42 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 ## <code>Game</code> (server)
 
 Continue with the [canonical reference](../../en/reference/script-api/methods.md).
+
+<a id="symbol-script-method-server-game-agentavailable-d5e03f74a5"></a>
+- [`symbol-script-method-server-game-agentavailable-d5e03f74a5`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentavailable-d5e03f74a5)
+
+<a id="symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9"></a>
+- [`symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9)
+
+<a id="symbol-script-method-server-game-agentfailoperation-4d1b092834"></a>
+- [`symbol-script-method-server-game-agentfailoperation-4d1b092834`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentfailoperation-4d1b092834)
+
+<a id="symbol-script-method-server-game-agentgetcallinfo-0b484b1824"></a>
+- [`symbol-script-method-server-game-agentgetcallinfo-0b484b1824`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentgetcallinfo-0b484b1824)
+
+<a id="symbol-script-method-server-game-agentgetstatus-61e62d1986"></a>
+- [`symbol-script-method-server-game-agentgetstatus-61e62d1986`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentgetstatus-61e62d1986)
+
+<a id="symbol-script-method-server-game-agentiscancelrequested-f4af521ba5"></a>
+- [`symbol-script-method-server-game-agentiscancelrequested-f4af521ba5`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentiscancelrequested-f4af521ba5)
+
+<a id="symbol-script-method-server-game-agentpublishresource-e18ee5010d"></a>
+- [`symbol-script-method-server-game-agentpublishresource-e18ee5010d`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentpublishresource-e18ee5010d)
+
+<a id="symbol-script-method-server-game-agentpushevent-15db764819"></a>
+- [`symbol-script-method-server-game-agentpushevent-15db764819`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentpushevent-15db764819)
+
+<a id="symbol-script-method-server-game-agentregisterresource-537094f051"></a>
+- [`symbol-script-method-server-game-agentregisterresource-537094f051`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentregisterresource-537094f051)
+
+<a id="symbol-script-method-server-game-agentregistertool-9efec9a66f"></a>
+- [`symbol-script-method-server-game-agentregistertool-9efec9a66f`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentregistertool-9efec9a66f)
+
+<a id="symbol-script-method-server-game-agentreportprogress-5317a38942"></a>
+- [`symbol-script-method-server-game-agentreportprogress-5317a38942`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentreportprogress-5317a38942)
+
+<a id="symbol-script-method-server-game-agentsetready-aebc9e6b57"></a>
+- [`symbol-script-method-server-game-agentsetready-aebc9e6b57`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentsetready-aebc9e6b57)
 
 <a id="symbol-script-method-server-game-callstaticitemfunction-fe9136fa13"></a>
 - [`symbol-script-method-server-game-callstaticitemfunction-fe9136fa13`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-callstaticitemfunction-fe9136fa13)

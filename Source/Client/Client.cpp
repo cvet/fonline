@@ -127,6 +127,16 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _curLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
+    // Project hooks and scripts register their agent tools while the modules initialize
+#if FO_HAVE_AGENT_CLIENT
+    CreateAgentHost("Client", static_cast<AgentScope>(FO_AGENT_CLIENT_SCOPES));
+#else
+    // A host that is enabled but silently absent would leave agents waiting for an endpoint that never appears
+    if (Settings->Agent.Enabled) {
+        throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the client role");
+    }
+#endif
+
     // Modules initialization
     ClientInitHook(this);
 
@@ -249,6 +259,10 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
     _eventUnsubscriber += (*window->GetOnScreenSizeChanged()) += [this]() FO_DEFERRED { OnScreenSizeChanged.Fire(); };
 
+#if FO_HAVE_AGENT_CLIENT
+    StartAgentHost();
+#endif
+
     FinishStartingUp();
 }
 
@@ -275,6 +289,15 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         OnSetCritterDrawFlatten(entity, prop);
     });
 
+    // The mapper body registers its tools while its modules initialize and starts the host when it is running
+#if FO_HAVE_AGENT_MAPPER
+    CreateAgentHost("Mapper", static_cast<AgentScope>(FO_AGENT_MAPPER_SCOPES));
+#else
+    if (Settings->Agent.Enabled) {
+        throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the mapper role");
+    }
+#endif
+
     // Start-up is not finished here: the mapper builds on this constructor and keeps coming up through
     // its own body, so MapperEngine is what declares itself running
 }
@@ -297,8 +320,8 @@ void ClientEngine::Shutdown()
 
     ProcessDeferredTeardown();
 
-#if FO_HAVE_AI_CONTROL
-    _aiControl.reset();
+#if FO_HAVE_AGENT_CLIENT
+    _agentHost.reset();
 #endif
 
     _eventUnsubscriber.Unsubscribe();
@@ -520,9 +543,9 @@ void ClientEngine::MainLoop()
         OnScriptOverrun.Fire(overrun.Entry, overrun.MaxExecution, overrun.MaxLockWait, overrun.Count);
     }
 
-#if FO_HAVE_AI_CONTROL
-    if (_aiControl) {
-        _aiControl->DispatchCommands();
+#if FO_HAVE_AGENT_CLIENT
+    if (_agentHost) {
+        _agentHost->DispatchMainLoop();
     }
 #endif
 

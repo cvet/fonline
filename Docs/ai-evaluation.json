@@ -94,62 +94,62 @@
       ]
     },
     {
-      "id": "architecture-ai-control-boundary",
+      "id": "architecture-agent-interface-boundary",
       "category": "architecture",
-      "question": "How can a FOnline project expose a client to an AI or MCP adapter while keeping game-specific commands outside Engine behavior, securing the listener, and proving the integration at the right evidence layers?",
-      "primary_document_id": "ai-control-protocol-guide",
-      "supporting_document_ids": ["native-extensions-guide", "gameplay-testing", "security-and-secrets"],
+      "question": "How can a FOnline project let AI agents, QA automation, or operators observe and drive a running application through the Engine agent host while keeping game-specific tools in the project, securing the host, and proving the integration at the right evidence layers?",
+      "primary_document_id": "agent-protocol-guide",
+      "supporting_document_ids": ["project-agent-mcp", "native-extensions-guide", "gameplay-testing", "security-and-secrets"],
       "retrieval_checks": [
         {
-          "query": "AiControl NDJSON auth observe events act command_completed",
-          "expected_document_ids": ["ai-control-protocol-guide"],
+          "query": "agent protocol NDJSON JSON-RPC initialize tools/call operations events",
+          "expected_document_ids": ["agent-protocol-guide"],
           "max_rank": 2
         },
         {
-          "query": "AI client bridge loopback token shipping build server authority",
-          "expected_document_ids": ["ai-control-protocol-guide", "security-and-secrets"],
+          "query": "agent host token loopback TLS shipping client secrets",
+          "expected_document_ids": ["agent-protocol-guide", "security-and-secrets"],
           "max_rank": 3
         },
         {
-          "query": "Last Frontier TLA MCP action schema project owned",
-          "expected_document_ids": ["ai-control-protocol-guide"],
+          "query": "MCP gateway generated tools project module launch profile",
+          "expected_document_ids": ["project-agent-mcp"],
           "max_rank": 2
         }
       ],
       "answer_checks": [
         {
-          "id": "ai-control-engine-envelope",
-          "description": "Limit the reusable Engine contract to the transport, methods, bounds, and command lifecycle.",
-          "document_id": "ai-control-protocol-guide",
+          "id": "agent-engine-host",
+          "description": "Limit the reusable Engine contract to the host, wire protocol, scopes, operations, and built-in tools.",
+          "document_id": "agent-protocol-guide",
           "anchor": "what-the-engine-owns",
-          "required_terms": ["UTF-8 newline-delimited JSON", "auth", "ping", "status", "observe", "events", "act", "command_completed"]
+          "required_terms": ["NDJSON JSON-RPC 2.0", "initialize", "tokens and scopes", "operations", "endpoint files", "audit trail", "FO_AGENT_INTERFACE_ROLES", "server.status"]
         },
         {
-          "id": "ai-control-project-schema",
-          "description": "Keep observations, actions, MCP namespaces, and game policy in the embedding project.",
-          "document_id": "ai-control-protocol-guide",
+          "id": "agent-project-tools",
+          "description": "Keep tool names, resources, readiness, and information policy in the embedding project.",
+          "document_id": "agent-protocol-guide",
           "anchor": "what-the-project-owns",
-          "required_terms": ["observation fields", "MCP tool names", "Last Frontier", "TLA"]
+          "required_terms": ["Tool names", "input schemas", "Game.AgentSetReady", "Information policy", "authoritative"]
         },
         {
-          "id": "ai-control-threat-boundary",
-          "description": "Apply loopback-first operation, non-empty remote tokens, plaintext awareness, and shipping exclusion.",
-          "document_id": "ai-control-protocol-guide",
+          "id": "agent-threat-boundary",
+          "description": "Apply build-time role selection, loopback-first operation, scope intersection, auditing, and plaintext awareness.",
+          "document_id": "agent-protocol-guide",
           "anchor": "security-boundary",
-          "required_terms": ["Bind loopback by default", "non-empty token", "plaintext", "Compile the listener and remote-command path out of production clients", "runtime setting alone"]
+          "required_terms": ["FO_AGENT_INTERFACE_ROLES", "shipping clients", "non-loopback", "intersected", "audited", "no TLS"]
         },
         {
-          "id": "ai-control-evidence-limit",
-          "description": "Distinguish protocol proof from native client and server-authority validation.",
-          "document_id": "ai-control-protocol-guide",
+          "id": "agent-evidence-limit",
+          "description": "Distinguish protocol proof from native host tests and validation against a real application.",
+          "document_id": "agent-protocol-guide",
           "anchor": "validation",
-          "required_terms": ["not a FOnline runtime proof", "real client", "server rejection", "release artifacts"]
+          "required_terms": ["run_smoke.py", "Test_AgentHost.cpp", "ordinary path", "release artifacts"]
         }
       ],
       "forbidden_assumptions": [
-        "Do not publish lf_*, tla_*, one project's observation schema, or administrator actions as generic FOnline protocol methods.",
-        "Do not say the listener may be compiled into a production or shipping client when explicitly enabled; shipping exclusion means the listener and remote-command path are absent from release artifacts.",
-        "Do not omit Last Frontier and TLA as project-owned schema examples or the server-rejection evidence layer from native integration validation."
+        "Do not publish one project's tool names, resource documents, or administrator tools as generic FOnline protocol methods.",
+        "Do not say a shipping client may carry the agent host while only its runtime setting is off; leaving Client out of FO_AGENT_INTERFACE_ROLES removes the host from the build.",
+        "Do not treat an accepted tools/call as success; the operation status and result decide the outcome."
       ]
     },
     {

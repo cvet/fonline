@@ -50,6 +50,8 @@ function(GetRetiredOptionGuidance var outputVar)
 		set(guidance "The Engine owns the internal config capacity; delete the setting")
 	elseif(var STREQUAL "FO_DISABLE_UNQLITE")
 		set(guidance "Enable the SQLite database provider with FO_DATABASE_SQLITE when the project needs it")
+	elseif(var STREQUAL "FO_AI_CONTROL")
+		set(guidance "List the roles that carry the agent host in FO_AGENT_INTERFACE_ROLES as Role[:scopes] entries, for example Client; leave Client out of shipping clients")
 	endif()
 
 	set(${outputVar} "${guidance}" PARENT_SCOPE)

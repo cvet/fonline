@@ -16,7 +16,7 @@ sys.path.insert(0, str(BUILDTOOLS_DIR))
 import docs_validate  # noqa: E402
 import docs_api  # noqa: E402
 import docs_api_diff  # noqa: E402
-import docs_ai_control_protocol  # noqa: E402
+import docs_agent_protocol  # noqa: E402
 import docs_ai_delivery  # noqa: E402
 import docs_ai_eval  # noqa: E402
 import docs_audio  # noqa: E402
@@ -166,8 +166,9 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/tests/test_docs_font_format.py\n"
             "    - run: python3 BuildTools/tests/test_docs_audio.py\n"
             "    - run: python3 BuildTools/tests/test_docs_video.py\n"
-            "    - run: python3 BuildTools/tests/test_ai_control_protocol.py\n"
-            "    - run: python3 BuildTools/tests/test_docs_ai_control_protocol.py\n"
+            "    - run: python3 BuildTools/tests/test_agent_protocol.py\n"
+            "    - run: python3 BuildTools/tests/test_docs_agent_protocol.py\n"
+            "    - run: python3 -m pytest BuildTools/tests/test_agent_mcp.py\n"
             "    - run: python3 BuildTools/tests/test_docs_package.py\n"
             "    - run: python3 BuildTools/tests/test_docs_examples.py\n"
             "    - run: python3 BuildTools/tests/test_docs_support_matrix.py\n"
@@ -201,7 +202,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_font_format.py --check\n"
             "    - run: python3 BuildTools/docs_audio.py --check\n"
             "    - run: python3 BuildTools/docs_video.py --check\n"
-            "    - run: python3 BuildTools/docs_ai_control_protocol.py --check\n"
+            "    - run: python3 BuildTools/docs_agent_protocol.py --check\n"
             "    - run: python3 BuildTools/docs_package.py --check\n"
             "    - run: python3 BuildTools/docs_examples.py --check\n"
             "    - run: python3 BuildTools/docs_support_matrix.py --check\n"
@@ -259,7 +260,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "schema_version": 1,
             "inventory": {
                 "include": ["Docs/**/*.md"],
-                "exclude": ["Docs/generated/api/*.md", "Docs/en/reference/script-api/*.md", "Docs/ru/reference/script-api/*.md", "Docs/en/reference/public-contract/*.md", "Docs/ru/reference/public-contract/*.md", "Docs/generated/cmake/*.md", "Docs/generated/cli/*.md", "Docs/generated/helper-cli/*.md", "Docs/en/reference/cmake/*.md", "Docs/en/reference/buildtools/*.md", "Docs/en/reference/helper-cli/*.md", "Docs/generated/native-extension/*.md", "Docs/en/reference/native-extension/*.md", "Docs/generated/prototype-format/*.md", "Docs/en/reference/prototype-format/*.md", "Docs/generated/map-format/*.md", "Docs/en/reference/map-format/*.md", "Docs/generated/model-format/*.md", "Docs/en/reference/model-format/*.md", "Docs/generated/text-format/*.md", "Docs/en/reference/text-format/*.md", "Docs/generated/effect-format/*.md", "Docs/en/reference/effect-format/*.md", "Docs/generated/image-format/*.md", "Docs/en/reference/image-format/*.md", "Docs/generated/particle-format/*.md", "Docs/en/reference/particle-format/*.md", "Docs/generated/font-format/*.md", "Docs/en/reference/font-format/*.md", "Docs/generated/audio/*.md", "Docs/generated/video/*.md", "Docs/en/reference/audio/*.md", "Docs/en/reference/video/*.md", "Docs/generated/gui-runtime/*.md", "Docs/en/reference/gui-runtime/*.md", "Docs/generated/ai-control-protocol/*.md", "Docs/en/reference/ai-control-protocol/*.md", "Docs/generated/package/*.md", "Docs/en/reference/packages/*.md", "Docs/ru/reference/packages/*.md", "Docs/generated/public-examples/*.md", "Docs/en/reference/public-examples/*.md", "Docs/ru/reference/public-examples/*.md", "Docs/generated/support-matrix/*.md", "Docs/en/reference/platforms/generated-matrix.md", "Docs/ru/reference/platforms/generated-matrix.md", "Docs/en/tutorials/first-project.md"],
+                "exclude": ["Docs/generated/api/*.md", "Docs/en/reference/script-api/*.md", "Docs/ru/reference/script-api/*.md", "Docs/en/reference/public-contract/*.md", "Docs/ru/reference/public-contract/*.md", "Docs/generated/cmake/*.md", "Docs/generated/cli/*.md", "Docs/generated/helper-cli/*.md", "Docs/en/reference/cmake/*.md", "Docs/en/reference/buildtools/*.md", "Docs/en/reference/helper-cli/*.md", "Docs/generated/native-extension/*.md", "Docs/en/reference/native-extension/*.md", "Docs/generated/prototype-format/*.md", "Docs/en/reference/prototype-format/*.md", "Docs/generated/map-format/*.md", "Docs/en/reference/map-format/*.md", "Docs/generated/model-format/*.md", "Docs/en/reference/model-format/*.md", "Docs/generated/text-format/*.md", "Docs/en/reference/text-format/*.md", "Docs/generated/effect-format/*.md", "Docs/en/reference/effect-format/*.md", "Docs/generated/image-format/*.md", "Docs/en/reference/image-format/*.md", "Docs/generated/particle-format/*.md", "Docs/en/reference/particle-format/*.md", "Docs/generated/font-format/*.md", "Docs/en/reference/font-format/*.md", "Docs/generated/audio/*.md", "Docs/generated/video/*.md", "Docs/en/reference/audio/*.md", "Docs/en/reference/video/*.md", "Docs/generated/gui-runtime/*.md", "Docs/en/reference/gui-runtime/*.md", "Docs/generated/agent-protocol/*.md", "Docs/en/reference/agent-protocol/*.md", "Docs/generated/package/*.md", "Docs/en/reference/packages/*.md", "Docs/ru/reference/packages/*.md", "Docs/generated/public-examples/*.md", "Docs/en/reference/public-examples/*.md", "Docs/ru/reference/public-examples/*.md", "Docs/generated/support-matrix/*.md", "Docs/en/reference/platforms/generated-matrix.md", "Docs/ru/reference/platforms/generated-matrix.md", "Docs/en/tutorials/first-project.md"],
             },
             "publishing": {
                 "title": "FOnline Engine",
@@ -540,16 +541,17 @@ class DocumentationValidatorTests(unittest.TestCase):
                     "directory": docs_video.DEFAULT_OUTPUT_DIR,
                     "paths": list(docs_video.OUTPUT_PATHS),
                 },
-                "ai_control_protocol_reference": {
-                    "source_manifest": docs_ai_control_protocol.DEFAULT_MANIFEST,
-                    "model": docs_ai_control_protocol.DEFAULT_MODEL,
-                    "generator": "BuildTools/docs_ai_control_protocol.py",
-                    "schema_version": docs_ai_control_protocol.SCHEMA_VERSION,
-                    "directory": docs_ai_control_protocol.DEFAULT_OUTPUT_DIR,
-                    "paths": list(docs_ai_control_protocol.OUTPUT_PATHS),
-                    "reference_client": "BuildTools/ai_control_client.py",
-                    "sample": "Examples/AiControlSample",
-                    "smoke": "Examples/AiControlSample/run_protocol_smoke.py",
+                "agent_protocol_reference": {
+                    "source_manifest": docs_agent_protocol.DEFAULT_MANIFEST,
+                    "model": docs_agent_protocol.DEFAULT_MODEL,
+                    "generator": "BuildTools/docs_agent_protocol.py",
+                    "schema_version": docs_agent_protocol.SCHEMA_VERSION,
+                    "directory": docs_agent_protocol.DEFAULT_OUTPUT_DIR,
+                    "paths": list(docs_agent_protocol.OUTPUT_PATHS),
+                    "reference_client": "BuildTools/agent_client.py",
+                    "gateway": "BuildTools/agent_mcp",
+                    "sample": "Examples/AgentSample",
+                    "smoke": "Examples/AgentSample/run_smoke.py",
                 },
                 "package_reference": {
                     "source_manifest": docs_package.DEFAULT_MANIFEST,
@@ -676,7 +678,7 @@ class DocumentationValidatorTests(unittest.TestCase):
                         "font-format": "BuildTools/docs_contract_diff.py",
                         "audio": "BuildTools/docs_contract_diff.py",
                         "video": "BuildTools/docs_contract_diff.py",
-                        "ai-control-protocol": "BuildTools/docs_contract_diff.py",
+                        "agent-protocol": "BuildTools/docs_contract_diff.py",
                     },
                     "source_models": {
                         "api": docs_api.DEFAULT_OUTPUT,
@@ -695,7 +697,7 @@ class DocumentationValidatorTests(unittest.TestCase):
                         "font-format": docs_font_format.DEFAULT_MODEL,
                         "audio": docs_audio.DEFAULT_MODEL,
                         "video": docs_video.DEFAULT_MODEL,
-                        "ai-control-protocol": docs_ai_control_protocol.DEFAULT_MODEL,
+                        "agent-protocol": docs_agent_protocol.DEFAULT_MODEL,
                     },
                     "dispositions": docs_contract_diff.DEFAULT_DISPOSITIONS,
                     "schema_version": docs_contract_diff.SCHEMA_VERSION,
@@ -915,13 +917,13 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    return parser\n",
             encoding="utf-8",
         )
-        ai_control_client_path = root / "BuildTools/ai_control_client.py"
-        ai_control_client_path.write_text(
-            (BUILDTOOLS_DIR.parent / "BuildTools/ai_control_client.py").read_text(
-                encoding="utf-8"
-            ),
-            encoding="utf-8",
-        )
+        for agent_tool in ("BuildTools/agent_client.py", "BuildTools/agent_mcp/cli.py"):
+            agent_tool_path = root / agent_tool
+            agent_tool_path.parent.mkdir(parents=True, exist_ok=True)
+            agent_tool_path.write_text(
+                (BUILDTOOLS_DIR.parent / agent_tool).read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
         helper_manifest = {
             "schema_version": 1,
             "description": "Fixture helper CLI manifest.",
@@ -941,8 +943,12 @@ class DocumentationValidatorTests(unittest.TestCase):
                     {"source": docs_cli.DEFAULT_SOURCE, "reason": "Dedicated CLI model."},
                     {"source": docs_package.DEFAULT_SOURCE, "reason": "Dedicated package model."},
                     {
-                        "source": "BuildTools/ai_control_client.py",
-                        "reason": "Dedicated AiControl protocol client.",
+                        "source": "BuildTools/agent_client.py",
+                        "reason": "Dedicated agent protocol client.",
+                    },
+                    {
+                        "source": "BuildTools/agent_mcp/cli.py",
+                        "reason": "Dedicated agent MCP gateway.",
                     },
                 ],
             },
@@ -1726,40 +1732,49 @@ class DocumentationValidatorTests(unittest.TestCase):
             output_path = root / page_path
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(content, encoding="utf-8")
-        ai_control_manifest_source = (
-            BUILDTOOLS_DIR.parent / docs_ai_control_protocol.DEFAULT_MANIFEST
+        agent_protocol_manifest_source = (
+            BUILDTOOLS_DIR.parent / docs_agent_protocol.DEFAULT_MANIFEST
         )
-        ai_control_manifest = json.loads(
-            ai_control_manifest_source.read_text(encoding="utf-8")
+        agent_protocol_manifest = json.loads(
+            agent_protocol_manifest_source.read_text(encoding="utf-8")
         )
-        ai_control_manifest_path = root / docs_ai_control_protocol.DEFAULT_MANIFEST
-        ai_control_manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        ai_control_manifest_path.write_text(
-            json.dumps(ai_control_manifest, indent=2) + "\n",
+        agent_protocol_manifest_path = root / docs_agent_protocol.DEFAULT_MANIFEST
+        agent_protocol_manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        agent_protocol_manifest_path.write_text(
+            json.dumps(agent_protocol_manifest, indent=2) + "\n",
             encoding="utf-8",
         )
         # Every manifest collection cites sources the generator opens, so copy all of them
-        ai_control_source_paths = set(ai_control_manifest["sources"].values())
-        for collection in ai_control_manifest.values():
+        agent_protocol_source_paths = set(agent_protocol_manifest["sources"].values())
+        agent_protocol_anchors: dict[str, list[str]] = {}
+        for collection in agent_protocol_manifest.values():
             if not isinstance(collection, list):
                 continue
             for entry in collection:
                 if isinstance(entry, dict) and isinstance(entry.get("source"), list):
-                    ai_control_source_paths.update(source["path"] for source in entry["source"])
-        for relative_path in sorted(ai_control_source_paths):
+                    for source in entry["source"]:
+                        agent_protocol_source_paths.add(source["path"])
+                        agent_protocol_anchors.setdefault(source["path"], []).extend(source["anchors"])
+        for relative_path in sorted(agent_protocol_source_paths):
             source_path = BUILDTOOLS_DIR.parent / relative_path
             target_path = documentation_metadata.output_path(root, relative_path)
             target_path.parent.mkdir(parents=True, exist_ok=True)
-            target_path.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
-        ai_control_model_path = root / docs_ai_control_protocol.DEFAULT_MODEL
-        ai_control_model_path.parent.mkdir(parents=True, exist_ok=True)
-        ai_control_model_path.write_text(
-            docs_ai_control_protocol.render_ai_control_protocol_model(root),
+            if relative_path.startswith("Source/Scripting/") or relative_path == "Source/Common/Settings.inc":
+                # Script exports and settings feed the fixture's own codegen, so cite their anchors as comments only
+                existing = target_path.read_text(encoding="utf-8") if target_path.is_file() else ""
+                cited = "".join(f"// {anchor}\n" for anchor in agent_protocol_anchors[relative_path])
+                target_path.write_text(existing + cited, encoding="utf-8")
+            else:
+                target_path.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
+        agent_protocol_model_path = root / docs_agent_protocol.DEFAULT_MODEL
+        agent_protocol_model_path.parent.mkdir(parents=True, exist_ok=True)
+        agent_protocol_model_path.write_text(
+            docs_agent_protocol.render_agent_protocol_model(root),
             encoding="utf-8",
         )
-        ai_control_model = json.loads(ai_control_model_path.read_text(encoding="utf-8"))
-        for page_path, content in docs_ai_control_protocol.generate_reference_pages(
-            ai_control_model
+        agent_protocol_model = json.loads(agent_protocol_model_path.read_text(encoding="utf-8"))
+        for page_path, content in docs_agent_protocol.generate_reference_pages(
+            agent_protocol_model
         ).items():
             output_path = root / page_path
             output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2007,7 +2022,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             docs_font_format,
             docs_audio,
             docs_video,
-            docs_ai_control_protocol,
+            docs_agent_protocol,
             docs_package,
             docs_examples,
             docs_support_matrix,

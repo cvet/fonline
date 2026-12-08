@@ -464,6 +464,19 @@ The [migration guide](../migration/script-owned-sprite-animations.md) specifies 
 events, both backends, arrays, ownership, timing, failures, acceptance and rollout/rollback.
 
 
+## Read baked images on the server
+
+Server scripts can sample a baked image, for example a world-map mask, without a
+client or an atlas. The Engine provides the reader as a script-owned reference type:
+
+| Script API | Behavior |
+| --- | --- |
+| `Game.LoadImage(imageName)` | Reads a baked image resource with exactly one direction and one frame and returns a new `ServerImage`. Throws `ScriptException` for an empty name, a missing file, several directions or frames, a frame that references another frame, or an empty frame. |
+| `ServerImage.GetSize()` | Width and height in pixels. |
+| `ServerImage.GetColor(pos)` | The `ucolor` of one pixel; throws `ScriptException` for a position outside the image. |
+
+The image lives as long as the script keeps a reference; there are no numbered slots to free. A project with `Game.LoadImage(slot, name)` and `Game.GetImageColor(slot, pos)` exports deletes them (codegen reports the duplicate `Game.LoadImage` until it does), stores the returned `ServerImage` in a script variable, and replaces `GetImageColor(slot, pos)` with `image.GetColor(pos)`. Unit tests now receive the real image or an exception instead of an empty size.
+
 ## Authoring practices
 
 1. Prefer PNG, explicit FOFRM keys and single-frame references. Convert

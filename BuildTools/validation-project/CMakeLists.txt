@@ -17,7 +17,7 @@ SetOption(FO_MAP_HEX_WIDTH 32)
 SetOption(FO_MAP_HEX_HEIGHT 16)
 SetOption(FO_MAP_CAMERA_ANGLE 25.6589)
 
-SetOption(FO_AI_CONTROL ON)
+SetOption(FO_AGENT_INTERFACE_ROLES "Client Server Mapper Viewers Baker")
 SetOption(FO_UNIT_TESTS ON)
 SetOption(FO_BUILD_BAKER ON)
 SetOptionValues(

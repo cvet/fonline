@@ -657,16 +657,16 @@ class DocumentationSiteLayoutTests(unittest.TestCase):
                 "/Examples/MinimalMultiplayer/README.ru.html",
             ),
             (
-                "Examples/AiControlSample/README.md",
+                "Examples/AgentSample/README.md",
                 "en",
-                "ai-control-sample-readme",
-                "/Examples/AiControlSample/README.html",
+                "agent-sample-readme",
+                "/Examples/AgentSample/README.html",
             ),
             (
-                "Examples/AiControlSample/README.ru.md",
+                "Examples/AgentSample/README.ru.md",
                 "ru",
-                "ai-control-sample-readme",
-                "/Examples/AiControlSample/README.ru.html",
+                "agent-sample-readme",
+                "/Examples/AgentSample/README.ru.html",
             ),
             (
                 "Source/README.md",
@@ -710,7 +710,7 @@ class DocumentationSiteLayoutTests(unittest.TestCase):
             readme,
         )
         for command in (
-            "python BuildTools/docs_ai_control_protocol.py --check",
+            "python BuildTools/docs_agent_protocol.py --check",
             "python BuildTools/docs_inventory.py --check",
             "python BuildTools/docs_localization.py --check",
             "python BuildTools/docs_validate.py",

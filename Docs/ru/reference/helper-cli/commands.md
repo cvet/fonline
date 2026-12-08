@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"d5d1e199627254805b427937fbc92aa94acaaba2fa23d1f39e3bc26d37ce05dc"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"33fed0616acf7582d208c2556eaa73840e352efe3d5da8fda9f0769733da2851"} -->
 
 # Команды вспомогательных CLI
 
@@ -313,62 +313,135 @@ options:
   --report REPORT      optional JSON result path
 ```
 
-<a id="entry-helper-cli-ai-control-client-35184e9731"></a>
-## Клиент протокола AiControl
+<a id="entry-helper-cli-agent-client-a9efd3483a"></a>
+## Клиент Agent Protocol
 
-Вызывает совместимый с Engine проектный мост AiControl через версионированный NDJSON/TCP envelope, не раскрывая shared tokens в командной строке.
+Находить agent hosts и вызывать их tools, операции, resources и события через версионируемый протокол NDJSON JSON-RPC, не раскрывая tokens в командной строке.
 
-- Стабильный ID: `helper-cli.ai-control-client`
-- Программа: `ai_control_client.py`
+- Стабильный ID: `helper-cli.agent-client`
+- Программа: `agent_client.py`
 - Владелец: `tooling`
 - Аудитория: `game-developer`, `engine-contributor`, `tool-developer`, `ci-maintainer`
-- Владелец вызова: ИИ-адаптеры проекта, smoke-тесты протокола и непосредственная диагностика разработчиком
-- Исходный парсер: [BuildTools/ai_control_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_client.py)
+- Владелец вызова: автоматизация подключающего проекта, MCP gateway агентов, smoke-тесты протокола и прямая диагностика разработчиком
+- Исходный парсер: [BuildTools/agent_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_client.py)
 
 ### Аргументы верхнего уровня
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-argument-host-0554537b33"></a><code>helper-cli.ai-control-client.argument.host</code> | <code>--host</code> | <code>option</code> | нет | <code>1</code> | - | <code>127.0.0.1</code> | Host моста. |
-| <a id="entry-helper-cli-ai-control-client-argument-port-fb6c2c628e"></a><code>helper-cli.ai-control-client.argument.port</code> | <code>--port</code> | <code>option</code> | нет | <code>1</code> | - | <code>43011</code> | Порт моста. |
-| <a id="entry-helper-cli-ai-control-client-argument-timeout-3a4b9b5c1e"></a><code>helper-cli.ai-control-client.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>5.0</code> | Timeout сокета в секундах. |
-| <a id="entry-helper-cli-ai-control-client-argument-token-env-4a7ef4dfd5"></a><code>helper-cli.ai-control-client.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | нет | <code>1</code> | - | <code>FONLINE_AI_TOKEN</code> | Переменная окружения с общим токеном. |
-| <a id="entry-helper-cli-ai-control-client-argument-allow-remote-0d33b73a66"></a><code>helper-cli.ai-control-client.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Разрешить endpoint вне loopback; транспорт остаётся незашифрованным. |
+| <a id="entry-helper-cli-agent-client-argument-endpoint-file-45885bce5a"></a><code>helper-cli.agent-client.argument.endpoint_file</code> | <code>--endpoint-file</code> | <code>option</code> | нет | <code>1</code> | - | - | Endpoint file, который работающий host записал в Agent.EndpointDir. |
+| <a id="entry-helper-cli-agent-client-argument-endpoint-dir-79d12477f5"></a><code>helper-cli.agent-client.argument.endpoint_dir</code> | <code>--endpoint-dir</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог Agent.EndpointDir для поиска; фильтры должны выбрать один работающий host. |
+| <a id="entry-helper-cli-agent-client-argument-host-ef5ca50c36"></a><code>helper-cli.agent-client.argument.host</code> | <code>--host</code> | <code>option</code> | нет | <code>1</code> | - | <code>127.0.0.1</code> | Адрес host, используемый вместе с --port. |
+| <a id="entry-helper-cli-agent-client-argument-port-0b5a6c9140"></a><code>helper-cli.agent-client.argument.port</code> | <code>--port</code> | <code>option</code> | нет | <code>1</code> | - | - | Порт host; hosts с Agent.Port 0 публикуют свой порт в endpoint file. |
+| <a id="entry-helper-cli-agent-client-argument-role-699e075d17"></a><code>helper-cli.agent-client.argument.role</code> | <code>--role</code> | <code>option</code> | нет | <code>1</code> | - | - | С --endpoint-dir: роль приложения, например client или mapper. |
+| <a id="entry-helper-cli-agent-client-argument-pid-67f06e8f9f"></a><code>helper-cli.agent-client.argument.pid</code> | <code>--pid</code> | <code>option</code> | нет | <code>1</code> | - | - | С --endpoint-dir: идентификатор процесса приложения. |
+| <a id="entry-helper-cli-agent-client-argument-embedded-index-b4e607cfb3"></a><code>helper-cli.agent-client.argument.embedded_index</code> | <code>--embedded-index</code> | <code>option</code> | нет | <code>1</code> | - | - | С --endpoint-dir: индекс встроенного клиента, 0 — без него. |
+| <a id="entry-helper-cli-agent-client-argument-include-stale-1fa25d0da2"></a><code>helper-cli.agent-client.argument.include_stale</code> | <code>--include-stale</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | С --endpoint-dir: оставить файлы, процесс которых уже завершился. |
+| <a id="entry-helper-cli-agent-client-argument-timeout-804d4df9d8"></a><code>helper-cli.agent-client.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>5.0</code> | Тайм-аут сокета в секундах, добавляемый к каждому ожиданию на стороне host. |
+| <a id="entry-helper-cli-agent-client-argument-token-env-e67faf4cff"></a><code>helper-cli.agent-client.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | нет | <code>1</code> | - | <code>FONLINE_AGENT_TOKEN</code> | Переменная окружения с секретом токена доступа. |
+| <a id="entry-helper-cli-agent-client-argument-scopes-9d62d86c32"></a><code>helper-cli.agent-client.argument.scopes</code> | <code>--scopes</code> | <code>option</code> | нет | <code>1</code> | - | - | Запрашиваемые scopes через запятую; по умолчанию всё, что разрешает token. |
+| <a id="entry-helper-cli-agent-client-argument-allow-remote-8388db4d80"></a><code>helper-cli.agent-client.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Разрешить endpoint вне loopback; ему также нужен token, а транспорт остаётся незашифрованным. |
+| <a id="entry-helper-cli-agent-client-argument-pretty-b11865713e"></a><code>helper-cli.agent-client.argument.pretty</code> | <code>--pretty</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Печатать JSON с отступами вместо компактной формы. |
 
 ### Точный вывод `--help` верхнего уровня
 
 ```text
-usage: ai_control_client.py [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] {ping,status,observe,events,act} ...
+usage: agent_client.py [-h] [--endpoint-file ENDPOINT_FILE] [--endpoint-dir ENDPOINT_DIR] [--host HOST] [--port PORT] [--role ROLE] [--pid PID] [--embedded-index EMBEDDED_INDEX] [--include-stale] [--timeout TIMEOUT]
+                       [--token-env TOKEN_ENV] [--scopes SCOPES] [--allow-remote] [--pretty]
+                       {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events} ...
 
-Call an Engine-compatible AiControl bridge over NDJSON/TCP.
+Call an application agent host over the FOnline Agent Protocol (fonline-agent/1).
 
 positional arguments:
-  {ping,status,observe,events,act}
-    ping                Check bridge liveness.
-    status              Read bridge status and queue limits.
-    observe             Read the latest project observation.
+  {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events}
+    endpoints           List the endpoint files of --endpoint-dir without connecting.
+    info                Print the initialize result: identity, granted scopes and limits.
+    ping                Check host liveness.
+    status              Read host readiness, queues and event occupancy.
+    tools               List the tools the session may call.
+    call                Call one tool and print its operation.
+    operation           Read one operation.
+    cancel              Request cancellation of one operation.
+    resources           List the resources the session may read.
+    read                Read one resource document.
     events              Read events after a sequence cursor.
-    act                 Enqueue one project-defined command.
 
 options:
   -h, --help            show this help message and exit
-  --host HOST           Bridge host.
-  --port PORT           Bridge port.
-  --timeout TIMEOUT     Socket timeout in seconds.
+  --timeout TIMEOUT     Socket timeout in seconds, added to every host-side wait.
   --token-env TOKEN_ENV
-                        Environment variable containing the shared token.
-  --allow-remote        Permit a non-loopback endpoint; transport remains unencrypted.
+                        Environment variable containing the access token secret.
+  --scopes SCOPES       Comma-separated scopes to request; default is everything the token allows.
+  --allow-remote        Permit a non-loopback endpoint; it also needs a token and the transport stays unencrypted.
+  --pretty              Indent the printed JSON instead of the compact form.
+
+endpoint selection (exactly one source):
+  --endpoint-file ENDPOINT_FILE
+                        Endpoint file a running host wrote into Agent.EndpointDir.
+  --endpoint-dir ENDPOINT_DIR
+                        Agent.EndpointDir to search; the filters must select one running host.
+  --host HOST           Host address used with --port.
+  --port PORT           Host port; Agent.Port 0 hosts publish theirs in the endpoint file.
+  --role ROLE           With --endpoint-dir: application role, for example client or mapper.
+  --pid PID             With --endpoint-dir: process id of the application.
+  --embedded-index EMBEDDED_INDEX
+                        With --endpoint-dir: embedded client index, 0 for none.
+  --include-stale       With --endpoint-dir: keep files whose process is gone.
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-ping-2a253f06de"></a>
+<a id="entry-helper-cli-agent-client-command-endpoints-611a0afa4e"></a>
+### `endpoints`
+
+Перечислить endpoint files из --endpoint-dir без подключения.
+
+Stable ID: `helper-cli.agent-client.command.endpoints`
+
+```text
+usage: agent_client.py endpoints [-h]
+```
+
+На этом уровне аргументов нет.
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py endpoints [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-info-e762ef8deb"></a>
+### `info`
+
+Напечатать результат initialize: идентичность, выданные scopes и лимиты.
+
+Stable ID: `helper-cli.agent-client.command.info`
+
+```text
+usage: agent_client.py info [-h]
+```
+
+На этом уровне аргументов нет.
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py info [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-ping-19b64997b2"></a>
 ### `ping`
 
-Проверить доступность моста.
+Проверить живость host.
 
-Stable ID: `helper-cli.ai-control-client.command.ping`
+Stable ID: `helper-cli.agent-client.command.ping`
 
 ```text
-usage: ai_control_client.py ping [-h]
+usage: agent_client.py ping [-h]
 ```
 
 На этом уровне аргументов нет.
@@ -376,21 +449,21 @@ usage: ai_control_client.py ping [-h]
 #### Точный вывод `--help`
 
 ```text
-usage: ai_control_client.py ping [-h]
+usage: agent_client.py ping [-h]
 
 options:
   -h, --help  show this help message and exit
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-status-71ec51cb72"></a>
+<a id="entry-helper-cli-agent-client-command-status-c8d39a7083"></a>
 ### `status`
 
-Прочитать состояние моста и ограничения очереди.
+Прочитать готовность host, очереди и заполненность журнала событий.
 
-Stable ID: `helper-cli.ai-control-client.command.status`
+Stable ID: `helper-cli.agent-client.command.status`
 
 ```text
-usage: ai_control_client.py status [-h]
+usage: agent_client.py status [-h]
 ```
 
 На этом уровне аргументов нет.
@@ -398,107 +471,215 @@ usage: ai_control_client.py status [-h]
 #### Точный вывод `--help`
 
 ```text
-usage: ai_control_client.py status [-h]
+usage: agent_client.py status [-h]
 
 options:
   -h, --help  show this help message and exit
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-observe-38177f229e"></a>
-### `observe`
+<a id="entry-helper-cli-agent-client-command-tools-edd7e31d6c"></a>
+### `tools`
 
-Прочитать последнее наблюдение проекта.
+Перечислить tools, доступные сессии для вызова.
 
-Stable ID: `helper-cli.ai-control-client.command.observe`
-
-```text
-usage: ai_control_client.py observe [-h]
-```
-
-На этом уровне аргументов нет.
-
-#### Точный вывод `--help`
+Stable ID: `helper-cli.agent-client.command.tools`
 
 ```text
-usage: ai_control_client.py observe [-h]
-
-options:
-  -h, --help  show this help message and exit
-```
-
-<a id="entry-helper-cli-ai-control-client-command-events-e9dd1890b0"></a>
-### `events`
-
-Прочитать события после sequence-cursor.
-
-Stable ID: `helper-cli.ai-control-client.command.events`
-
-```text
-usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]
+usage: agent_client.py tools [-h] [--group GROUP]
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-command-events-argument-after-seq-f5b3920536"></a><code>helper-cli.ai-control-client.command.events.argument.after_seq</code> | <code>--after-seq</code> | <code>option</code> | нет | <code>1</code> | - | <code>0</code> | Исключающий cursor событий. |
-| <a id="entry-helper-cli-ai-control-client-command-events-argument-limit-a61d74a970"></a><code>helper-cli.ai-control-client.command.events.argument.limit</code> | <code>--limit</code> | <code>option</code> | нет | <code>1</code> | - | <code>100</code> | Максимальное количество возвращаемых событий. |
+| <a id="entry-helper-cli-agent-client-command-tools-argument-group-217c5ed363"></a><code>helper-cli.agent-client.command.tools.argument.group</code> | <code>--group</code> | <code>option</code> | нет | <code>1</code> | - | - | Только tools этой группы. |
 
 #### Точный вывод `--help`
 
 ```text
-usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]
+usage: agent_client.py tools [-h] [--group GROUP]
+
+options:
+  -h, --help     show this help message and exit
+  --group GROUP  Only tools of this group.
+```
+
+<a id="entry-helper-cli-agent-client-command-call-86e132f7b1"></a>
+### `call`
+
+Вызвать один tool и напечатать его операцию.
+
+Stable ID: `helper-cli.agent-client.command.call`
+
+```text
+usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-call-argument-name-d6c25068a6"></a><code>helper-cli.agent-client.command.call.argument.name</code> | <code>name</code> | <code>positional</code> | да | <code>1</code> | - | - | Имя tool, например app.status. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-arguments-2844babf68"></a><code>helper-cli.agent-client.command.call.argument.arguments</code> | <code>--arguments</code> | <code>option</code> | нет | <code>1</code> | - | - | Аргументы tool в виде JSON-объекта. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-arguments-file-f2c0e10326"></a><code>helper-cli.agent-client.command.call.argument.arguments_file</code> | <code>--arguments-file</code> | <code>option</code> | нет | <code>1</code> | - | - | Файл с аргументами tool в виде JSON-объекта. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-actor-10200eb99d"></a><code>helper-cli.agent-client.command.call.argument.actor</code> | <code>--actor</code> | <code>option</code> | нет | <code>1</code> | - | - | Объявленный инициатор в виде JSON-объекта, записываемый в аудит. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-reason-9aeeaada7e"></a><code>helper-cli.agent-client.command.call.argument.reason</code> | <code>--reason</code> | <code>option</code> | нет | <code>1</code> | - | - | Причина, записываемая в аудит; tools с operate требуют её. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-dry-run-8e8c44b5f1"></a><code>helper-cli.agent-client.command.call.argument.dry_run</code> | <code>--dry-run</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Попросить tool, который это поддерживает, только сообщить, что он сделал бы. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-wait-ms-d69341deab"></a><code>helper-cli.agent-client.command.call.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | нет | <code>1</code> | - | - | Ожидание конечного статуса на стороне host, не более 60000. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-wait-e89703dc16"></a><code>helper-cli.agent-client.command.call.argument.wait</code> | <code>--wait</code> | <code>option</code> | нет | <code>1</code> | - | - | Продолжать ждать на стороне клиента до указанного числа секунд, пока статус не станет конечным. |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name
+
+positional arguments:
+  name                  Tool name, for example app.status.
+
+options:
+  -h, --help            show this help message and exit
+  --arguments ARGUMENTS
+                        Tool arguments as a JSON object.
+  --arguments-file ARGUMENTS_FILE
+                        File holding the tool arguments as a JSON object.
+  --actor ACTOR         Declared initiator as a JSON object, recorded in the audit.
+  --reason REASON       Reason recorded in the audit; operate tools require it.
+  --dry-run             Ask a tool that supports it to only report what it would do.
+  --wait-ms WAIT_MS     Host-side wait for the terminal status, at most 60000.
+  --wait WAIT           Keep waiting client-side up to this many seconds for a terminal status.
+```
+
+<a id="entry-helper-cli-agent-client-command-operation-018c8a4c44"></a>
+### `operation`
+
+Прочитать одну операцию.
+
+Stable ID: `helper-cli.agent-client.command.operation`
+
+```text
+usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-operation-argument-operation-id-ac8c419297"></a><code>helper-cli.agent-client.command.operation.argument.operation_id</code> | <code>operation_id</code> | <code>positional</code> | да | <code>1</code> | - | - | Идентификатор операции из call. |
+| <a id="entry-helper-cli-agent-client-command-operation-argument-wait-ms-4190314df6"></a><code>helper-cli.agent-client.command.operation.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | нет | <code>1</code> | - | - | Ждать конечного статуса, не более 60000. |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id
+
+positional arguments:
+  operation_id       Operation id from call.
+
+options:
+  -h, --help         show this help message and exit
+  --wait-ms WAIT_MS  Wait for a terminal status, at most 60000.
+```
+
+<a id="entry-helper-cli-agent-client-command-cancel-e45cb67db7"></a>
+### `cancel`
+
+Запросить отмену одной операции.
+
+Stable ID: `helper-cli.agent-client.command.cancel`
+
+```text
+usage: agent_client.py cancel [-h] operation_id
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-cancel-argument-operation-id-40274a2b0f"></a><code>helper-cli.agent-client.command.cancel.argument.operation_id</code> | <code>operation_id</code> | <code>positional</code> | да | <code>1</code> | - | - | Идентификатор операции из call. |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py cancel [-h] operation_id
+
+positional arguments:
+  operation_id  Operation id from call.
+
+options:
+  -h, --help    show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-resources-ef0e1f0f37"></a>
+### `resources`
+
+Перечислить resources, доступные сессии для чтения.
+
+Stable ID: `helper-cli.agent-client.command.resources`
+
+```text
+usage: agent_client.py resources [-h]
+```
+
+На этом уровне аргументов нет.
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py resources [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-read-3aecafc516"></a>
+### `read`
+
+Прочитать один документ resource.
+
+Stable ID: `helper-cli.agent-client.command.read`
+
+```text
+usage: agent_client.py read [-h] uri
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-read-argument-uri-50559c27f6"></a><code>helper-cli.agent-client.command.read.argument.uri</code> | <code>uri</code> | <code>positional</code> | да | <code>1</code> | - | - | URI resource, например fo://client/state. |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py read [-h] uri
+
+positional arguments:
+  uri         Resource URI, for example fo://client/state.
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-events-4c79fffa3e"></a>
+### `events`
+
+Прочитать события после курсора последовательности.
+
+Stable ID: `helper-cli.agent-client.command.events`
+
+```text
+usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-events-argument-after-seq-d292a1fe81"></a><code>helper-cli.agent-client.command.events.argument.after_seq</code> | <code>--after-seq</code> | <code>option</code> | нет | <code>1</code> | - | <code>0</code> | Исключающий курсор событий. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-limit-27a095ed20"></a><code>helper-cli.agent-client.command.events.argument.limit</code> | <code>--limit</code> | <code>option</code> | нет | <code>1</code> | - | - | Наибольшее число возвращаемых событий, не более 500. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-topic-01e563a64a"></a><code>helper-cli.agent-client.command.events.argument.topic</code> | <code>--topic</code> | <code>option</code> | нет | <code>1</code> | - | - | Фильтр темы; совпадает с темой и её дочерними темами через точку. Можно повторять. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-wait-ms-63c1f04ea7"></a><code>helper-cli.agent-client.command.events.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | нет | <code>1</code> | - | - | Long polling до прихода подходящего события, не более 60000. |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]
 
 options:
   -h, --help            show this help message and exit
   --after-seq AFTER_SEQ
                         Exclusive event cursor.
-  --limit LIMIT         Maximum events to return.
-```
-
-<a id="entry-helper-cli-ai-control-client-command-act-a8414f2a7f"></a>
-### `act`
-
-Поставить в очередь одну определённую проектом команду.
-
-Stable ID: `helper-cli.ai-control-client.command.act`
-
-```text
-usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]
-```
-
-| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-type-30243d4b4c"></a><code>helper-cli.ai-control-client.command.act.argument.type</code> | <code>--type</code> | <code>option</code> | да | <code>1</code> | - | - | Определённый проектом тип команды. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-target-id-cc6d8b017b"></a><code>helper-cli.ai-control-client.command.act.argument.target_id</code> | <code>--target-id</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательный идентификатор целевой сущности. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-item-id-82973c779f"></a><code>helper-cli.ai-control-client.command.act.argument.item_id</code> | <code>--item-id</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательный идентификатор сущности предмета. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-aux-id-12c9597c1d"></a><code>helper-cli.ai-control-client.command.act.argument.aux_id</code> | <code>--aux-id</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательный идентификатор вспомогательной сущности. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-x-4507b45828"></a><code>helper-cli.ai-control-client.command.act.argument.x</code> | <code>--x</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательная мировая координата X проекта. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-y-4125d48b44"></a><code>helper-cli.ai-control-client.command.act.argument.y</code> | <code>--y</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательная мировая координата Y проекта. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-screen-x-180c94f1ff"></a><code>helper-cli.ai-control-client.command.act.argument.screen_x</code> | <code>--screen-x</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательная экранная координата X. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-screen-y-e60dd59502"></a><code>helper-cli.ai-control-client.command.act.argument.screen_y</code> | <code>--screen-y</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательная экранная координата Y. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-int-arg-d52ef6d5f8"></a><code>helper-cli.ai-control-client.command.act.argument.int_arg</code> | <code>--int-arg</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательный целочисленный payload. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-string-arg-a167eef2cd"></a><code>helper-cli.ai-control-client.command.act.argument.string_arg</code> | <code>--string-arg</code> | <code>option</code> | нет | <code>1</code> | - | - | Необязательный строковый payload. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-append-460a176550"></a><code>helper-cli.ai-control-client.command.act.argument.append</code> | <code>--append</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Запросить проектную семантику добавления в очередь. |
-
-#### Точный вывод `--help`
-
-```text
-usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]
-
-options:
-  -h, --help            show this help message and exit
-  --type TYPE           Project-defined command type.
-  --target-id TARGET_ID
-                        Optional target entity identifier.
-  --item-id ITEM_ID     Optional item entity identifier.
-  --aux-id AUX_ID       Optional auxiliary entity identifier.
-  --x X                 Optional project world X coordinate.
-  --y Y                 Optional project world Y coordinate.
-  --screen-x SCREEN_X   Optional screen X coordinate.
-  --screen-y SCREEN_Y   Optional screen Y coordinate.
-  --int-arg INT_ARG     Optional integer payload.
-  --string-arg STRING_ARG
-                        Optional string payload.
-  --append              Request project queue append semantics.
+  --limit LIMIT         Maximum events to return, at most 500.
+  --topic TOPIC         Topic filter; matches the topic and its dotted children. Repeatable.
+  --wait-ms WAIT_MS     Long-poll until a matching event arrives, at most 60000.
 ```
 
 <a id="entry-helper-cli-format-content-55dd5b4af8"></a>
@@ -729,53 +910,85 @@ options:
                         Root-relative glob of native sources with property and enum declarations.
 ```
 
-<a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a>
-## MCP-адаптер AiControl
+<a id="entry-helper-cli-agent-mcp-179f0b7e52"></a>
+## MCP gateway агентов
 
-Предоставляет bridge AiControl MCP-клиенту через stdio: общие инструменты протокола, endpoint, готовности и собственных процессов плюс инструменты, зарегистрированные проектом; инструмент разработки, никогда не поставляется в выпуске.
+Предоставлять agent hosts MCP-клиенту через stdio: по одному сгенерированному tool на каждый tool приложения, tools операций, событий, resources, endpoints, готовности и собственных процессов, а также tools, зарегистрированные проектом; инструмент разработки, который никогда не поставляется.
 
-- Стабильный ID: `helper-cli.ai-control-mcp`
-- Программа: `ai_control_mcp`
+- Стабильный ID: `helper-cli.agent-mcp`
+- Программа: `agent_mcp`
 - Владелец: `tooling`
 - Аудитория: `game-developer`, `tool-developer`, `ci-maintainer`
-- Владелец вызова: конфигурации MCP-клиентов встраивающего проекта, проектные модули инструментов и раннеры ИИ-плейтестов
-- Исходный парсер: [BuildTools/ai_control_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_mcp/cli.py)
+- Владелец вызова: конфигурации MCP-клиентов подключающего проекта, проектные модули tools, сессии эксплуатации и ИИ-плейтесты
+- Исходный парсер: [BuildTools/agent_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_mcp/cli.py)
 
 ### Аргументы верхнего уровня
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-mcp-argument-host-7b34651295"></a><code>helper-cli.ai-control-mcp.argument.host</code> | <code>--host</code> | <code>option</code> | нет | <code>1</code> | - | <code>127.0.0.1</code> | Хост bridge по умолчанию. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-port-abe34ef593"></a><code>helper-cli.ai-control-mcp.argument.port</code> | <code>--port</code> | <code>option</code> | нет | <code>1</code> | - | <code>43011</code> | Порт bridge по умолчанию и базовый порт для запусков. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-timeout-fb4db925fb"></a><code>helper-cli.ai-control-mcp.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>5.0</code> | Тайм-аут сокета bridge в секундах. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-token-env-860365e381"></a><code>helper-cli.ai-control-mcp.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | нет | <code>1</code> | - | <code>FONLINE_AI_TOKEN</code> | Переменная окружения с общим токеном bridge. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-allow-remote-198670fb65"></a><code>helper-cli.ai-control-mcp.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Разрешить не-loopback bridges; им также нужен токен. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-project-root-7c11b8ad5e"></a><code>helper-cli.ai-control-mcp.argument.project_root</code> | <code>--project-root</code> | <code>option</code> | нет | <code>1</code> | - | <code>.</code> | Корень для путей запуска, бинарников и журналов. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-project-module-9c91958182"></a><code>helper-cli.ai-control-mcp.argument.project_module</code> | <code>--project-module</code> | <code>option</code> | нет | <code>1</code> | - | - | Имя модуля через точку или файл .py, чей register(registry) добавляет проектные инструменты; можно повторять. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-module-path-88a2b91f23"></a><code>helper-cli.ai-control-mcp.argument.module_path</code> | <code>--module-path</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог, добавляемый в путь импорта для проектных модулей, заданных через точку. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-launch-profile-651c076ad8"></a><code>helper-cli.ai-control-mcp.argument.launch_profile</code> | <code>--launch-profile</code> | <code>option</code> | нет | <code>1</code> | - | - | JSON-профиль запуска; заменяет профиль, заданный проектным модулем. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-tool-prefix-81f493735e"></a><code>helper-cli.ai-control-mcp.argument.tool_prefix</code> | <code>--tool-prefix</code> | <code>option</code> | нет | <code>1</code> | - | <code>fo_</code> | Префикс имён базовых инструментов. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-server-name-fc5871ec1c"></a><code>helper-cli.ai-control-mcp.argument.server_name</code> | <code>--server-name</code> | <code>option</code> | нет | <code>1</code> | - | <code>fonline-ai-control</code> | Имя serverInfo для MCP. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-keep-processes-on-exit-f35bb54895"></a><code>helper-cli.ai-control-mcp.argument.keep_processes_on_exit</code> | <code>--keep-processes-on-exit</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Оставить запущенные процессы работать после выхода адаптера; их деревья затем нужно остановить вручную. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-max-message-bytes-54d556734f"></a><code>helper-cli.ai-control-mcp.argument.max_message_bytes</code> | <code>--max-message-bytes</code> | <code>option</code> | нет | <code>1</code> | - | <code>4194304</code> | Самая длинная допустимая строка сообщения MCP. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-list-tools-734a9df574"></a><code>helper-cli.ai-control-mcp.argument.list_tools</code> | <code>--list-tools</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Напечатать имена и описания зарегистрированных инструментов в JSON и выйти. |
+| <a id="entry-helper-cli-agent-mcp-argument-host-b61c8b7810"></a><code>helper-cli.agent-mcp.argument.host</code> | <code>--host</code> | <code>option</code> | нет | <code>1</code> | - | <code>127.0.0.1</code> | Адрес endpoint, регистрируемого через --port. |
+| <a id="entry-helper-cli-agent-mcp-argument-port-18ca71f1d0"></a><code>helper-cli.agent-mcp.argument.port</code> | <code>--port</code> | <code>option</code> | нет | <code>1</code> | - | - | Зарегистрировать agent host по адресу --host:PORT как endpoint 'default'. |
+| <a id="entry-helper-cli-agent-mcp-argument-endpoint-file-8c9e876386"></a><code>helper-cli.agent-mcp.argument.endpoint_file</code> | <code>--endpoint-file</code> | <code>option</code> | нет | <code>1</code> | - | - | Зарегистрировать host, описанный endpoint file; можно повторять. |
+| <a id="entry-helper-cli-agent-mcp-argument-discover-43c280b603"></a><code>helper-cli.agent-mcp.argument.discover</code> | <code>--discover</code> | <code>option</code> | нет | <code>1</code> | - | - | Зарегистрировать при запуске работающие hosts из каталога Agent.EndpointDir; можно повторять. |
+| <a id="entry-helper-cli-agent-mcp-argument-timeout-b8f2254dc2"></a><code>helper-cli.agent-mcp.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>5.0</code> | Тайм-аут сокета агента в секундах, добавляемый к каждому ожиданию на стороне host. |
+| <a id="entry-helper-cli-agent-mcp-argument-token-env-cd67145cb9"></a><code>helper-cli.agent-mcp.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | нет | <code>1</code> | - | <code>FONLINE_AGENT_TOKEN</code> | Переменная окружения с секретом token агента. |
+| <a id="entry-helper-cli-agent-mcp-argument-allow-remote-aa92015879"></a><code>helper-cli.agent-mcp.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Разрешить endpoints вне loopback; им также нужен token, и они получают только observe и operate. |
+| <a id="entry-helper-cli-agent-mcp-argument-profile-f28676f0f1"></a><code>helper-cli.agent-mcp.argument.profile</code> | <code>--profile</code> | <code>option</code> | нет | <code>1</code> | - | <code>full</code> | Профиль tools: full, operations или профиль проекта. |
+| <a id="entry-helper-cli-agent-mcp-argument-groups-a0421ce6fc"></a><code>helper-cli.agent-mcp.argument.groups</code> | <code>--groups</code> | <code>option</code> | нет | <code>1</code> | - | - | Группы tools gateway через запятую; переопределяют группы профиля. |
+| <a id="entry-helper-cli-agent-mcp-argument-scopes-3a8985cb69"></a><code>helper-cli.agent-mcp.argument.scopes</code> | <code>--scopes</code> | <code>option</code> | нет | <code>1</code> | - | - | Scopes через запятую, запрашиваемые в initialize; переопределяют scopes профиля. |
+| <a id="entry-helper-cli-agent-mcp-argument-tool-prefix-c62d73ef6a"></a><code>helper-cli.agent-mcp.argument.tool_prefix</code> | <code>--tool-prefix</code> | <code>option</code> | нет | <code>1</code> | - | <code>fo_</code> | Префикс имён tools gateway. |
+| <a id="entry-helper-cli-agent-mcp-argument-app-tool-prefix-2a0d9902ae"></a><code>helper-cli.agent-mcp.argument.app_tool_prefix</code> | <code>--app-tool-prefix</code> | <code>option</code> | нет | <code>1</code> | - | - | Префикс tools, сгенерированных из каталогов приложений; по умолчанию --tool-prefix. |
+| <a id="entry-helper-cli-agent-mcp-argument-actor-json-8a6a921bac"></a><code>helper-cli.agent-mcp.argument.actor_json</code> | <code>--actor-json</code> | <code>option</code> | нет | <code>1</code> | - | - | JSON-объект, добавляемый к инициатору, объявляемому в каждом вызове tool. |
+| <a id="entry-helper-cli-agent-mcp-argument-server-name-e6f70f9462"></a><code>helper-cli.agent-mcp.argument.server_name</code> | <code>--server-name</code> | <code>option</code> | нет | <code>1</code> | - | <code>fonline-agent</code> | Имя serverInfo для MCP. |
+| <a id="entry-helper-cli-agent-mcp-argument-project-root-3715988839"></a><code>helper-cli.agent-mcp.argument.project_root</code> | <code>--project-root</code> | <code>option</code> | нет | <code>1</code> | - | <code>.</code> | Корень для путей запуска, бинарников и журналов. |
+| <a id="entry-helper-cli-agent-mcp-argument-project-module-41abb99e1c"></a><code>helper-cli.agent-mcp.argument.project_module</code> | <code>--project-module</code> | <code>option</code> | нет | <code>1</code> | - | - | Имя модуля через точку или .py-файл, функция register(registry) которого добавляет tools проекта; можно повторять. |
+| <a id="entry-helper-cli-agent-mcp-argument-module-path-6efe274d00"></a><code>helper-cli.agent-mcp.argument.module_path</code> | <code>--module-path</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог, добавляемый в путь импорта для проектных модулей, заданных через точку. |
+| <a id="entry-helper-cli-agent-mcp-argument-launch-profile-95694a4584"></a><code>helper-cli.agent-mcp.argument.launch_profile</code> | <code>--launch-profile</code> | <code>option</code> | нет | <code>1</code> | - | - | JSON-профиль запуска; переопределяет профиль, заданный проектным модулем. |
+| <a id="entry-helper-cli-agent-mcp-argument-endpoint-root-b0f4c31703"></a><code>helper-cli.agent-mcp.argument.endpoint_root</code> | <code>--endpoint-root</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог для каталогов Agent.EndpointDir каждого запуска; по умолчанию временный. |
+| <a id="entry-helper-cli-agent-mcp-argument-keep-processes-on-exit-9508828797"></a><code>helper-cli.agent-mcp.argument.keep_processes_on_exit</code> | <code>--keep-processes-on-exit</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Оставить запущенные процессы после выхода gateway; их деревья тогда нужно останавливать вручную. |
+| <a id="entry-helper-cli-agent-mcp-argument-max-message-bytes-8f32c3f61c"></a><code>helper-cli.agent-mcp.argument.max_message_bytes</code> | <code>--max-message-bytes</code> | <code>option</code> | нет | <code>1</code> | - | <code>4194304</code> | Наибольшая принимаемая строка сообщения MCP. |
+| <a id="entry-helper-cli-agent-mcp-argument-list-tools-9d0fef7697"></a><code>helper-cli.agent-mcp.argument.list_tools</code> | <code>--list-tools</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Напечатать имена и описания tools активного профиля в JSON и завершиться. |
 
 ### Точный вывод `--help` верхнего уровня
 
 ```text
-usage: ai_control_mcp [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]
-                      [--launch-profile LAUNCH_PROFILE] [--tool-prefix TOOL_PREFIX] [--server-name SERVER_NAME] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]
+usage: agent_mcp [-h] [--host HOST] [--port PORT] [--endpoint-file ENDPOINT_FILE] [--discover DISCOVER] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--profile PROFILE] [--groups GROUPS] [--scopes SCOPES]
+                 [--tool-prefix TOOL_PREFIX] [--app-tool-prefix APP_TOOL_PREFIX] [--actor-json ACTOR_JSON] [--server-name SERVER_NAME] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]
+                 [--launch-profile LAUNCH_PROFILE] [--endpoint-root ENDPOINT_ROOT] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]
 
-Serve an AiControl bridge to an MCP client over stdio; a development tool, never shipped.
+Serve FOnline application agent hosts to an MCP client over stdio; a development and operations tool, never shipped.
 
 options:
   -h, --help            show this help message and exit
-  --host HOST           Default bridge host.
-  --port PORT           Default bridge port and base port for launches.
-  --timeout TIMEOUT     Bridge socket timeout in seconds.
+  --max-message-bytes MAX_MESSAGE_BYTES
+                        Largest accepted MCP message line.
+  --list-tools          Print the tool names and descriptions of the active profile as JSON, then exit.
+
+endpoints:
+  --host HOST           Host of the endpoint registered by --port.
+  --port PORT           Register the agent host at --host:PORT as endpoint 'default'.
+  --endpoint-file ENDPOINT_FILE
+                        Register the host an endpoint file describes; repeatable.
+  --discover DISCOVER   Register the running hosts of an Agent.EndpointDir at startup; repeatable.
+  --timeout TIMEOUT     Agent socket timeout in seconds, added to every host-side wait.
   --token-env TOKEN_ENV
-                        Environment variable containing the shared bridge token.
-  --allow-remote        Permit non-loopback bridges; they also require a token.
+                        Environment variable containing the agent token secret.
+  --allow-remote        Permit non-loopback endpoints; they also need a token and get observe and operate only.
+
+exposure:
+  --profile PROFILE     Tool profile: full, operations or a project profile.
+  --groups GROUPS       Comma-separated gateway tool groups; overrides the profile's groups.
+  --scopes SCOPES       Comma-separated scopes requested at initialize; overrides the profile's scopes.
+  --tool-prefix TOOL_PREFIX
+                        Prefix of the gateway tool names.
+  --app-tool-prefix APP_TOOL_PREFIX
+                        Prefix of the tools generated from application catalogs; default is --tool-prefix.
+  --actor-json ACTOR_JSON
+                        JSON object merged into the actor declared on every tool call.
+  --server-name SERVER_NAME
+                        MCP serverInfo name.
+
+project:
   --project-root PROJECT_ROOT
                         Root for launch paths, binaries and logs.
   --project-module PROJECT_MODULE
@@ -784,15 +997,10 @@ options:
                         Directory added to the import path for dotted project modules.
   --launch-profile LAUNCH_PROFILE
                         JSON launch profile; overrides a profile set by a project module.
-  --tool-prefix TOOL_PREFIX
-                        Prefix of the core tool names.
-  --server-name SERVER_NAME
-                        MCP serverInfo name.
+  --endpoint-root ENDPOINT_ROOT
+                        Directory for per-launch Agent.EndpointDir folders; default is a temporary one.
   --keep-processes-on-exit
-                        Leave launched processes running after the adapter exits; their trees must then be stopped manually.
-  --max-message-bytes MAX_MESSAGE_BYTES
-                        Largest accepted MCP message line.
-  --list-tools          Print the registered tool names and descriptions as JSON, then exit.
+                        Leave launched processes running after the gateway exits; their trees must then be stopped manually.
 ```
 
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>

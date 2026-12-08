@@ -259,6 +259,16 @@
       "affects_baking": false
     },
     {
+      "name": "FO_AGENT_INTERFACE_ROLES",
+      "cache_type": "STRING",
+      "value_kind": "string",
+      "required": false,
+      "default": "",
+      "category": "feature",
+      "description": "Compile the agent interface into the listed Windows, Linux, and macOS roles as Role[:scopes] entries; leave Client out of shipping clients.",
+      "affects_baking": false
+    },
+    {
       "name": "FO_TRACE_CATEGORIES",
       "cache_type": "STRING",
       "value_kind": "string",
@@ -517,16 +527,6 @@
       "category": "dependency",
       "description": "Enable the ACM audio importer.",
       "affects_baking": true
-    },
-    {
-      "name": "FO_AI_CONTROL",
-      "cache_type": "BOOL",
-      "value_kind": "boolean",
-      "required": false,
-      "default": "OFF",
-      "category": "feature",
-      "description": "Compile the development AiControl listener into Windows, Linux, and macOS clients; keep it OFF for shipping builds.",
-      "affects_baking": false
     },
     {
       "name": "FO_DISABLE_ASIO",

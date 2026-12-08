@@ -311,62 +311,135 @@ options:
   --report REPORT      optional JSON result path
 ```
 
-<a id="entry-helper-cli-ai-control-client-35184e9731"></a>
-## AiControl protocol client
+<a id="entry-helper-cli-agent-client-a9efd3483a"></a>
+## Agent protocol client
 
-Call an Engine-compatible project AiControl bridge through the versioned NDJSON/TCP envelope without exposing shared tokens on the command line.
+Discover agent hosts and call their tools, operations, resources, and events through the versioned NDJSON JSON-RPC protocol without exposing tokens on the command line.
 
-- Stable ID: `helper-cli.ai-control-client`
-- Program: `ai_control_client.py`
+- Stable ID: `helper-cli.agent-client`
+- Program: `agent_client.py`
 - Owner: `tooling`
 - Audience: `game-developer`, `engine-contributor`, `tool-developer`, `ci-maintainer`
-- Invocation owner: embedding-project AI adapters, protocol smoke tests, and direct developer diagnostics
-- Parser source: [BuildTools/ai_control_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_client.py)
+- Invocation owner: embedding-project automation, the agent MCP gateway, protocol smoke tests, and direct developer diagnostics
+- Parser source: [BuildTools/agent_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_client.py)
 
 ### Top-level arguments
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-argument-host-0554537b33"></a><code>helper-cli.ai-control-client.argument.host</code> | <code>--host</code> | <code>option</code> | no | <code>1</code> | - | <code>127.0.0.1</code> | Bridge host. |
-| <a id="entry-helper-cli-ai-control-client-argument-port-fb6c2c628e"></a><code>helper-cli.ai-control-client.argument.port</code> | <code>--port</code> | <code>option</code> | no | <code>1</code> | - | <code>43011</code> | Bridge port. |
-| <a id="entry-helper-cli-ai-control-client-argument-timeout-3a4b9b5c1e"></a><code>helper-cli.ai-control-client.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | no | <code>1</code> | - | <code>5.0</code> | Socket timeout in seconds. |
-| <a id="entry-helper-cli-ai-control-client-argument-token-env-4a7ef4dfd5"></a><code>helper-cli.ai-control-client.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | no | <code>1</code> | - | <code>FONLINE_AI_TOKEN</code> | Environment variable containing the shared token. |
-| <a id="entry-helper-cli-ai-control-client-argument-allow-remote-0d33b73a66"></a><code>helper-cli.ai-control-client.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Permit a non-loopback endpoint; transport remains unencrypted. |
+| <a id="entry-helper-cli-agent-client-argument-endpoint-file-45885bce5a"></a><code>helper-cli.agent-client.argument.endpoint_file</code> | <code>--endpoint-file</code> | <code>option</code> | no | <code>1</code> | - | - | Endpoint file a running host wrote into Agent.EndpointDir. |
+| <a id="entry-helper-cli-agent-client-argument-endpoint-dir-79d12477f5"></a><code>helper-cli.agent-client.argument.endpoint_dir</code> | <code>--endpoint-dir</code> | <code>option</code> | no | <code>1</code> | - | - | Agent.EndpointDir to search; the filters must select one running host. |
+| <a id="entry-helper-cli-agent-client-argument-host-ef5ca50c36"></a><code>helper-cli.agent-client.argument.host</code> | <code>--host</code> | <code>option</code> | no | <code>1</code> | - | <code>127.0.0.1</code> | Host address used with --port. |
+| <a id="entry-helper-cli-agent-client-argument-port-0b5a6c9140"></a><code>helper-cli.agent-client.argument.port</code> | <code>--port</code> | <code>option</code> | no | <code>1</code> | - | - | Host port; Agent.Port 0 hosts publish theirs in the endpoint file. |
+| <a id="entry-helper-cli-agent-client-argument-role-699e075d17"></a><code>helper-cli.agent-client.argument.role</code> | <code>--role</code> | <code>option</code> | no | <code>1</code> | - | - | With --endpoint-dir: application role, for example client or mapper. |
+| <a id="entry-helper-cli-agent-client-argument-pid-67f06e8f9f"></a><code>helper-cli.agent-client.argument.pid</code> | <code>--pid</code> | <code>option</code> | no | <code>1</code> | - | - | With --endpoint-dir: process id of the application. |
+| <a id="entry-helper-cli-agent-client-argument-embedded-index-b4e607cfb3"></a><code>helper-cli.agent-client.argument.embedded_index</code> | <code>--embedded-index</code> | <code>option</code> | no | <code>1</code> | - | - | With --endpoint-dir: embedded client index, 0 for none. |
+| <a id="entry-helper-cli-agent-client-argument-include-stale-1fa25d0da2"></a><code>helper-cli.agent-client.argument.include_stale</code> | <code>--include-stale</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | With --endpoint-dir: keep files whose process is gone. |
+| <a id="entry-helper-cli-agent-client-argument-timeout-804d4df9d8"></a><code>helper-cli.agent-client.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | no | <code>1</code> | - | <code>5.0</code> | Socket timeout in seconds, added to every host-side wait. |
+| <a id="entry-helper-cli-agent-client-argument-token-env-e67faf4cff"></a><code>helper-cli.agent-client.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | no | <code>1</code> | - | <code>FONLINE_AGENT_TOKEN</code> | Environment variable containing the access token secret. |
+| <a id="entry-helper-cli-agent-client-argument-scopes-9d62d86c32"></a><code>helper-cli.agent-client.argument.scopes</code> | <code>--scopes</code> | <code>option</code> | no | <code>1</code> | - | - | Comma-separated scopes to request; default is everything the token allows. |
+| <a id="entry-helper-cli-agent-client-argument-allow-remote-8388db4d80"></a><code>helper-cli.agent-client.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Permit a non-loopback endpoint; it also needs a token and the transport stays unencrypted. |
+| <a id="entry-helper-cli-agent-client-argument-pretty-b11865713e"></a><code>helper-cli.agent-client.argument.pretty</code> | <code>--pretty</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Indent the printed JSON instead of the compact form. |
 
 ### Exact top-level `--help` output
 
 ```text
-usage: ai_control_client.py [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] {ping,status,observe,events,act} ...
+usage: agent_client.py [-h] [--endpoint-file ENDPOINT_FILE] [--endpoint-dir ENDPOINT_DIR] [--host HOST] [--port PORT] [--role ROLE] [--pid PID] [--embedded-index EMBEDDED_INDEX] [--include-stale] [--timeout TIMEOUT]
+                       [--token-env TOKEN_ENV] [--scopes SCOPES] [--allow-remote] [--pretty]
+                       {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events} ...
 
-Call an Engine-compatible AiControl bridge over NDJSON/TCP.
+Call an application agent host over the FOnline Agent Protocol (fonline-agent/1).
 
 positional arguments:
-  {ping,status,observe,events,act}
-    ping                Check bridge liveness.
-    status              Read bridge status and queue limits.
-    observe             Read the latest project observation.
+  {endpoints,info,ping,status,tools,call,operation,cancel,resources,read,events}
+    endpoints           List the endpoint files of --endpoint-dir without connecting.
+    info                Print the initialize result: identity, granted scopes and limits.
+    ping                Check host liveness.
+    status              Read host readiness, queues and event occupancy.
+    tools               List the tools the session may call.
+    call                Call one tool and print its operation.
+    operation           Read one operation.
+    cancel              Request cancellation of one operation.
+    resources           List the resources the session may read.
+    read                Read one resource document.
     events              Read events after a sequence cursor.
-    act                 Enqueue one project-defined command.
 
 options:
   -h, --help            show this help message and exit
-  --host HOST           Bridge host.
-  --port PORT           Bridge port.
-  --timeout TIMEOUT     Socket timeout in seconds.
+  --timeout TIMEOUT     Socket timeout in seconds, added to every host-side wait.
   --token-env TOKEN_ENV
-                        Environment variable containing the shared token.
-  --allow-remote        Permit a non-loopback endpoint; transport remains unencrypted.
+                        Environment variable containing the access token secret.
+  --scopes SCOPES       Comma-separated scopes to request; default is everything the token allows.
+  --allow-remote        Permit a non-loopback endpoint; it also needs a token and the transport stays unencrypted.
+  --pretty              Indent the printed JSON instead of the compact form.
+
+endpoint selection (exactly one source):
+  --endpoint-file ENDPOINT_FILE
+                        Endpoint file a running host wrote into Agent.EndpointDir.
+  --endpoint-dir ENDPOINT_DIR
+                        Agent.EndpointDir to search; the filters must select one running host.
+  --host HOST           Host address used with --port.
+  --port PORT           Host port; Agent.Port 0 hosts publish theirs in the endpoint file.
+  --role ROLE           With --endpoint-dir: application role, for example client or mapper.
+  --pid PID             With --endpoint-dir: process id of the application.
+  --embedded-index EMBEDDED_INDEX
+                        With --endpoint-dir: embedded client index, 0 for none.
+  --include-stale       With --endpoint-dir: keep files whose process is gone.
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-ping-2a253f06de"></a>
+<a id="entry-helper-cli-agent-client-command-endpoints-611a0afa4e"></a>
+### `endpoints`
+
+List the endpoint files of --endpoint-dir without connecting.
+
+Stable ID: `helper-cli.agent-client.command.endpoints`
+
+```text
+usage: agent_client.py endpoints [-h]
+```
+
+No arguments at this level.
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py endpoints [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-info-e762ef8deb"></a>
+### `info`
+
+Print the initialize result: identity, granted scopes and limits.
+
+Stable ID: `helper-cli.agent-client.command.info`
+
+```text
+usage: agent_client.py info [-h]
+```
+
+No arguments at this level.
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py info [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-ping-19b64997b2"></a>
 ### `ping`
 
-Check bridge liveness.
+Check host liveness.
 
-Stable ID: `helper-cli.ai-control-client.command.ping`
+Stable ID: `helper-cli.agent-client.command.ping`
 
 ```text
-usage: ai_control_client.py ping [-h]
+usage: agent_client.py ping [-h]
 ```
 
 No arguments at this level.
@@ -374,21 +447,21 @@ No arguments at this level.
 #### Exact `--help` output
 
 ```text
-usage: ai_control_client.py ping [-h]
+usage: agent_client.py ping [-h]
 
 options:
   -h, --help  show this help message and exit
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-status-71ec51cb72"></a>
+<a id="entry-helper-cli-agent-client-command-status-c8d39a7083"></a>
 ### `status`
 
-Read bridge status and queue limits.
+Read host readiness, queues and event occupancy.
 
-Stable ID: `helper-cli.ai-control-client.command.status`
+Stable ID: `helper-cli.agent-client.command.status`
 
 ```text
-usage: ai_control_client.py status [-h]
+usage: agent_client.py status [-h]
 ```
 
 No arguments at this level.
@@ -396,107 +469,215 @@ No arguments at this level.
 #### Exact `--help` output
 
 ```text
-usage: ai_control_client.py status [-h]
+usage: agent_client.py status [-h]
 
 options:
   -h, --help  show this help message and exit
 ```
 
-<a id="entry-helper-cli-ai-control-client-command-observe-38177f229e"></a>
-### `observe`
+<a id="entry-helper-cli-agent-client-command-tools-edd7e31d6c"></a>
+### `tools`
 
-Read the latest project observation.
+List the tools the session may call.
 
-Stable ID: `helper-cli.ai-control-client.command.observe`
-
-```text
-usage: ai_control_client.py observe [-h]
-```
-
-No arguments at this level.
-
-#### Exact `--help` output
+Stable ID: `helper-cli.agent-client.command.tools`
 
 ```text
-usage: ai_control_client.py observe [-h]
-
-options:
-  -h, --help  show this help message and exit
-```
-
-<a id="entry-helper-cli-ai-control-client-command-events-e9dd1890b0"></a>
-### `events`
-
-Read events after a sequence cursor.
-
-Stable ID: `helper-cli.ai-control-client.command.events`
-
-```text
-usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]
+usage: agent_client.py tools [-h] [--group GROUP]
 ```
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-command-events-argument-after-seq-f5b3920536"></a><code>helper-cli.ai-control-client.command.events.argument.after_seq</code> | <code>--after-seq</code> | <code>option</code> | no | <code>1</code> | - | <code>0</code> | Exclusive event cursor. |
-| <a id="entry-helper-cli-ai-control-client-command-events-argument-limit-a61d74a970"></a><code>helper-cli.ai-control-client.command.events.argument.limit</code> | <code>--limit</code> | <code>option</code> | no | <code>1</code> | - | <code>100</code> | Maximum events to return. |
+| <a id="entry-helper-cli-agent-client-command-tools-argument-group-217c5ed363"></a><code>helper-cli.agent-client.command.tools.argument.group</code> | <code>--group</code> | <code>option</code> | no | <code>1</code> | - | - | Only tools of this group. |
 
 #### Exact `--help` output
 
 ```text
-usage: ai_control_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT]
+usage: agent_client.py tools [-h] [--group GROUP]
+
+options:
+  -h, --help     show this help message and exit
+  --group GROUP  Only tools of this group.
+```
+
+<a id="entry-helper-cli-agent-client-command-call-86e132f7b1"></a>
+### `call`
+
+Call one tool and print its operation.
+
+Stable ID: `helper-cli.agent-client.command.call`
+
+```text
+usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-call-argument-name-d6c25068a6"></a><code>helper-cli.agent-client.command.call.argument.name</code> | <code>name</code> | <code>positional</code> | yes | <code>1</code> | - | - | Tool name, for example app.status. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-arguments-2844babf68"></a><code>helper-cli.agent-client.command.call.argument.arguments</code> | <code>--arguments</code> | <code>option</code> | no | <code>1</code> | - | - | Tool arguments as a JSON object. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-arguments-file-f2c0e10326"></a><code>helper-cli.agent-client.command.call.argument.arguments_file</code> | <code>--arguments-file</code> | <code>option</code> | no | <code>1</code> | - | - | File holding the tool arguments as a JSON object. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-actor-10200eb99d"></a><code>helper-cli.agent-client.command.call.argument.actor</code> | <code>--actor</code> | <code>option</code> | no | <code>1</code> | - | - | Declared initiator as a JSON object, recorded in the audit. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-reason-9aeeaada7e"></a><code>helper-cli.agent-client.command.call.argument.reason</code> | <code>--reason</code> | <code>option</code> | no | <code>1</code> | - | - | Reason recorded in the audit; operate tools require it. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-dry-run-8e8c44b5f1"></a><code>helper-cli.agent-client.command.call.argument.dry_run</code> | <code>--dry-run</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Ask a tool that supports it to only report what it would do. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-wait-ms-d69341deab"></a><code>helper-cli.agent-client.command.call.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | no | <code>1</code> | - | - | Host-side wait for the terminal status, at most 60000. |
+| <a id="entry-helper-cli-agent-client-command-call-argument-wait-e89703dc16"></a><code>helper-cli.agent-client.command.call.argument.wait</code> | <code>--wait</code> | <code>option</code> | no | <code>1</code> | - | - | Keep waiting client-side up to this many seconds for a terminal status. |
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py call [-h] [--arguments ARGUMENTS | --arguments-file ARGUMENTS_FILE] [--actor ACTOR] [--reason REASON] [--dry-run] [--wait-ms WAIT_MS] [--wait WAIT] name
+
+positional arguments:
+  name                  Tool name, for example app.status.
+
+options:
+  -h, --help            show this help message and exit
+  --arguments ARGUMENTS
+                        Tool arguments as a JSON object.
+  --arguments-file ARGUMENTS_FILE
+                        File holding the tool arguments as a JSON object.
+  --actor ACTOR         Declared initiator as a JSON object, recorded in the audit.
+  --reason REASON       Reason recorded in the audit; operate tools require it.
+  --dry-run             Ask a tool that supports it to only report what it would do.
+  --wait-ms WAIT_MS     Host-side wait for the terminal status, at most 60000.
+  --wait WAIT           Keep waiting client-side up to this many seconds for a terminal status.
+```
+
+<a id="entry-helper-cli-agent-client-command-operation-018c8a4c44"></a>
+### `operation`
+
+Read one operation.
+
+Stable ID: `helper-cli.agent-client.command.operation`
+
+```text
+usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-operation-argument-operation-id-ac8c419297"></a><code>helper-cli.agent-client.command.operation.argument.operation_id</code> | <code>operation_id</code> | <code>positional</code> | yes | <code>1</code> | - | - | Operation id from call. |
+| <a id="entry-helper-cli-agent-client-command-operation-argument-wait-ms-4190314df6"></a><code>helper-cli.agent-client.command.operation.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | no | <code>1</code> | - | - | Wait for a terminal status, at most 60000. |
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py operation [-h] [--wait-ms WAIT_MS] operation_id
+
+positional arguments:
+  operation_id       Operation id from call.
+
+options:
+  -h, --help         show this help message and exit
+  --wait-ms WAIT_MS  Wait for a terminal status, at most 60000.
+```
+
+<a id="entry-helper-cli-agent-client-command-cancel-e45cb67db7"></a>
+### `cancel`
+
+Request cancellation of one operation.
+
+Stable ID: `helper-cli.agent-client.command.cancel`
+
+```text
+usage: agent_client.py cancel [-h] operation_id
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-cancel-argument-operation-id-40274a2b0f"></a><code>helper-cli.agent-client.command.cancel.argument.operation_id</code> | <code>operation_id</code> | <code>positional</code> | yes | <code>1</code> | - | - | Operation id from call. |
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py cancel [-h] operation_id
+
+positional arguments:
+  operation_id  Operation id from call.
+
+options:
+  -h, --help    show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-resources-ef0e1f0f37"></a>
+### `resources`
+
+List the resources the session may read.
+
+Stable ID: `helper-cli.agent-client.command.resources`
+
+```text
+usage: agent_client.py resources [-h]
+```
+
+No arguments at this level.
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py resources [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-read-3aecafc516"></a>
+### `read`
+
+Read one resource document.
+
+Stable ID: `helper-cli.agent-client.command.read`
+
+```text
+usage: agent_client.py read [-h] uri
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-read-argument-uri-50559c27f6"></a><code>helper-cli.agent-client.command.read.argument.uri</code> | <code>uri</code> | <code>positional</code> | yes | <code>1</code> | - | - | Resource URI, for example fo://client/state. |
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py read [-h] uri
+
+positional arguments:
+  uri         Resource URI, for example fo://client/state.
+
+options:
+  -h, --help  show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-client-command-events-4c79fffa3e"></a>
+### `events`
+
+Read events after a sequence cursor.
+
+Stable ID: `helper-cli.agent-client.command.events`
+
+```text
+usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-client-command-events-argument-after-seq-d292a1fe81"></a><code>helper-cli.agent-client.command.events.argument.after_seq</code> | <code>--after-seq</code> | <code>option</code> | no | <code>1</code> | - | <code>0</code> | Exclusive event cursor. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-limit-27a095ed20"></a><code>helper-cli.agent-client.command.events.argument.limit</code> | <code>--limit</code> | <code>option</code> | no | <code>1</code> | - | - | Maximum events to return, at most 500. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-topic-01e563a64a"></a><code>helper-cli.agent-client.command.events.argument.topic</code> | <code>--topic</code> | <code>option</code> | no | <code>1</code> | - | - | Topic filter; matches the topic and its dotted children. Repeatable. |
+| <a id="entry-helper-cli-agent-client-command-events-argument-wait-ms-63c1f04ea7"></a><code>helper-cli.agent-client.command.events.argument.wait_ms</code> | <code>--wait-ms</code> | <code>option</code> | no | <code>1</code> | - | - | Long-poll until a matching event arrives, at most 60000. |
+
+#### Exact `--help` output
+
+```text
+usage: agent_client.py events [-h] [--after-seq AFTER_SEQ] [--limit LIMIT] [--topic TOPIC] [--wait-ms WAIT_MS]
 
 options:
   -h, --help            show this help message and exit
   --after-seq AFTER_SEQ
                         Exclusive event cursor.
-  --limit LIMIT         Maximum events to return.
-```
-
-<a id="entry-helper-cli-ai-control-client-command-act-a8414f2a7f"></a>
-### `act`
-
-Enqueue one project-defined command.
-
-Stable ID: `helper-cli.ai-control-client.command.act`
-
-```text
-usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]
-```
-
-| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-type-30243d4b4c"></a><code>helper-cli.ai-control-client.command.act.argument.type</code> | <code>--type</code> | <code>option</code> | yes | <code>1</code> | - | - | Project-defined command type. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-target-id-cc6d8b017b"></a><code>helper-cli.ai-control-client.command.act.argument.target_id</code> | <code>--target-id</code> | <code>option</code> | no | <code>1</code> | - | - | Optional target entity identifier. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-item-id-82973c779f"></a><code>helper-cli.ai-control-client.command.act.argument.item_id</code> | <code>--item-id</code> | <code>option</code> | no | <code>1</code> | - | - | Optional item entity identifier. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-aux-id-12c9597c1d"></a><code>helper-cli.ai-control-client.command.act.argument.aux_id</code> | <code>--aux-id</code> | <code>option</code> | no | <code>1</code> | - | - | Optional auxiliary entity identifier. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-x-4507b45828"></a><code>helper-cli.ai-control-client.command.act.argument.x</code> | <code>--x</code> | <code>option</code> | no | <code>1</code> | - | - | Optional project world X coordinate. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-y-4125d48b44"></a><code>helper-cli.ai-control-client.command.act.argument.y</code> | <code>--y</code> | <code>option</code> | no | <code>1</code> | - | - | Optional project world Y coordinate. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-screen-x-180c94f1ff"></a><code>helper-cli.ai-control-client.command.act.argument.screen_x</code> | <code>--screen-x</code> | <code>option</code> | no | <code>1</code> | - | - | Optional screen X coordinate. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-screen-y-e60dd59502"></a><code>helper-cli.ai-control-client.command.act.argument.screen_y</code> | <code>--screen-y</code> | <code>option</code> | no | <code>1</code> | - | - | Optional screen Y coordinate. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-int-arg-d52ef6d5f8"></a><code>helper-cli.ai-control-client.command.act.argument.int_arg</code> | <code>--int-arg</code> | <code>option</code> | no | <code>1</code> | - | - | Optional integer payload. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-string-arg-a167eef2cd"></a><code>helper-cli.ai-control-client.command.act.argument.string_arg</code> | <code>--string-arg</code> | <code>option</code> | no | <code>1</code> | - | - | Optional string payload. |
-| <a id="entry-helper-cli-ai-control-client-command-act-argument-append-460a176550"></a><code>helper-cli.ai-control-client.command.act.argument.append</code> | <code>--append</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Request project queue append semantics. |
-
-#### Exact `--help` output
-
-```text
-usage: ai_control_client.py act [-h] --type TYPE [--target-id TARGET_ID] [--item-id ITEM_ID] [--aux-id AUX_ID] [--x X] [--y Y] [--screen-x SCREEN_X] [--screen-y SCREEN_Y] [--int-arg INT_ARG] [--string-arg STRING_ARG] [--append]
-
-options:
-  -h, --help            show this help message and exit
-  --type TYPE           Project-defined command type.
-  --target-id TARGET_ID
-                        Optional target entity identifier.
-  --item-id ITEM_ID     Optional item entity identifier.
-  --aux-id AUX_ID       Optional auxiliary entity identifier.
-  --x X                 Optional project world X coordinate.
-  --y Y                 Optional project world Y coordinate.
-  --screen-x SCREEN_X   Optional screen X coordinate.
-  --screen-y SCREEN_Y   Optional screen Y coordinate.
-  --int-arg INT_ARG     Optional integer payload.
-  --string-arg STRING_ARG
-                        Optional string payload.
-  --append              Request project queue append semantics.
+  --limit LIMIT         Maximum events to return, at most 500.
+  --topic TOPIC         Topic filter; matches the topic and its dotted children. Repeatable.
+  --wait-ms WAIT_MS     Long-poll until a matching event arrives, at most 60000.
 ```
 
 <a id="entry-helper-cli-format-content-55dd5b4af8"></a>
@@ -727,53 +908,85 @@ options:
                         Root-relative glob of native sources with property and enum declarations.
 ```
 
-<a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a>
-## AiControl MCP adapter
+<a id="entry-helper-cli-agent-mcp-179f0b7e52"></a>
+## Agent MCP gateway
 
-Serve an AiControl bridge to an MCP client over stdio with generic protocol, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped.
+Serve agent hosts to an MCP client over stdio with one generated tool per application tool, operation, event, resource, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped.
 
-- Stable ID: `helper-cli.ai-control-mcp`
-- Program: `ai_control_mcp`
+- Stable ID: `helper-cli.agent-mcp`
+- Program: `agent_mcp`
 - Owner: `tooling`
 - Audience: `game-developer`, `tool-developer`, `ci-maintainer`
-- Invocation owner: embedding-project MCP client configurations, project tool modules, and AI playtest runners
-- Parser source: [BuildTools/ai_control_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_mcp/cli.py)
+- Invocation owner: embedding-project MCP client configurations, project tool modules, operations sessions, and AI playtest runners
+- Parser source: [BuildTools/agent_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_mcp/cli.py)
 
 ### Top-level arguments
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-ai-control-mcp-argument-host-7b34651295"></a><code>helper-cli.ai-control-mcp.argument.host</code> | <code>--host</code> | <code>option</code> | no | <code>1</code> | - | <code>127.0.0.1</code> | Default bridge host. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-port-abe34ef593"></a><code>helper-cli.ai-control-mcp.argument.port</code> | <code>--port</code> | <code>option</code> | no | <code>1</code> | - | <code>43011</code> | Default bridge port and base port for launches. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-timeout-fb4db925fb"></a><code>helper-cli.ai-control-mcp.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | no | <code>1</code> | - | <code>5.0</code> | Bridge socket timeout in seconds. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-token-env-860365e381"></a><code>helper-cli.ai-control-mcp.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | no | <code>1</code> | - | <code>FONLINE_AI_TOKEN</code> | Environment variable containing the shared bridge token. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-allow-remote-198670fb65"></a><code>helper-cli.ai-control-mcp.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Permit non-loopback bridges; they also require a token. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-project-root-7c11b8ad5e"></a><code>helper-cli.ai-control-mcp.argument.project_root</code> | <code>--project-root</code> | <code>option</code> | no | <code>1</code> | - | <code>.</code> | Root for launch paths, binaries and logs. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-project-module-9c91958182"></a><code>helper-cli.ai-control-mcp.argument.project_module</code> | <code>--project-module</code> | <code>option</code> | no | <code>1</code> | - | - | Dotted module name or .py file whose register(registry) adds project tools; repeatable. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-module-path-88a2b91f23"></a><code>helper-cli.ai-control-mcp.argument.module_path</code> | <code>--module-path</code> | <code>option</code> | no | <code>1</code> | - | - | Directory added to the import path for dotted project modules. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-launch-profile-651c076ad8"></a><code>helper-cli.ai-control-mcp.argument.launch_profile</code> | <code>--launch-profile</code> | <code>option</code> | no | <code>1</code> | - | - | JSON launch profile; overrides a profile set by a project module. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-tool-prefix-81f493735e"></a><code>helper-cli.ai-control-mcp.argument.tool_prefix</code> | <code>--tool-prefix</code> | <code>option</code> | no | <code>1</code> | - | <code>fo_</code> | Prefix of the core tool names. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-server-name-fc5871ec1c"></a><code>helper-cli.ai-control-mcp.argument.server_name</code> | <code>--server-name</code> | <code>option</code> | no | <code>1</code> | - | <code>fonline-ai-control</code> | MCP serverInfo name. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-keep-processes-on-exit-f35bb54895"></a><code>helper-cli.ai-control-mcp.argument.keep_processes_on_exit</code> | <code>--keep-processes-on-exit</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Leave launched processes running after the adapter exits; their trees must then be stopped manually. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-max-message-bytes-54d556734f"></a><code>helper-cli.ai-control-mcp.argument.max_message_bytes</code> | <code>--max-message-bytes</code> | <code>option</code> | no | <code>1</code> | - | <code>4194304</code> | Largest accepted MCP message line. |
-| <a id="entry-helper-cli-ai-control-mcp-argument-list-tools-734a9df574"></a><code>helper-cli.ai-control-mcp.argument.list_tools</code> | <code>--list-tools</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Print the registered tool names and descriptions as JSON, then exit. |
+| <a id="entry-helper-cli-agent-mcp-argument-host-b61c8b7810"></a><code>helper-cli.agent-mcp.argument.host</code> | <code>--host</code> | <code>option</code> | no | <code>1</code> | - | <code>127.0.0.1</code> | Host of the endpoint registered by --port. |
+| <a id="entry-helper-cli-agent-mcp-argument-port-18ca71f1d0"></a><code>helper-cli.agent-mcp.argument.port</code> | <code>--port</code> | <code>option</code> | no | <code>1</code> | - | - | Register the agent host at --host:PORT as endpoint 'default'. |
+| <a id="entry-helper-cli-agent-mcp-argument-endpoint-file-8c9e876386"></a><code>helper-cli.agent-mcp.argument.endpoint_file</code> | <code>--endpoint-file</code> | <code>option</code> | no | <code>1</code> | - | - | Register the host an endpoint file describes; repeatable. |
+| <a id="entry-helper-cli-agent-mcp-argument-discover-43c280b603"></a><code>helper-cli.agent-mcp.argument.discover</code> | <code>--discover</code> | <code>option</code> | no | <code>1</code> | - | - | Register the running hosts of an Agent.EndpointDir at startup; repeatable. |
+| <a id="entry-helper-cli-agent-mcp-argument-timeout-b8f2254dc2"></a><code>helper-cli.agent-mcp.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | no | <code>1</code> | - | <code>5.0</code> | Agent socket timeout in seconds, added to every host-side wait. |
+| <a id="entry-helper-cli-agent-mcp-argument-token-env-cd67145cb9"></a><code>helper-cli.agent-mcp.argument.token_env</code> | <code>--token-env</code> | <code>option</code> | no | <code>1</code> | - | <code>FONLINE_AGENT_TOKEN</code> | Environment variable containing the agent token secret. |
+| <a id="entry-helper-cli-agent-mcp-argument-allow-remote-aa92015879"></a><code>helper-cli.agent-mcp.argument.allow_remote</code> | <code>--allow-remote</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Permit non-loopback endpoints; they also need a token and get observe and operate only. |
+| <a id="entry-helper-cli-agent-mcp-argument-profile-f28676f0f1"></a><code>helper-cli.agent-mcp.argument.profile</code> | <code>--profile</code> | <code>option</code> | no | <code>1</code> | - | <code>full</code> | Tool profile: full, operations or a project profile. |
+| <a id="entry-helper-cli-agent-mcp-argument-groups-a0421ce6fc"></a><code>helper-cli.agent-mcp.argument.groups</code> | <code>--groups</code> | <code>option</code> | no | <code>1</code> | - | - | Comma-separated gateway tool groups; overrides the profile's groups. |
+| <a id="entry-helper-cli-agent-mcp-argument-scopes-3a8985cb69"></a><code>helper-cli.agent-mcp.argument.scopes</code> | <code>--scopes</code> | <code>option</code> | no | <code>1</code> | - | - | Comma-separated scopes requested at initialize; overrides the profile's scopes. |
+| <a id="entry-helper-cli-agent-mcp-argument-tool-prefix-c62d73ef6a"></a><code>helper-cli.agent-mcp.argument.tool_prefix</code> | <code>--tool-prefix</code> | <code>option</code> | no | <code>1</code> | - | <code>fo_</code> | Prefix of the gateway tool names. |
+| <a id="entry-helper-cli-agent-mcp-argument-app-tool-prefix-2a0d9902ae"></a><code>helper-cli.agent-mcp.argument.app_tool_prefix</code> | <code>--app-tool-prefix</code> | <code>option</code> | no | <code>1</code> | - | - | Prefix of the tools generated from application catalogs; default is --tool-prefix. |
+| <a id="entry-helper-cli-agent-mcp-argument-actor-json-8a6a921bac"></a><code>helper-cli.agent-mcp.argument.actor_json</code> | <code>--actor-json</code> | <code>option</code> | no | <code>1</code> | - | - | JSON object merged into the actor declared on every tool call. |
+| <a id="entry-helper-cli-agent-mcp-argument-server-name-e6f70f9462"></a><code>helper-cli.agent-mcp.argument.server_name</code> | <code>--server-name</code> | <code>option</code> | no | <code>1</code> | - | <code>fonline-agent</code> | MCP serverInfo name. |
+| <a id="entry-helper-cli-agent-mcp-argument-project-root-3715988839"></a><code>helper-cli.agent-mcp.argument.project_root</code> | <code>--project-root</code> | <code>option</code> | no | <code>1</code> | - | <code>.</code> | Root for launch paths, binaries and logs. |
+| <a id="entry-helper-cli-agent-mcp-argument-project-module-41abb99e1c"></a><code>helper-cli.agent-mcp.argument.project_module</code> | <code>--project-module</code> | <code>option</code> | no | <code>1</code> | - | - | Dotted module name or .py file whose register(registry) adds project tools; repeatable. |
+| <a id="entry-helper-cli-agent-mcp-argument-module-path-6efe274d00"></a><code>helper-cli.agent-mcp.argument.module_path</code> | <code>--module-path</code> | <code>option</code> | no | <code>1</code> | - | - | Directory added to the import path for dotted project modules. |
+| <a id="entry-helper-cli-agent-mcp-argument-launch-profile-95694a4584"></a><code>helper-cli.agent-mcp.argument.launch_profile</code> | <code>--launch-profile</code> | <code>option</code> | no | <code>1</code> | - | - | JSON launch profile; overrides a profile set by a project module. |
+| <a id="entry-helper-cli-agent-mcp-argument-endpoint-root-b0f4c31703"></a><code>helper-cli.agent-mcp.argument.endpoint_root</code> | <code>--endpoint-root</code> | <code>option</code> | no | <code>1</code> | - | - | Directory for per-launch Agent.EndpointDir folders; default is a temporary one. |
+| <a id="entry-helper-cli-agent-mcp-argument-keep-processes-on-exit-9508828797"></a><code>helper-cli.agent-mcp.argument.keep_processes_on_exit</code> | <code>--keep-processes-on-exit</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Leave launched processes running after the gateway exits; their trees must then be stopped manually. |
+| <a id="entry-helper-cli-agent-mcp-argument-max-message-bytes-8f32c3f61c"></a><code>helper-cli.agent-mcp.argument.max_message_bytes</code> | <code>--max-message-bytes</code> | <code>option</code> | no | <code>1</code> | - | <code>4194304</code> | Largest accepted MCP message line. |
+| <a id="entry-helper-cli-agent-mcp-argument-list-tools-9d0fef7697"></a><code>helper-cli.agent-mcp.argument.list_tools</code> | <code>--list-tools</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Print the tool names and descriptions of the active profile as JSON, then exit. |
 
 ### Exact top-level `--help` output
 
 ```text
-usage: ai_control_mcp [-h] [--host HOST] [--port PORT] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]
-                      [--launch-profile LAUNCH_PROFILE] [--tool-prefix TOOL_PREFIX] [--server-name SERVER_NAME] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]
+usage: agent_mcp [-h] [--host HOST] [--port PORT] [--endpoint-file ENDPOINT_FILE] [--discover DISCOVER] [--timeout TIMEOUT] [--token-env TOKEN_ENV] [--allow-remote] [--profile PROFILE] [--groups GROUPS] [--scopes SCOPES]
+                 [--tool-prefix TOOL_PREFIX] [--app-tool-prefix APP_TOOL_PREFIX] [--actor-json ACTOR_JSON] [--server-name SERVER_NAME] [--project-root PROJECT_ROOT] [--project-module PROJECT_MODULE] [--module-path MODULE_PATH]
+                 [--launch-profile LAUNCH_PROFILE] [--endpoint-root ENDPOINT_ROOT] [--keep-processes-on-exit] [--max-message-bytes MAX_MESSAGE_BYTES] [--list-tools]
 
-Serve an AiControl bridge to an MCP client over stdio; a development tool, never shipped.
+Serve FOnline application agent hosts to an MCP client over stdio; a development and operations tool, never shipped.
 
 options:
   -h, --help            show this help message and exit
-  --host HOST           Default bridge host.
-  --port PORT           Default bridge port and base port for launches.
-  --timeout TIMEOUT     Bridge socket timeout in seconds.
+  --max-message-bytes MAX_MESSAGE_BYTES
+                        Largest accepted MCP message line.
+  --list-tools          Print the tool names and descriptions of the active profile as JSON, then exit.
+
+endpoints:
+  --host HOST           Host of the endpoint registered by --port.
+  --port PORT           Register the agent host at --host:PORT as endpoint 'default'.
+  --endpoint-file ENDPOINT_FILE
+                        Register the host an endpoint file describes; repeatable.
+  --discover DISCOVER   Register the running hosts of an Agent.EndpointDir at startup; repeatable.
+  --timeout TIMEOUT     Agent socket timeout in seconds, added to every host-side wait.
   --token-env TOKEN_ENV
-                        Environment variable containing the shared bridge token.
-  --allow-remote        Permit non-loopback bridges; they also require a token.
+                        Environment variable containing the agent token secret.
+  --allow-remote        Permit non-loopback endpoints; they also need a token and get observe and operate only.
+
+exposure:
+  --profile PROFILE     Tool profile: full, operations or a project profile.
+  --groups GROUPS       Comma-separated gateway tool groups; overrides the profile's groups.
+  --scopes SCOPES       Comma-separated scopes requested at initialize; overrides the profile's scopes.
+  --tool-prefix TOOL_PREFIX
+                        Prefix of the gateway tool names.
+  --app-tool-prefix APP_TOOL_PREFIX
+                        Prefix of the tools generated from application catalogs; default is --tool-prefix.
+  --actor-json ACTOR_JSON
+                        JSON object merged into the actor declared on every tool call.
+  --server-name SERVER_NAME
+                        MCP serverInfo name.
+
+project:
   --project-root PROJECT_ROOT
                         Root for launch paths, binaries and logs.
   --project-module PROJECT_MODULE
@@ -782,15 +995,10 @@ options:
                         Directory added to the import path for dotted project modules.
   --launch-profile LAUNCH_PROFILE
                         JSON launch profile; overrides a profile set by a project module.
-  --tool-prefix TOOL_PREFIX
-                        Prefix of the core tool names.
-  --server-name SERVER_NAME
-                        MCP serverInfo name.
+  --endpoint-root ENDPOINT_ROOT
+                        Directory for per-launch Agent.EndpointDir folders; default is a temporary one.
   --keep-processes-on-exit
-                        Leave launched processes running after the adapter exits; their trees must then be stopped manually.
-  --max-message-bytes MAX_MESSAGE_BYTES
-                        Largest accepted MCP message line.
-  --list-tools          Print the registered tool names and descriptions as JSON, then exit.
+                        Leave launched processes running after the gateway exits; their trees must then be stopped manually.
 ```
 
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>

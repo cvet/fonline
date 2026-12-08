@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"acd28a1887c7296cf2171cc0bc0c05b7f6b28e65d3624273a428ee5c063de019"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"462e42e6f0a635b52abb6998bb81bc7f43a22f89eb4f8d217d6e3acbc1440c22"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0</code> |
+| Digest контракта | <code>b6682b77b8b53027b93243d5c013f7f796a450728c56cb6ed5d42b8d05de681a</code> |
 
 ## Инвентарь
 
@@ -32,11 +32,11 @@ generated: true
 | <a id="entry-helper-cli-codegen-60abdf415d"></a><code>helper-cli.codegen</code> | [Генерация кода](commands.md#entry-helper-cli-codegen-60abdf415d) | <code>build-release</code> | BuildTools/cmake/stages/Codegen.cmake | [BuildTools/codegen.py](https://github.com/cvet/fonline/blob/master/BuildTools/codegen.py) | 0 / 10 |
 | <a id="entry-helper-cli-codecoverage-b014400e5e"></a><code>helper-cli.codecoverage</code> | [Покрытие кода](commands.md#entry-helper-cli-codecoverage-b014400e5e) | <code>quality</code> | BuildTools/cmake/stages/Applications.cmake | [BuildTools/codecoverage.py](https://github.com/cvet/fonline/blob/master/BuildTools/codecoverage.py) | 4 / 0 |
 | <a id="entry-helper-cli-gameplay-test-runner-b34ed8deb4"></a><code>helper-cli.gameplay-test-runner</code> | [Запуск игровых тестов](commands.md#entry-helper-cli-gameplay-test-runner-b34ed8deb4) | <code>quality</code> | CMake-цели подключающего проекта и CI smoke-задачи игровых тестов | [BuildTools/gameplay_test_runner.py](https://github.com/cvet/fonline/blob/master/BuildTools/gameplay_test_runner.py) | 0 / 3 |
-| <a id="entry-helper-cli-ai-control-client-35184e9731"></a><code>helper-cli.ai-control-client</code> | [Клиент протокола AiControl](commands.md#entry-helper-cli-ai-control-client-35184e9731) | <code>tooling</code> | ИИ-адаптеры проекта, smoke-тесты протокола и непосредственная диагностика разработчиком | [BuildTools/ai_control_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_client.py) | 5 / 5 |
+| <a id="entry-helper-cli-agent-client-a9efd3483a"></a><code>helper-cli.agent-client</code> | [Клиент Agent Protocol](commands.md#entry-helper-cli-agent-client-a9efd3483a) | <code>tooling</code> | автоматизация подключающего проекта, MCP gateway агентов, smoke-тесты протокола и прямая диагностика разработчиком | [BuildTools/agent_client.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_client.py) | 11 / 13 |
 | <a id="entry-helper-cli-format-content-55dd5b4af8"></a><code>helper-cli.format-content</code> | [Форматировщик контента](commands.md#entry-helper-cli-format-content-55dd5b4af8) | <code>tooling</code> | BuildTools/buildtools.py format-content, задачи форматирования встраивающего игрового проекта и проверки расхождений в CI | [BuildTools/format_content.py](https://github.com/cvet/fonline/blob/master/BuildTools/format_content.py) | 0 / 8 |
 | <a id="entry-helper-cli-fo-formats-9aa60fdd1b"></a><code>helper-cli.fo-formats</code> | [Средство чтения форматов контента движка](commands.md#entry-helper-cli-fo-formats-9aa60fdd1b) | <code>tooling</code> | контентные инструменты встраивающего игрового проекта и прямая диагностика разработчиком | [BuildTools/fo_formats.py](https://github.com/cvet/fonline/blob/master/BuildTools/fo_formats.py) | 3 / 0 |
 | <a id="entry-helper-cli-migration-guard-3e5c9b3e72"></a><code>helper-cli.migration-guard</code> | [Контроль миграций идентичности](commands.md#entry-helper-cli-migration-guard-3e5c9b3e72) | <code>quality</code> | локальные задачи проверки встраивающего игрового проекта и контентные гейты CI | [BuildTools/migration_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/migration_guard.py) | 0 / 11 |
-| <a id="entry-helper-cli-ai-control-mcp-f5daba9e92"></a><code>helper-cli.ai-control-mcp</code> | [MCP-адаптер AiControl](commands.md#entry-helper-cli-ai-control-mcp-f5daba9e92) | <code>tooling</code> | конфигурации MCP-клиентов встраивающего проекта, проектные модули инструментов и раннеры ИИ-плейтестов | [BuildTools/ai_control_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/ai_control_mcp/cli.py) | 0 / 14 |
+| <a id="entry-helper-cli-agent-mcp-179f0b7e52"></a><code>helper-cli.agent-mcp</code> | [MCP gateway агентов](commands.md#entry-helper-cli-agent-mcp-179f0b7e52) | <code>tooling</code> | конфигурации MCP-клиентов подключающего проекта, проектные модули tools, сессии эксплуатации и ИИ-плейтесты | [BuildTools/agent_mcp/cli.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_mcp/cli.py) | 0 / 22 |
 | <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a><code>helper-cli.windows7-import-check</code> | [Проверка импортов Windows 7](commands.md#entry-helper-cli-windows7-import-check-a0c7e4cb59) | <code>quality</code> | CI и релизная проверка Windows 7 подключающего проекта | [BuildTools/check_windows7_imports.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_windows7_imports.py) | 0 / 2 |
 | <a id="entry-helper-cli-markdown-links-dd3ef679c3"></a><code>helper-cli.markdown-links</code> | [Проверка ссылок Markdown](commands.md#entry-helper-cli-markdown-links-dd3ef679c3) | <code>quality</code> | обёртки документации встраивающего игрового проекта, локальные задачи и задания документации в CI | [BuildTools/markdown_links.py](https://github.com/cvet/fonline/blob/master/BuildTools/markdown_links.py) | 0 / 11 |
 | <a id="entry-helper-cli-native-source-audit-b6c759ee81"></a><code>helper-cli.native-source-audit</code> | [Аудиты нативных исходников](commands.md#entry-helper-cli-native-source-audit-b6c759ee81) | <code>quality</code> | CI проверки движка, обёртки нативных аудитов встраивающего игрового проекта и прямое использование разработчиком | [BuildTools/native_source_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_source_audit.py) | 5 / 0 |
@@ -57,7 +57,7 @@ generated: true
 
 ## Покрытие
 
-Модель содержит 25 helpers, 26 подкоманд, 153 глобальных аргументов и 176 аргументов подкоманд.
+Модель содержит 25 helpers, 32 подкоманд, 169 глобальных аргументов и 180 аргументов подкоманд.
 
 Включено:
 

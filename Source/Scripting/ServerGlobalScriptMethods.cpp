@@ -2174,4 +2174,172 @@ FO_SCRIPT_API ptr<ServerImage> Server_Game_LoadImage(ptr<ServerEngine> server, s
     return image;
 }
 
+#if FO_HAVE_AGENT_SERVER
+static auto GetServerAgentHost(ptr<ServerEngine> server) -> ptr<AgentHost>
+{
+    auto host {server->GetAgentHost()};
+
+    if (!host) {
+        throw AgentInterfaceException("Agent host is not enabled in this application (Agent.Enabled) or is already released by server shutdown");
+    }
+
+    return host;
+}
+#endif
+
+// Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API bool Server_Game_AgentAvailable(ptr<ServerEngine> server)
+{
+#if FO_HAVE_AGENT_SERVER
+    return !!server->GetAgentHost();
+#else
+    ignore_unused(server);
+    return false;
+#endif
+}
+
+// Registers a project tool; the handler runs in a server worker job with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentRegisterTool(ptr<ServerEngine> server, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler)
+{
+#if FO_HAVE_AGENT_SERVER
+    auto host {GetServerAgentHost(server)};
+    AgentToolDesc desc {ParseAgentToolDesc(name, descriptorJson, AgentExecution::MainLoop)};
+    auto script_handler {safe_alloc::make_shared<ScriptFunc<void, uint64_t, string>>(std::move(handler))};
+
+    host->RegisterTool(std::move(desc), [script_handler](const AgentCall& call) mutable -> optional<AgentToolResult> {
+        // A failed handler has already reported its exception; an operation it completed before failing stays as completed
+        if (!script_handler->Call(call.OperationId, call.ArgumentsJson)) {
+            return AgentToolResult {.Success = false, .ResultJson = {}, .Error = "Script tool handler failed"};
+        }
+
+        return std::nullopt;
+    });
+#else
+    ignore_unused(server, name, descriptorJson, handler);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Declares a project resource readable through resources/read; its content comes from AgentPublishResource
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentRegisterResource(ptr<ServerEngine> server, string_view uri, string_view descriptorJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->RegisterResource(ParseAgentResourceDesc(uri, descriptorJson));
+#else
+    ignore_unused(server, uri, descriptorJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Replaces the content of a registered resource with a complete JSON document
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentPublishResource(ptr<ServerEngine> server, string_view uri, string_view json)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->PublishResource(uri, json);
+#else
+    ignore_unused(server, uri, json);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Appends one event with a project topic and JSON data to the bounded event history
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentPushEvent(ptr<ServerEngine> server, string_view topic, string_view dataJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->PushEvent(topic, dataJson);
+#else
+    ignore_unused(server, topic, dataJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Reports the progress of a running operation as a fraction from 0 to 1 with a short message
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentReportProgress(ptr<ServerEngine> server, uint64_t operationId, float32_t progress, string_view message)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->ReportProgress(operationId, progress, message);
+#else
+    ignore_unused(server, operationId, progress, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Completes a running operation successfully with any JSON value as its result; empty text means null
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentCompleteOperation(ptr<ServerEngine> server, uint64_t operationId, string_view resultJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CompleteOperation(operationId, AgentToolResult {.Success = true, .ResultJson = string {resultJson}, .Error = {}});
+#else
+    ignore_unused(server, operationId, resultJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Fails a running operation with an error message for the agent
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentFailOperation(ptr<ServerEngine> server, uint64_t operationId, string_view error)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CompleteOperation(operationId, AgentToolResult {.Success = false, .ResultJson = {}, .Error = string {error}});
+#else
+    ignore_unused(server, operationId, error);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_AgentIsCancelRequested(ptr<ServerEngine> server, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->IsCancelRequested(operationId);
+#else
+    ignore_unused(server, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_AgentGetCallInfo(ptr<ServerEngine> server, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->GetCallInfoJson(operationId);
+#else
+    ignore_unused(server, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentSetReady(ptr<ServerEngine> server, bool ready, string_view detail)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->SetReady(ready, detail);
+#else
+    ignore_unused(server, ready, detail);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns the host status object served by app.status as JSON text
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_AgentGetStatus(ptr<ServerEngine> server)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->GetStatusJson();
+#else
+    ignore_unused(server);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
 FO_END_NAMESPACE

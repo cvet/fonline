@@ -20,7 +20,7 @@ Engine-owned helper scripts use a separate manifest-backed surface. Browse the [
 
 `gameplay_test_runner.py` executes checked multi-process smoke manifests with readiness, required/forbidden markers, one scenario deadline, cleanup, and a compact JSON report. Its reusable testing contract and real headless server/client proof are documented in [Gameplay and Integration Testing](../Docs/en/how-to/testing/gameplay-and-integration.md).
 
-`ai_control_client.py` is the standard-library reference client for the experimental project-neutral AiControl NDJSON/TCP envelope. It reads shared tokens from an environment variable, refuses remote endpoints without explicit opt-in, and is exercised by [AiControl Protocol](../Docs/en/how-to/ai-control-protocol.md) plus the runnable [protocol sample](../Examples/AiControlSample/README.md).
+`agent_client.py` is the standard-library reference client for the experimental Engine agent protocol: it discovers hosts through their endpoint files and calls tools, operations, resources, and events. It reads tokens from an environment variable, refuses remote endpoints without explicit opt-in, and is exercised by [Agent Protocol](../Docs/en/how-to/agent-protocol.md) plus the runnable [protocol sample](../Examples/AgentSample/README.md). The `agent_mcp` package serves agent hosts to MCP clients over stdio and launches application roles with the host enabled; see the [agent MCP gateway](../Docs/en/how-to/project/agent-mcp.md).
 
 Package declarations and payload capabilities implemented by `package.py` are modeled in `PackageInterface.json`, checked against the implementation, and rendered in the [package interface reference](../Docs/en/reference/packages/index.md). An embedding project's concrete `DefinePackage(...)` matrix remains project-owned.
 
@@ -87,7 +87,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 
 - `docs_api.py` runs the existing `codegen.py` metadata parser in read-only mode, applies source-owned `///@ ApiContract` classifications, and writes/checks `Docs/generated/api.json`.
 - `docs_api_diff.py` provides the native-symbol comparison layer, including overload families and source-owned stability.
-- `docs_contract_diff.py` compares the native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, GUI runtime, and AiControl protocol models in one revision-pair report and enforces exact shared-ledger dispositions for baseline-public or model-contract breaks.
+- `docs_contract_diff.py` compares the native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and agent protocol models in one revision-pair report and enforces exact shared-ledger dispositions for baseline-public or model-contract breaks.
 - `docs_public_api.py` writes/checks the canonical EN/RU contract indexes plus the root `PUBLIC_API.md` legacy route from all eighteen machine models and their generated human references; native inventory counts and default stability are never maintained by hand.
 - `docs_external_evidence.py` validates the pinned Last Frontier/TLA discovery inventory, owner review policy, dispositions, priorities, Engine/planned targets, and deterministic internal report. With both exact checkouts it also proves every recorded path exists in the pinned commit through `git cat-file`.
 - `docs_cmake.py` validates `cmake/ProjectInterface.json` and writes/checks `Docs/generated/cmake.json`, the English Markdown reference under `Docs/en/reference/cmake/`, and durable route pointers under `Docs/generated/cmake/`.
@@ -103,7 +103,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 - `docs_particle_format.py` validates `ParticleFormatInterface.json` against raw-copy settings, SPARK XML/registry/descriptors, the Engine renderer, ParticleEditor, client runtime, script/model integrations, and tests, then writes/checks `Docs/generated/particle-format.json` plus XML, object, renderer, tooling, runtime, integration, and validation pages.
 - `docs_audio.py` validates `AudioInterface.json` against AudioBaker conversion/passthrough, AudioManager indexing and Vorbis decoding, script playback handles and spatial updates, frontend conversion/mixing, headless behavior, and native-test inventory, then writes/checks `Docs/generated/audio.json` plus format, delivery, decoding, playback, and validation pages.
 - `docs_video.py` validates `VideoInterface.json` against raw-copy settings, Ogg/Theora decoding, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies, and native-test inventory, then writes/checks `Docs/generated/video.json` plus format, delivery, decoding, fullscreen, embedded, and validation pages.
-- `docs_ai_control_protocol.py` validates `AiControlProtocol.json` against the reference client and runnable sample, then writes/checks `Docs/generated/ai-control-protocol.json` plus wire, method, command/event, security, and integration/validation pages.
+- `docs_agent_protocol.py` validates `AgentProtocol.json` against the reference client and the native agent host constants, then writes/checks `Docs/generated/agent-protocol.json` plus wire, method, scope/event, security, and integration/validation pages.
 - `docs_package.py` validates the package documentation model and executable `package.py` parser, then writes/checks `Docs/generated/package.json` plus package reference pages.
 - `docs_examples.py` validates `Examples/PublicRepositories.json` and the governance overlay, writes/checks `Docs/generated/public-examples.json` plus its registry page, materializes a source-ready example into a new clean candidate directory, and verifies external repository metadata, exact gitlink pins, required files, and provenance file bytes.
 - `docs_reference.py` renders the canonical API model into GitHub Pages-compatible Markdown under `Docs/generated/api/`.
@@ -155,7 +155,7 @@ python BuildTools/docs_particle_format.py --check
 python BuildTools/docs_font_format.py --check
 python BuildTools/docs_audio.py --check
 python BuildTools/docs_video.py --check
-python BuildTools/docs_ai_control_protocol.py --check
+python BuildTools/docs_agent_protocol.py --check
 python BuildTools/docs_package.py --check
 python BuildTools/docs_examples.py --check
 python BuildTools/docs_public_api.py --check

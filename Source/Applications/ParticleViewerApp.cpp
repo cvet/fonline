@@ -75,6 +75,12 @@ static void ParticleViewerEntry([[maybe_unused]] void* data)
         if (!Data->Engine) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
+
+                // The viewer frame never dispatches main-loop agent calls, so a client host here would accept calls it never runs
+                if (settings->Agent.Enabled) {
+                    throw AgentInterfaceException("Agent.Enabled is set, but viewers do not host the agent interface");
+                }
+
                 Data->Engine = safe_alloc::make_refcounted<ClientEngine>(settings, GetViewerResources(*settings), &GetApp()->MainWindow);
 
                 auto engine {GetEngine()};

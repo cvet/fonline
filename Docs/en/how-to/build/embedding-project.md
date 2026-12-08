@@ -74,7 +74,7 @@ Keep these in the embedding project:
 - Game rules, content, maps, prototypes, dialogs, localization, and GUI definitions.
 - Game-specific AngelScript or Managed C# modules, with exactly the baker/runtime backend(s) enabled and packaged by the project.
 - Project-level native extension implementations and dependencies; [Native Extensions](../../../NativeExtensions.md) owns composition, hooks, and bindings, while [Project Dependencies](../../../ProjectDependencies.md) owns library/SDK selection, role-scoped linking, package delivery, and updates.
-- Project-level AI observations, game actions, MCP tools, and listener shipping policy; [AiControl Protocol](../ai-control-protocol.md) owns only the reusable transport, command lifecycle, threat boundary, reference client, and protocol evidence.
+- Project agent tools, resource documents, readiness conditions, gateway modules, and which roles compile the agent host; [Agent Protocol](../agent-protocol.md) owns only the reusable host, wire protocol, operation lifecycle, security boundary, reference client, gateway, and protocol evidence.
 - Project presets, product identifiers, package names, signing/deployment choices, and CI policy.
 - Game design and content workflow documentation.
 

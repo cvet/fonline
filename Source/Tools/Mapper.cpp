@@ -182,6 +182,10 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     ConsoleHistoryCur = numeric_cast<int32_t>(ConsoleHistory.size());
     MapperWindowFocused = SprMngr.IsWindowFocused();
 
+#if FO_HAVE_AGENT_MAPPER
+    StartAgentHost();
+#endif
+
     FinishStartingUp();
 }
 
@@ -296,6 +300,13 @@ void MapperEngine::MapperMainLoop()
     FrameAdvance();
 
     ProcessDeferredTeardown();
+
+    // Main-loop tool calls run between frames, before scripts see the frame, as in the client
+#if FO_HAVE_AGENT_MAPPER
+    if (auto agent_host {GetAgentHost()}) {
+        agent_host->DispatchMainLoop();
+    }
+#endif
 
     OnLoop.Fire();
 

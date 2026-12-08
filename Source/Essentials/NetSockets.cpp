@@ -535,6 +535,28 @@ auto tcp_server::listen(string_view bind_host, uint16_t port, int32_t backlog, b
     return true;
 }
 
+auto tcp_server::local_port() const noexcept -> uint16_t
+{
+    if (!is_valid()) {
+        return 0;
+    }
+
+    sockaddr_in addr {};
+#if FO_WINDOWS
+    int32_t addr_len {sizeof(addr)};
+#else
+    socklen_t addr_len {sizeof(addr)};
+#endif
+    auto addr_len_ptr {make_ptr(&addr_len)};
+    auto addr_ptr {make_ptr(&addr).reinterpret_as<sockaddr>()};
+
+    if (::getsockname(*_listen_sock, addr_ptr.get(), addr_len_ptr.get()) == SOCKET_ERROR_VALUE) {
+        return 0;
+    }
+
+    return ntohs(addr.sin_port);
+}
+
 auto tcp_server::can_accept(timespan timeout) const noexcept -> bool
 {
     if (!is_valid()) {

@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"a3cd74bfefda5e6e09d248c2cde82d28dd55032ccb3c60ce3c8f4385f3c8a88d"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"eb05fe88524da6cf4ff3e7687412d1ffdce76d7d75ae6269e43e2883268b0e6f"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -61,9 +61,9 @@ Generated files являются build artifacts. Документируйте �
 - `BuildTools/VideoInterface.json`
 - `BuildTools/docs_video.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/docs_ai_control_protocol.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/docs_agent_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/docs_metadata.py`
 - `BuildTools/docs_public_api.py`
 - `BuildTools/tests/test_docs_public_api.py`
@@ -153,8 +153,8 @@ Generated files являются build artifacts. Документируйте �
 - `Docs/generated/video.json`
 - `Docs/en/reference/video/*.md`
 - `Docs/generated/video/*.md` (legacy routes)
-- `Docs/generated/ai-control-protocol.json`
-- `Docs/en/reference/ai-control-protocol/*.md`
+- `Docs/generated/agent-protocol.json`
+- `Docs/en/reference/agent-protocol/*.md`
 - `Examples/PublicRepositories.json`
 - `Examples/PublicRepositoryTemplate/`
 - `Docs/generated/public-examples.json`
@@ -388,7 +388,7 @@ Focused test сравнивает generated top-level help с executable `buildt
 
 Generator также сканирует `BuildTools/**/*.py` через AST Python. Новая top-level `create_parser()` должна входить в helper manifest либо быть явно исключена как принадлежащая другой канонической модели; иначе генерация завершается ошибкой. Так поверхности `buildtools.py` и `package.py` остаются раздельными, а новый executable helper не может обойти документацию.
 
-Каждый helper, argument и subcommand имеет стабильный ID `helper-cli.*`. Текущая модель покрывает code generation, компиляцию Mono scripts, сбор и отчёты coverage, gameplay process tests, client протокола AiControl, проверку PE imports для Windows 7, управление Android device, packaged local web server и создание MSI. Она записывает точный 80-column help, parser type/default/choice/cardinality, source, ownership, audience и invocation context. Scope равен `internal` и revision-pinned; публикация точного синтаксиса не обещает cross-revision compatibility.
+Каждый helper, argument и subcommand имеет стабильный ID `helper-cli.*`. Текущая модель покрывает code generation, компиляцию Mono scripts, сбор и отчёты coverage, gameplay process tests, client Agent Protocol, MCP gateway агентов, проверку PE imports для Windows 7, управление Android device, packaged local web server и создание MSI. Она записывает точный 80-column help, parser type/default/choice/cardinality, source, ownership, audience и invocation context. Scope равен `internal` и revision-pinned; публикация точного синтаксиса не обещает cross-revision compatibility.
 
 Регенерация и проверка из корня движка:
 
@@ -651,33 +651,35 @@ python BuildTools/docs_package.py --check
 
 Focused Python test покрывает согласие manifest/parser, runtime validation packs, executable help, стабильные IDs, детерминированный escaped Markdown и обнаружение stale output. Структурный CMake test выполняет реальный macro `DefinePackage` и проверяет `CONFIG`, повторные `BINARY`, per-entry storage `POSTFIX` и изоляцию соседних entries. Standalone validator и documentation CI требуют обе проверки и byte-for-byte generated outputs.
 
-## Сгенерированный справочник протокола AiControl
+## Сгенерированный справочник Agent Protocol
 
-[Справочник протокола AiControl](../../reference/ai-control-protocol/index.md)
-является human entry point experimental project-neutral envelope управления AI.
-`BuildTools/AiControlProtocol.json` владеет 49 стабильными entries wire, methods,
-errors, common commands, security, integration и validation.
-`BuildTools/docs_ai_control_protocol.py` проверяет declarations по reference client
-на standard library и runnable sample, затем создаёт
-[generated/ai-control-protocol.json](../../../generated/ai-control-protocol.json)
+[Справочник Agent Protocol](../../reference/agent-protocol/index.md)
+является human entry point experimental интерфейса агентов движка.
+`BuildTools/AgentProtocol.json` владеет 61 стабильной entry wire, methods, errors,
+scopes, shapes, event topics, security, integration и validation.
+`BuildTools/docs_agent_protocol.py` выводит лимиты протокола из reference client
+на standard library, сверяет их и dispatch методов с native host, требует
+документировать каждый method, scope и error code, затем создаёт
+[generated/agent-protocol.json](../../../generated/agent-protocol.json)
 и шесть проверяемых reference pages.
 
-Модель намеренно исключает project observations, имена игровых actions,
-administrator commands, readiness semantics, namespaces MCP и launch policy.
-`Examples/AiControlSample` доказывает authorization, framing request/response,
-bounded state commands/events, correlation accepted commands, asynchronous
-completion, replacement observations и cursors событий, не притворяясь native
-клиентом FOnline. Project evidence native/script/server authority и shipping build
-остаётся обязательным по разделу [Протокол AiControl](../../how-to/ai-control-protocol.md).
+Модель намеренно исключает имена tools проекта, документы resources, event
+topics сверх встроенных, условия готовности, профили gateway и launch policy.
+`Examples/AgentSample` доказывает initialize, tokens и scopes, проверку input,
+operations с progress и отменой, resources и cursors событий, не притворяясь
+native приложением FOnline; у native host есть собственные unit tests в
+`Source/Tests/Test_AgentHost.cpp`. Project evidence tools, политики информации и
+shipping build остаётся обязательным по разделу [Agent Protocol](../../how-to/agent-protocol.md).
 
 Регенерация и проверка из корня движка:
 
 ```bash
-python BuildTools/tests/test_ai_control_protocol.py
-python BuildTools/tests/test_docs_ai_control_protocol.py
-python Examples/AiControlSample/run_protocol_smoke.py
-python BuildTools/docs_ai_control_protocol.py --write
-python BuildTools/docs_ai_control_protocol.py --check
+python BuildTools/tests/test_agent_protocol.py
+python BuildTools/tests/test_docs_agent_protocol.py
+python -m pytest BuildTools/tests/test_agent_mcp.py
+python Examples/AgentSample/run_smoke.py
+python BuildTools/docs_agent_protocol.py --write
+python BuildTools/docs_agent_protocol.py --check
 ```
 
 ## Сгенерированный реестр публичных репозиториев-примеров
@@ -786,7 +788,7 @@ Machine-oriented entry layer создаётся из того же [documentatio
 
 [ai-evaluation.json](../../../ai-evaluation.json) является reviewed versioned source задач по architecture, scripting, content, debugging, migration и release. `BuildTools/docs_ai_eval.py` проверяет ownership задач и sentinels answer evidence, пропускает каждый retrieval query через тот же ranking contract `docs_site.search_documents`, что использует browser search, и записывает [generated/ai-evaluation-report.json](https://fonline.ru/Docs/generated/ai-evaluation-report.json). Детерминированный report доказывает только выбор route и текущее evidence; runs ответов model family остаются отдельным reviewed evidence по разделу [Оценка AI-документации](../../contributing/documentation/ai-evaluation.md).
 
-Full-context output намеренно исключает generated detail pages. Их канонические JSON models точнее и компактнее несут полные inventories methods, types, properties, settings, CMake, CLI, native extensions, prototypes, maps, models, text, effects, images, particles, fonts, audio, video, GUI runtime, protocol AiControl, packages и public examples. Generated indexes остаются в bundle, чтобы agent мог выбрать правильные model и source.
+Full-context output намеренно исключает generated detail pages. Их канонические JSON models точнее и компактнее несут полные inventories methods, types, properties, settings, CMake, CLI, native extensions, prototypes, maps, models, text, effects, images, particles, fonts, audio, video, Agent Protocol, packages и public examples. Generated indexes остаются в bundle, чтобы agent мог выбрать правильные model и source.
 
 После изменения manifest или inventoried Markdown регенерируйте и проверяйте из корня движка:
 
@@ -831,7 +833,7 @@ npm --prefix BuildTools/docs-browser run audit
 
 ## Multi-domain diff и оформление изменений
 
-`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/GUI runtime/protocol AiControl сравниваются по стабильным IDs.
+`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
 
 Breaking changes используют baseline stability. Удалённая или изменённая entry уровня `stable`, `experimental` или `deprecated` не проходит `--enforce` без точной domain-bound записи в `Docs/contract-change-dispositions.json`; смена текущего label на `internal` не обходит gate. Изменения model source, model scope и model-level contract всегда требуют disposition. Изменения internal declarations остаются видимыми, не становясь случайными compatibility promises.
 
@@ -1059,7 +1061,7 @@ python BuildTools/docs_public_api.py --check
 - `BuildTools/tests/test_docs_native_extension.py`
 - `BuildTools/tests/test_docs_audio.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/tests/test_docs_public_api.py`
 - `BuildTools/tests/test_docs_metadata.py`
 - `Source/Tests/Test_Properties.cpp`
@@ -1084,7 +1086,7 @@ python BuildTools/docs_public_api.py --check
 - Delivery, decoding, playback и mixing аудио: `BuildTools/AudioInterface.json`, `BuildTools/docs_audio.py` и [аудиоресурсы](../../how-to/content/audio.md).
 - Delivery и playback Ogg/Theora: `BuildTools/VideoInterface.json`, `BuildTools/docs_video.py` и [видеоресурсы](../../how-to/content/video.md).
 - Native GUI render/input exports и граница проектного владения: generated script API, [Frontend и рендеринг](../../explanation/rendering/) и [граница интеграции GUI](../../how-to/runtime/gui.md).
-- Project-neutral envelope AI control и reference client: `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py` и [протокол AiControl](../../how-to/ai-control-protocol.md).
+- Интерфейс агентов движка, reference client и MCP gateway: `BuildTools/AgentProtocol.json`, `BuildTools/docs_agent_protocol.py` и [Agent Protocol](../../how-to/agent-protocol.md).
 - Aggregate human routing контрактов: `BuildTools/docs_public_api.py` и [индекс публичных контрактов](../../reference/public-contract/index.md).
 - Discovery evidence внешних проектов и visual assets документации: `BuildTools/docs_external_evidence.py`, `BuildTools/docs_diagrams.py` и `BuildTools/docs_screenshots.py`.
 - Сравнение revisions generated contracts и dispositions: `BuildTools/docs_contract_diff.py`, native layer `BuildTools/docs_api_diff.py` и [управление изменениями контрактов](../../contributing/contract-change-management.md).

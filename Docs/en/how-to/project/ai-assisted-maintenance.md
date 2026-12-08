@@ -18,14 +18,15 @@ This page is optional. Nothing in the Engine build, bake, test or release path r
 - `BuildTools/docs_prepare.py`
 - `Docs/ai-evaluation.json`
 - `Docs/documentation-manifest.json`
-- `Docs/en/how-to/ai-control-protocol.md`
+- `Docs/en/how-to/agent-protocol.md`
+- `Docs/en/how-to/project/agent-mcp.md`
 - `Docs/en/how-to/migration/engine-upgrade.md`
 - `Docs/en/explanation/content-pipeline/baking.md`
 - `Docs/en/contributing/documentation/index.md`
 - `Docs/en/contributing/documentation/ai-evaluation.md`
 - `Docs/en/contributing/documentation/site-publication.md`
-- `Docs/en/reference/ai-control-protocol/index.md`
-- `Examples/AiControlSample/`
+- `Docs/en/reference/agent-protocol/index.md`
+- `Examples/AgentSample/`
 
 ## The pieces at a glance
 
@@ -183,9 +184,9 @@ Adjust the path to your build tree. Persistent lock files are not proof of a sta
 
 ## Optionally expose the running client to agents
 
-Agents that must drive a running development client can use the AiControl protocol, an experimental, project-owned bridge. The Engine owns only the wire envelope, common methods and errors, size and queue bounds, authorization and the command lifecycle. The project owns whether a listener exists, its observation fields, its action names, redaction and MCP tool names. The game server stays authoritative and an adapter never creates a second authority channel.
+Agents that must observe or drive a running development build can use the Engine agent interface, which is experimental. The Engine owns the agent host, its wire protocol, tokens and scopes, bounds, the operation lifecycle, and the MCP gateway. The project owns which roles compile the host, its tools and resource documents, readiness conditions, redaction, and gateway modules. The game server stays authoritative and a control tool never creates a second authority channel.
 
-Treat the listener as a remote-control surface: keep it disabled by default, require a token, bind loopback by default, compile it out of production clients and expose only player-equivalent actions unless a separate project policy says otherwise. The protocol sample proves framing and the command lifecycle, not a FOnline runtime; a project must prove its own client bridge separately. Read [AiControl Protocol](../ai-control-protocol.md) and the [generated reference](../../reference/ai-control-protocol/index.md) before building one; `Examples/AiControlSample` is the runnable transport example.
+Treat the host as a remote-control surface: keep it disabled by default, require a token beyond loopback, compile it out of shipping clients and expose only player-equivalent `control` tools unless a separate project policy says otherwise. The protocol sample proves framing and the operation lifecycle, not a FOnline runtime; a project must prove its own tools separately. Read [Agent Protocol](../agent-protocol.md), the [generated reference](../../reference/agent-protocol/index.md), and the [MCP gateway guide](agent-mcp.md) before building on it; `Examples/AgentSample` is the runnable transport example.
 
 ## Check that agents can answer from your documents
 
@@ -199,4 +200,4 @@ If agents will answer questions from your documentation, borrow the Engine's eva
 - `Workspace/` is ignored and each task writes to `Workspace/<task-id>/` with explicit paths.
 - A non-trivial task has a plan that was updated during the work and re-read after a handoff.
 - No agent kills processes by image name, deletes a bake lock, or runs a bake beside its consumers.
-- If AiControl is used, the listener is disabled by default, token-protected, loopback-bound and absent from production artifacts.
+- If the agent host is used, it is disabled by default, token-protected beyond loopback and absent from shipping client artifacts.

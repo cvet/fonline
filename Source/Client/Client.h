@@ -5,7 +5,7 @@
 
 #include "Common.h"
 
-#include "AiControlListener.h"
+#include "AgentHost.h"
 #include "Application.h"
 #include "AudioManager.h"
 #include "CacheStorage.h"
@@ -90,8 +90,8 @@ public:
     [[nodiscard]] auto GetCurLocation() noexcept -> nptr<LocationView> { return _curLocation; }
     [[nodiscard]] auto GetCurMap() noexcept -> nptr<MapView> { return _curMap; }
     [[nodiscard]] auto GetCurMap() const noexcept -> nptr<const MapView> { return _curMap; }
-#if FO_HAVE_AI_CONTROL
-    [[nodiscard]] auto GetAiControl() noexcept -> nptr<AiControlListener> { return _aiControl; }
+#if FO_HAVE_AGENT_CLIENT
+    [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
 #endif
 
     auto ResolveCritterAnimationSprite(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim) -> shared_ptr<SpriteSheet> override;
@@ -393,6 +393,10 @@ protected:
     void ProcessDirectMove();
     void PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run);
     void TraceFrameHealth();
+#if FO_HAVE_AGENT_CLIENT
+    void CreateAgentHost(string_view app_role, AgentScope build_scope_cap);
+    void StartAgentHost();
+#endif
 
     auto AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t;
     void CleanupSpriteCache();
@@ -549,9 +553,10 @@ protected:
     vector<ScheduledCallback> _scheduledCallbacks {};
     vector<function<void()>> _deferredTeardown {};
 
-#if FO_HAVE_AI_CONTROL
-    // Released on shutdown after OnFinish so project command handlers never outlive the engine state they borrow
-    unique_nptr<AiControlListener> _aiControl {safe_alloc::make_unique<AiControlListener>()};
+#if FO_HAVE_AGENT_CLIENT
+    // Exists only when Agent.Enabled; released on shutdown after OnFinish so tool handlers never outlive the state they borrow
+    unique_nptr<AgentHost> _agentHost {};
+    string _agentRole {};
 #endif
 };
 
