@@ -246,7 +246,7 @@ void TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view coll
         throw TextPackException("Text pack collection name is empty", source_name);
     }
 
-    // Only a prototype text has a fourth part, its type in front of the prototype name
+    // A fourth part is left for a project text binder; a pack entry that kept one was not bound
     for (const auto& entry : entries) {
         if (!entry.Key4.empty()) {
             throw TextPackException("Text entry key has more than three parts", source_name, entry.Line, entry.Key1);
@@ -326,6 +326,37 @@ void TextPack::EraseStr(TextPackKey key)
     pair<size_t, size_t> range {EqualRange(key)};
 
     _strData.erase(_strData.begin() + static_cast<ptrdiff_t>(range.first), _strData.begin() + static_cast<ptrdiff_t>(range.second));
+}
+
+auto TextPack::EraseIf(const function<bool(TextPackKey, string_view)>& predicate) -> size_t
+{
+    FO_TRACE_ZONE(Core);
+
+    // Every predicate call and the allocation come before the first move, so a throw leaves the pack unchanged
+    vector<bool> erased {};
+    erased.reserve(_strData.size());
+
+    for (const auto& [key, text] : _strData) {
+        erased.emplace_back(predicate(key, text));
+    }
+
+    size_t erased_count {numeric_cast<size_t>(std::ranges::count(erased, true))};
+
+    if (erased_count == 0) {
+        return 0;
+    }
+
+    vector<pair<TextPackKey, string>> kept {};
+    kept.reserve(_strData.size() - erased_count);
+
+    for (size_t i {}; i < _strData.size(); i++) {
+        if (!erased[i]) {
+            kept.emplace_back(std::move(_strData[i]));
+        }
+    }
+
+    _strData = std::move(kept);
+    return erased_count;
 }
 
 void TextPack::Merge(const TextPack& other)

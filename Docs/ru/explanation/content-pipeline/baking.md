@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"6d1186da0332d6988e331ed8357c1ed769139eaa81b02b8567aca8c3db8baea5"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"41d04e53373c815df9e5cfe1d8fd3431cedc22034c8387fea914a9ae33e1bd66"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -367,7 +367,7 @@ Cleanup устаревших runtime resources пропускает любой `
 - `status` и `failureMessage`;
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, `mode.singleThread`;
-- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Успешный bake записывает итоговые входы packs, `Baking.ExcludeContent` и `Baking.ServerTextCollections` в `Resources.content-selection`; другой набор при следующем запуске, например другой профиль, вызывает полную пересборку, потому что возвращённые входы старше outputs иначе выглядели бы актуальными, а коллекция текстов, перенесённая на другую сторону, сохранила бы output под другим расширением.
+- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Успешный bake записывает итоговые входы packs, `Baking.ExcludeContent` и `Baking.ClientTextCollections` в `Resources.content-selection`; другой набор при следующем запуске, например другой профиль, вызывает полную пересборку, потому что возвращённые входы старше outputs иначе выглядели бы актуальными, а коллекция текстов, перенесённая на другую сторону, сохранила бы output под другим расширением.
 
 `measurementScope` не позволяет принять incremental-выборку за статистику всего corpus. Input counts описывают полный настроенный набор, тогда как output activity и baker details относятся к текущему проходу. В частности, `Image.details.spriteMesh` измеряет только перестроенные кадры. `completeCorpusDetails` истинен лишь при `mode.fullRebuild`; для распределений по всей графике нужен force bake.
 

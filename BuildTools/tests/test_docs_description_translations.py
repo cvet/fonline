@@ -48,8 +48,8 @@ class DocumentationDescriptionTranslationTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first["summary"]["domain_count"], 19)
         self.assertEqual(first["enforcement"], "complete")
-        self.assertEqual(first["summary"]["entry_count"], 5474)
-        self.assertEqual(first["summary"]["current_count"], 5474)
+        self.assertEqual(first["summary"]["entry_count"], 5487)
+        self.assertEqual(first["summary"]["current_count"], 5487)
         self.assertEqual(first["summary"]["missing_count"], 0)
         self.assertTrue(first["summary"]["complete"])
         for domain, count in (
@@ -60,7 +60,7 @@ class DocumentationDescriptionTranslationTests(unittest.TestCase):
             ("cmake", 87),
             ("effect-format", 160),
             ("font-format", 151),
-            ("helper-cli", 448),
+            ("helper-cli", 449),
             ("image-format", 249),
             ("map-format", 223),
             ("model-format", 150),
@@ -70,7 +70,7 @@ class DocumentationDescriptionTranslationTests(unittest.TestCase):
             ("prototype-format", 201),
             ("public-examples", 13),
             ("support-matrix", 76),
-            ("text-format", 169),
+            ("text-format", 181),
             ("video", 106),
         ):
             with self.subTest(domain=domain):

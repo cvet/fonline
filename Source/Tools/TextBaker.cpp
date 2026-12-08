@@ -42,6 +42,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     }
 
     auto is_delegated_pack {[&](const string& text_pack_name) { return delegated_packs.contains(text_pack_name); }};
+    uint64_t rules_write_time {_context->GetTextRulesWriteTime()};
 
     // Collect files
     vector<File> filtered_files {};
@@ -64,7 +65,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         if (is_delegated_pack(text_pack_name)) {
             continue;
         }
-        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), file_header.GetWriteTime())) {
+        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), std::max(file_header.GetWriteTime(), rules_write_time))) {
             continue;
         }
 
@@ -145,13 +146,15 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
                 vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
                 vector<FotxtEntry> pack_entries {};
 
-                // An entry naming a prototype type first is a prototype text, which ProtoTextBaker bakes
+                // The project binder tells a prototype text, which ProtoTextBaker bakes, from an entry of this pack
                 for (auto& entry : entries) {
-                    if (!type_text_packs.contains(entry.Key1)) {
+                    RawTextBinding binding {_context->BindRawText(entry, text_pack_name, lang_name, file.GetPath())};
+
+                    if (binding.Kind == RawTextKind::PackText) {
                         pack_entries.emplace_back(std::move(entry));
                     }
-                    else if (!proto_texts_delegated) {
-                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, entry.Key1, entry.Key2);
+                    else if (binding.Kind == RawTextKind::ProtoText && !proto_texts_delegated) {
+                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, binding.ProtoType, binding.ProtoName);
                     }
                 }
 
@@ -175,7 +178,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     // Save parsed packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteTextPack(pack_name, lang_name, text_pack);
         }
     }
 }

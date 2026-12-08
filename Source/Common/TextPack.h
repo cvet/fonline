@@ -19,8 +19,8 @@ struct BakeLanguageConfig
     map<string, string> Fallbacks {};
 };
 
-// One entry of a raw `.fotxt` file: unused key parts are empty, the value is already unescaped; only a prototype
-// text, which names its type before the prototype, fills the fourth part
+// One entry of a raw `.fotxt` file: unused key parts are empty, the value is already unescaped; a pack entry has at
+// most three parts, and a fourth is for a project text binder that reads the entry as a prototype text
 struct FotxtEntry
 {
     string Key1 {};
@@ -139,6 +139,8 @@ public:
     void AddStr(TextPackKey key, string_view str);
     void AddStr(TextPackKey key, string&& str);
     void EraseStr(TextPackKey key);
+    // Removes every variant the predicate accepts and returns how many it removed
+    auto EraseIf(const function<bool(TextPackKey, string_view)>& predicate) -> size_t;
     void Merge(const TextPack& other);
     void FixStr(TextPack& base_pack);
     void Clear();

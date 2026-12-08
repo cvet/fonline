@@ -174,7 +174,7 @@ report before cleanup. `ServerAnswersUnresolvedHashOnlyForHashesItSent`, `Outbou
 
 ### Server text delivery
 
-Text collections listed in `Baking.ServerTextCollections` are baked for the server alone and reach a
+Text collections outside `Baking.ClientTextCollections` are baked for the server alone and reach a
 client entry by entry. The same collector finds each `TextPackKey` of such a collection in what a message
 carries, and the connection's `NetTextDelivery` places a `NetMessage::TextList` with the entries the
 client lacks, in its language, between the `HashList` and the message. `TextList` is a replace flag and a

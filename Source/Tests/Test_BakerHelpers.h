@@ -591,6 +591,8 @@ namespace BakerTests
                 // In-memory fixtures must not load assemblies or caches from the working directory
                 OverrideSetting(Settings.Baking.BakeOutput, string {});
                 OverrideSetting(Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
+                // A collection outside this list is baked for the server alone; the fixtures read client packs
+                OverrideSetting(Settings.Baking.ClientTextCollections, vector<string> {"Game", "Items", "Critters", "Maps", "Locations", "Protos", "Gear", "World", "Notes", "Lore"});
                 // The gate fires again when the engine loads bytecode, so the runtime settings need the same allowlist
                 // as the compile-time ones; the gate-test re-overrides this on its own rig
                 OverrideSetting(Settings.AngelScript.MutableGlobalsAllowedNamespaces, GetTestMutableGlobalsAllowedNamespaces());

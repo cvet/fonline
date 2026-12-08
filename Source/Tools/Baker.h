@@ -42,6 +42,7 @@ public:
     virtual auto CollectResourceDependencies(const FileCollection& files, string_view path, const ResourceProviderCallback& providers = {}) const -> vector<string>;
     virtual void BakeFiles(const FileCollection& files, string_view target_path = "") const = 0;
     void SetImageDependencies(shared_ptr<const ImageDependencyGraph> graph) { _context->SetImageDependencies(std::move(graph)); }
+    void SetExcludedContent(shared_ptr<const ExcludedContent> content) { _context->SetExcludedContent(std::move(content)); }
 
     static auto SetupBakers(span<const string> request_bakers, const string& pack_name, const BakingSettings& settings, const BakeCheckerCallback& bake_checker, const AsyncWriteDataCallback& write_data, ptr<const FileSystem> baked_files, shared_ptr<BakingReport> report = nullptr, bool output_discovery = false, nptr<const FileSystem> pack_baked_files = nullptr, shared_ptr<ResourceUsage> usage = nullptr) -> vector<unique_ptr<BaseBaker>>;
 
@@ -106,6 +107,7 @@ private:
     ptr<BakingSettings> _settings;
     shared_ptr<BakingReport> _report {};
     shared_ptr<ResourceUsage> _resourceUsage {};
+    shared_ptr<const ExcludedContent> _excludedContent {};
 };
 
 class BakerDataSource final : public DataSource

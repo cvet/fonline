@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"b57410906e65f09fc1e4f0d0e3a0fb7e3f524bcaf382b88dd1b330996f6fa249"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"5f962ddf46fec6b15bc9cb8d5cc41e5acf647126b88634c601472ea24a5e3f4a"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -178,7 +178,7 @@ hash, который это соединение получило или раз�
 
 ### Доставка серверных текстов
 
-Коллекции текстов из `Baking.ServerTextCollections` запекаются только для сервера и доходят до клиента по одной
+Коллекции текстов вне `Baking.ClientTextCollections` запекаются только для сервера и доходят до клиента по одной
 записи. Тот же сборщик находит каждый `TextPackKey` такой коллекции в том, что несёт сообщение, а
 `NetTextDelivery` соединения ставит между `HashList` и сообщением `NetMessage::TextList` с записями, которых у
 клиента нет, на его языке. `TextList` — флаг замены и число записей, затем для каждой записи четыре хеша ключа,

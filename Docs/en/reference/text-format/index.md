@@ -20,18 +20,18 @@ This reference describes the reusable Engine-owned text-pack, language, prototyp
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own language policy, pack catalogs, translation workflow, semantic key conventions, and any game-specific lexem or argument formatter. |
 | Source manifest | [BuildTools/TextFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/TextFormatInterface.json) |
-| Contract digest | <code>043aa022a0663386fd34bda2bd8c759710a5bfa073bd7bba33110f851aebfaf2</code> |
+| Contract digest | <code>5ec7c2cea30ffc912849fa3205f6b3a75a4836a72d67e00f6be17396a66ef00d</code> |
 | Source filename | <code>&lt;TextPack&gt;.&lt;Language&gt;.fotxt</code> |
 | Baked filename | <code>&lt;ResourcePack&gt;.&lt;TextPack&gt;.&lt;Language&gt;.fotxt-bin</code> |
 | Raw entry | <code>Key1 [Key2 [Key3]] = "Text"</code> |
-| Typed prototype entry | <code>Type Proto [Key2 [Key3]] = "Text"</code> |
+| Project text rules | <code>BakingContext::GetTextRules</code> |
 | Prototype text packs | <code>Baking.ProtoTextPacks</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Syntax](syntax.md) | 10 | Raw entries, key identity, quoted values, line continuation, escapes, comments, and variants. |
-| [Languages](languages.md) | 10 | Filename selection, defaults, rebakes, and normalization. |
-| [Prototype text](proto-text.md) | 12 | $Text grammar, typed raw entries, inheritance, pack routing, and decoding. |
+| [Languages](languages.md) | 11 | Filename selection, defaults, rebakes, and normalization. |
+| [Prototype text](proto-text.md) | 14 | $Text grammar, bound raw entries, text rules, inheritance, pack routing, and decoding. |
 | [Runtime](runtime.md) | 9 methods / 2 rendering rules | Script lookup, language switching, server boundary, and color tags. |
 
 ## Boundary
@@ -40,13 +40,15 @@ Included:
 
 - .fotxt file naming, the section-less ConfigFile grammar of Key1 [Key2 [Key3]] = "Text" entries, ' \' line continuation, escaped \n line breaks, comments, structured keys, and duplicate variants
 - BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names
-- $Text prototype fields, typed raw prototype entries Type Proto [Key2 [Key3]] in any raw file, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation
+- $Text prototype fields, raw entries a project text binder binds to prototypes, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation
+- the project text rules extension points: the raw text binder, the text filters every written text pack passes, and the excluded content of the bake they read
 - client and server script lookup surfaces, language switching, and inline renderer color tags
-- server text collections baked for the server alone and their per-connection delivery to clients
+- text collections outside Baking.ClientTextCollections baked for the server alone and their per-connection delivery to clients
 
 Excluded:
 
 - project language priorities, translation ownership, terminology, and release-readiness policy
 - project-specific lexems, argument substitution, random-choice syntax, dialog formatting, and chat wrappers
 - concrete pack names beyond the Engine defaults of Baking.ProtoTextPacks
+- any key convention that binds raw entries to prototypes and any text filter policy; a project registers both
 - font selection, layout, shaping, and general GUI authoring

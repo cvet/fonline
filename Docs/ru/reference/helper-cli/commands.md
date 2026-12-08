@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"396e2c18a03e6de072def75aea4825a3b173d30bc4486e45279060b242d282f7"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"49cde828c0c655040cdcb59cb720f61c8e239d0089edd946a54c23086ce0b30e"} -->
 
 # Команды вспомогательных CLI
 
@@ -619,7 +619,7 @@ options:
 Stable ID: `helper-cli.fo-formats.command.protos`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--raw-text-binder MODULE.py:FUNCTION] main_config
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
@@ -628,11 +628,12 @@ usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [-
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-sub-config-717ae55730"></a><code>helper-cli.fo-formats.command.protos.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | нет | <code>1</code> | - | - | Применить эту секцию [SubConfig] после основных настроек. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-type-name-f7ba8ff641"></a><code>helper-cli.fo-formats.command.protos.argument.type_name</code> | <code>--type</code> | <code>option</code> | нет | <code>1</code> | - | - | Вывести только прототипы этого типа. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a><code>helper-cli.fo-formats.command.protos.argument.name</code> | <code>--name</code> | <code>option</code> | нет | <code>1</code> | - | - | Вывести только прототип с этим именем после миграций. |
+| <a id="entry-helper-cli-fo-formats-command-protos-argument-raw-text-binder-a48c6b5352"></a><code>helper-cli.fo-formats.command.protos.argument.raw_text_binder</code> | <code>--raw-text-binder</code> | <code>option</code> | нет | <code>1</code> | - | - | Проектный привязчик исходных текстов (entry, pack) -&gt; RawTextBinding; без него каждая исходная запись остаётся записью своего пакета. |
 
 #### Точный вывод `--help`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--raw-text-binder MODULE.py:FUNCTION] main_config
 
 positional arguments:
   main_config           Main configuration file (.fomain).
@@ -643,6 +644,8 @@ options:
                         Apply this [SubConfig] section after the main settings.
   --type TYPE_NAME      Print only prototypes of this type.
   --name NAME           Print only the prototype with this migrated name.
+  --raw-text-binder MODULE.py:FUNCTION
+                        Project raw text binder (entry, pack) -> RawTextBinding; without one every raw entry is a pack entry.
 ```
 
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>

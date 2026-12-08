@@ -617,7 +617,7 @@ Effective prototype values and texts of every Proto and ProtoText baker pack.
 Stable ID: `helper-cli.fo-formats.command.protos`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--raw-text-binder MODULE.py:FUNCTION] main_config
 ```
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
@@ -626,11 +626,12 @@ usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [-
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-sub-config-717ae55730"></a><code>helper-cli.fo-formats.command.protos.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | no | <code>1</code> | - | - | Apply this [SubConfig] section after the main settings. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-type-name-f7ba8ff641"></a><code>helper-cli.fo-formats.command.protos.argument.type_name</code> | <code>--type</code> | <code>option</code> | no | <code>1</code> | - | - | Print only prototypes of this type. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a><code>helper-cli.fo-formats.command.protos.argument.name</code> | <code>--name</code> | <code>option</code> | no | <code>1</code> | - | - | Print only the prototype with this migrated name. |
+| <a id="entry-helper-cli-fo-formats-command-protos-argument-raw-text-binder-a48c6b5352"></a><code>helper-cli.fo-formats.command.protos.argument.raw_text_binder</code> | <code>--raw-text-binder</code> | <code>option</code> | no | <code>1</code> | - | - | Project raw text binder (entry, pack) -&gt; RawTextBinding; without one every raw entry is a pack entry. |
 
 #### Exact `--help` output
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--raw-text-binder MODULE.py:FUNCTION] main_config
 
 positional arguments:
   main_config           Main configuration file (.fomain).
@@ -641,6 +642,8 @@ options:
                         Apply this [SubConfig] section after the main settings.
   --type TYPE_NAME      Print only prototypes of this type.
   --name NAME           Print only the prototype with this migrated name.
+  --raw-text-binder MODULE.py:FUNCTION
+                        Project raw text binder (entry, pack) -> RawTextBinding; without one every raw entry is a pack entry.
 ```
 
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>

@@ -419,6 +419,8 @@ AppendList(FO_BAKER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/BakingContext.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingReport.h"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingReport.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/TextBakingRules.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/TextBakingRules.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker.h"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker-Acm.h"

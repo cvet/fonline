@@ -391,7 +391,7 @@ The top-level lifecycle fields are:
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
   `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
-  `Baking.ServerTextCollections` in `Resources.content-selection`; a different selection on the next run, such
+  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
   as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
   look current, and a text collection moved between sides would keep its output under the other extension.
 

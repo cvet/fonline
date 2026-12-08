@@ -8,13 +8,14 @@ permalink: /Docs/en/how-to/content/text-and-localization.html
 
 # Text And Localization
 
-Engine owns raw `.fotxt`, prototype `$Text` and typed prototype entries in raw
-files, baking, lookup and inline color tags.
+Engine owns raw `.fotxt`, prototype `$Text`, the project text rules extension
+points, baking, lookup and inline color tags.
 Exact rules: [text-format reference](../../reference/text-format/index.md) and
 [JSON](../../../generated/text-format.json). [Font Formats And Text Layout](font-format.md)
 owns bitmap descriptors, slots, glyphs, measurement, wrapping and render flags.
-Projects own languages, catalogs, keys, translations and formatters; this contract
-does not depend on a project's packs or lexems.
+Projects own languages, catalogs, keys, translations, formatters and the key
+convention that binds raw entries to prototypes; this contract does not depend on a
+project's packs or lexems.
 
 ## Text pack model
 
@@ -71,16 +72,17 @@ WrappedMessage = "A long text may be wrapped \
 Hint = Press \"Use\" to open the door
 ```
 
-An entry whose first part names a prototype type is a typed prototype text,
-`Type Proto [Key2 [Key3]]`, the only entry with a fourth key part; see
-[Prototype texts in raw files](#prototype-texts-in-raw-files).
+The Engine reads no key convention of its own: an entry belongs to the pack its
+file names unless a project text binder binds it to a prototype or drops it, and
+only such a bound entry may use a fourth key part; see
+[Project text rules](#project-text-rules).
 
 The filename supplies `Collection`; an entry supplies `Key1`, the optional `Key2`
 and `Key3`, and the value. The rules:
 
 - **Keys.** Everything before the first `=` is the key. Its parts are separated by
   spaces; extra spaces around them are ignored. `Key1` is required, at most three
-  parts are allowed (four for a typed prototype text), unused parts stay empty, and
+  parts are allowed (four for an entry the binder binds to a prototype), unused parts stay empty, and
   a part must not contain `"` or a tab. A `#` cannot be part of a key because it starts a comment.
 - **Quoted values.** A value that starts with `"` ends at the first unescaped `"`,
   which must be the last character of the line once a comment is removed. It keeps
@@ -120,7 +122,7 @@ entries:
 | A line without a key and `=`, nothing before `=`, or a `[` header without `]` or a name | `Text entry is not a 'Key1 Key2 Key3 = "Text"' line` |
 | `Key += Value` | `Text entry appends with '+=', write the whole text in one entry` |
 | Five or more key parts | `Text entry key has more than four parts` |
-| Four key parts in an entry that is not a typed prototype text | `Text entry key has more than three parts` |
+| Four key parts in an entry that stays in its pack | `Text entry key has more than three parts` |
 | `"` or a tab inside a key part | `Text entry key part contains a quote or tab` |
 | A quoted value without its closing quote on its line, such as a literal line break inside quotes | `Quoted text value is not closed, a line break inside a text is written as \n` |
 | Text after the closing quote that is not a `#` comment | `Unexpected characters after the closing quote of a text value` |
@@ -278,8 +280,11 @@ baking fails instead of depending on iteration order.
 ### Prototype texts in raw files
 
 The texts of a prototype may also live in any raw `<Pack>.<Language>.fotxt` file of
-the resource pack that bakes the prototypes, as typed entries: the prototype type
-and the prototype name come first, then the optional `Key2` and `Key3`:
+the resource pack that bakes the prototypes, as entries the project text binder (see
+[Project text rules](#project-text-rules)) binds to the prototype. The binder names
+the prototype type, the prototype name and the `$Text` sub keys; the key convention
+is the project's. The examples below use a binder that reads the type and the name
+first, then the optional `Key2` and `Key3`:
 
 ```text
 Type Proto [Key2 [Key3]] = "Text"
@@ -295,45 +300,88 @@ Location Camp Entrance Name = "Camp gate"
 
 `Item LaserRifle Name` is the same text as `$Text engl Name = Laser rifle` on
 `[ProtoItem] LaserRifle`, and the four-part `Location Camp Entrance Name` is
-`$Text engl Entrance Name` of `[ProtoLocation] Camp`. A typed entry is the only
+`$Text engl Entrance Name` of `[ProtoLocation] Camp`. A bound entry is the only
 entry with four key parts. The runtime key does not change: both bake to
 `{Items}{LaserRifle}{Name}` and `{Locations}{Camp}{Entrance}{Name}`, the pack being
 the one `Baking.ProtoTextPacks` names for the type, whichever file holds the entry.
 The merge contract:
 
-- **Typed entries.** An entry whose first key part is a type named by
-  `Baking.ProtoTextPacks` binds to the prototype of that type named by its second
-  part, after proto `MigrationRule` renames, wherever the file is and whatever its
-  pack. The file's language replaces the `$Text` language token, the third and
-  fourth parts are the `$Text` sub keys, and a repeated key adds a variant in file
-  order. A typed entry that names no loaded prototype of that type fails the bake
-  with `Text file <file> line <n> names unknown prototype <Type> <Name>`.
-- **Inheritance.** Typed entries inherit along `$Parent` exactly like `$Text`: a
+- **Bound entries.** An entry the binder binds to a prototype type and name becomes
+  the own text of that prototype, after proto `MigrationRule` renames, wherever the
+  file is and whatever its pack. The file's language replaces the `$Text` language
+  token, the bound `Key2` and `Key3` are the `$Text` sub keys, and a repeated key
+  adds a variant in file order. A bound entry that names no loaded prototype of that
+  type fails the bake with
+  `Text file <file> line <n> binds to unknown prototype <Type> <Name>`; an entry
+  the binder drops, such as a text of an excluded prototype, is no error.
+- **Inheritance.** Bound entries inherit along `$Parent` exactly like `$Text`: a
   child without its own value for a language and key receives the parent's value
   (all its variants), whichever source declared it, and the child's own text from
   either source replaces it.
 - **Collision.** The same prototype declaring the same language, `Key2` and `Key3`
-  both in `$Text` and in a typed entry fails the bake with
+  both in `$Text` and in a bound entry fails the bake with
   `Text file <file> line <n> repeats text <language> <Key2> <Key3> already declared by prototype <name> as $Text`.
   Overriding an inherited parent value is not a collision.
-- **Untyped entries.** An entry without a type prefix in a file whose pack is one
-  of the `Baking.ProtoTextPacks` packs (`Items.engl.fotxt` by default) is added to
+- **Unbound entries.** An entry the binder leaves in its pack, in a file whose pack
+  is one of the `Baking.ProtoTextPacks` packs (`Items.engl.fotxt` by default), is added to
   that pack unchanged in the file's language. It must not repeat a complete key a
   prototype text already has in that pack and language:
   `Raw text entries of pack <Pack> language <language> repeat prototype text keys`.
-  Untyped entries of other files belong to `TextBaker`.
+  Unbound entries of other files belong to `TextBaker`.
 - **Languages and rebakes.** A raw file of a language outside
   `Baking.BakeLanguages` is warned and skipped. The write time of every raw file
   of the resource pack takes part in the incremental output check, so editing only
-  a raw file rebakes the prototype text packs.
+  a raw file rebakes the prototype text packs; while text rules are registered,
+  so does a change of an excluded file.
 - **Ownership.** When one resource pack requests both `Text` and `ProtoText`,
   `TextBaker` skips the raw files of the `Baking.ProtoTextPacks` packs, which
-  `ProtoTextBaker` alone writes, and leaves the typed entries of every other file
+  `ProtoTextBaker` alone writes, and leaves the bound entries of every other file
   to `ProtoTextBaker`. A resource pack that requests `Text` without `ProtoText`
-  bakes those packs as ordinary raw packs, and a typed entry in it fails the bake
+  bakes those packs as ordinary raw packs, and a bound entry in it fails the bake
   with `Prototype text needs the ProtoText baker in the same resource pack`: keep
   prototype texts in the resource pack that bakes the prototypes.
 
+### Project text rules
+
+The Engine reads no key convention of raw entries and keeps no text policy of its
+own. A project registers both on the bake context of a resource pack through
+`BakingContext::GetTextRules()`, usually in its `SetupBakersHook`; every baker of
+that resource pack shares the rules (`Source/Tools/TextBakingRules.h`):
+
+```cpp
+ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
+    // RawTextKind::PackText, RawTextKind::ProtoText with ProtoType, ProtoName, Key2, Key3, or RawTextKind::Dropped
+    return RawTextBinding {.Kind = RawTextKind::PackText};
+});
+ctx->GetTextRules().AddTextFilter("NoDevTexts", [](const TextPackOutput& output, TextPackKey key, string_view text) {
+    return true; // false leaves the entry out of the written pack
+});
+```
+
+- **Raw text binder.** `TextBaker` and `ProtoTextBaker` ask the one binder of the
+  resource pack about every raw entry, with its pack, language and file. `PackText`
+  keeps the entry in the pack its file names; `ProtoText` makes it an own text of
+  the named prototype with the given `$Text` sub keys (see
+  [Prototype texts in raw files](#prototype-texts-in-raw-files)); `Dropped` leaves
+  it out of every pack. Without a binder every entry is a pack entry. A second
+  binder throws `Raw text binder is already set`.
+- **Text filters.** Every pack written through `BakingContext::WriteTextPack`, which
+  `TextBaker`, `ProtoTextBaker` and project text bakers use, passes the filters in
+  the order added, once per written language pack after language normalization. A
+  filter sees the collection, the language, whether the pack is server-only and the
+  excluded content; an entry it rejects is left out. Each filter that left entries
+  out adds them to the bake report counter `TextFilter.<Filter>.<Collection>.<Language>`
+  and logs `Text filter <Filter> left <n> entries out of <Collection> <Language>`. Two
+  filters under one name throw `Text filter is already added`.
+- **Excluded content.** `MasterBaker` collects what `Baking.ExcludeContent` leaves
+  out of every resource pack: the files by stem and the prototypes their
+  `Baking.ProtoFileExtensions` files declare, by type (`[Proto<Type>]`, otherwise the
+  section name) and name (`$Name`, otherwise the file stem). Binders read it through
+  `RawTextSource::Excluded` and filters through `TextPackOutput::Excluded`
+  (`IsProtoExcluded`), so a project can drop the texts of prototypes or records the
+  profile leaves out instead of failing the bake on them. While rules are
+  registered, the newest excluded file write time takes part in the text output
+  checks.
 
 ## Runtime script API
 
@@ -363,10 +411,11 @@ entries the server delivered for a key those packs lack; see the next section.
 
 ## Server text collections
 
-`Baking.ServerTextCollections` names collections a client package does not carry,
-such as dialog lines and story text a player has not reached. Every text baker
-names its outputs through `BakingContext::GetTextOutputName`; a listed collection
-is written as:
+`Baking.ClientTextCollections` names the collections a client package carries. Every
+other collection is baked for the server alone, such as dialog lines and story text a
+player has not reached, so a collection nobody lists stays off the clients: an empty list
+sends none. Every text baker names its outputs through `BakingContext::GetTextOutputName`;
+a collection outside the list is written as:
 
 ```text
 <ResourcePack>.<TextPack>.<Language>.fotxt-bin-server
@@ -379,9 +428,11 @@ an unpackaged bake. A project baker of its own text collections uses the same
 helper. Changing the list rebuilds every resource, so no output of a moved
 collection stays under its previous extension.
 
-The server loads the listed collections for every bake language with
-`ResourceExtensions::FotxtBinServer`, and its default language pack holds them too, so
-`Game.IsTextPresent` and `GetTextCount` on the server see every key.
+The server needs no list of its own: it takes the collection names from the baked
+`.fotxt-bin-server` files, loads them for every bake language with
+`ResourceExtensions::FotxtBinServer`, and its default language pack holds them too next to
+the client packs, so the server knows every text and `Game.IsTextPresent` and
+`GetTextCount` on the server see every key.
 
 Delivery follows typed keys. `OutboundHashCollector` finds each `TextPackKey`
 value of a listed collection in remote-call arguments, synced entity properties
@@ -441,8 +492,8 @@ nested lookups, escaping/invalid input, random-choice owner and color-tag intera
 2. Author the base language, then configured translations using its keys.
 3. Use duplicates only for deliberate variants; quote values that contain `#`,
    edge spaces or line breaks.
-4. Keep prototype-owned names and descriptions in `$Text` or in typed raw entries
-   (`Item Knife Desc = "..."`), never the same key in both.
+4. Keep prototype-owned names and descriptions in `$Text` or in raw entries the
+   project binder binds to the prototype, never the same key in both.
 5. Bake; repair parser, missing-base, collision and intersection failures in sources.
 6. Visually check language switching and every project formatter.
 
@@ -475,7 +526,7 @@ would drop or copy; see
 Project tools that read raw packs or prototype texts use `BuildTools/fo_formats.py`
 (`parse_fotxt`, `parse_text_pack`, `collect_prototype_texts`,
 `bake_prototype_text_packs`), which ports the parser, `Baking.ProtoTextPacks` and the
-typed-entry merge; see
+merge of bound entries, given the project binder as a Python callable; see
 [Reading Engine Formats](../project/reading-engine-formats.md).
 
 ## Maintenance routing
@@ -484,8 +535,11 @@ typed-entry merge; see
   `Source/Common/TextPack.*`;
 - filename selection, incremental pack completion, or raw output:
   `Source/Tools/TextBaker.cpp`;
-- prototype `$Text`, typed raw entries, inheritance, `Baking.ProtoTextPacks`
+- prototype `$Text`, bound raw entries, inheritance, `Baking.ProtoTextPacks`
   routing, collisions, or intersections: `Source/Tools/ProtoTextBaker.*`;
+- text binder, text filters, excluded content, or the text pack writing point:
+  `Source/Tools/TextBakingRules.*`, `BakingContext::WriteTextPack` and
+  `MasterBaker::PreparePackContexts`;
 - which baker owns a raw pack in a shared resource pack:
   `Source/Tools/TextBaker.cpp` and `BakingContext::IsBakerRequested`;
 - script lookup and switching: `Source/Scripting/*GlobalScriptMethods.cpp` plus

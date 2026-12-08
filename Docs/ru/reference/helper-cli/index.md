@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"71e0762189571e215bb3cabe502ac62bab6b3768c7122d76c7441c96c626dff2"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"4bbc6940e331ee83e0da9e512e4d28792725cae8e931ea863ea7bc3056962e5f"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>8e853d8f612565c55ee098e0d278a60355d7e3ec5e1261b371a3937d68a242a5</code> |
+| Digest контракта | <code>754cedf9f1904637ec345dbb16327c5ae05662f9219ddb50730d90e2d4537195</code> |
 
 ## Инвентарь
 
@@ -58,7 +58,7 @@ generated: true
 
 ## Покрытие
 
-Модель содержит 26 helpers, 26 подкоманд, 155 глобальных аргументов и 176 аргументов подкоманд.
+Модель содержит 26 helpers, 26 подкоманд, 155 глобальных аргументов и 177 аргументов подкоманд.
 
 Включено:
 

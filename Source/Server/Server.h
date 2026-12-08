@@ -509,8 +509,9 @@ private:
     ServerStats _stats {};
     optional<UpdaterBackend> _updaterBackend {};
     TextPack _defaultLang {make_ptr(&Hashes)};
-    // Baking.ServerTextCollections in every bake language; loaded before any listener starts and unchanged after
+    // The collections the server keeps to itself, in every bake language; loaded before any listener starts and unchanged after
     vector<pair<string, shared_ptr<const TextPack>>> _serverTexts {};
+    vector<string> _serverTextCollections {};
     vector<unique_ptr<NetworkServer>> _connectionServers {};
     // Loaded before any listener starts and unchanged after, which is what lets their threads read it unlocked
     optional<SecureChannelIdentity> _channelIdentity {};
