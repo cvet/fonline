@@ -4,6 +4,7 @@
 #include "AnimationViewer.h"
 
 #include "Application.h"
+#include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
 
@@ -120,6 +121,7 @@ void AnimationViewer::LoadSettings()
     _dirAngle = numeric_cast<float32_t>(_settings.GetFloat("DirAngle", _dirAngle));
     _directDraw = _settings.GetBool("DirectDraw", _directDraw);
     _looped = _settings.GetBool("Looped", _looped);
+    _sortAnimations = _settings.GetBool("SortAnimations", _sortAnimations);
     _drawRoot = _settings.GetBool("DrawRoot", _drawRoot);
     _drawNameLevel = _settings.GetBool("DrawNameLevel", _drawNameLevel);
     _drawRenderRect = _settings.GetBool("DrawRenderRect", _drawRenderRect);
@@ -155,6 +157,7 @@ void AnimationViewer::SaveSettings()
     _settings.SetFloat("DirAngle", _dirAngle);
     _settings.SetBool("DirectDraw", _directDraw);
     _settings.SetBool("Looped", _looped);
+    _settings.SetBool("SortAnimations", _sortAnimations);
     _settings.SetBool("DrawRoot", _drawRoot);
     _settings.SetBool("DrawNameLevel", _drawNameLevel);
     _settings.SetBool("DrawRenderRect", _drawRenderRect);
@@ -369,6 +372,10 @@ void AnimationViewer::DrawAnimationList()
         PlayIdle();
     }
 
+    ImGui::Checkbox("Sort by name", &_sortAnimations);
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputTextWithHint("##AnimationSearch", "Search", _animationSearchBuf.data(), _animationSearchBuf.size());
+
     ImGui::Separator();
 
     if (_animations.empty()) {
@@ -376,15 +383,43 @@ void AnimationViewer::DrawAnimationList()
         return;
     }
 
-    for (size_t i {0}; i < _animations.size(); i++) {
-        const auto& entry {_animations[i]};
-        bool playing {numeric_cast<int32_t>(i) == _playingIndex};
+    // Rows keep their index in the collected table, so the playing mark and the click target stay valid under any
+    // order or search
+    vector<int32_t> order {MakeAnimationListOrder(_animationLowerLabels, _sortAnimations, InputBufferView(_animationSearchBuf))};
+
+    if (order.empty()) {
+        ImGui::TextUnformatted("No animations match");
+        return;
+    }
+
+    for (int32_t index : order) {
+        const auto& entry {_animations[numeric_cast<size_t>(index)]};
+        bool playing {index == _playingIndex};
 
         if (ImGui::Selectable(entry.Label.c_str(), playing)) {
-            _playingIndex = numeric_cast<int32_t>(i);
+            _playingIndex = index;
             PlayAnimation(entry, _looped);
         }
     }
+}
+
+auto AnimationViewer::MakeAnimationListOrder(const vector<string>& lower_labels, bool sort_by_name, string_view search) -> vector<int32_t>
+{
+    string needle {strex(search).trim().lower().str()};
+    vector<int32_t> order {};
+    order.reserve(lower_labels.size());
+
+    for (size_t i {0}; i < lower_labels.size(); i++) {
+        if (needle.empty() || lower_labels[i].find(needle) != string::npos) {
+            order.emplace_back(numeric_cast<int32_t>(i));
+        }
+    }
+
+    if (sort_by_name) {
+        std::ranges::stable_sort(order, [&lower_labels](int32_t left, int32_t right) { return lower_labels[numeric_cast<size_t>(left)] < lower_labels[numeric_cast<size_t>(right)]; });
+    }
+
+    return order;
 }
 
 void AnimationViewer::SelectCritter(hstring proto_id)
@@ -394,6 +429,7 @@ void AnimationViewer::SelectCritter(hstring proto_id)
     _selectedProtoId = proto_id;
     _selectionError.clear();
     _animations.clear();
+    _animationLowerLabels.clear();
     _enabledBones.clear();
     _enabledAttachments.clear();
     _appliedModelScale = 0.0f;
@@ -428,7 +464,7 @@ void AnimationViewer::SelectCritter(hstring proto_id)
         return;
     }
 
-    CollectModelLayers(proto);
+    _modelLayers = CritterPreviewSprite::GetModelLayers(*_engine, *proto);
     ApplyDir();
 
     CollectAnimations();
@@ -456,60 +492,12 @@ void AnimationViewer::ApplyDir()
 #endif
 }
 
-void AnimationViewer::CollectModelLayers(ptr<const ProtoCritter> proto)
-{
-    _modelLayers.clear();
-
-    // Which critter property feeds which model layer is game-specific, so `Render.ModelLayerProperties`
-    // declares the mapping and a prototype is dressed here without game knowledge in the engine
-    const auto& mapping {_engine->Settings->Render.ModelLayerProperties};
-
-    if (mapping.empty()) {
-        return;
-    }
-
-    auto registrar {proto->GetProperties()->GetRegistrar()};
-
-    for (const auto& pair_text : mapping) {
-        auto sep {pair_text.find('=')};
-
-        if (sep == string::npos) {
-            logging::write("Animation viewer: bad Render.ModelLayerProperties entry, expected <PropertyName>=<LayerIndex>: {}", pair_text);
-            continue;
-        }
-
-        string prop_name {string(strvex(string_view(pair_text).substr(0, sep)).trim())};
-        string index_text {string(strvex(string_view(pair_text).substr(sep + 1)).trim())};
-        auto prop {registrar->FindProperty(prop_name)};
-
-        if (!prop || prop->IsDisabled()) {
-            continue;
-        }
-
-        if (!strex(index_text).is_number()) {
-            logging::write("Animation viewer: bad layer index in Render.ModelLayerProperties: {}", pair_text);
-            continue;
-        }
-
-        int32_t layer_index {strex(index_text).to_int32()};
-
-        if (layer_index < 0) {
-            continue;
-        }
-
-        if (numeric_cast<size_t>(layer_index) >= _modelLayers.size()) {
-            _modelLayers.resize(numeric_cast<size_t>(layer_index) + 1);
-        }
-
-        _modelLayers[numeric_cast<size_t>(layer_index)] = proto->GetValueAsInt(prop.get());
-    }
-}
-
 void AnimationViewer::CollectAnimations()
 {
     FO_TRACE_ZONE(Editor);
 
     _animations.clear();
+    _animationLowerLabels.clear();
 
     if (!_previewSprite) {
         return;
@@ -522,7 +510,9 @@ void AnimationViewer::CollectAnimations()
         auto model {model_spr->GetModel()};
 
         for (const auto& [state_anim, action_anim] : model->GetInformation()->GetAvailableAnimations()) {
-            _animations.emplace_back(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = MakeAnimationLabel(state_anim, action_anim)});
+            string label {MakeAnimationLabel(state_anim, action_anim)};
+            _animationLowerLabels.emplace_back(strex(label).lower().str());
+            _animations.emplace_back(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = std::move(label)});
         }
 
         return;
@@ -537,7 +527,9 @@ void AnimationViewer::CollectAnimations()
             auto action_value {static_cast<CritterActionAnim>(action_anim)};
 
             if (_critterFrames->GetCritterAnimFrames(_selectedProtoId ? _engine->GetProtoCritter(_selectedProtoId)->GetModelName() : hstring(), state_value, action_value, mdir(iround<int32_t>(_dirAngle)))) {
-                _animations.emplace_back(AnimationEntry {.StateAnim = state_value, .ActionAnim = action_value, .Label = MakeAnimationLabel(state_value, action_value)});
+                string label {MakeAnimationLabel(state_value, action_value)};
+                _animationLowerLabels.emplace_back(strex(label).lower().str());
+                _animations.emplace_back(AnimationEntry {.StateAnim = state_value, .ActionAnim = action_value, .Label = std::move(label)});
             }
         }
     }

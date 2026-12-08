@@ -5,11 +5,13 @@
 
 #include "CritterManager.h"
 #include "EntityManager.h"
+#include "ItemFootprint.h"
 #include "ItemManager.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "Player.h"
 #include "ProtoManager.h"
+#include "ResourceDefaults.h"
 #include "Server.h"
 #include "Settings.h"
 
@@ -34,7 +36,7 @@ void MapManager::LoadFromResources()
 
     // Baked map content is read when a map first needs it (GetStaticMap), so unused proto maps cost no memory;
     // startup only checks that every baked map has its prototype
-    for (const auto& map_file_header : _engine->Resources.FilterFiles("fomap-bin-server")) {
+    for (const auto& map_file_header : _engine->Resources.FilterFiles(ResourceExtensions::FomapBinServer)) {
         hstring map_pid {_engine->Hashes.to_hashed_string(map_file_header.GetNameNoExt())};
 
         if (!_engine->GetProtoMap(map_pid)) {
@@ -79,7 +81,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
         sync_ctx.emplace();
     }
 
-    auto map_file {_engine->Resources.ReadFile(strex("{}.fomap-bin-server", map_proto->GetName()))};
+    auto map_file {_engine->Resources.ReadFile(strex("{}.{}", map_proto->GetName(), ResourceExtensions::FomapBinServer))};
 
     if (!map_file) {
         throw MapManagerException("Map file not found", map_proto->GetName());
@@ -198,6 +200,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                 // Sort
                 if (item->GetStatic()) {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
+                    AssignStaticItemFootprint(item, map_size);
                     static_map->AddStaticItem(item_id, item);
                 }
                 else {
@@ -454,6 +457,15 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
     return item_ids;
 }
 
+void MapManager::AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size)
+{
+    auto hexes {ItemFootprint::GetHexes(*_engine, *item, item->GetHex(), item->GetDir(), map_size)};
+
+    // The first hex is the origin, which a static map registers on its own
+    hexes.erase(hexes.begin());
+    item->SetMultihexEntries(std::move(hexes));
+}
+
 void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runtime_static_item_ids)
 {
     FO_TRACE_ZONE(Map);
@@ -576,7 +588,7 @@ auto MapManager::GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos
         id_map.emplace(base_item_id, item->GetId());
         created_ids.emplace_back(item->GetId());
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-        map->AddItem(item, move_hex(base_item->GetHex()), nullptr);
+        map->AddItem(item, move_hex(base_item->GetHex()), base_item->GetDir(), nullptr);
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
     }
 

@@ -727,7 +727,7 @@ TEST_CASE("AngelScriptTwoClientsShareOneMapSession")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
-TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashAndLearnsWithoutDisconnect")
+TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentStrings")
 {
     using namespace TestClientServerIntegration;
 
@@ -784,13 +784,18 @@ TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashAndLearnsWithoutDisconnect"
     CHECK(failed);
     CHECK_FALSE(static_cast<bool>(unresolved));
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_lazy_hash"));
+    // The server never sent this hash to the client, so the report is logged and left unanswered
+    for (int32_t i {0}; i < 500; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    bool still_failed {false};
+    (void)client->Hashes.resolve_hash(reported.as_hash(), &still_failed);
+    CHECK(still_failed);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
-
-    string model_name {};
-    REQUIRE(client->CallFunc<string, ptr<CritterView>>(get_client_func_name("ClientServerIntegrationClient::UnitTestReadCritterModelName"), critter, model_name));
-    CHECK(model_name == "integration_test_lazy_hash");
+    ignore_unused(critter, get_client_func_name);
 }
 
 FO_END_NAMESPACE

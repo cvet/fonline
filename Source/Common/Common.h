@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2637 InventorySha256=d3dc929823bf77f99ec88bb7758b676ac7fb4489e9ccf63c801fb030c3b0a0bf
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2684 InventorySha256=9bd6e864f1407b4c0cae901eabc5cfeb8598c2e77943213bab26d4583858e361
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 90
+///@ MigrationRule Version 0 0 96
 
 extern bool IsTestingInProgress;
 
@@ -534,6 +534,8 @@ enum class NetMessage : uint8_t
     SendProperty = 121,
     HashList = 122,
     UnresolvedHash = 123,
+    SendLanguage = 124,
+    TextList = 125,
 };
 
 enum class EngineSideKind : uint8_t

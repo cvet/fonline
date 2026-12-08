@@ -1135,7 +1135,8 @@ namespace MapOpsTest
         ProtoItem? proto = Game.GetProtoItem("TestItem".hstr());
         if (proto is null) return -10;
 
-        if (!map.CheckPlaceForItem(hex, proto)) return -11;
+        array<mpos> footprint = map.GetItemFootprintHexes(proto, hex, proto.Dir);
+        if (footprint.length() < 1 || footprint[0] != hex) return -11;
 
         Game.DestroyLocation(loc);
         return 0;
@@ -1254,36 +1255,6 @@ namespace MapOpsTest
 
         Game.DestroyLocation(loc);
         return 0;
-    }
-
-    int TestMapCheckPlaceForItem()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) return -1;
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) return -2;
-
-        mpos hex(25, 25);
-        bool canPlace = map.CheckPlaceForItem(hex, "TestItem".hstr());
-
-        Game.DestroyLocation(loc);
-        return 0;
-    }
-
-    void TestMapCheckPlaceForItemInvalidPidThrows()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) {
-            return;
-        }
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) {
-            return;
-        }
-
-        map.CheckPlaceForItem(mpos(25, 25), "MissingItem".hstr());
     }
 
     // ========== Map Path Operations ==========
@@ -5110,6 +5081,94 @@ namespace MapOpsTest
         return std::move(rig.Outputs.at("ContentMap.fomap-bin-server"));
     }
 
+    // Sprite geometry of Test/Bench.fofrm: a box two hex steps wide and one row deep at angles 0 and 60
+    inline auto MakeGeometryIndex() -> string
+    {
+        float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = "Test/Bench.fofrm";
+        entry.ResourcePath = "Test/Bench.fofrm";
+        entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+        entry.Geometry.FootprintCoverage = 55;
+
+        for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+            entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(entry.Geometry.Box, angle, entry.Geometry.FootprintCoverage));
+        }
+
+        return SpriteGeometryHelper::WriteFile({entry});
+    }
+
+    inline auto MakeGeometryItemProtoBlob(EngineMetadata& proto_engine, hstring type_name) -> vector<uint8_t>
+    {
+        hstring pic_map {proto_engine.Hashes.to_hashed_string("Test/Bench.fofrm")};
+        vector<pair<string, function<void(ProtoItem&)>>> item_protos {};
+
+        item_protos.emplace_back("TestGeometryItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        item_protos.emplace_back("TestGeometryOverrideItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetMultihexLines({5, 1});
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        item_protos.emplace_back("TestGeometryStaticItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetStatic(true);
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        return BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, type_name, item_protos);
+    }
+
+    // A 50x50 map with the geometry-only static item 41 at 20 20 facing 60
+    inline auto MakeGeometryStaticMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
+    {
+        BakerTests::TestRig rig {};
+        BakerTests::OverrideSetting(rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
+        rig.AddBakedFile("Metadata.fometa-server", metadata_blob);
+        rig.AddBakedFile("Metadata.fometa-client", metadata_blob);
+        rig.AddBakedFile("Test/Bench.fofrm", BakerTests::MakeMinimalBakedSprite(5, 3));
+        rig.AddBakedFile("GeometryMapItems.fopro-bin-server", server_item_blob);
+        rig.AddBakedFile("GeometryMapItems.fopro-bin-client", client_item_blob);
+        rig.AddBakedFile("GeometryMap.fopro-bin-server", server_map_blob);
+        rig.AddBakedFile("GeometryMap.fopro-bin-client", client_map_blob);
+
+#if FO_ANGELSCRIPT_SCRIPTING
+        BakerServerEngine script_engine {rig.BakedFiles};
+        vector<uint8_t> script_blob {BakerTests::CompileInlineScripts(&script_engine, "GeometryMapScripts", {{"Scripts/GeometryMapScripts.fos", "namespace GeometryMapScripts\n{\nvoid Dummy()\n{\n}\n}\n"}}, [](string_view message) {
+            string message_str {string(message)};
+
+            if (message_str.find("error") != string::npos || message_str.find("Error") != string::npos || message_str.find("fatal") != string::npos || message_str.find("Fatal") != string::npos) {
+                throw ScriptSystemException(message_str);
+            }
+        })};
+
+        rig.AddBakedFile("GeometryMapScripts.fos-bin-server", script_blob);
+#endif
+        rig.AddSourceFile("GeometryMap.fomap",
+            "[ProtoMap]\n"
+            "$Name = GeometryMap\n"
+            "[$Name/Item]\n"
+            "$Id = 41\n"
+            "$Proto = TestGeometryStaticItem\n"
+            "Hex = 20 20\n"
+            "Dir = 60\n");
+
+        MapBaker baker {rig.MakeContext("Maps")};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "GeometryMap.fomap-bin-server");
+
+        FO_VERIFY_AND_THROW(rig.Outputs.contains("GeometryMap.fomap-bin-server"), "Geometry map was not baked");
+        return std::move(rig.Outputs.at("GeometryMap.fomap-bin-server"));
+    }
+
     inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
@@ -5154,6 +5213,8 @@ namespace MapOpsTest
             proto.SetShootThru(true);
         });
         auto multihex_item_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, multihex_items)};
+        auto geometry_item_blob {MakeGeometryItemProtoBlob(proto_engine, item_type)};
+        auto geometry_item_client_blob {MakeGeometryItemProtoBlob(client_proto_engine, client_item_type)};
         auto static_item_blob {MakeStaticItemProtoBlob(proto_engine, item_type, true)};
         auto static_item_client_blob {MakeStaticItemProtoBlob(client_proto_engine, client_item_type, false)};
         auto location_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoLocation>(proto_engine, location_type, "TestLocation")};
@@ -5177,6 +5238,9 @@ namespace MapOpsTest
             trigger_bench_fomap_blob = MakeTriggerBenchMapBlob(metadata_blob, static_item_blob, static_item_client_blob, trigger_bench_proto_blob, trigger_bench_client_proto_blob);
         }
         auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob)};
+        auto geometry_map_proto_blob {MakeMapProtoBlob(proto_engine, map_type, "GeometryMap", msize {50, 50})};
+        auto geometry_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "GeometryMap", msize {50, 50})};
+        auto geometry_fomap_blob {MakeGeometryStaticMapBlob(metadata_blob, geometry_item_blob, geometry_item_client_blob, geometry_map_proto_blob, geometry_map_client_proto_blob)};
 #if FO_ANGELSCRIPT_SCRIPTING
         auto script_blob {MakeScriptBinary(compiler_resources)};
 #endif
@@ -5188,6 +5252,8 @@ namespace MapOpsTest
         runtime_source->AddFile("MapOpsItem.fopro-bin-server", item_blob);
         runtime_source->AddFile("MapOpsItem2.fopro-bin-server", item2_blob);
         runtime_source->AddFile("MapOpsMultihexItems.fopro-bin-server", multihex_item_blob);
+        runtime_source->AddFile("MapOpsGeometryItems.fopro-bin-server", geometry_item_blob);
+        runtime_source->AddFile(strex("{}/Test.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), MakeGeometryIndex());
         runtime_source->AddFile("MapOpsStaticItems.fopro-bin-server", static_item_blob);
         runtime_source->AddFile("MapOpsLocation.fopro-bin-server", location_blob);
         runtime_source->AddFile("TestMap.fopro-bin-server", map_blob);
@@ -5203,6 +5269,8 @@ namespace MapOpsTest
             runtime_source->AddFile("TriggerBench.fomap-bin-server", trigger_bench_fomap_blob);
         }
         runtime_source->AddFile("ContentMap.fomap-bin-server", content_fomap_blob);
+        runtime_source->AddFile("GeometryMap.fopro-bin-server", geometry_map_proto_blob);
+        runtime_source->AddFile("GeometryMap.fomap-bin-server", geometry_fomap_blob);
 #if FO_ANGELSCRIPT_SCRIPTING
         runtime_source->AddFile("MapOpsTest.fos-bin-server", script_blob);
 #endif

@@ -39,6 +39,18 @@ namespace MapperTests
     constexpr auto TILE_A {"MapperMergeTileA"}; // SameSibling (spatial, adjacency-based merge)
     constexpr auto TILE_B {"MapperMergeTileB"}; // SameSibling
     constexpr auto TILE_U {"MapperMergeTileU"}; // AnyUnique (position-independent same-proto+same-data merge)
+    constexpr auto GEOMETRY_A {"MapperGeometryA"}; // Static SameSibling item whose picture has three sprite-geometry angles
+    constexpr auto GEOMETRY_B {"MapperGeometryB"}; // Static SameSibling item whose angle 210 has a bent three-hex footprint
+    constexpr auto GEOMETRY_TILE {"MapperGeometryTile"}; // Tile prototype that uses the three-angle picture
+    constexpr auto GEOMETRY_BENCH {"MapperGeometryBench"}; // Static two-hex bench whose angles 0 and 60 are cut into two strips
+    constexpr auto GEOMETRY_BENCH_TILE {"MapperGeometryBenchTile"}; // Tile that uses the two-strip bench picture
+    constexpr auto GEOMETRY_BENCH_FLAT {"MapperGeometryBenchFlat"}; // Flattened static item that uses the two-strip bench picture
+    constexpr auto GEOMETRY_BENCH_OVERRIDE {"MapperGeometryBenchOverride"}; // Static bench prototype whose MultihexLines claim the origin and its west hex
+    constexpr auto GEOMETRY_OVERSIZED {"MapperGeometryOversized"}; // Static item whose sprite is far wider than its box projection
+    constexpr auto GEOMETRY_YAWED {"MapperGeometryYawed"}; // Static item whose box stands crooked by a yaw of 40 degrees
+    constexpr string_view BENT_SPRITE_PATH {"gfx/mapper_bent.fofrm"};
+    constexpr string_view OVERSIZED_SPRITE_PATH {"gfx/mapper_oversized.fofrm"};
+    constexpr string_view YAWED_SPRITE_PATH {"gfx/mapper_yawed.fofrm"};
 
     inline auto MakeMapperTestSettings() -> GlobalSettings
     {
@@ -56,6 +68,105 @@ namespace MapperTests
 
         return settings;
     }
+
+    // The viewer persists into the per-user store, so a test saves what a developer has there and restores it
+    class ViewerSettingsGuard final
+    {
+    public:
+        ViewerSettingsGuard()
+        {
+            SettingsStorage store {"GeometryViewer"};
+
+            for (string_view key : STRING_KEYS) {
+                if (store.HasKey(key)) {
+                    _strings.emplace_back(string {key}, store.GetString(key));
+                }
+            }
+
+            for (string_view key : INT_KEYS) {
+                if (store.HasKey(key)) {
+                    _ints.emplace_back(string {key}, store.GetInt(key));
+                }
+            }
+
+            for (string_view key : FLOAT_KEYS) {
+                if (store.HasKey(key)) {
+                    _floats.emplace_back(string {key}, store.GetFloat(key));
+                }
+            }
+
+            for (string_view key : BOOL_KEYS) {
+                if (store.HasKey(key)) {
+                    _bools.emplace_back(string {key}, store.GetBool(key));
+                }
+            }
+
+            Clear();
+        }
+
+        ViewerSettingsGuard(const ViewerSettingsGuard&) = delete;
+        ViewerSettingsGuard(ViewerSettingsGuard&&) noexcept = delete;
+        auto operator=(const ViewerSettingsGuard&) = delete;
+        auto operator=(ViewerSettingsGuard&&) noexcept = delete;
+
+        ~ViewerSettingsGuard()
+        {
+            safe_call([this] {
+                Clear();
+
+                SettingsStorage store {"GeometryViewer"};
+
+                for (const auto& [key, value] : _strings) {
+                    store.SetString(key, value);
+                }
+
+                for (const auto& [key, value] : _ints) {
+                    store.SetInt(key, value);
+                }
+
+                for (const auto& [key, value] : _floats) {
+                    store.SetFloat(key, value);
+                }
+
+                for (const auto& [key, value] : _bools) {
+                    store.SetBool(key, value);
+                }
+            });
+        }
+
+        // A fresh store, so the layers, zoom and last selection of a developer never leak into a test
+        static void Clear()
+        {
+            SettingsStorage store {"GeometryViewer"};
+
+            for (string_view key : STRING_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : INT_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : FLOAT_KEYS) {
+                store.Remove(key);
+            }
+
+            for (string_view key : BOOL_KEYS) {
+                store.Remove(key);
+            }
+        }
+
+    private:
+        static constexpr array<string_view, 4> STRING_KEYS {"ImGuiLayout", "SelectedPicture", "SelectedProto", "FigureProto"};
+        static constexpr array<string_view, 6> INT_KEYS {"Layers", "Tab", "SelectedDir", "FigureDir", "FigureHexX", "FigureHexY"};
+        static constexpr array<string_view, 1> FLOAT_KEYS {"Zoom"};
+        static constexpr array<string_view, 2> BOOL_KEYS {"Grid", "FigureShown"};
+
+        vector<pair<string, string>> _strings {};
+        vector<pair<string, int64_t>> _ints {};
+        vector<pair<string, float64_t>> _floats {};
+        vector<pair<string, bool>> _bools {};
+    };
 
 #if FO_ANGELSCRIPT_SCRIPTING
     inline auto MakeMapperScriptBinary(const FileSystem& metadata_resources) -> vector<uint8_t>
@@ -754,6 +865,89 @@ namespace MapperMergeTest
 
 #endif
 
+    // Three-angle sprite with footprint lines: angle 30 covers the origin hex only, angle 90 adds its east
+    // neighbour and angle 150 its south-east neighbour; every angle has its own sprite size and screen shift
+    inline auto MakeMapperGeometryResources() -> vector<pair<string, vector<uint8_t>>>
+    {
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = string {BakerTests::ANGLE_SPRITE_PATH};
+        entry.ResourcePath = string {BakerTests::ANGLE_SPRITE_PATH};
+        entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        entry.Geometry.FootprintCoverage = 50;
+
+        ipos32 origin {};
+        ipos32 east {};
+        ipos32 south_east {};
+        GeometryHelper::MoveHexByDirUnsafe(east, hdir::East);
+        GeometryHelper::MoveHexByDirUnsafe(south_east, hdir::SouthEast);
+
+        vector<vector<ipos32>> footprints {{origin}, {origin, east}, {origin, south_east}};
+        int16_t angles[] {30, 90, 150};
+        ipos32 screen_shifts[] {{2, -1}, {5, 3}, {-4, 6}};
+
+        for (size_t i {0}; i < 3; i++) {
+            SpriteGeometryAngle angle {};
+            angle.Angle = angles[i];
+            angle.ScreenShift = screen_shifts[i];
+            angle.MultihexLines = SpriteGeometryHelper::EncodeMultihexLines(footprints[i], origin);
+            angle.StripHexes = {0};
+            entry.Geometry.Angles.emplace_back(std::move(angle));
+        }
+
+        // Angle 30 is a single hex and angle 210 bends around the origin through the east and south-east neighbours
+        SpriteGeometryFileEntry bent_entry {};
+        bent_entry.SourcePath = string {BENT_SPRITE_PATH};
+        bent_entry.ResourcePath = string {BENT_SPRITE_PATH};
+        bent_entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        bent_entry.Geometry.FootprintCoverage = 50;
+
+        vector<vector<ipos32>> bent_footprints {{origin}, {origin, east, south_east}};
+        int16_t bent_angles[] {30, 210};
+
+        for (size_t i {0}; i < 2; i++) {
+            SpriteGeometryAngle angle {};
+            angle.Angle = bent_angles[i];
+            angle.MultihexLines = SpriteGeometryHelper::EncodeMultihexLines(bent_footprints[i], origin);
+            angle.StripHexes = {0};
+            bent_entry.Geometry.Angles.emplace_back(std::move(angle));
+        }
+
+        // One angle whose box projection is about seventy pixels wide, under a sprite more than four times wider
+        SpriteGeometryFileEntry oversized_entry {};
+        oversized_entry.SourcePath = string {OVERSIZED_SPRITE_PATH};
+        oversized_entry.ResourcePath = string {OVERSIZED_SPRITE_PATH};
+        oversized_entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        oversized_entry.Geometry.FootprintCoverage = 50;
+        oversized_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(oversized_entry.Geometry.Box, 30, oversized_entry.Geometry.FootprintCoverage));
+
+        // One angle 0 with a box turned by the yaw, and a sprite wider than the unturned box projection allows
+        SpriteGeometryFileEntry yawed_entry {};
+        yawed_entry.SourcePath = string {YAWED_SPRITE_PATH};
+        yawed_entry.ResourcePath = string {YAWED_SPRITE_PATH};
+        yawed_entry.Geometry.Box = {64.0f, 28.0f, 20.0f, 40.0f};
+        yawed_entry.Geometry.FootprintCoverage = 50;
+
+        SpriteGeometryAngle yawed_angle {};
+        yawed_angle.StripHexes = {0};
+        yawed_entry.Geometry.Angles.emplace_back(std::move(yawed_angle));
+
+        string geometry_text {SpriteGeometryHelper::WriteFile({entry, bent_entry, oversized_entry, yawed_entry})};
+
+        vector<pair<string, vector<uint8_t>>> resources {};
+        resources.emplace_back(string {BakerTests::ANGLE_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}, isize32 {8, 4}}));
+        resources.emplace_back(string {BENT_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+        resources.emplace_back(string {OVERSIZED_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {300, 40}}));
+        resources.emplace_back(string {YAWED_SPRITE_PATH}, BakerTests::MakeMultiDirectionBakedSprite({isize32 {98, 3}}));
+
+        for (auto& strip_resource : BakerTests::MakeStripSpriteResources()) {
+            resources.emplace_back(std::move(strip_resource));
+        }
+
+        resources.emplace_back(string {"SpriteGeometry/MapperGeometry.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+        return resources;
+    }
+
     inline auto MakeMapperTestResources(string_view critter_model = {}) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property",
@@ -808,12 +1002,88 @@ namespace MapperMergeTest
             proto.SetPicMap(tile_pic);
         }};
 
+        // A standing item whose picture carries sprite geometry, so its direction picks the angle
+        hstring geometry_pic {proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+
+        auto configure_geometry {[geometry_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(geometry_pic);
+        }};
+
+        hstring bent_pic {proto_engine.Hashes.to_hashed_string(BENT_SPRITE_PATH)};
+
+        auto configure_bent {[bent_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bent_pic);
+        }};
+
+        hstring bench_pic {proto_engine.Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+
+        auto configure_bench {[bench_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        auto configure_bench_tile {[bench_pic](ProtoItem& proto) {
+            proto.SetIsTile(true);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        auto configure_bench_flat {[bench_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetDrawFlatten(true);
+            proto.SetPicMap(bench_pic);
+        }};
+
+        auto configure_bench_override {[bench_pic](ProtoItem& proto) {
+            ipos32 west {};
+            GeometryHelper::MoveHexByDirUnsafe(west, hdir::West);
+
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(bench_pic);
+            proto.SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {ipos32 {}, west}, ipos32 {}));
+        }};
+
+        hstring oversized_pic {proto_engine.Hashes.to_hashed_string(OVERSIZED_SPRITE_PATH)};
+
+        auto configure_oversized {[oversized_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(oversized_pic);
+        }};
+
+        hstring yawed_pic {proto_engine.Hashes.to_hashed_string(YAWED_SPRITE_PATH)};
+
+        auto configure_yawed {[yawed_pic](ProtoItem& proto) {
+            proto.SetStatic(true);
+            proto.SetMultihexGeneration(MultihexGenerationType::SameSibling);
+            proto.SetPicMap(yawed_pic);
+        }};
+
+        auto configure_geometry_tile {[geometry_pic](ProtoItem& proto) {
+            proto.SetIsTile(true);
+            proto.SetPicMap(geometry_pic);
+        }};
+
         vector<pair<string, function<void(ProtoItem&)>>> tile_protos {};
         tile_protos.emplace_back(string(TILE_A), configure_tile);
         tile_protos.emplace_back(string(TILE_B), configure_tile);
         tile_protos.emplace_back(string(TILE_U), configure_unique);
         tile_protos.emplace_back(string(SCENERY_A), configure_scenery);
         tile_protos.emplace_back(string(WALL_A), configure_wall);
+        tile_protos.emplace_back(string(GEOMETRY_A), configure_geometry);
+        tile_protos.emplace_back(string(GEOMETRY_B), configure_bent);
+        tile_protos.emplace_back(string(GEOMETRY_TILE), configure_geometry_tile);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH), configure_bench);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_TILE), configure_bench_tile);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_FLAT), configure_bench_flat);
+        tile_protos.emplace_back(string(GEOMETRY_BENCH_OVERRIDE), configure_bench_override);
+        tile_protos.emplace_back(string(GEOMETRY_OVERSIZED), configure_oversized);
+        tile_protos.emplace_back(string(GEOMETRY_YAWED), configure_yawed);
 
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, tile_protos)};
 
@@ -841,6 +1111,11 @@ namespace MapperMergeTest
         }
 
         runtime_source->AddFile(TILE_PICTURE, BakerTests::MakeMinimalBakedSprite(32, 16));
+
+        for (auto& [path, data] : MakeMapperGeometryResources()) {
+            runtime_source->AddFile(path, std::move(data));
+        }
+
         runtime_source->AddFile("CurDefault.png", BakerTests::MakeMinimalBakedSprite());
         runtime_source->AddFile("CurHand.png", BakerTests::MakeMinimalBakedSprite());
 

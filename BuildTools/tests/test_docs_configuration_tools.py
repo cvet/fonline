@@ -144,6 +144,7 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
             "ProtoBaker",
             "ProtoTextBaker",
             "RawCopyBaker",
+            "SpriteGeometryBaker",
             "TextBaker",
         }
         self.assertEqual(registered, expected)
@@ -183,8 +184,8 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
 
     def test_complete_localization_and_ci_gate_are_current(self) -> None:
         model = docs_localization.generate_localization_status(ENGINE_ROOT)
-        self.assertEqual(model["summary"]["required_document_count"], 235)
-        self.assertEqual(model["summary"]["current_translation_count"], 235)
+        self.assertEqual(model["summary"]["required_document_count"], 236)
+        self.assertEqual(model["summary"]["current_translation_count"], 236)
         self.assertEqual(model["summary"]["missing_translation_count"], 0)
         self.assertTrue(model["summary"]["complete"])
 

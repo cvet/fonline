@@ -14,6 +14,7 @@ constexpr auto SPRITES_POOL_GROW_SIZE {2000};
 class RenderEffect;
 class Sprite;
 class ItemHexView;
+class ItemProperties;
 class MapSpriteList;
 
 // Ordered map-render layers spanning flat sprites, lighting, normal objects, particles, and roofs
@@ -103,10 +104,13 @@ public:
     [[nodiscard]] auto GetElevation() const noexcept -> int16_t { return _elevation; }
     [[nodiscard]] auto GetDepthOffset() const noexcept -> float32_t { return _depthOffset; }
     [[nodiscard]] auto GetDrawEffect() const noexcept -> nptr<RenderEffect> { return _drawEffect ? *_drawEffect : nullptr; }
+    [[nodiscard]] auto GetDrawEffectOverride() const noexcept -> nptr<RenderEffect> { return _drawEffectOverride ? *_drawEffectOverride : nullptr; }
     [[nodiscard]] auto GetAngle() const noexcept -> int16_t { return _angle; }
     [[nodiscard]] auto GetMapProjected() const noexcept -> bool { return _mapProjected; }
     [[nodiscard]] auto GetItemOwner() const noexcept -> nptr<ItemHexView> { return _itemOwner; }
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
+    [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
+    [[nodiscard]] auto GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>;
 
     void Invalidate() noexcept;
     void SetEggAppearence(EggAppearenceType egg_appearence) noexcept;
@@ -122,6 +126,9 @@ public:
     void SetMapProjected(bool map_projected) noexcept;
     void SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept;
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
+    void SetClipX(int32_t left, int32_t right) noexcept;
+    void ResetClipX() noexcept;
+    void SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept;
     void CreateExtraChain(ptr<MapSprite*> mspr);
     void AddToExtraChain(ptr<MapSprite> mspr);
 
@@ -146,6 +153,8 @@ private:
     nptr<const ipos32> _pRootOffset {};
     // Borrowed HexView-owned frame offset override; absent falls back to the sprite's own offset
     nptr<const optional<ipos32>> _pSprOffsetOverride {};
+    // Horizontal draw and hit range [left, right) in map pixels from the hex center; absent draws the whole sprite
+    optional<pair<int32_t, int32_t>> _clipX {};
     nptr<const uint8_t> _alpha {};
     nptr<const ucolor> _light {};
     nptr<const ucolor> _lightRight {};
@@ -159,6 +168,8 @@ private:
     int16_t _angle {};
     bool _mapProjected {};
     mutable nptr<RenderEffect*> _drawEffect {};
+    // Borrowed HexView-owned explicit effect; it wins over the sprite resource effect and the owner's role effect
+    mutable nptr<RenderEffect*> _drawEffectOverride {};
     nptr<MapSprite*> _extraChainRoot {};
     nptr<MapSprite> _extraChainParent {};
     nptr<MapSprite> _extraChainChild {};
@@ -188,6 +199,8 @@ public:
     void Clear() noexcept;
 
     static auto MakeDrawOrderPos(DrawOrderType draw_order, mpos hex, int8_t sub_layer) noexcept -> uint64_t;
+    // The draw-order slot a map item takes: tiles and roof tiles by layer, flattened items before or after the light, others in depth
+    static auto GetItemDrawOrder(const ItemProperties& item) -> DrawOrderType;
 
 private:
     void GrowPool() noexcept;

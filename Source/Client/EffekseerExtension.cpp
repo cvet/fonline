@@ -3,13 +3,12 @@
 
 #include "EffekseerExtension.h"
 
-#include "ResourceDefaults.h"
-
 #if FO_EFFEKSEER_PARTICLES
 
 #include "Application.h"
 #include "EffectManager.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 
 FO_DISABLE_WARNINGS_PUSH()
 #include "Effekseer.h"
@@ -3559,7 +3558,7 @@ EffekseerParticleRuntimeBackend::~EffekseerParticleRuntimeBackend()
 
 auto EffekseerParticleRuntimeBackend::GetExtensions() const -> vector<string>
 {
-    return {"efk"};
+    return {ResourceExtensions::Efk};
 }
 
 void EffekseerParticleRuntimeBackend::InvalidateResource(string_view path)
@@ -3571,7 +3570,7 @@ auto EffekseerParticleRuntimeBackend::Create(string_view path) -> unique_nptr<Pa
 {
     FO_TRACE_ZONE(Particles);
 
-    if (strex(path).get_file_extension() != "efk") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Efk) {
         LogEffekseerRejection(path, "unsupported file extension");
         return {};
     }

@@ -29,6 +29,7 @@ final target names.
 - `Source/Applications/BakerLib.cpp`
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
@@ -55,6 +56,8 @@ final target names.
   preview host.
 - `Source/Applications/ParticleViewerApp.cpp` - standalone baked-particle
   preview host.
+- `Source/Applications/GeometryViewerApp.cpp` - standalone sprite-geometry
+  preview host.
 - `Source/Applications/BakerApp.cpp` - build/resource baking entry point.
 - `Source/Applications/BakerLib.cpp` - baking library entry point when baking
   is composed as a library.
@@ -75,8 +78,8 @@ Observed wiring patterns include:
   are enabled.
 - Headless variants use headless frontend libraries where applicable.
 - Server variants are selected by server/platform/service options.
-- Mapper, AnimationViewer, and ParticleViewer are created together when
-  `FO_BUILD_MAPPER` is enabled. The viewers reuse client and baker services but
+- Mapper, AnimationViewer, ParticleViewer, and GeometryViewer are created
+  together when `FO_BUILD_MAPPER` is enabled. The viewers reuse client and baker services but
   do not run Mapper or the networked client loop.
 - Test applications are marked as testing apps so they can be treated
   differently from product runtime apps.
@@ -127,6 +130,9 @@ client index.
 - Particle inspection: `ParticleViewerApp.cpp`,
   `Source/Tools/ParticleViewer.*`, [Viewer Tools](../how-to/tools/animation-particle-viewers.md), and
   [Particle Format](../how-to/content/particle-format.md).
+- Sprite-geometry inspection: `GeometryViewerApp.cpp`,
+  `Source/Tools/GeometryViewer.*`, [Viewer Tools](../how-to/tools/animation-particle-viewers.md#geometry-review-workflow), and
+  [Image Format](../how-to/content/image-format.md#object-geometry-and-angles).
 - Tests: `TestingApp.cpp`, [Source/Tests README](../../../Source/Tests/README.md),
   and [Testing](../../Testing.md).
 

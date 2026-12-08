@@ -49,7 +49,7 @@
       "id": "model-format.limit.layers",
       "option": "FO_MODEL_LAYERS_COUNT",
       "runtime_name": "MODEL_LAYERS_COUNT",
-      "description": "Number of layer slots in every model-layer array and the exclusive upper bound for Layer, DisableLayer, AnimLayerValue, and Cut layer indices.",
+      "description": "Number of layer slots in every model-layer array and the exclusive upper bound for Layer, DisableLayer, AnimLayerValue, CutVolume, and Sever layer indices.",
       "source": [
         {
           "path": "Source/Frontend/Rendering.h",
@@ -176,7 +176,7 @@
         {
           "path": "Source/Tools/ModelMeshBaker.cpp",
           "anchors": [
-            "ext != \"fbx\" && ext != \"obj\"",
+            "ext != ResourceExtensions::Fbx && ext != ResourceExtensions::Obj",
             "BakeFbxFile"
           ]
         },
@@ -541,31 +541,65 @@
       ]
     },
     {
-      "id": "model-format.token.cut",
+      "id": "model-format.token.cut-volume",
       "names": [
-        "Cut"
+        "CutVolume"
       ],
       "category": "geometry",
-      "syntax": "Cut <volume.fbx|volume.obj> <layer-list|All> <shape-list|All> <unskin-bone-1|-> <unskin-bone-2|-> <unskin-shape|~shape|->",
+      "syntax": "CutVolume <volume.fbx|volume.obj> <layer-list|All> <shape-list|All>",
       "context": "current link",
       "repeatable": true,
       "stability": "experimental",
-      "description": "Adds one or more baked cut volumes to selected composed-mesh layers. Hyphen separates layer and shape lists; - omits unskin fields and ~ reverses the unskin shape.",
-      "runtime_effect": "Combined geometry inside or outside the authored cut shapes is removed; optional paired bones drive unskin handling.",
+      "description": "Removes geometry inside baked cut primitives from meshes of the selected layers. Hyphen separates layer and shape lists; All layers excludes the declaring layer and a ~ prefix removes a layer from the list. Every selected drawable shape must be a static box (all vertices on the corners of its local bounds) or an axis-aligned ellipsoid around the bounds center.",
+      "runtime_effect": "Each mesh of a selected layer loses the part inside the primitives; a triangle crossed without covering a vertex is subdivided up to six times first, cut edges get one shared interpolated vertex, the mesh stays indexed and is drawn two-sided so its inner side is visible.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
           "anchors": [
-            "else if (token == \"Cut\")",
-            "RevertUnskinShape",
-            "ValidateModelDescriptionCut"
+            "else if (token == \"CutVolume\")",
+            "ResolveModelCutShape",
+            "ValidateModelDescriptionCutVolume"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelCut.cpp",
+          "anchors": [
+            "CutModelGeometryVolume"
           ]
         },
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
-            "CutCombinedMeshes",
-            "CutCombinedMesh"
+            "CombineMesh",
+            "CollectActiveCuts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model-format.token.sever",
+      "names": [
+        "Sever"
+      ],
+      "category": "geometry",
+      "syntax": "Sever <bone> <layer-list|All>",
+      "context": "current link",
+      "repeatable": true,
+      "stability": "experimental",
+      "description": "Separates the skin of a bone subtree from the rest of the skeleton in meshes of the selected layers. The bone must exist in the declaring description's model; All layers excludes the declaring layer and a ~ prefix removes a layer from the list.",
+      "runtime_effect": "A vertex belongs to the subtree when at least half of its skin weight does; triangles crossing that boundary are split along it into coincident vertices of both sides, and every vertex keeps only the influences of its own side, so the parts move apart without stretching on any shared-skeleton attachment.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "else if (token == \"Sever\")",
+            "ValidateModelDescriptionSever"
+          ]
+        },
+        {
+          "path": "Source/Client/ModelCut.cpp",
+          "anchors": [
+            "SeverModelGeometry"
           ]
         }
       ]
@@ -1123,7 +1157,10 @@
         },
         {
           "path": "Source/Client/ModelInstance.cpp",
-          "anchors": ["_modelInfo->_disableBackwardAnim", "if (!_modelInfo->_rotationBone ||"]
+          "anchors": [
+            "_modelInfo->_disableBackwardAnim",
+            "if (!_modelInfo->_rotationBone ||"
+          ]
         }
       ]
     },
@@ -1238,7 +1275,7 @@
     {
       "id": "model-format.rule.relative-paths",
       "name": "Path ownership",
-      "requirement": "Model, Include, Attach, and Cut paths resolve relative to their declaring .fo3d file; animation files resolve relative to the concrete description unless ModelFile is used; particle and effect paths are global baked-resource paths.",
+      "requirement": "Model, Include, Attach, and CutVolume paths resolve relative to their declaring .fo3d file; animation files resolve relative to the concrete description unless ModelFile is used; particle and effect paths are global baked-resource paths.",
       "rationale": "Moving a template or concrete description can change the asset paths contributed by directives inside that file.",
       "source": [
         {
@@ -1436,11 +1473,18 @@
       "source": [
         {
           "path": "Source/Client/ModelInstance.cpp",
-          "anchors": ["GetBonePos(hstring bone_name, vec3 local_offset, nptr<float32_t> view_depth)", "_poseToSpriteFrame", "*view_depth = 0.0f"]
+          "anchors": [
+            "GetBonePos(hstring bone_name, vec3 local_offset, nptr<float32_t> view_depth)",
+            "_poseToSpriteFrame",
+            "*view_depth = 0.0f"
+          ]
         },
         {
           "path": "Source/Tests/Test_ClientEngine.cpp",
-          "anchors": ["ModelBoneDepthKeepsThePosedPointAcrossRenderPaths", "BoneMapAnchorPreservesTheCarrierAndModelDepth"]
+          "anchors": [
+            "ModelBoneDepthKeepsThePosedPointAcrossRenderPaths",
+            "BoneMapAnchorPreservesTheCarrierAndModelDepth"
+          ]
         }
       ]
     },
@@ -1463,13 +1507,13 @@
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
-      "requirement": "LFMODINF description schema 5 stores texture name, mesh and slot without an animation flag. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.76. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
+      "requirement": "LFMODINF description schema 6 stores texture name, mesh and slot without an animation flag, and each link stores cut volumes as baked primitives plus severs. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.76. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
       "rationale": "Model textures are static; multi-frame images and the TextureAnimation directive are rejected instead of selecting an implicit first frame.",
       "source": [
         {
           "path": "Source/Common/ModelAnimationData.h",
           "anchors": [
-            "MODEL_DESCRIPTION_SCHEMA_VERSION {5};"
+            "MODEL_DESCRIPTION_SCHEMA_VERSION {6};"
           ]
         },
         {
@@ -1518,6 +1562,11 @@
       "name": "ViewSize",
       "replacement": "automatic view/name layout from baked project-selected preview bounds",
       "description": "The client projects baked model bounds and active child layers instead of accepting an authored interaction rectangle."
+    },
+    {
+      "name": "Cut",
+      "replacement": "CutVolume plus Sever",
+      "description": "Cut classified shapes by vertex count and paired its geometry removal with sphere-driven unskin bones; volumes are now classified at bake time and skin separation follows bone weights."
     }
   ]
 }

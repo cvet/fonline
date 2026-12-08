@@ -217,6 +217,9 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-customholderid-ecf75e65e7"></a>
 - [`symbol-script-property-item-customholderid-ecf75e65e7`](../../en/reference/script-api/properties.md#symbol-script-property-item-customholderid-ecf75e65e7)
 
+<a id="symbol-script-property-item-dir-c7ec3a65e3"></a>
+- [`symbol-script-property-item-dir-c7ec3a65e3`](../../en/reference/script-api/properties.md#symbol-script-property-item-dir-c7ec3a65e3)
+
 <a id="symbol-script-property-item-disableegg-1a4ab810bc"></a>
 - [`symbol-script-property-item-disableegg-1a4ab810bc`](../../en/reference/script-api/properties.md#symbol-script-property-item-disableegg-1a4ab810bc)
 
@@ -325,6 +328,9 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-shootthru-fe1e1a36f5"></a>
 - [`symbol-script-property-item-shootthru-fe1e1a36f5`](../../en/reference/script-api/properties.md#symbol-script-property-item-shootthru-fe1e1a36f5)
 
+<a id="symbol-script-property-item-spriteeffect-27945c984f"></a>
+- [`symbol-script-property-item-spriteeffect-27945c984f`](../../en/reference/script-api/properties.md#symbol-script-property-item-spriteeffect-27945c984f)
+
 <a id="symbol-script-property-item-static-684113af77"></a>
 - [`symbol-script-property-item-static-684113af77`](../../en/reference/script-api/properties.md#symbol-script-property-item-static-684113af77)
 
@@ -404,6 +410,12 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 
 <a id="symbol-script-property-map-locmapindex-4c3171be44"></a>
 - [`symbol-script-property-map-locmapindex-4c3171be44`](../../en/reference/script-api/properties.md#symbol-script-property-map-locmapindex-4c3171be44)
+
+<a id="symbol-script-property-map-manualscroll-18addb8d6b"></a>
+- [`symbol-script-property-map-manualscroll-18addb8d6b`](../../en/reference/script-api/properties.md#symbol-script-property-map-manualscroll-18addb8d6b)
+
+<a id="symbol-script-property-map-manualscrollspeed-967761bf3c"></a>
+- [`symbol-script-property-map-manualscrollspeed-967761bf3c`](../../en/reference/script-api/properties.md#symbol-script-property-map-manualscrollspeed-967761bf3c)
 
 <a id="symbol-script-property-map-mapdaycolor-fa3d08ae91"></a>
 - [`symbol-script-property-map-mapdaycolor-fa3d08ae91`](../../en/reference/script-api/properties.md#symbol-script-property-map-mapdaycolor-fa3d08ae91)

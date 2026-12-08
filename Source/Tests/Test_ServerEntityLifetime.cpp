@@ -208,7 +208,7 @@ TEST_CASE("ServerMapGridSelectionPreservesFieldBehavior", "[server][map][grid]")
         }
 
         mpos entity_hex {side * 2 + 1, side * 2 + 1};
-        auto item {server->ItemMngr.CreateItemOnHex(map, entity_hex, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, entity_hex, mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
         CHECK(map->GetItem(item->GetId()) == item);
         CHECK(map->GetItemsOnHex(entity_hex).size() == 1);
         CHECK_FALSE(other_map->GetItem(item->GetId()));
@@ -332,7 +332,7 @@ static void MeasureServerMapGridMemory(string_view grid_type)
 
         for (auto map : maps) {
             for (int32_t index {0}; index < items_per_map; index++) {
-                auto item {server->ItemMngr.CreateItemOnHex(map, hex_for_index(index), server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+                auto item {server->ItemMngr.CreateItemOnHex(map, hex_for_index(index), mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
                 item->SetNoBlock(true);
                 item->SetShootThru(true);
             }
@@ -564,7 +564,7 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
                     }
                 }
                 for (mpos hex : item_hexes) {
-                    auto item {server->ItemMngr.CreateItemOnHex(map, hex, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+                    auto item {server->ItemMngr.CreateItemOnHex(map, hex, mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
                     item->SetNoBlock(true);
                     item->SetShootThru(true);
                 }
@@ -1417,7 +1417,7 @@ TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
         ctx.SyncEntities(roots);
         cr->SetHex(mpos {10, 10});
         map->AddCritter(cr);
-        map->AddItem(item, mpos {10, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         auto clear {scope_exit([&]() noexcept {
             safe_call([&] {
                 full->ResetViewMap();
@@ -1493,7 +1493,7 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         mpos subject_pos {map->GetSize().from_raw_pos(subject_hex)};
         target->SetHex(subject_pos);
         map->AddCritter(target);
-        map->AddItem(item, subject_pos, nullptr);
+        map->AddItem(item, subject_pos, mdir {}, nullptr);
         auto clear {scope_exit([&]() noexcept {
             safe_call([&] {
                 player->ResetViewMap();
@@ -1567,7 +1567,7 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
         observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
         observer->GetRawGlobalMapGroup()->AddMember(observer);
         observer->SetLookDistance(10);
-        map->AddItem(item, mpos {10, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 3, observer);
 
         sync.Sync(map);
@@ -1738,8 +1738,8 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         item->SetNoBlock(false);
         other_item->SetNoBlock(false);
         map->AddCritter(target);
-        map->AddItem(item, mpos {10, 10}, nullptr);
-        map->AddItem(other_item, mpos {11, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
+        map->AddItem(other_item, mpos {11, 10}, mdir {60}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 5, observer);
         REQUIRE(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
         REQUIRE(map->IsSpectatorEntityVisible(player->GetId(), other_item->GetId()));
@@ -1786,6 +1786,9 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
             REQUIRE(input.NeedProcess());
             CHECK(input.ReadMsg() == NetMessage::AddItemOnMap);
             (void)input.Read<mpos>();
+
+            // The placement direction travels explicitly, because the item property is not synchronized
+            CHECK(input.Read<mdir>() == (expected_id == other_item->GetId() ? mdir {60} : mdir {}));
             CHECK(input.Read<ident_t>() == expected_id);
             (void)input.Read<hstring>(server->Hashes);
             vector<vector<uint8_t>> data {};

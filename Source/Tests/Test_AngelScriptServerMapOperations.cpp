@@ -209,16 +209,6 @@ TEST_CASE("AngelScriptMapHexOperations")
     {
         RUN_FUNC("MapOpsTest::TestMapMoveHexByDir");
     }
-
-    SECTION("CheckPlaceForItem")
-    {
-        RUN_FUNC("MapOpsTest::TestMapCheckPlaceForItem");
-    }
-
-    SECTION("CheckPlaceForItemInvalidPidThrows")
-    {
-        RUN_FUNC_THROWS("MapOpsTest::TestMapCheckPlaceForItemInvalidPidThrows", "Invalid item proto id arg");
-    }
 }
 
 TEST_CASE("AngelScriptMapPathOperations")

@@ -5,6 +5,8 @@
 
 #if FO_EFFEKSEER_PARTICLES
 
+#include "ResourceDefaults.h"
+
 FO_BEGIN_NAMESPACE
 
 static constexpr int32_t EffekseerBinaryVersion {1810};
@@ -1407,7 +1409,7 @@ static auto ReadTextureSize(const CompilerContext& context, string_view path) ->
         constexpr string_view tga_footer {"TRUEVISION-XFILE.\0", 18};
         bool has_tga_footer {bytes->size() >= tga_footer.size() && string_view {bytes->data() + bytes->size() - tga_footer.size(), tga_footer.size()} == tga_footer};
 
-        if (strex(path).get_file_extension() != "tga" && !has_tga_footer) {
+        if (strex(path).get_file_extension() != ResourceExtensions::Tga && !has_tga_footer) {
             return std::nullopt;
         }
 

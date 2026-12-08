@@ -1152,7 +1152,7 @@ TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
     CHECK(received_post_handshake_packet);
 }
 
-TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
+TEST_CASE("ServerAnswersUnresolvedHashOnlyForHashesItSent")
 {
     using namespace TestClientServerIntegration;
 
@@ -1181,25 +1181,24 @@ TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
     client->Connect();
     REQUIRE(WaitForConnected(client, server));
 
-    // A string the server knows but the client doesn't РІР‚вЂќ mimics a runtime hstring the client can't resolve
-    hstring reported {server->Hashes.to_hashed_string("integration_test_only_hash")};
+    // A string the server holds but never sent to this client: answering would let a peer probe server strings
+    hstring probed {server->Hashes.to_hashed_string("integration_test_only_hash")};
 
     // Send the exact wire message ClientEngine emits when it hits an unresolved hash
     client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
+    client->GetConnection()->OutBuf->Write<hstring::hash_t>(probed.as_hash());
     client->GetConnection()->OutBuf->EndMsg();
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_only_hash"));
+    for (int32_t i {0}; i < 500; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    bool failed {false};
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK(failed);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
-
-    auto second_client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-    auto shutdown_second_client {scope_exit([&second_client]() noexcept { safe_call([&second_client] { second_client->Shutdown(); }); })};
-
-    second_client->Connect();
-    REQUIRE(WaitForConnected(second_client, server, 2));
-    REQUIRE(WaitForLearnedHash(second_client, reported.as_hash(), "integration_test_only_hash"));
-    CHECK(GetServerConnectionCount(server) == 2);
 }
 
 TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
@@ -1213,7 +1212,7 @@ TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
 
     std::atomic<int32_t> report_warnings {};
     logging::set_callback("unresolvable-hash-budget", [&report_warnings](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
-        if (message.find("that the server can't resolve either") != string_view::npos) {
+        if (message.find("that the server never sent to it") != string_view::npos) {
             report_warnings.fetch_add(1);
         }
     });
@@ -1252,13 +1251,12 @@ TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
         client->GetConnection()->OutBuf->EndMsg();
     }
 
-    // A resolvable report after the rejected values proves the whole preceding queue was consumed and recovery remains available
-    hstring reported {server->Hashes.to_hashed_string("integration_test_hash_after_unresolvable_budget")};
-    client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write(reported.as_hash());
-    client->GetConnection()->OutBuf->EndMsg();
+    for (int32_t i {0}; i < 500 && report_warnings.load() < UNRESOLVABLE_REPORT_COUNT; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_hash_after_unresolvable_budget"));
+    // Distinct values past the budget would each have logged, so the count stays at the connection budget
     CHECK(report_warnings.load() == 4);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
@@ -1457,7 +1455,7 @@ TEST_CASE("ClientUpdaterResourcePatchLifecycle")
 #endif
 }
 
-TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
+TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownload")
 {
     using namespace TestClientServerIntegration;
 
@@ -1490,7 +1488,7 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     string binary_dir {strex(published).combine_path("Binaries").str()};
     string platform_dir {strex(binary_dir).combine_path(GetCurrentBinaryUpdateTargetName()).str()};
     REQUIRE(fs::create_directories(platform_dir));
-    string pdb_name {strex("{}.pdb", GetCurrentClientRuntimeLibraryName()).str()};
+    string runtime_file_name {strex("{}{}", GetCurrentClientRuntimeLibraryName(), GetClientRuntimeLibraryExtension()).str()};
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     GlobalSettings client_settings {MakeClientTestSettings(port)};
     string server_prefix {client_settings.GetPackagedRuntimeName()};
@@ -1499,9 +1497,9 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         server_prefix = GetCurrentClientRuntimeLibraryName();
     }
 
-    string source_path {strex(platform_dir).combine_path(strex("{}.pdb", server_prefix)).str()};
-    string live_path {strex(writable).combine_path(pdb_name).str()};
-    string temp_path {strex(writable).combine_path(strex("~{}", pdb_name)).str()};
+    string source_path {strex(platform_dir).combine_path(strex("{}{}", server_prefix, GetClientRuntimeLibraryExtension())).str()};
+    string live_path {strex(writable).combine_path(runtime_file_name).str()};
+    string temp_path {strex(writable).combine_path(strex("~{}", runtime_file_name)).str()};
     string staged_path {strex("{}-staging", live_path).str()};
     string expected {string(8192, 'n')};
     string obsolete {string(8192, 'o')};
@@ -1509,7 +1507,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     auto expected_hash {fs::hash_file(source_path)};
     REQUIRE(expected_hash);
     bool corrupt_delivery {false};
-    bool keep_existing {false};
     bool hold_temp {false};
 
     SECTION("StalePartialPrefixIsRecoveredInTheSameLaunch")
@@ -1527,11 +1524,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     SECTION("OversizedTempIsRemovedBeforeOneFullTransfer")
     {
         REQUIRE(fs::write_file(temp_path, obsolete + obsolete));
-    }
-    SECTION("ExistingHostSymbolsAreNotReplaced")
-    {
-        REQUIRE(fs::write_file(live_path, obsolete));
-        keep_existing = true;
     }
 #if FO_WINDOWS
     SECTION("RefusedCleanupOfCompleteWrongTempFailsWithoutPromotion")
@@ -1590,6 +1582,12 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     }
 #endif
 
+    // Native modules travel only to a client the server finds outdated
+    string outdated_version {server_settings.Network.CompatibilityVersion};
+    REQUIRE_FALSE(outdated_version.empty());
+    outdated_version.front() = outdated_version.front() == '0' ? '1' : '0';
+
+    BakerTests::OverrideSetting(client_settings.Network.CompatibilityVersion, outdated_version);
     BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
     BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
     auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n")};
@@ -1618,67 +1616,13 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         CHECK(fs::hash_file(temp_path) != expected_hash);
     }
     else {
-        CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+        CHECK(updater.GetResult() == UpdaterResult::BinariesStaged);
         CHECK_FALSE(updater.IsAborted());
-        CHECK(fs::read_file(live_path) == optional<string> {keep_existing ? obsolete : expected});
-
-        if (!keep_existing) {
-            CHECK(fs::hash_file(live_path) == expected_hash);
-            CHECK_FALSE(fs::exists(temp_path));
-            CHECK_FALSE(fs::exists(staged_path));
-        }
+        CHECK(fs::read_file(live_path) == optional<string> {expected});
+        CHECK(fs::hash_file(live_path) == expected_hash);
+        CHECK_FALSE(fs::exists(temp_path));
+        CHECK_FALSE(fs::exists(staged_path));
     }
-}
-
-TEST_CASE("ClientUpdaterConsumesReportedHashListDuringHandshake")
-{
-    using namespace TestClientServerIntegration;
-
-    auto port {IntegrationTestPort.fetch_add(1)};
-
-    auto server_settings {MakeServerTestSettings(port)};
-    auto client_settings {MakeClientTestSettings(port)};
-    string updater_bake_output {PrepareClientUpdaterBakeOutput()};
-    auto cleanup_updater_bake_output {scope_exit([&updater_bake_output]() noexcept { (void)fs::remove_dir_tree(updater_bake_output); })};
-    BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, updater_bake_output);
-
-    // The rig has no resource packs to read a version back from, and this case is about the hash list rather
-    // than about pack reading, so the client reports the version the test metadata carries
-    BakerTests::OverrideSetting(client_settings.Network.ForceMetadataVersion, string(BakerTests::TEST_METADATA_VERSION));
-
-    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
-    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-
-    auto shutdown {scope_exit([&server, &client]() noexcept {
-        safe_call([&client] { client->Shutdown(); });
-
-        safe_call([&server] {
-            if (server->IsStarted()) {
-                server->Shutdown();
-            }
-        });
-    })};
-
-    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
-    INFO(startup_error);
-    REQUIRE(startup_error.empty());
-
-    client->Connect();
-    REQUIRE(WaitForConnected(client, server));
-
-    hstring reported {server->Hashes.to_hashed_string("integration_test_updater_hash")};
-
-    client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
-    client->GetConnection()->OutBuf->EndMsg();
-
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_updater_hash"));
-    client->Disconnect();
-
-    Updater updater {&client_settings, &GetApp()->MainWindow};
-    REQUIRE(WaitForUpdaterResult(updater));
-    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK_FALSE(updater.IsAborted());
 }
 
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")

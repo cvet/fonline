@@ -19,6 +19,7 @@ class Critter;
 class Map;
 class Location;
 class MapManager;
+struct OutboundRefs;
 
 struct ViewMapContext
 {
@@ -80,12 +81,11 @@ public:
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
     void Send_TimeSync();
     void Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text = "");
-    void Send_HashList(const_span<string> hash_strings);
     void Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data);
     void Send_Ping(bool answer);
     void Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version);
     void Send_InitData(const_span<uint8_t> update_desc);
-    void Send_UpdateFileData(const_span<uint8_t> update_data);
+    auto Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
     void Send_Action(ptr<const Critter> from_cr, CritterAction action, int32_t action_data, nptr<const Item> context_item);
     void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterAction action, CritterItemSlot prev_slot);
     void Send_ViewMap();
@@ -103,11 +103,12 @@ public:
     FO_ENTITY_EVENT(OnCritterSwitched, ptr<Critter> /*cr*/, ptr<Critter> /*prevCr*/);
 
 private:
-    auto CaptureGlobalVars() -> NetOutBuffer;
+    auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
     void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
     void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
+    void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
 
     mutex _connectionLock {};
     shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);

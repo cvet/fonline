@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-text-format-index","locale":"ru","source_path":"Docs/en/reference/text-format/index.md","source_sha256":"20b87146165047ff0c92233eb03803ef5e19a08fbb767eff6d81ec3e2ee374ca"} -->
+<!-- docs-translation: {"document_id":"generated-text-format-index","locale":"ru","source_path":"Docs/en/reference/text-format/index.md","source_sha256":"8564240808f09c973f3bc4930e48321dd9d6b89b6e162df17769775416caeb50"} -->
 
 # Справочник текста и локализации
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт генерируется для закреплённой ревизии движка. Проекты владеют языковой политикой, каталогами пакетов, процессом перевода, семантическими соглашениями о ключах и любым игровым formatter-ом lexem или аргументов. |
 | Исходный manifest | [BuildTools/TextFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/TextFormatInterface.json) |
-| Дайджест контракта | <code>95ad7ed2ce3a75f27fa445af83c6727e057447ba7ada8ad859f99a8cbd8618cd</code> |
+| Дайджест контракта | <code>b8cf62b27cac5a546ef2fffa9ae8896a14621f5d7d4b141c93b10a2f7e5bb5a7</code> |
 | Имя исходного файла | <code>&lt;TextPack&gt;.&lt;Language&gt;.fotxt</code> |
 | Имя запечённого файла | <code>&lt;ResourcePack&gt;.&lt;TextPack&gt;.&lt;Language&gt;.fotxt-bin</code> |
 | Исходная запись | <code>&#123;Key1&#125;&#123;Key2&#125;&#123;Text&#125;</code> |
@@ -32,7 +32,7 @@ generated: true
 | [Синтаксис](syntax.md) | 7 | Исходные поля в фигурных скобках, идентичность ключей, многострочный текст и варианты. |
 | [Языки](languages.md) | 10 | Выбор имени файла, значения по умолчанию, повторное запекание и нормализация. |
 | [Текст прототипов](proto-text.md) | 8 | Грамматика `$Text`, наследование, маршрутизация пакетов и декодирование. |
-| [Runtime](runtime.md) | 8 методов / 2 правил рендеринга | Script lookup, переключение языка, граница сервера и цветовые теги. |
+| [Runtime](runtime.md) | 9 методов / 2 правил рендеринга | Script lookup, переключение языка, граница сервера и цветовые теги. |
 
 ## Граница
 
@@ -42,6 +42,7 @@ generated: true
 - порядок BakeLanguages, инкрементальное повторное запекание, нормализация языков при запекании и имена бинарных выходов
 - поля $Text прототипов, наследование, маршрутизация выходных пакетов, декодирование escape-последовательностей и валидация
 - клиентские и серверные поверхности script lookup, переключение языка и встроенные цветовые теги рендерера
+- серверные коллекции текстов, которые запекаются только для сервера, и их доставка клиентам по соединениям
 
 Исключено:
 
