@@ -221,7 +221,7 @@ def test_git_required_outside_a_repository(tmp_path, capsys):
     assert 'skip_git_ignored' in capsys.readouterr().err
 
 
-@pytest.mark.parametrize('extension', ['cs', 'fos'])
+@pytest.mark.parametrize('extension', ['cs', 'fos', 'cppm', 'ixx'])
 def test_property_declarations_and_ref_type_rules(tmp_path, extension):
     root = tmp_path.resolve()
     make_tree(root)

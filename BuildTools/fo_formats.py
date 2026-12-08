@@ -45,7 +45,8 @@ PROTO_BAKER = 'Proto'
 PROTO_TEXT_BAKER = 'ProtoText'
 TEXT_BAKER = 'Text'
 METADATA_BAKER = 'Metadata'
-METADATA_SOURCE_EXTENSIONS = ('fos', 'cs')
+# Native script modules declare metadata with the same tags; MetadataBaker reads them while the backend is compiled in
+METADATA_SOURCE_EXTENSIONS = ('fos', 'cs', 'cppm', 'ixx')
 TEXT_PACK_EXTENSION = 'fotxt'
 
 # ProtoTextBaker routes these entity types to dedicated packs and every other prototype type to Protos
@@ -1422,7 +1423,7 @@ def project_prototype_files(config: ProjectConfig) -> list[PackFile]:
 
 
 def project_metadata_sources(config: ProjectConfig) -> list[PackFile]:
-    """Script sources MetadataBaker reads: `.fos` and `.cs` files of every `Metadata` baker pack."""
+    """Script sources MetadataBaker reads: `.fos`, `.cs` and native module files of every `Metadata` baker pack."""
     return project_files(config, METADATA_BAKER, METADATA_SOURCE_EXTENSIONS)
 
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"65b6b60af1a1b68a4e7d8eedd37b516260b98741a689af862282bbf67f7f9c37"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"b3f8565b6a5de34e78f3ea8d2cdae0d1010a7cfaff5b26575d5822be09c4995b"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -432,6 +432,17 @@ Client packages и staged payloads не несут символов: packager н
 снимает символы с ELF client binaries через `llvm-strip`, `strip` или инструмент
 из `FO_STRIP`. Server package хранит unstripped client binaries, их PDB и
 символы клиентских скриптов в `ClientSymbols/`, который никто не загружает.
+
+Пак ресурсов хранит только библиотеку нативных скриптов цели своего пакета,
+`<Platform>-<Arch>` в именовании binary entry, и упаковка падает, если у роли с
+запечёнными библиотеками нет библиотеки этой цели; пакеты Web, Android и iOS
+библиотек не берут, их клиент компонует библиотеку в себя. Общие клиентские паки
+server package библиотек не содержат: каждый клиент получает библиотеку своей
+цели в payload пака под `PlatformBinaries/<target>/`, а `-expect-client-runtime`
+падает, если у объявленной цели этого payload нет. С клиентской библиотеки
+снимаются символы, как с client binaries, а библиотека Windows называет свой PDB
+без пути машины сборки. `ClientSymbols/NativeScripts/` server package хранит
+unstripped клиентские библиотеки и PDB, которые отложил бейкер.
 Архивируйте этот каталог вместе с пакетом: отчёт игрока разрешается только
 символами той же сборки через
 [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).

@@ -281,7 +281,7 @@ def _fos_collapse_nullable_angle(match: 're.Match[str]', suffix: str) -> str:
 
 LINUX_PACKAGE_GROUPS = {
 	'common-packages': (
-		'13',
+		'14',
 		[
 			'clang-20',
 			'clang-format-20',
@@ -296,6 +296,8 @@ LINUX_PACKAGE_GROUPS = {
 			'php-cli',
 			'wget',
 			'unzip',
+			# The baker hands native script modules to Ninja whenever the configured generator cannot build them
+			'ninja-build',
 		],
 	),
 	'linux-packages': (
@@ -1308,7 +1310,7 @@ def discover_ninja() -> str:
 		if path:
 			return path
 
-	raise SystemExit('ninja not found; install Ninja (the web-packages and android-packages host features install it)')
+	raise SystemExit('ninja not found; install Ninja (the common-packages host feature installs it)')
 
 
 def run_in_emsdk_env(command: Sequence[str], workspace: Path, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> None:

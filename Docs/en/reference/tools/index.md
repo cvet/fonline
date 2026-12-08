@@ -116,6 +116,7 @@ Built-in baker implementations:
 - `Source/Tools/ModelInfoBaker.*` - validates and bakes `.fo3d` composition plus the common model-animation duration table when 3D support is enabled; see [Model Format](../../how-to/content/model-format.md) and [Model Animation](../../how-to/content/model-animation.md).
 - `Source/Tools/AngelScriptBaker.*` — compiles/bakes AngelScript bytecode resources when AngelScript support is enabled.
 - `Source/Tools/ManagedScriptBaker.*` — generates the C# API/project and builds target-specific managed assemblies when Managed scripting is enabled.
+- `Source/Tools/NativeScriptBaker.*` — generates the C++ API headers and module project and builds a shared library per role and target when native scripting is enabled; see [Scripting](../../explanation/scripting-runtime/index.md).
 
 Model animation tuple, speed, alias, metadata, and typed lookup semantics live in [Model Animation](../../how-to/content/model-animation.md). Per-frame 2D sprite offsets and movement-driven walk/run cycles live in [Sprite Root Motion](../../how-to/content/sprite-root-motion.md). Detailed bake ordering, settings, output writing, and validation live in [Baking Pipeline](../../explanation/content-pipeline/baking.md).
 

@@ -43,7 +43,7 @@ The guard also reports what the bake would reject anyway (duplicate prototype id
 By default the scope is what the bakers see in the main config:
 
 - prototype files: the inputs of every resource pack whose `Bakers` include `Proto`, filtered by its patterns and `Baking.ProtoFileExtensions`, walked with the Engine's skip rules (see [Read Engine Content Formats](reading-engine-formats.md#rules-the-library-reproduces));
-- script sources: the `.fos` and `.cs` inputs of every pack whose `Bakers` include `Metadata`;
+- script sources: the `.fos`, `.cs` and native module (`.cppm`, `.ixx`) inputs of every pack whose `Bakers` include `Metadata`;
 - a `sub_config` applies first, so its `Baking.IgnoreInputDirs` takes effect.
 
 Native sources are opt-in: the guard reads them only when `native_sources` lists them. List the Engine's and the project's native declarations when the project wants an Engine update to show its identity changes in review. Files git ignores are skipped by default, so a local run sees the tree a clean CI checkout sees; paths inside a submodule are asked of that submodule.

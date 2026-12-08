@@ -208,7 +208,7 @@ Earlier per-project formatters shared one origin and diverged. The Engine comman
 | Default main config | `--fomain`, else the single `*.fomain` in the project root | Project names are parameters, not defaults. |
 | Settings order source | `SETTING(...)` lines in `Settings.inc` | The current macro; older names and the older include file name are not read. |
 | Metadata discovery | `Metadata` packs only, sorted like `MetadataBaker`; `--metadata` overrides | A build-tree `codegen-args.txt` depends on which tree was configured; the pack is what the baker reads. |
-| Metadata extensions | `.fos` and `.cs` | `MetadataBaker` reads both. |
+| Metadata extensions | `.fos`, `.cs`, `.cppm` and `.ixx` | `MetadataBaker` reads all of them; native modules while the Native backend is compiled in. |
 | Recursion into input dirs | The Engine glob: no patterns means every file, `*` stays in one directory, `**` crosses directories | Matches `FileSystem::FilterFiles`; a separate recursion flag is no longer a resource-pack key. |
 | Comment above a setting | Stays attached, no blank line inserted | Blank lines separate groups only. |
 | Trailing comment of a section | Moves to the next section header | It documents what follows. |

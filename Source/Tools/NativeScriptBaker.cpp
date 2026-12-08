@@ -21,6 +21,8 @@ constexpr string_view NATIVE_SCRIPT_PROJECT_FILE_NAME {"CMakeLists.txt"};
 constexpr string_view NATIVE_SCRIPT_BUILD_DIR_NAME {"Build"};
 constexpr string_view NATIVE_SCRIPT_OUTPUT_DIR_NAME {"Output"};
 constexpr string_view NATIVE_SCRIPT_CONFIGURE_STAMP_FILE_NAME {"NativeScriptBakerConfigure.txt"};
+// The server package files these away and keeps the directory out of every resource pack
+constexpr string_view NATIVE_SCRIPT_CLIENT_SYMBOLS_DIR {"NativeScripts/ClientSymbols-server"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_RUNTIME_ROLES {"Server", "Client", "Mapper"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "NativeScriptSdk.h", "NativeScriptSdkDeps.h"};
 
@@ -91,6 +93,7 @@ static auto WriteTextFileIfChanged(const std::filesystem::path& path, string_vie
 static auto QuoteCommandArg(string_view arg) -> string;
 static auto MakeConfigureArgs(const BakingSettings& settings) -> vector<string>;
 static void BuildLibraries(const BakingSettings& settings, const std::filesystem::path& generated_dir, string_view target, const vector<string>& roles);
+static auto MakeClientSymbolsResourcePath(string_view pack_name, string_view role, string_view target) -> optional<string>;
 
 auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManifest& manifest) -> string
 {
@@ -327,7 +330,14 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
         out += "        MSVC_RUNTIME_LIBRARY \"MultiThreaded$<$<CONFIG:Debug>:Debug>\"\n";
         out += strex("        RUNTIME_OUTPUT_DIRECTORY \"$<1:${{CMAKE_CURRENT_BINARY_DIR}}/{}>\"\n", NATIVE_SCRIPT_OUTPUT_DIR_NAME).str();
         out += strex("        LIBRARY_OUTPUT_DIRECTORY \"$<1:${{CMAKE_CURRENT_BINARY_DIR}}/{}>\"\n", NATIVE_SCRIPT_OUTPUT_DIR_NAME).str();
-        out += "        ARCHIVE_OUTPUT_DIRECTORY \"$<1:${CMAKE_CURRENT_BINARY_DIR}/Archive>\")\n";
+        out += "        ARCHIVE_OUTPUT_DIRECTORY \"$<1:${CMAKE_CURRENT_BINARY_DIR}/Archive>\")\n\n";
+        out += "    # Packages ship the library without symbols, so every configuration leaves the symbols that resolve its frames\n";
+        out += "    if(MSVC)\n";
+        out += strex("        target_compile_options({} PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/Zi>\")\n", target).str();
+        out += strex("        target_link_options({} PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/DEBUG;/OPT:REF;/OPT:ICF>\")\n", target).str();
+        out += "    elseif(NOT APPLE)\n";
+        out += strex("        target_link_options({} PRIVATE -Wl,--build-id)\n", target).str();
+        out += "    endif()\n";
         out += "endif()\n\n";
 
         // Modules compile at the engine warning level, and like Managed scripts a warning fails the build
@@ -491,8 +501,18 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
 
     for (const auto& [role, modules] : role_modules) {
         string resource_path {strex("{}/{}", MakeNativeScriptResourceDir(role), MakeNativeScriptLibraryFileName(pack_name, role, target)).str()};
+        optional<string> symbols_path {MakeClientSymbolsResourcePath(pack_name, role, target)};
 
-        if (!_context->HasBakeChecker() || _context->CheckOutput(resource_path, stamp)) {
+        if (!_context->HasBakeChecker()) {
+            stale_roles.emplace_back(role);
+            continue;
+        }
+
+        // Both outputs are checked, so the resource usage keeps the symbols of a library that stays current
+        bool library_stale {_context->CheckOutput(resource_path, stamp)};
+        bool symbols_stale {symbols_path.has_value() && _context->CheckOutput(*symbols_path, stamp)};
+
+        if (library_stale || symbols_stale) {
             stale_roles.emplace_back(role);
         }
     }
@@ -517,7 +537,29 @@ void NativeScriptBaker::BakeFiles(const FileCollection& files, string_view targe
         string resource_path {strex("{}/{}", MakeNativeScriptResourceDir(role), file_name).str()};
         _context->WriteData(resource_path, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(library_data->data()), library_data->size()});
         logging::write("Native script library {} built", resource_path);
+
+        if (optional<string> symbols_path {MakeClientSymbolsResourcePath(pack_name, role, target)}) {
+            string pdb_path {MakeGenericPath(output_dir / fs::make_path(strex("{}.pdb", strex(file_name).erase_file_extension()).str()))};
+            optional<string> pdb_data {fs::read_file(pdb_path)};
+
+            if (!pdb_data.has_value()) {
+                throw NativeScriptBakerException("Native script client library was linked without its PDB", pdb_path);
+            }
+
+            _context->WriteData(*symbols_path, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(pdb_data->data()), pdb_data->size()});
+        }
     }
+}
+
+// The client library leaves for players without symbols: a PE keeps them in a PDB the server package files away,
+// an ELF library carries them until packaging strips its shipped copy
+static auto MakeClientSymbolsResourcePath(string_view pack_name, string_view role, string_view target) -> optional<string>
+{
+    if (role != "Client" || GetNativeScriptLibraryExtension(target) != "dll") {
+        return std::nullopt;
+    }
+
+    return strex("{}/{}.{}.{}.pdb", NATIVE_SCRIPT_CLIENT_SYMBOLS_DIR, pack_name, role, target).str();
 }
 
 static auto CollectNativeScriptModules(const FileCollection& files) -> map<string, vector<NativeScriptModuleSource>>

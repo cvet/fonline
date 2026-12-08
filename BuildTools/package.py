@@ -77,6 +77,14 @@ CLIENT_SYMBOL_SOURCE_EXTENSIONS = ('.exe', '.dll', '.pdb', '.so', '.dylib')
 ELF_MAGIC = b'\x7fELF'
 STRIP_TOOL_ENV = 'FO_STRIP'
 MANAGED_CORELIB_RELATIVE_PATH = os.path.join('lib', 'netcoreapp', 'System.Private.CoreLib.dll')
+# Mirror MakeNativeScriptResourceDir() and the client symbols directory of Source/Tools/NativeScriptBaker.cpp
+NATIVE_SCRIPTS_DIRECTORY = 'NativeScripts'
+NATIVE_SCRIPT_ROLE_DIRECTORY_PREFIX = NATIVE_SCRIPTS_DIRECTORY + '/NativeScripts-'
+NATIVE_SCRIPT_LIBRARY_EXTENSIONS = ('.dll', '.so', '.dylib')
+NATIVE_CLIENT_SYMBOLS_DIRECTORY = NATIVE_SCRIPTS_DIRECTORY + '/ClientSymbols-server'
+NATIVE_CLIENT_SYMBOLS_ENTRY = 'NativeScripts'
+# Only these platforms load a native script library from resources; the others link it into the executable
+NATIVE_SCRIPT_DYNAMIC_PLATFORMS = ('Windows', 'Linux', 'macOS')
 # A role-suffixed resource directory serves one role only; the native script library of the baker runs where baking does
 RESOURCE_TARGET_EXCLUDED_SUFFIXES = {
 	'Server': ('-client', '-mapper', '-baker'),
@@ -322,6 +330,33 @@ def strip_elf_symbols(file_path: str | Path) -> None:
 	subprocess.run([resolve_strip_tool(), '--strip-all', str(file_path)], check=True)
 
 
+def native_script_library_target(relative_path: str) -> str | None:
+	"""`<Platform>-<Arch>` of a baked `<Pack>.<Role>.<Platform>-<Arch>.<ext>` library, None for any other resource."""
+	path = PurePosixPath(relative_path)
+	if not relative_path.startswith(NATIVE_SCRIPT_ROLE_DIRECTORY_PREFIX) or path.suffix.lower() not in NATIVE_SCRIPT_LIBRARY_EXTENSIONS:
+		return None
+	return path.stem.rsplit('.', 1)[-1]
+
+
+def native_script_target_names(platform: str, entry_arches: Iterable[str]) -> set[str]:
+	"""Library targets a package of these binary entry architectures loads; a statically linked platform loads none."""
+	if platform not in NATIVE_SCRIPT_DYNAMIC_PLATFORMS:
+		return set()
+	names: set[str] = set()
+	for entry_arch in entry_arches:
+		cxx_arch = PACKAGER_TO_CXX_BINARY_TARGET_ARCH.get((platform, entry_arch))
+		assert cxx_arch is not None, 'Native script libraries have no target for ' + platform + ' ' + entry_arch
+		names.add(platform + '-' + cxx_arch)
+	return names
+
+
+def is_native_client_symbol_resource(relative_path: str) -> bool:
+	# The PDB of a PE client library, or the unstripped ELF client library itself, resolves the frames of the shipped copy
+	if relative_path.startswith(NATIVE_CLIENT_SYMBOLS_DIRECTORY + '/'):
+		return True
+	return relative_path.startswith(NATIVE_SCRIPT_ROLE_DIRECTORY_PREFIX + 'client/') and native_script_library_target(relative_path) is not None
+
+
 def is_client_symbol_source(file_path: str | Path) -> bool:
 	name = os.path.basename(file_path)
 	if os.path.splitext(name)[1].lower() in CLIENT_SYMBOL_SOURCE_EXTENSIONS or re.search(r'\.so\.\d+(?:\.\d+)*$', name):
@@ -429,6 +464,14 @@ def normalize_android_arch(arch: str) -> str:
 	canonical_arch = ANDROID_ARCH_ALIASES.get(arch)
 	assert canonical_arch is not None, 'Unknown Android architecture ' + arch
 	return canonical_arch
+
+
+def resolve_binary_entry_arch(platform: str, arch: str) -> str:
+	if platform == 'Android':
+		return resolve_android_abi(arch)
+	if platform == 'Windows':
+		return buildtools.resolve_windows_binary_arch(arch)
+	return arch
 
 
 def resolve_android_abi(arch: str) -> str:
@@ -1055,12 +1098,7 @@ class Packager:
 		return normalized_arches
 
 	def build_binary_entry(self, arch: str, variant: BinaryVariant) -> str:
-		if self.args.platform == 'Android':
-			entry_arch = resolve_android_abi(arch)
-		elif self.args.platform == 'Windows':
-			entry_arch = buildtools.resolve_windows_binary_arch(arch)
-		else:
-			entry_arch = arch
+		entry_arch = resolve_binary_entry_arch(self.args.platform, arch)
 		entry = self.args.target + '-' + self.args.platform + '-' + entry_arch
 		if variant.profiling == 'TotalProfiling':
 			entry += '-Profiling_Total'
@@ -1171,18 +1209,24 @@ class Packager:
 			strip_elf_symbols(file_path)
 
 	def package_managed_client_symbols(self) -> None:
+		self.package_baked_client_symbols(MANAGED_CLIENT_SYMBOLS_ENTRY, lambda relative_path: relative_path.startswith(MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/'))
+
+	def package_native_client_symbols(self) -> None:
+		self.package_baked_client_symbols(NATIVE_CLIENT_SYMBOLS_ENTRY, is_native_client_symbol_resource)
+
+	def package_baked_client_symbols(self, entry: str, is_symbol_resource: Callable[[str], bool]) -> None:
 		assert self.baking_path, 'Baking path is not initialized'
-		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, MANAGED_CLIENT_SYMBOLS_ENTRY)
+		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, entry)
 		allowlists = self.get_resource_usage_allowlists()
 		for pack_name in self.get_target_resource_packs('Client'):
 			for relative_path in sorted(allowlists[pack_name]):
-				if not relative_path.startswith(MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/'):
+				if not is_symbol_resource(relative_path):
 					continue
 				output_path = os.path.join(symbols_dir, PurePosixPath(relative_path).name)
 				assert not os.path.exists(output_path), 'Two resource packs carry the same client symbols file: ' + relative_path
 				os.makedirs(symbols_dir, exist_ok=True)
 				shutil.copy(os.path.join(self.baking_path, pack_name, *relative_path.split('/')), output_path)
-				log('Client symbols', MANAGED_CLIENT_SYMBOLS_ENTRY, pack_name + '/' + relative_path)
+				log('Client symbols', entry, pack_name + '/' + relative_path)
 
 	def package_client_symbols(self, entry_path: str, entry_name: str) -> None:
 		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, entry_name)
@@ -1232,6 +1276,8 @@ class Packager:
 		client_embedded_data = self.make_embedded_data_for_target('Client')
 		_, client_embedded_config_data = self.read_config_data('Client', embedded=True)
 		managed_runtime_pack = self.find_managed_runtime_pack('Client')
+		native_script_pack = self.find_native_script_pack('Client')
+		native_payload_targets: set[str] = set()
 
 		for input_dir in self.args.input:
 			binaries_root = os.path.join(os.path.abspath(input_dir), 'Binaries')
@@ -1270,6 +1316,7 @@ class Packager:
 					continue
 
 				self.package_client_symbols(entry_path, entry_name)
+				native_payload_targets.add(request_target_name)
 
 				if managed_runtime_pack is not None:
 					payload_key = (request_target_name, managed_runtime_pack)
@@ -1358,11 +1405,44 @@ class Packager:
 			os.makedirs(payload_dir, exist_ok=True)
 			output_path = os.path.join(payload_dir, pack_name + '.fores')
 			log('Client managed resource payload', output_path)
-			self.write_resource_pack_with_runtime(output_path, pack_name, runtime_dir, 'Client')
+			self.write_resource_pack_with_runtime(output_path, pack_name, runtime_dir, 'Client', self.native_script_payload_targets(request_target_name))
 			copied_resource_payloads.add((request_target_name, pack_name))
 
+		# Without a managed runtime beside them the libraries still need a payload of their own target
+		if native_script_pack is not None and native_script_pack != managed_runtime_pack:
+			for request_target_name in sorted(native_payload_targets):
+				payload_dir = os.path.join(self.target_output_path, self.platform_binaries_dir, request_target_name)
+				os.makedirs(payload_dir, exist_ok=True)
+				output_path = os.path.join(payload_dir, native_script_pack + '.fores')
+				log('Client native script payload', output_path)
+				self.write_native_script_payload(output_path, native_script_pack, request_target_name)
+				copied_resource_payloads.add((request_target_name, native_script_pack))
+
 		self.verify_expected_client_runtime_payloads(
-			copied_native_payloads, copied_resource_payloads, managed_runtime_pack, skipped_entries)
+			copied_native_payloads, copied_resource_payloads, managed_runtime_pack, skipped_entries, native_script_pack)
+
+	@staticmethod
+	def native_script_payload_targets(request_target_name: str) -> set[str]:
+		platform = request_target_name.split('-', 1)[0]
+		return {request_target_name} if platform in NATIVE_SCRIPT_DYNAMIC_PLATFORMS else set()
+
+	def write_native_script_payload(self, archive_path: str, pack_name: str, request_target_name: str) -> None:
+		assert self.baking_path, 'Baking path is not initialized'
+		pack_base = os.path.join(self.baking_path, pack_name)
+		files = self.collect_resource_files(pack_name, 'Client', self.native_script_payload_targets(request_target_name))
+		entries = [(os.path.relpath(file_path, pack_base).replace(os.sep, '/'), file_path) for file_path in files]
+		self.write_target_resource_pack_entries(archive_path, entries, 'Client')
+
+	def find_native_script_pack(self, target: Literal['Client', 'Server']) -> str | None:
+		assert self.baking_path, 'Baking path is not initialized'
+		role_dir = NATIVE_SCRIPT_ROLE_DIRECTORY_PREFIX + target.lower()
+		native_packs = [
+			pack_name
+			for pack_name in self.get_target_resource_packs(target)
+			if os.path.isdir(os.path.join(self.baking_path, pack_name, *role_dir.split('/')))
+		]
+		assert len(native_packs) <= 1, f'Native script libraries must belong to exactly one {target.lower()} resource pack'
+		return native_packs[0] if native_packs else None
 
 	@staticmethod
 	def staged_payload_satisfies(copied_payloads: set[tuple[str, str]], target_name: str, output_name: str) -> bool:
@@ -1374,6 +1454,7 @@ class Packager:
 		copied_resource_payloads: set[tuple[str, str]],
 		managed_runtime_pack: str | None,
 		skipped_entries: list[str],
+		native_script_pack: str | None = None,
 	) -> None:
 		# The server package declares which client variants it distributes. Without this check a variant
 		# that was not built, or was built from another commit, is dropped in silence and the first
@@ -1384,15 +1465,18 @@ class Packager:
 			platform, arch = parts[0], parts[1]
 			postfix = parts[2] if len(parts) == 3 else ''
 
-			if platform == 'Android':
-				entry_arch = resolve_android_abi(arch)
-			elif platform == 'Windows':
-				entry_arch = buildtools.resolve_windows_binary_arch(arch)
-			else:
-				entry_arch = arch
+			entry_arch = resolve_binary_entry_arch(platform, arch)
 			binary_entry = 'Client-' + platform + '-' + entry_arch + ('-' + postfix if postfix else '')
 			target_name = self.build_runtime_update_target_name(binary_entry)
 			assert target_name is not None, 'Expected client runtime names an unknown platform/arch: ' + expectation
+
+			if native_script_pack is not None and (target_name, native_script_pack) not in copied_resource_payloads:
+				reasons = self.describe_missing_client_payloads(copied_resource_payloads, skipped_entries)
+				raise AssertionError(
+					'Client native script payload missing from the server package: expected '
+					+ native_script_pack + '.fores under PlatformBinaries/' + target_name
+					+ ' (from ' + binary_entry + '). This client would find no native script library of its own target. Skipped entries: '
+					+ reasons)
 
 			if managed_runtime_pack is not None and (target_name, managed_runtime_pack) not in copied_resource_payloads:
 				reasons = self.describe_missing_client_payloads(copied_resource_payloads, skipped_entries)
@@ -1548,7 +1632,7 @@ class Packager:
 		self.resource_usage_allowlists = allowlists
 		return allowlists
 
-	def collect_resource_files(self, pack_name: str, target: str) -> list[str]:
+	def collect_resource_files(self, pack_name: str, target: str, native_targets: set[str] | None = None) -> list[str]:
 		assert self.baking_path, 'Baking path is not initialized'
 		used_paths = self.get_resource_usage_allowlists().get(pack_name)
 		assert used_paths is not None, 'Resource pack is not listed in the resource usage manifest: ' + pack_name
@@ -1570,10 +1654,71 @@ class Packager:
 			]
 
 		# Client symbols are no resource of any target: the server package keeps them in its ClientSymbols directory
-		selected_paths = [relative_path for relative_path in selected_paths if not relative_path.startswith(MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/')]
+		client_symbol_prefixes = (MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/', NATIVE_CLIENT_SYMBOLS_DIRECTORY + '/')
+		selected_paths = [relative_path for relative_path in selected_paths if not relative_path.startswith(client_symbol_prefixes)]
 
 		files = [os.path.join(pack_root, *relative_path.split('/')) for relative_path in selected_paths]
-		return [file_path for file_path in files if self.filter_resource_file(target, file_path)]
+		files = [file_path for file_path in files if self.filter_resource_file(target, file_path)]
+		return self.select_native_script_libraries(pack_root, files, native_targets)
+
+	def native_script_targets(self) -> set[str]:
+		return native_script_target_names(self.args.platform, (resolve_binary_entry_arch(self.args.platform, arch) for arch in self.iter_arches()))
+
+	def select_native_script_libraries(self, pack_root: str, files: Sequence[str], native_targets: set[str] | None) -> list[str]:
+		# A role loads the one library of its target; a bake without libraries of a role leaves nothing to check
+		selected_files: list[str] = []
+		role_targets: dict[str, list[str]] = {}
+
+		for file_path in files:
+			relative_path = os.path.relpath(file_path, pack_root).replace(os.sep, '/')
+			library_target = native_script_library_target(relative_path)
+			if library_target is None:
+				selected_files.append(file_path)
+				continue
+
+			# Only a pack with libraries needs the platform of the package
+			if native_targets is None:
+				native_targets = self.native_script_targets()
+			targets = role_targets.setdefault(PurePosixPath(relative_path).parent.as_posix(), [])
+			if library_target in native_targets:
+				selected_files.append(file_path)
+				targets.append(library_target)
+
+		for role_dir, targets in sorted(role_targets.items()):
+			for native_target in sorted(native_targets or ()):
+				count = targets.count(native_target)
+				assert count == 1, (
+					f'{role_dir} holds {count} native script libraries for {native_target}, the package needs exactly one: '
+					'bake on that target or add the library its build produced')
+
+		return selected_files
+
+	def stage_client_native_script_libraries(self, entries: Sequence[tuple[str, str]], staging_dir: str) -> list[tuple[str, str]]:
+		# A player gets the library without its symbols and without the build-machine path of its PDB, as the client binaries
+		staged_entries: list[tuple[str, str]] = []
+
+		for arcname, file_path in entries:
+			if native_script_library_target(arcname) is None:
+				staged_entries.append((arcname, file_path))
+				continue
+
+			library_name = PurePosixPath(arcname).name
+			staged_path = os.path.join(staging_dir, library_name)
+			shutil.copy(file_path, staged_path)
+			self.strip_client_binary(staged_path)
+			if PurePosixPath(library_name).suffix.lower() == '.dll':
+				assert patch_pe_pdb_path(staged_path, PurePosixPath(library_name).stem + '.pdb'), 'Native script client library RSDS not patched: ' + file_path
+			staged_entries.append((arcname, staged_path))
+
+		return staged_entries
+
+	def write_target_resource_pack_entries(self, archive_path: str, entries: Sequence[tuple[str, str]], target: str) -> None:
+		if target != 'Client' or all(native_script_library_target(arcname) is None for arcname, _ in entries):
+			self.write_resource_pack_entries(archive_path, entries)
+			return
+
+		with tempfile.TemporaryDirectory() as staging_dir:
+			self.write_resource_pack_entries(archive_path, self.stage_client_native_script_libraries(entries, staging_dir))
 
 	def make_embedded_data_for_target(self, target: str) -> bytes:
 		assert self.baking_path, 'Baking path is not initialized'
@@ -1740,6 +1885,7 @@ class Packager:
 		pack_name: str,
 		runtime_dir: str,
 		target: Literal['Client', 'Server'],
+		native_targets: set[str] | None = None,
 	) -> None:
 		assert self.baking_path, 'Baking path is not initialized'
 		self.read_managed_runtime_identity(runtime_dir)
@@ -1748,7 +1894,7 @@ class Packager:
 		baked_runtime_base = os.path.realpath(os.path.join(pack_base, MANAGED_RUNTIME_DIRECTORY))
 		entries = [
 			(os.path.relpath(file_path, pack_base).replace(os.sep, '/'), file_path)
-			for file_path in self.collect_resource_files(pack_name, target)
+			for file_path in self.collect_resource_files(pack_name, target, native_targets)
 			if os.path.commonpath((baked_runtime_base, os.path.realpath(file_path))) != baked_runtime_base
 		]
 
@@ -1769,7 +1915,7 @@ class Packager:
 			with open(manifest_path, 'w', encoding='utf-8', newline='\n') as manifest_file:
 				manifest_file.write(runtime_manifest)
 			entries.append((MANAGED_RUNTIME_DIRECTORY + '/' + MANAGED_RUNTIME_MANIFEST, manifest_path))
-			self.write_resource_pack_entries(archive_path, entries)
+			self.write_target_resource_pack_entries(archive_path, entries, target)
 
 	def package_target_managed_runtime_resources(self, target: Literal['Client', 'Server']) -> None:
 		managed_runtime_pack = self.find_managed_runtime_pack(target)
@@ -1831,6 +1977,10 @@ class Packager:
 		log('Make pack', pack_name, '=>', archive_name, '(' + str(len(files)) + ')')
 
 		entries = [(os.path.relpath(file_path, base_path).replace(os.sep, '/'), file_path) for file_path in files]
+		if any(native_script_library_target(arcname) is not None for arcname, _ in entries):
+			# Libraries reach only the packs of the package target, the generic client packs of a server leave them out
+			self.write_target_resource_pack_entries(archive_path, entries, self.args.target)
+			return
 		self.write_resource_pack_entries(archive_path, entries)
 
 	def package_resource_packs(self, packs: Sequence[tuple[str, Sequence[str], str]]) -> None:
@@ -1918,10 +2068,12 @@ class Packager:
 			for pack_name in self.get_target_resource_packs('Client'):
 				if pack_name == EMBEDDED_PACK_NAME:
 					continue
-				files = self.collect_resource_files(pack_name, 'Client')
+				# Every client takes its native script library from the payload of its own target under PlatformBinaries
+				files = self.collect_resource_files(pack_name, 'Client', native_targets=set())
 				packs.append((pack_name, files, client_resources_dir))
 
 			self.package_managed_client_symbols()
+			self.package_native_client_symbols()
 
 		self.package_resource_packs(packs)
 		log('Embedded data length', len(self.embedded_data))

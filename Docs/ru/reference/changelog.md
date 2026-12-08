@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b97e3a06cc817b37c4b11aaf9aae4e5c93a31326260c9878bc321a784d847c48"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"02e0bebf1133d62d38e14a9f24a917f987b3bf2c5da39e9e4f897fd9dd5ecfb2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -41,6 +41,10 @@ permalink: /Docs/ru/reference/changelog.html
 - BuildTools настраивает Web и Android генератором Ninja Multi-Config на Linux так же, как на Windows, потому что статически линкуемой нативной библиотеке скриптов нужны модули C++; Linux-фичи хоста `web-packages` и `android-packages` ставят `ninja-build`. Настройка Android передаёт `clang-scan-deps` из NDK как `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS`: иначе CMake предпочёл бы версионный `clang-scan-deps` хоста из `PATH`, который не читает предкомпилированные заголовки компилятора NDK.
 - Страница «Скриптовый runtime» описывает backend Native и контракт его библиотек.
 - Устаревший клиент Web просит игрока перезагрузить страницу, а не обновиться через магазин приложений.
+- Упаковка оставляет в паках ресурсов только библиотеку нативных скриптов цели своего пакета и падает, если у роли с запечёнными библиотеками нет библиотеки этой цели; пакеты Web, Android и iOS библиотек не берут. Общие клиентские паки серверного пакета библиотек не содержат, каждый payload пака скриптов под `PlatformBinaries/<target>/` несёт библиотеку своей цели, а `-expect-client-runtime` требует этот payload. Клиентские библиотеки уходят без символов, как клиентские бинарники, библиотека Windows называет свой PDB без пути машины сборки, а `ClientSymbols/NativeScripts/` серверного пакета хранит клиентские библиотеки с символами и PDB, по которым `symbolize_stack.py` разбирает их кадры.
+- Сгенерированный проект нативных скриптов оставляет символы в каждой конфигурации: PDB у MSVC и GNU build id у остальных, а бейкер пишет PDB клиентской библиотеки Windows в `NativeScripts/ClientSymbols-server/`.
+- Migration Guard читает модули нативных скриптов `.cppm` и `.ixx` паков `Metadata` как скриптовые исходники, как и `MetadataBaker`.
+- Группа хоста Linux `common-packages` устанавливает `ninja-build`, который нужен бейкеру нативных скриптов, когда настроенный генератор не собирает модули C++.
 
 ### Исправлено
 
@@ -50,6 +54,8 @@ permalink: /Docs/ru/reference/changelog.html
 
 - С выключенным backend видимый скриптам API, Managed ABI, схемы ресурсов и сохранённые данные не меняются. Каждый главный конфиг, который инициализирует все настройки Engine, как поставляемые примеры, должен добавить `NativeScript.OverrunReportTime`, `NativeScript.CMake`, `NativeScript.ConfigureArgs`, `NativeScript.BuildConfig = RelWithDebInfo`, `NativeScript.GeneratedDir` и `NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk`: config baker отвергает конфиг, оставивший их неинициализированными, с `Uninitialized server setting NativeScript.CMake`. Сгенерированные конфиги `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` и `PackagingMatrix` перегенерированы их `generate_config.py`. Версия совместимости теперь хеширует версию нативного ABI и новую группу настроек, поэтому пересоберите клиенты и серверы вместе и перепеките ресурсы, как при любом изменении совместимости.
 - `METADATA_FILE_VERSION` равна 7 из-за секции метаданных `NativeScript`: перепеките все наборы ресурсов, движок отклоняет более старый пакет с вердиктом о перепекании.
+- Хосты Linux снова запускают `prepare-host-workspace` с `common-packages`: группа сменила версию, чтобы установить `ninja-build`.
+- Проект, модули нативных скриптов которого объявляют сохраняемые идентификаторы, обновляет манифест Migration Guard через `--update-manifest`, потому что эти объявления теперь в него входят.
 - Нативные вызовы `BaseEngine::SetRemoteCallHandler(name, handler, replace)` передают `RemoteCallHandlerMode::OverrideFallback` там, где передавался `replace = true`.
 - Чтобы включить backend, задайте `FO_NATIVE_SCRIPTING=ON`, добавьте папки модулей `<Dir>` во входы пакета Metadata и укажите бейкер `NativeScript` в пакете над теми же папками; сборка без backend этот бейкер пропускает, поэтому он может делить пакет с бейкером Managed. Модуль `<Stem>.cppm` объявляет `export module <Name>;`, импортирует `NativeApi` и экспортирует `void <Stem>Init(NativeApi::ModuleContext&)`. Бейкер собирает библиотеки CMake 3.28 или новее и toolchain, сканирующим именованные модули: MSVC с генератором Visual Studio, GCC 14 или новее с Ninja либо Clang с Ninja; сборка Ninja с MSVC запускает бейкер в своём окружении разработчика или задаёт `NativeScript.ConfigureArgs`. Бейкер, настроенный генератором Makefile, собирает библиотеки через Ninja, поэтому его хосту нужен Ninja в `PATH`; без него configure завершается ошибкой.
 - Клиенты Web, iOS и Android линкуют свою библиотеку статически: сначала bake на desktop-хосте, затем configure клиента с `FO_NATIVE_SCRIPTS_GENERATED_DIR`, указывающим на сгенерированный проект.

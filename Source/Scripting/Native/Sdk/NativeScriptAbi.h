@@ -47,8 +47,7 @@ typedef struct FONativeSink
     uint8_t* (*Reserve)(void* context, uint64_t size);
 } FONativeSink;
 
-// Values travel in the remote-call wire format, entities as reference-counted handles; the encoding is in
-// Docs/en/explanation/scripting-runtime/index.md (Managed and native scripting roots)
+// Values travel in the remote-call wire format, entities as reference-counted handles
 
 // Library callback; `args` holds the encoded arguments. On success `result` receives the encoded return value (an
 // event callback its int32 chain result when it has one, then its mutable arguments), on failure the error message

@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"9419a3d92d6eaa0ce4a3551d156b4db8022a3c947b6e049331c4dbd16570cbcd"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"5e07dca2330148a5b8502e6a5797104012a6d773da76799393ce11dc409e308c"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -108,6 +108,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/ModelInfoBaker.*` - при включенной 3D support проверяет и выпекает composition `.fo3d` и общую таблицу длительностей model animation; см. [Формат моделей](../../how-to/content/model-format.md) и [Анимация моделей](../../how-to/content/model-animation.md);
 - `Source/Tools/AngelScriptBaker.*` - при включенной AngelScript support компилирует и выпекает AngelScript bytecode resources.
 - `Source/Tools/ManagedScriptBaker.*` - при включенной Managed scripting генерирует C# API/project и собирает target-specific managed assemblies.
+- `Source/Tools/NativeScriptBaker.*` - при включённом нативном скриптинге генерирует заголовки C++ API и проект модулей и собирает shared library для каждой роли и цели; см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md).
 
 Семантика tuple, speed, alias, metadata и typed lookup анимаций описана в [анимации моделей](../../how-to/content/model-animation.md). Per-frame offsets 2D sprites и зависящие от движения walk/run cycles описаны в [корневом движении спрайтов](../../how-to/content/sprite-root-motion.md). Подробный порядок baking, settings, запись outputs и validation принадлежат [конвейеру baking](../../explanation/content-pipeline/baking.md).
 
