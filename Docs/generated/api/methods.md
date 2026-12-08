@@ -815,6 +815,12 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-item-setanimphase-8bf8692294"></a>
 - [`symbol-script-method-client-item-setanimphase-8bf8692294`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimphase-8bf8692294)
 
+<a id="symbol-script-method-client-item-setanimspeed-fef0f62da5"></a>
+- [`symbol-script-method-client-item-setanimspeed-fef0f62da5`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimspeed-fef0f62da5)
+
+<a id="symbol-script-method-client-item-setanimweight-c02ce1278b"></a>
+- [`symbol-script-method-client-item-setanimweight-c02ce1278b`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimweight-c02ce1278b)
+
 <a id="symbol-script-method-client-item-stopanim-3d1617d6b8"></a>
 - [`symbol-script-method-client-item-stopanim-3d1617d6b8`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-stopanim-3d1617d6b8)
 

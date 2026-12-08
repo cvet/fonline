@@ -39,6 +39,9 @@ class ScriptCallCompletion;
 class ServerConnection final
 {
 public:
+    // Pings and time syncs share the pre-login queue with updater responses, so the ceiling leaves them room
+    static constexpr size_t UPDATE_OUTPUT_CONTROL_RESERVE {1024};
+
     class RuntimeState;
 
     struct InboundCall
@@ -157,10 +160,13 @@ public:
     // a request over that waits for the next window, and a later request replaces the waiting one
     void RequestLanguage(string_view lang_name);
     auto TakeLanguageChange(nanotime time) -> optional<string>;
+    auto TryRegisterHashReportLog() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
+    auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
+    void ClearUpdateOutputLimit();
 
     // These factories deliberately return a guard that still holds the buffer lock (released when the caller's
     // accessor leaves scope); TSA cannot express "returns holding a lock", so the trivial bodies are exempt
@@ -206,6 +212,7 @@ private:
     NetInBuffer _inBuf;
     mutex _outBufLocker {};
     NetOutBuffer _outBuf;
+    optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
     stream_compressor _compressor {};
     vector<uint8_t> _compressedBuf {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input
@@ -223,6 +230,7 @@ private:
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
+    std::atomic<int32_t> _hashReportLogs {};
     shared_ptr<RuntimeState> _runtimeState {};
     size_t _accountedInputBytes FO_TSA_GUARDED_BY(_inBufLocker) {};
 };

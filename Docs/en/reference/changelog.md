@@ -22,7 +22,74 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `LFMODINF` model descriptions move to schema 6 and the compatibility marker to 0.0.97: rebuild the baker and runtime together and force-rebake every model description. Existing descriptions need no edits; schema-5 files are rejected with `Unsupported baked model description schema`.
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 
-## Current - 2026-12-07
+## Current - 2026-12-08
+
+### Fixed
+
+- A connected client could flood the server log through `NetMessage::UnresolvedHash`. Every report of a hash the connection could resolve wrote a `could not resolve delivered hash` warning, and such hashes include everything baked into the client packs, so repeating one value wrote a line per message without limit. Reports of hashes the server never sent were already bounded to 1000 distinct values per server, but one connection could fill that set alone. `ServerConnection::TryRegisterHashReportLog` now gives each connection four report warnings shared by both kinds; later reports are still processed, and a delivered hash is still answered with its string, but they write nothing. `ServerConnectionBoundsHashReportLogs` and `ServerBoundsUnresolvableHashReportsPerConnection` cover the budget.
+- `ServerConnectionBoundsQueuedUpdaterOutput` expected the second updater response at the start of the next transport batch, but the ping answer it queues first leaves first, so the test always failed on its message id. It now reads that ping answer before the response.
+
+### Migration
+
+- Projects require no migration: the wire protocol and the answers are unchanged, and only repeated report warnings of one connection are dropped. Look for the first warnings of a connection when diagnosing a delivery that missed its hash.
+
+## 2026.1.205-dev - 2026-12-08
+
+### Added
+
+- Playback speed and pose weight for sprite animations. `Sprite::SetSpeed(speed)` sets a playback rate multiplier (finite, `>= 0`; `1` keeps the authored timing, `0` holds the pose) that persists across later `Play` calls; `SpriteSheet` scales its elapsed frame time by it. `Sprite::SetWeight(weight)` sets the `0..1` share of the clip pose over the rest pose for sprites that have one, such as skeletal sprites of an embedding project; the base implementation and `SpriteSheet` ignore it. Both default to `1`.
+- Client `Item.SetAnimSpeed(float32 speed)` and `Item.SetAnimWeight(float32 weight)` forward to the map item's sprite and keep the values across picture changes, as `ItemHexView` already keeps the phase and direction; a script error rejects a non-finite or negative speed and a weight outside `0..1`. Items outside the map view ignore both calls.
+
+### Migration
+
+- Projects need no migration: existing sprites keep speed and weight `1`, so playback is unchanged. A project sprite factory may override `SetSpeed`/`SetWeight` to support them.
+
+## 2026.1.204-dev - 2026-12-08
+
+### Changed
+
+- The SQLite provider of `Server.DbStorage` is named `SQLite` instead of `DbSQLite`, matching `JSON`, `Mongo` and `Memory`: a file-backed SQLite database is configured as `SQLite <directory>`. `DbSQLite <directory>` is no longer recognized and fails with `Wrong storage options`.
+
+### Fixed
+
+- MongoDB credentials no longer reach startup diagnostics. `Server.DbStorage` holds the full connection string (`Mongo mongodb://user:password@host/... <database>`), and three paths could print it: the command-line override log wrote `Set Server.DbStorage to <value>`, `ConnectToDataBase` logged the first word of any value as the provider and put the whole value into the `Wrong storage options` exception, and `DbMongo` copied the driver's parse message, which can quote the host and option values, into `DbMongo Failed to parse URI`. `Common.SecretSettingTokens` now includes `dbstorage`, and `GlobalSettings::IsSecretSettingName` masks `Server.DbStorage` even when a project replaces that list. `ConnectToDataBase` logs only the known provider names `JSON`, `SQLite`, `Mongo` and `Memory` and throws `Wrong storage options` without the value. The Mongo parse failure carries only the driver's error domain and code. Unit tests feed canary credentials through each path and check that none reaches the log or an exception message.
+
+### Migration
+
+- Replace `DbSQLite <directory>` with `SQLite <directory>` in every `Server.DbStorage` value: configs, sub-configs, command lines and test or tool launchers. The storage directory and its `Storage.sqlite` stay as they are and need no conversion.
+- The redaction needs no migration. A project that sets its own `Common.SecretSettingTokens` keeps `Server.DbStorage` masked without listing it. Diagnose a rejected storage string from its configured value, not from the log; a Mongo URI parse failure reports the libmongoc error domain and code.
+
+## 2026.1.203-dev - 2026-12-07
+
+### Fixed
+
+- A legitimate updater client could be disconnected with `UpdaterError` when a ping answer was still waiting in its connection's queue as a full `UpdateFileData` response was written. The pre-login output ceiling introduced with the queue bound was frozen at exactly the bytes already waiting plus one maximum response, but the `Ping` answer and `TimeSync` that the server writes into the same plaintext queue count against it, so a response of the full portion size overflowed by a few dozen bytes whenever the transport had not yet sealed them (the integration test `ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheNextRun` failed on slow runners). The ceiling now also leaves `ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE` (1024 bytes) for such control messages; a client that keeps writing control messages beyond it, or a second response that does not fit, is still closed. The queue-bound unit test pins both sides: a pending control message next to a full response is accepted, and one larger than the reserve is rejected.
+
+### Migration
+
+- Projects require no migration: the wire protocol, settings and persisted data are unchanged, and the updater-only ceiling only becomes 1024 bytes larger.
+
+## 2026.1.202-dev - 2026-12-07
+
+### Fixed
+
+- `validate_package_interface.cmake` still expected six package targets, but the sprite-geometry change added the `GeometryViewer` target to `PackageInterface.json`, so `Validate documentation` failed with `Unexpected package interface dimensions`. The check now expects seven targets.
+
+### Migration
+
+- Only a build-time test changes; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.201-dev - 2026-12-07
+
+### Fixed
+
+- A client could make the server hold unbounded memory before login by sending update requests and not reading the answers: every `UpdateFileData` response of up to `Network.UpdateFileMaxPortionSize` bytes was appended to the connection's plaintext output buffer without a ceiling. The first response now freezes that pre-login connection's ceiling at the bytes already waiting plus one maximum response (`ServerConnection::QueueUpdateFileData`), the transport may hold one more sealed batch while it waits, and a response that does not fit logs a warning and closes the connection with `UpdaterError` instead of growing the buffer. `NetOutBuffer` gained an optional maximum length checked before any growth, and a successful login clears the updater-only ceiling before player state is written. The same change makes a message rejected at its start leave no half-written header behind in the output buffer: `OutBufAccessor` now rolls it back, so the next message on that connection starts cleanly.
+
+### Migration
+
+- Projects require no migration: the wire protocol, settings and persisted data are unchanged. A client that requests the next portion only after receiving the previous one, as the stock updater does, never reaches the ceiling. Code that calls `Player::Send_UpdateFileData` directly now passes the portion limit and must handle its `bool` result, which is `false` when the response did not fit.
+
+## 2026.1.200-dev - 2026-12-07
 
 ### Fixed
 

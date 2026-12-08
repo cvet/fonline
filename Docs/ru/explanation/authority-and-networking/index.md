@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"b57410906e65f09fc1e4f0d0e3a0fb7e3f524bcaf382b88dd1b330996f6fa249"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"7c89dbdc52a4a7892b2ad5df3461ee105b40da084dc45f9769c39de87b8a8499"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -171,10 +171,13 @@ Hash в данных, которых не видит сборщик, по-пре
 hash, который это соединение получило или разрешает само: эта одна строка повторно отправляется только
 сообщившему, а пропуск доставки записывается в журнал; ничего не сохраняется и не рассылается. Hash, который
 сервер этому соединению не отправлял, записывается в журнал (не более тысячи разных за процесс) и остаётся без
-ответа, поэтому клиент не может перебором выяснять строки сервера. Сообщения читаются до и после входа, а жёстко
-отключённое соединение перед очисткой проверяется на ожидающее сообщение.
-`ServerAnswersUnresolvedHashOnlyForHashesItSent`, `OutboundHashCollector` и `NetHashDelivery` в `Source/Tests`
-закрепляют эти правила.
+ответа, поэтому клиент не может перебором выяснять строки сервера. Каждое соединение пишет не более четырёх
+предупреждений о сообщениях обоих видов, поэтому повтором сообщения клиент не может заполнить журнал; на
+последующие сообщения сервер по-прежнему отвечает. Сообщения читаются до и после входа, а жёстко отключённое
+соединение перед очисткой проверяется на ожидающее сообщение.
+`ServerAnswersUnresolvedHashOnlyForHashesItSent`, `ServerBoundsUnresolvableHashReportsPerConnection`,
+`ServerConnectionBoundsHashReportLogs`, `OutboundHashCollector` и `NetHashDelivery` в `Source/Tests` закрепляют
+эти правила.
 
 ### Доставка серверных текстов
 
