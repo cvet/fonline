@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"6666bf8abb51994aa0dfc37bf224b13398295c24de47790d808be6bb71f44ab8"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"32920791533096ac0a430d7eb8653e42d275d8908426333d061b2fe47d68c6e3"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -194,7 +194,7 @@ callback проход через gag-предметы, но не занятос�
 
 ### Конечное смещение FreeMovement
 
-При установленном `FreeMovement` прямые отрезки могут заменять части найденного маршрута, если в каждый гекс можно войти со стороны этого отрезка, даже когда поиск не достигал его. Поиск по-прежнему заканчивает маршрут на целом гексе, но конечная позиция уточняется до точки внутри него вместо привязки к центру `NewToHex`. `PathFinding::EvaluateFreeMovementEndOffset()` вычисляет `EndHexOffset` относительно центра `NewToHex` так, чтобы непрерывная конечная позиция находилась точно на расстоянии `Cut`, `R = dist(центр NewToHex, центр ToHex)`, от настоящей позиции цели `центр ToHex + ToHexOffset`, со стороны `NewToHex`. Расстояния используют Y-проекцию камеры `GeometryHelper::GetYProj()`, совпадающую с метрикой расстояний сегментов `MovingContext`.
+При установленном `FreeMovement` прямые отрезки могут заменять части найденного маршрута, если в каждый гекс можно войти со стороны этого отрезка, даже когда поиск не достигал его, и отрезок стоит не дороже заменяемого участка: прямая сквозь существо, которое поиск обошёл, остаётся обходом. Поиск по-прежнему заканчивает маршрут на целом гексе, но конечная позиция уточняется до точки внутри него вместо привязки к центру `NewToHex`. `PathFinding::EvaluateFreeMovementEndOffset()` вычисляет `EndHexOffset` относительно центра `NewToHex` так, чтобы непрерывная конечная позиция находилась точно на расстоянии `Cut`, `R = dist(центр NewToHex, центр ToHex)`, от настоящей позиции цели `центр ToHex + ToHexOffset`, со стороны `NewToHex`. Расстояния используют Y-проекцию камеры `GeometryHelper::GetYProj()`, совпадающую с метрикой расстояний сегментов `MovingContext`.
 
 Поведение:
 
