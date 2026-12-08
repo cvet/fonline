@@ -19104,6 +19104,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-08 (version 2026.1.204-dev), sections Fixed and Migration.",
       "compatibility": "The setting value, its default and its application are unchanged; only its command-line override log line is masked.",
       "owner": "Engine settings maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.0bc44940aabc3d9f",
+      "baseline_contract_sha256": "fa9b62dade2296a79007bc0ec372dc7b75709a02919ee6deb2270e905eeef4a1",
+      "current_contract_sha256": "80ce7b27fbf31afd87e67eb748872a268af573869576e06bfabf4762a6c1cb35",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from 2686 to 2690 symbols with the additive client methods Critter.MountCritter, Critter.UnmountCritter, Critter.IsMounted and Critter.GetSteerAngle.",
+      "migration": "No script migration is required. Regenerate bindings and use binaries and resources from the same build when adopting the new methods.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added and Migration.",
+      "compatibility": "Existing API signatures are preserved; the generated API inventory is pinned to the updated revision.",
+      "owner": "client-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.6b68cdff7d0c95f8",
+      "baseline_contract_sha256": "fa9b62dade2296a79007bc0ec372dc7b75709a02919ee6deb2270e905eeef4a1",
+      "current_contract_sha256": "80ce7b27fbf31afd87e67eb748872a268af573869576e06bfabf4762a6c1cb35",
+      "classification": "breaking",
+      "rationale": "The runtime compatibility marker advances from 0.0.96 to 0.0.97 because LFMODINF model descriptions append IK chains, seats, seat IK targets and steer bones after the animation aliases.",
+      "migration": "Rebuild the baker and runtime together and force-rebake every model description; descriptions baked before this marker are rejected.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Migration.",
+      "compatibility": "Clients and servers must come from the same build and resource bake; mixed metadata is rejected.",
+      "owner": "client-rendering"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.af59c409bef452b0",
+      "baseline_contract_sha256": "de620aba399d30809328c3a107a8570d08e7a134691469026b12a7e5b996c4b7",
+      "current_contract_sha256": "cb95562be95b9bded96081478834f621504fff2bf8b5401ba90d20c1a1498f64",
+      "classification": "breaking",
+      "rationale": "LFMODINF schema 6 appends IK chains, seats, seat IK targets and steer bones after the animation aliases for the new IkChain, Seat, SeatIk and SteerBone tokens; the cut volumes and severs of each link are unchanged.",
+      "migration": "No description edits are required. Rebuild the baker and runtime together and force-rebake model descriptions and metadata.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added and Migration.",
+      "compatibility": "Runtime compatibility 0.0.97; earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 are unchanged.",
+      "owner": "client-rendering"
     }
   ]
 }

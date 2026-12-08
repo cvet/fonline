@@ -285,6 +285,42 @@ Use direct `.fbx` / `.obj` attachment for a simple baked hierarchy. A child `.fo
 
 A direct attachment has no description-level scale correction. Its static maximum-axis extent must remain within `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; otherwise baking fails with the measured extent and limit. Use a child `.fo3d` when an explicit scale is part of the composition. Mesh nodes with a negative transform determinant are rejected earlier by `ModelMeshBaker`: reset/freeze mirrored geometry to a positive transform before export instead of relying on the baker to flip normals and winding.
 
+## Mounted riders, IK and steering
+
+A vehicle or mount description declares where another critter's live model may sit and which of the rider's limbs it
+pulls; the rider's own description declares its limbs. The engine composes both models in one atlas frame with one
+shadow, so the rider occludes and is occluded per pixel instead of being sorted as a separate sprite.
+
+```text
+# Vehicle
+Seat Seat
+SeatIk Seat HandL Grip_L
+SeatIk Seat HandR Grip_R
+SteerBone Steer Z 30
+
+# Rider body
+IkChain HandL L_UpperArm L_Forearm L_Hand
+IkChain HandR R_UpperArm R_Forearm R_Hand
+```
+
+- `Seat <bone>` declares a seat. The rider's model root is placed on the seat bone, so the seat bone carries the full
+  root orientation the rider expects (a Z-up source exported with a Y-up root compensates that rotation on the seat).
+- `SeatIk <seat> <chain> <target>` pulls the rider's chain of that name to the target bone after the rider's pose is
+  evaluated. The end bone origin reaches the target; the bend plane and elbow side come from the evaluated pose; an
+  out-of-reach target stretches the limb toward it. A rider that does not declare the chain keeps its animated limb.
+- `IkChain <name> <start> <mid> <end>` names a two-bone limb; the bones must descend from start to mid to end.
+- `SteerBone <bone> <axis> <max-degrees>` turns a bone about its own axis by the model's steering angle, clamped to the
+  bone's limit. The steering angle follows the heading the model still has to turn toward its movement direction:
+  it rises within a few hundredths of a second while the turn grows and settles over about a third of a second. At
+  most six steer bones per model; a steer bone cannot be the `RotationBone`.
+
+Client scripts mount and unmount riders with `Critter.MountCritter(rider, seatBone)` and
+`Critter.UnmountCritter(rider)`. Only a critter attached to this critter can be mounted; the mount ends by itself when
+the attachment ends or either critter leaves the map. While mounted, the rider's own map sprite is hidden, its
+animation, layers and animation callbacks keep working on the mounted model, and `Critter.GetBonePos` on either
+critter resolves bones in the vehicle's frame. `Critter.IsMounted()` and `Critter.GetSteerAngle()` expose the state.
+Mounting is presentation only: positions, attachment and every server rule stay with the attachment system.
+
 ## Particle attachments
 
 `AttachParticles` is layer-selected:

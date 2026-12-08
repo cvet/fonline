@@ -7,10 +7,20 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2c8911c9405226c93f614452260983d45e5da4ff68e24753b10d44024d834821"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bcb6c258188a838852a13136ba661fd60fbfb9d94c71632e6d82e8710e53cbf7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+### Добавлено
+
+- Посаженные седоки: описание модели объявляет `Seat <bone>` и `SeatIk <seat> <chain> <target>`, тело седока — `IkChain <name> <start> <mid> <end>`, а клиентские скрипты вызывают `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)`, чтобы нарисовать собственную модель прикреплённого криттера на месте в том же кадре атласа и с той же тенью. Седок сохраняет анимацию, слои и колбэки; перечисленные конечности сгибаются к целям места двухкостным IK из ozz. `Critter.IsMounted()` сообщает состояние. Посадка кончается вместе с прикреплением.
+- `SteerBone <bone> <axis> <max-degrees>` поворачивает до шести костей вокруг собственной оси на угол руления, выведенный из курса, который модели ещё нужно довернуть; `Critter.GetSteerAngle()` сообщает его. `ModelAnimationRuntimePose` получает процедурные повороты в пространстве сустава, `SolveTwoBoneIk` и предел в восемь процедурных поворотов.
+
+### Миграция
+
+- Описания моделей `LFMODINF` переходят на схему 6, маркер совместимости — на 0.0.97: пересоберите бейкер и runtime вместе и принудительно перезапеките все описания моделей. Правки существующих описаний не нужны; файлы схемы 5 отклоняются с `Unsupported baked model description schema`.
+- `Critter.GetBonePos` у модели, нарисованной внутри другой модели, проецирует через рисующий корень; смысл существующих вызовов не меняется, потому что так вложены только посаженные модели.
 
 ## Current - 2026-12-08
 
