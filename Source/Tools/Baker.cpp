@@ -31,6 +31,7 @@
 #include "RawCopyBaker.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
+#include "SpriteGeometryBaker.h"
 #include "TextBaker.h"
 
 FO_BEGIN_NAMESPACE
@@ -130,6 +131,9 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
     }
     if (vec_exists(request_bakers, ImageBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<ImageBaker>(ctx));
+    }
+    if (vec_exists(request_bakers, SpriteGeometryBaker::NAME)) {
+        bakers.emplace_back(safe_alloc::make_unique<SpriteGeometryBaker>(ctx));
     }
     if (vec_exists(request_bakers, AudioBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<AudioBaker>(ctx));

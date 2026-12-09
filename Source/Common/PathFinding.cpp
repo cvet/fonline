@@ -88,7 +88,7 @@ public:
     explicit PathSearch(const FindPathInput& input);
 
     [[nodiscard]] auto GetGoal() const -> mpos { return _goal; }
-    [[nodiscard]] auto IsLineHexBlocked(mpos hex, mdir dir) -> bool;
+    [[nodiscard]] auto GetEntryPrice(mpos hex, mdir dir) -> optional<int64_t>;
 
     auto Run() -> FindPathOutput::ResultType;
     auto Backtrack(vector<mdir>& raw_steps) -> bool;
@@ -291,7 +291,25 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
 
     // Compile steps with control points
     if (input.FreeMovement) {
+        // What the search paid to enter each hex of its route: a straightened stretch may not cost more than the route
+        // it replaces, or a short line through a critter would undo the detour the search went to
+        vector<int64_t> raw_prices_sum {};
+        raw_prices_sum.reserve(raw_steps.size() + 1);
+        raw_prices_sum.emplace_back(0);
+
+        mpos raw_hex {input.FromHex};
+
+        for (mdir raw_dir : raw_steps) {
+            GeometryHelper::MoveHexByDir(raw_hex, raw_dir, map_size);
+
+            auto raw_price {search.GetEntryPrice(raw_hex, raw_dir)};
+            FO_VERIFY_AND_THROW(raw_price.has_value(), "Pathfinding route enters a blocked hex", raw_hex, raw_dir);
+
+            raw_prices_sum.emplace_back(raw_prices_sum.back() + raw_price.value());
+        }
+
         mpos trace_hex {input.FromHex};
+        size_t trace_index {0};
 
         while (true) {
             mpos trace_hex2 {to_hex};
@@ -300,6 +318,7 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
                 LineTracer tracer {trace_hex, trace_hex2, 0.0f, map_size};
                 mpos next_hex {trace_hex};
                 small_vector<mdir, 64> direct_steps {};
+                int64_t line_price {0};
                 bool failed {false};
 
                 while (true) {
@@ -316,10 +335,20 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
                         break;
                     }
 
-                    if (search.IsLineHexBlocked(next_hex, dir.value())) {
+                    auto price {search.GetEntryPrice(next_hex, dir.value())};
+
+                    if (!price.has_value()) {
                         failed = true;
                         break;
                     }
+
+                    line_price += price.value();
+                }
+
+                // The last hex of the line is a hex of the route, entered at the price the route paid for it
+                if (!failed && numeric_cast<size_t>(i) > trace_index) {
+                    int64_t last_price {raw_prices_sum[numeric_cast<size_t>(i) + 1] - raw_prices_sum[numeric_cast<size_t>(i)]};
+                    failed = line_price + last_price > raw_prices_sum[numeric_cast<size_t>(i) + 1] - raw_prices_sum[trace_index];
                 }
 
                 if (failed) {
@@ -335,6 +364,7 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
                 output.ControlSteps.emplace_back(numeric_cast<uint16_t>(output.Steps.size()));
 
                 trace_hex = trace_hex2;
+                trace_index = numeric_cast<size_t>(i) + 1;
                 break;
             }
 
@@ -747,10 +777,16 @@ auto PathSearch::Backtrack(vector<mdir>& raw_steps) -> bool
     return true;
 }
 
-// A straightened stretch may cross any hex the mover could enter from that side, reached by the search or not
-auto PathSearch::IsLineHexBlocked(mpos hex, mdir dir) -> bool
+// What entering a hex from that side costs a straightened stretch, reached by the search or not; nothing when the mover cannot enter
+auto PathSearch::GetEntryPrice(mpos hex, mdir dir) -> optional<int64_t>
 {
-    return CheckEntry(hex, dir) == HexBlockResult::Blocked;
+    HexBlockResult block {CheckEntry(hex, dir)};
+
+    if (block == HexBlockResult::Blocked) {
+        return std::nullopt;
+    }
+
+    return GetEntryCost(*_input, block);
 }
 
 auto PathSearch::GetDeviation(mpos hex) const -> int64_t

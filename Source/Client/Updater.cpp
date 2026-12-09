@@ -107,7 +107,7 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _gameTime(settings),
     _effectMngr(settings, make_ptr(&_resources), window->GetRender()),
     _sprMngr(settings, window, make_ptr(&_gameTime), make_ptr(&_effectMngr), make_ptr(&_hashStorage)),
-    _resMngr(make_ptr(&_resources), make_ptr(&_sprMngr)),
+    _resMngr(make_ptr(&_resources), make_ptr(&_sprMngr), nullptr),
     _fontMngr(make_ptr(&_sprMngr), make_ptr(&_resMngr))
 {
     FO_TRACE_ZONE(Engine);

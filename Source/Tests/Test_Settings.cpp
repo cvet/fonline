@@ -213,6 +213,20 @@ TEST_CASE("CommandLineArgsSettingLookup")
 
 TEST_CASE("Settings")
 {
+    SECTION("ServerAdmissionDefaultsBoundUnauthenticatedSessions")
+    {
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+
+        CHECK(settings.ServerNetwork.InactivityDisconnectTime == 60000);
+        CHECK(settings.ServerNetwork.HandshakeTimeout == 15000);
+        CHECK(settings.ServerNetwork.LoginTimeout == 300000);
+        CHECK(settings.ServerNetwork.MaxConnections == 1000);
+        CHECK(settings.ServerNetwork.MaxPreLoginConnections == 100);
+        CHECK(settings.ServerNetwork.MaxPlayers == 900);
+        CHECK(settings.ServerNetwork.NewConnectionRatePerSec == 20);
+    }
+
     SECTION("ProjectDayCurvesAreNotEngineSettings")
     {
         GlobalSettings settings {false};
@@ -530,19 +544,26 @@ TEST_CASE("Settings")
         char arg2[] {"super-secret-value"};
         char arg3[] {"--Common.GameName"};
         char arg4[] {"RedactionProbe"};
-        char* argv[] {arg0, arg1, arg2, arg3, arg4};
+        char arg5[] {"--Common.SecretSettingTokens"};
+        char arg6[] {"custom-only"};
+        char arg7[] {"--Server.DbStorage"};
+        char arg8[] {"Mongo mongodb://user:database-password-canary@database.invalid/test World"};
+        char* argv[] {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8};
 
-        settings.ApplyCommandLine(CommandLineArgs {5, argv});
+        settings.ApplyCommandLine(CommandLineArgs {9, argv});
 
-        // A name matching a secret token (Common.SecretSettingTokens, default includes "token") is masked;
-        // the credential value itself must never reach the log
+        // Token matches and the fixed DbStorage classification are masked even when this pass replaces the list
         CHECK(captured.find("Set Probe.AccessToken to ***") != string::npos);
+        CHECK(captured.find("Set Server.DbStorage to ***") != string::npos);
         CHECK(captured.find("super-secret-value") == string::npos);
+        CHECK(captured.find("database-password-canary") == string::npos);
 
-        // A non-secret name is logged verbatim, and both values are still applied
+        // Non-secret values are logged verbatim, while every override is still applied
         CHECK(captured.find("Set Common.GameName to RedactionProbe") != string::npos);
         CHECK(settings.GetCustomSetting("Probe.AccessToken") == "super-secret-value");
         CHECK(settings.Common.GameName == "RedactionProbe");
+        CHECK(settings.Common.SecretSettingTokens == vector<string> {"custom-only"});
+        CHECK(settings.Server.DbStorage == arg8);
     }
 
     SECTION("ApplyCommandLineAppendAccumulatesPerCall")
@@ -1858,7 +1879,7 @@ TEST_CASE("EngineSettingsChanges")
         right.SetSettingValue("Common.SecretSettingTokens", "custom tokens");
         CHECK(left.HasEngineSettingsChanges(right));
 
-        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey");
+        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey dbstorage");
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
         right.SetSettingValue("Common.GameName", "OtherGame");

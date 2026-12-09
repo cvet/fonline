@@ -280,6 +280,9 @@ void Player::Send_LoginSuccess()
 
     scoped_lock conn_lock {_connectionLock};
 
+    // The updater-only queue ceiling ends before authenticated player state is written
+    _connection->ClearUpdateOutputLimit();
+
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::LoginSuccess};
 
     NoteOutboundRefs(*out_buf, refs);
@@ -704,6 +707,7 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddItemOnMap};
 
     out_buf->Write(item->GetHex());
+    out_buf->Write(item->GetDir());
     SendItem(*out_buf, item, false, false, true);
 }
 
@@ -852,19 +856,13 @@ void Player::Send_InitData(const_span<uint8_t> update_desc)
     out_buf->Write(_engine->GameTime.GetSynchronizedTime());
 }
 
-void Player::Send_UpdateFileData(const_span<uint8_t> update_data)
+auto Player::Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool
 {
     FO_VALIDATE_ENTITY(NONE);
 
     scoped_lock conn_lock {_connectionLock};
 
-    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::UpdateFileData};
-
-    out_buf->Write(numeric_cast<int32_t>(update_data.size()));
-
-    if (!update_data.empty()) {
-        out_buf->Push(update_data);
-    }
+    return _connection->QueueUpdateFileData(update_data, max_portion_size);
 }
 
 void Player::Send_ViewMap()

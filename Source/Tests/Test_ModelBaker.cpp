@@ -1929,6 +1929,48 @@ TEST_CASE("ModelInfoBakerValidations")
         CHECK_THROWS_AS(cached.BakeFiles(rig.GetAllSourceFiles(), "Critters/Test.fo3d"), ModelInfoBakerException);
     }
 
+    SECTION("Saves steer bones with their axis and limit")
+    {
+        TestRig rig {};
+        AddModelInfoMetadata(rig);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 0 1 ModelFile Idle\nSteerBone Hand -Y 35\n", 7);
+        AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
+        rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
+
+        CHECK_NOTHROW(BakeModelInfoFiles(rig));
+        REQUIRE(rig.Outputs.count("Critters/Test.fo3d") == 1);
+    }
+
+    SECTION("Rejects invalid mounting and steering tokens")
+    {
+        array<pair<string_view, string_view>, 11> cases {{
+            {"IkChain HandL Body Hand Hand\n", "three distinct bones"},
+            {"IkChain HandL Body Hand Missing\n", "Bone for token not found"},
+            {"SeatIk Body HandL Hand\n", "undeclared seat"},
+            {"Seat Missing\n", "Bone for token not found"},
+            {"Seat Hand\nSeat Hand\n", "Seat is declared twice"},
+            {"Seat Hand\nSeatIk Hand HandL Body\nSeatIk Hand HandL Hand\n", "declared twice for one chain"},
+            {"SteerBone Hand W 30\n", "Invalid axis"},
+            {"SteerBone Hand Z 0\n", "maximum angle"},
+            {"SteerBone Hand Z 91\n", "maximum angle"},
+            {"SteerBone Hand Z 30\nSteerBone Hand X 30\n", "Steer bone is declared twice"},
+            {"RotationBone Hand\nSteerBone Hand Z 30\n", "cannot also be the rotation bone"},
+        }};
+
+        for (const auto& [description, message] : cases) {
+            CAPTURE(description);
+
+            TestRig rig {};
+            AddModelInfoMetadata(rig);
+            rig.AddSourceFile("Critters/Test.fo3d", strex("Model Body.fbx\nAnim 0 1 ModelFile Idle\n{}", description).str(), 7);
+            AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
+            rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
+
+            // Parse errors keep their own message; validation errors reach the caller through the aggregated bake error
+            CHECK_THROWS_WITH(BakeModelInfoFiles(rig), Catch::Matchers::ContainsSubstring(std::string(message)) || Catch::Matchers::ContainsSubstring("Errors during model description baking"));
+        }
+    }
+
     SECTION("Rejects model meshes without draw bones")
     {
         TestRig rig {};
@@ -2604,6 +2646,8 @@ AnimSpeed 0 1 2
 AnimLayerValue 0 1 2 7
 StateAnimEqual 0 0
 ActionAnimEqual 1 1
+Seat Body
+SeatIk Body HandL Body
 Layer 1 Value 2 Root Link Body
 Layer 2 Value 3 AttachParticles Particles/Test.fope Link Body
 Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Body
@@ -2713,6 +2757,15 @@ Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Bod
         REQUIRE(reader.read<uint32_t>() == 1);
         CHECK(reader.read<int32_t>() == 1);
         CHECK(reader.read<int32_t>() == 1);
+
+        REQUIRE(reader.read<uint32_t>() == 0);
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ReadSavedModelInfoString(reader) == "Body");
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ReadSavedModelInfoString(reader) == "Body");
+        CHECK(ReadSavedModelInfoString(reader) == "HandL");
+        CHECK(ReadSavedModelInfoString(reader) == "Body");
+        REQUIRE(reader.read<uint32_t>() == 0);
 
         uint64_t animation_rig_data_size {reader.read<uint64_t>()};
         REQUIRE(animation_rig_data_size != 0);

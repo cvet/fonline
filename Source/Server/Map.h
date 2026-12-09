@@ -55,7 +55,6 @@ public:
     [[nodiscard]] auto GetItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
     [[nodiscard]] auto GetItemsInRadius(mpos hex, int32_t radius) -> vector<ptr<Item>>;
     [[nodiscard]] auto GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
-    [[nodiscard]] auto IsValidPlaceForItem(mpos hex, ptr<const ProtoItem> proto_item) const -> bool;
     [[nodiscard]] auto FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe) const -> optional<mpos>;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, CritterFindType find_type) const -> bool;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool;
@@ -107,9 +106,10 @@ public:
     void RefreshAreaSpectators(ptr<const Critter> cr, bool removed = false);
     void RefreshAreaSpectators(ptr<const Item> item, bool removed = false);
     void ValidateCanAddItem(ptr<const Item> item, mpos hex) const;
-    void AddItem(ptr<Item> item, mpos hex, nptr<Critter> dropper);
+    void AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper);
     void SetItem(ptr<Item> item);
     void RemoveItem(ident_t item_id);
+    void RefreshItemFootprint(ptr<Item> item);
     void SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEntity> entity);
     void ChangeViewItem(ptr<Item> item);
     void SetHexManualBlock(mpos hex, bool enable, bool full);
@@ -162,6 +162,8 @@ private:
     auto GetStaticItemHexes(ptr<const StaticItem> item) const -> vector<mpos>;
     auto GetLinkedStaticTriggers(ptr<StaticItem> item) -> vector<ptr<StaticItem>>;
     auto GetLinkedItemTriggers(ptr<Item> item) -> vector<ptr<Item>>;
+    void RegisterItemFootprint(ptr<Item> item);
+    void UnregisterItemFootprint(ptr<Item> item);
     void RecacheHexFlags(ptr<Field> field);
     auto IsMapItemContextChanged(ptr<const Item> item, ident_t map_id, mpos hex) const -> bool;
     auto GetSpectatorAreas() -> vector<pair<refcount_ptr<Player>, shared_ptr<SpectatorArea>>>;

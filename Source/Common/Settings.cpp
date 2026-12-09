@@ -1107,6 +1107,10 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
 
 bool GlobalSettings::IsSecretSettingName(string_view name) const
 {
+    if (name == SettingNames::Server_DbStorage) {
+        return true;
+    }
+
     string lower_name {strex(name).lower().str()};
 
     for (const auto& token : Common.SecretSettingTokens) {

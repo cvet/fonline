@@ -433,12 +433,12 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 8)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2658)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 10)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2698)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2657, "internal": 1},
+            {"experimental": 2697, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -466,9 +466,16 @@ class DocumentationApiModelTests(unittest.TestCase):
             "script.property.Map.ManualScroll",
             "script.property.Map.ManualScrollSpeed",
         }
+        item_anim_ids = {
+            "script.method.client.Item.SetAnimSpeed",
+            "script.method.client.Item.SetAnimWeight",
+        }
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
-                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | {attachment_id, mouse_grab_id}))
+                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
+                            | {attachment_id, mouse_grab_id}))
+        self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
+                            for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
                             for symbol in experimental_symbols if symbol["id"] in view_refresh_ids))
         attachment_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == attachment_id)
@@ -496,7 +503,8 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertIn("whole-process memory contract", allocator_symbol["contract"]["notes"])
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
-                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | {allocator_id, attachment_id, mouse_grab_id}))
+                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
+                            | {allocator_id, attachment_id, mouse_grab_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

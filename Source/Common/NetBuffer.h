@@ -113,6 +113,7 @@ public:
     void NoteText(TextPackKey key);
     void ChangeTexts(shared_ptr<const TextPack> texts);
 
+    void SetMaxBufLen(size_t len) noexcept { _maxBufLen = len; }
     void Push(const_span<uint8_t> buf);
     void Push(nptr<const void> buf, size_t len);
     void DiscardWriteBuf(size_t len);
@@ -148,6 +149,7 @@ public:
     void AbortMsg() noexcept;
 
 private:
+    void ValidateWriteSize(size_t len) const;
     void WriteHashedString(hstring value);
     void FinishMsgLength();
     void PrependTextList(const vector<TextPackKey>& keys);
@@ -156,6 +158,7 @@ private:
 
     bool _msgStarted {};
     size_t _startedBufPos {};
+    size_t _maxBufLen {};
     unique_nptr<NetHashDelivery> _hashDelivery {};
     unique_nptr<NetTextDelivery> _textDelivery {};
 };

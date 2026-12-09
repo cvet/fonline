@@ -116,7 +116,7 @@ auto ItemManager::CreateItem(hstring pid, nptr<const Properties> props) -> ptr<I
     return item;
 }
 
-auto ItemManager::CreateItemOnHex(ptr<Map> map, mpos hex, hstring pid, nptr<const Properties> props) -> ptr<Item>
+auto ItemManager::CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -128,7 +128,7 @@ auto ItemManager::CreateItemOnHex(ptr<Map> map, mpos hex, hstring pid, nptr<cons
     auto item_holder {item.hold_ref()};
     ignore_unused(item_holder);
 
-    map->AddItem(item, hex, nullptr);
+    map->AddItem(item, hex, dir, nullptr);
 
     if (item->IsDestroyed() || map->IsDestroyed()) {
         throw ItemManagerException("Map item add event destroyed the committed entity", pid);
@@ -245,7 +245,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>
     return _engine->CrMngr.AddItemToCritter(to_cr, item, true);
 }
 
-auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex) -> nptr<Item>
+auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -256,7 +256,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex) -> nptr
     ignore_unused(item_holder);
     ignore_unused(to_map_holder);
 
-    if (item->GetOwnership() == ItemOwnership::MapHex && item->GetMapId() == to_map->GetId() && item->GetHex() == to_hex) {
+    if (item->GetOwnership() == ItemOwnership::MapHex && item->GetMapId() == to_map->GetId() && item->GetHex() == to_hex && item->GetDir() == to_dir) {
         return item;
     }
 
@@ -279,7 +279,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex) -> nptr
         return nullptr;
     }
 
-    to_map->AddItem(item, to_hex, dropper);
+    to_map->AddItem(item, to_hex, to_dir, dropper);
 
     if (item->IsDestroyed() || to_map->IsDestroyed()) {
         return nullptr;

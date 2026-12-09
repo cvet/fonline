@@ -92,6 +92,10 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/ModelBounds.h"
     "${FO_ENGINE_ROOT}/Source/Common/AnimationInfo.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/AnimationInfo.h"
+    "${FO_ENGINE_ROOT}/Source/Common/ItemFootprint.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/ItemFootprint.h"
+    "${FO_ENGINE_ROOT}/Source/Common/SpriteGeometry.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/SpriteGeometry.h"
     "${FO_ENGINE_ROOT}/Source/Common/SpriteResource.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/SpriteResource.h"
     "${FO_ENGINE_ROOT}/Source/Common/WebRelated.cpp"
@@ -300,6 +304,8 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/CritterFramesCache.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.h"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.h"
     "${FO_ENGINE_ROOT}/Source/Client/DefaultSprites.cpp"
@@ -363,6 +369,8 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/AudioManager.h"
     "${FO_ENGINE_ROOT}/Source/Client/SparkExtension.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/SparkExtension.h"
+    "${FO_ENGINE_ROOT}/Source/Client/SpriteGeometryOverlay.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/SpriteGeometryOverlay.h"
     "${FO_ENGINE_ROOT}/Source/Client/SpriteManager.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/SpriteManager.h"
     "${FO_ENGINE_ROOT}/Source/Client/TextureAtlas.cpp"
@@ -397,6 +405,10 @@ AppendList(FO_ANIMATION_VIEWER_SOURCE
 AppendList(FO_PARTICLE_VIEWER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.cpp")
+
+AppendList(FO_GEOMETRY_VIEWER_SOURCE
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.cpp")
 
 AppendList(FO_MAPPER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.h"
@@ -467,6 +479,8 @@ AppendList(FO_BAKER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyGraph.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyCache.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyCache.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/SpriteGeometryBaker.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/SpriteGeometryBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/SpriteMeshing.h"
     "${FO_ENGINE_ROOT}/Source/Tools/SpriteMeshing.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/MapBaker.h"
@@ -670,6 +684,8 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerImage.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_StrongType.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_StringUtils.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteGeometry.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteGeometryBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteSheet.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_TextBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_TextPack.cpp"
@@ -714,6 +730,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_LocationAndEntityMgmt.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptRuntime.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptBaker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_GeometryViewer.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Mapper.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_NativeScripting.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"

@@ -577,7 +577,8 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemMultihexLines));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
@@ -2500,12 +2501,15 @@ auto ServerEngine::GetHealthInfo() const -> string
     return buf;
 }
 
-auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, int32_t max_connections, int32_t max_players) noexcept -> bool
+auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, size_t cur_pre_login, int32_t max_connections, int32_t max_players, int32_t max_pre_login) noexcept -> bool
 {
     if (max_connections > 0 && cur_connections >= numeric_cast<size_t>(max_connections)) {
         return false;
     }
     if (max_players > 0 && cur_players >= numeric_cast<size_t>(max_players)) {
+        return false;
+    }
+    if (max_pre_login > 0 && cur_pre_login >= numeric_cast<size_t>(max_pre_login)) {
         return false;
     }
 
@@ -2578,13 +2582,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         {
             scoped_lock locker {_connRateLocker};
 
-            // Bound the per-source map: when it grows large, drop entries whose one-second window has rolled
-            // over (so a spoofed-IP flood cannot turn the rate guard itself into an unbounded-memory vector)
-            if (_connRates.size() > MAX_CONN_RATE_ENTRIES) {
+            // Drop expired buckets before refusing new source identities, so the guard itself remains bounded
+            if (_connRates.size() >= MAX_CONN_RATE_ENTRIES) {
                 std::erase_if(_connRates, [now_sec](const auto& entry) { return entry.second.WindowSec != now_sec; });
             }
 
-            accept_rate = EvaluateConnectionRate(_connRates[source_key], now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            auto source_it {_connRates.find(source_key)};
+
+            if (source_it == _connRates.end() && _connRates.size() >= MAX_CONN_RATE_ENTRIES) {
+                accept_rate = false;
+            }
+            else {
+                if (source_it == _connRates.end()) {
+                    source_it = _connRates.emplace(std::move(source_key), ConnRateState {}).first;
+                }
+
+                accept_rate = EvaluateConnectionRate(source_it->second, now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            }
         }
 
         if (!accept_rate) {
@@ -2594,21 +2608,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         }
     }
 
-    // Population cap: reject when the connection or player ceiling is reached, before creating a player
-    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0) {
+    // Population cap: reject when any connection ceiling is reached, before creating session state
+    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0 || Settings->ServerNetwork.MaxPreLoginConnections > 0) {
         size_t cur_connections {};
         size_t cur_players {};
+        size_t cur_pre_login {};
 
         {
             scoped_lock locker {_notLoggedInPlayersLocker};
 
             cur_players = EntityMngr.GetPlayersCount();
-            cur_connections = _notLoggedInPlayers.size() + cur_players;
+            cur_pre_login = _notLoggedInPlayers.size();
+            cur_connections = cur_pre_login + cur_players;
         }
 
-        if (!ShouldAcceptConnection(cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers)) {
+        if (!ShouldAcceptConnection(cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections)) {
             _rejectedConnections.fetch_add(1, std::memory_order_relaxed);
-            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, max_connections={}, max_players={})", net_connection->GetHost(), cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers);
+            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, pre_login={}, max_connections={}, max_players={}, max_pre_login={})", net_connection->GetHost(), cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections);
             net_connection->Disconnect();
             return;
         }
@@ -2677,7 +2693,15 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
         return;
     }
 
-    if (connection->IsLoginTimedOut(nanotime::now())) {
+    nanotime service_time {nanotime::now()};
+
+    if (connection->IsHandshakeTimedOut(service_time)) {
+        logging::write("Connection handshake timeout from host '{}'", connection->GetHost());
+        connection->HardDisconnect(DisconnectReason::LoginTimeout);
+        return;
+    }
+
+    if (connection->IsLoginTimedOut(service_time)) {
         logging::write("Connection login timeout from host '{}'", connection->GetHost());
         connection->HardDisconnect(DisconnectReason::LoginTimeout);
         return;
@@ -3552,7 +3576,7 @@ void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotim
         texts = FindServerTexts(Settings->Client.Language);
     }
 
-    auto out_buf {connection->WriteBuf()};
+    ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
     out_buf->ChangeTexts(std::move(texts));
 }
 
@@ -3578,7 +3602,7 @@ void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection
 }
 
 // A client reports a hash it could not resolve. Only a hash this connection was sent is answered, so a peer cannot
-// probe the server's strings; every report means a delivery missed its message and is logged
+// probe the server's strings; a report means a delivery missed its message, and the first few of a connection are logged
 void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash)
 {
     FO_TRACE_ZONE(Network);
@@ -3587,11 +3611,14 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
         return;
     }
 
+    // A peer chooses what it reports, so one connection may write only a few report warnings
+    bool log_allowed {connection->TryRegisterHashReportLog()};
+
     if (!connection->IsHashKnownByPeer(hash)) {
         constexpr size_t max_logged_hashes {1000};
         bool log_report {};
 
-        {
+        if (log_allowed) {
             scoped_lock locker {_reportedHashesLocker};
 
             log_report = _loggedUnsentHashes.size() < max_logged_hashes && _loggedUnsentHashes.emplace(hash).second;
@@ -3605,13 +3632,16 @@ void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, 
     }
 
     hstring hstr {Hashes.resolve_hash(hash)};
-    logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
+
+    if (log_allowed) {
+        logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
+    }
 
     if (connection->IsHardDisconnected()) {
         return;
     }
 
-    auto out_buf {connection->WriteMsg(NetMessage::HashList)};
+    ServerConnection::OutBufAccessor out_buf {connection, NetMessage::HashList};
     out_buf->Write(numeric_cast<uint32_t>(1));
     out_buf->Write(string(hstr.as_str()));
 }
@@ -5164,18 +5194,21 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
-void ServerEngine::OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop)
+void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop)
 {
+    // PicMap, MultihexLines
     ignore_unused(prop);
 
     auto item {entity.dyn_cast<Item>()};
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
-        auto map_holder {require_refcount_ptr(item->GetParent<Map>())};
-        ignore_unused(map_holder);
+        auto map {require_refcount_ptr(item->GetParent<Map>())};
 
-        throw NotImplementedException(FO_LINE_STR);
+        // Map teardown removes its items together with their footprint, so there is nothing to register again
+        if (!map->IsDestroying()) {
+            map->RefreshItemFootprint(item);
+        }
     }
 }
 

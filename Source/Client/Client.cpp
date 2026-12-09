@@ -76,7 +76,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), [&] { RegisterClientMetadata(this, &resources); }),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -260,7 +260,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), mapper_registrar),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -1830,6 +1830,7 @@ void ClientEngine::Net_OnAddItemOnMap()
     FO_TRACE_ZONE(Entity);
 
     auto hex {_conn.InBuf->Read<mpos>()};
+    auto dir {_conn.InBuf->Read<mdir>()};
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
@@ -1845,7 +1846,7 @@ void ClientEngine::Net_OnAddItemOnMap()
 
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
-    auto item {map->AddReceivedItem(item_id, item_pid, hex, _tempPropertiesData, _mapLoaded)};
+    auto item {map->AddReceivedItem(item_id, item_pid, hex, dir, _tempPropertiesData, _mapLoaded)};
 
     ReceiveCustomEntities(item);
 
@@ -2485,7 +2486,25 @@ void ClientEngine::UnregisterEntity(ptr<ClientEntity> entity)
 
 auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 {
-    if (auto it {_ifaceAnimationsCache.find({name, atlas_type})}; it != _ifaceAnimationsCache.end()) {
+    return AnimLoadResolved(name, atlas_type, mdir {}, -1, ipos32 {});
+}
+
+auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t
+{
+    nptr<const SpriteGeometry> geometry {GetSpriteGeometry(name)};
+
+    if (!geometry) {
+        return AnimLoadResolved(name, atlas_type, dir, -1, ipos32 {});
+    }
+
+    size_t angle_index {SpriteGeometryHelper::ResolveAngleIndex(*geometry, dir)};
+
+    return AnimLoadResolved(name, atlas_type, dir, numeric_cast<int32_t>(angle_index), geometry->Angles[angle_index].ScreenShift);
+}
+
+auto ClientEngine::AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t
+{
+    if (auto it {_ifaceAnimationsCache.find({name, atlas_type, direction})}; it != _ifaceAnimationsCache.end()) {
         auto& cached_anim {it->second};
 
         cached_anim->Anim->PlayDefault();
@@ -2496,7 +2515,7 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
         return _ifaceAnimCounter;
     }
 
-    auto anim {ResMngr.LoadSprite(name, atlas_type)};
+    auto anim {ResMngr.LoadSprite(name, atlas_type, dir)};
 
     if (!anim) {
         return 0;
@@ -2508,6 +2527,8 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 
     iface_anim->Name = name;
     iface_anim->Atlas = atlas_type;
+    iface_anim->Direction = direction;
+    iface_anim->ScreenShift = screen_shift;
     iface_anim->Anim = anim;
 
     _ifaceAnimations.emplace(++_ifaceAnimCounter, std::move(iface_anim));
@@ -2535,7 +2556,7 @@ void ClientEngine::AnimFree(uint32_t anim_id)
         iface_anim->Anim->Stop();
 
         if (iface_anim->Name) {
-            _ifaceAnimationsCache.emplace(pair {iface_anim->Name, iface_anim->Atlas}, std::move(iface_anim));
+            _ifaceAnimationsCache.emplace(tuple {iface_anim->Name, iface_anim->Atlas, iface_anim->Direction}, std::move(iface_anim));
         }
     }
 }
@@ -2551,6 +2572,15 @@ auto ClientEngine::AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>
     }
 
     return nullptr;
+}
+
+auto ClientEngine::AnimGetScreenShift(uint32_t anim_id) const -> ipos32
+{
+    if (auto it {_ifaceAnimations.find(anim_id)}; it != _ifaceAnimations.end()) {
+        return it->second->ScreenShift;
+    }
+
+    return ipos32 {};
 }
 
 void ClientEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)
@@ -2748,7 +2778,11 @@ void ClientEngine::OnSetCritterHideSprite(ptr<Entity> entity, ptr<const Property
     ignore_unused(prop);
 
     if (auto cr {entity.dyn_cast<CritterHexView>()}) {
+#if FO_ENABLE_3D
+        cr->SetSpriteVisiblity(!cr->GetHideSprite() && !cr->IsMounted());
+#else
         cr->SetSpriteVisiblity(!cr->GetHideSprite());
+#endif
     }
 }
 
@@ -2853,6 +2887,9 @@ void ClientEngine::OnSetItemPicMap(ptr<Entity> entity, ptr<const Property> prop)
 
     if (auto item {entity.dyn_cast<ItemHexView>()}) {
         item->RefreshAnim();
+
+        // The sprite geometry selects the footprint, so the field entries are built again
+        item->GetMap()->RefreshItem(item);
     }
 }
 

@@ -19,6 +19,8 @@ FO_DECLARE_EXCEPTION(ResourceBakingException);
 inline constexpr string_view BAKER_CACHE_DIR {".baker-cache"};
 inline constexpr string_view REPORT_FILE_SUFFIX {".report.json"};
 inline constexpr uint64_t ALWAYS_STALE_INPUT_WRITE_TIME {std::numeric_limits<uint64_t>::max()};
+// Zero marks an output without a write time, so an output with no source inputs registers the earliest valid one
+inline constexpr uint64_t NO_SOURCES_INPUT_WRITE_TIME {1};
 
 class Properties;
 class ScriptSystem;

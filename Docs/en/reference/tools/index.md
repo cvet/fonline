@@ -31,10 +31,14 @@ tool. Together these paths contain:
 - `Source/Tools/*Baker.cpp`
 - `Source/Tools/Mapper.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/AnimationViewer.h`
 - `Source/Tools/AnimationViewer.cpp`
 - `Source/Tools/ParticleViewer.h`
 - `Source/Tools/ParticleViewer.cpp`
+- `Source/Tools/GeometryViewer.h`
+- `Source/Tools/GeometryViewer.cpp`
 - `Source/Tools/SparkParticleEditor.h`
 - `Source/Tools/SparkParticleEditor.cpp`
 - `Source/Applications/BakerApp.cpp`
@@ -42,6 +46,7 @@ tool. Together these paths contain:
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/AnimationViewerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/TestingApp.cpp`
 - `BuildTools/EffekseerEditor/build.ps1`
 - `BuildTools/buildtools.py`
@@ -103,6 +108,7 @@ Built-in baker implementations:
 - `Source/Tools/RawCopyBaker.*` — copies selected resources without transformation.
 - `Source/Tools/AudioBaker.*` — validates Ogg/Vorbis and converts supported WAV inputs to the common runtime Vorbis payload while preserving authored paths.
 - `Source/Tools/ImageBaker.*` — imports image/sprite/frame formats including classic Fallout-family formats and PNG/TGA.
+- `Source/Tools/SpriteGeometryBaker.*` — bakes the `GeometryBox` and `[DirAngle N]` sprite geometry of `.fofrm` files into per-angle footprints and vertical strips; see [Image Format](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` — bakes shader/effect sources and shader stages.
 - `Source/Tools/ParticleBaker.*` — converts native SPARK `.spark` XML to
   memory-loadable `.spk` and compiles Effekseer `.efkproj` XML to validated raw
@@ -138,6 +144,7 @@ fullscreen/embedded presentation, separate sound, and visible validation.
 ### Mapper
 
 `Source/Tools/Mapper.h` / `.cpp` implement `MapperEngine`, a mapper-specific client-like runtime for editing maps and map entities. It derives through the client/view side of the engine, registers mapper metadata, sets up sprite factories, processes input, draws map/editor UI frames, loads/saves maps, and exposes mapper automation helpers to scripts.
+`Source/Client/SpriteGeometryOverlay.h` / `.cpp` (client library) build the screen-space primitives, labels, warnings and inspector rows of the sprite-geometry layers without drawing anything; `MapperEngine` draws them. The builders of a picture angle and of a prototype need no item and no map.
 
 Main areas inside `Mapper.cpp` include:
 
@@ -153,10 +160,10 @@ history, save discipline, and failure diagnosis. See
 [Mapper Tools](../../how-to/tools/mapper.md) for lifecycle, extension points, and
 automation/headless-render workflows.
 
-### Standalone animation and particle viewers
+### Standalone animation, particle, and geometry viewers
 
-`Source/Applications/AnimationViewerApp.cpp` and
-`ParticleViewerApp.cpp` are focused client-content hosts created alongside
+`Source/Applications/AnimationViewerApp.cpp`,
+`ParticleViewerApp.cpp`, and `GeometryViewerApp.cpp` are focused client-content hosts created alongside
 Mapper when `FO_BUILD_MAPPER` is enabled. They construct the client-side
 resource services but skip networking, login, maps, and the normal client main
 loop. Each application opens one full-viewport tool window, advances the
@@ -171,14 +178,22 @@ model layers, and one-shot/idle transitions at game size.
 and exposes deterministic seed, direction, scale, prewarm, root, and draw-frame
 inspection. It is a viewer only; edit `.spark` in Mapper and `.efkproj` in the
 Effekseer Editor.
+`GeometryViewer` (`Source/Tools/GeometryViewer.*`) lists the pictures with
+sprite geometry and the item prototypes that use them, and draws the box, the
+footprint hexes with their coverage, the strips, and the warnings of every angle
+through the `SpriteGeometryOverlay` builders that Mapper shares. A try-on mode
+recomputes the angles for another box and coverage threshold with the baker
+algorithm, shows the footprint diff, and prints the `GeometryBox` line; it writes no
+file. Mapper hosts the same window and hands a palette prototype or a selected
+item over to it.
 
 Use [Viewer Tools](../../how-to/tools/animation-particle-viewers.md) for the exact build/launch commands,
-AnimationViewer and ParticleViewer controls, persisted settings, review
+AnimationViewer, ParticleViewer, and GeometryViewer controls, persisted settings, review
 workflows, failure diagnosis, and screenshot provenance. The current Engine
 has no generic Editor or AssetExplorer application.
 
-The package interface has explicit `AnimationViewer` and `ParticleViewer`
-binary roles for native Windows/Linux developer artifacts. Both are
+The package interface has explicit `AnimationViewer`, `ParticleViewer`, and
+`GeometryViewer` binary roles for native Windows/Linux developer artifacts. All are
 resource-less package targets (`NoRes`); provide their normal configured data
 sources or an embedding-project developer bundle when running them. There is no
 generic `Editor` package role.
@@ -292,9 +307,11 @@ Mapper UI behavior is less directly covered by focused unit tests. Validate thos
 - Particle editor boundary and preview: `Source/Tools/ParticleEditor.*`; Mapper only invokes its neutral lifecycle and drawing hooks.
 - SPARK particle editor implementation: `Source/Tools/SparkParticleEditor.*`, composed behind the neutral particle-editor boundary.
 - Effekseer authoring-tool build/staging and optional generic package include: `BuildTools/buildtools.py`, `BuildTools/EffekseerEditor/build.ps1`, `ThirdParty/Effekseer/Dev/Editor/`, and [BuildTools Pipeline](../cmake-and-buildtools/pipeline.md).
-- Standalone animation/particle viewer shells: `Source/Tools/AnimationViewer.*`,
-  `Source/Tools/ParticleViewer.*`, `Source/Applications/AnimationViewerApp.cpp`,
-  `Source/Applications/ParticleViewerApp.cpp`, and
+- Standalone animation/particle/geometry viewer shells: `Source/Tools/AnimationViewer.*`,
+  `Source/Tools/ParticleViewer.*`, `Source/Tools/GeometryViewer.*`,
+  `Source/Applications/AnimationViewerApp.cpp`,
+  `Source/Applications/ParticleViewerApp.cpp`,
+  `Source/Applications/GeometryViewerApp.cpp`, and
   [Viewer Tools](../../how-to/tools/animation-particle-viewers.md).
 - Particle source formats, baking, and runtime factories:
   `Source/Tools/ParticleEditor.*`, [Particle Format And Runtime](../../how-to/content/particle-format.md).

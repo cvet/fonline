@@ -70,7 +70,6 @@ private:
 
     void LoadSettings();
     void SelectCritter(hstring proto_id);
-    void CollectModelLayers(ptr<const ProtoCritter> proto);
     void ApplyDir();
     void CollectAnimations();
     void PlayAnimation(const AnimationEntry& entry, bool looped, bool instant = false);

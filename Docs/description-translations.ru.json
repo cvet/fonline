@@ -1067,8 +1067,8 @@
           "translation": "Вход был отменён после ошибки на стороне сервера."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.LoginTimeout/description": {
-          "source_sha256": "3d8aa070dceee9b2e70958e8c791569fc9d6541335d94a0e41d0a7fa301adcd8",
-          "translation": "Соединение до входа не продвинулось до истечения настроенного срока входа."
+          "source_sha256": "dcfaa0db4f9e6c008d10857e2d3951f70c5286942829c6fd664bbf426e5a246a",
+          "translation": "Соединение до входа превысило срок рукопожатия или срок входа."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.None/description": {
           "source_sha256": "3e69cdc59a58ca9a42e771e761bb1a070fabcacb83d764ff10eddfa71598f3c0",
@@ -2870,6 +2870,10 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
+        "/symbols/@id=script.enum-value.ItemProperty.Dir/description": {
+          "source_sha256": "0fa3a6185b75c00822d3ae26392f405aa0d61b7f760ed2a2259568bbf72b5848",
+          "translation": "Угол поворота предмета на карте; геометрия спрайта сводит его к ближайшему заданному углу."
+        },
         "/symbols/@id=script.enum-value.ItemProperty.DisableEgg/description": {
           "source_sha256": "166fd72b77aab431e0f9a90190521321c69a4cc47972ada45f5515f2eaef9ff6",
           "translation": "Отключает обработку прозрачности переднего плана для спрайта предмета на карте."
@@ -4602,6 +4606,10 @@
           "source_sha256": "ffdcebec8a9f5ba7b2ef42622a834a48fbc91110e71ba1b579e29a6e03341188",
           "translation": "Возвращает текущее отображаемое смещение спрайта существа на карте в пикселях; выбрасывает исключение, если существо не находится на загруженной карте."
         },
+        "/symbols/@id=script.method.client.Critter.GetSteerAngle/description": {
+          "source_sha256": "8299a3a560716d1e45b4170848deb4c3ea8779426a2d0c6873ec3207fe3cdf22",
+          "translation": "Возвращает текущий процедурный угол руления модели этого криттера в градусах; ноль для 2D-криттера или модели без костей руления"
+        },
         "/symbols/@id=script.method.client.Critter.GetTextPos/description": {
           "source_sha256": "748a568786ea2931caf8cca21c4a6387d309ee96456df44cdcf0e514b627cda5",
           "translation": "Записывает экранную позицию текста имени над корректным спрайтом карты и возвращает true либо false при отсутствии корректного спрайта; выбрасывает исключение для существа вне карты."
@@ -4630,6 +4638,10 @@
           "source_sha256": "1e94dc506edca8e2d1c8763e7853b28637e1f8072686f8c8e84718d7327d2499",
           "translation": "Сообщает, использует ли существо на карте загруженную 3D-модель; возвращает false при отключенной поддержке 3D и выбрасывает исключение, если существо не находится на загруженной карте."
         },
+        "/symbols/@id=script.method.client.Critter.IsMounted/description": {
+          "source_sha256": "454a16f4bb29703c6396d3caf41af2b7e5b484fd6907325cec7e2b9a0130afd9",
+          "translation": "Сообщает, рисуется ли модель этого криттера на месте модели другого криттера"
+        },
         "/symbols/@id=script.method.client.Critter.IsMoving/description": {
           "source_sha256": "02f7bdc3ab0d3dd4dafe2c913d089b72f8ea06bd80b087204c0023694ef8be5e",
           "translation": "Сообщает, выполняется ли клиентское перемещение существа на карте; выбрасывает исключение, если существо не находится на загруженной карте."
@@ -4645,6 +4657,10 @@
         "/symbols/@id=script.method.client.Critter.IsVisible/description": {
           "source_sha256": "c7d0f05710b3c2d56321aa87847c9ca60e5c24d36ff55671ecef6c0a79b2bb5d",
           "translation": "Возвращает, участвует ли сейчас спрайт существа на карте в отрисовке; выбрасывает исключение, если существо не находится на загруженной карте."
+        },
+        "/symbols/@id=script.method.client.Critter.MountCritter/description": {
+          "source_sha256": "bf699922ce103be5dc5a76fd99e701ab91293e982832b30734f454a896feb8b6",
+          "translation": "Рисует собственную модель прикреплённого криттера на объявленной кости места модели этого криттера, пока длится прикрепление.\nБросает исключение для криттера вне карты, без 3D-модели, не прикреплённого к этому криттеру, или для необъявленного места"
         },
         "/symbols/@id=script.method.client.Critter.MoveItemLocally/description": {
           "source_sha256": "ae8f6a405608e2df8ed2d437b3b03c2e77bfb972cfc8bf34671d0f9622bd72ee",
@@ -4685,6 +4701,10 @@
         "/symbols/@id=script.method.client.Critter.StopMove/description": {
           "source_sha256": "824be16c41c9b423790495891e9f6d306d91b6580db59f79e38189543b39ef44",
           "translation": "Останавливает текущее клиентское перемещение существа на карте; выбрасывает исключение, если существо не находится на загруженной карте."
+        },
+        "/symbols/@id=script.method.client.Critter.UnmountCritter/description": {
+          "source_sha256": "45eebb06f5362d77de730288f436314553119ca486b218ac59ab3cb52d8e0a86",
+          "translation": "Возвращает криттеру, посаженному на этого криттера, его собственную модель; ничего не делает, если он посажен не сюда"
         },
         "/symbols/@id=script.method.client.Entity.CountTimeEvent%233032339c32e34b9d/description": {
           "source_sha256": "356cb69f440e68c4cc103e016c616bac260f40911423bd001852f614e957f5c4",
@@ -4986,6 +5006,38 @@
           "source_sha256": "890f6d6ad823ae04f1e153504445a4f2c4719fce4b9083c23739370878a07267",
           "translation": "Возвращает строку из записи клиентского кеша либо пустую строку, если запись нельзя прочитать."
         },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%232ad3fa9a377abe8d/description": {
+          "source_sha256": "b420548bad481e8d6bbcd7e845e80fc34ad6313fc58573bf2b272ce9a8be7817",
+          "translation": "Возвращает гексовое расстояние между ближайшими гексами следа двух предметов на одной карте и записывает эти гексы; бросает исключение для предметов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%236e309f306e4ac7c8/description": {
+          "source_sha256": "0dfc578199b2a660db1c3a5024bc9f438f6db7a2817eb6a9421781c105f7331a",
+          "translation": "Возвращает гексовое расстояние от существа до ближайшего гекса следа предмета на той же карте за вычетом радиуса multihex существа и записывает гексы контакта; бросает исключение для объектов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%2398c2ac8f1ab3150d/description": {
+          "source_sha256": "b357e1e6ad231cfa9e71fae32ad99e5f660c2c20ab7a2fff7e9695989dca3172",
+          "translation": "Возвращает гексовое расстояние между краями двух существ на одной карте за вычетом их multihex-радиусов и записывает гексы их тел, между которыми оно измерено; бросает исключение для существ вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%239f78b19769512f58/description": {
+          "source_sha256": "dc70a77f81e4b0344b401c4c643bafbaead57ff1cd3f1c3829ec4404bb19ce8f",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если предмет вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23a33bac37188e3bd3/description": {
+          "source_sha256": "c8857d72f29f6979a37492144dbc196d511e668514c16d14894a0a38a86af617",
+          "translation": "Возвращает расстояние по гексам от центра гекса карты до края существа на карте после вычитания его multihex-радиуса и записывает гексы контакта; бросает исключение, если существо вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23a64733ea9fc46f23/description": {
+          "source_sha256": "1d6cc36118a4c9028768f61322a4dd6b199676c8d773defd26910e6404e051a5",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета до существа на той же карте за вычетом радиуса multihex существа и записывает гексы контакта; бросает исключение для объектов вне карты или на разных картах."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23decd13316a0758b2/description": {
+          "source_sha256": "1e072109863d31eb32f73e735b33894f1b3fb392290326591d8741c37d0151ec",
+          "translation": "Возвращает расстояние по гексам от края существа на карте до центра гекса его карты после вычитания его multihex-радиуса и записывает гексы контакта; бросает исключение, если существо вне карты или гекс вне карты."
+        },
+        "/symbols/@id=script.method.client.Game.GetContactHexes%23f2af1662187f1e33/description": {
+          "source_sha256": "e45108930dd3da1491a2c1516b8d4a52a6b8d4e302e1269d423f00099f0a9932",
+          "translation": "Возвращает гексовое расстояние от гекса карты до ближайшего гекса следа предмета на карте и записывает гексы контакта; бросает исключение, если предмет вне карты или гекс вне карты."
+        },
         "/symbols/@id=script.method.client.Game.GetCritter/description": {
           "source_sha256": "1a6aa287063455aeca748d0b3d271017216625c0db70dcc0ea3d1eae98d8518e",
           "translation": "Ищет существо по идентификатору на текущей локальной карте либо среди существ глобальной карты, когда локальная карта не загружена; для нуля, отсутствующей или уничтожаемой записи локальной карты возвращает null."
@@ -5011,32 +5063,32 @@
           "translation": "Возвращает размеры рабочего стола в пикселях для дисплея с окном клиента или нулевой размер, если данные недоступны."
         },
         "/symbols/@id=script.method.client.Game.GetDistance%231be05ad1508d9bdf/description": {
-          "source_sha256": "faabb4ebdb0d9b4ba44ab443e96e53a6ba34cb71339da288c1161361f863e2a6",
-          "translation": "Возвращает расстояние по гексам между центрами двух предметов на одной карте; для объектов вне карты или на разных картах выбрасывает исключение."
+          "source_sha256": "b8ec7f0ff78a3c4e095cac9cdd7d649d8f880745eefac4d7a662479b1bea21bc",
+          "translation": "Возвращает гексовое расстояние между ближайшими гексами следа двух предметов на одной карте; бросает исключение для предметов вне карты или на разных картах"
         },
         "/symbols/@id=script.method.client.Game.GetDistance%23200d823fdf545d92/description": {
-          "source_sha256": "1d1b9f50f8397dce536195965e1c8866acd7ef1ec1336ffc061472978d46341f",
-          "translation": "Возвращает расстояние по гексам от центра предмета до края существа на одной карте после вычитания multihex-радиуса существа; для объектов вне карты или на разных картах выбрасывает исключение."
+          "source_sha256": "bf712f68a96c088a852fe44d62a452c38e968247def450daddf174bc2e7e63a2",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета до существа на той же карте за вычетом радиуса multihex существа; бросает исключение для объектов вне карты или на разных картах"
         },
         "/symbols/@id=script.method.client.Game.GetDistance%2333a4d51ef8eece2a/description": {
           "source_sha256": "49c7483ecd9d8a06c04db92a773e4c3b7de32e79196dd2db9c75c56836286268",
           "translation": "Возвращает расстояние по гексам от центра гекса до края существа на карте после вычитания его multihex-радиуса; для существа вне карты выбрасывает исключение."
         },
         "/symbols/@id=script.method.client.Game.GetDistance%233dade8869ec8c0ac/description": {
-          "source_sha256": "53641953d06f93a42f2729739b3b5fda7dfaac8f955eaa0264f9968e54300b4e",
-          "translation": "Возвращает расстояние по гексам от края существа до центра предмета на одной карте после вычитания multihex-радиуса существа; для объектов вне карты или на разных картах выбрасывает исключение."
+          "source_sha256": "8e47738bb406b571d128507b0e8f5f0812fe420747f73f369f726d443120ae24",
+          "translation": "Возвращает гексовое расстояние от существа до ближайшего гекса следа предмета на той же карте за вычетом радиуса multihex существа; бросает исключение для объектов вне карты или на разных картах"
         },
         "/symbols/@id=script.method.client.Game.GetDistance%238298d537bb9c7c37/description": {
-          "source_sha256": "fa31874e04afa6940b4402fbd3596bf5558d4a25f093a638a01c09ef73e74b39",
-          "translation": "Возвращает расстояние по гексам от центра предмета на карте до центра гекса; для предмета вне карты выбрасывает исключение."
+          "source_sha256": "6cfc391fa111eb11de3f780c4711f8286e99ee0275bf151d552080bb3f3b7ce0",
+          "translation": "Возвращает гексовое расстояние от ближайшего гекса следа предмета на карте до гекса; бросает исключение, если предмет вне карты"
         },
         "/symbols/@id=script.method.client.Game.GetDistance%238a80a760debf852d/description": {
           "source_sha256": "3ac45cc7e87cdf504d612c8f7b2c5ffb3d8b6e4cd709080d3a03181f68d8a3e8",
           "translation": "Возвращает расстояние по гексам от края существа на карте до центра гекса после вычитания его multihex-радиуса; для существа вне карты выбрасывает исключение."
         },
         "/symbols/@id=script.method.client.Game.GetDistance%23b273c01749f73e8c/description": {
-          "source_sha256": "d086b8fe28d61596281d86769ba291b95b5ef09b25f7fc3d5adca372d78b12fa",
-          "translation": "Возвращает расстояние по гексам от центра гекса до центра предмета на карте; для предмета вне карты выбрасывает исключение."
+          "source_sha256": "94d554b7750e832607e2f590120ca544dc57dceeb12625d71716f0552ad9888e",
+          "translation": "Возвращает гексовое расстояние от гекса до ближайшего гекса следа предмета на карте; бросает исключение, если предмет вне карты"
         },
         "/symbols/@id=script.method.client.Game.GetDistance%23dacea0c00ba4c5f1/description": {
           "source_sha256": "b7a2629eca0ffd01da26e8aa56a14ccd2d3e32880a38bd7a02c56545731acf61",
@@ -5173,6 +5225,10 @@
         "/symbols/@id=script.method.client.Game.IsVideoPlaying/description": {
           "source_sha256": "799c817ea36342d83f9df6f25cb79c1a78b388807217ae39dbc5d848ff4da961",
           "translation": "Возвращает, активен ли сейчас полноэкранный видеоклип."
+        },
+        "/symbols/@id=script.method.client.Game.LoadMapSprite%2366274bd01954f0c1/description": {
+          "source_sha256": "35ec90f811a9874f9a05bad3a851d4b51a2467984e7b29ed6c025b0da0f85b2f",
+          "translation": "Загружает в атлас спрайтов карты угол геометрии спрайта ресурса картинки карты, обслуживающий направление, запускает его анимацию по умолчанию и возвращает клиентский локальный дескриптор либо ноль, если ресурс не разрешён. Только Map.DrawMapSprite применяет экранный сдвиг этого угла поверх смещения holder, как для размещённого предмета; отрисовка в экранных координатах (Game.DrawSprite, DrawSpritePattern, отрисовка изображений ImGui) рисует спрайт без сдвига, а картинка без геометрии игнорирует направление."
         },
         "/symbols/@id=script.method.client.Game.LoadMapSprite%237a0d7d6483239069/description": {
           "source_sha256": "d140249cd729f2a393eeb975d63b2c1a3dbf265c36063aa5040970a5fca47a34",
@@ -5458,6 +5514,10 @@
           "source_sha256": "dea00c9c304a1a1c8c14875fde4c3ee3e862428e62de3d2f8e486fda72ea30b7",
           "translation": "Возвращает текущую отображаемую прозрачность спрайта предмета на карте или 255 для предмета вне представления карты."
         },
+        "/symbols/@id=script.method.client.Item.GetFootprintHexes/description": {
+          "source_sha256": "e853ca3779a10591ce113c25312627644b2ee511b9155825953da8894cdd4aa2",
+          "translation": "Возвращает гексы, занятые этим предметом карты, основной гекс первым; бросает исключение, если предмет не находится на загруженной карте"
+        },
         "/symbols/@id=script.method.client.Item.GetInnerItems/description": {
           "source_sha256": "8ebb583cd8dd423b09789e24cce67cbaa972b6dae614a95a65a12999ee27b85c",
           "translation": "Возвращает снимок ссылок на непосредственно вложенные в предмет объекты, не разворачивая рекурсивно вложенные контейнеры."
@@ -5506,6 +5566,14 @@
           "source_sha256": "5009598adde02262666632e9706169197e510c0df4ea491159c75bd890990546",
           "translation": "Устанавливает нормализованную фазу воспроизведения анимации спрайта предмета на карте; вне map view ничего не делает"
         },
+        "/symbols/@id=script.method.client.Item.SetAnimSpeed/description": {
+          "source_sha256": "317bae04990bc33df8a68c0f39dc9bb524ca46998ee0ad4839d0001d67f26fb4",
+          "translation": "Задаёт множитель темпа анимации спрайта предмета на карте и сохраняет его при смене картинки; 1 — авторский темп, 0 держит позу; ничего не делает с предметами вне представления карты."
+        },
+        "/symbols/@id=script.method.client.Item.SetAnimWeight/description": {
+          "source_sha256": "b1e477cac9293a957d22dc8164f38da0c9560a03488dbcb7e2e86952c608e633",
+          "translation": "Задаёт долю 0..1 позы скелетной анимации предмета на карте поверх позы покоя и сохраняет её при смене картинки; спрайты без позы покоя её игнорируют; ничего не делает с предметами вне представления карты."
+        },
         "/symbols/@id=script.method.client.Item.StopAnim/description": {
           "source_sha256": "700cb7b56627183d99e5154d467493de7bdbe6bac51ee77c38695b568b17c21a",
           "translation": "Останавливает текущую анимацию спрайта предмета на карте; ничего не делает с предметами вне представления карты."
@@ -5543,8 +5611,8 @@
           "translation": "Рисует загруженную карту во время события RenderIface; при вызове вне этого обработчика рендера выбрасывает исключение."
         },
         "/symbols/@id=script.method.client.Map.DrawMapSprite/description": {
-          "source_sha256": "bafcf6047541b77c4c7b5cacc0306c0d9608ce4d16fa8f192dcbc2dd26c43c7e",
-          "translation": "Добавляет определённый holder спрайт в отрисовку карты, применяя правила отображения прототипа предмета при его наличии. Отклоняет неконечный DepthOffset до обработки holder; иначе пропускает некорректный, невидимый или неразрешённый спрайт."
+          "source_sha256": "c301dda108a3461ef5648242d977e025518288ac0a6ddebba04e577a6ea88917",
+          "translation": "Добавляет определённый holder спрайт в отрисовку карты, применяя правила отображения прототипа предмета при его наличии и, для спрайта, загруженного с направлением, экранный сдвиг его угла поверх смещения holder. Отклоняет неконечный DepthOffset до обработки holder; иначе пропускает некорректный, невидимый или неразрешённый спрайт."
         },
         "/symbols/@id=script.method.client.Map.GetCritter/description": {
           "source_sha256": "92fc36c66b646342fa432031066462e6bf0df158dbfb56ef422c2fafc96e6aff",
@@ -5633,6 +5701,10 @@
         "/symbols/@id=script.method.client.Map.GetItemAtScreenPos/description": {
           "source_sha256": "3cdc39e7ab38446fdbd086237aea98e43341b4b1dac7b22777e8dcfa088a58be",
           "translation": "Возвращает верхний выбираемый предмет карты в экранной позиции с точной проверкой по пикселям или null, если попадания нет."
+        },
+        "/symbols/@id=script.method.client.Map.GetItemFootprintHexes/description": {
+          "source_sha256": "5c148d0ee7bde8b674f52ffe85a49ad3f0524b8e1febb5f997e6207eb89d94dc",
+          "translation": "Возвращает гексы, которые займёт предмет прототипа при размещении на допустимом гексе с заданным направлением, основной гекс первым"
         },
         "/symbols/@id=script.method.client.Map.GetItemOnHex/description": {
           "source_sha256": "046b65f0997dbeb856005e3a41e46f7cbe5ab8a09d802157def454d9cc8caff2",
@@ -5950,6 +6022,10 @@
           "source_sha256": "1fa17a03d1434b85abb6fc3e245f4baa78ba9cfd16c094ed2e1b113ff0bb8535",
           "translation": "Возвращает зарегистрированные прототипы карт, у которых выбранное приводимое к целому свойство равно заданному значению."
         },
+        "/symbols/@id=script.method.common.Game.GetSpriteAngles/description": {
+          "source_sha256": "6df7283f45144eb5dbdce2fc0ac88a25d7e3f97aee80b735f81a2d21eb25e70e",
+          "translation": "Возвращает возрастающий список углов геометрии спрайта, запечённых для ресурса картинки карты, или пустой список, если геометрии нет"
+        },
         "/symbols/@id=script.method.common.Game.GetUnixTime/description": {
           "source_sha256": "b953bb0f23ded8ae51657811b9f507f8078a573ae4edc47dcbc3066cc80158b5",
           "translation": "Возвращает текущую временную метку Unix в целых секундах."
@@ -6057,6 +6133,10 @@
         "/symbols/@id=script.method.common.Game.RequestQuit/description": {
           "source_sha256": "feb42c32fefa1fa50e54d519bfb32cbaf339ef6a5e6e7541a9993e7702353c97",
           "translation": "Запрашивает завершение приложения и помечает итоговый результат процесса как успешный или неуспешный согласно аргументу."
+        },
+        "/symbols/@id=script.method.common.Game.ResolveSpriteAngle/description": {
+          "source_sha256": "b813b88055eeb6d8b1ea54940711846d3b58fc3717e20123e29328985d17592f",
+          "translation": "Возвращает запечённый угол геометрии спрайта, обслуживающий направление, либо само направление, если у ресурса картинки карты нет геометрии"
         },
         "/symbols/@id=script.method.common.Game.RotateDirAngle/description": {
           "source_sha256": "06032f42822d12a818cc6062a57d402d6b2e3970f0dfac945be530580ceaac2d",
@@ -7954,6 +8034,46 @@
           "source_sha256": "88991df8c5cbcced83388ed7dca0a61fa2a0ca8dfe09a9f5376d70c157e81cad",
           "translation": "Возвращает объём используемой памяти аллокатора в байтах"
         },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23168e41f810614315/description": {
+          "source_sha256": "51ef0954abed74a2187bef89cd4a503a23214a0d2f7ea2cab04ed0040f6be994",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа статического предмета до существа на карте этого предмета и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%232ad3fa9a377abe8d/description": {
+          "source_sha256": "97955b5cf967db3f261d9f5eee32655b1130216d2d87ce1970b4460aaaf923b7",
+          "translation": "Возвращает расстояние между ближайшими гексами следа двух предметов на одной карте и записывает эти гексы."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%233a2b5257e0ee512e/description": {
+          "source_sha256": "304c2bdf62d576d58b793ab8e7a265453eec99298839ff86d7484e253bd3e0fb",
+          "translation": "Возвращает расстояние по поверхности от существа до ближайшего гекса следа статического предмета на карте существа и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%236e309f306e4ac7c8/description": {
+          "source_sha256": "a4a792fb84ff043796cdfa040f2bafcf9c4a3fadf07565867372cb25e91d8d5a",
+          "translation": "Возвращает расстояние по поверхности от существа до ближайшего гекса следа предмета на той же карте и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%2398c2ac8f1ab3150d/description": {
+          "source_sha256": "423b75508b59bdb1044dac602d181016b54deb5d5629622994d3b63e46b3d2cf",
+          "translation": "Возвращает расстояние по поверхности между двумя существами на одной карте и записывает гексы их тел, между которыми оно измерено."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%239f78b19769512f58/description": {
+          "source_sha256": "d19bb2b2d23978d74ca487e04fc6f7c6bcdd9832e137952bdb2df80a849d5440",
+          "translation": "Возвращает расстояние от ближайшего гекса следа предмета на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23a33bac37188e3bd3/description": {
+          "source_sha256": "43f9b3748345f5295b563338fb38cd1162f3c5880ea6870d4946ca6b587079ca",
+          "translation": "Возвращает расстояние по поверхности от гекса карты до существа на этой карте и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23a64733ea9fc46f23/description": {
+          "source_sha256": "d1069c5cabaa87005fff951f58d51f967fbd4a0c8bc6f362c064b80bfd703c1a",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа предмета до существа на той же карте и записывает гексы контакта."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23decd13316a0758b2/description": {
+          "source_sha256": "0b48f299e72d856c3bddd10910106e1916e9bd2c14bfa0e9beb6b559955149a0",
+          "translation": "Возвращает расстояние по поверхности от существа на карте до гекса этой карты и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
+        "/symbols/@id=script.method.server.Game.GetContactHexes%23f2af1662187f1e33/description": {
+          "source_sha256": "763ba645102c9b436805355b369f66003b68be11ca8e4495811e9cd9cfce6580",
+          "translation": "Возвращает расстояние от гекса карты до ближайшего гекса следа предмета на этой карте и записывает гексы контакта; бросает исключение, если гекс вне карты."
+        },
         "/symbols/@id=script.method.server.Game.GetCritter/description": {
           "source_sha256": "bd3812f6ba103b0286c9da86712980cfd8d8b709f26aa8ee87920fa52dbd7722",
           "translation": "Возвращает существо по идентификатору или null при нулевом идентификаторе, отсутствии сущности или её уничтожении"
@@ -7967,36 +8087,44 @@
           "translation": "Возвращает зарегистрированных существ, соответствующих типу поиска,"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%231be05ad1508d9bdf/description": {
-          "source_sha256": "c3408872ae7b54eebb651a5ddf864615f8f00ad9c96642f739b3887dae645d32",
-          "translation": "Возвращает расстояние между двумя предметами на одной карте"
+          "source_sha256": "d63e23376927636467599c5558639cdf4229ef28ac2101f44070e0769afb0161",
+          "translation": "Возвращает расстояние между ближайшими гексами следа двух предметов на одной карте"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%23200d823fdf545d92/description": {
-          "source_sha256": "5538818ae85eaf55e85d198df7888125f11e3bfb6211835aaa4a0737caaf5d22",
-          "translation": "Возвращает расстояние по поверхности между предметом и существом на одной карте"
+          "source_sha256": "1e834036f5c1cce4bbb26d837a4e28538399a182937330abde2541fcc6d4a2df",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа предмета до существа на той же карте"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%2333a4d51ef8eece2a/description": {
           "source_sha256": "6f59227e59a4ec85c06070fb4a2c3129456a47a5f3b44613c787a79195adfc5e",
           "translation": "Возвращает расстояние по поверхности от гекса до существа на карте"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%233dade8869ec8c0ac/description": {
-          "source_sha256": "73a3d6309541bc7d1e99bc9b014ac8b3818fe4a2527c6fe1480e32df63fb122d",
-          "translation": "Возвращает расстояние по поверхности между существом и предметом на одной карте"
+          "source_sha256": "d8f31a7f7edde8a726295bef7b8bdd13fba26082036533fe12b9974926add780",
+          "translation": "Возвращает расстояние по поверхности от существа до ближайшего гекса следа предмета на той же карте"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%238298d537bb9c7c37/description": {
-          "source_sha256": "9228c8e31c349a9a42e654c1fc93f52b171da0630ce92c5b657504778a81b96f",
-          "translation": "Возвращает расстояние от предмета на карте до гекса"
+          "source_sha256": "b08a38d23883d2fef3ae1d489a0eae4f0e5f5c4f444cf61c049a7f1f387cb539",
+          "translation": "Возвращает расстояние от ближайшего гекса следа предмета на карте до гекса"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%238a80a760debf852d/description": {
           "source_sha256": "a4c1da4cdd7dd66b143011a07582e75c4595889876a5d87a9c2bf32e5ff085d9",
           "translation": "Возвращает расстояние по поверхности от существа на карте до гекса"
         },
+        "/symbols/@id=script.method.server.Game.GetDistance%238cb3624ed7d859b6/description": {
+          "source_sha256": "dd82d9d3cbcab5fe9fd9f7e9956e30ec63b1aa51de1e9255ff0c9f108661e217",
+          "translation": "Возвращает расстояние по поверхности от существа до ближайшего гекса следа статического предмета на карте существа"
+        },
         "/symbols/@id=script.method.server.Game.GetDistance%23b273c01749f73e8c/description": {
-          "source_sha256": "f5c5c4c9a746a025de7fffdcb02a789538c64bd15eed61114f6230da2f3c1d7c",
-          "translation": "Возвращает расстояние от гекса до предмета на карте"
+          "source_sha256": "80228861fe8cd5cfd232e037b648cda2a7c39dd19f1a958b89d218a7ff36537c",
+          "translation": "Возвращает расстояние от гекса до ближайшего гекса следа предмета на карте"
         },
         "/symbols/@id=script.method.server.Game.GetDistance%23dacea0c00ba4c5f1/description": {
           "source_sha256": "411c8f9bd96250e7932a1cc37f3bb3376551bd42d2dc4096aefce6103eedc6dc",
           "translation": "Возвращает расстояние по поверхности между двумя существами на одной карте"
+        },
+        "/symbols/@id=script.method.server.Game.GetDistance%23fcf7123700eedf74/description": {
+          "source_sha256": "c5c011780daf09d2c9ec8ec17cb8da39837c5d86eda432e89e39fb6d942280f0",
+          "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа статического предмета до существа на карте этого предмета"
         },
         "/symbols/@id=script.method.server.Game.GetEntity/description": {
           "source_sha256": "c1e64e5d6308992c42fa6e99417e6a9118b8caf422a69b7996150c3f7eff0b86",
@@ -8171,8 +8299,12 @@
           "translation": "Перемещает предмет в контейнер с необязательным идентификатором стопки и возвращает его"
         },
         "/symbols/@id=script.method.server.Game.MoveItem%23883528ad0763e772/description": {
-          "source_sha256": "8f8f1b011cf87edd342996b06a6b0eee0de4993da05ee74c6ced1db08878610c",
-          "translation": "Перемещает предмет на допустимый гекс карты и возвращает его"
+          "source_sha256": "11002d55fb815788d9271041df76d076b3ff0bb78f2e11b87d9328610f519169",
+          "translation": "Перемещает предмет на допустимый гекс карты с сохранением текущего направления и возвращает его"
+        },
+        "/symbols/@id=script.method.server.Game.MoveItem%238be053b0deb81c75/description": {
+          "source_sha256": "5a8fa95f8a8aeb8380df055ed44659c0eb08b14020967055597983968eecfba0",
+          "translation": "Перемещает предмет на допустимый гекс карты с заданным направлением и возвращает его"
         },
         "/symbols/@id=script.method.server.Game.MoveItem%23c26f82c316789816/description": {
           "source_sha256": "0ab1b7cc8f41b4f167bfccaa7f2634bed699a5e2541de35e9018a8d058883ea0",
@@ -8257,6 +8389,10 @@
         "/symbols/@id=script.method.server.Item.GetCritter/description": {
           "source_sha256": "ae4e5b8f098250556f2f9f260629781504c930dc08d6562ce8387ad762314edb",
           "translation": "Определяет существо, удерживающее предмет через владение контейнером, или null для предмета на карте"
+        },
+        "/symbols/@id=script.method.server.Item.GetFootprintHexes/description": {
+          "source_sha256": "b7cf1fab38b89a5877f588ddf6a3f86bcb0d75c9019223b4d323d9c04a6ff293",
+          "translation": "Возвращает гексы, занятые этим предметом карты или статическим предметом, в том числе предметом карты-прототипа, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
         },
         "/symbols/@id=script.method.server.Item.GetItems/description": {
           "source_sha256": "040d87aa9512ed3adbe753a8347845a9cb08b7fa6b573d49fbd2abc3724d30bc",
@@ -8346,6 +8482,10 @@
           "source_sha256": "d96eb661c8a70fbcf9a134991480fe900307cdb4e405fa1c09737a8ea8c689c5",
           "translation": "Создаёт существо с переопределениями свойств на допустимом гексе карты и с направлением"
         },
+        "/symbols/@id=script.method.server.Map.AddItem%233b5099670e864f6d/description": {
+          "source_sha256": "dfeeb52cf7d16ae840aeb2d1dc9c3494ef76a791a693ba5848522bbdef5d4e11",
+          "translation": "Создаёт предмет карты по дескриптору прототипа на допустимом гексе с заданным направлением"
+        },
         "/symbols/@id=script.method.server.Map.AddItem%233b5f3b7a0ad0569d/description": {
           "source_sha256": "8671ac2149663ba97a88598d0d95d5d8c104d291b04b5aa9c361098275ea7cf7",
           "translation": "Создаёт предмет карты с целочисленными переопределениями свойств на допустимом гексе"
@@ -8362,17 +8502,13 @@
           "source_sha256": "66df5780dd84ee38e183448113883c0b73cc689059a04f8a913520787ef827b0",
           "translation": "Создаёт предмет карты по дескриптору прототипа с целочисленными переопределениями свойств на допустимом гексе"
         },
+        "/symbols/@id=script.method.server.Map.AddItem%23fb7182637e56711b/description": {
+          "source_sha256": "a6421a96e4c85662b6b413a360a99a3efd224ffeb2070de8e2239ac45c6ea227",
+          "translation": "Создаёт предмет карты по идентификатору прототипа на допустимом гексе с заданным направлением"
+        },
         "/symbols/@id=script.method.server.Map.BlockHex/description": {
           "source_sha256": "6a0b9d315b9f6873e04e811c089a35a229bbe007865743f3023419bf016e1ae9",
           "translation": "Устанавливает ручную блокировку допустимого гекса карты с необязательной полной блокировкой"
-        },
-        "/symbols/@id=script.method.server.Map.CheckPlaceForItem%237df5c41f5f61890c/description": {
-          "source_sha256": "066f31ed3cc35c189bb58369f3e585fbbd83dde5e6eab4a1bfa430e50c179c9d",
-          "translation": "Проверяет, можно ли разместить предмет этого прототипа на указанном гексе"
-        },
-        "/symbols/@id=script.method.server.Map.CheckPlaceForItem%23f95a6f1b9e4a1b61/description": {
-          "source_sha256": "066f31ed3cc35c189bb58369f3e585fbbd83dde5e6eab4a1bfa430e50c179c9d",
-          "translation": "Проверяет, можно ли разместить предмет этого прототипа на указанном гексе"
         },
         "/symbols/@id=script.method.server.Map.FindPathToAny%23049a83ae871129e5/description": {
           "source_sha256": "8a4c89a2bc692421b5b05a7415653274d435ccb476fa4f1941e3c8c48251a319",
@@ -8453,6 +8589,10 @@
         "/symbols/@id=script.method.server.Map.GetItem/description": {
           "source_sha256": "51a9b5dd876cb4210340d9fd43658ec93754406461b3ac3a97becdebb5131151",
           "translation": "Возвращает предмет карты по идентификатору или null, если предмет отсутствует или идентификатор нулевой"
+        },
+        "/symbols/@id=script.method.server.Map.GetItemFootprintHexes/description": {
+          "source_sha256": "cac250d6f812d59a79d572e72a15d49afdc9e4efdec2b8fa22d7a9d61a0e36a1",
+          "translation": "Возвращает гексы, которые займёт предмет прототипа при размещении на допустимом гексе с заданным направлением, основной гекс первым"
         },
         "/symbols/@id=script.method.server.Map.GetItemInRadius%232c45a3b349bce706/description": {
           "source_sha256": "27cee4854e61e71e0e9a23ce0bf1bda5fcdf66e3d3a1c28a08545a8fc0fbb542",
@@ -8545,6 +8685,10 @@
         "/symbols/@id=script.method.server.Map.GetStaticItem/description": {
           "source_sha256": "e5cf85935c8a8b1b95977d4a4736e07a6b8bae2bffb5f25374c5a0071fdf3f51",
           "translation": "Возвращает статический предмет карты по идентификатору"
+        },
+        "/symbols/@id=script.method.server.Map.GetStaticItemFootprintHexes/description": {
+          "source_sha256": "d869d05868bdc869a2d4ae3f1a33dbc095b732e4da5b76dc1d96ffa9953b6cad",
+          "translation": "Возвращает гексы, занятые статическим предметом этой карты, основной гекс первым"
         },
         "/symbols/@id=script.method.server.Map.GetStaticItemOnHex%232ff535bb81b4c46e/description": {
           "source_sha256": "1e9d4565489cad5f56ec992e8a3c7b39a308987d03bbae50810ec6110b56d321",
@@ -8969,6 +9113,10 @@
         "/symbols/@id=script.property.Item.CustomHolderId/description": {
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
+        },
+        "/symbols/@id=script.property.Item.Dir/description": {
+          "source_sha256": "0fa3a6185b75c00822d3ae26392f405aa0d61b7f760ed2a2259568bbf72b5848",
+          "translation": "Угол поворота предмета на карте; геометрия спрайта сводит его к ближайшему заданному углу."
         },
         "/symbols/@id=script.property.Item.DisableEgg/description": {
           "source_sha256": "166fd72b77aab431e0f9a90190521321c69a4cc47972ada45f5515f2eaef9ff6",
@@ -10330,6 +10478,10 @@
           "source_sha256": "c5c4c0f81be21df276e88fb9bc934209ee82be2a95fc4012acc3b597bcf49a78",
           "translation": "Если true, пакеты включают только необходимые ресурсы по типизированным корням и runtime-зависимостям; если false, включаются все доступные выходы текущих baker-ов"
         },
+        "/symbols/@id=setting.common.Baking.FootprintCoverage/description": {
+          "source_sha256": "8422172cc6b540c01f98c7d6e33d10c24703d6d2a6ed9824b6c3edad06f0e81a",
+          "translation": "Доля клетки карты в процентах, которую должно перекрывать основание объекта, чтобы клетка вошла в его след (1-100)."
+        },
         "/symbols/@id=setting.common.Baking.ForceBaking/description": {
           "source_sha256": "4db6ccbe94bccb8b5aaada22144eec3f24de082096ddf1fad3825ff7c38c1883",
           "translation": "Если true, принудительно запекаются все пакеты"
@@ -11126,9 +11278,13 @@
           "source_sha256": "3d9c5c1a76f3d1ae56b0e916154a432f852fbc4d0ab18e387f0fb4b6d203579d",
           "translation": "Если true, listener UDP включен для нативных клиентов"
         },
+        "/symbols/@id=setting.server.ServerNetwork.HandshakeTimeout/description": {
+          "source_sha256": "1ce23559f6bce84cf49dc8b32203fecc4e53e278772819c35baabc06688d3926",
+          "translation": "Абсолютное время от создания transport до завершения handshake защищённого канала и приложения в миллисекундах (0 = без ограничения)"
+        },
         "/symbols/@id=setting.server.ServerNetwork.InactivityDisconnectTime/description": {
-          "source_sha256": "e439335f922cc3a536c43f737d14de7bb4e493cfd2cb0c07b2e8b42f4319e090",
-          "translation": "Время до отключения из-за неактивности в миллисекундах"
+          "source_sha256": "610ad230ed353fe5ddee7b984f670d66c7c129c05ebf7d449b1f24015e9c81df",
+          "translation": "Время до отключения из-за неактивности в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.ListenRetryDelay/description": {
           "source_sha256": "071d6043d7f11341caaba2acbc22bb0dbe6e0fe43c8ec147fd551a5dedba0fc4",
@@ -11165,6 +11321,10 @@
         "/symbols/@id=setting.server.ServerNetwork.MaxPlayers/description": {
           "source_sha256": "ad0b40cccc89c090046777b0a7244e3e320502281206d088671be349d3ab88d9",
           "translation": "Максимальное число одновременно вошедших игроков (0 = без ограничения); сверх лимита новые соединения отклоняются при accept"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.MaxPreLoginConnections/description": {
+          "source_sha256": "6785ee28c88d8855b342d2e37cf21f0481882f9ae69563dde49eac8c1fbec3e2",
+          "translation": "Максимальное число одновременных соединений до входа (0 = без ограничения); сверх лимита новые соединения отклоняются до выделения session"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxPropertyDataSize/description": {
           "source_sha256": "9e6ff27f801207f3975a715b4321a1147bb01614b081859827eb02658cd7947b",
@@ -15539,6 +15699,32 @@
           "source_sha256": "527089e6b41fff1e8e13b6eec67f6fc178b792c38357b0b89a9f94c18b207a60",
           "translation": "Основанный на исходниках контракт импорта изображений FOnline, композиции FOFRM, полигональных sprite meshes, baked container, client sprites, atlas, cache и валидации."
         },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
+          "preserve_source": true,
+          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
+          "translation": "DirAngle"
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
+          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
+          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
+          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
+          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
+          "preserve_source": true,
+          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
+          "translation": "GeometryBox"
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
+          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
+          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
+          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
+          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
+        },
         "/descriptor_fields/@id=image-format.field.canvas-offset/name": {
           "source_sha256": "458a5bcbf8551b104ac71550119141fd8934df0c4a7bb530fa9b037819231115",
           "translation": "Параметр CanvasOffset"
@@ -15609,8 +15795,8 @@
           "translation": "SpriteSheet принимает ровно одно направление или GameSettings::MAP_DIR_COUNT направлений."
         },
         "/descriptor_fields/@id=image-format.field.direction-section/requirement": {
-          "source_sha256": "41a39aa27b4b36d1ee6b5116caed6158efb8c112696ab3a45322e9619ef12792",
-          "translation": "Безымянный корень всегда задаёт направление 0. Используйте HexDir 1..5 или SquareDir 1..7 с каноническими десятичными индексами, а не градусами. Именованный ноль и старые формы Dir отклоняются до разрешения Source. Отсутствие второй последовательности и индексной секции означает один ракурс; секция без кадров запрещена."
+          "source_sha256": "e3784b40f02de65caadad1797577043c4a28050d77b6c810e02a32a032dc0db2",
+          "translation": "Безымянный корень всегда задаёт направление 0. Используйте HexDir 1..5 или SquareDir 1..7 с каноническими десятичными индексами, а не градусами. Именованный ноль и старые формы Dir отклоняются до разрешения Source. Отсутствие второй последовательности и индексной секции означает один ракурс; секция без кадров запрещена. Секции DirAngle — альтернатива для дескрипторов с GeometryBox; их нельзя сочетать с этими секциями."
         },
         "/descriptor_fields/@id=image-format.field.duration/name": {
           "source_sha256": "4fc52a3c4c558b517c463b22d86d0e3b9cfd4255c98fe3510f9075b37ab419c9",
@@ -15898,12 +16084,12 @@
           "translation": "Offset"
         },
         "/descriptor_fields/@id=image-format.field.sequence-offset/rationale": {
-          "source_sha256": "08cd8cc8527359db17842d8ac3851f58d29b6867b5838527530c26fe51c0b467",
-          "translation": "Парсер переносит текущую пару смещений между направлениями."
+          "source_sha256": "3afcb48a0acee07813b6ae4ce38cab849af76e7f1e72ea8e95d382d95ddd350e",
+          "translation": "Парсер переносит текущую пару смещений между направлениями; каждая секция DirAngle начинает с корневой пары."
         },
         "/descriptor_fields/@id=image-format.field.sequence-offset/requirement": {
-          "source_sha256": "03051d7e32fc4cf2c34801df8144ff905fe7cee67434b66b39887caa485a7415",
-          "translation": "Offset требует ровно два знаковых целых; пропущенные пары переносятся из корня или предыдущего направления. Неверные пары и значения вне диапазона запрещены."
+          "source_sha256": "f8fc5ccbdf571106e45a3515d2d1f3fda2ef45eb475fd52caa2db0f298e3b94e",
+          "translation": "Offset требует ровно два знаковых целых; пропущенные пары переносятся из корня или предыдущего направления, кроме секций DirAngle: у них пропущенный Offset берётся из корня и не наследуется от другого угла. Неверные пары и значения вне диапазона запрещены."
         },
         "/descriptor_fields/@id=image-format.field.size/name": {
           "preserve_source": true,
@@ -16139,8 +16325,8 @@
           "translation": "Независимое animation state не должно изменять cached prototype, а разные классы atlas нельзя безусловно размещать совместно."
         },
         "/runtime_rules/@id=image-format.runtime.cache/requirement": {
-          "source_sha256": "680389f751caa212205eb51903481d2e25a8a65708302010d97a18741ace315c",
-          "translation": "Копируемые спрайты кэшируются по hashed path вместе с AtlasType; каждая загрузка, включая первую, возвращает MakeCopy. Clock и таблицы кадров SpriteSheet независимы; AtlasSprite сохраняет общие atlas pixels/geometry."
+          "source_sha256": "ed8331ef654a2cbc3b0b435b8cde8021e90c1ee0269c00f73fb87452a097ac3b",
+          "translation": "Копируемые спрайты кэшируются по hashed path, AtlasType и индексу выпеченного направления спрайта с геометрией (-1 для целого спрайта); каждая загрузка, включая первую, возвращает MakeCopy. Clock и таблицы кадров SpriteSheet независимы; AtlasSprite сохраняет общие atlas pixels/geometry."
         },
         "/runtime_rules/@id=image-format.runtime.decode/name": {
           "source_sha256": "18293e09282a72becf15f8649d1ab208653aa83adce644eacddc72443c573c41",
@@ -16270,8 +16456,8 @@
           "translation": "Каждый direction sheet разделяет один frame-count и timing header."
         },
         "/validation_rules/@id=image-format.validation.fofrm-directions/requirement": {
-          "source_sha256": "e932b66e08386202848ba2606d706d8b72a9ddf710d14448628bbff90316d3ce",
-          "translation": "Композиция Frame/Frames требует безымянную последовательность либо полную индексную таблицу направлений активной геометрии; более поздняя секция без направления1 запрещена до разрешения. Source допускает переопределения существующих направлений без повторения ссылок. Итоговые число кадров и время могут различаться, но все таймлайны должны быть корректны."
+          "source_sha256": "9b8a9f4bf933b19a9380201312f1136cd7d27c76b2e821b0e24b76ac2c380910",
+          "translation": "Композиция Frame/Frames требует безымянную последовательность либо полную индексную таблицу направлений активной геометрии; более поздняя секция без направления1 запрещена до разрешения. Source допускает переопределения существующих направлений без повторения ссылок. Итоговые число кадров и время могут различаться, но все таймлайны должны быть корректны. Секции DirAngle образуют собственную таблицу из 1..255 направлений по возрастанию и эту проверку пропускают."
         },
         "/validation_rules/@id=image-format.validation.fofrm-names/name": {
           "source_sha256": "7f8a1dd358fa124a583ad8785bab6d4cebc59d0268fb7c20e8fe93be6e452f0f",
@@ -16282,8 +16468,8 @@
           "translation": "Неперенесённые имена и опечатки должны останавливать запекание вместо молчаливого применения значений по умолчанию или обхода проверок через Source."
         },
         "/validation_rules/@id=image-format.validation.fofrm-names/requirement": {
-          "source_sha256": "318d3e2d5b89c55b6e8cd858523400c3bdf4c882566bb4d2505465d0d0741d83",
-          "translation": "До разрешения источников проверяются безымянный корень (направление 0), ненулевые HexDir/SquareDir активной геометрии, точные PascalCase-ключи и применимость полей. Source, Effect и Fps разрешены только в корне. Alias отклоняется с датированным маркером миграции. Старые Dir-формы, именованный ноль, Count, прежние ключи кадров/дельт и неизвестные имена запрещены, без fallback."
+          "source_sha256": "6f4d5f4a1186c0fffa736f1a800e422ccda7057d1cb1c7fbb915ad718bc83d97",
+          "translation": "До разрешения источников проверяются безымянный корень (направление 0), ненулевые HexDir/SquareDir активной геометрии или канонические секции DirAngle, точные PascalCase-ключи и применимость полей. Source, Effect и Fps разрешены только в корне. Alias отклоняется с датированным маркером миграции. Старые Dir-формы, именованный ноль, Count, прежние ключи кадров/дельт и неизвестные имена запрещены, без fallback."
         },
         "/validation_rules/@id=image-format.validation.fofrm-nested-shared/name": {
           "source_sha256": "91bdbae94b791ba9f1b6171dddfb0e4ac8320fd6a95db63d23e0b65f341278f3",
@@ -16732,6 +16918,10 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
+        "/properties/@id=map-format.property.Item.Dir/description": {
+          "source_sha256": "0fa3a6185b75c00822d3ae26392f405aa0d61b7f760ed2a2259568bbf72b5848",
+          "translation": "Угол поворота предмета на карте; геометрия спрайта сводит его к ближайшему заданному углу."
+        },
         "/properties/@id=map-format.property.Item.DisableEgg/description": {
           "source_sha256": "166fd72b77aab431e0f9a90190521321c69a4cc47972ada45f5515f2eaef9ff6",
           "translation": "Отключает обработку прозрачности переднего плана для спрайта предмета на карте."
@@ -17124,16 +17314,16 @@
           "translation": "Проверяйте сохранённые Mapper diff как нормализованный output, а не побайтовую сериализацию."
         },
         "/rules/@id=map-format.rule.multihex-lines-runtime/description": {
-          "source_sha256": "04e1660de475121e99892babb27ea31a53a15a0a2586e9c3af7fcc5fbccb5eaf",
-          "translation": "Серверная материализация статических и динамических предметов индексирует каждую развёрнутую ячейку линии на тот же предмет и пересчитывает его флаги блокировки и взаимодействия."
+          "source_sha256": "85f847e389fd651185af093edbc1ad343e5949fff643a0734e91841b35e9ba6d",
+          "translation": "Серверная материализация статических и динамических предметов индексирует каждую развёрнутую ячейку линии на тот же предмет через ItemFootprint и пересчитывает его флаги блокировки и взаимодействия."
         },
         "/rules/@id=map-format.rule.multihex-lines-runtime/name": {
           "source_sha256": "e4348db0c6d994d4235e4a8503e0b787b6add230d16c44da8c424e7e0d5917f8",
           "translation": "Runtime-контур multihex-линий"
         },
         "/rules/@id=map-format.rule.multihex-lines-runtime/requirement": {
-          "source_sha256": "495d17b3216a87074a9aa277eaa527b018910a0d157bd0b362085a278e9a90b2",
-          "translation": "Считайте MultihexLines частью полного runtime-контура предмета вокруг его якоря и каждой допустимой ячейки MultihexMesh."
+          "source_sha256": "da390a09fa41b839488a84e5d5aa9306c5166ba06ae8d0612ff58a55e53b7332",
+          "translation": "Считайте линии предмета частью полного runtime-контура вокруг его якоря и каждой допустимой ячейки MultihexMesh; это собственный MultihexLines предмета либо, если его нет, линии угла геометрии спрайта, обслуживающего его Dir."
         },
         "/rules/@id=map-format.rule.multihex-mesh/description": {
           "source_sha256": "1db342baa55001182d9845f7dd3051cdb86094fc9f7f6c0f575327885ae4089d",
@@ -17625,8 +17815,8 @@
           "translation": "Текстуры моделей статические; многокадровые изображения и директива TextureAnimation отвергаются вместо неявного выбора первого кадра."
         },
         "/rules/@id=model-format.rule.texture-wire/requirement": {
-          "source_sha256": "d09aa5bb01dcd94ebb8a9a8390f0b1ca8cf03f26cb52de97cfbecf29f46a4bcd",
-          "translation": "LFMODINF schema 6 хранит имя текстуры, меш и слот без флага анимации, а каждый link хранит cut-объёмы как запечённые примитивы и sever. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
+          "source_sha256": "76a63bf62ffa2c3e0c178780e300ab2f3e3650050df8a8c56df7ba25088641ce",
+          "translation": "LFMODINF description schema 6 хранит имя текстуры, меш и слот без флага анимации, каждый link хранит cut-объёмы как запечённые примитивы и sever, а IK chains, seats, seat IK targets и steer bones идут после animation aliases. Пересоберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.97. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
         },
         "/rules/@id=model-format.rule.validation-boundary/name": {
           "source_sha256": "a85b39052525b1a4847f90f005ab12ab8268bce08e53d07077416c73e12e0852",
@@ -17794,6 +17984,14 @@
           "source_sha256": "404d1e97908c74d2dac7eab0a16098eef5a2b69562823fd3a49ca5426a2cca83",
           "translation": "Следующий body-animation track сбрасывает transition state attachment bone."
         },
+        "/tokens/@id=model-format.token.ik-chain/description": {
+          "source_sha256": "0c9fe5abdd959a9457f661ff31ebf1400ed5b8f9a35c12e0bb5cc70b4c901a5e",
+          "translation": "Объявляет именованную двухкостную конечность модели: end bone спускается от mid bone, а mid bone — от start bone."
+        },
+        "/tokens/@id=model-format.token.ik-chain/runtime_effect": {
+          "source_sha256": "cf23a571dcf89c9463f999338b81360a8cb1f0d67824959b2f999d83f788c3e0",
+          "translation": "Когда модель посажена на seat, владелец которого объявил SeatIk для этого имени цепочки, конечность сгибается two-bone IK так, что начало end bone приходит в целевую кость; плоскость сгиба следует оценённой позе. Непосаженные модели объявление игнорируют."
+        },
         "/tokens/@id=model-format.token.include/description": {
           "source_sha256": "2abd501174eb9c0d53d4bad816972200a48a39da4930d0694726c77bc6a7f437",
           "translation": "Разбирает другое description inline с optional replacements %name%. Include paths относительны, arguments идут парами, state общий, recursion запрещена."
@@ -17874,6 +18072,22 @@
           "source_sha256": "7e85364e191c9376df5ca5cf046c59f0295c2aede4eb03704441711fdd8c113b",
           "translation": "Ненулевое value создаёт uniform scale transform."
         },
+        "/tokens/@id=model-format.token.seat-ik/description": {
+          "source_sha256": "1940390e66fbd280e003a27612fe00e05788b72876b4d371e3b56f7d37516693",
+          "translation": "Тянет IkChain седока с этим именем к кости этой модели, пока седок сидит на объявленном seat."
+        },
+        "/tokens/@id=model-format.token.seat-ik/runtime_effect": {
+          "source_sha256": "55b37e2333c2fc07a4d5c4137e4e095db4f7124973dfc4550dae34c2b47d0c42",
+          "translation": "После оценки позы посаженной модели её цепочка решается к текущей мировой позиции target bone; седок без такой цепочки сохраняет анимированную конечность."
+        },
+        "/tokens/@id=model-format.token.seat/description": {
+          "source_sha256": "162c687b10479df15f96a5f3a41952e836381e74263ca0edb3ead01604926730",
+          "translation": "Объявляет кость, на которую клиентский скрипт может посадить живую модель прикреплённого криттера."
+        },
+        "/tokens/@id=model-format.token.seat/runtime_effect": {
+          "source_sha256": "46399239f99c7df4a5684a8a2e12d51947ada01e5b426049d112b72db82f1cc1",
+          "translation": "Client Critter.MountCritter рисует собственную модель седока дочерней моделью этой модели с корнем на seat bone, в том же atlas frame и с той же тенью; седок сохраняет свою анимацию и слои."
+        },
         "/tokens/@id=model-format.token.sever/description": {
           "source_sha256": "5be3f9f3265822ba1565ab1aaeca1f3ff53b0fba374ce8b58550b7e57e7b8c67",
           "translation": "Отделяет skin поддерева кости от остального скелета в мешах выбранных layers. Кость должна существовать в модели объявляющего description; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка."
@@ -17889,6 +18103,14 @@
         "/tokens/@id=model-format.token.state-alias/runtime_effect": {
           "source_sha256": "fbdb163372be08cf923248f0a81087ee5930cbc9f8bdc3c2720defbab5145686",
           "translation": "Alias применяется один раз до exact lookup и имеет приоритет над exact source-key entry."
+        },
+        "/tokens/@id=model-format.token.steer-bone/description": {
+          "source_sha256": "ca8063f859d5adaa8a714b29e30ae41f9e29e6f0f39fac9a41aa20670556e53d",
+          "translation": "Поворачивает кость вокруг собственной оси на угол руления модели, ограниченный (0, 90] градусов; не больше шести костей на модель и никогда не rotation bone."
+        },
+        "/tokens/@id=model-format.token.steer-bone/runtime_effect": {
+          "source_sha256": "a3b96ff9949f35bf9df793c6d0d97d8815212c41cb8ed9dd29c072de6a04bf7d",
+          "translation": "Угол руления следует за курсом, который модели ещё нужно довернуть до направления движения: быстро, пока поворот растёт, и медленно, пока он успокаивается; применяется поверх играющего клипа в пространстве сустава."
         },
         "/tokens/@id=model-format.token.subset/description": {
           "source_sha256": "0b76a10c8e94ce1a637db22f93985f8ceb8c7dc5aaae09bea27b15ccb61a1569",
@@ -18415,6 +18637,10 @@
         "/targets/@id=package.target.Client/description": {
           "source_sha256": "44ce3ac7d69598d5da2dff7dcdbf54c588134a57fd778c9d6024077b4263143b",
           "translation": "Бинарный файл хоста/runtime клиента и ресурсы клиента."
+        },
+        "/targets/@id=package.target.GeometryViewer/description": {
+          "source_sha256": "3b7f1a94f913bbcd80cea4e6f20de3031c970d210302ec2b7db3b99fe981f925",
+          "translation": "Автономный инструмент предварительного просмотра геометрии спрайтов без упакованных игровых ресурсов."
         },
         "/targets/@id=package.target.Mapper/description": {
           "source_sha256": "feaaba6d783cfa9efd74b77143f6e30c4b4fc1078fda4d1ae22f51a34b4983b0",
@@ -20227,6 +20453,10 @@
         "/properties/@id=prototype-format.property.Item.CustomHolderId/description": {
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
+        },
+        "/properties/@id=prototype-format.property.Item.Dir/description": {
+          "source_sha256": "0fa3a6185b75c00822d3ae26392f405aa0d61b7f760ed2a2259568bbf72b5848",
+          "translation": "Угол поворота предмета на карте; геометрия спрайта сводит его к ближайшему заданному углу."
         },
         "/properties/@id=prototype-format.property.Item.DisableEgg/description": {
           "source_sha256": "166fd72b77aab431e0f9a90190521321c69a4cc47972ada45f5515f2eaef9ff6",

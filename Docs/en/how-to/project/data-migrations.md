@@ -174,7 +174,7 @@ A property type change is a replacement, not a rename. Give the new meaning a di
 ## Test a migration
 
 1. Obtain production-shaped data without touching production. Restore a verified backup into an isolated namespace, following [Restore safely](../release/backup-and-recovery.md#restore-safely), and keep an unmodified baseline copy before the first migrating start.
-2. Point one headless server at the copy using a dedicated sub-config: networking disabled and `Server.DbStorage` set to `JSON <directory>` or `DbSQLite <directory>` for the copy. Never reuse a connection string that names real data.
+2. Point one headless server at the copy using a dedicated sub-config: networking disabled and `Server.DbStorage` set to `JSON <directory>` or `SQLite <directory>` for the copy. Never reuse a connection string that names real data.
 3. Start the candidate build. Startup loads persistent entities before `Start server complete!`; treat any startup exception as a failed migration. The [persistence guide](../../explanation/persistence/index.md) describes how entity state reaches documents.
 4. Run a semantic probe: counts and critical fields of representative entities, a migrated and an unmigrated value of the same property, an enum value that was renamed, a retired prototype. Assert on loaded values, not on raw stored keys, because obsolete keys may remain.
 5. Stop gracefully, start again on the same directory and repeat the probe. Persistence is proved by the restart, and a second start must change nothing.
