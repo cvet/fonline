@@ -129,14 +129,19 @@ public:
     [[nodiscard]] auto GetTextureRequests() const -> const vector<string>&;
     [[nodiscard]] auto GetSceneBackground() const -> nptr<const RenderTexture>;
 
+    [[nodiscard]] auto GetParticleManager() -> ptr<ParticleManager>;
+
     auto CreateSystem() -> unique_ptr<ParticleRuntimeSystem>;
     auto CreateManagedSystem() -> optional<ParticleSystem>;
+    // Rebuilds the facade, which reads its wind responses once at construction
+    void SetParticleWindResponses(vector<string> entries);
     auto TryCreateSystem() -> unique_nptr<ParticleRuntimeSystem>;
     void SetSceneBackgroundMode(TestSceneBackgroundMode mode);
     void ClearDraws();
 
 private:
     auto ProvideSceneBackground() const -> ParticleSceneBackgroundResult;
+    auto MakeParticleManager() -> unique_ptr<ParticleManager>;
 
     EffekseerRuntimeTestSettings _settings {};
     string _effectPath {};
@@ -371,18 +376,7 @@ EffekseerRuntimeTestRig::EffekseerRuntimeTestRig(string_view effect_path, vector
     _sceneBackground {_render->CreateTexture({16, 16}, true, false)},
     _provideTexture {provide_texture},
     _gameTimer {safe_alloc::make_unique<GameTimer>(&_settings)},
-    _particleManager {safe_alloc::make_unique<ParticleManager>(
-        &_settings, _effectManager.as_ptr(), _render.as_ptr(), &_resources, _gameTimer.as_ptr(),
-        [this](string_view path) -> pair<nptr<RenderTexture>, frect32> {
-            _textureRequests.emplace_back(path);
-
-            if (!_provideTexture) {
-                return {nullptr, {}};
-            }
-
-            return {_texture.as_nptr(), EffekseerFixtureAtlasRect};
-        },
-        [this]() { return _settings.Render.DrawWireframe; }, [this]() { return ProvideSceneBackground(); })},
+    _particleManager {MakeParticleManager()},
     _backend {safe_alloc::make_unique<EffekseerParticleRuntimeBackend>(ParticleRuntimeServices {
         .EffectMngr = _effectManager.as_ptr(),
         .Render = _render.as_ptr(),
@@ -412,9 +406,36 @@ auto EffekseerRuntimeTestRig::CreateSystem() -> unique_ptr<ParticleRuntimeSystem
     return system.take_not_null();
 }
 
+auto EffekseerRuntimeTestRig::GetParticleManager() -> ptr<ParticleManager>
+{
+    return _particleManager;
+}
+
 auto EffekseerRuntimeTestRig::CreateManagedSystem() -> optional<ParticleSystem>
 {
     return _particleManager->CreateParticle(_effectPath);
+}
+
+void EffekseerRuntimeTestRig::SetParticleWindResponses(vector<string> entries)
+{
+    BakerTests::OverrideSetting(_settings.Render.ParticleWindResponses, std::move(entries));
+    _particleManager = MakeParticleManager();
+}
+
+auto EffekseerRuntimeTestRig::MakeParticleManager() -> unique_ptr<ParticleManager>
+{
+    return safe_alloc::make_unique<ParticleManager>(
+        &_settings, _effectManager.as_ptr(), _render.as_ptr(), &_resources, _gameTimer.as_ptr(),
+        [this](string_view path) -> pair<nptr<RenderTexture>, frect32> {
+            _textureRequests.emplace_back(path);
+
+            if (!_provideTexture) {
+                return {nullptr, {}};
+            }
+
+            return {_texture.as_nptr(), EffekseerFixtureAtlasRect};
+        },
+        [this]() { return _settings.Render.DrawWireframe; }, [this]() { return ProvideSceneBackground(); });
 }
 
 auto EffekseerRuntimeTestRig::CanCreateSystem() -> bool
@@ -2245,6 +2266,136 @@ TEST_CASE("Effekseer atlas rebases move each live particle once without advancin
     CHECK(center.x == Catch::Approx(total.x).margin(0.001f));
     CHECK(center.y == Catch::Approx(total.y).margin(0.001f));
     CHECK(center.z == Catch::Approx(total.z).margin(0.001f));
+}
+
+static auto DrawModelTrailCenter(EffekseerRuntimeTestRig& rig, ParticleRuntimeSystem& system) -> vec3
+{
+    vector<CapturedEffekseerDraw> draws {DrawModelTrail(rig, system)};
+    REQUIRE(draws.size() == 1);
+    REQUIRE(draws.front().Vertices.size() == 4);
+
+    vec3 center {};
+
+    for (const Vertex2D& vertex : draws.front().Vertices) {
+        center += vec3 {vertex.PosX, vertex.PosY, vertex.PosZ} / 4.0f;
+    }
+
+    return center;
+}
+
+static void CheckVec3Near(const vec3& actual, const vec3& expected)
+{
+    CHECK(actual.x == Catch::Approx(expected.x).margin(0.001f));
+    CHECK(actual.y == Catch::Approx(expected.y).margin(0.001f));
+    CHECK(actual.z == Catch::Approx(expected.z).margin(0.001f));
+}
+
+TEST_CASE("Effekseer external velocity drifts world particles and keeps their offset", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(120, 1, 1.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 born {DrawModelTrailCenter(*rig, *system)};
+
+    system->SetExternalVelocity(vec3 {6.0f, -3.0f, 1.5f});
+
+    for (int32_t frame {0}; frame < 30; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // Calm air stops the drift without pulling particles back to where they were born
+    system->SetExternalVelocity(vec3 {});
+
+    for (int32_t frame {0}; frame < 10; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // A zero-time refresh redraws the same placement
+    system->RefreshRenderTransform();
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // The velocity belongs to the system, so a restarted effect drifts as well
+    system->SetExternalVelocity(vec3 {6.0f, 0.0f, 0.0f});
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 reborn {DrawModelTrailCenter(*rig, *system)};
+
+    for (int32_t frame {0}; frame < 10; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), reborn + vec3 {1.0f, 0.0f, 0.0f});
+    CHECK_THROWS(system->SetExternalVelocity(vec3 {std::numeric_limits<float32_t>::quiet_NaN(), 0.0f, 0.0f}));
+}
+
+TEST_CASE("Effekseer external velocity leaves particles bound to their emitter in place", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(120, 1, 1.0f, "<X>0</X><Y>0</Y><Z>0</Z>", 2)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 born {DrawModelTrailCenter(*rig, *system)};
+
+    system->SetExternalVelocity(vec3 {6.0f, 0.0f, 0.0f});
+
+    for (int32_t frame {0}; frame < 30; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born);
+}
+
+TEST_CASE("Particle wind drifts only listed effects by their response through the placement mapping", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig_owner {MakeModelTrailFixture(120, 1, 1.0f)};
+    EffekseerRuntimeTestRig& rig {*rig_owner};
+
+    auto drift_after_half_second {[&rig](const mat44& wind_transform) -> vec3 {
+        optional<ParticleSystem> system {rig.CreateManagedSystem()};
+        REQUIRE(system);
+
+        system->SetWindTransform(wind_transform);
+        system->Setup(mat44 {1.0f}, mat44 {1.0f}, {}, 0.0f, {});
+        system->Respawn(541);
+        system->Update(std::chrono::milliseconds {16});
+        vec3 born {DrawModelTrailCenter(rig, *system->GetRuntimeSystem())};
+
+        for (int32_t frame {0}; frame < 30; frame++) {
+            system->Update(timespan {std::chrono::nanoseconds {16666667}});
+        }
+
+        return DrawModelTrailCenter(rig, *system->GetRuntimeSystem()) - born;
+    }};
+
+    rig.GetParticleManager()->SetWind(vec3 {4.0f, 0.0f, -2.0f});
+
+    // Unlisted effects ignore the wind
+    CheckVec3Near(drift_after_half_second(mat44 {1.0f}), vec3 {});
+
+    rig.SetParticleWindResponses({"Particles/EffekseerTests/ModelTrail.efk,0.5"});
+    rig.GetParticleManager()->SetWind(vec3 {4.0f, 0.0f, -2.0f});
+
+    CHECK(rig.GetParticleManager()->GetWindResponse("Particles/EffekseerTests/ModelTrail.efk") == Catch::Approx(0.5f));
+    CheckVec3Near(drift_after_half_second(mat44 {1.0f}), vec3 {1.0f, 0.0f, -0.5f});
+    CheckVec3Near(drift_after_half_second(glm::scale(mat44 {1.0f}, vec3 {2.0f, 2.0f, 2.0f})), vec3 {2.0f, 0.0f, -1.0f});
+
+    CHECK_THROWS(rig.GetParticleManager()->SetWind(vec3 {0.0f, std::numeric_limits<float32_t>::infinity(), 0.0f}));
+    CHECK(rig.GetParticleManager()->GetWind() == vec3 {4.0f, 0.0f, -2.0f});
+
+    for (string_view entry : {"Particles/EffekseerTests/ModelTrail.efk", "Particles/EffekseerTests/ModelTrail.efk,fast", "Particles/EffekseerTests/ModelTrail.efk,-1", ",1", "Particles/EffekseerTests/ModelTrail.efk,1,2"}) {
+        CAPTURE(entry);
+        CHECK_THROWS(rig.SetParticleWindResponses({string {entry}}));
+    }
+
+    CHECK_THROWS(rig.SetParticleWindResponses({"Particles/EffekseerTests/ModelTrail.efk,1", "Particles/EffekseerTests/ModelTrail.efk,2"}));
 }
 
 TEST_CASE("Effekseer live bounds preserve a valid static envelope and shared draw renderers", "[particle][effekseer-runtime][model-particle-integration]")

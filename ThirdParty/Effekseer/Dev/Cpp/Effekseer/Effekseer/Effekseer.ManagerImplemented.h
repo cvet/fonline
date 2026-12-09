@@ -351,6 +351,9 @@ public:
 	void SetTargetLocation(Handle handle, float x, float y, float z) override;
 	void SetTargetLocation(Handle handle, const Vector3D& location) override;
 
+	// (FOnline Patch)
+	void SetExternalVelocity(Handle handle, const Vector3D& velocity) override;
+
 	float GetDynamicInput(Handle handle, int32_t index) override;
 
 	void SetDynamicInput(Handle handle, int32_t index, float value) override;
