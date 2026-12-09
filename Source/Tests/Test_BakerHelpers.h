@@ -15,6 +15,7 @@
 #include "ResourceDefaults.h"
 #include "SecureChannel.h"
 #include "Settings.h"
+#include "SpriteGeometry.h"
 #include "SpriteResource.h"
 
 FO_BEGIN_NAMESPACE
@@ -292,8 +293,8 @@ namespace BakerTests
     {
         vector<uint8_t> protos_data {};
         data_writer writer {protos_data};
+        set<hstring> all_str_hashes {};
 
-        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {1});
         writer.write<uint32_t>(numeric_cast<uint32_t>(protos.size()));
         writer.write<uint16_t>(numeric_cast<uint16_t>(type_name.as_str().length()));
@@ -309,7 +310,7 @@ namespace BakerTests
             vector<uint8_t> props_data {};
             set<hstring> str_hashes {};
             proto.GetProperties()->StoreAllData(props_data, str_hashes);
-            ignore_unused(str_hashes);
+            all_str_hashes.insert(str_hashes.begin(), str_hashes.end());
 
             writer.write<uint16_t>(numeric_cast<uint16_t>(proto_name.length()));
             writer.write_string_bytes(proto_name);
@@ -317,7 +318,19 @@ namespace BakerTests
             writer.write_bytes(props_data);
         }
 
-        return protos_data;
+        // Hashed strings used by the property values lead the file so a reader can resolve them
+        vector<uint8_t> blob {};
+        data_writer blob_writer {blob};
+        blob_writer.write<uint32_t>(numeric_cast<uint32_t>(all_str_hashes.size()));
+
+        for (hstring str_hash : all_str_hashes) {
+            blob_writer.write<uint32_t>(numeric_cast<uint32_t>(str_hash.as_str().length()));
+            blob_writer.write_string_bytes(str_hash.as_str());
+        }
+
+        blob_writer.write_bytes(protos_data);
+
+        return blob;
     }
 
     // A baked sprite with several frames in one direction. Some runtime paths cast the loaded sprite to
@@ -359,6 +372,47 @@ namespace BakerTests
         }
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
+        return sprite_data;
+    }
+
+    // A baked sprite with one single-frame direction per size; the first pixel of each direction carries its index
+    inline auto MakeMultiDirectionBakedSprite(const vector<isize32>& direction_sizes) -> vector<uint8_t>
+    {
+        vector<uint8_t> sprite_data {};
+        data_writer writer {sprite_data};
+
+        writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
+        writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(numeric_cast<uint8_t>(direction_sizes.size()));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
+
+        for (size_t direction {0}; direction < direction_sizes.size(); direction++) {
+            isize32 size {direction_sizes[direction]};
+            size_t pixel_count {numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height)};
+
+            writer.write<uint16_t>(uint16_t {1}); // Frames count
+            writer.write<uint32_t>(uint32_t {100}); // Whole duration
+            writer.write<uint32_t>(uint32_t {100}); // Frame duration
+            writer.write<int32_t>(int32_t {0}); // Offset x
+            writer.write<int32_t>(int32_t {0}); // Offset y
+            writer.write<int16_t>(int16_t {0}); // Frame x
+            writer.write<int16_t>(int16_t {0}); // Frame y
+            writer.write<uint8_t>(uint8_t {0}); // Not a sprite reference
+            writer.write<uint16_t>(numeric_cast<uint16_t>(size.width));
+            writer.write<uint16_t>(numeric_cast<uint16_t>(size.height));
+
+            for (size_t i {0}; i < pixel_count; i++) {
+                writer.write<uint8_t>(numeric_cast<uint8_t>(direction)); // R
+                writer.write<uint8_t>(uint8_t {255}); // G
+                writer.write<uint8_t>(uint8_t {255}); // B
+                writer.write<uint8_t>(uint8_t {255}); // A
+            }
+
+            writer.write<uint8_t>(static_cast<uint8_t>(SpriteMeshKind::Quad));
+        }
+
+        writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
+
         return sprite_data;
     }
 
@@ -416,6 +470,74 @@ namespace BakerTests
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
 
         return sprite_data;
+    }
+
+    inline constexpr string_view ANGLE_SPRITE_PATH {"gfx/bench.fofrm"};
+
+    // A three-angle sprite and its geometry: angle 30 is 4x2, 90 is 6x3 and 150 is 8x4
+    inline auto MakeAngleSpriteResources() -> vector<pair<string, vector<uint8_t>>>
+    {
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = string {ANGLE_SPRITE_PATH};
+        entry.ResourcePath = string {ANGLE_SPRITE_PATH};
+        entry.Geometry.Box = {64.0f, 28.0f, 20.0f};
+        entry.Geometry.FootprintCoverage = 50;
+
+        int16_t angles[] {30, 90, 150};
+        ipos32 screen_shifts[] {{2, -1}, {5, 3}, {-4, 6}};
+
+        for (size_t i {0}; i < 3; i++) {
+            SpriteGeometryAngle angle {};
+            angle.Angle = angles[i];
+            angle.ScreenShift = screen_shifts[i];
+            angle.StripHexes = {0};
+            entry.Geometry.Angles.emplace_back(std::move(angle));
+        }
+
+        string geometry_text {SpriteGeometryHelper::WriteFile({entry})};
+
+        vector<pair<string, vector<uint8_t>>> resources {};
+        resources.emplace_back(string {ANGLE_SPRITE_PATH}, MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}, isize32 {8, 4}}));
+        resources.emplace_back(string {"SpriteGeometry/Test.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+        resources.emplace_back(string {"gfx/plain.png"}, MakeMinimalBakedSprite(5, 3));
+
+        return resources;
+    }
+
+    inline constexpr string_view STRIP_SPRITE_PATH {"gfx/strips.fofrm"};
+    inline constexpr string_view WIDE_STRIP_SPRITE_PATH {"gfx/strips_wide.fofrm"};
+
+    // Geometry of a bench that is width_in_hexes hex steps wide and one hex row deep, computed by the baker algorithm
+    inline auto MakeStripSpriteGeometryEntry(string_view resource_path, float32_t width_in_hexes, const vector<int16_t>& angles) -> SpriteGeometryFileEntry
+    {
+        float32_t hex_width {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = string {resource_path};
+        entry.ResourcePath = string {resource_path};
+        entry.Geometry.Box = {.Width = width_in_hexes * hex_width, .Depth = row_spacing, .Height = 20.0f};
+        entry.Geometry.FootprintCoverage = 55;
+
+        for (int16_t angle : angles) {
+            entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(entry.Geometry.Box, angle, entry.Geometry.FootprintCoverage));
+        }
+
+        return entry;
+    }
+
+    // Six-direction sprites with strip geometry: a two-hex bench (angle 0 spans the origin and its east neighbour,
+    // angle 60 the origin and its south-east neighbour) and a three-hex bench
+    inline auto MakeStripSpriteResources() -> vector<pair<string, vector<uint8_t>>>
+    {
+        string geometry_text {SpriteGeometryHelper::WriteFile({MakeStripSpriteGeometryEntry(STRIP_SPRITE_PATH, 2.0f, {0, 60}), MakeStripSpriteGeometryEntry(WIDE_STRIP_SPRITE_PATH, 3.0f, {0})})};
+
+        vector<pair<string, vector<uint8_t>>> resources {};
+        resources.emplace_back(string {STRIP_SPRITE_PATH}, MakeMultiDirectionBakedSprite(vector<isize32>(6, isize32 {64, 32})));
+        resources.emplace_back(string {WIDE_STRIP_SPRITE_PATH}, MakeMultiDirectionBakedSprite(vector<isize32>(6, isize32 {96, 32})));
+        resources.emplace_back(string {"SpriteGeometry/Strips.foinfo"}, vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+        return resources;
     }
 
     class MemoryDataSource final : public DataSource

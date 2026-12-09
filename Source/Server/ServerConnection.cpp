@@ -13,6 +13,7 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 
 // A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
+static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -282,6 +283,7 @@ ServerConnection::OutBufAccessor::OutBufAccessor(ptr<ServerConnection> owner, op
             _outBuf->StartMsg(_msg.value());
         }
         catch (...) {
+            _outBuf->AbortMsg();
             _owner->_outBufLocker.unlock();
             throw;
         }
@@ -354,6 +356,11 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
+    nanotime connection_time {_netConnection->GetConnectionTime()};
+    _activity.ConnectionStartTime = connection_time;
+    _activity.LastActivityTime = connection_time;
+    _activity.LastLoginProgressTime = connection_time;
+
     auto send {[this]() FO_DEFERRED -> vector<uint8_t> { return AsyncSendData(); }};
     auto receive {[this](const_span<uint8_t> buf) FO_DEFERRED { AsyncReceiveData(buf); }};
     auto disconnect {[this]() FO_DEFERRED {
@@ -497,6 +504,11 @@ void ServerConnection::UpdateInputDiagnostics(size_t added_bytes)
 auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
 {
     return _activity.HandshakeComplete;
+}
+
+auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
+{
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
@@ -655,6 +667,19 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
     _activity.PingRequestTime = {};
 }
 
+auto ServerConnection::TryRegisterHashReportLog() noexcept -> bool
+{
+    int32_t report_count {_hashReportLogs.load(std::memory_order_relaxed)};
+
+    while (report_count < MAX_HASH_REPORT_LOGS_PER_CONNECTION) {
+        if (_hashReportLogs.compare_exchange_weak(report_count, report_count + 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept
 {
     _updateFileTransfer.PendingFileIndex = file_index;
@@ -681,6 +706,64 @@ auto ServerConnection::PullUpdateFilePortion(size_t file_size, size_t max_portio
     }
 
     return {offset, portion_size};
+}
+
+auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool
+{
+    constexpr size_t message_overhead {sizeof(NetBuffer::NETMSG_SIGNATURE) + sizeof(uint32_t) + sizeof(NetMessage) + sizeof(int32_t)};
+
+    FO_VERIFY_AND_THROW(update_data.size() <= max_portion_size, "Updater response exceeds its configured portion limit", update_data.size(), max_portion_size);
+    FO_VERIFY_AND_THROW(update_data.size() <= numeric_cast<size_t>(std::numeric_limits<int32_t>::max()), "Updater response exceeds its wire size", update_data.size());
+
+    size_t max_message_size {checked_add(max_portion_size, message_overhead)};
+    size_t message_size {checked_add(update_data.size(), message_overhead)};
+
+    {
+        scoped_lock locker {_outBufLocker};
+
+        // Freeze on the first response: one transport batch may stall, but later requests cannot ratchet the plaintext queue.
+        // The control reserve keeps a pending ping answer from rejecting a full response
+        if (!_updateOutputLimit) {
+            size_t queued_size {_outBuf.GetDataSize()};
+            size_t reserved_message_size {checked_add(max_message_size, UPDATE_OUTPUT_CONTROL_RESERVE)};
+
+            if (reserved_message_size > std::numeric_limits<size_t>::max() - queued_size) {
+                return false;
+            }
+
+            _updateOutputLimit = checked_add(queued_size, reserved_message_size);
+            _outBuf.SetMaxBufLen(*_updateOutputLimit);
+        }
+
+        size_t queued_size {_outBuf.GetDataSize()};
+
+        if (queued_size > *_updateOutputLimit || message_size > *_updateOutputLimit - queued_size) {
+            return false;
+        }
+
+        _outBuf.StartMsg(NetMessage::UpdateFileData);
+        auto abort_message {scope_fail([this]() noexcept { _outBuf.AbortMsg(); })};
+
+        _outBuf.Write(numeric_cast<int32_t>(update_data.size()));
+
+        if (!update_data.empty()) {
+            _outBuf.Push(update_data);
+        }
+
+        _outBuf.EndMsg();
+        abort_message.release();
+    }
+
+    StartAsyncSend();
+    return true;
+}
+
+void ServerConnection::ClearUpdateOutputLimit()
+{
+    scoped_lock locker {_outBufLocker};
+
+    _outBuf.SetMaxBufLen(0);
+    _updateOutputLimit.reset();
 }
 
 void ServerConnection::StartAsyncSend()

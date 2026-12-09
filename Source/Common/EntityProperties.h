@@ -136,6 +136,9 @@ public:
     // Disables transparent-foreground egg processing for the item's map sprite
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DisableEgg);
+    // Facing angle of the map item; sprite geometry resolves it to the nearest authored angle
+    ///@ ExportProperty Common Persistent
+    FO_ENTITY_PROPERTY(mdir, Dir);
     // Maps the legacy Item property name BlockLines to MultihexLines during Engine migration lookup
     ///@ MigrationRule Property Item Rename BlockLines MultihexLines
     // Direction and step-count pairs that trace additional footprint hexes from each mesh origin
@@ -283,16 +286,16 @@ public:
     ///@ ExportProperty Server
     FO_ENTITY_PROPERTY(uint32_t, GlobalMapTripId);
     // Origin hex currently occupied by the critter on its map
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(mpos, Hex);
     // Sub-hex map-space offset used by movement interpolation and rendering
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(ipos16, HexOffset);
     // Vertical rendering elevation of the critter
-    ///@ ExportProperty Common Mutable PublicSync Persistent
+    ///@ ExportProperty Common Mutable PublicSync Persistent CritterPosition
     FO_ENTITY_PROPERTY(int16_t, Elevation);
     // Current facing direction on the map grid
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(mdir, Dir);
     // Persistent identifiers of the items directly held in the critter's inventory
     ///@ ExportProperty Server Persistent

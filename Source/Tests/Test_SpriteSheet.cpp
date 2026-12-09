@@ -215,7 +215,7 @@ namespace
         hash_storage _hashes {};
         EffectManager _effects {&_settings, &_resources, _window->GetRender()};
         SpriteManager _sprites {&_settings, _window, &_timer, &_effects, &_hashes};
-        ResourceManager _assets {&_resources, &_sprites};
+        ResourceManager _assets {&_resources, &_sprites, nullptr};
         nptr<RecordingSpriteSheetFactory> _factory {};
     };
 
@@ -720,7 +720,7 @@ TEST_CASE("ResourceManagerDetachesCallbacksAtShutdownAndDestruction", "[sprite]"
     SpriteSheetFixture fixture {};
     size_t updates {0};
     {
-        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites()};
+        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites(), nullptr};
         auto factory {safe_alloc::make_unique<RecordingSpriteSheetFactory>(&fixture.GetSprites(), &resources)};
         factory->OnUpdate = [&updates] { updates++; };
         resources.RegisterSpriteFactory(std::move(factory));
@@ -817,6 +817,33 @@ TEST_CASE("SpriteSheetVariableTimelines", "[sprite]")
         CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(2));
         CHECK(sheet->AdvanceTime(std::chrono::milliseconds {100}));
         CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(0));
+    }
+
+    SECTION("ScalesElapsedTimeBySpeedWithoutMovingThePhase")
+    {
+        SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};
+        auto sheet {fixture.GetAssets().LoadSprite("Sheet.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
+        REQUIRE(sheet);
+        sheet->Play({}, true, false);
+        sheet->SetSpeed(2.0f);
+        CHECK(sheet->GetPhase() == 0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {50}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(1));
+
+        sheet->SetSpeed(0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {400}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->IsPlaying());
+
+        sheet->SetSpeed(0.5f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {500}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
+
+        CHECK_THROWS(sheet->SetSpeed(-1.0f));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::quiet_NaN()));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::infinity()));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
     }
 
     SECTION("QueriesTimelineWithoutMutatingPlayback")

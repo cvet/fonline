@@ -14,7 +14,7 @@ SETTING(bool, Common, Packaged); // If yes, then the packaging was done (read on
 SETTING(bool, Common, AsyncLogWrite, false); // If true, log messages are written to file and console from a dedicated background thread
 SETTING(bool, Common, NonInteractive, false); // If true, system error dialogs log the error and request a failed exit without waiting for user input
 SETTING(bool, Common, FatalOnReportedError, false); // If true, an unattended process requests a failed exit on any reported error, as automated test and AI-control runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit
-SETTING(vector<string>, Common, SecretSettingTokens, "secret", "token", "password", "apikey"); // Case-insensitive substrings that mark a setting name as a credential whose value is masked as "***" in command-line override logs
+SETTING(vector<string>, Common, SecretSettingTokens, "secret", "token", "password", "apikey", "dbstorage"); // Case-insensitive substrings that mark a setting name as a credential whose value is masked as "***" in command-line override logs
 SETTING(string, Common, UserWritablePath); // Read only. Writable data root for everything written at runtime - log, cache, resource overlay, self-updated binaries, server database. Resolved at startup before anything is read from disk and therefore NOT settable from a config file: the command line names it, otherwise an INSTALLED marker beside the executable selects the per-OS user data dir plus the project name (Windows %LOCALAPPDATA% else %APPDATA%; macOS/iOS ~/Library/Application Support; Linux/Android $XDG_DATA_HOME else ~/.local/share), and without a marker everything stays relative to the working directory. Read-only base resources stay where they are with this dir layered on top
 SETTING(string, Common, ResourcesPath, "Resources"); // Application resources directory; server client-distribution packs use its Client subdirectory
 SETTING(string, Common, CachePath, "Cache"); // Cache directory
@@ -96,8 +96,9 @@ SETTING(bool, ServerNetwork, EnableUdp, false); // If true, UDP listener is enab
 SETTING(bool, ServerNetwork, RejectUdpConnections, false); // If true, UDP listener silently drops incoming Connect packets so clients fall back to TCP (debug aid)
 SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater files are served from memory, otherwise from disk
 SETTING(int32_t, ServerNetwork, ClientPingTime, 10000); // Client ping time in milliseconds
-SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 0); // Inactivity disconnect time in milliseconds
-SETTING(int32_t, ServerNetwork, LoginTimeout, 0); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 60000); // Inactivity disconnect time in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, HandshakeTimeout, 15000); // Absolute time from transport creation through secure/application handshake in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxMessageSize, 1048576); // Max single inbound message size in bytes (0 = unlimited); rejected at the header
 SETTING(int32_t, ServerNetwork, MaxBufferedInputSize, 4194304); // Max total unread input bytes retained per connection (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxRemoteCallPayloadSize, 1048576); // Runtime cap for a decoded remote-call payload (0 = structural per-call cap only)
@@ -108,9 +109,10 @@ SETTING(int32_t, ServerNetwork, RemoteCallDisconnectTimeMs, 30000); // Disconnec
 SETTING(int32_t, ServerNetwork, RemoteCallWarningIntervalMs, 10000); // Repeat warning interval per connection (0 = once per violating episode)
 SETTING(int32_t, ServerNetwork, MaxPendingRemoteCalls, 256); // Concurrent accepted RPC handlers per connection; the next call disconnects (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxUdpReorderAhead, 1024); // Max UDP packets buffered ahead of the next expected sequence (0 = unlimited)
-SETTING(int32_t, ServerNetwork, MaxConnections, 0); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, MaxPlayers, 0); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 0); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
+SETTING(int32_t, ServerNetwork, MaxConnections, 1000); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, MaxPreLoginConnections, 100); // Max simultaneous connections that have not logged in (0 = unlimited); over this, new connections are rejected before session allocation
+SETTING(int32_t, ServerNetwork, MaxPlayers, 900); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 20); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
 SETTING(int32_t, ServerNetwork, ListenRetryTime, 30000); // Time in milliseconds to keep retrying a listener whose port is still held by the previous process (0 = do not retry)
 SETTING(int32_t, ServerNetwork, ListenRetryDelay, 500); // Delay in milliseconds between listener bind attempts
 SETTING(string, ServerNetwork, WssPrivateKey, ""); // WebSocket Secure private key
@@ -297,6 +299,7 @@ SETTING(bool, Baking, PreciseModelBounds, false); // If true, model bounds measu
 SETTING(float32_t, Baking, ModelAttachmentMinExtent, 0.01f); // Smallest world extent a directly attached model may reach; below it the export sits in a smaller unit space than the engine
 SETTING(float32_t, Baking, ModelAttachmentMaxExtent, 50.0f); // Largest world extent a directly attached model may reach; above it the export sits in a larger unit space and the client cannot build its sprite frame
 SETTING(vector<string>, Baking, RawCopyFileExtensions, "ttf", "ogv", "json", "ini"); // Raw copy file extensions
+SETTING(int32_t, Baking, FootprintCoverage, 50); // Percent of a map cell an object's base must cover for the cell to join its footprint (1-100)
 SETTING(float32_t, Baking, AudioVorbisQuality, 0.5f); // Vorbis VBR quality audio baking encodes with, from -0.1 (smallest) to 1.0 (largest)
 SETTING(bool, Baking, Direct3DLevel9Shaders, false); // If true, Direct3D effects other than model ones also carry level 9.3 code and a build without 3D accepts feature level 9.3 devices; an effect that does not fit level 9.3 fails the bake
 SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto container extensions

@@ -5,7 +5,7 @@ locale: ru
 document_id: source-tree
 permalink: /Docs/ru/contributing/source-tree/
 ---
-<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"34f4e3b1ff066a67fe70dbd50527c3228dde313591102f55e191fd02aa69640b"} -->
+<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"b950f24f031e627f6e61d3cc3bb63e9d1d1a3a227c5fd87d4cc5341d97dee81d"} -->
 # Руководство по дереву исходного кода
 
 Это руководство объясняет, откуда начинать навигацию по `Source/`. Оно дополняет краткий [Source README](../../../../Source/README.ru.md).
@@ -184,7 +184,7 @@ Script integration и регистрация видимых скриптам nat
 
 Developer и build-time tools. Текущие tool files включают baker classes,
 config/effect/image/map/model/proto/text bakers, Mapper, AnimationViewer,
-ParticleViewer и размещённый в Mapper SPARK particle editor. В текущем дереве
+ParticleViewer, GeometryViewer и размещённый в Mapper SPARK particle editor. В текущем дереве
 нет generic Editor или реализации AssetExplorer.
 
 Cross-baker reporting принадлежит `BakingReport.*`. Polygonal 2D geometry

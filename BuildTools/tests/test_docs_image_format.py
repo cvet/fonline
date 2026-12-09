@@ -120,7 +120,7 @@ class ImageFormatDocumentationTests(unittest.TestCase):
         self.assertIn("SpriteMesh.Enabled", baking["image-format.baking.sprite-mesh"]["requirement"])
         self.assertIn("including when SpriteMesh.Enabled is false", baking["image-format.baking.sprite-mesh"]["requirement"])
         self.assertIn("SpriteInfo/", baking["image-format.baking.sprite-info-index"]["requirement"])
-        self.assertIn("path plus AtlasType", runtime["image-format.runtime.cache"]["requirement"])
+        self.assertIn("hashed path, AtlasType and the baked direction index", runtime["image-format.runtime.cache"]["requirement"])
         self.assertIn("does not clear", runtime["image-format.runtime.missing-cache"]["requirement"])
 
     def test_manifest_entries_keep_live_source_anchors(self) -> None:

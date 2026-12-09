@@ -355,10 +355,10 @@
     {
       "id": "map-format.rule.multihex-lines-runtime",
       "name": "Runtime multihex-line footprint",
-      "requirement": "Treat MultihexLines as part of an item's complete runtime footprint around both its anchor and every valid MultihexMesh cell.",
+      "requirement": "Treat the lines of an item as part of its complete runtime footprint around both its anchor and every valid MultihexMesh cell; they are the item's own MultihexLines or, when it has none, those of the sprite-geometry angle that serves its Dir.",
       "stability": "experimental",
-      "description": "Server static and dynamic materialization index every expanded line cell to the same item and recache its blocking and interaction flags.",
-      "source": {"path": "Source/Server/Map.cpp", "anchors": ["ForEachMultihexLines(multihex_lines, hex", "SetMultihexEntries"]}
+      "description": "Server static and dynamic materialization index every expanded line cell to the same item through ItemFootprint and recache its blocking and interaction flags.",
+      "source": {"path": "Source/Server/Map.cpp", "anchors": ["ItemFootprint::GetHexes(*_engine, *item, item->GetHex(), item->GetDir(), _mapSize)", "SetMultihexEntries"]}
     },
     {
       "id": "map-format.rule.error-aggregation",

@@ -48,6 +48,10 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tools/AudioBaker.cpp`
 - `Source/Tools/ImageBaker.h`
 - `Source/Tools/ImageBaker.cpp`
+- `Source/Tools/SpriteGeometryBaker.h`
+- `Source/Tools/SpriteGeometryBaker.cpp`
+- `Source/Common/SpriteGeometry.h`
+- `Source/Common/SpriteGeometry.cpp`
 - `Source/Tools/SpriteMeshing.h`
 - `Source/Tools/SpriteMeshing.cpp`
 - `Source/Common/SpriteResource.h`
@@ -565,6 +569,7 @@ For the exact project-configuration grammar and precedence rules, see [Configure
 | `RawCopy` | `RawCopyBaker` | 4 | always |
 | `Audio` | `AudioBaker` | 4 | always |
 | `Image` | `ImageBaker` | 4 | always |
+| `SpriteGeometry` | `SpriteGeometryBaker` | 4 | always |
 | `Effect` | `EffectBaker` | 4 | always |
 | `Text` | `TextBaker` | 4 | always |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
@@ -597,6 +602,82 @@ When an image conversion fails, the diagnostic names its source resource path
 alongside the underlying error. All scheduled conversions are still awaited;
 any conversion failure fails the pack rather than accepting incomplete output.
 
+### Sprite geometry index
+
+`SpriteGeometryBaker` (config name `SpriteGeometry`, order 4) turns the object
+boxes declared by `.fofrm` descriptors into placement data, so the server, the
+client and the Mapper derive the same map footprint without decoding pixels. Any
+pack can select it; behavior never branches on `PackName`. It parses every
+`.fofrm` in its pack and skips descriptors without `GeometryBox`; the box yaw, when given, is
+added to the angle of every section. For each `[DirAngle N]`
+section it searches shifts of the box base inside the origin cell, relative to
+the main hex: the cell centre, the cell vertices, the midpoints of the edges the
+cell shares with a neighbour, and a grid with a step of one eighth of
+`GameSettings::MAP_HEX_WIDTH`. For one shift it measures the fraction of each
+nearby cell that the base covers. The origin hex is always claimed, whatever its
+coverage; any other cell is claimed when at least `Baking.FootprintCoverage`
+percent of it is covered (default `50`, valid `1..100`, anything else fails the
+bake). A shift qualifies only when the claimed cells are connected. Among
+qualifying shifts the winner has the highest intersection over union of the base
+and the claimed cells, then the largest margin from the coverage threshold of
+the most contested cell the base touches, then the shortest shift, and finally
+the earliest candidate. Each criterion keeps every shift within its tolerance of
+the best value, `0.0001` for the two ratios and `0.001` ground units for the
+shift length, so near-equal shifts fall through to the next criterion and the
+choice does not depend on the order of comparison. A descriptor with no
+qualifying shift fails the bake.
+
+The result is one `SpriteGeometry/<PackName>.foinfo` index per pack, with one
+section per boxed descriptor named by its resource path, sorted by that path.
+Each section stores `SourcePath`, `GeometryVersion` (currently `1`),
+`FootprintCoverage`, `GeometryBox` and parallel per-angle arrays in ascending angle
+order. `GeometryBox` is `Width Depth Height`, followed by the normalized `Yaw` only when it
+is not `0`, so an index of unyawed boxes is identical to one written before the yaw
+existed and the reader accepts either form. The base of every angle is turned by
+the angle plus the box yaw. `DirAngles`, `GroundShifts` and `ScreenShifts` give each angle and the
+placement of the box relative to the main hex, as ground units and as a sprite
+pixel shift. `LineCounts` and `Lines` carry the angle's `MultihexLines`, the
+footprint relative to the main hex. `StripCounts`, `StripCuts` and `StripHexes`
+describe the vertical screen strips and the footprint hex each strip belongs to.
+`StripCuts` are ascending screen X offsets from the main hex centre, and
+`StripHexes` index the first-visit walk of `Lines` from the main hex, which is
+index `0`. The client reads them through `ItemFootprint::GetStrips` to draw a
+standing item as clipped strips, as
+[the rendering guide](../rendering/index.md#strips-of-items-with-sprite-geometry)
+describes. A pack without boxed descriptors publishes an empty index. The writer
+and the reader reject a `Lines` direction that is not below
+`GameSettings::MAP_DIR_COUNT` and a `StripHexes` value that is not below the
+length of that walk: the number of distinct hexes the lines visit, counting the
+main hex and the hexes that a placement leaves outside the map.
+
+The incremental rule rewrites the index when any `.fofrm` of the pack is newer
+than it. It also rewrites it when the previous index was written for another
+`GeometryVersion` or `Baking.FootprintCoverage`, or when its set of boxed
+descriptors differs from the current one, so a changed setting or a removed
+`GeometryBox` never leaves stale geometry beside the sprite. The baking report counts
+`spriteGeometries` and `spriteGeometryAngles`.
+
+`EngineMetadata` reads every mounted `SpriteGeometry/*.foinfo` at startup and
+keys the records by resource name, like the animation indexes. When several
+packs carry the same resource, the most recently mounted (highest-priority) pack
+wins, as for `SpriteInfo`. The geometry only describes a sprite, so put the pack
+that runs the baker on every runtime side that needs it: the server for
+footprints, blocking and distances, the client for angle selection and the same
+footprint, and the Mapper. The index may come from a separate pack over the same
+inputs, like `ModelInfo`, but every side that loads a boxed `.fofrm` must have
+it: without an index the loader reads the sprite whole, so an angle count other
+than `1` or `GameSettings::MAP_DIR_COUNT` fails at load with
+`Sprite file direction count is unsupported` and exactly
+`GameSettings::MAP_DIR_COUNT` angles load silently as hex directions. All sides
+must load indexes from the same bake, because a footprint computed from
+different data desyncs blocking between server and client. Loading rejects an
+index written for an unsupported `GeometryVersion`, so a layout change needs
+matching binaries and a full rebake. See
+[maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
+for how the footprint is resolved and
+[the rendering guide](../rendering/index.md#single-angle-sprite-loading) for the
+client side.
+
 ### Shared animation metadata
 
 Shared animation metadata uses `AnimationInfo` as the aggregate record. The generic
@@ -609,7 +690,7 @@ header and frame table. For metadata queries that must not load pixel payloads,
 `SpriteInfo/<PackName>.foinfo` index per resource pack. The index is an
 aggregate over published roots, with independent direction counts and per-frame
 durations. Packs without roots publish an empty index before dependent bakers,
-preventing stale metadata after last-root removal. Successful snapshots retain entries: full/lazy baking
+preventing stale metadata after last-root removal. An empty index is registered under `NO_SOURCES_INPUT_WRITE_TIME`, the earliest valid write time, because `BakerDataSource` rejects `0` as an unavailable write time. Successful snapshots retain entries: full/lazy baking
 can restore a missing index without decoding unchanged pixels. Consumed inputs and
 intermediate FOFRM are absent. Pack-local outputs remain distinct from cross-pack
 resource winners. Sprite schema changes require matching binaries and a full rebake. The

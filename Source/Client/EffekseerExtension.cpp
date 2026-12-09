@@ -410,7 +410,7 @@ public:
     void Fail(string_view reason)
     {
         if (_currentSystem) {
-            FailEffekseerSystem(_currentSystem.as_ptr(), reason);
+            FailEffekseerSystem(_currentSystem, reason);
         }
     }
 
@@ -908,7 +908,7 @@ static auto ResolveEffekseerNodeTexture(ptr<EffekseerParticleRuntimeSystem::Impl
         return std::nullopt;
     }
 
-    ptr<RenderTexture> render_texture {texture->RenderTextureRef.as_ptr()};
+    ptr<RenderTexture> render_texture {texture->RenderTextureRef};
 
     return EffekseerNodeTexture {.Texture = render_texture, .AtlasRect = texture->AtlasRect, .PointSampled = filter == Effekseer::TextureFilterType::Nearest && render_texture->LinearFiltered};
 }
@@ -1102,7 +1102,7 @@ public:
             StableSortSnapshotsByCameraDepth(_instances, true);
         }
 
-        Render(_binding->GetCurrentSystem().as_ptr());
+        Render(_binding->GetCurrentSystem());
         _instances.clear();
         _node.reset();
         _declaredInstanceCount = 0;
@@ -1187,7 +1187,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -1292,7 +1292,7 @@ private:
         _distortionDrawBuffer->IndCount = index_count;
         _distortionDrawBuffer->Upload(EffectUsage::Model, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -1491,7 +1491,7 @@ public:
             StableSortSnapshotsByCameraDepth(_instances, true);
         }
 
-        Render(_binding->GetCurrentSystem().as_ptr());
+        Render(_binding->GetCurrentSystem());
         ResetState();
     }
 
@@ -1674,7 +1674,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -2012,7 +2012,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -2146,7 +2146,7 @@ public:
 
         // A band needs two instances to span a segment; a shorter group draws nothing, exactly as upstream leaves it
         if (_binding->GetCurrentSystem() && _node && !_binding->GetCurrentSystem()->Failed && _chain.size() >= 2) {
-            _geometry.Draw(_binding->GetCurrentSystem().as_ptr(), *_node, _chain, _declaredInstanceCount);
+            _geometry.Draw(_binding->GetCurrentSystem(), *_node, _chain, _declaredInstanceCount);
         }
 
         ResetGroup();
@@ -2343,7 +2343,7 @@ public:
         ignore_unused(parameter, count, user_data);
 
         if (_binding->GetCurrentSystem() && _node && !_binding->GetCurrentSystem()->Failed && _instances.size() >= 2) {
-            _geometry.Draw(_binding->GetCurrentSystem().as_ptr(), *_node, MakeWidthChain(), _declaredInstanceCount);
+            _geometry.Draw(_binding->GetCurrentSystem(), *_node, MakeWidthChain(), _declaredInstanceCount);
         }
 
         ResetGroup();
@@ -2572,7 +2572,7 @@ public:
             return;
         }
         if (!_instances.empty()) {
-            Render(_binding->GetCurrentSystem().as_ptr());
+            Render(_binding->GetCurrentSystem());
         }
 
         ResetState();
@@ -2720,7 +2720,7 @@ private:
         _drawBuffer->IndCount = vertex_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, vertex_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = _node->CullMode;
@@ -3105,7 +3105,7 @@ public:
         _manager->SetModelRenderer(_modelRenderer);
     }
 
-    [[nodiscard]] auto GetBinding() noexcept -> ptr<EffekseerDrawBinding> { return _binding.as_ptr(); }
+    [[nodiscard]] auto GetBinding() noexcept -> ptr<EffekseerDrawBinding> { return _binding; }
     [[nodiscard]] auto GetManager() const noexcept -> const Effekseer::ManagerRef& { return _manager; }
     [[nodiscard]] auto GetGpuParticleFactory() const noexcept -> const Effekseer::RefPtr<DetectingGpuParticleFactory>& { return _gpuParticleFactory; }
     [[nodiscard]] auto IsRenderingSnapshotDirty() const noexcept -> bool { return _renderingSnapshotDirty; }
@@ -3267,7 +3267,7 @@ EffekseerParticleRuntimeSystem::EffekseerParticleRuntimeSystem(unique_ptr<Impl>&
 
 EffekseerParticleRuntimeSystem::~EffekseerParticleRuntimeSystem()
 {
-    RetireEffekseerHandle(_impl.as_ptr());
+    RetireEffekseerHandle(_impl);
 }
 
 auto EffekseerParticleRuntimeSystem::IsActive() const -> bool
@@ -3307,7 +3307,7 @@ auto EffekseerParticleRuntimeSystem::GetLiveBounds() const noexcept -> optional<
         const EffekseerLiveBoundsCollector& measured {_impl->Runtime->MeasureLiveBounds(_impl->Handle, _impl->ViewProjMatrix)};
 
         if (measured.IsInvalid()) {
-            safe_call([this] { FailEffekseerSystem(_impl.as_ptr(), "live bounds contain non-finite geometry"); });
+            safe_call([this] { FailEffekseerSystem(_impl, "live bounds contain non-finite geometry"); });
             return std::nullopt;
         }
         if (measured.GetBounds()) {
@@ -3328,7 +3328,7 @@ auto EffekseerParticleRuntimeSystem::GetLiveBounds() const noexcept -> optional<
         return bounds;
     }
     catch (const std::exception&) {
-        safe_call([this] { FailEffekseerSystem(_impl.as_ptr(), "live bounds could not be measured"); });
+        safe_call([this] { FailEffekseerSystem(_impl, "live bounds could not be measured"); });
         return std::nullopt;
     }
 }
@@ -3355,7 +3355,7 @@ void EffekseerParticleRuntimeSystem::RebaseWorldParticles(vec3 delta) noexcept
 void EffekseerParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
 {
     if (!std::isfinite(setup.LookDirectionAngle)) {
-        FailEffekseerSystem(_impl.as_ptr(), "look-direction hint is not finite");
+        FailEffekseerSystem(_impl, "look-direction hint is not finite");
         return;
     }
 
@@ -3392,7 +3392,7 @@ auto EffekseerParticleRuntimeSystem::Prewarm() -> float32_t
     _impl->LiveBoundsValid = false;
 
     if (_impl->Handle >= 0 && !_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
     if (!IsActive()) {
         return 0.0f;
@@ -3423,7 +3423,7 @@ auto EffekseerParticleRuntimeSystem::Prewarm() -> float32_t
     }
 
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
 
     return EFFEKSEER_PREWARM_SECONDS;
@@ -3433,7 +3433,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
 {
     FO_TRACE_ZONE(Particles);
 
-    RetireEffekseerHandle(_impl.as_ptr());
+    RetireEffekseerHandle(_impl);
 
     if (_impl->Failed) {
         return;
@@ -3442,7 +3442,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
     InvokeEffekseerManagerOperation([this] { _impl->Handle = _impl->Runtime->GetManager()->Play(_impl->Effect, 0.0f, 0.0f, 0.0f); });
 
     if (_impl->Handle < 0) {
-        FailEffekseerSystem(_impl.as_ptr(), "Effekseer manager failed to play the effect");
+        FailEffekseerSystem(_impl, "Effekseer manager failed to play the effect");
         return;
     }
 
@@ -3470,7 +3470,7 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
         return;
     }
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
         return;
     }
 
@@ -3506,7 +3506,7 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
     }
 
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
         return;
     }
 }
@@ -3543,7 +3543,7 @@ void EffekseerParticleRuntimeSystem::Draw()
     }
 
     if (_impl->Failed) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
 }
 

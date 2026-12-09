@@ -65,8 +65,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
             REQUIRE(sprites.size() == 2);
 
-            ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-            ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+            ptr<const MapSprite> drawn_first {sprites[0]};
+            ptr<const MapSprite> drawn_second {sprites[1]};
 
             CHECK(drawn_first == ptr<const MapSprite>(wall));
             CHECK(drawn_second == ptr<const MapSprite>(vent));
@@ -84,8 +84,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
         REQUIRE(sprites.size() == 2);
 
-        ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-        ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+        ptr<const MapSprite> drawn_first {sprites[0]};
+        ptr<const MapSprite> drawn_second {sprites[1]};
 
         CHECK(drawn_first == ptr<const MapSprite>(first));
         CHECK(drawn_second == ptr<const MapSprite>(second));
@@ -277,6 +277,52 @@ TEST_CASE("MapSpriteDepthOffsetResetsWhenThePoolReusesASprite")
 
     MapSpriteHolder holder {};
     CHECK(holder.DepthOffset == 0.0f);
+}
+
+TEST_CASE("MapSpriteClipX")
+{
+    MapSpriteList list {};
+    ipos32 field_offset {100, 40};
+    auto sprite {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+    CHECK_FALSE(sprite->GetClipX().has_value());
+    CHECK_FALSE(sprite->GetClipMapX().has_value());
+
+    sprite->SetClipX(-8, 8);
+    REQUIRE(sprite->GetClipX().has_value());
+    CHECK(sprite->GetClipX()->first == -8);
+    CHECK(sprite->GetClipX()->second == 8);
+
+    // The map range starts at the hex center, not at the sprite offset
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == 112 - 8);
+    CHECK(sprite->GetClipMapX()->second == 112 + 8);
+
+    sprite->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == std::numeric_limits<int32_t>::min());
+    CHECK(sprite->GetClipMapX()->second == 112);
+
+    sprite->SetClipX(0, std::numeric_limits<int32_t>::max());
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == 112);
+    CHECK(sprite->GetClipMapX()->second == std::numeric_limits<int32_t>::max());
+
+    sprite->ResetClipX();
+    CHECK_FALSE(sprite->GetClipX().has_value());
+
+    sprite->SetClipX(-8, 8);
+    sprite->Invalidate();
+
+    auto replacement {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+    // Invalidate pushes this object onto the same LIFO pool AddSprite reads
+    REQUIRE(replacement == sprite);
+    CHECK_FALSE(replacement->GetClipX().has_value());
+
+    replacement->SetClipX(-8, 8);
+    replacement->Invalidate();
+    CHECK_FALSE(replacement->GetClipX().has_value());
 }
 
 FO_END_NAMESPACE

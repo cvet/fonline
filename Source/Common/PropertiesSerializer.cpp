@@ -25,7 +25,7 @@ auto PropertiesSerializer::SaveToDocument(ptr<const Properties> props, nptr<cons
         if (prop->IsDisabled()) {
             continue;
         }
-        if (!prop->IsPersistent()) {
+        if (!prop->IsDataBaseStored()) {
             continue;
         }
 
@@ -82,11 +82,11 @@ auto PropertiesSerializer::MigrateDocument(ptr<const PropertyRegistrar> registra
 
         auto prop {registrar->FindPersistedProperty(key)};
 
-        if (!prop || prop->IsDisabled() || !prop->IsPersistent() || (prop->GetName() != key && doc.Contains(prop->GetName()))) {
+        if (!prop || prop->IsDisabled() || !prop->IsDataBaseStored() || (prop->GetName() != key && doc.Contains(prop->GetName()))) {
             continue;
         }
 
-        bool first_seen {seen.emplace(prop.as_ptr()).second};
+        bool first_seen {seen.emplace(prop).second};
         FO_VERIFY_AND_THROW(first_seen, "Duplicate persisted property during migration", registrar->GetTypeName(), key);
 
         optional<AnyData::Value> replacement {};
@@ -143,13 +143,13 @@ auto PropertiesSerializer::LoadFromDocument(ptr<Properties> props, const AnyData
         try {
             auto prop {props->GetRegistrar()->FindPersistedProperty(doc_key)};
 
-            if (prop && !prop->IsDisabled() && prop->IsPersistent()) {
+            if (prop && !prop->IsDisabled() && prop->IsDataBaseStored()) {
                 // The database writes a document key by key and keeps an obsolete key, so the current name is the later write
                 if (prop->GetName() != doc_key && doc.Contains(prop->GetName())) {
                     continue;
                 }
 
-                bool first_seen {seen_properties.emplace(prop.as_ptr()).second};
+                bool first_seen {seen_properties.emplace(prop).second};
                 FO_VERIFY_AND_THROW(first_seen, "Duplicate persisted property", doc_key);
                 LoadPropertyFromValue(props, prop, doc_value, hashes, name_resolver);
             }
@@ -1265,7 +1265,7 @@ static auto LoadRefTypeFromValue(string_view owner_name, const BaseTypeDesc& bas
             continue;
         }
 
-        if (!seen_fields.emplace(field_prop.as_ptr()).second) {
+        if (!seen_fields.emplace(field_prop).second) {
             throw PropertySerializationException("Duplicate ref type field", owner_name, field_name);
         }
 
@@ -1305,7 +1305,7 @@ static auto LoadRefTypeFromText(string_view owner_name, const BaseTypeDesc& base
 
             throw PropertySerializationException("Unknown ref type field", owner_name, field_name);
         }
-        if (!seen_fields.emplace(field_prop.as_ptr()).second) {
+        if (!seen_fields.emplace(field_prop).second) {
             throw PropertySerializationException("Duplicate ref type field", owner_name, field_name);
         }
 

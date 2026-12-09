@@ -46,6 +46,10 @@ Continue with the [canonical English guide](en/how-to/tools/mapper.md#animation-
 
 Continue with the [canonical English guide](en/how-to/tools/mapper.md#particle-viewer).
 
+### Geometry viewer
+
+Continue with the [canonical English guide](en/how-to/tools/mapper.md#geometry-viewer).
+
 ## View and capture API
 
 Continue with the [canonical English guide](en/how-to/tools/mapper.md#view-and-capture-api).

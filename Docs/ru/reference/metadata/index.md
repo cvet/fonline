@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"9fc2041babf341b42d9db7b8038c5d38fa7032cd682e78d4a8a28d191009700f"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"b5b4bf3fdd04fa7b5bb8cd07e68d2bde2fe8038677abef7355f1c202df0426fb"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -635,7 +635,7 @@ guide по delivery, runtime use, diagnostics, project policy и visible accepta
 
 [сгенерированный справочник пакетов](../packages/index.md) является human entry point для package declarations и payloads. `BuildTools/PackageInterface.json` моделирует текущие возможности `DefinePackage`/`package.py` для документации и проверки; packager этот manifest не читает. `BuildTools/docs_package.py` также вызывает executable `package.py::create_parser()` и создаёт [generated/package.json](../../../generated/package.json) вместе со страницами declaration, matrix, payload/artifact и CLI.
 
-Модель присваивает стабильные IDs `package.*` конструкции `DefinePackage`, двум её clauses, per-binary modifier `POSTFIX`, шести targets, шести platforms, девятнадцати pack tokens, шести platform payloads и тринадцати arguments packager. Набор targets включает standalone packages `AnimationViewer` и `ParticleViewer`. Реализованные platforms/packs отделяются от explicit unsupported и placeholders, а комментарии не выдаются за поддержку. Runtime validation до output staging отвергает неизвестные или повторные packs/architectures, unsupported platforms, несовместимые комбинации target/platform/pack, отсутствие обязательного `NoRes` и списки только из modifiers. Windows matrix включает selectors `win32-win7` и `win64-win7` и описывает их canonical architecture с explicit postfix.
+Модель присваивает стабильные IDs `package.*` конструкции `DefinePackage`, двум её clauses, per-binary modifier `POSTFIX`, семи targets, шести platforms, девятнадцати pack tokens, шести platform payloads и тринадцати arguments packager. Набор targets включает standalone packages `AnimationViewer`, `ParticleViewer` и `GeometryViewer`. Реализованные platforms/packs отделяются от explicit unsupported и placeholders, а комментарии не выдаются за поддержку. Runtime validation до output staging отвергает неизвестные или повторные packs/architectures, unsupported platforms, несовместимые комбинации target/platform/pack, отсутствие обязательного `NoRes` и списки только из modifiers. Windows matrix включает selectors `win32-win7` и `win64-win7` и описывает их canonical architecture с explicit postfix.
 
 Scope package сейчас равен `internal` и revision-pinned. Он не импортирует package matrix или release policy проекта и исключает schema project configuration keys, provisioning secrets, точный состав ресурсов, deployment topology и работу внешних signing tools. Эти обязанности документирует встраиваемый проект.
 

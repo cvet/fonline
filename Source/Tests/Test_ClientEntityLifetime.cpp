@@ -22,6 +22,18 @@
 
 FO_BEGIN_NAMESPACE
 
+auto Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2) -> int32_t;
+auto Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex) -> int32_t;
+auto Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2, mpos& hex1, mpos& hex2) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex, mpos& itemHex, mpos& outHex) -> int32_t;
+auto Client_Game_GetContactHexes(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item, mpos& outHex, mpos& itemHex) -> int32_t;
+auto Client_Item_GetFootprintHexes(ptr<ItemView> self) -> vector<mpos>;
+auto Client_Map_GetItemFootprintHexes(ptr<MapView> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
+auto Common_Game_GetProtoItem(ptr<BaseEngine> engine, hstring pid) -> ptr<ProtoItem>;
+auto Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap) -> vector<int16_t>;
+auto Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir) -> mdir;
+
 class LifetimeMaskReadEffect final : public RenderEffect
 {
 public:
@@ -527,7 +539,7 @@ TEST_CASE("ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease")
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("AttachedCritter"), client->GetPropertyRegistrar("Critter").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("AttachedCritter"), client->GetPropertyRegistrar("Critter"))};
     auto passenger {safe_alloc::make_refcounted<CritterView>(client, ident_t {1003}, proto)};
     auto old_hull {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, proto)};
     passenger->SetIsAttached(true);
@@ -561,8 +573,8 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
     BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false, true});
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("SlotCritter"), client->GetPropertyRegistrar("Critter").as_ptr())};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("SlotItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("SlotCritter"), client->GetPropertyRegistrar("Critter"))};
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("SlotItem"), client->GetPropertyRegistrar("Item"))};
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, critter_proto)};
     auto first {critter->AddMapperInvItem(ident_t {1003}, item_proto, CritterItemSlot::Main, nullptr)};
     auto second {critter->AddMapperInvItem(ident_t {1004}, item_proto, CritterItemSlot::Inventory, nullptr)};
@@ -738,14 +750,14 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar("Map"))};
     proto->SetSize(msize {500, 500});
     auto& rt_mngr {client->SprMngr.GetRtMngr()};
     size_t initial_targets {rt_mngr.GetRenderTargetCount()};
 
     // Warm the committed pages the allocator keeps for reuse before measuring repeated unloads
     {
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9000}, proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9000}, proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -765,7 +777,7 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
     vector<refcount_ptr<MapView>> retired_maps {};
 
     for (uint32_t cycle {0}; cycle < 12; cycle++) {
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001 + cycle}, proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001 + cycle}, proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -1063,11 +1075,11 @@ TEST_CASE("ClientMapConstructionFailureReleasesRenderTargets")
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("InvalidLifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("InvalidLifetimeMap"), client->GetPropertyRegistrar("Map"))};
     proto->SetSize(msize {0, 0});
     size_t initial_targets {client->SprMngr.GetRtMngr().GetRenderTargetCount()};
 
-    CHECK_THROWS_AS(safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, proto.as_ptr(), isize32 {320, 200}), VerificationException);
+    CHECK_THROWS_AS(safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, proto.as_ptr(), isize32 {320, 200}), VerificationException);
     CHECK_FALSE(client->GetEntity(ident_t {9001}));
     CHECK(client->SprMngr.GetRtMngr().GetRenderTargetCount() == initial_targets);
 }
@@ -1077,10 +1089,10 @@ TEST_CASE("ClientMapUnloadDropsPendingItemOwners")
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("PendingLifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("PendingLifetimeMap"), client->GetPropertyRegistrar("Map"))};
     map_proto->SetSize(msize {32, 32});
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("PendingLifetimeItem"), client->GetPropertyRegistrar("Item").as_ptr())};
-    auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("PendingLifetimeItem"), client->GetPropertyRegistrar("Item"))};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
     auto destroy_map {scope_exit([&map]() noexcept {
         safe_call([&map] {
             if (!map->IsDestroyed()) {
@@ -1089,7 +1101,7 @@ TEST_CASE("ClientMapUnloadDropsPendingItemOwners")
         });
     })};
 
-    auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+    auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
     map->RefreshItem(item, true);
     REQUIRE(item->GetRefCount() == 2);
     item->DestroySelf();
@@ -1314,8 +1326,8 @@ TEST_CASE("ClientItemPrototypeFootprintRecachesOnBlockingChange")
         });
     })};
 
-    auto item_a {map->AddReceivedItem(ident_t {5001}, client->Hashes.to_hashed_string("FootprintLifetimeItem"), mpos {16, 16}, footprint_chunks, false)};
-    auto item_b {map->AddReceivedItem(ident_t {5002}, client->Hashes.to_hashed_string("FootprintLifetimeItem"), mpos {24, 24}, control_chunks, false)};
+    auto item_a {map->AddReceivedItem(ident_t {5001}, client->Hashes.to_hashed_string("FootprintLifetimeItem"), mpos {16, 16}, mdir {}, footprint_chunks, false)};
+    auto item_b {map->AddReceivedItem(ident_t {5002}, client->Hashes.to_hashed_string("FootprintLifetimeItem"), mpos {24, 24}, mdir {}, control_chunks, false)};
 
     // Direction 5 traces one NorthWest step from each anchor: A {(16,16),(16,15)}, B {(24,24),(24,23)}
     array<mpos, 2> footprint_a {mpos {16, 16}, mpos {16, 15}};
@@ -1382,6 +1394,566 @@ TEST_CASE("ClientItemPrototypeFootprintRecachesOnBlockingChange")
     map->DestroySelf();
     CHECK(map->IsDestroyed());
     CHECK_FALSE(client->GetEntity(map->GetId()));
+}
+
+TEST_CASE("ClientMapGeometryFootprint")
+{
+    float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    // Geometry only: the item authors no MultihexLines, so the footprint comes from the sprite angle
+    SpriteGeometryFileEntry geometry_entry {};
+    geometry_entry.SourcePath = "Test/Bench.fofrm";
+    geometry_entry.ResourcePath = "Test/Bench.fofrm";
+    geometry_entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+    geometry_entry.Geometry.FootprintCoverage = 55;
+
+    for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+        geometry_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(geometry_entry.Geometry.Box, angle, geometry_entry.Geometry.FootprintCoverage));
+    }
+
+    string geometry_text {SpriteGeometryHelper::WriteFile({geometry_entry})};
+
+    BakerTests::TestRig rig {};
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
+    rig.AddBakedFile("Metadata.fometa-server", metadata);
+    rig.AddBakedFile("Metadata.fometa-client", metadata);
+
+    BakerServerEngine server_engine {rig.BakedFiles};
+    BakerClientEngine client_engine {rig.BakedFiles};
+
+    auto server_registrar {server_engine.GetPropertyRegistrar(server_engine.Hashes.to_hashed_string("Item"))};
+    REQUIRE(static_cast<bool>(server_registrar));
+    ProtoItem server_proto {server_engine.Hashes.to_hashed_string("GeometryFootprintItem"), server_registrar};
+    server_proto.SetPicMap(server_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+    server_proto.SetShootThru(true);
+    server_proto.SetLightThru(true);
+
+    Properties server_item {server_registrar, server_proto.GetProperties()};
+    auto stored_data {server_item.StoreData(false)};
+    NetOutBuffer out {8};
+    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+
+    NetInBuffer in {8};
+    in.AddData(out.GetData());
+
+    vector<vector<uint8_t>> chunks {};
+    in.ReadPropsData(chunks);
+
+    vector<pair<string, function<void(ProtoItem&)>>> client_protos {};
+    client_protos.emplace_back(string {"GeometryFootprintItem"}, [&client_engine](ProtoItem& proto) {
+        proto.SetPicMap(client_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+        proto.SetShootThru(true);
+        proto.SetLightThru(true);
+    });
+
+    vector<pair<string, vector<uint8_t>>> extra_resources {};
+    extra_resources.emplace_back("GeometryFootprintItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(client_engine, client_engine.Hashes.to_hashed_string("Item"), client_protos));
+    extra_resources.emplace_back("Test/Bench.fofrm", BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+    extra_resources.emplace_back(strex("{}/Footprint.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings, std::move(extra_resources))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    msize map_size {32, 32};
+    ProtoMap map_proto {client->Hashes.to_hashed_string("GeometryFootprintMap"), client->GetPropertyRegistrar("Map")};
+    map_proto.SetSize(map_size);
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9002}, make_ptr(&map_proto), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept {
+        safe_call([&map] {
+            if (!map->IsDestroyed()) {
+                map->DestroySelf();
+            }
+        });
+    })};
+
+    mpos origin {16, 16};
+    mpos east {origin};
+    mpos south_east {origin};
+    REQUIRE(GeometryHelper::MoveHexByDir(east, mdir(hdir::East), map_size));
+    REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map_size));
+
+    auto item {map->AddReceivedItem(ident_t {5101}, client->Hashes.to_hashed_string("GeometryFootprintItem"), origin, mdir(60), chunks, false)};
+    CHECK(item->GetMultihexLines().empty());
+
+    // The prototype faces 0, so only the received placement direction selects the footprint and the sprite angle
+    CHECK(client->GetProtoItem(client->Hashes.to_hashed_string("GeometryFootprintItem"))->GetDir() == mdir {});
+    CHECK(item->GetDir() == mdir(60));
+    REQUIRE(item->GetSprite());
+    CHECK(item->GetSprite()->GetSize() == isize32 {6, 3});
+
+    const auto& south_east_field {map->GetField(south_east)};
+    CHECK(std::ranges::find(south_east_field.Items, item) != south_east_field.Items.end());
+    CHECK(south_east_field.MoveBlocked);
+
+    // The item does not draw repeated sprites on footprint hexes, but still tracks them
+    REQUIRE(south_east_field.MultihexItems.size() == 1);
+    CHECK(south_east_field.MultihexItems.front().first == item);
+    CHECK_FALSE(south_east_field.MultihexItems.front().second);
+
+    CHECK(map->GetField(origin).MoveBlocked);
+    CHECK_FALSE(map->GetField(east).MoveBlocked);
+    CHECK(item->HasMultihexEntries());
+
+    // A footprint hex outside the map is skipped, not an error
+    mpos edge {origin};
+    bool found_edge {false};
+
+    for (mpos candidate : {mpos {16, 31}, mpos {31, 16}, mpos {0, 16}, mpos {16, 0}}) {
+        mpos probe {candidate};
+
+        if (!found_edge && !GeometryHelper::MoveHexByDir(probe, mdir(hdir::SouthEast), map_size)) {
+            edge = candidate;
+            found_edge = true;
+        }
+    }
+
+    REQUIRE(found_edge);
+    auto edge_item {map->AddReceivedItem(ident_t {5102}, client->Hashes.to_hashed_string("GeometryFootprintItem"), edge, mdir(60), chunks, false)};
+    CHECK(map->GetField(edge).MoveBlocked);
+    CHECK(std::ranges::find(map->GetField(edge).Items, edge_item) != map->GetField(edge).Items.end());
+
+    if (auto edge_entries {edge_item->GetMultihexEntries()}) {
+        CHECK(std::ranges::all_of(*edge_entries, [map_size](mpos hex) { return map_size.is_valid_pos(hex); }));
+    }
+
+    map->DestroySelf();
+    CHECK(map->IsDestroyed());
+}
+
+TEST_CASE("ClientGameDistanceToFootprint")
+{
+    float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    // Geometry only: the item authors no MultihexLines, so the footprint comes from the sprite angle
+    SpriteGeometryFileEntry geometry_entry {};
+    geometry_entry.SourcePath = "Test/Bench.fofrm";
+    geometry_entry.ResourcePath = "Test/Bench.fofrm";
+    geometry_entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+    geometry_entry.Geometry.FootprintCoverage = 55;
+
+    for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+        geometry_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(geometry_entry.Geometry.Box, angle, geometry_entry.Geometry.FootprintCoverage));
+    }
+
+    string geometry_text {SpriteGeometryHelper::WriteFile({geometry_entry})};
+
+    BakerTests::TestRig rig {};
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
+    rig.AddBakedFile("Metadata.fometa-server", metadata);
+    rig.AddBakedFile("Metadata.fometa-client", metadata);
+
+    BakerServerEngine server_engine {rig.BakedFiles};
+    BakerClientEngine client_engine {rig.BakedFiles};
+
+    auto server_registrar {server_engine.GetPropertyRegistrar(server_engine.Hashes.to_hashed_string("Item"))};
+    REQUIRE(static_cast<bool>(server_registrar));
+    ProtoItem server_proto {server_engine.Hashes.to_hashed_string("DistanceFootprintItem"), server_registrar};
+    server_proto.SetPicMap(server_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+    server_proto.SetShootThru(true);
+    server_proto.SetLightThru(true);
+
+    Properties server_item {server_registrar, server_proto.GetProperties()};
+    auto stored_data {server_item.StoreData(false)};
+    NetOutBuffer out {8};
+    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+
+    NetInBuffer in {8};
+    in.AddData(out.GetData());
+
+    vector<vector<uint8_t>> chunks {};
+    in.ReadPropsData(chunks);
+
+    vector<pair<string, function<void(ProtoItem&)>>> client_protos {};
+    client_protos.emplace_back(string {"DistanceFootprintItem"}, [&client_engine](ProtoItem& proto) {
+        proto.SetPicMap(client_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+        proto.SetShootThru(true);
+        proto.SetLightThru(true);
+    });
+
+    vector<pair<string, vector<uint8_t>>> extra_resources {};
+    extra_resources.emplace_back("DistanceFootprintItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(client_engine, client_engine.Hashes.to_hashed_string("Item"), client_protos));
+    extra_resources.emplace_back("Test/Bench.fofrm", BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+    extra_resources.emplace_back(strex("{}/Footprint.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings, std::move(extra_resources))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    msize map_size {32, 32};
+    ProtoMap map_proto {client->Hashes.to_hashed_string("DistanceFootprintMap"), client->GetPropertyRegistrar("Map")};
+    map_proto.SetSize(map_size);
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9003}, make_ptr(&map_proto), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept {
+        safe_call([&map] {
+            if (!map->IsDestroyed()) {
+                map->DestroySelf();
+            }
+        });
+    })};
+
+    auto neighbor {[map_size](mpos hex, hdir dir) -> mpos {
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), map_size));
+        return hex;
+    }};
+
+    hstring item_pid {client->Hashes.to_hashed_string("DistanceFootprintItem")};
+    mpos origin {10, 16};
+    mpos east {neighbor(origin, hdir::East)};
+    mpos south_east {neighbor(origin, hdir::SouthEast)};
+    mpos beyond_east {neighbor(east, hdir::East)};
+    mpos two_beyond_east {neighbor(beyond_east, hdir::East)};
+    mpos far_origin {neighbor(beyond_east, hdir::East)};
+    mpos far_east {neighbor(far_origin, hdir::East)};
+
+    auto item1 {map->AddReceivedItem(ident_t {5201}, item_pid, origin, mdir(0), chunks, false)};
+    auto item2 {map->AddReceivedItem(ident_t {5202}, item_pid, far_origin, mdir(0), chunks, false)};
+
+    SECTION("FootprintFollowsTheDirection")
+    {
+        CHECK(Client_Item_GetFootprintHexes(item1) == vector<mpos> {origin, east});
+        CHECK(Client_Item_GetFootprintHexes(item2) == vector<mpos> {far_origin, far_east});
+
+        auto proto {Common_Game_GetProtoItem(client, item_pid)};
+        CHECK(Client_Map_GetItemFootprintHexes(map, proto, origin, mdir(60)) == vector<mpos> {origin, south_east});
+        CHECK(Client_Map_GetItemFootprintHexes(map, proto, origin, mdir(0)) == vector<mpos> {origin, east});
+        CHECK_THROWS_AS(Client_Map_GetItemFootprintHexes(map, proto, mpos {numeric_cast<mcoord_t>(map_size.width), 0}, mdir(0)), ScriptException);
+    }
+
+    SECTION("ItemToHexMeasuresFromTheNearestFootprintHex")
+    {
+        CHECK(Client_Game_GetDistance(client, item1, east) == 0);
+        CHECK(Client_Game_GetDistance(client, east, item1) == 0);
+        CHECK(Client_Game_GetDistance(client, item1, origin) == 0);
+        CHECK(Client_Game_GetDistance(client, item1, beyond_east) == 1);
+        CHECK(Client_Game_GetDistance(client, beyond_east, item1) == 1);
+        CHECK(Client_Game_GetDistance(client, item1, two_beyond_east) == 2);
+    }
+
+    SECTION("ItemPairTakesTheMinimumOverBothFootprints")
+    {
+        vector<mpos> hexes1 {origin, east};
+        vector<mpos> hexes2 {far_origin, far_east};
+        int32_t expected {GeometryHelper::GetDistance(origin, far_origin)};
+
+        for (mpos hex1 : hexes1) {
+            for (mpos hex2 : hexes2) {
+                expected = std::min(expected, GeometryHelper::GetDistance(hex1, hex2));
+            }
+        }
+
+        CHECK(expected == GeometryHelper::GetDistance(east, far_origin));
+        CHECK(expected < GeometryHelper::GetDistance(origin, far_origin));
+        CHECK(Client_Game_GetDistance(client, item1, item2) == expected);
+        CHECK(Client_Game_GetDistance(client, item2, item1) == expected);
+        CHECK(Client_Game_GetDistance(client, item1, item1) == 0);
+    }
+
+    SECTION("ContactHexesOfAnItemPair")
+    {
+        mpos hex1 {};
+        mpos hex2 {};
+
+        int32_t value {Client_Game_GetContactHexes(client, item1, item2, hex1, hex2)};
+        CHECK(value == Client_Game_GetDistance(client, item1, item2));
+        CHECK(value > 0);
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        value = Client_Game_GetContactHexes(client, item2, item1, hex2, hex1);
+        CHECK(value == Client_Game_GetDistance(client, item2, item1));
+        CHECK(hex1 == east);
+        CHECK(hex2 == far_origin);
+        CHECK(GeometryHelper::GetDistance(hex1, hex2) == value);
+
+        // The same item overlaps itself on its first footprint hex
+        value = Client_Game_GetContactHexes(client, item1, item1, hex1, hex2);
+        CHECK(value == 0);
+        CHECK(hex1 == origin);
+        CHECK(hex2 == origin);
+    }
+
+    SECTION("ContactHexesOfAnItemAndAHex")
+    {
+        vector<mpos> footprint {origin, east};
+        mpos item_hex {};
+        mpos hex {};
+
+        for (mpos target : {origin, east, beyond_east, two_beyond_east}) {
+            int32_t value {Client_Game_GetContactHexes(client, item1, target, item_hex, hex)};
+            CHECK(value == Client_Game_GetDistance(client, item1, target));
+            CHECK(std::ranges::find(footprint, item_hex) != footprint.end());
+            CHECK(hex == target);
+            CHECK(GeometryHelper::GetDistance(item_hex, hex) == value);
+
+            if (value == 0) {
+                CHECK(item_hex == hex);
+            }
+
+            value = Client_Game_GetContactHexes(client, target, item1, hex, item_hex);
+            CHECK(value == Client_Game_GetDistance(client, target, item1));
+            CHECK(std::ranges::find(footprint, item_hex) != footprint.end());
+            CHECK(hex == target);
+            CHECK(GeometryHelper::GetDistance(item_hex, hex) == value);
+        }
+
+        Client_Game_GetContactHexes(client, item1, two_beyond_east, item_hex, hex);
+        CHECK(item_hex == east);
+
+        // The distance accepts a hex outside the map, only the contact query refuses it
+        mpos outside {numeric_cast<mcoord_t>(map_size.width + 2), origin.y};
+
+        CHECK(Client_Game_GetDistance(client, item1, outside) == GeometryHelper::GetDistanceToHexes(outside, footprint));
+        CHECK(Client_Game_GetDistance(client, outside, item1) == Client_Game_GetDistance(client, item1, outside));
+        CHECK_THROWS_AS(Client_Game_GetContactHexes(client, item1, outside, item_hex, hex), ScriptException);
+        CHECK_THROWS_AS(Client_Game_GetContactHexes(client, outside, item1, hex, item_hex), ScriptException);
+    }
+
+    SECTION("SpriteAnglesAndResolution")
+    {
+        hstring bench {client->Hashes.to_hashed_string("Test/Bench.fofrm")};
+        hstring no_geometry {client->Hashes.to_hashed_string("Test/NoGeometry.fofrm")};
+
+        CHECK(Common_Game_GetSpriteAngles(client, bench) == vector<int16_t> {0, 60});
+        CHECK(Common_Game_ResolveSpriteAngle(client, bench, mdir(50)) == mdir(60));
+        CHECK(Common_Game_GetSpriteAngles(client, no_geometry).empty());
+        CHECK(Common_Game_ResolveSpriteAngle(client, no_geometry, mdir(50)) == mdir(50));
+    }
+
+    map->DestroySelf();
+    CHECK(map->IsDestroyed());
+}
+
+TEST_CASE("ClientRefreshesFootprintOnPicMap")
+{
+    float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    // Geometry only: the item authors no MultihexLines, so the footprint comes from the sprite angle
+    SpriteGeometryFileEntry geometry_entry {};
+    geometry_entry.SourcePath = "Test/Bench.fofrm";
+    geometry_entry.ResourcePath = "Test/Bench.fofrm";
+    geometry_entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+    geometry_entry.Geometry.FootprintCoverage = 55;
+
+    for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+        geometry_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(geometry_entry.Geometry.Box, angle, geometry_entry.Geometry.FootprintCoverage));
+    }
+
+    string geometry_text {SpriteGeometryHelper::WriteFile({geometry_entry})};
+
+    BakerTests::TestRig rig {};
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
+    rig.AddBakedFile("Metadata.fometa-server", metadata);
+    rig.AddBakedFile("Metadata.fometa-client", metadata);
+
+    BakerServerEngine server_engine {rig.BakedFiles};
+    BakerClientEngine client_engine {rig.BakedFiles};
+
+    auto server_registrar {server_engine.GetPropertyRegistrar(server_engine.Hashes.to_hashed_string("Item"))};
+    REQUIRE(static_cast<bool>(server_registrar));
+    ProtoItem server_proto {server_engine.Hashes.to_hashed_string("PicMapFootprintItem"), server_registrar};
+    server_proto.SetPicMap(server_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+    server_proto.SetShootThru(true);
+    server_proto.SetLightThru(true);
+
+    Properties server_item {server_registrar, server_proto.GetProperties()};
+    auto stored_data {server_item.StoreData(false)};
+    NetOutBuffer out {8};
+    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+
+    NetInBuffer in {8};
+    in.AddData(out.GetData());
+
+    vector<vector<uint8_t>> chunks {};
+    in.ReadPropsData(chunks);
+
+    vector<pair<string, function<void(ProtoItem&)>>> client_protos {};
+    client_protos.emplace_back(string {"PicMapFootprintItem"}, [&client_engine](ProtoItem& proto) {
+        proto.SetPicMap(client_engine.Hashes.to_hashed_string("Test/Bench.fofrm"));
+        proto.SetShootThru(true);
+        proto.SetLightThru(true);
+    });
+
+    vector<pair<string, vector<uint8_t>>> extra_resources {};
+    extra_resources.emplace_back("PicMapFootprintItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(client_engine, client_engine.Hashes.to_hashed_string("Item"), client_protos));
+    extra_resources.emplace_back("Test/Bench.fofrm", BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+    extra_resources.emplace_back(strex("{}/Footprint.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings, std::move(extra_resources))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    msize map_size {32, 32};
+    ProtoMap map_proto {client->Hashes.to_hashed_string("PicMapFootprintMap"), client->GetPropertyRegistrar("Map")};
+    map_proto.SetSize(map_size);
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9003}, make_ptr(&map_proto), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept {
+        safe_call([&map] {
+            if (!map->IsDestroyed()) {
+                map->DestroySelf();
+            }
+        });
+    })};
+
+    mpos origin {16, 16};
+    mpos south_east {origin};
+    REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map_size));
+
+    hstring bench_pic {client->Hashes.to_hashed_string("Test/Bench.fofrm")};
+    hstring plain_pic {client->Hashes.to_hashed_string("LifetimeSprite.png")};
+    auto item {map->AddReceivedItem(ident_t {5201}, client->Hashes.to_hashed_string("PicMapFootprintItem"), origin, mdir(60), chunks, false)};
+    REQUIRE(item->GetPicMap() == bench_pic);
+    CHECK(item->GetMultihexLines().empty());
+    CHECK(item->GetDir() == mdir(60));
+
+    // The geometry sprite at 60 degrees covers the south-east neighbour
+    CHECK(map->GetField(south_east).MoveBlocked);
+    CHECK(std::ranges::find(map->GetField(south_east).Items, item) != map->GetField(south_east).Items.end());
+    CHECK(item->HasMultihexEntries());
+
+    // A sprite without geometry leaves only the origin, with no stale entries on the old footprint hexes
+    item->SetPicMap(plain_pic);
+    CHECK(map->GetField(origin).MoveBlocked);
+    CHECK_FALSE(map->GetField(south_east).MoveBlocked);
+    CHECK(std::ranges::find(map->GetField(south_east).Items, item) == map->GetField(south_east).Items.end());
+    CHECK(map->GetField(south_east).MultihexItems.empty());
+    CHECK_FALSE(item->HasMultihexEntries());
+    CHECK(std::ranges::count(map->GetField(origin).Items, item) == 1);
+
+    // Swapping back restores the geometry footprint
+    item->SetPicMap(bench_pic);
+    CHECK(map->GetField(origin).MoveBlocked);
+    CHECK(map->GetField(south_east).MoveBlocked);
+    CHECK(std::ranges::find(map->GetField(south_east).Items, item) != map->GetField(south_east).Items.end());
+    REQUIRE(map->GetField(south_east).MultihexItems.size() == 1);
+    CHECK(map->GetField(south_east).MultihexItems.front().first == item);
+    CHECK(item->HasMultihexEntries());
+    CHECK(std::ranges::count(map->GetField(origin).Items, item) == 1);
+
+    map->DestroySelf();
+    CHECK(map->IsDestroyed());
+}
+
+TEST_CASE("ClientStaticItemKeepsAuthoredDir")
+{
+    float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    SpriteGeometryFileEntry geometry_entry {};
+    geometry_entry.SourcePath = "Test/Bench.fofrm";
+    geometry_entry.ResourcePath = "Test/Bench.fofrm";
+    geometry_entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+    geometry_entry.Geometry.FootprintCoverage = 55;
+
+    for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+        geometry_entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(geometry_entry.Geometry.Box, angle, geometry_entry.Geometry.FootprintCoverage));
+    }
+
+    string geometry_text {SpriteGeometryHelper::WriteFile({geometry_entry})};
+
+    // The baked static record stores every property of the item, including the authored direction that differs from the prototype
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
+    auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ClientStaticDirProtos")};
+    compiler_source->AddFile("Metadata.fometa-client", metadata);
+    FileSystem compiler_resources {};
+    compiler_resources.AddCustomSource(std::move(compiler_source));
+    BakerClientEngine proto_engine {compiler_resources};
+
+    hstring item_type {proto_engine.Hashes.to_hashed_string("Item")};
+    hstring map_type {proto_engine.Hashes.to_hashed_string("Map")};
+    hstring static_pid {proto_engine.Hashes.to_hashed_string("StaticDirItem")};
+    hstring bench_pic {proto_engine.Hashes.to_hashed_string("Test/Bench.fofrm")};
+
+    vector<pair<string, function<void(ProtoItem&)>>> item_protos {};
+    item_protos.emplace_back("StaticDirItem", [bench_pic](ProtoItem& proto) {
+        proto.SetPicMap(bench_pic);
+        proto.SetStatic(true);
+        proto.SetNoBlock(false);
+        proto.SetShootThru(true);
+        proto.SetLightThru(true);
+    });
+    vector<pair<string, function<void(ProtoMap&)>>> map_protos {};
+    map_protos.emplace_back("StaticDirMap", [](ProtoMap& proto) { proto.SetSize(msize {32, 32}); });
+
+    auto item_registrar {proto_engine.GetPropertyRegistrar(item_type)};
+    REQUIRE(static_cast<bool>(item_registrar));
+    vector<uint8_t> content_map {};
+    {
+        auto writer {data_writer(content_map)};
+        writer.write<uint32_t>(BAKED_MAP_FILE_MAGIC);
+        writer.write<uint32_t>(BAKED_MAP_FILE_VERSION);
+        writer.write<uint32_t>(uint32_t {1});
+        writer.write<uint32_t>(numeric_cast<uint32_t>(static_pid.as_str().length()));
+        writer.write_string_bytes(static_pid.as_str());
+        writer.write<uint32_t>(uint32_t {1});
+
+        Properties props {item_registrar};
+        props.SetValue<hstring>(item_registrar->FindProperty("PicMap"), bench_pic);
+        props.SetValue<bool>(item_registrar->FindProperty("Static"), true);
+        props.SetValue<bool>(item_registrar->FindProperty("NoBlock"), false);
+        props.SetValue<bool>(item_registrar->FindProperty("ShootThru"), true);
+        props.SetValue<bool>(item_registrar->FindProperty("LightThru"), true);
+        props.SetValue<ItemOwnership>(item_registrar->FindProperty("Ownership"), ItemOwnership::MapHex);
+        props.SetValue<mpos>(item_registrar->FindProperty("Hex"), mpos {16, 16});
+        props.SetValue<mdir>(item_registrar->FindProperty("Dir"), mdir(60));
+        vector<uint8_t> props_data {};
+        set<hstring> str_hashes {};
+        props.StoreAllData(props_data, str_hashes);
+        writer.write<ident_t::underlying_type>(int64_t {61});
+        writer.write<hstring::hash_t>(static_pid.as_hash());
+        writer.write<uint32_t>(numeric_cast<uint32_t>(props_data.size()));
+        writer.write_bytes({props_data.data(), props_data.size()});
+    }
+
+    vector<pair<string, vector<uint8_t>>> extra {};
+    extra.emplace_back("StaticDirItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, item_protos));
+    extra.emplace_back("StaticDirMap.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoMap>(proto_engine, map_type, map_protos));
+    extra.emplace_back("StaticDirMap.fomap-bin-client", std::move(content_map));
+    extra.emplace_back("Test/Bench.fofrm", BakerTests::MakeMultiDirectionBakedSprite({isize32 {4, 2}, isize32 {6, 3}}));
+    extra.emplace_back(strex("{}/Footprint.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), vector<uint8_t> {geometry_text.begin(), geometry_text.end()});
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings, std::move(extra))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("StaticDirHost"), client->GetPropertyRegistrar("Map"))};
+    msize map_size {64, 64};
+    proto->SetSize(map_size);
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9004}, proto, isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept {
+        safe_call([&map] {
+            if (!map->IsDestroyed()) {
+                map->DestroySelf();
+            }
+        });
+    })};
+
+    // The content is placed with its first hex at the destination, so the item lands at 16 + 16 on both axes
+    mpos dest_hex {16, 16};
+    mpos origin {32, 32};
+    mpos south_east {origin};
+    REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map_size));
+
+    int64_t id_offset {(int64_t {1} << 50) + int64_t {dest_hex.x} * 1000000 + int64_t {dest_hex.y} * 1000};
+    vector<ident_t> ids {map->LoadRuntimeStaticItems(client->Hashes.to_hashed_string("StaticDirMap"), dest_hex, id_offset)};
+    REQUIRE(ids.size() == 1);
+    auto item {map->GetItem(ids.front())};
+    REQUIRE(item);
+    CHECK(item->GetHex() == origin);
+
+    CHECK(client->GetProtoItem(static_pid)->GetDir() == mdir {});
+    CHECK(item->GetDir() == mdir(60));
+    REQUIRE(item->GetSprite());
+    CHECK(item->GetSprite()->GetSize() == isize32 {6, 3});
+    CHECK(map->GetField(origin).MoveBlocked);
+    CHECK(map->GetField(south_east).MoveBlocked);
+    CHECK(std::ranges::find(map->GetField(south_east).Items, item) != map->GetField(south_east).Items.end());
+
+    map->DestroySelf();
+    CHECK(map->IsDestroyed());
 }
 
 FO_END_NAMESPACE

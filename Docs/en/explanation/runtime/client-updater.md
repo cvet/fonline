@@ -354,6 +354,8 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 The server caps each portion by `Network.UpdateFileMaxPortionSize` (default 1,000,000 bytes). It rejects invalid bounds, a mismatched advertised artifact hash, and failed reads. The client requests the remainder of a bounded range, so complete-file downloads resume from the temporary file on reconnect without server-side state. Resource ranges select catalogs or complete encoded resources rather than binary deltas within a resource.
 
+When the first `UpdateFileData` is queued, the server freezes that pre-login connection's plaintext output ceiling at the bytes already waiting plus one maximum response and a small reserve (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) for the ping answers and time syncs that share the queue. The transport may retain one sealed batch while that bounded plaintext queue waits, but another updater response that does not fit closes the connection with `UpdaterError`. A successful login removes the updater-only ceiling before normal player state is sent.
+
 The updater connection also participates in the shared connection-stage protocol. After `InitData`, a
 server may send `NetMessage::HashList` (message id 122) to teach clients strings that were previously
 reported as unresolved runtime hashes. The updater consumes that message and records the strings in its
@@ -367,6 +369,7 @@ Server-side validation (in [Server/UpdaterBackend.cpp](../../../../Source/Server
 - `update_file_max_portion_size <= 0` (misconfiguration) → `LogType::Warning` + `HardDisconnect`.
 - Disk-mode read failure → `LogType::Warning` + `HardDisconnect`.
 - Disk-mode size drift against the announced descriptor entry → `LogType::Warning` + `HardDisconnect`. With `ServerNetwork.UpdateFilesInMemory = False`, the descriptor is a start-time snapshot while bytes are read on demand; replacing a pack under a live server must not deliver new bytes under the old hash.
+- An `UpdateFileData` that would exceed the frozen pre-login output ceiling → `LogType::Warning` + `HardDisconnect` with `UpdaterError`.
 
 For native files, the updater retains whole-file temporary downloads and verifies the streamed FNV-1a hash before promotion. For `.fores`, it compares the selected base/patch pair's logical `ContentHash` with the descriptor, fetches the current catalog, reuses local decoded content by hash and size, and requests only missing encoded resources. An append publishes a complete catalog and footer after verified payloads; interrupted tails can resume their already verified payloads. If the resulting patch would reach or exceed the advertised full pack's size, or if the base is missing or unusable, it downloads and verifies a full replacement base instead. See [Resource Pack Format](../../../ResourcePackFormat.md) for binding, byte layout, and crash recovery.
 

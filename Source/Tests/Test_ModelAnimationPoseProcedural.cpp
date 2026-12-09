@@ -205,11 +205,7 @@ TEST_CASE("ModelAnimationRuntimePoseRejectsInvalidProceduralRotationsBeforeMutat
 
     SECTION("bounded count")
     {
-        array<ModelAnimationRuntimePose::ProceduralLocalRotation, 3> rotations {
-            ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.RootJoint},
-            ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.BodyJoint},
-            ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.HeadJoint},
-        };
+        array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS + 1> rotations {};
         CHECK_THROWS_WITH(pose.Evaluate({}, {}, root_matrix, rotations), Catch::Matchers::ContainsSubstring("too many procedural rotations"));
     }
 
@@ -305,6 +301,135 @@ TEST_CASE("ModelAnimationRuntimePoseWorldOverrideDoesNotRecomputeDescendants")
     for (size_t joint {0}; joint < pose.GetJointCount(); joint++) {
         CheckModelAnimationRuntimeProceduralTestMatrixExact(ComposeModelAnimationRuntimeProceduralTestTransform(pose.GetBodyLocalTransform(joint)), before_body_locals[joint]);
         CheckModelAnimationRuntimeProceduralTestMatrixExact(ComposeModelAnimationRuntimeProceduralTestTransform(pose.GetFinalLocalTransform(joint)), before_final_locals[joint]);
+    }
+#else
+    SUCCEED();
+#endif
+}
+
+#if FO_ENABLE_3D
+
+struct ModelAnimationRuntimeIkTestFixture
+{
+    unique_nptr<ModelAnimationRuntimeRig> Rig {};
+    size_t Shoulder {};
+    size_t Elbow {};
+    size_t Hand {};
+};
+
+// A unit two-bone arm bent at a right angle: shoulder at the origin, elbow at +X, hand at +X+Y
+static auto BuildModelAnimationRuntimeIkTestFixture() -> ModelAnimationRuntimeIkTestFixture
+{
+    constexpr string_view model_description {"Models/RuntimeIk.fo3d"};
+    ModelSkeletonSource base_skeleton {};
+    base_skeleton.FileName = "Models/RuntimeIk.fbx";
+    base_skeleton.Joints = {
+        MakeModelAnimationRuntimeProceduralTestJoint("Shoulder", {"Shoulder"}, mat44 {1.0f}),
+        MakeModelAnimationRuntimeProceduralTestJoint("Elbow", {"Shoulder", "Elbow"}, MakeModelAnimationRuntimeProceduralTestMatrix(vec3 {1.0f, 0.0f, 0.0f}, glm::angleAxis(glm::radians(90.0f), vec3 {0.0f, 0.0f, 1.0f}), vec3 {1.0f})),
+        MakeModelAnimationRuntimeProceduralTestJoint("Hand", {"Shoulder", "Elbow", "Hand"}, MakeModelAnimationRuntimeProceduralTestMatrix(vec3 {1.0f, 0.0f, 0.0f}, quaternion {1.0f, 0.0f, 0.0f, 0.0f}, vec3 {1.0f})),
+    };
+    ModelSkeletonCompatibilityReport compatibility_report {BuildModelSkeletonCompatibilityReport(base_skeleton, {})};
+    ModelAnimationRigArtifacts artifacts {BuildModelAnimationRigArtifacts(model_description, base_skeleton, compatibility_report, {}, false)};
+    ModelAnimationRigData rig_data {BuildModelAnimationRigData(std::move(artifacts), {})};
+    vector<uint8_t> serialized {WriteModelAnimationRigData(rig_data, "two-bone IK runtime pose test")};
+
+    ModelAnimationRuntimeIkTestFixture fixture {};
+    fixture.Rig = LoadModelAnimationRuntimeRig(serialized, model_description, base_skeleton.FileName, false);
+    REQUIRE(fixture.Rig);
+    REQUIRE(fixture.Rig->GetJointCount() == 3);
+    fixture.Shoulder = fixture.Rig->GetBaseJointMapping()[0];
+    fixture.Elbow = fixture.Rig->GetBaseJointMapping()[1];
+    fixture.Hand = fixture.Rig->GetBaseJointMapping()[2];
+
+    return fixture;
+}
+
+static auto GetModelAnimationRuntimeIkTestPosition(const ModelAnimationRuntimePose& pose, size_t joint) -> vec3
+{
+    return vec3 {pose.GetWorldMatrices()[joint][3]};
+}
+
+#endif
+
+TEST_CASE("ModelAnimationRuntimePoseAppliesJointSpaceProceduralRotations")
+{
+#if FO_ENABLE_3D
+    ModelAnimationRuntimeProceduralTestFixture fixture {BuildModelAnimationRuntimeProceduralTestFixture()};
+    ModelAnimationRuntimePose pose {fixture.Rig.get()};
+    mat44 root_matrix {glm::translate(mat44 {1.0f}, vec3 {3.0f, -4.0f, 5.0f})};
+    quaternion steer_rotation {glm::angleAxis(glm::radians(25.0f), vec3 {0.0f, 1.0f, 0.0f})};
+    array<ModelAnimationRuntimePose::ProceduralLocalRotation, 1> procedural_rotations {
+        ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.HeadJoint, .Rotation = steer_rotation, .JointSpace = true},
+    };
+
+    pose.Evaluate({}, {}, root_matrix, procedural_rotations);
+
+    // The joint turns about its own axes: its translation stays, its rotation gains the steer on the right
+    ModelAnimationRuntimeTransform rest {pose.GetBodyLocalTransform(fixture.HeadJoint)};
+    ModelAnimationRuntimeTransform steered {pose.GetFinalLocalTransform(fixture.HeadJoint)};
+    CheckModelAnimationRuntimeProceduralTestMatrix(ComposeModelAnimationRuntimeProceduralTestTransform(steered), MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * steer_rotation, rest.Scale));
+
+    mat44 expected_head {pose.GetWorldMatrices()[fixture.BodyJoint] * MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * steer_rotation, rest.Scale)};
+    CheckModelAnimationRuntimeProceduralTestMatrix(pose.GetWorldMatrices()[fixture.HeadJoint], expected_head);
+#else
+    SUCCEED();
+#endif
+}
+
+TEST_CASE("ModelAnimationRuntimePoseSolvesTwoBoneIk")
+{
+#if FO_ENABLE_3D
+    ModelAnimationRuntimeIkTestFixture fixture {BuildModelAnimationRuntimeIkTestFixture()};
+    ModelAnimationRuntimePose pose {fixture.Rig.get()};
+    ModelAnimationRuntimePose::TwoBoneIkChain chain {.StartJoint = fixture.Shoulder, .MidJoint = fixture.Elbow, .EndJoint = fixture.Hand};
+
+    // A sprite root scales and tilts the skeleton; the solve still lands in the root's space
+    float32_t root_scale {3.0f};
+    mat44 root_matrix {glm::translate(mat44 {1.0f}, vec3 {50.0f, 20.0f, -7.0f}) * glm::rotate(mat44 {1.0f}, glm::radians(30.0f), vec3 {1.0f, 0.0f, 0.0f}) * glm::scale(mat44 {1.0f}, vec3 {root_scale})};
+    auto to_world {[&root_matrix](vec3 local) { return vec3 {root_matrix * glm::vec4 {local, 1.0f}}; }};
+
+    SECTION("reachable target")
+    {
+        pose.Evaluate({}, {}, root_matrix);
+        vec3 original_elbow {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Elbow)};
+        vec3 target {to_world(vec3 {1.2f, 0.9f, 0.4f})};
+
+        CHECK(pose.SolveTwoBoneIk(chain, target));
+
+        vec3 shoulder {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Shoulder)};
+        vec3 elbow {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Elbow)};
+        vec3 hand {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Hand)};
+        CHECK(glm::distance(hand, target) == Catch::Approx(0.0f).margin(1.0e-3f * root_scale));
+        CHECK(glm::distance(shoulder, elbow) == Catch::Approx(root_scale).margin(1.0e-3f));
+        CHECK(glm::distance(elbow, hand) == Catch::Approx(root_scale).margin(1.0e-3f));
+
+        // The elbow keeps the side of the evaluated bend
+        vec3 axis {glm::normalize(target - shoulder)};
+        vec3 original_side {original_elbow - shoulder - axis * glm::dot(original_elbow - shoulder, axis)};
+        vec3 solved_side {elbow - shoulder - axis * glm::dot(elbow - shoulder, axis)};
+        CHECK(glm::dot(original_side, solved_side) > 0.0f);
+    }
+
+    SECTION("unreachable target stretches toward it")
+    {
+        pose.Evaluate({}, {}, root_matrix);
+        vec3 target {to_world(vec3 {5.0f, 1.0f, 0.0f})};
+
+        CHECK_FALSE(pose.SolveTwoBoneIk(chain, target));
+
+        vec3 shoulder {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Shoulder)};
+        vec3 hand {GetModelAnimationRuntimeIkTestPosition(pose, fixture.Hand)};
+        vec3 direction {glm::normalize(hand - shoulder)};
+        CHECK(glm::dot(direction, glm::normalize(target - shoulder)) == Catch::Approx(1.0f).margin(1.0e-3f));
+        CHECK(glm::distance(shoulder, hand) == Catch::Approx(2.0f * root_scale).margin(1.0e-2f));
+    }
+
+    SECTION("rejects invalid chains and targets")
+    {
+        pose.Evaluate({}, {}, root_matrix);
+
+        CHECK_THROWS_WITH(pose.SolveTwoBoneIk({.StartJoint = fixture.Shoulder, .MidJoint = fixture.Elbow, .EndJoint = pose.GetJointCount()}, vec3 {}), Catch::Matchers::ContainsSubstring("outside joint range"));
+        CHECK_THROWS_WITH(pose.SolveTwoBoneIk(chain, vec3 {std::numeric_limits<float32_t>::quiet_NaN(), 0.0f, 0.0f}), Catch::Matchers::ContainsSubstring("not finite"));
     }
 #else
     SUCCEED();

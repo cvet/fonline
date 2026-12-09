@@ -8,18 +8,18 @@ permalink: /Docs/en/how-to/tools/animation-particle-viewers.html
 
 # Animation and Particle Viewers
 
-> Engine-owned documentation for the focused AnimationViewer and
-> ParticleViewer tools. Project asset catalogs, visual acceptance criteria,
+> Engine-owned documentation for the focused AnimationViewer, ParticleViewer,
+> and GeometryViewer tools. Project asset catalogs, visual acceptance criteria,
 > build presets, package composition, and retained review captures belong to
 > the embedding game project.
 
 ## Purpose
 
-Use the focused viewers to inspect one critter or one baked particle effect
-without starting a server, entering a map, or navigating the gameplay client.
-Both tools use the same client-side prototype, resource, sprite, model,
-effect, font, and renderer services as the game, but drive a minimal
-viewer-only frame loop.
+Use the focused viewers to inspect one critter, one baked particle effect, or
+the sprite geometry of one picture or item prototype without starting a server,
+entering a map, or navigating the gameplay client. All tools use the same
+client-side prototype, resource, sprite, model, effect, font, and renderer
+services as the game, but drive a minimal viewer-only frame loop.
 
 The viewers answer focused content questions:
 
@@ -27,6 +27,7 @@ The viewers answer focused content questions:
 |---|---|
 | Which animation pairs does this critter expose, and do its scale, facing, root, frame, hierarchy, and attachments look correct? | AnimationViewer |
 | Does this baked particle load through the selected runtime, and how do seed, prewarm, direction, scale, frame, and direct-scene drawing affect it? | ParticleViewer |
+| Which hexes, strips, and warnings do the `GeometryBox` and angles of this picture or item prototype produce, and what would another box or coverage threshold change? | GeometryViewer |
 | Is the asset placed at the correct map depth and position? | Mapper |
 | Does the asset behave correctly with gameplay timing, attachments, visibility, networking, and load? | A representative client scene |
 
@@ -35,7 +36,9 @@ For a focused inspection request, make the decision in this order:
 1. Select AnimationViewer for critter clips, `1.00x` scale, `Angle`, `Root`,
    one-shot versus `Loop`, hierarchy, layers, and attachments. Select
    ParticleViewer for a baked particle identity, backend, `Seed`, `Prewarm`,
-   `Direction`, scale, frame, and direct-scene route.
+   `Direction`, scale, frame, and direct-scene route. Select GeometryViewer for
+   the box, angles, footprint hexes, strips, and warnings of a `.fofrm` picture
+   or an item prototype, and for a box or coverage try-on.
 2. Record exact Engine/project revisions, configuration, prototype or resource,
    renderer, controls, and logs. For particles, pin `Seed`, `Prewarm`, and
    `Direction`, use `Replay` after a change, and compare atlas/frame drawing
@@ -76,7 +79,7 @@ MinimalMultiplayer window proves the target and asset-free path, not content
 quality. A focused viewer capture proves only the isolated state visible in
 that capture. State these evidence limits in reviews and automation reports.
 
-Projects should expose stable build and launch tasks for both viewers and put
+Projects should expose stable build and launch tasks for every viewer and put
 the binaries only in a developer package that already supplies compatible
 resources. Pin the project to an exact Engine revision, rebuild or rebake after
 that pin changes, and repeat every affected layer. Last Frontier follows this
@@ -92,10 +95,15 @@ viewer workflow and is not normative evidence for these tools.
 - `Source/Tools/AnimationViewer.cpp`
 - `Source/Tools/ParticleViewer.h`
 - `Source/Tools/ParticleViewer.cpp`
+- `Source/Tools/GeometryViewer.h`
+- `Source/Tools/GeometryViewer.cpp`
 - `Source/Tools/Mapper.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Applications/AnimationViewerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Common/SettingsStorage.h`
 - `Source/Common/SettingsStorage.cpp`
 - `Source/Client/ResourceManager.cpp`
@@ -114,11 +122,12 @@ viewer workflow and is not normative evidence for these tools.
 
 ## Application and ownership boundary
 
-`FO_BUILD_MAPPER=ON` creates three project-named applications:
+`FO_BUILD_MAPPER=ON` creates four project-named applications:
 
 - `<DevName>_Mapper`;
 - `<DevName>_AnimationViewer`;
-- `<DevName>_ParticleViewer`.
+- `<DevName>_ParticleViewer`;
+- `<DevName>_GeometryViewer`.
 
 The viewer targets link `AppFrontend`, their focused viewer library,
 `ClientLib`, and `BakerLib`. They do not run Mapper, a server connection,
@@ -135,8 +144,8 @@ from the applied project configuration. It can therefore consume the same
 authored and on-demand-baked sources as the project. For a packaged process,
 it mounts the configured client and Mapper resource entries.
 
-The reusable package interface exposes `AnimationViewer` and
-`ParticleViewer` only as native Windows/Linux targets. Both require `NoRes`:
+The reusable package interface exposes `AnimationViewer`, `ParticleViewer`,
+and `GeometryViewer` only as native Windows/Linux targets. All require `NoRes`:
 the package contains the tool binary, not a second copy of game resources.
 An embedding project must place the tool beside compatible configured data
 sources or include it in a developer bundle that already owns those
@@ -152,7 +161,7 @@ On Windows:
 ```powershell
 Set-Location Examples\MinimalMultiplayer
 cmake --preset windows -DFO_BUILD_MAPPER=ON
-cmake --build Build\windows --config RelWithDebInfo --target BakeResources FOMM_AnimationViewer FOMM_ParticleViewer
+cmake --build Build\windows --config RelWithDebInfo --target BakeResources FOMM_AnimationViewer FOMM_ParticleViewer FOMM_GeometryViewer
 ```
 
 Launch from the generated working directory so relative data-source and
@@ -170,18 +179,26 @@ Set-Location Build\windows
 .\Binaries\ParticleViewer-Windows-win64\FOMM_ParticleViewer.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
 ```
 
+Or launch the geometry viewer:
+
+```powershell
+Set-Location Build\windows
+.\Binaries\GeometryViewer-Windows-win64\FOMM_GeometryViewer.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
+```
+
 On Linux:
 
 ```bash
 cd Examples/MinimalMultiplayer
 cmake --preset linux -DFO_BUILD_MAPPER=ON
-cmake --build Build/linux --config RelWithDebInfo --target BakeResources FOMM_AnimationViewer FOMM_ParticleViewer
+cmake --build Build/linux --config RelWithDebInfo --target BakeResources FOMM_AnimationViewer FOMM_ParticleViewer FOMM_GeometryViewer
 cd Build/linux
 ./Binaries/AnimationViewer-Linux-x64/FOMM_AnimationViewer -ApplyConfig ../../FOnlineMinimalMultiplayer.fomain
 ```
 
-Use `Binaries/ParticleViewer-Linux-x64/FOMM_ParticleViewer` for the other
-viewer. In an embedding project, replace `FOMM` with `FO_DEV_NAME` and use
+Use `Binaries/ParticleViewer-Linux-x64/FOMM_ParticleViewer` or
+`Binaries/GeometryViewer-Linux-x64/FOMM_GeometryViewer` for the other
+viewers. In an embedding project, replace `FOMM` with `FO_DEV_NAME` and use
 that project's preset, output directory, main config, enabled content
 features, and platform architecture.
 
@@ -195,6 +212,9 @@ paths. A meaningful visual review requires a content-bearing project:
 - ParticleViewer needs `FO_SPARK_PARTICLES` and/or
   `FO_EFFEKSEER_PARTICLES`, an authored source included in a particle-baked
   resource pack, and the resulting `.spk` or `.efk`.
+- GeometryViewer needs at least one `.fofrm` with `GeometryBox` and `[DirAngle N]`
+  sections in a resource pack whose `Bakers` list has `SpriteGeometry`, so
+  that the baked `SpriteGeometry` index exists.
 
 ## Animation review workflow
 
@@ -305,26 +325,222 @@ Do not interpret the viewer's isolated transparent preview as proof of
 distortion, blending, depth, fog, lighting, or overlap against a real map.
 Those need the Mapper and client scene checks.
 
+## Geometry review workflow
+
+GeometryViewer shows what the `GeometryBox` and `[DirAngle N]` sections of a `.fofrm`
+([object geometry](../content/image-format.md#object-geometry-and-angles)) and
+the `SpriteGeometry` baker make of a picture, and what the game makes of an item
+prototype whose `PicMap` has such a picture. It reads the baked
+[sprite geometry index](../../explanation/content-pipeline/baking.md#sprite-geometry-index)
+that the client and Mapper read, so bake the pack with the `SpriteGeometry`
+baker first. The window has three columns: the list, the view, and the panel.
+The Mapper hosts the same window under `Windows -> Geometry viewer`.
+The viewer lists the pictures that have geometry and the prototypes that use
+them. An item built without geometry, with a plain picture per facing and a
+manual `MultihexLines` footprint, is a complete route of its own and is reviewed
+in the Mapper instead; see
+[Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md).
+
+1. Open the list tab. **Pictures** lists every picture with geometry by
+   resource path, sorted by name; the directory that all listed names share is
+   shown once above the list, the names below it are relative to it, and a
+   tooltip gives the full path. **Prototypes** lists the item prototypes whose
+   `PicMap` has geometry. `Filter` matches the picture name and, on
+   Prototypes, the prototype name. The splitter beside the list resizes it.
+2. Select an entry. A picture opens at its smallest angle; a prototype opens at
+   its own `Dir`.
+3. Turn the item. `Angle` buttons, a row of the angle list, or the held left
+   button dragging horizontally (one step per 48 pixels) step through the
+   authored angles only, wrapping around.
+4. Read the panel: the info rows (`Angles`, `Set angle`, `Effective angle`,
+   `Footprint source`, `Shift`, and `Box yaw` for a turned box), the warnings,
+   and the angle list with the hexes, strips, and screen shift of every angle.
+5. Compare the accepted case with the Mapper and a client scene, as the
+   production review contract requires.
+
+### Prototype view
+
+The **Pictures** tab shows a picture as the baker made it. The **Prototypes** tab
+applies what the game applies to an item of that prototype, and the panel adds
+its rows and warnings:
+
+- the prototype `Dir` chooses the angle nearest to it, as for a placed item
+  (`Set angle` against `Effective angle`);
+- the prototype `Offset` moves the sprite and enters the sprite-overflow
+  warning;
+- a manual prototype `MultihexLines` footprint replaces the footprint of the box
+  (`Footprint source` reads `Manual MultihexLines`) and raises a warning,
+  because the mechanics then ignore the box while the strips still follow it;
+- the strip rule: a tile and a flattened item are not cut into strips, which
+  the `Strips` row names (`Whole (tile)`, `Whole (flattened)`,
+  `Cut into N strips`, `Whole (single strip)`), and the strips layers follow it.
+
+A sprite that extends beyond the box projection by more than 25 percent of its
+width or height raises the same warning as in the Mapper Inspector.
+
+### View, layers, and hexes
+
+The view is a fixed 640 by 520 pixel render target with the hex grid around the
+main hex. The right button pans, the wheel zooms, and `Zoom` is clamped from
+`0.25x` through `8.00x`. Selecting an entry, and `Reset view`, fit the box, the
+sprite, and the footprint of the shown angle to the view with a margin, clamped
+to those limits. A zoom or pan set by hand stays until the next selection. The
+zoom is saved with the settings, and the next launch restores it with the last
+selection, centred on the shown geometry.
+
+The layers are the Mapper geometry layers, built by the same code
+(`SpriteGeometryOverlay`, see [geometry layers](mapper-interactive.md#geometry-layers)):
+`Box`, `Footprint` with the percentage of each hex the box base covers,
+`Strips`, `Exploded strips`, and `Grid`. They are toggled with the checkboxes
+above the view and are saved.
+
+A click on the view (a press that moves less than 4 pixels) picks the hex under
+the cursor and outlines it. The line under the view gives its coverage in
+percent and whether it is in the footprint, added to it, removed from it, or
+outside it.
+
+### Try-on
+
+`Enable try-on` opens the typed inputs `Width`, `Depth`, `Height`, `Yaw`, and
+`Coverage %`, which start from the baked values of the selected picture.
+Changing one recomputes every angle at once with the baker algorithm
+(`SpriteGeometryHelper::ComputeAngle` for the typed box and the coverage
+percent) and shows the result in the view and the panel. Nothing is written to a
+file and nothing is baked.
+
+- The box follows the fofrm parser rules: positive finite sizes (at most 512
+  units in the viewer), a finite yaw normalized into `0` up to but excluding
+  `360` (`-30` becomes `330`), and a coverage of `1` through `100`. A rejected
+  input, or a footprint the baker would reject as not connected, shows its
+  message in red, and the view falls back to the baked angles.
+- The diff against the baked footprint is shown for the shown angle in the view
+  (blue outlines for hexes the try-on adds, crossed pink ones for hexes it
+  removes), as `+n -n` beside every angle of the list, and as the added and
+  removed hexes with the strip counts before and after in the try-on section.
+- For a prototype with a manual `MultihexLines` footprint the effective footprint
+  is that footprint, so the footprint diff is empty and a note says that the try-on
+  changes only the picture-level geometry: the box layer, the coverage
+  percentages, and the strip counts.
+- The `GeometryBox = Width Depth Height [Yaw]` line is printed as the parser reads it:
+  rounded to four decimals, with the yaw omitted when it is `0`. `Copy GeometryBox line`
+  puts it on the clipboard and is disabled while the input is invalid.
+- The coverage threshold is the global `Baking.FootprintCoverage` setting and is
+  not part of the GeometryBox line: to keep a result, put the line into the `.fofrm`,
+  set the setting, and rebake.
+- `Reset to baked` restores the baked values, and selecting another picture
+  starts from its own baked values.
+
+### Figure
+
+The **Figure** checkbox above the view (and `Show figure` in the panel) stands a
+real critter on a hex of the grid, to check how it overlaps the item sprite in the
+game. It draws only the order of the game, not the transparency egg. The figure
+is hidden by default and its state is saved.
+
+- **Critter.** The panel combo lists every critter prototype with a filter box;
+  `(silhouette)` stands for none. The preview is loaded as the Animation Viewer
+  loads it (`CritterPreviewSprite::LoadIdle`): the model dressed through
+  `Render.ModelLayerProperties`, the idle pair `Animation.PreviewStateAnim` /
+  `Animation.PreviewActionAnim`, facing the chosen direction, with its sprite
+  offset, so the feet stand on the hex centre as in the game. A critter without
+  a model or without loadable art, and the empty choice, is drawn as a
+  silhouette of a typical critter height, with a line on the ground toward its
+  facing.
+- **Facing.** The `Facing` buttons (`NE`, `E`, `SE`, `SW`, `W`, `NW`) turn the
+  figure. The default is `SW`, facing the viewer.
+- **Dragging.** The left button pressed on the figure takes it, and it follows
+  the mouse while the button is held and stays where it is released; a press
+  anywhere else keeps turning the item and picking a hex. The figure is taken by
+  the hit test of its drawn sprite, the one the game picks a critter with (the
+  silhouette by its shape), so a point beside it or under an item sprite drawn
+  over the figure does not take it, and the hand cursor shows what a press takes.
+  The grabbed point stays under the cursor.
+- **Offset inside the hex.** Like a critter, the figure keeps a pixel offset from
+  the centre of its hex, and dragging changes the offset first. When the offset
+  passes the border of the hex (half a hex step: 16 pixels across and 8 up or
+  down at the default hex size) the figure moves to the neighbouring hex and the
+  offset keeps the remainder, by `GeometryHelper::NormalizeHexOffset`, the rule
+  the client applies to a critter. The panel shows `Hex (x, y), offset (ox, oy)`;
+  the footprint mark and the draw order follow the hex only, as for a critter.
+  A drag does not leave the grid, and the figure stays at the last place on it.
+- **Keys and buttons.** The `Move` buttons and the keys `Q` `E` `A` `D` `Z` `C`
+  (north-west, north-east, west, east, south-west, south-east) move it one hex
+  and stand it on the hex centre, while the view is hovered or its window is
+  focused and no text is being typed; `Shift` with a key turns it instead. They
+  also reach a figure that an item hides completely. `Reset figure` puts it three
+  hexes in front of the item again, at the centre of the hex.
+- **Blocked hex.** A figure whose hex lies in the effective footprint of the item
+  (the box footprint of the shown angle, a try-on, or the manual prototype
+  `MultihexLines` footprint) cannot stand there in the game: its hex is outlined
+  and crossed out in red, and the line under the view and the panel say so.
+- **Draw order.** With the figure shown, the item sprites and the figure are
+  drawn in the order that the client sorts map sprites, by the key of
+  `MapSpriteList::MakeDrawOrderPos`: the screen row of the hex, the draw-order
+  slot, the sub-layer, and the hex column. An item cut into strips draws every
+  strip with its own hex and horizontal clip, so a figure on a row between the
+  strips is drawn between them; on the row of a strip the critter slot is nearer
+  than the item slot, so the figure follows the strip whatever its column. A
+  tile, a flattened item, a single strip, and a sprite that cannot draw a region
+  draw whole under their own slot at the main hex, so a tile or flat item stays
+  under the figure and a roof tile above it. The overlay layers stay on top, and
+  `Exploded strips` stays a debug layer shifted apart.
+- **Fit.** `Reset view` fits the figure with the rest of the shown geometry
+  while it is on.
+
+### Opening from the Mapper
+
+The Mapper hands a selection over; it changes no map, palette, or history:
+
+- In Workspace, the **Open in Geometry Viewer** button above the angle preview of
+  the active item prototype with geometry selects the prototype at the direction
+  it would be placed at: the placement direction, or its own `Dir` for a tile.
+- In the Inspector, the `Geometry viewer` row of a selected item with geometry
+  has the same button and selects the item's prototype at the item's `Dir`. An
+  item that carries a `PicMap` of its own is shown with that picture and the
+  rules of its prototype.
+- `Windows -> Geometry viewer` shows or hides the window.
+
+The viewer works per prototype, so the `MultihexLines` and `Offset` that a single
+map item carries instead of its prototype's are not shown. Compare the item in the Mapper Inspector, which shows
+the footprint source of the instance.
+
+### Standalone program and first launch
+
+`<DevName>_GeometryViewer` is built next to the other viewers and writes to
+`Binaries/GeometryViewer-<platform>/` (see
+[Build and launch](#build-and-launch)). It opens the full-viewport window with no
+selection; there is no command-line selection. An unpackaged build mounts a
+`BakerDataSource`, so the first launch after a rebuild or a content change can
+spend minutes baking the project resources inside the first frame, during which
+the window does not respond. Later launches reuse the baked output.
+
 ## Persisted settings
 
 The viewers persist their layout and review state on clean shutdown:
 
-| AnimationViewer | ParticleViewer |
-|---|---|
-| ImGui layout | ImGui layout |
-| zoom and direction | zoom and direction |
-| direct-draw, loop and animation-sort toggles | seed, loop, and prewarm |
-| root/name/render/view overlays | root/draw-rect/wireframe overlays |
-| last valid prototype | last valid resource path |
+| AnimationViewer | ParticleViewer | GeometryViewer |
+|---|---|---|
+| ImGui layout | ImGui layout | ImGui layout |
+| zoom and direction | zoom and direction | zoom, layers, and grid |
+| direct-draw, loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
+| root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
+| last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
-Filter and search text, pan, active clip, enabled hierarchy markers, and a transient
-particle `Draw in scene` override are not persisted.
+Filter and search text, pan, active clip, enabled hierarchy markers, a transient
+particle `Draw in scene` override, and the geometry try-on state are not
+persisted. A saved geometry selection that no longer exists is dropped; a saved
+figure critter that no longer exists falls back to the silhouette, a saved
+figure hex outside the grid to the default hex, and a saved offset past the
+border of its hex is normalized to the neighbouring hex like a dragged one (an
+offset that no hex of the grid can hold falls back to the hex centre).
 
-`SettingsStorage` scopes records under `AnimationViewer` or
-`ParticleViewer`. Windows uses
+`SettingsStorage` scopes records under `AnimationViewer`, `ParticleViewer`, or
+`GeometryViewer`. Windows uses
 `HKCU\Software\FOnline\<application-name>`. Other platforms use the Engine
 per-user data store. Persistence is best-effort: backend failures are logged
-and must not terminate a tool.
+and must not terminate a tool. While unit tests run, every `SettingsStorage`
+uses a separate `<name>.Tests` store, so a test run never overwrites what the
+tools of a developer saved.
 
 If content changed since the last run, a removed prototype/resource is not
 reselected. To diagnose unexpected state, first reproduce with the persisted
@@ -345,6 +561,11 @@ clean-state comparison is required.
 | Particle list is empty | Enable at least one particle backend, include a particle baker, and confirm `.spk`/`.efk` exists in the mounted output. |
 | Particle load fails | Inspect the visible error and log, then check backend capability, dependencies, atlas bounds, and baked format/version. |
 | Seed comparison differs | Pin build/content/backend, fixed timestep/workload, direction, prewarm, scale, and update count before comparing. |
+| Geometry picture list is empty | Add `GeometryBox` and `[DirAngle N]` sections to a `.fofrm`, add `SpriteGeometry` to the `Bakers` list of its pack, and rebake; without the index the loader has no geometry for the path. |
+| Geometry prototype list is empty or lacks a prototype | The prototype's `PicMap` must be a picture that has geometry. Check the picture on the Pictures tab. |
+| Try-on shows a red message | The input breaks a box rule (a size or the yaw not finite or not positive, a coverage outside `1..100`, a side over 512 units) or the baker rejects the footprint as not connected. The view shows the baked angles meanwhile. |
+| Try-on shows no diff for a prototype | The prototype has a manual `MultihexLines` footprint, which the game uses instead of the box footprint; the panel says so. |
+| Item in the Mapper differs from the viewer | The viewer works per prototype, so an instance `MultihexLines` or `Offset` is not shown. Read the item's Inspector rows. |
 | Viewer looks correct but game does not | Reproduce in Mapper/client; focused viewers omit map depth, gameplay ownership, network state, attachment lifecycle, and representative load. |
 
 ## Review evidence and screenshots
@@ -382,11 +603,14 @@ Update this guide in the same change when:
   hierarchy, attachments, overlays, or input changes;
 - ParticleViewer extension discovery, seed/prewarm/loop behavior, direction,
   panning, direct-scene drawing, wireframe, overlays, or input changes;
-- `SettingsStorage` backend, scope, keys, or failure behavior changes;
-- Mapper embeds, renames, or removes either viewer;
+- GeometryViewer lists, view fitting, layers, try-on, GeometryBox line, Mapper
+  hand-over, or input changes, or the `SpriteGeometryOverlay` builders it
+  shares with Mapper;
+- `SettingsStorage` backend, scope, keys, test-store naming, or failure behavior changes;
+- Mapper embeds, renames, or removes any viewer;
 - a stable automation or screenshot-capture interface is added.
 
-Run the focused documentation test, build both viewer targets, launch each
+Run the focused documentation test, build every viewer target, launch each
 against a current project, and perform the smallest affected visible workflow.
 Particle backend changes also require [Particle Format](../content/particle-format.md)
 tests and a representative client scene. Model/animation changes also require
@@ -398,6 +622,10 @@ owning model tests.
 - [Tools](../../../Tools.md) for the complete tool-layer map.
 - [Mapper Tools](mapper.md) for map editing, particle placement, source
   editing, and mapper automation.
+- [Mapper Interactive Manual](mapper-interactive.md#sprite-geometry-items) for
+  the geometry layers, Inspector rows, and the hand-over to GeometryViewer.
+- [Image Format](../content/image-format.md#object-geometry-and-angles) for the
+  `GeometryBox` and `[DirAngle N]` sections that GeometryViewer shows.
 - [Model Format](../content/model-format.md) for model composition and baking.
 - [Model Animation](../content/model-animation.md) for animation tuples, aliases, speed,
   and effective duration.

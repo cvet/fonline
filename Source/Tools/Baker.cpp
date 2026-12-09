@@ -29,6 +29,7 @@
 #include "RawCopyBaker.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
+#include "SpriteGeometryBaker.h"
 #include "TextBaker.h"
 
 FO_BEGIN_NAMESPACE
@@ -94,6 +95,9 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
     }
     if (vec_exists(request_bakers, ImageBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<ImageBaker>(ctx));
+    }
+    if (vec_exists(request_bakers, SpriteGeometryBaker::NAME)) {
+        bakers.emplace_back(safe_alloc::make_unique<SpriteGeometryBaker>(ctx));
     }
     if (vec_exists(request_bakers, AudioBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<AudioBaker>(ctx));
@@ -659,7 +663,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     for (const auto& input_dir : res_pack.InputDirs) {
         auto it {input_dirs.find(input_dir)};
         FO_VERIFY_AND_THROW(it != input_dirs.end(), "Resource pack input dir was not mounted before the prepare pass", res_pack.Name, input_dir);
-        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second.as_ptr()));
+        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
     }
     for (const auto& input_file : res_pack.InputFiles) {
         string dir {strex(input_file).extract_dir().str()};
