@@ -5956,7 +5956,7 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
     }
 
     size_t remote_call_payload_size {numeric_cast<size_t>(remote_call_data_size)};
-    optional<size_t> structural_payload_size {GetRemoteCallMaxPayloadSize(remote_call_it->second, *Settings)};
+    optional<size_t> structural_payload_size {RemoteCall::GetMaxPayloadSize(remote_call_it->second, *Settings)};
 
     if (structural_payload_size.has_value() && remote_call_payload_size > structural_payload_size.value()) {
         throw ClientDataValidationException("Remote call data exceeds structural payload limit", remote_call_name, remote_call_payload_size, structural_payload_size.value());

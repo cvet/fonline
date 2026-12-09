@@ -7,10 +7,6 @@
 
 FO_BEGIN_NAMESPACE
 
-static auto GetRemoteCallArgMaxWireSize(const ComplexTypeDesc& type, const RemoteCallArgBounds& bounds) -> optional<size_t>;
-static auto GetRemoteCallNodeMaxWireSize(const BaseTypeDesc& type, size_t max_bytes) -> optional<size_t>;
-static auto NarrowRemoteCallWireSize(optional<size_t> size, size_t max_bytes) -> optional<size_t>;
-
 static auto CreateEngineBuiltinTypes() -> unordered_map<string_view, void (*)(BaseTypeDesc&)>
 {
     unordered_map<string_view, void (*)(BaseTypeDesc&)> builtin_types {};
@@ -1385,7 +1381,7 @@ void BaseEngine::VerifyInboundRemoteCallLimits() const
     // Configuration that cannot bound a call fails the engine here rather than every peer that sends it
     for (const auto& remote_call : *GetInboundRemoteCalls() | std::views::values) {
         for (const auto& arg_limits : remote_call.ArgLimits) {
-            (void)ResolveRemoteCallArgLimits(arg_limits, *Settings);
+            (void)RemoteCall::ResolveArgLimits(arg_limits, *Settings);
         }
     }
 }
@@ -1404,123 +1400,6 @@ void BaseEngine::ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller,
     ignore_unused(name, caller);
 
     exceptions::report_and_continue(ex);
-}
-
-auto ResolveRemoteCallLimit(const RemoteCallLimit& limit, const GlobalSettings& settings) -> size_t
-{
-    if (limit.SettingName.empty()) {
-        return limit.Value;
-    }
-
-    string setting_value {settings.GetRuntimeSetting(limit.SettingName)};
-    optional<int64_t> value {ParseRemoteCallLimitValue(setting_value)};
-
-    if (!value.has_value() || value.value() == 0) {
-        throw SettingsException("Remote call limit setting must hold a positive integer", limit.SettingName, setting_value);
-    }
-
-    return numeric_cast<size_t>(value.value());
-}
-
-auto ResolveRemoteCallArgLimits(const RemoteCallArgLimits& limits, const GlobalSettings& settings) -> RemoteCallArgBounds
-{
-    RemoteCallArgBounds bounds {};
-    bounds.Arg.MaxBytes = ResolveRemoteCallLimit(limits.Arg.MaxBytes, settings);
-    bounds.Arg.MaxCount = ResolveRemoteCallLimit(limits.Arg.MaxCount, settings);
-    bounds.Key.MaxBytes = ResolveRemoteCallLimit(limits.Key.MaxBytes, settings);
-    bounds.Key.MaxCount = ResolveRemoteCallLimit(limits.Key.MaxCount, settings);
-    bounds.Value.MaxBytes = ResolveRemoteCallLimit(limits.Value.MaxBytes, settings);
-    bounds.Value.MaxCount = ResolveRemoteCallLimit(limits.Value.MaxCount, settings);
-    bounds.Item.MaxBytes = ResolveRemoteCallLimit(limits.Item.MaxBytes, settings);
-    bounds.Item.MaxCount = ResolveRemoteCallLimit(limits.Item.MaxCount, settings);
-
-    return bounds;
-}
-
-auto GetRemoteCallMaxPayloadSize(const RemoteCallDesc& remote_call, const GlobalSettings& settings) -> optional<size_t>
-{
-    FO_VERIFY_AND_THROW(remote_call.ArgLimits.size() == remote_call.Args.size(), "Remote call limits do not cover every argument", remote_call.Name, remote_call.ArgLimits.size(), remote_call.Args.size());
-
-    size_t max_payload_size {0};
-
-    for (size_t i {0}; i < remote_call.Args.size(); i++) {
-        RemoteCallArgBounds bounds {ResolveRemoteCallArgLimits(remote_call.ArgLimits[i], settings)};
-        optional<size_t> arg_max_size {GetRemoteCallArgMaxWireSize(remote_call.Args[i].Type, bounds)};
-
-        if (!arg_max_size.has_value()) {
-            return std::nullopt;
-        }
-
-        max_payload_size = checked_add(max_payload_size, arg_max_size.value());
-    }
-
-    return max_payload_size;
-}
-
-// Counts times the largest item, key and value give a collection's bound; a declared MaxBytes of a node narrows it
-static auto GetRemoteCallArgMaxWireSize(const ComplexTypeDesc& type, const RemoteCallArgBounds& bounds) -> optional<size_t>
-{
-    if (type.Kind == ComplexTypeKind::Simple) {
-        return GetRemoteCallNodeMaxWireSize(type.BaseType, bounds.Arg.MaxBytes);
-    }
-
-    optional<size_t> entry_size {};
-
-    if (type.Kind == ComplexTypeKind::Array) {
-        entry_size = GetRemoteCallNodeMaxWireSize(type.BaseType, bounds.Item.MaxBytes);
-    }
-    else if (type.Kind == ComplexTypeKind::Dict) {
-        optional<size_t> key_size {GetRemoteCallNodeMaxWireSize(type.KeyType.value(), bounds.Key.MaxBytes)};
-        optional<size_t> value_size {GetRemoteCallNodeMaxWireSize(type.BaseType, bounds.Value.MaxBytes)};
-
-        if (key_size.has_value() && value_size.has_value()) {
-            entry_size = checked_add(key_size.value(), value_size.value());
-        }
-    }
-    else if (type.Kind == ComplexTypeKind::DictOfArray) {
-        optional<size_t> key_size {GetRemoteCallNodeMaxWireSize(type.KeyType.value(), bounds.Key.MaxBytes)};
-        optional<size_t> item_size {GetRemoteCallNodeMaxWireSize(type.BaseType, bounds.Item.MaxBytes)};
-        optional<size_t> nested_size {};
-
-        if (item_size.has_value() && bounds.Value.MaxCount != 0) {
-            nested_size = checked_add(sizeof(int32_t), checked_mul(bounds.Value.MaxCount, item_size.value()));
-        }
-
-        nested_size = NarrowRemoteCallWireSize(nested_size, bounds.Value.MaxBytes);
-
-        if (key_size.has_value() && nested_size.has_value()) {
-            entry_size = checked_add(key_size.value(), nested_size.value());
-        }
-    }
-
-    optional<size_t> counted_size {};
-
-    if (entry_size.has_value() && bounds.Arg.MaxCount != 0) {
-        counted_size = checked_add(sizeof(int32_t), checked_mul(bounds.Arg.MaxCount, entry_size.value()));
-    }
-
-    return NarrowRemoteCallWireSize(counted_size, bounds.Arg.MaxBytes);
-}
-
-static auto GetRemoteCallNodeMaxWireSize(const BaseTypeDesc& type, size_t max_bytes) -> optional<size_t>
-{
-    if (HasRemoteCallFixedWireSize(type)) {
-        return GetRemoteCallSimpleValueMinWireSize(type);
-    }
-    if (max_bytes != 0) {
-        return max_bytes;
-    }
-
-    return std::nullopt;
-}
-
-static auto NarrowRemoteCallWireSize(optional<size_t> size, size_t max_bytes) -> optional<size_t>
-{
-    if (max_bytes == 0) {
-        return size;
-    }
-
-    return size.has_value() ? std::min(size.value(), max_bytes) : max_bytes;
 }
 
 FO_END_NAMESPACE

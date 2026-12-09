@@ -704,62 +704,6 @@ struct RefTypeDesc
     bool IsDynamicLayout {};
 };
 
-// A declared literal, or the Group.Name integer setting the receiving side reads; neither means no limit
-struct RemoteCallLimit
-{
-    size_t Value {};
-    string SettingName {};
-};
-
-// Limits of one node of an argument value: its serialized size, length or count prefix included, and a collection's element count
-struct RemoteCallNodeLimits
-{
-    RemoteCallLimit MaxBytes {};
-    RemoteCallLimit MaxCount {};
-};
-
-// Structural limits of one declared argument by node: the argument itself, each dictionary key, each dictionary value or
-// nested array, and each array item, the items of nested arrays included
-struct RemoteCallArgLimits
-{
-    RemoteCallNodeLimits Arg {};
-    RemoteCallNodeLimits Key {};
-    RemoteCallNodeLimits Value {};
-    RemoteCallNodeLimits Item {};
-};
-
-// Node limits the receiving side resolved; zero leaves that size or count unbounded
-struct RemoteCallNodeBounds
-{
-    size_t MaxBytes {};
-    size_t MaxCount {};
-};
-
-struct RemoteCallArgBounds
-{
-    RemoteCallNodeBounds Arg {};
-    RemoteCallNodeBounds Key {};
-    RemoteCallNodeBounds Value {};
-    RemoteCallNodeBounds Item {};
-};
-
-struct RemoteCallDesc
-{
-    hstring Name {};
-    vector<ArgDesc> Args {};
-    vector<RemoteCallArgLimits> ArgLimits {}; // One entry per Args element
-    string SubsystemHint {}; // File extension: fos, cs
-};
-
-// Selectors a declaration may give an argument limit, in the order baked metadata lists them
-inline constexpr array<string_view, 7> REMOTE_CALL_LIMIT_SELECTORS {"MaxBytes", "MaxCount", "Key.MaxBytes", "Value.MaxBytes", "Value.MaxCount", "Item.MaxBytes", "Value.Item.MaxBytes"};
-
-auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t;
-auto HasRemoteCallFixedWireSize(const BaseTypeDesc& type) -> bool; // Strings and ref types vary in size
-auto FindRemoteCallLimit(RemoteCallArgLimits& limits, const ComplexTypeDesc& type, string_view selector) -> nptr<RemoteCallLimit>; // The limit a selector such as Item.MaxBytes names, none for a node the type lacks or has of fixed size
-auto IsRemoteCallArgBounded(const ComplexTypeDesc& type, const RemoteCallArgLimits& limits) -> bool; // Whether every collection level has a count and every value of variable size its own MaxBytes
-auto ParseRemoteCallLimitValue(string_view text) -> optional<int64_t>; // Plain decimal digits only, no sign or spaces
-
 template<typename Fn>
 void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
 {

@@ -80,7 +80,7 @@ void ValidateInboundRemoteCallData(const RemoteCallDesc& inbound_call, const_spa
     arg_bounds.reserve(inbound_call.ArgLimits.size());
 
     for (const auto& limits : inbound_call.ArgLimits) {
-        arg_bounds.emplace_back(ResolveRemoteCallArgLimits(limits, settings));
+        arg_bounds.emplace_back(RemoteCall::ResolveArgLimits(limits, settings));
     }
 
     try {
@@ -171,7 +171,7 @@ static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const 
     }
     else if (type.Kind == ComplexTypeKind::Array) {
         int32_t arr_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
-        reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(type.BaseType));
+        reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(type.BaseType));
 
         for (int32_t i {0}; i < arr_size; i++) {
             ValidateInboundRemoteCallNodeData(type.BaseType, "Item", bounds.Item.MaxBytes, reader, meta);
@@ -180,8 +180,8 @@ static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const 
     else if (type.Kind == ComplexTypeKind::Dict) {
         int32_t dict_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
 
-        size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(type.KeyType.value())};
-        size_t value_min_size {GetRemoteCallSimpleValueMinWireSize(type.BaseType)};
+        size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(type.KeyType.value())};
+        size_t value_min_size {RemoteCall::GetSimpleValueMinWireSize(type.BaseType)};
         FO_VERIFY_AND_THROW(value_min_size <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict entry minimum serialized size overflows", type.BaseType.Name);
         reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + value_min_size);
 
@@ -193,7 +193,7 @@ static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const 
     else if (type.Kind == ComplexTypeKind::DictOfArray) {
         int32_t dict_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
 
-        size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(type.KeyType.value())};
+        size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(type.KeyType.value())};
         FO_VERIFY_AND_THROW(sizeof(int32_t) <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict-of-array entry minimum serialized size overflows", type.BaseType.Name);
         reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + sizeof(int32_t));
 
@@ -202,7 +202,7 @@ static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const 
 
             size_t unread_before {reader.get_unread_size()};
             int32_t arr_size {ReadInboundRemoteCallCount(type, "Value", bounds.Value.MaxCount, reader)};
-            reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(type.BaseType));
+            reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(type.BaseType));
 
             for (int32_t j {0}; j < arr_size; j++) {
                 ValidateInboundRemoteCallNodeData(type.BaseType, "Value.Item", bounds.Item.MaxBytes, reader, meta);

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-map-format-index","locale":"ru","source_path":"Docs/en/reference/map-format/index.md","source_sha256":"3dbce6be198c749b385098c852f7cd7dad56c652368956ec5da11b6f6f619bb5"} -->
+<!-- docs-translation: {"document_id":"generated-map-format-index","locale":"ru","source_path":"Docs/en/reference/map-format/index.md","source_sha256":"9538cd7a883117fcc50754a217fb3bc855d8644895b8432fe4d130c5809bb2f1"} -->
 
 # Справочник формата карт
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт генерируется для закреплённой ревизии движка. Каталоги карт проекта, пользовательские метаданные, игровая семантика и правила композиции остаются во владении проекта. |
 | Исходный манифест | [BuildTools/MapFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/MapFormatInterface.json) |
-| Дайджест контракта | <code>209472f05555145363aa4a01ca31faa1a14dd644a27c4164965937af376820ad</code> |
+| Дайджест контракта | <code>52c3d9f73c851bc931bcf73eca3e2b6ad5fac9541e5d45a7761efaa098e12efe</code> |
 
 | Справочник | Записей | Назначение |
 | --- | --- | --- |

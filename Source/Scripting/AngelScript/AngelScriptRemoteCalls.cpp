@@ -377,7 +377,7 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
 
     for (size_t i {0}; i < inbound_call.Args.size(); i++) {
         auto arg {make_ptr(&inbound_call.Args[i])};
-        RemoteCallArgBounds bounds {ResolveRemoteCallArgLimits(inbound_call.ArgLimits[i], *engine->Settings)};
+        RemoteCallArgBounds bounds {RemoteCall::ResolveArgLimits(inbound_call.ArgLimits[i], *engine->Settings)};
         size_t unread_before {reader.get_unread_size()};
 
         if (arg->Type.Kind == ComplexTypeKind::Simple) {
@@ -387,7 +387,7 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
         }
         else if (arg->Type.Kind == ComplexTypeKind::Array) {
             int32_t arr_size {read_count(arg->Name, bounds.Arg.MaxCount)};
-            reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType));
+            reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType));
             auto arr_holder {CreateScriptArray(as_engine, MakeScriptTypeName(arg->Type).c_str())};
             auto arr {arr_holder.as_ptr()};
             ptr<refcount_ptr<ScriptArray>> arr_ref {&std::get<refcount_ptr<ScriptArray>>(temp_data.emplace_back(std::move(arr_holder)))};
@@ -401,8 +401,8 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
         }
         else if (arg->Type.Kind == ComplexTypeKind::Dict) {
             int32_t dict_size {read_count(arg->Name, bounds.Arg.MaxCount)};
-            size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.KeyType.value())};
-            size_t value_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType)};
+            size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.KeyType.value())};
+            size_t value_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType)};
             FO_VERIFY_AND_THROW(value_min_size <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict entry minimum serialized size overflows", arg->Name);
             reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + value_min_size);
             auto dict_holder {CreateScriptDict(as_engine, MakeScriptTypeName(arg->Type).c_str())};
@@ -419,7 +419,7 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
         }
         else if (arg->Type.Kind == ComplexTypeKind::DictOfArray) {
             int32_t dict_size {read_count(arg->Name, bounds.Arg.MaxCount)};
-            size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.KeyType.value())};
+            size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.KeyType.value())};
             FO_VERIFY_AND_THROW(sizeof(int32_t) <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict-of-array entry minimum serialized size overflows", arg->Name);
             reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + sizeof(int32_t));
             auto dict_holder {CreateScriptDict(as_engine, MakeScriptTypeName(arg->Type).c_str())};
@@ -433,7 +433,7 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
 
                 size_t nested_unread_before {reader.get_unread_size()};
                 int32_t arr_size {read_count("Value", bounds.Value.MaxCount)};
-                reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType));
+                reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType));
                 auto arr {CreateScriptArray(as_engine, strex("array<{}>", MakeScriptTypeName(arg->Type.BaseType)).c_str())};
 
                 for (int32_t l {0}; l < arr_size; l++) {

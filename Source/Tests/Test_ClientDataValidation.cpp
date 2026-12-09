@@ -9,7 +9,7 @@
 #include "DataSerialization.h"
 #include "EngineBase.h"
 #include "PropertiesSerializer.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -89,11 +89,11 @@ TEST_CASE("ClientDataValidation")
 
     SECTION("Calculates minimum remote call wire sizes")
     {
-        CHECK(GetRemoteCallSimpleValueMinWireSize(int_type) == sizeof(int32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(string_type) == sizeof(uint32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(hstring_type) == sizeof(hstring::hash_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(ref_type) == sizeof(uint32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(struct_type) == sizeof(float32_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(int_type) == sizeof(int32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(string_type) == sizeof(uint32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(hstring_type) == sizeof(hstring::hash_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(ref_type) == sizeof(uint32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(struct_type) == sizeof(float32_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t));
     }
 
     SECTION("Accepts valid nested payload")
@@ -189,45 +189,45 @@ TEST_CASE("ClientDataValidation")
     SECTION("Derives the largest legitimate payload from argument limits")
     {
         RemoteCallDesc empty_call {MakeRemoteCall(meta, {})};
-        CHECK(GetRemoteCallMaxPayloadSize(empty_call, settings) == optional<size_t> {0});
+        CHECK(RemoteCall::GetMaxPayloadSize(empty_call, settings) == optional<size_t> {0});
 
         RemoteCallDesc bounded_call {MakeRemoteCall(meta, {MakeSimpleArg(int_type), MakeSimpleArg(struct_type), MakeSimpleArg(string_type, "text"), MakeArrayArg(int_type)})};
         bounded_call.ArgLimits[2].Arg.MaxBytes.Value = 100;
         bounded_call.ArgLimits[3].Arg.MaxBytes.SettingName = "Coverage.MaxBytes";
         settings.SetCustomSetting("Coverage.MaxBytes", any_t {string {"50"}});
-        CHECK(GetRemoteCallMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + GetRemoteCallSimpleValueMinWireSize(struct_type) + 100 + 50});
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + 50});
 
         // Counts bound a collection of fixed-size items too, and a declared MaxBytes may only narrow them
         bounded_call.ArgLimits[3].Arg.MaxBytes = {};
         bounded_call.ArgLimits[3].Arg.MaxCount.Value = 3;
-        CHECK(GetRemoteCallMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + GetRemoteCallSimpleValueMinWireSize(struct_type) + 100 + sizeof(int32_t) + 3 * sizeof(int32_t)});
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + sizeof(int32_t) + 3 * sizeof(int32_t)});
 
         bounded_call.ArgLimits[3].Arg.MaxBytes.Value = 10;
-        CHECK(GetRemoteCallMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + GetRemoteCallSimpleValueMinWireSize(struct_type) + 100 + 10});
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + 10});
 
         // One argument of variable size with neither bound leaves only the server-wide ceiling
         bounded_call.ArgLimits[3] = {};
-        CHECK_FALSE(GetRemoteCallMaxPayloadSize(bounded_call, settings).has_value());
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(bounded_call, settings).has_value());
 
         // A count bounds a collection of strings only together with the size of each item
         RemoteCallDesc string_array_call {MakeRemoteCall(meta, {MakeArrayArg(string_type)})};
         string_array_call.ArgLimits[0].Arg.MaxCount.Value = 3;
-        CHECK_FALSE(GetRemoteCallMaxPayloadSize(string_array_call, settings).has_value());
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(string_array_call, settings).has_value());
 
         string_array_call.ArgLimits[0].Item.MaxBytes.Value = 10;
-        CHECK(GetRemoteCallMaxPayloadSize(string_array_call, settings) == optional<size_t> {sizeof(int32_t) + 3 * 10});
+        CHECK(RemoteCall::GetMaxPayloadSize(string_array_call, settings) == optional<size_t> {sizeof(int32_t) + 3 * 10});
 
         // Each level of a dictionary of arrays takes its own count, and a nested array's MaxBytes narrows its items
         RemoteCallDesc groups_call {MakeRemoteCall(meta, {MakeDictOfArrayArg(string_type, int_type)})};
         groups_call.ArgLimits[0].Arg.MaxCount.Value = 2;
         groups_call.ArgLimits[0].Key.MaxBytes.Value = 12;
-        CHECK_FALSE(GetRemoteCallMaxPayloadSize(groups_call, settings).has_value());
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(groups_call, settings).has_value());
 
         groups_call.ArgLimits[0].Value.MaxCount.Value = 5;
-        CHECK(GetRemoteCallMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + sizeof(int32_t) + 5 * sizeof(int32_t))});
+        CHECK(RemoteCall::GetMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + sizeof(int32_t) + 5 * sizeof(int32_t))});
 
         groups_call.ArgLimits[0].Value.MaxBytes.Value = 8;
-        CHECK(GetRemoteCallMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + 8)});
+        CHECK(RemoteCall::GetMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + 8)});
     }
 
     SECTION("Rejects keys, values and items above their own node limits")
@@ -777,20 +777,20 @@ TEST_CASE("RemoteCallStructFieldStorage", "[network]")
     writer.write<hstring::hash_t>(second.as_hash());
     RemoteCallReadStorage storage {};
     data_reader reader {wire};
-    ptr<uint8_t> fields {ReadRemoteCallSimple(reader, type, meta.Hashes, storage, {}).reinterpret_as<uint8_t>()};
+    ptr<uint8_t> fields {RemoteCall::ReadSimple(reader, type, meta.Hashes, storage, {}).reinterpret_as<uint8_t>()};
     reader.verify_end();
     CHECK(fields.as_uintptr() % alignof(std::max_align_t) == 0);
 
     for (size_t i {0}; i < 100; i++) {
         data_reader another_reader {wire};
-        ReadRemoteCallSimple(another_reader, type, meta.Hashes, storage, {});
+        RemoteCall::ReadSimple(another_reader, type, meta.Hashes, storage, {});
     }
 
     CHECK(*fields.reinterpret_as<hstring>() == first);
     CHECK(*fields.offset(sizeof(hstring)).reinterpret_as<hstring>() == second);
     wire.pop_back();
     data_reader truncated_reader {wire};
-    CHECK_THROWS(ReadRemoteCallSimple(truncated_reader, type, meta.Hashes, storage, {}));
+    CHECK_THROWS(RemoteCall::ReadSimple(truncated_reader, type, meta.Hashes, storage, {}));
     CHECK(*fields.reinterpret_as<hstring>() == first);
 }
 

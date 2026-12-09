@@ -1482,7 +1482,7 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
                 throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit requires a positive integer or a Group.Name setting", tag_desc.SourceFile, tag_desc.LineNumber, option);
             }
 
-            if (optional<int64_t> literal {value_tokens.size() == 1 ? ParseRemoteCallLimitValue(value_tokens[0]) : std::nullopt}; literal.has_value()) {
+            if (optional<int64_t> literal {value_tokens.size() == 1 ? RemoteCall::ParseLimitValue(value_tokens[0]) : std::nullopt}; literal.has_value()) {
                 if (literal.value() == 0) {
                     throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit must be positive, omit it to leave the argument unbounded", tag_desc.SourceFile, tag_desc.LineNumber, option);
                 }
@@ -1526,7 +1526,7 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
 
             // The configuration this bake uses must already hold a usable value; runtime profiles are checked at startup
             if (auto setting_value {_context->GetSettings()->FindSettingValue(setting_name)}; setting_value) {
-                optional<int64_t> value {ParseRemoteCallLimitValue(*setting_value)};
+                optional<int64_t> value {RemoteCall::ParseLimitValue(*setting_value)};
 
                 if (!value.has_value() || value.value() == 0) {
                     throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting must hold a positive integer", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name, *setting_value);
@@ -1563,7 +1563,7 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
                         cur_token += 2;
                     }
 
-                    if (std::ranges::find(REMOTE_CALL_LIMIT_SELECTORS, selector) == REMOTE_CALL_LIMIT_SELECTORS.end()) {
+                    if (std::ranges::find(RemoteCall::LIMIT_SELECTORS, selector) == RemoteCall::LIMIT_SELECTORS.end()) {
                         throw MetadataBakerException("Invalid RemoteCall codegen tag: unknown argument limit, expected MaxBytes or MaxCount, optionally after Key., Value., Item. or Value.Item.", tag_desc.SourceFile, tag_desc.LineNumber, selector);
                     }
                     if (std::ranges::any_of(declared_limits, [&](const auto& limit) { return limit.first == selector; })) {
@@ -1615,13 +1615,13 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
             RemoteCallArgLimits arg_limits {};
 
             for (const auto& [selector, value] : declared_limits) {
-                nptr<RemoteCallLimit> limit {FindRemoteCallLimit(arg_limits, type, selector)};
+                nptr<RemoteCallLimit> limit {RemoteCall::FindLimit(arg_limits, type, selector)};
 
                 if (!limit) {
                     throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit names no value of variable size or collection in the argument type", tag_desc.SourceFile, tag_desc.LineNumber, name, selector);
                 }
 
-                if (optional<int64_t> literal {ParseRemoteCallLimitValue(value)}; literal.has_value()) {
+                if (optional<int64_t> literal {RemoteCall::ParseLimitValue(value)}; literal.has_value()) {
                     limit->Value = numeric_cast<size_t>(literal.value());
                 }
                 else {
@@ -1629,13 +1629,13 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
                 }
             }
 
-            if (unbounded_arg_name.empty() && !IsRemoteCallArgBounded(type, arg_limits)) {
+            if (unbounded_arg_name.empty() && !RemoteCall::IsArgBounded(type, arg_limits)) {
                 unbounded_arg_name = name;
             }
 
             tag_tokens.emplace_back(strex("{}", declared_limits.size()).str());
 
-            for (string_view selector : REMOTE_CALL_LIMIT_SELECTORS) {
+            for (string_view selector : RemoteCall::LIMIT_SELECTORS) {
                 for (auto& [declared_selector, value] : declared_limits) {
                     if (declared_selector == selector) {
                         tag_tokens.emplace_back(std::move(declared_selector));

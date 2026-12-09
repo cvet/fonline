@@ -10,6 +10,7 @@
 #include "Geometry.h"
 #include "Properties.h"
 #include "ProtoManager.h"
+#include "RemoteCall.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
 #include "SpriteGeometry.h"
@@ -222,11 +223,5 @@ private:
     mutable random_generator _randomGenerator FO_TSA_GUARDED_BY(_randomGeneratorLocker) {};
     unordered_map<hstring, RemoteCallHandler> _inboundRemoteCallHandlers {};
 };
-
-// A setting-backed limit reads the receiving side's current value, which must be a positive integer
-auto ResolveRemoteCallLimit(const RemoteCallLimit& limit, const GlobalSettings& settings) -> size_t;
-auto ResolveRemoteCallArgLimits(const RemoteCallArgLimits& limits, const GlobalSettings& settings) -> RemoteCallArgBounds;
-// The largest legitimate body of a call, or none while the declared limits of some argument leave it unbounded
-auto GetRemoteCallMaxPayloadSize(const RemoteCallDesc& remote_call, const GlobalSettings& settings) -> optional<size_t>;
 
 FO_END_NAMESPACE

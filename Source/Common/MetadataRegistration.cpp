@@ -315,7 +315,7 @@ static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const v
         // Each argument is type, nullability, name, then the count of its limits and a selector/value pair per limit
         for (size_t i {3}; i < tokens.size();) {
             FO_VERIFY_AND_THROW(tokens.size() - i >= 4, "RemoteCall metadata argument record is truncated", tokens[0], i, tokens.size());
-            optional<int64_t> limits_count {ParseRemoteCallLimitValue(tokens[i + 3])};
+            optional<int64_t> limits_count {RemoteCall::ParseLimitValue(tokens[i + 3])};
             FO_VERIFY_AND_THROW(limits_count.has_value(), "RemoteCall metadata argument limit count is not a number", tokens[0], tokens[i + 2], tokens[i + 3]);
             size_t limits_end {checked_add(i + 4, checked_mul(numeric_cast<size_t>(limits_count.value()), size_t {2}))};
             FO_VERIFY_AND_THROW(limits_end <= tokens.size(), "RemoteCall metadata argument limits are truncated", tokens[0], tokens[i + 2], limits_count.value());
@@ -327,7 +327,7 @@ static void RegisterDynamicMetadataRemoteCalls(ptr<EngineMetadata> meta, const v
             RemoteCallArgLimits arg_limits {};
 
             for (size_t j {i + 4}; j < limits_end; j += 2) {
-                nptr<RemoteCallLimit> limit {FindRemoteCallLimit(arg_limits, arg_type, tokens[j])};
+                nptr<RemoteCallLimit> limit {RemoteCall::FindLimit(arg_limits, arg_type, tokens[j])};
                 FO_VERIFY_AND_THROW(limit, "RemoteCall metadata argument limit does not apply to the argument type", tokens[0], arg_name, tokens[j]);
                 FO_VERIFY_AND_THROW(limit->Value == 0 && limit->SettingName.empty(), "RemoteCall metadata argument limit is duplicated", tokens[0], arg_name, tokens[j]);
                 *limit = ParseRemoteCallLimit(tokens[0], arg_name, tokens[j + 1]);
@@ -352,7 +352,7 @@ static auto ParseRemoteCallLimit(string_view call_name, string_view arg_name, st
 {
     RemoteCallLimit limit {};
 
-    if (optional<int64_t> value {ParseRemoteCallLimitValue(token)}; value.has_value()) {
+    if (optional<int64_t> value {RemoteCall::ParseLimitValue(token)}; value.has_value()) {
         FO_VERIFY_AND_THROW(value.value() != 0, "RemoteCall metadata limit must be positive", call_name, arg_name, token);
         limit.Value = numeric_cast<size_t>(value.value());
         return limit;
