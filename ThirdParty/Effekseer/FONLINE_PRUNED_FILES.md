@@ -92,6 +92,12 @@ areas above and their actual source/resource dependencies, remove generated
   upstream tests `__EMSCRIPTEN_minor__ < 38` alone, which also holds for 4.0 and
   later, where the minor version is 0. The fallback then called an undeclared
   `malloc` and returned memory without the requested alignment.
+- `Manager::SetExternalVelocity` (marked `(FOnline Patch)` in `Effekseer.Manager.h`,
+  `Effekseer.ManagerImplemented.h`, `Effekseer.Manager.cpp`, `Effekseer.InstanceGlobal.h/.cpp`
+  and `Effekseer.Instance.cpp`) stores a per-handle global-space velocity per frame. Each
+  transform update adds it to `location_modify_global_` of instances whose translation
+  binding is `NotBind`, `NotBind_Root` or `WhenCreating`, and keeps applying a nonzero
+  accumulated offset after the velocity returns to zero. Engine particle wind depends on it.
 - The Editor and Material Editor use the bundled Latin-only Source Han subset;
   preserve the English-only `(FOnline Patch)` markers in `Application.cs`,
   `Localization.cs`, `GUI/Manager.cs`, `Config.cpp`, and

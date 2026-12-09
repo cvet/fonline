@@ -98,6 +98,24 @@ ParticleManager::ParticleManager(ptr<RenderSettings> settings, ptr<EffectManager
     if (_settings->Render.Animation3dFPS != 0) {
         _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(_settings->Render.Animation3dFPS))};
     }
+
+    for (const string& entry : _settings->Render.ParticleWindResponses) {
+        vector<string_view> parts {strvex(entry).split(',')};
+        FO_VERIFY_AND_THROW(parts.size() == 2, "Particle wind response entry must be 'path,response'", entry);
+
+        string path {strvex(parts[0]).trim().str()};
+        strvex response_text {parts[1]};
+        response_text.trim();
+        FO_VERIFY_AND_THROW(!path.empty(), "Particle wind response path is empty", entry);
+        FO_VERIFY_AND_THROW(response_text.is_number(), "Particle wind response is not a number", entry);
+
+        float32_t response {response_text.to_float32()};
+        FO_VERIFY_AND_THROW(std::isfinite(response) && response >= 0.0f, "Particle wind response must be finite and non-negative", entry, response);
+
+        auto [it, inserted] {_windResponses.emplace(path, response)};
+        ignore_unused(it);
+        FO_VERIFY_AND_THROW(inserted, "Particle wind response is listed more than once", path);
+    }
 }
 
 ParticleManager::~ParticleManager()
@@ -109,9 +127,24 @@ auto ParticleManager::GetExtensions() const -> vector<string>
     return _impl->GetExtensions();
 }
 
+auto ParticleManager::GetWindResponse(string_view name) const -> float32_t
+{
+    auto it {_windResponses.find(name)};
+
+    return it != _windResponses.end() ? it->second : 0.0f;
+}
+
 void ParticleManager::InvalidateResource(string_view name)
 {
     _impl->InvalidateResource(name);
+}
+
+void ParticleManager::SetWind(vec3 velocity)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(velocity.x) && std::isfinite(velocity.y) && std::isfinite(velocity.z), "Particle wind must be finite", velocity.x, velocity.y, velocity.z);
+
+    // Systems pick the new velocity up at their next update, so the wind never moves particles retroactively
+    _wind = velocity;
 }
 
 auto ParticleManager::CreateParticle(string_view name) -> optional<ParticleSystem>
@@ -130,13 +163,14 @@ auto ParticleManager::CreateParticle(string_view name) -> optional<ParticleSyste
         return {};
     }
 
-    ParticleSystem particles {this, runtime_system.take_not_null()};
+    ParticleSystem particles {this, runtime_system.take_not_null(), GetWindResponse(name)};
     return std::move(particles);
 }
 
-ParticleSystem::ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system) :
+ParticleSystem::ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system, float32_t wind_response) :
     _runtimeSystem {std::move(runtime_system)},
-    _particleMngr {particle_mngr}
+    _particleMngr {particle_mngr},
+    _windResponse {wind_response}
 {
     ResetTiming();
 }
@@ -246,6 +280,11 @@ void ParticleSystem::RebaseWorldParticles(vec3 delta) noexcept
     _runtimeSystem->RebaseWorldParticles(delta);
 }
 
+void ParticleSystem::SetWindTransform(const mat44& wind_to_placement)
+{
+    _windTransform = wind_to_placement;
+}
+
 auto ParticleSystem::GetTime() const -> nanotime
 {
     return _particleMngr->_gameTime->GetFrameTime();
@@ -279,6 +318,8 @@ void ParticleSystem::Prewarm()
     if (!IsActive()) {
         return;
     }
+
+    ApplyWind();
 
     float32_t elapsed_seconds {_runtimeSystem->Prewarm()};
     float64_t elapsed_nanoseconds {numeric_cast<float64_t>(elapsed_seconds) * 1e9};
@@ -339,6 +380,7 @@ void ParticleSystem::Update(timespan elapsed)
     }
 
     timespan elapsed_time {checked_add(_elapsedTime.nanoseconds(), elapsed.nanoseconds())};
+    ApplyWind();
     _runtimeSystem->Update(elapsed.to_sec<float32_t>());
 
     bool is_active {_runtimeSystem->IsActive()};
@@ -384,6 +426,17 @@ void ParticleSystem::ApplyRuntimeSetup()
 {
     FO_VERIFY_AND_THROW(_runtimeSetup, "Particle runtime setup is missing");
     _runtimeSystem->Setup(*_runtimeSetup);
+}
+
+void ParticleSystem::ApplyWind()
+{
+    vec3 velocity {};
+
+    if (_windResponse != 0.0f) {
+        velocity = vec3 {_windTransform * glm::vec4 {_particleMngr->_wind * _windResponse, 0.0f}};
+    }
+
+    _runtimeSystem->SetExternalVelocity(velocity);
 }
 
 void ParticleSystem::ResetTiming()

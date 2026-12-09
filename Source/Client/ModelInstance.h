@@ -311,6 +311,8 @@ private:
     bool _scenePoseMutated {};
     nanotime _scenePoseTime {};
     float32_t _scenePoseScale {};
+    // Root scale of the latest pose: the atlas supersample, or the scale requested by a direct scene draw
+    float32_t _poseScale {1.0f};
 
     // Derived animations
     vector<unique_ptr<ModelInstance>> _children {};

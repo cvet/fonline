@@ -49,8 +49,10 @@ public:
     [[nodiscard]] auto ComputeSpriteFrame(const RenderSettings& settings) const -> ParticleSpriteFrame;
     [[nodiscard]] auto NeedForceDraw() const -> bool { return _forceDraw; }
     [[nodiscard]] auto NeedDraw() const -> bool;
+    [[nodiscard]] auto GetWindResponse() const noexcept -> float32_t { return _windResponse; }
 
     void RebaseWorldParticles(vec3 delta) noexcept;
+    void SetWindTransform(const mat44& wind_to_placement);
     void Setup(const mat44& proj, const mat44& world, const vec3& pos_offset, float32_t look_dir_angle, const vec3& view_offset, bool tilt_in_proj = false);
     void Prewarm();
     void Respawn();
@@ -62,10 +64,11 @@ public:
     void SetScale(float32_t scale);
 
 private:
-    explicit ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system);
+    explicit ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system, float32_t wind_response);
 
     auto GetTime() const -> nanotime;
     void ApplyRuntimeSetup();
+    void ApplyWind();
     void ResetTiming();
 
     unique_ptr<ParticleRuntimeSystem> _runtimeSystem;
@@ -73,6 +76,9 @@ private:
     optional<ParticleRuntimeSetup> _runtimeSetup {};
     timespan _elapsedTime {};
     float32_t _scale {1.0f};
+    float32_t _windResponse {};
+    // The wind is given in map world units; an owner whose placement space is tilted or scaled supplies the mapping
+    mat44 _windTransform {1.0f};
     bool _forceDraw {};
     bool _renderPending {};
     nanotime _lastUpdateTime {};
@@ -92,9 +98,12 @@ public:
     ~ParticleManager();
 
     [[nodiscard]] auto GetExtensions() const -> vector<string>;
+    [[nodiscard]] auto GetWind() const noexcept -> vec3 { return _wind; }
+    [[nodiscard]] auto GetWindResponse(string_view name) const -> float32_t;
 
     void InvalidateResource(string_view name);
     auto CreateParticle(string_view name) -> optional<ParticleSystem>;
+    void SetWind(vec3 velocity);
 
 private:
     class Impl;
@@ -103,6 +112,9 @@ private:
     ptr<RenderSettings> _settings;
     ptr<GameTimer> _gameTime;
     timespan _animUpdateThreshold {};
+    unordered_map<string, float32_t> _windResponses {};
+    // Map world units per second: +X screen right, +Y up, +Z toward the camera
+    vec3 _wind {};
 };
 
 FO_END_NAMESPACE
