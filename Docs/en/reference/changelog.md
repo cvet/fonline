@@ -29,6 +29,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Any update-file request and any remote call refreshed the pre-login progress clock of `ServerNetwork.LoginTimeout`, so a peer could keep an unauthenticated slot indefinitely by replaying one cheap updater range or repeating a failed authentication call. Only the handshake and update-file bytes the connection has not been served yet now count; successful authentication still ends pre-login tracking. `ServerConnection::RegisterUpdateFileProgress()` keeps the served ranges per connection as an ordered, bounded set: past 1024 disjoint ranges a new one absorbs the gap to its neighbour, so peer-chosen offsets cannot grow memory or the per-request cost. `ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress` and `ServerConnectionBoundsServedUpdateRanges` cover it.
+
+### Migration
+
+- Projects require no migration. A pre-login flow that relies on repeated remote calls to stay connected, such as several failed authentication attempts, must now succeed within `ServerNetwork.LoginTimeout` of the handshake or the last new update data; raise the setting if a project's login screen keeps a connection open longer.
+
+## 2026.1.210-dev - 2026-12-09
+
+### Fixed
+
 - The push validation of the previous step still stopped on two checks that run after the ones it had fixed. `Check formatting` found two files that `clang-format` rewrites (the `log_stale_update` lambda in `ServerEngine::Process_Property()` and a blank line in `Test_ModelAnimationPoseProcedural.cpp`), and `Validate documentation` ran `validate_project_interface.cmake`, which still expected 64 CMake options instead of the 65 that `FO_PERSISTENT_CRITTER_POSITION` brings. Both are corrected; the exception-safety baseline keeps its hashes because the audit ignores layout.
 
 ### Migration

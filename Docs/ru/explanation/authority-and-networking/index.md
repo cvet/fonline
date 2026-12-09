@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"59b992e9b4f8875ed5312bbedf70f9a365e01373f12058618113499b40ef218e"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"fdc3e3eed6f863748ef6f31b13ee61e988951b38d88d27e956e81cc11acbc057"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -256,7 +256,7 @@ send/receive, вложенное закрытие, ожидание полной
 До входа server runtime ограничивает допуск и время жизни:
 
 - `ServerNetwork.HandshakeTimeout` задаёт абсолютный срок от создания transport до завершения handshake защищённого канала и приложения. Входящий progress не обновляет его;
-- `ServerNetwork.LoginTimeout` ограничивает время без значимого прогресса до входа, а `0` отключает лимит. Рукопожатие, authentication remote call и запросы update-файлов обновляют прогресс; транспортные ping не обновляют. Законный updater может продолжать работу, но peer не удерживает неавторизованный slot одними ответами ping;
+- `ServerNetwork.LoginTimeout` ограничивает время без значимого прогресса до входа, а `0` отключает лимит. Прогрессом считаются рукопожатие и новые переданные байты update-файлов, а успешная аутентификация завершает отслеживание состояния до входа; повторные диапазоны, пустые запросы updater, remote call (включая неудачные попытки аутентификации) и транспортные ping не считаются прогрессом. Переданные диапазоны отслеживаются для соединения ограниченным набором: после 1024 несмежных диапазонов новый поглощает промежуток до соседа, поэтому выбранные пиром смещения не увеличивают набор. Законный updater может продолжать работу, но сообщения, не продвигающие аутентификацию или передачу, не удерживают неавторизованный slot;
 - `ServerNetwork.InactivityDisconnectTime` ограничивает тишину между любыми входящими сообщениями;
 - `ServerNetwork.MaxPreLoginConnections` ограничивает sessions до выделения `ServerConnection`, RPC state, `Player` и worker job. `MaxConnections` и `MaxPlayers` независимо ограничивают суммарные соединения и вошедших игроков;
 - `ServerNetwork.NewConnectionRatePerSec` ограничивает accept от одного источника в каждом односекундном окне. Таблица состояний источников также отклоняет новые identities при достижении фиксированной ёмкости.

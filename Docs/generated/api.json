@@ -118561,7 +118561,7 @@
       ],
       "receiver": null,
       "signature": "int32 ServerNetwork.LoginTimeout = 300000",
-      "description": "Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)",
+      "description": "Maximum pre-login connection lifetime without a handshake or newly served update-file bytes in milliseconds (0 = unlimited)",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
