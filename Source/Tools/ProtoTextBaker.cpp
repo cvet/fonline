@@ -213,9 +213,8 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         }
     }
 
-    // A raw entry naming a prototype type first is that prototype's own text, wherever the file is, and inherits along
-    // $Parent like `$Text`; the text of an excluded prototype is left out, other entries of a file of an output pack go
-    // to that pack as they are
+    // A raw entry naming a prototype type first is that prototype's own text and inherits along $Parent; the text of an
+    // excluded prototype is dropped, other entries of an output pack file go to that pack as they are
     size_t errors {0};
     vector<tuple<string, string, TextPack>> unbound_raw_packs {};
 

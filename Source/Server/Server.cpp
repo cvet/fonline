@@ -608,9 +608,8 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _defaultLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
-    // Collections the server keeps to itself, in every bake language: a connection is delivered entries in its own,
-    // and the default language pack holds them too, so scripts on the server see every key. The baked server packs
-    // name those collections, so the server needs no list of them
+    // Server-only collections exist in every bake language and in the default pack, so scripts see every key;
+    // the baked server packs name them, so the server needs no list
     _serverTextCollections = FindServerTextCollections(Resources);
 
     if (!_serverTextCollections.empty()) {
