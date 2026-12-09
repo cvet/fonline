@@ -1193,7 +1193,7 @@ TEST_CASE("DataSource")
         CHECK_FALSE(cached_dir->GetIndexSnapshot().has_value());
         CHECK_FALSE(non_cached_dir->GetIndexSnapshot().has_value());
 
-        auto wrapped {safe_alloc::make_unique<DataSourceRef>(zip_pack.as_ptr())};
+        auto wrapped {safe_alloc::make_unique<DataSourceRef>(zip_pack)};
         CHECK(wrapped->GetIndexSnapshot().has_value());
 
         (void)fs::remove_dir_tree(temp_dir); // best-effort: a mounted pack keeps the data file open until destroyed; Windows blocks deletion of open files

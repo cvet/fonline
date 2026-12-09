@@ -21,7 +21,7 @@ TEST_CASE("AngelScriptScriptDebuggerEndpointServesItsTcpPort")
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
-    auto backend {GetScriptBackend(client.as_ptr())};
+    auto backend {GetScriptBackend(client)};
 
     DebuggerEndpointServer debugger {backend};
 

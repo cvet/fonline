@@ -360,7 +360,7 @@ void ParticlePreviewSubEditor::AttachMapSprite()
 
     auto preview_map {_previewMap.as_ptr()};
     _mapSpriteValid = false;
-    _previewMapSprite = preview_map->AddMapSprite(_previewSprite.as_ptr(), _previewHex, DrawOrderType::Particles, 0, _offset, nullptr, nullptr, &_mapSpriteValid);
+    _previewMapSprite = preview_map->AddMapSprite(_previewSprite, _previewHex, DrawOrderType::Particles, 0, _offset, nullptr, nullptr, &_mapSpriteValid);
 
     FO_VERIFY_AND_THROW(_mapSpriteValid, "Particle preview map sprite was not activated", _resourcePath, _previewHex);
 }

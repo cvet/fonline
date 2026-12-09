@@ -483,7 +483,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         REQUIRE(static_cast<bool>(map));
 
         auto spectator {MakeSpectatorPlayer(server)};
-        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator};
         ctx->SyncEntities(full_cover);
         spectator->SetViewMap(map, mpos {10, 10});
 
@@ -505,7 +505,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         auto covered_map {covered_loc->GetMapByIndex(0)};
         REQUIRE(static_cast<bool>(covered_map));
 
-        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator};
         ctx->SyncEntities(covered_cover);
         spectator->SetViewMap(covered_map, mpos {10, 10});
         REQUIRE(covered_map->GetSpectatorPlayersForSend().size() == 1);
@@ -1529,6 +1529,10 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
     bool for_player {GENERATE(false, true)};
     CAPTURE(scenario, for_player);
 
+    if (scenario == 2 && FO_PERSISTENT_CRITTER_POSITION == 0) {
+        SKIP("The stored critter position is not persisted in this build");
+    }
+
     auto settings {EntityLifecycleTests::MakeSettings()};
     auto server {EntityLifecycleTests::MakeServerEngine(settings)};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
@@ -1586,7 +1590,8 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
 
     if (scenario == 0 || scenario == 8) {
         observer = server->CreateCritter(hash("TestCritter"), false).hold_ref();
-        server->MapMngr.TransferToMap(observer, map, mpos {21, 20}, mdir {}, std::nullopt);
+        // Without the stored position the restored critter stands at the default hex
+        server->MapMngr.TransferToMap(observer, map, FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {21, 20} : mpos {1, 0}, mdir {}, std::nullopt);
     }
 
     vector<string> order {};
@@ -1746,8 +1751,8 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
         auto restored {server->LoadCritter(cr_id, for_player, map)};
         CHECK(restored->GetId() == cr_id);
         CHECK(restored->GetMapId() == map_id);
-        CHECK(restored->GetHex() == saved_hex);
-        CHECK(restored->GetDir() == saved_dir);
+        CHECK(restored->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? saved_hex : mpos {}));
+        CHECK(restored->GetDir() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? saved_dir : mdir {}));
         CHECK(restored->GetControlledByPlayer() == for_player);
         CHECK_FALSE(restored->GetRawGlobalMapGroup());
         CHECK(restored->GetInvItems().size() == 1);
@@ -1826,11 +1831,13 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
     REQUIRE(map);
     auto cr {server->CreateCritter(hash("TestCritter"), false)};
     cr->SetLookDistance(10);
-    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+    // Without the stored position the critter is restored at the default hex, so the items stay next to it
+    mpos base_hex {FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 20} : mpos {}};
+    server->MapMngr.TransferToMap(cr, map, base_hex, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(loc, true, true);
     server->EntityMngr.MakePersistent(cr, true, true);
-    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {21, 20}, mdir {}, hash("TestItem"), nullptr)};
-    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 20}, mdir {}, hash("TestItem"), nullptr)};
+    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {static_cast<mcoord_t>(base_hex.x + 1), base_hex.y}, mdir {}, hash("TestItem"), nullptr)};
+    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {static_cast<mcoord_t>(base_hex.x + 2), base_hex.y}, mdir {}, hash("TestItem"), nullptr)};
     REQUIRE(map->GetItems().size() == 2);
     REQUIRE(cr->CanSeeItemOnMap(first_item));
     REQUIRE(cr->CanSeeItemOnMap(second_item));
