@@ -6,6 +6,7 @@
 #include "Common.h"
 
 #include "NetBuffer.h"
+#include "RemoteCall.h"
 
 FO_BEGIN_NAMESPACE
 

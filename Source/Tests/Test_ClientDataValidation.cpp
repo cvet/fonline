@@ -9,7 +9,7 @@
 #include "DataSerialization.h"
 #include "EngineBase.h"
 #include "PropertiesSerializer.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -33,6 +33,7 @@ static auto MakeRemoteCall(EngineMetadata& meta, std::initializer_list<ArgDesc> 
     RemoteCallDesc call {};
     call.Name = meta.Hashes.to_hashed_string("TestCall");
     call.Args.assign(args.begin(), args.end());
+    call.ArgLimits.resize(call.Args.size());
     return call;
 }
 
@@ -84,14 +85,15 @@ TEST_CASE("ClientDataValidation")
     const BaseTypeDesc& enum_ref_type {meta.GetBaseType("EnumRefType")};
     const BaseTypeDesc& nested_ref_type {meta.GetBaseType("NestedRefType")};
     hstring known_hash {meta.Hashes.to_hashed_string("KnownHash")};
+    GlobalSettings settings {false};
 
     SECTION("Calculates minimum remote call wire sizes")
     {
-        CHECK(GetRemoteCallSimpleValueMinWireSize(int_type) == sizeof(int32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(string_type) == sizeof(uint32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(hstring_type) == sizeof(hstring::hash_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(ref_type) == sizeof(uint32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(struct_type) == sizeof(float32_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(int_type) == sizeof(int32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(string_type) == sizeof(uint32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(hstring_type) == sizeof(hstring::hash_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(ref_type) == sizeof(uint32_t));
+        CHECK(RemoteCall::GetSimpleValueMinWireSize(struct_type) == sizeof(float32_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint16_t));
     }
 
     SECTION("Accepts valid nested payload")
@@ -123,27 +125,170 @@ TEST_CASE("ClientDataValidation")
         writer.write<uint8_t>(uint8_t {0});
         writer.write<uint16_t>(uint16_t {0});
 
-        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta));
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
     }
 
-    SECTION("Rejects payload and collection above structural remote call limits")
+    SECTION("Rejects arguments above their own structural limits")
     {
-        RemoteCallDesc payload_limited_call {MakeRemoteCall(meta, {MakeSimpleArg(int_type)})};
-        payload_limited_call.MaxPayloadSize = sizeof(int32_t) - 1;
-        vector<uint8_t> scalar_data {};
-        data_writer scalar_writer {scalar_data};
-        scalar_writer.write<int32_t>(42);
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(payload_limited_call, scalar_data, meta), ClientDataValidationException);
+        RemoteCallDesc call {MakeRemoteCall(meta, {MakeSimpleArg(string_type, "text"), MakeArrayArg(int_type, "limited"), MakeArrayArg(int_type, "free")})};
+        call.ArgLimits[0].Arg.MaxBytes.Value = sizeof(int32_t) + 4;
+        call.ArgLimits[1].Arg.MaxCount.Value = 2;
 
-        RemoteCallDesc collection_limited_call {MakeRemoteCall(meta, {MakeArrayArg(int_type)})};
-        collection_limited_call.MaxCollectionSize = 2;
-        vector<uint8_t> array_data {};
-        data_writer array_writer {array_data};
-        array_writer.write<int32_t>(3);
-        array_writer.write<int32_t>(1);
-        array_writer.write<int32_t>(2);
-        array_writer.write<int32_t>(3);
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(collection_limited_call, array_data, meta), ClientDataValidationException);
+        auto make_data {[](string_view text, int32_t limited_count, int32_t free_count) {
+            vector<uint8_t> data {};
+            data_writer writer {data};
+            writer.write<int32_t>(numeric_cast<int32_t>(text.length()));
+            writer.write_string_bytes(text);
+            writer.write<int32_t>(limited_count);
+
+            for (int32_t i {0}; i < limited_count; i++) {
+                writer.write<int32_t>(i);
+            }
+
+            writer.write<int32_t>(free_count);
+
+            for (int32_t i {0}; i < free_count; i++) {
+                writer.write<int32_t>(i);
+            }
+
+            return data;
+        }};
+
+        // Each argument is bounded by its own declaration only
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, make_data("abcd", 2, 3), meta, settings));
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, make_data("abcde", 2, 0), meta, settings), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, make_data("abcd", 3, 0), meta, settings), ClientDataValidationException);
+    }
+
+    SECTION("Reads setting-backed argument limits from the receiving side's settings")
+    {
+        RemoteCallDesc call {MakeRemoteCall(meta, {MakeArrayArg(int_type)})};
+        call.ArgLimits[0].Arg.MaxCount.SettingName = "Coverage.MaxCount";
+
+        vector<uint8_t> data {};
+        data_writer writer {data};
+        writer.write<int32_t>(3);
+        writer.write<int32_t>(1);
+        writer.write<int32_t>(2);
+        writer.write<int32_t>(3);
+
+        settings.SetCustomSetting("Coverage.MaxCount", any_t {string {"3"}});
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
+
+        settings.SetCustomSetting("Coverage.MaxCount", any_t {string {"2"}});
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
+
+        // A setting that cannot bound the call is a configuration fault, never the peer's
+        settings.SetCustomSetting("Coverage.MaxCount", any_t {string {"0"}});
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), SettingsException);
+
+        settings.SetCustomSetting("Coverage.MaxCount", any_t {string {"many"}});
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), SettingsException);
+    }
+
+    SECTION("Derives the largest legitimate payload from argument limits")
+    {
+        RemoteCallDesc empty_call {MakeRemoteCall(meta, {})};
+        CHECK(RemoteCall::GetMaxPayloadSize(empty_call, settings) == optional<size_t> {0});
+
+        RemoteCallDesc bounded_call {MakeRemoteCall(meta, {MakeSimpleArg(int_type), MakeSimpleArg(struct_type), MakeSimpleArg(string_type, "text"), MakeArrayArg(int_type)})};
+        bounded_call.ArgLimits[2].Arg.MaxBytes.Value = 100;
+        bounded_call.ArgLimits[3].Arg.MaxBytes.SettingName = "Coverage.MaxBytes";
+        settings.SetCustomSetting("Coverage.MaxBytes", any_t {string {"50"}});
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + 50});
+
+        // Counts bound a collection of fixed-size items too, and a declared MaxBytes may only narrow them
+        bounded_call.ArgLimits[3].Arg.MaxBytes = {};
+        bounded_call.ArgLimits[3].Arg.MaxCount.Value = 3;
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + sizeof(int32_t) + 3 * sizeof(int32_t)});
+
+        bounded_call.ArgLimits[3].Arg.MaxBytes.Value = 10;
+        CHECK(RemoteCall::GetMaxPayloadSize(bounded_call, settings) == optional<size_t> {sizeof(int32_t) + RemoteCall::GetSimpleValueMinWireSize(struct_type) + 100 + 10});
+
+        // One argument of variable size with neither bound leaves only the server-wide ceiling
+        bounded_call.ArgLimits[3] = {};
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(bounded_call, settings).has_value());
+
+        // A count bounds a collection of strings only together with the size of each item
+        RemoteCallDesc string_array_call {MakeRemoteCall(meta, {MakeArrayArg(string_type)})};
+        string_array_call.ArgLimits[0].Arg.MaxCount.Value = 3;
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(string_array_call, settings).has_value());
+
+        string_array_call.ArgLimits[0].Item.MaxBytes.Value = 10;
+        CHECK(RemoteCall::GetMaxPayloadSize(string_array_call, settings) == optional<size_t> {sizeof(int32_t) + 3 * 10});
+
+        // Each level of a dictionary of arrays takes its own count, and a nested array's MaxBytes narrows its items
+        RemoteCallDesc groups_call {MakeRemoteCall(meta, {MakeDictOfArrayArg(string_type, int_type)})};
+        groups_call.ArgLimits[0].Arg.MaxCount.Value = 2;
+        groups_call.ArgLimits[0].Key.MaxBytes.Value = 12;
+        CHECK_FALSE(RemoteCall::GetMaxPayloadSize(groups_call, settings).has_value());
+
+        groups_call.ArgLimits[0].Value.MaxCount.Value = 5;
+        CHECK(RemoteCall::GetMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + sizeof(int32_t) + 5 * sizeof(int32_t))});
+
+        groups_call.ArgLimits[0].Value.MaxBytes.Value = 8;
+        CHECK(RemoteCall::GetMaxPayloadSize(groups_call, settings) == optional<size_t> {sizeof(int32_t) + 2 * (12 + 8)});
+    }
+
+    SECTION("Rejects keys, values and items above their own node limits")
+    {
+        RemoteCallDesc lines_call {MakeRemoteCall(meta, {MakeArrayArg(string_type, "lines")})};
+        lines_call.ArgLimits[0].Arg.MaxCount.Value = 2;
+        lines_call.ArgLimits[0].Item.MaxBytes.Value = sizeof(int32_t) + 4;
+
+        auto make_lines {[](std::initializer_list<string_view> lines) {
+            vector<uint8_t> data {};
+            data_writer writer {data};
+            writer.write<int32_t>(numeric_cast<int32_t>(lines.size()));
+
+            for (string_view line : lines) {
+                writer.write<int32_t>(numeric_cast<int32_t>(line.length()));
+                writer.write_string_bytes(line);
+            }
+
+            return data;
+        }};
+
+        // Item.MaxBytes bounds every line on its own, so two short lines pass where one long line does not
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(lines_call, make_lines({"abcd", "efgh"}), meta, settings));
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(lines_call, make_lines({"abcdefgh"}), meta, settings), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(lines_call, make_lines({"a", "b", "c"}), meta, settings), ClientDataValidationException);
+
+        RemoteCallDesc groups_call {MakeRemoteCall(meta, {MakeDictOfArrayArg(string_type, string_type, "groups")})};
+        groups_call.ArgLimits[0].Arg.MaxCount.Value = 3;
+        groups_call.ArgLimits[0].Key.MaxBytes.Value = sizeof(int32_t) + 2;
+        groups_call.ArgLimits[0].Value.MaxCount.Value = 1;
+        groups_call.ArgLimits[0].Item.MaxBytes.Value = sizeof(int32_t) + 3;
+
+        auto make_groups {[](std::initializer_list<pair<string_view, std::initializer_list<string_view>>> groups) {
+            vector<uint8_t> data {};
+            data_writer writer {data};
+            writer.write<int32_t>(numeric_cast<int32_t>(groups.size()));
+
+            for (const auto& [key, items] : groups) {
+                writer.write<int32_t>(numeric_cast<int32_t>(key.length()));
+                writer.write_string_bytes(key);
+                writer.write<int32_t>(numeric_cast<int32_t>(items.size()));
+
+                for (string_view item : items) {
+                    writer.write<int32_t>(numeric_cast<int32_t>(item.length()));
+                    writer.write_string_bytes(item);
+                }
+            }
+
+            return data;
+        }};
+
+        // The outer count and the nested count are separate limits
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(groups_call, make_groups({{"a", {"x"}}, {"b", {"y"}}, {"c", {"z"}}}), meta, settings));
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(groups_call, make_groups({{"a", {"x", "y"}}}), meta, settings), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(groups_call, make_groups({{"abc", {"x"}}}), meta, settings), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(groups_call, make_groups({{"a", {"wxyz"}}}), meta, settings), ClientDataValidationException);
+
+        groups_call.ArgLimits[0].Value.MaxCount.Value = 2;
+        groups_call.ArgLimits[0].Value.MaxBytes.Value = sizeof(int32_t) * 2 + 3;
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(groups_call, make_groups({{"a", {"xyz"}}}), meta, settings));
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(groups_call, make_groups({{"a", {"x", "y"}}}), meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects invalid UTF-8 strings")
@@ -156,7 +301,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<int32_t>(2);
         writer.write_bytes({bytes, std::size(bytes)});
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects strings with embedded NUL")
@@ -170,7 +315,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<int32_t>(4);
         writer.write_bytes({bytes, std::size(bytes)});
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects hostile remote call length and count prefixes")
@@ -183,7 +328,7 @@ TEST_CASE("ClientDataValidation")
             data_writer writer {data};
             writer.write<int32_t>(hostile_size);
 
-            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
         }
 
         {
@@ -192,7 +337,7 @@ TEST_CASE("ClientDataValidation")
             data_writer writer {data};
             writer.write<int32_t>(hostile_size);
 
-            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
         }
 
         {
@@ -203,7 +348,7 @@ TEST_CASE("ClientDataValidation")
             data_writer writer {data};
             writer.write<int32_t>(hostile_size);
 
-            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
         }
 
         {
@@ -213,7 +358,7 @@ TEST_CASE("ClientDataValidation")
             data_writer writer {data};
             writer.write<int32_t>(hostile_size);
 
-            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
         }
 
         {
@@ -224,7 +369,7 @@ TEST_CASE("ClientDataValidation")
             writer.write<int32_t>(10);
             writer.write<int32_t>(hostile_size);
 
-            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+            CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
         }
     }
 
@@ -236,7 +381,7 @@ TEST_CASE("ClientDataValidation")
 
         writer.write<int32_t>(77);
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Accepts enum payloads sized to underlying type")
@@ -251,7 +396,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<uint16_t>(uint16_t {65535});
         writer.write<uint8_t>(uint8_t {255});
 
-        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta));
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
     }
 
     SECTION("Rejects invalid uint16 enum value at underlying size")
@@ -263,7 +408,7 @@ TEST_CASE("ClientDataValidation")
 
         writer.write<uint16_t>(uint16_t {7777});
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects truncated uint16 enum payload")
@@ -275,7 +420,7 @@ TEST_CASE("ClientDataValidation")
 
         writer.write<uint8_t>(uint8_t {0});
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects non finite floats inside arrays")
@@ -288,7 +433,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<float32_t>(1.0f);
         writer.write<float32_t>(std::numeric_limits<float32_t>::infinity());
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects unknown hashed strings")
@@ -300,7 +445,7 @@ TEST_CASE("ClientDataValidation")
 
         writer.write<hstring::hash_t>(unknown_hash);
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects invalid bool values")
@@ -312,7 +457,7 @@ TEST_CASE("ClientDataValidation")
 
         writer.write<uint8_t>(invalid_bool);
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects truncated nested collections")
@@ -327,7 +472,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<int32_t>(2);
         writer.write<uint16_t>(first_uint16);
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Accepts valid ref type payloads and collections")
@@ -370,7 +515,7 @@ TEST_CASE("ClientDataValidation")
         WriteRefTypePayload(writer, sparse_raw);
         WriteRefTypePayload(writer, full_raw);
 
-        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta));
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
     }
 
     SECTION("Accepts nested ref type payloads and collections")
@@ -427,7 +572,7 @@ TEST_CASE("ClientDataValidation")
         WriteRefTypePayload(writer, sparse_raw);
         WriteRefTypePayload(writer, full_raw);
 
-        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta));
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
     }
 
     SECTION("Accepts empty ref type collections")
@@ -439,7 +584,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<int32_t>(0);
         writer.write<int32_t>(0);
 
-        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta));
+        CHECK_NOTHROW(ValidateInboundRemoteCallData(call, data, meta, settings));
     }
 
     SECTION("Rejects invalid ref type field payloads")
@@ -455,7 +600,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<uint32_t>(field_size);
         writer.write<int32_t>(invalid_enum);
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 
     SECTION("Rejects truncated ref type payloads inside arrays")
@@ -472,7 +617,7 @@ TEST_CASE("ClientDataValidation")
         writer.write<uint32_t>(numeric_cast<uint32_t>(full_raw.size()));
         writer.write_bytes({full_raw.data(), full_raw.size() - 1});
 
-        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundRemoteCallData(call, data, meta, settings), ClientDataValidationException);
     }
 }
 
@@ -543,6 +688,7 @@ TEST_CASE("ClientDataValidationFuzz")
     const BaseTypeDesc& int_type {meta.GetBaseType("int32")};
     const BaseTypeDesc& struct_type {meta.GetBaseType("TestStruct")};
     const BaseTypeDesc& ref_type {meta.GetBaseType("TestRefType")};
+    GlobalSettings settings {false};
 
     RemoteCallDesc call {MakeRemoteCall(meta, {MakeSimpleArg(string_type, "text"), MakeArrayArg(int_type, "numbers"), MakeSimpleArg(enum_type, "mode"), MakeSimpleArg(struct_type, "packed"), MakeSimpleArg(ref_type, "snapshot")})};
 
@@ -575,7 +721,7 @@ TEST_CASE("ClientDataValidationFuzz")
     }};
 
     auto valid {build_valid()};
-    CHECK_NOTHROW(ValidateInboundRemoteCallData(call, valid, meta));
+    CHECK_NOTHROW(ValidateInboundRemoteCallData(call, valid, meta, settings));
 
     uint32_t rng {0xABCDEF01};
     auto next {[&rng]() {
@@ -602,7 +748,7 @@ TEST_CASE("ClientDataValidationFuzz")
         }
 
         try {
-            ValidateInboundRemoteCallData(call, data, meta);
+            ValidateInboundRemoteCallData(call, data, meta, settings);
             accepted++;
         }
         catch (const std::exception&) {
@@ -631,20 +777,20 @@ TEST_CASE("RemoteCallStructFieldStorage", "[network]")
     writer.write<hstring::hash_t>(second.as_hash());
     RemoteCallReadStorage storage {};
     data_reader reader {wire};
-    ptr<uint8_t> fields {ReadRemoteCallSimple(reader, type, meta.Hashes, storage, {}).reinterpret_as<uint8_t>()};
+    ptr<uint8_t> fields {RemoteCall::ReadSimple(reader, type, meta.Hashes, storage, {}).reinterpret_as<uint8_t>()};
     reader.verify_end();
     CHECK(fields.as_uintptr() % alignof(std::max_align_t) == 0);
 
     for (size_t i {0}; i < 100; i++) {
         data_reader another_reader {wire};
-        ReadRemoteCallSimple(another_reader, type, meta.Hashes, storage, {});
+        RemoteCall::ReadSimple(another_reader, type, meta.Hashes, storage, {});
     }
 
     CHECK(*fields.reinterpret_as<hstring>() == first);
     CHECK(*fields.offset(sizeof(hstring)).reinterpret_as<hstring>() == second);
     wire.pop_back();
     data_reader truncated_reader {wire};
-    CHECK_THROWS(ReadRemoteCallSimple(truncated_reader, type, meta.Hashes, storage, {}));
+    CHECK_THROWS(RemoteCall::ReadSimple(truncated_reader, type, meta.Hashes, storage, {}));
     CHECK(*fields.reinterpret_as<hstring>() == first);
 }
 

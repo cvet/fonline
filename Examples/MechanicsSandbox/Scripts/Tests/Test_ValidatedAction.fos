@@ -5,8 +5,8 @@ namespace Test_ValidatedAction
 
 ///@ Property Critter Server ident TestValidTargetId Mutable
 
-///@ RemoteCall Client RunDeviceDrill(int32 testId, ident[] deviceIds) MaxBytes 64 MaxCollectionSize 8
-///@ RemoteCall Server DeviceDrillSent(int32 testId) MaxBytes 4
+///@ RemoteCall Client RunDeviceDrill(int32 testId, [MaxCount 8] ident[] deviceIds)
+///@ RemoteCall Server DeviceDrillSent(int32 testId)
 
 #if SERVER
 

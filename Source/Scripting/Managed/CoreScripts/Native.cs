@@ -1548,7 +1548,7 @@ internal static partial class Native
     // Registers a managed inbound remote-call handler (a [ServerRemoteCall]/[ClientRemoteCall]/[AdminRemoteCall]
     // method) with the engine. The engine matches `name` to the inbound remote-call metadata (subsystem "cs")
     // for this side; if it is inbound here, it wires engine->SetRemoteCallHandler to deserialize the wire args
-    // (shared RemoteCallWire format) and invoke the handler. `paramCount` is the C# method's parameter count
+    // (shared remote-call wire format) and invoke the handler. `paramCount` is the C# method's parameter count
     // (including the leading Player on the server side) for an arity sanity-check. No-op when the name is not
     // inbound on this side (e.g. the opposite side's outbound caller).
     internal static void RegisterRemoteCallHandler(string name, int paramCount, Delegate handler)
@@ -1560,7 +1560,7 @@ internal static partial class Native
     private static extern string? RegisterRemoteCallHandlerInternal(IntPtr backend, string name, int paramCount,
                                                                     Delegate handler);
 
-    // Serializes the boxed args (shared RemoteCallWire format) and sends the named outbound "cs" remote call to
+    // Serializes the boxed args (shared remote-call wire format) and sends the named outbound "cs" remote call to
     // the remote peer via the engine. `caller` is the entity the call is bound to (e.g. the Player).
     internal static void SendRemoteCall(object? caller, string name, object?[] args)
     {
