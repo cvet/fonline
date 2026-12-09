@@ -568,6 +568,31 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
     }
 }
 
+TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 100);
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    nanotime transport_time {net_connection->GetConnectionTime()};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime after_deadline {transport_time + std::chrono::seconds {1}};
+
+    connection->RegisterLoginProgress(after_deadline);
+
+    CHECK(connection->IsHandshakeTimedOut(after_deadline));
+
+    connection->MarkHandshakeComplete();
+
+    CHECK_FALSE(connection->IsHandshakeTimedOut(after_deadline));
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 0);
+    auto unlimited_net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
+
+    CHECK_FALSE(unlimited_connection->IsHandshakeTimedOut(after_deadline));
+}
+
 TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
 {
     auto settings {MakeServerNetworkSettings()};

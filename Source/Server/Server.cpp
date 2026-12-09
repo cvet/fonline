@@ -507,7 +507,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
             if (prop->IsDisabled()) {
                 continue;
             }
-            if (!prop->IsPersistent()) {
+            if (!prop->IsDataBaseStored()) {
                 continue;
             }
             if (prop == sync_time_prop) {
@@ -2498,12 +2498,15 @@ auto ServerEngine::GetHealthInfo() const -> string
     return buf;
 }
 
-auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, int32_t max_connections, int32_t max_players) noexcept -> bool
+auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, size_t cur_pre_login, int32_t max_connections, int32_t max_players, int32_t max_pre_login) noexcept -> bool
 {
     if (max_connections > 0 && cur_connections >= numeric_cast<size_t>(max_connections)) {
         return false;
     }
     if (max_players > 0 && cur_players >= numeric_cast<size_t>(max_players)) {
+        return false;
+    }
+    if (max_pre_login > 0 && cur_pre_login >= numeric_cast<size_t>(max_pre_login)) {
         return false;
     }
 
@@ -2576,13 +2579,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         {
             scoped_lock locker {_connRateLocker};
 
-            // Bound the per-source map: when it grows large, drop entries whose one-second window has rolled
-            // over (so a spoofed-IP flood cannot turn the rate guard itself into an unbounded-memory vector)
-            if (_connRates.size() > MAX_CONN_RATE_ENTRIES) {
+            // Drop expired buckets before refusing new source identities, so the guard itself remains bounded
+            if (_connRates.size() >= MAX_CONN_RATE_ENTRIES) {
                 std::erase_if(_connRates, [now_sec](const auto& entry) { return entry.second.WindowSec != now_sec; });
             }
 
-            accept_rate = EvaluateConnectionRate(_connRates[source_key], now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            auto source_it {_connRates.find(source_key)};
+
+            if (source_it == _connRates.end() && _connRates.size() >= MAX_CONN_RATE_ENTRIES) {
+                accept_rate = false;
+            }
+            else {
+                if (source_it == _connRates.end()) {
+                    source_it = _connRates.emplace(std::move(source_key), ConnRateState {}).first;
+                }
+
+                accept_rate = EvaluateConnectionRate(source_it->second, now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            }
         }
 
         if (!accept_rate) {
@@ -2592,21 +2605,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         }
     }
 
-    // Population cap: reject when the connection or player ceiling is reached, before creating a player
-    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0) {
+    // Population cap: reject when any connection ceiling is reached, before creating session state
+    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0 || Settings->ServerNetwork.MaxPreLoginConnections > 0) {
         size_t cur_connections {};
         size_t cur_players {};
+        size_t cur_pre_login {};
 
         {
             scoped_lock locker {_notLoggedInPlayersLocker};
 
             cur_players = EntityMngr.GetPlayersCount();
-            cur_connections = _notLoggedInPlayers.size() + cur_players;
+            cur_pre_login = _notLoggedInPlayers.size();
+            cur_connections = cur_pre_login + cur_players;
         }
 
-        if (!ShouldAcceptConnection(cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers)) {
+        if (!ShouldAcceptConnection(cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections)) {
             _rejectedConnections.fetch_add(1, std::memory_order_relaxed);
-            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, max_connections={}, max_players={})", net_connection->GetHost(), cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers);
+            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, pre_login={}, max_connections={}, max_players={}, max_pre_login={})", net_connection->GetHost(), cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections);
             net_connection->Disconnect();
             return;
         }
@@ -2675,7 +2690,15 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
         return;
     }
 
-    if (connection->IsLoginTimedOut(nanotime::now())) {
+    nanotime service_time {nanotime::now()};
+
+    if (connection->IsHandshakeTimedOut(service_time)) {
+        logging::write("Connection handshake timeout from host '{}'", connection->GetHost());
+        connection->HardDisconnect(DisconnectReason::LoginTimeout);
+        return;
+    }
+
+    if (connection->IsLoginTimedOut(service_time)) {
         logging::write("Connection login timeout from host '{}'", connection->GetHost());
         connection->HardDisconnect(DisconnectReason::LoginTimeout);
         return;
@@ -5990,7 +6013,7 @@ auto ServerEngine::CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) cons
         if (auto custom {current.dyn_cast<const CustomEntity>()}; custom) {
             ptr<const Entity> holder {this};
             if (parent) {
-                holder = parent.as_ptr();
+                holder = parent;
             }
             auto entry {GetEntityType(holder->GetTypeName()).HolderEntries.find(custom->GetCustomHolderEntry())};
             if (entry == GetEntityType(holder->GetTypeName()).HolderEntries.end() || !entry->second.Persistent) {

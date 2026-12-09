@@ -4174,8 +4174,8 @@ static auto NativeReadDatabaseDocument(void* backend_ptr, void* context_ptr, Mon
 
         if (selected) {
             PropertyRawData raw {};
-            PropertiesSerializer::LoadPropertyFromValue(prop.as_ptr(), *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
-            *result = BoxPropertyValue(backend, prop.as_ptr(), {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
+            PropertiesSerializer::LoadPropertyFromValue(prop, *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
+            *result = BoxPropertyValue(backend, prop, {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
         }
         else if (context.Document->Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
             const auto& proto_value {(*context.Document)[PropertiesSerializer::PROTO_DOCUMENT_KEY]};
@@ -4184,7 +4184,7 @@ static auto NativeReadDatabaseDocument(void* backend_ptr, void* context_ptr, Mon
             auto proto {meta->GetProtoEntity(context.Registrar->GetTypeName(), meta->Hashes.to_hashed_string(proto_value.AsString()))};
 
             if (proto) {
-                *result = BoxPropertyValue(backend, prop.as_ptr(), proto->GetProperties()->GetRawData(prop.as_ptr()));
+                *result = BoxPropertyValue(backend, prop, proto->GetProperties()->GetRawData(prop));
             }
         }
     });
@@ -5518,7 +5518,7 @@ static auto TryDispatchManagedCallbackTyped(ptr<ManagedScriptBackend> backend, u
 
     if (IsTypeDefined(plan.Ret)) {
         FO_VERIFY_AND_THROW(call.RetData, "Managed callback result storage is missing");
-        memory::copy(call.RetData.as_ptr(), frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
+        memory::copy(call.RetData, frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
     }
 
     return true;
@@ -5604,7 +5604,7 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
         return;
     }
 
-    ptr<void> ret_data {call.RetData.as_ptr()};
+    ptr<void> ret_data {call.RetData};
     ptr<const DataAccessor> accessor {call.Accessor};
 
     if (type.Kind == ComplexTypeKind::Array) {
