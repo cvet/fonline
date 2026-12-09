@@ -796,6 +796,12 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(entry.find(strex("0x{:016x}ULL", manifest.Hash).str()) != string::npos);
         CHECK(entry.find("FONativeScriptGetModuleInfo_Server") != string::npos);
 
+        // A role without modules still gets a library, and its unused context compiles warning-free
+        string empty_entry {GenerateNativeScriptEntry(manifest, {})};
+
+        CHECK(empty_entry.find("[](NativeApi::ModuleContext&) {\n    });") != string::npos);
+        CHECK(entry.find("[](NativeApi::ModuleContext& context) {\n") != string::npos);
+
         map<string, vector<NativeScriptModuleSource>> role_modules {{"Server", modules}, {"Client", {modules.front()}}};
         string project {GenerateNativeScriptProject("NativeScripts", "Project/Build/GeneratedSource/NativeScripts", "Project", "Project/Engine/Sdk", role_modules)};
 

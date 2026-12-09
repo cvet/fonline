@@ -235,6 +235,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Fixed
 
 - Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
+- A runtime role without modules of its own, such as Client in a project with only Server modules, builds its library: its generated entry named the unused module context, which MSVC reports as warning C4100 and the warnings-as-errors build of the library rejected.
 
 ### Migration
 

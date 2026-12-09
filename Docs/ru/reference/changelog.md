@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"203c6e96526c3427bc89b779c5ed3b744ed478c2b211f5d58b455773cfd5c9c0"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5161df74a5578dfa3ae7bde7067f389b14cf46f8ed0c162ac831c418c7251008"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -235,6 +235,7 @@ permalink: /Docs/ru/reference/changelog.html
 ### Исправлено
 
 - Сериализация свойств и `Properties` читают и пишут однобайтовые и двухбайтовые перечисления по знаковости их базового типа; отрицательное значение перечисления `int8` или `int16` падало на приведении к беззнаковому типу.
+- Роль без собственных модулей, например Client в проекте только с модулями Server, собирает свою библиотеку: её сгенерированная точка входа называла неиспользуемый контекст модулей, MSVC сообщал об этом предупреждением C4100, и сборка библиотеки с предупреждениями как ошибками падала.
 
 ### Миграция
 

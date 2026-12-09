@@ -195,7 +195,8 @@ auto GenerateNativeScriptEntry(const NativeScriptManifest& manifest, const vecto
 
     out += "static auto InitModules(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t\n";
     out += "{\n";
-    out += "    return NativeApi::Detail::InitInstance<NativeApi::ModuleContext>(host, instance, error, [](NativeApi::ModuleContext& context) {\n";
+    // A runtime role is built even without modules of its own, and its library leaves the context unnamed then
+    out += strex("    return NativeApi::Detail::InitInstance<NativeApi::ModuleContext>(host, instance, error, [](NativeApi::ModuleContext&{}) {{\n", modules.empty() ? "" : " context").str();
 
     for (const NativeScriptModuleSource& module : modules) {
         out += strex("        {}(context);\n", module.InitName).str();
