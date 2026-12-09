@@ -10,7 +10,7 @@ public static class RemoteCall
     // entity the call is bound to (e.g. the Player whose connection carries it).
     public static void Send(Entity? caller, string name, params object?[] args)
     {
-        Native.SendRemoteCall(caller, name, args);
+        Native.SendRemoteCall(caller, name, args, false);
     }
 
     // Diagnostic/test: dispatch a "cs" remote call through the engine's real inbound path in-process (no network

@@ -19,17 +19,8 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-map-customholderid-b617bca619"></a>
 - [`entry-map-format-property-map-customholderid-b617bca619`](../../en/reference/map-format/properties.md#entry-map-format-property-map-customholderid-b617bca619)
 
-<a id="entry-map-format-property-map-daycolor-092b8afc82"></a>
-- [`entry-map-format-property-map-daycolor-092b8afc82`](../../en/reference/map-format/properties.md#entry-map-format-property-map-daycolor-092b8afc82)
-
-<a id="entry-map-format-property-map-daycolortime-ab8354b22c"></a>
-- [`entry-map-format-property-map-daycolortime-ab8354b22c`](../../en/reference/map-format/properties.md#entry-map-format-property-map-daycolortime-ab8354b22c)
-
 <a id="entry-map-format-property-map-explicitlypersistent-52fda46b19"></a>
 - [`entry-map-format-property-map-explicitlypersistent-52fda46b19`](../../en/reference/map-format/properties.md#entry-map-format-property-map-explicitlypersistent-52fda46b19)
-
-<a id="entry-map-format-property-map-fixeddaytime-b3bb6053d7"></a>
-- [`entry-map-format-property-map-fixeddaytime-b3bb6053d7`](../../en/reference/map-format/properties.md#entry-map-format-property-map-fixeddaytime-b3bb6053d7)
 
 <a id="entry-map-format-property-map-globaldaycolor-64965a92ad"></a>
 - [`entry-map-format-property-map-globaldaycolor-64965a92ad`](../../en/reference/map-format/properties.md#entry-map-format-property-map-globaldaycolor-64965a92ad)
@@ -89,9 +80,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-critter-attachmaster-a984906129"></a>
 - [`entry-map-format-property-critter-attachmaster-a984906129`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-attachmaster-a984906129)
 
-<a id="entry-map-format-property-critter-condition-970e7fbb33"></a>
-- [`entry-map-format-property-critter-condition-970e7fbb33`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-condition-970e7fbb33)
-
 <a id="entry-map-format-property-critter-controlledbyplayer-e921f3d0ab"></a>
 - [`entry-map-format-property-critter-controlledbyplayer-e921f3d0ab`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-controlledbyplayer-e921f3d0ab)
 
@@ -112,9 +100,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 
 <a id="entry-map-format-property-critter-explicitlypersistent-a6510bdb1f"></a>
 - [`entry-map-format-property-critter-explicitlypersistent-a6510bdb1f`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-explicitlypersistent-a6510bdb1f)
-
-<a id="entry-map-format-property-critter-globalmaptripid-d57ee61f35"></a>
-- [`entry-map-format-property-critter-globalmaptripid-d57ee61f35`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-globalmaptripid-d57ee61f35)
 
 <a id="entry-map-format-property-critter-hex-7464ccde38"></a>
 - [`entry-map-format-property-critter-hex-7464ccde38`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-hex-7464ccde38)
@@ -181,15 +166,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 
 <a id="entry-map-format-property-critter-scalefactor-eb9e3a503a"></a>
 - [`entry-map-format-property-critter-scalefactor-eb9e3a503a`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-scalefactor-eb9e3a503a)
-
-<a id="entry-map-format-property-critter-showcritterdist1-5f219fc266"></a>
-- [`entry-map-format-property-critter-showcritterdist1-5f219fc266`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-showcritterdist1-5f219fc266)
-
-<a id="entry-map-format-property-critter-showcritterdist2-fee22f2eb5"></a>
-- [`entry-map-format-property-critter-showcritterdist2-fee22f2eb5`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-showcritterdist2-fee22f2eb5)
-
-<a id="entry-map-format-property-critter-showcritterdist3-ebf96296d4"></a>
-- [`entry-map-format-property-critter-showcritterdist3-ebf96296d4`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-showcritterdist3-ebf96296d4)
 
 <a id="entry-map-format-property-critter-visibilitymode-b989d2637c"></a>
 - [`entry-map-format-property-critter-visibilitymode-b989d2637c`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-visibilitymode-b989d2637c)
@@ -321,9 +297,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-noblock-832f21b701"></a>
 - [`entry-map-format-property-item-noblock-832f21b701`](../../en/reference/map-format/properties.md#entry-map-format-property-item-noblock-832f21b701)
 
-<a id="entry-map-format-property-item-nohighlight-f40144b386"></a>
-- [`entry-map-format-property-item-nohighlight-f40144b386`](../../en/reference/map-format/properties.md#entry-map-format-property-item-nohighlight-f40144b386)
-
 <a id="entry-map-format-property-item-nolightinfluence-3156c2a0f2"></a>
 - [`entry-map-format-property-item-nolightinfluence-3156c2a0f2`](../../en/reference/map-format/properties.md#entry-map-format-property-item-nolightinfluence-3156c2a0f2)
 
@@ -332,9 +305,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 
 <a id="entry-map-format-property-item-ownership-1dfd7cec61"></a>
 - [`entry-map-format-property-item-ownership-1dfd7cec61`](../../en/reference/map-format/properties.md#entry-map-format-property-item-ownership-1dfd7cec61)
-
-<a id="entry-map-format-property-item-picinv-bf502d4ca3"></a>
-- [`entry-map-format-property-item-picinv-bf502d4ca3`](../../en/reference/map-format/properties.md#entry-map-format-property-item-picinv-bf502d4ca3)
 
 <a id="entry-map-format-property-item-picmap-f0df9f5d9d"></a>
 - [`entry-map-format-property-item-picmap-f0df9f5d9d`](../../en/reference/map-format/properties.md#entry-map-format-property-item-picmap-f0df9f5d9d)

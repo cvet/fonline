@@ -21,8 +21,6 @@ FO_BEGIN_NAMESPACE
 
 static constexpr ipos32 MAPPER_CONSOLE_WINDOW_OFFSET {0, 6};
 static constexpr string_view MAPPER_IMGUI_SETTINGS_KEY {"ImGuiLayout"};
-static constexpr int32_t DAY_TIME_WRAP_MINUTES {1440};
-static constexpr int32_t DAY_TIME_VISIBLE_UPPER_BOUND {DAY_TIME_WRAP_MINUTES * 2};
 static constexpr int32_t GEOMETRY_EXPLODED_STRIP_STEP {8};
 static constexpr ucolor GEOMETRY_LABEL_COLOR {255, 255, 255};
 static constexpr ucolor GEOMETRY_LABEL_SHADOW_COLOR {0, 0, 0};
@@ -972,18 +970,6 @@ void MapperEngine::HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
         else if (CurMode == CUR_MODE_PLACE_OBJECT) {
             MouseHoldMode = INT_NONE;
             SetCurMode(CUR_MODE_DEFAULT);
-        }
-
-        break;
-    case KeyCode::Add:
-        if (_curMap && !ConsoleEdit && SelectedEntities.empty()) {
-            SetGlobalDayTime(ShiftDayTimeWithWrap(GetGlobalDayTime(), 60));
-        }
-
-        break;
-    case KeyCode::Subtract:
-        if (_curMap && !ConsoleEdit && SelectedEntities.empty()) {
-            SetGlobalDayTime(ShiftDayTimeWithWrap(GetGlobalDayTime(), -60));
         }
 
         break;
@@ -2706,7 +2692,6 @@ void MapperEngine::DrawMapWindowImGui()
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
     mpos hex {};
     cur_map->GetHexAtScreen(MousePos, hex, nullptr);
-    int32_t day_time {GetGlobalDayTime()};
     string map_name {string(cur_map->GetName())};
     auto rotate_selected_critters {[&] {
         for (size_t i {0}; i < SelectedEntities.size(); i++) {
@@ -2730,7 +2715,6 @@ void MapperEngine::DrawMapWindowImGui()
 
         draw_summary_row("Map", [&] { ImGui::TextUnformatted(map_name.c_str()); });
         draw_summary_row("Mouse hex", [&] { ImGui::Text("%d, %d", hex.x, hex.y); });
-        draw_summary_row("Time", [&] { ImGui::Text("%02d:%02d", day_time / 60 % 24, day_time % 60); });
         draw_summary_row("FPS", [&] { ImGui::Text("%d", GameTime.GetFramesPerSecond()); });
         draw_summary_row("Tile layer", [&] { ImGui::Text("%d", TileLayer); });
 
@@ -2738,18 +2722,6 @@ void MapperEngine::DrawMapWindowImGui()
     }
 
     ImGui::SeparatorText("Map");
-
-    if (ImGui::Button("Time +1h")) {
-        SetGlobalDayTime(ShiftDayTimeWithWrap(day_time, 60));
-    }
-
-    ImGui::SameLine();
-
-    if (ImGui::Button("Time -1h")) {
-        SetGlobalDayTime(ShiftDayTimeWithWrap(day_time, -60));
-    }
-
-    ImGui::SameLine();
 
     if (ImGui::Button("Toggle hex")) {
         ToggleMapperHexOverlay();
@@ -4968,8 +4940,10 @@ auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
         throw GenericException("Invalid hex for critter spawn", pid, hex.x, hex.y);
     }
 
-    if (cur_map->GetNonDeadCritter(hex)) {
-        throw GenericException("Hex is already occupied by a non-dead critter", pid, hex.x, hex.y);
+    auto hex_critters {cur_map->GetCrittersOnHex(hex, CritterFindType::Any)};
+
+    if (std::ranges::any_of(hex_critters, [](ptr<CritterHexView> cr) { return cr->GetPathfindingObstacle(); })) {
+        throw GenericException("Hex is already occupied by a critter that blocks pathfinding", pid, hex.x, hex.y);
     }
 
     SelectClear();
@@ -7359,21 +7333,6 @@ auto MapperEngine::GetEntityInnerItems(ptr<ClientEntity> entity) const -> vector
 auto MapperEngine::MakeRectFromEdges(int32_t left, int32_t top, int32_t right, int32_t bottom) const -> irect32
 {
     return {left, top, right - left, bottom - top};
-}
-
-auto MapperEngine::ShiftDayTimeWithWrap(int32_t day_time, int32_t delta_minutes) const -> int32_t
-{
-    day_time += delta_minutes;
-
-    while (day_time > DAY_TIME_VISIBLE_UPPER_BOUND) {
-        day_time -= DAY_TIME_WRAP_MINUTES;
-    }
-
-    while (day_time < 0) {
-        day_time += DAY_TIME_WRAP_MINUTES;
-    }
-
-    return day_time;
 }
 
 auto MapperEngine::ScaleZoomValue(float32_t current_zoom, float32_t factor) const -> float32_t

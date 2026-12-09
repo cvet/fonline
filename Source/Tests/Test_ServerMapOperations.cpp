@@ -545,7 +545,7 @@ TEST_CASE("MapPathGagChecksRespectStaticBlockers", "[map-path]")
     CHECK_FALSE(map->CheckGagItem(mpos {14, 15}, allow_gag));
 }
 
-TEST_CASE("MapPathfindingObstaclePolicyIsIndependentOfLifeCondition")
+TEST_CASE("MapPathfindingObstaclePolicyFollowsObstacleProperty")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
@@ -599,12 +599,10 @@ TEST_CASE("MapPathfindingObstaclePolicyIsIndependentOfLifeCondition")
         CHECK(crosses_critter(path_to_any) == should_cross);
     }};
 
-    cr->SetCondition(CritterCondition::Alive);
     cr->SetPathfindingObstacle(false);
     CHECK_FALSE(map->HasPathfindingObstacle(cr->GetHex(), nullptr));
     check_paths(true);
 
-    cr->SetCondition(CritterCondition::Dead);
     cr->SetPathfindingObstacle(true);
     CHECK(map->HasPathfindingObstacle(cr->GetHex(), nullptr));
     CHECK_FALSE(map->HasPathfindingObstacle(cr->GetHex(), cr));

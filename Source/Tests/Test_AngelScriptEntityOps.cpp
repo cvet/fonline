@@ -294,18 +294,19 @@ namespace EntityOps
     int TestEnumParsing()
     {
         // Parse a generic enum value via Game method
-        int val = Game.ParseGenericEnum("CritterCondition", "Alive");
+        int val = Game.ParseGenericEnum("CritterFindType", "Players");
+        if (val != 16) return -1;
 
         // Enum to string via Game method
-        string s = Game.EnumToString(CritterCondition::Alive);
-        if (s.isEmpty()) return -1;
+        string s = Game.EnumToString(CritterFindType::Players);
+        if (s.isEmpty()) return -2;
 
-        string sFull = Game.EnumToString(CritterCondition::Alive, true);
-        if (sFull.isEmpty()) return -2;
+        string sFull = Game.EnumToString(CritterFindType::Players, true);
+        if (sFull.isEmpty()) return -3;
 
-        // Different conditions should have different string representations
-        string sDead = Game.EnumToString(CritterCondition::Dead);
-        if (s == sDead) return -3;
+        // Different find types should have different string representations
+        string sNpc = Game.EnumToString(CritterFindType::Npc);
+        if (s == sNpc) return -4;
 
         return 0;
     }
@@ -723,8 +724,8 @@ namespace EntityOps
         ident id = cr.Id;
         if (id.value == 0) return -2;
 
-        // Check IsAlive (should be alive by default)
-        if (!cr.IsAlive()) return -3;
+        // A plain critter is not player-controlled
+        if (cr.ControlledByPlayer) return -3;
 
         // Check direction
         hdir dir = cr.Dir.hex;
@@ -951,27 +952,35 @@ namespace EntityOps
         Critter cr3 = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr1 is null || cr2 is null || cr3 is null) return -1;
 
-        // Get by NonDead type
-        array<Critter> nonDead = Game.GetCritters(CritterFindType::NonDead);
-        if (nonDead.length() < 3) return -2;
-
         // Get NPCs
         array<Critter> npcs = Game.GetCritters(CritterFindType::Npc);
-        if (npcs.length() < 3) return -3;
+        if (npcs.length() < 3) return -2;
 
         // Get by Any
         array<Critter> all = Game.GetCritters(CritterFindType::Any);
-        if (all.length() < 3) return -4;
+        if (all.length() < 3) return -3;
 
-        // Kill one and check dead queries
-        cr1.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
+        // Player control moves one critter from the NPC query to the player query
+        cr1.MakeControllable(true);
 
-        array<Critter> dead = Game.GetCritters(CritterFindType::Dead);
-        if (dead.isEmpty()) return -5;
+        array<Critter> players = Game.GetCritters(CritterFindType::Players);
+        bool playerFound = false;
 
-        // NonDead should have fewer
-        array<Critter> nonDead2 = Game.GetCritters(CritterFindType::NonDead);
-        if (nonDead2.length() >= nonDead.length()) return -6;
+        for (uint i = 0; i < players.length(); i++) {
+            if (!players[i].ControlledByPlayer) return -4;
+            if (players[i].Id == cr1.Id) playerFound = true;
+        }
+
+        if (!playerFound) return -5;
+
+        array<Critter> npcs2 = Game.GetCritters(CritterFindType::Npc);
+        if (npcs2.length() + 1 != npcs.length()) return -6;
+
+        array<Critter> all2 = Game.GetCritters(CritterFindType::Any);
+        if (all2.length() != all.length()) return -7;
+
+        // Only NPCs can be destroyed
+        cr1.MakeControllable(false);
 
         array<Critter> toDestroy = {cr1, cr2, cr3};
         Game.DestroyCritters(toDestroy);

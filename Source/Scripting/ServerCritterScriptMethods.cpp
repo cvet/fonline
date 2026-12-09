@@ -82,22 +82,22 @@ FO_SCRIPT_API FO_RETURNS_PARENT nptr<Map> Server_Critter_GetMap(ptr<Critter> sel
     return map ? map.take_not_null().release_ownership() : nullptr;
 }
 
-// Return ids of this critter's global-map group and write its membership revision
+// Return ids of this critter's off-map group and write its membership revision
 ///@ ExportMethod
-FO_SCRIPT_API vector<ident_t> Server_Critter_GetGlobalMapCritterIds(ptr<Critter> self, uint64_t& revision)
+FO_SCRIPT_API vector<ident_t> Server_Critter_GetOffMapGroupIds(ptr<Critter> self, uint64_t& revision)
 {
-    return self->GetGlobalMapGroupIds(revision);
+    return self->GetOffMapGroupIds(revision);
 }
 
-// Send the other members of this critter's global-map group to its player after validating every member
+// Send the other members of this critter's off-map group to its player after validating every member
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_SendGlobalMapGroupInfo(ptr<Critter> self)
+FO_SCRIPT_API void Server_Critter_SendOffMapGroupInfo(ptr<Critter> self)
 {
     if (self->GetMapId()) {
-        throw ScriptException("Critter is not on global map");
+        throw ScriptException("Critter is on a map");
     }
 
-    vector<ptr<Critter>> group {self->GetGlobalMapGroup()};
+    vector<ptr<Critter>> group {self->GetOffMapGroup()};
 
     // Validate the complete group before the first send so an uncovered member cannot leave the client with a
     // half-delivered group
@@ -218,9 +218,9 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, ptr<Map> map,
     }
 }
 
-// Move this critter from its current map to the global map
+// Move this critter from its current map into a new off-map group
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToGlobal(ptr<Critter> self)
+FO_SCRIPT_API void Server_Critter_TransferOffMap(ptr<Critter> self)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -232,12 +232,12 @@ FO_SCRIPT_API void Server_Critter_TransferToGlobal(ptr<Critter> self)
 
     ValidateEntityAccess(self->GetParentRaw());
 
-    self->GetEngine()->MapMngr.TransferToGlobal(self, {});
+    self->GetEngine()->MapMngr.TransferOffMap(self, {});
 }
 
-// Move this critter to the global map, then move each live non-null group member
+// Move this critter off the map into a new group, then move each live non-null group member into it
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToGlobalWithGroup(ptr<Critter> self, readonly_vector<nptr<Critter>> group)
+FO_SCRIPT_API void Server_Critter_TransferOffMapWithGroup(ptr<Critter> self, readonly_vector<nptr<Critter>> group)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -245,7 +245,7 @@ FO_SCRIPT_API void Server_Critter_TransferToGlobalWithGroup(ptr<Critter> self, r
 
     ValidateEntityAccess(self->GetParentRaw());
 
-    self->GetEngine()->MapMngr.TransferToGlobal(self, {});
+    self->GetEngine()->MapMngr.TransferOffMap(self, {});
 
     for (auto cr : group) {
         if (!cr) {
@@ -255,25 +255,25 @@ FO_SCRIPT_API void Server_Critter_TransferToGlobalWithGroup(ptr<Critter> self, r
         if (!cr->IsDestroyed() && !self->IsDestroyed() && !self->GetMapId()) {
             ValidateEntityAccess(cr);
             ValidateEntityAccess(cr->GetParentRaw());
-            self->GetEngine()->MapMngr.TransferToGlobal(cr, self->GetId());
+            self->GetEngine()->MapMngr.TransferOffMap(cr, self->GetId());
         }
     }
 }
 
-// Join this critter to a global-map critter's group, transferring it off the map when mapped
+// Join this critter to an off-map critter's group, transferring it off the map when mapped
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToGlobalGroup(ptr<Critter> self, ptr<Critter> globalCr)
+FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
     }
 
-    ValidateEntityAccess(globalCr);
+    ValidateEntityAccess(groupCr);
 
-    if (globalCr->GetMapId()) {
-        throw ScriptException("Global critter is not on global map");
+    if (groupCr->GetMapId()) {
+        throw ScriptException("Group critter is on a map");
     }
-    if (self == globalCr) {
+    if (self == groupCr) {
         throw ScriptException("Cannot join own group");
     }
 
@@ -281,12 +281,12 @@ FO_SCRIPT_API void Server_Critter_TransferToGlobalGroup(ptr<Critter> self, ptr<C
 
     if (self->GetMapId()) {
         ValidateEntityAccess(self->GetParentRaw());
-        map_mngr.TransferToGlobal(self, globalCr->GetId());
+        map_mngr.TransferOffMap(self, groupCr->GetId());
         return;
     }
 
-    const auto& self_group {self->GetRawGlobalMapGroup()};
-    const auto& target_group {globalCr->GetRawGlobalMapGroup()};
+    const auto& self_group {self->GetRawOffMapGroup()};
+    const auto& target_group {groupCr->GetRawOffMapGroup()};
 
     if (self_group && target_group && self_group == target_group) {
         return;
@@ -294,28 +294,7 @@ FO_SCRIPT_API void Server_Critter_TransferToGlobalGroup(ptr<Critter> self, ptr<C
 
     ValidateEntityAccess(self->GetParentRaw());
 
-    map_mngr.RegroupOnGlobalMap(self, globalCr->GetId());
-}
-
-// Return whether this critter is alive
-///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsAlive(ptr<Critter> self)
-{
-    return self->IsAlive();
-}
-
-// Return whether this critter is knocked out
-///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsKnockout(ptr<Critter> self)
-{
-    return self->IsKnockout();
-}
-
-// Return whether this critter is dead
-///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsDead(ptr<Critter> self)
-{
-    return self->IsDead();
+    map_mngr.RegroupOffMap(self, groupCr->GetId());
 }
 
 // Recompute this critter's visible critters and items
@@ -588,7 +567,7 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
 
         item->SetCritterSlot(slot);
 
-        self->SendAndBroadcast_MoveItem(item, CritterAction::MoveItem, from_slot);
+        self->SendAndBroadcast_MoveItem(item, from_slot);
 
         ValidateEntityAccess(self);
         ValidateEntityAccess(item);
@@ -604,7 +583,7 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
             item_swap->SetCritterSlot(from_slot);
         }
 
-        self->SendAndBroadcast_MoveItem(item, CritterAction::MoveItem, from_slot);
+        self->SendAndBroadcast_MoveItem(item, from_slot);
 
         if (item_swap) {
             refcount_ptr item_swap_holder {item_swap.hold_ref()};
@@ -620,61 +599,6 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
         ValidateEntityAccess(item);
         self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);
     }
-}
-
-// Change this critter's condition, update its map field and broadcast the matching action
-///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_SetCondition(ptr<Critter> self, CritterCondition cond, CritterActionAnim actionAnim, nptr<AbstractItem> contextItem)
-{
-    ValidateEntityAccess(contextItem);
-
-    auto prev_cond {self->GetCondition()};
-
-    if (prev_cond == cond) {
-        return;
-    }
-
-    refcount_nptr<Map> map {};
-
-    if (self->GetMapId()) {
-        map = self->GetParent<Map>();
-        FO_VERIFY_AND_THROW(map, "Missing map instance");
-
-        ValidateEntityAccess(map);
-
-        map->RemoveCritterFromField(self);
-    }
-
-    self->SetCondition(cond);
-    auto context_item {contextItem.dyn_cast<const Item>()};
-
-    if (map) {
-        map->AddCritterToField(self);
-    }
-
-    if (cond == CritterCondition::Dead) {
-        self->SendAndBroadcast_Action(CritterAction::Dead, static_cast<int32_t>(actionAnim), context_item);
-    }
-    else if (cond == CritterCondition::Knockout) {
-        self->SendAndBroadcast_Action(CritterAction::Knockout, static_cast<int32_t>(actionAnim), context_item);
-    }
-    else if (cond == CritterCondition::Alive) {
-        if (prev_cond == CritterCondition::Knockout) {
-            self->SendAndBroadcast_Action(CritterAction::StandUp, static_cast<int32_t>(actionAnim), context_item);
-        }
-        else {
-            self->SendAndBroadcast_Action(CritterAction::Respawn, static_cast<int32_t>(actionAnim), context_item);
-        }
-    }
-}
-
-// Send and broadcast a critter action with an optional context item
-///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_Action(ptr<Critter> self, CritterAction action, int32_t actionData, nptr<AbstractItem> contextItem)
-{
-    ValidateEntityAccess(contextItem);
-
-    self->SendAndBroadcast_Action(action, actionData, contextItem.dyn_cast<const Item>());
 }
 
 // Send the listed non-null items to this critter's player with ownership and inner-entity flags

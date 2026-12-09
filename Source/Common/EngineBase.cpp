@@ -1348,11 +1348,11 @@ auto BaseEngine::RunScriptContext(const function<void()>& callback) -> timespan
     return timespan::zero;
 }
 
-void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     FO_VERIFY_AND_THROW(caller.get(), "Remote call requires a non-null caller entity");
 
-    HandleOutboundRemoteCall(name, caller, data);
+    HandleOutboundRemoteCall(name, caller, data, audience);
 }
 
 auto BaseEngine::HasRemoteCallHandler(hstring name) const -> bool

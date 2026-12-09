@@ -36,15 +36,14 @@ Runtime-verified means that the in-process scenario `equip-slot` and the scenari
 
 ## Problem
 
-Armor fits the armor slot, a sword fits the main slot, a rock fits no equipment slot, and nobody may move another character's item. The client wants to grey out a wrong drop without a round trip, and the server must not trust that the client did. Which slots exist, what fits where and what equipping does to stats is game policy. What the Engine fixes is smaller: three built-in slot values, a swap on single-item slots, and a post-commit event.
+Armor fits the armor slot, a sword fits the main slot, a rock fits no equipment slot, and nobody may move another character's item. The client wants to grey out a wrong drop without a round trip, and the server must not trust that the client did. Which slots exist, what fits where and what equipping does to stats is game policy. What the Engine fixes is smaller: the inventory and outside slot values, a swap on single-item slots, and a post-commit event.
 
 ## Engine primitives used
 
 | Symbol | Side | Role in the recipe |
 | --- | --- | --- |
-| `script.enum.CritterItemSlot` | common | The slot type; the recipe extends it with one script-declared value |
+| `script.enum.CritterItemSlot` | common | The slot type; the recipe extends it with two script-declared values |
 | `script.enum-value.CritterItemSlot.Inventory` | common | The unequipped inventory, value `0`; the always-allowed destination |
-| `script.enum-value.CritterItemSlot.Main` | common | The built-in equipped slot, value `1` |
 | `script.property.Item.CritterSlot` | common | The slot an inventory item occupies; the audit reads it after a move |
 | `script.property.Item.CritterId` | common | The owning critter; the rule refuses an item that is not the actor's |
 | `script.method.server.Critter.ChangeItemSlot` | server | Moves an inventory item to an enabled slot and swaps the occupant of a single-item slot |
@@ -64,9 +63,10 @@ Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/EquipSlot.fos` holds the de
 
 ### 1. Declare the slot, the item data and the calls
 
-The engine enum has `Inventory = 0`, `Main = 1` and `Outside = 255`. A script may add values to it; `Armor = 2` is the third slot. `EquipSlot` is an authored `Common` property, so both sides read the slot an item fits. The remote calls carry the item id and the wanted slot, nothing else, and `MaxBytes 9` is one `ident` plus one enum byte:
+The engine enum has only `Inventory = 0` and `Outside = 255`; equipment slots are script-declared values. `Main = 1` names the slot that the default slot settings already enable, and `Armor = 2` is the third slot. `EquipSlot` is an authored `Common` property, so both sides read the slot an item fits. The remote calls carry the item id and the wanted slot, nothing else, and `MaxBytes 9` is one `ident` plus one enum byte:
 
 ```angelscript
+///@ Enum CritterItemSlot Main = 1
 ///@ Enum CritterItemSlot Armor = 2
 
 ///@ Property Item Common CritterItemSlot EquipSlot
@@ -206,7 +206,7 @@ void EquipResult(ident itemId, bool accepted)
 - The handler enters with the player and its controlled critter covered, which covers the critter's inventory, and `ChangeItemSlot` touches only that critter and its items. No `Game.Sync` is needed; a rule that reads another entity needs one ([Lock several entities for one action](cover-transactions.md)).
 - The client's check is a convenience. It runs on data the client owns, and a modified client can skip it, which is why the server repeats it on its own data.
 - Observers see an equipped item only when `Critter.CritterSlotSendData` has `true` at its index; the owner receives every enabled slot.
-- The same rule covers an item that travels with an observed event: `Player::Send_MoveItem` and `Player::Send_Action` give an observer the moved or context item only when `Item::CanSendItem(true)` holds for it, and send the slot change or action without the item otherwise.
+- The same rule covers an item that travels with an observed event: `Player::Send_MoveItem` gives an observer the moved item's id only when `Item::CanSendItem(true)` holds for it, and sends the slot change without the item otherwise, so the observer's `OnCritterItemMoved` receives no item. A project payload sent to observers through `Critter.ObserversClientCall` can apply the same check with `Item.IsPublic()`.
 
 ## Persistence and migration
 

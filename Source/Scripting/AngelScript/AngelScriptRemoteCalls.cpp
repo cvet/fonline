@@ -126,7 +126,7 @@ static auto ResolveInboundRemoteCallImplementation(ptr<const AngelScript::asIScr
     return mod->GetFunctionByDecl(func_decl.c_str());
 }
 
-static void OutboundRemoteCallFunc(AngelScript::asIScriptGeneric* gen)
+static void SendOutboundRemoteCall(AngelScript::asIScriptGeneric* gen, RemoteCallAudience audience)
 {
     FO_TRACE_ZONE(Network);
 
@@ -242,7 +242,17 @@ static void OutboundRemoteCallFunc(AngelScript::asIScriptGeneric* gen)
         }
     }
 
-    engine->SendRemoteCall(outbound_call->Name, caller, data);
+    engine->SendRemoteCall(outbound_call->Name, caller, data, audience);
+}
+
+static void OutboundRemoteCallFunc(AngelScript::asIScriptGeneric* gen)
+{
+    SendOutboundRemoteCall(gen, RemoteCallAudience::Owner);
+}
+
+static void OutboundObserversRemoteCallFunc(AngelScript::asIScriptGeneric* gen)
+{
+    SendOutboundRemoteCall(gen, RemoteCallAudience::Observers);
 }
 
 static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<Entity> entity, const_span<uint8_t> data, ptr<BaseEngine> engine, ptr<AngelScript::asIScriptFunction> func, shared_ptr<ScriptCallCompletion> completion)
@@ -464,6 +474,7 @@ void RegisterAngelScriptRemoteCalls(ptr<AngelScript::asIScriptEngine> as_engine)
 
     if (meta->GetSide() == EngineSideKind::ServerSide) {
         FO_AS_VERIFY(as_engine->RegisterObjectType("CritterRemoteCaller", 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOHANDLE));
+        FO_AS_VERIFY(as_engine->RegisterObjectType("CritterObserversRemoteCaller", 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOHANDLE));
     }
 
     for (const auto& outbound_call : (*meta->GetOutboundRemoteCalls()) | std::views::values) {
@@ -472,12 +483,15 @@ void RegisterAngelScriptRemoteCalls(ptr<AngelScript::asIScriptEngine> as_engine)
 
         if (meta->GetSide() == EngineSideKind::ServerSide) {
             FO_AS_VERIFY(as_engine->RegisterObjectMethod("CritterRemoteCaller", method_decl.c_str(), FO_SCRIPT_GENERIC(OutboundRemoteCallFunc), FO_SCRIPT_GENERIC_CONV, make_nptr(&outbound_call).void_cast()));
+            FO_AS_VERIFY(as_engine->RegisterObjectMethod("CritterObserversRemoteCaller", method_decl.c_str(), FO_SCRIPT_GENERIC(OutboundObserversRemoteCallFunc), FO_SCRIPT_GENERIC_CONV, make_nptr(&outbound_call).void_cast()));
         }
     }
 
     if (meta->GetSide() == EngineSideKind::ServerSide) {
         FO_AS_VERIFY(as_engine->RegisterObjectProperty("Player", "RemoteCaller ClientCall", 0));
         FO_AS_VERIFY(as_engine->RegisterObjectProperty("Critter", "CritterRemoteCaller PlayerClientCall", 0));
+        // The same critter under a type whose calls reach its observers instead of its own player
+        FO_AS_VERIFY(as_engine->RegisterObjectProperty("Critter", "CritterObserversRemoteCaller ObserversClientCall", 0));
     }
 
     if (meta->GetSide() == EngineSideKind::ClientSide) {

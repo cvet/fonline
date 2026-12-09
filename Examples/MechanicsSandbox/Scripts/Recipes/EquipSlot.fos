@@ -1,8 +1,9 @@
 // Recipe: equip an item into a slot under one rule that the client predicts and the server enforces
-// The Engine has three item slots and no pre-move veto: finer slots are project data and the veto is the project's own path
+// The Engine names only the inventory and outside slots and has no pre-move veto: equipment slots are project data and the veto is the project's own path
 namespace EquipSlot
 {
 
+///@ Enum CritterItemSlot Main = 1
 ///@ Enum CritterItemSlot Armor = 2
 
 ///@ Property Item Common CritterItemSlot EquipSlot

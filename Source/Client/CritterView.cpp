@@ -205,12 +205,6 @@ auto CritterView::CheckFind(CritterFindType find_type) const noexcept -> bool
     if (is_enum_set(find_type, CritterFindType::Npc) && GetControlledByPlayer()) {
         return false;
     }
-    if (is_enum_set(find_type, CritterFindType::NonDead) && IsDead()) {
-        return false;
-    }
-    if (is_enum_set(find_type, CritterFindType::Dead) && !IsDead()) {
-        return false;
-    }
 
     return true;
 }

@@ -4,6 +4,7 @@ namespace MechanicsSandbox;
 
 using FOnline;
 
+///@ Enum CritterItemSlot Main = 1
 ///@ Enum CritterItemSlot Armor = 2
 
 ///@ Property Item Common CritterItemSlot EquipSlot

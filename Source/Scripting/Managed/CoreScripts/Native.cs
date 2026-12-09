@@ -1561,14 +1561,16 @@ internal static partial class Native
                                                                     Delegate handler);
 
     // Serializes the boxed args (shared RemoteCallWire format) and sends the named outbound "cs" remote call to
-    // the remote peer via the engine. `caller` is the entity the call is bound to (e.g. the Player).
-    internal static void SendRemoteCall(object? caller, string name, object?[] args)
+    // the remote peer via the engine. `caller` is the entity the call is bound to (e.g. the Player); with
+    // `toObservers` a server critter caller sends it to the players observing that critter instead of its own
+    internal static void SendRemoteCall(object? caller, string name, object?[] args, bool toObservers)
     {
-        ThrowNativeError(SendRemoteCallInternal(BoundBackend, caller, name, args));
+        ThrowNativeError(SendRemoteCallInternal(BoundBackend, caller, name, args, toObservers));
     }
 
     [MethodImpl(MethodImplOptions.InternalCall)]
-    private static extern string? SendRemoteCallInternal(IntPtr backend, object? caller, string name, object?[] args);
+    private static extern string? SendRemoteCallInternal(IntPtr backend, object? caller, string name, object?[] args,
+                                                         bool toObservers);
 
     // Diagnostic/test: serializes the boxed args and dispatches them through the engine's real inbound
     // remote-call path in-process (no network peer), invoking the registered handler for the named inbound

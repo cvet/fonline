@@ -2172,19 +2172,6 @@ void ServerEngine::DrawGui()
         }
     }
 
-    auto cond_to_str {[](CritterCondition cond) -> string_view {
-        switch (cond) {
-        case CritterCondition::Alive:
-            return "Alive";
-        case CritterCondition::Knockout:
-            return "Knockout";
-        case CritterCondition::Dead:
-            return "Dead";
-        }
-
-        return "?";
-    }};
-
     function<void(ptr<const Item>)> draw_item {};
 
     draw_item = [&](ptr<const Item> item) {
@@ -2233,8 +2220,7 @@ void ServerEngine::DrawGui()
     auto draw_critter {[&](ptr<const Critter> cr) {
         ImGui::PushID(make_nptr(cr.get()).void_cast());
 
-        string_view cond_str {cond_to_str(cr->GetCondition())};
-        string label {strex("{} ({}) [{}]", cr->GetName(), cr->GetId(), cond_str).str()};
+        string label {strex("{} ({})", cr->GetName(), cr->GetId()).str()};
 
         if (ImGui::TreeNode(label.c_str())) {
             if (begin_info_table("##CritterSummary")) {
@@ -2244,7 +2230,6 @@ void ServerEngine::DrawGui()
                 info_row("Map id", strex("{}", cr->GetMapId()).str());
                 info_row("Hex", strex("{}", cr->GetHex()).str());
                 info_row("Direction", strex("{}", cr->GetDir()).str());
-                info_row("Condition", cond_str);
                 info_row("Controlled by player", strex("{}", cr->GetControlledByPlayer()).str());
                 info_row("Has player", strex("{}", cr->HasPlayer()).str());
                 info_row("Offline time", cr->HasPlayer() ? string("0") : strex("{}", cr->GetOfflineTime()).str());
@@ -2922,10 +2907,16 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
     }
 }
 
-void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     nptr<Player> player {};
     auto cr {caller.dyn_cast<Critter>()};
+
+    if (audience == RemoteCallAudience::Observers) {
+        FO_VERIFY_AND_THROW(cr, "Observer remote call requires a critter caller", name);
+        cr->Broadcast_RemoteCall(name, data);
+        return;
+    }
 
     if (cr) {
         player = cr->GetPlayer();
@@ -2973,7 +2964,7 @@ auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Proper
 
     if (!cr->IsDestroyed()) {
         ValidateEntityAccess(cr);
-        OnGlobalMapCritterIn.Fire(cr);
+        OnOffMapCritterIn.Fire(cr);
     }
     if (!cr->IsDestroyed()) {
         EntityMngr.CallInit(cr, true);
@@ -3043,7 +3034,7 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
     }
     else {
         MapMngr.AddCritterToMap(cr, nullptr, {}, hdir {}, {});
-        OnGlobalMapCritterIn.Fire(cr);
+        OnOffMapCritterIn.Fire(cr);
     }
 
     if (!cr->IsDestroyed()) {
@@ -3098,8 +3089,6 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
 
     OnCritterUnload.Fire(cr);
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
-
-    cr->Broadcast_Action(CritterAction::Disconnect, 0, nullptr);
 
     refcount_nptr<Map> map {};
 
@@ -3369,7 +3358,6 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
         cr->Send_LoadMap(map);
     }
 
-    cr->Broadcast_Action(CritterAction::Connect, 0, nullptr);
     cr->Send_AddCritter(cr);
 
     if (map) {
@@ -5141,7 +5129,7 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
             cr->Send_ChosenAddItem(item);
         }
 
-        cr->SendAndBroadcast_MoveItem(item, CritterAction::Refresh, CritterItemSlot::Inventory);
+        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
     }
 }
 

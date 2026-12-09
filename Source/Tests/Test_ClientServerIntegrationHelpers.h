@@ -30,6 +30,10 @@ namespace TestClientServerIntegration
     static constexpr ident_t STATIC_ITEM_ID {5003};
     static constexpr mpos STATIC_ITEM_HEX {20, 20};
 
+    // The exclusive equipped slot both metadata blobs declare as CritterItemSlot::Main; the engine names only
+    // the inventory and outside slots
+    static constexpr CritterItemSlot TEST_MAIN_SLOT {static_cast<CritterItemSlot>(1)};
+
 #if FO_ANGELSCRIPT_SCRIPTING
     inline auto MakeServerScriptBinary(const FileSystem& metadata_resources) -> vector<uint8_t>
     {
@@ -87,18 +91,13 @@ namespace ClientServerIntegrationServer
         npc.TransferToMap(map, mpos(10, 11));
         NpcCritters++;
 
-        // Condition, action and attachment each push their own message down to the watching client
-        npc.SetCondition(CritterCondition::Knockout, CritterActionAnim(1), null);
-        npc.SetCondition(CritterCondition::Alive, CritterActionAnim(1), null);
-        npc.Action(CritterAction::StandUp, 0, null);
         // Attach and detach both push a message; leaving the attachment live would trip a client-side
         // verification when the session tears down with attached critters still linked
         npc.AttachToCritter(cr);
         npc.DetachFromCritter();
 
-        // Both remaining detached-item messages: the action context item and the slot-move item
+        // A watched critter's slot move names its item, which the client resolves in that critter's public inventory
         Item npcItem = npc.AddItem("UnitTestSharedItem".hstr());
-        npc.Action(CritterAction::DropItem, 0, npcItem);
         npc.ChangeItemSlot(npcItem.Id, CritterItemSlot::Main);
 
         cr.SendItems(cr.GetItems(), true, false);
@@ -167,8 +166,6 @@ namespace ClientServerIntegrationServer
 
             // Property writes on the controlled critter fan out as synchronized property messages
             cr.UnitTestClientMark = 11;
-            cr.SetCondition(CritterCondition::Knockout, CritterActionAnim(1), null);
-            cr.SetCondition(CritterCondition::Alive, CritterActionAnim(1), null);
         }
         else if (step == 3) {
             // A second critter appearing on the map is what makes the client build a view for someone
@@ -180,7 +177,6 @@ namespace ClientServerIntegrationServer
                 SpawnedNpcId = npc.Id;
 
                 npc.SetDir(mdir(1));
-                npc.Action(CritterAction::Refresh, 0, null);
                 npc.UnitTestClientMark = 7;
             }
         }
@@ -245,6 +241,22 @@ namespace ClientServerIntegrationServer
                     }
                 }
             }
+        }
+        else if (step == 10) {
+            // Observers are written first, so a copy misrouted to the critter's own player would reach it ahead of
+            // the call meant for that player
+            cr.ObserversClientCall.UnitTestClientPing(100);
+            cr.PlayerClientCall.UnitTestClientPing(1);
+        }
+        else if (step == 11) {
+            // One slot move, then two public-inventory refreshes that leave every slot as it is; the trailing ping
+            // tells the client that every message of the step has arrived
+            Item moved = cr.AddItem("UnitTestSharedItem".hstr());
+            moved.UnitTestItemMark = 111;
+            cr.ChangeItemSlot(moved.Id, CritterItemSlot::Main);
+            moved.Hidden = true;
+            moved.Hidden = false;
+            player.ClientCall.UnitTestClientPing(1);
         }
     }
 
@@ -339,8 +351,8 @@ namespace ClientServerIntegrationClient
     int DisconnectedCalls = 0;
     int ReceivedItemCount = 0;
     int ReceivedMapOwnedItemCount = 0;
-    int ActionContextItemCount = 0;
-    int ActionMapOwnedContextItemCount = 0;
+    int ObservedMoveItemCount = 0;
+    int ObservedMoveMapOwnedItemCount = 0;
 
     [[ModuleInit]]
     void InitClientServerIntegrationClient()
@@ -350,7 +362,7 @@ namespace ClientServerIntegrationClient
         Game.OnLoginSuccess.Subscribe(OnLoginSuccess);
         Game.OnDisconnected.Subscribe(OnDisconnected);
         Game.OnReceiveItems.Subscribe(OnReceiveItems);
-        Game.OnCritterAction.Subscribe(OnCritterAction);
+        Game.OnCritterItemMoved.Subscribe(OnCritterItemMoved);
     }
 
     // Items sent through Critter.SendItems arrive as detached views: ownership is not a synchronized
@@ -367,25 +379,20 @@ namespace ClientServerIntegrationClient
         }
     }
 
-    // A foreign critter's action carries its context item the same detached way, so the same
-    // ownership stamp has to reach it: a weapon in another critter's hands is not a map item
+    // A watched critter's moved item is resolved in that critter's public inventory, so it carries the
+    // inventory ownership stamp: a weapon in another critter's hands is not a map item
     [[Event]]
-    void OnCritterAction(bool localCall, Critter cr, CritterAction action, int actionData, AbstractItem? contextItem)
+    void OnCritterItemMoved(Critter cr, Item? item, CritterItemSlot fromSlot, CritterItemSlot toSlot, bool localCall)
     {
-        if (contextItem is null) {
+        if (localCall || cr.IsChosen || item is null) {
             return;
         }
 
-        Item? contextItemInstance = cast<Item>(contextItem);
+        Item movedItem = item;
+        ObservedMoveItemCount++;
 
-        if (contextItemInstance is null) {
-            return;
-        }
-
-        ActionContextItemCount++;
-
-        if (contextItemInstance.Ownership == ItemOwnership::MapHex) {
-            ActionMapOwnedContextItemCount++;
+        if (movedItem.Ownership == ItemOwnership::MapHex) {
+            ObservedMoveMapOwnedItemCount++;
         }
     }
 
@@ -448,14 +455,14 @@ namespace ClientServerIntegrationClient
         return ReceivedMapOwnedItemCount;
     }
 
-    int UnitTestGetActionContextItemCount()
+    int UnitTestGetObservedMoveItemCount()
     {
-        return ActionContextItemCount;
+        return ObservedMoveItemCount;
     }
 
-    int UnitTestGetActionMapOwnedContextItemCount()
+    int UnitTestGetObservedMoveMapOwnedItemCount()
     {
-        return ActionMapOwnedContextItemCount;
+        return ObservedMoveMapOwnedItemCount;
     }
 
     string UnitTestReadCritterModelName(Critter cr)
@@ -526,6 +533,23 @@ namespace ClientServerIntegrationClient
     int UnitTestGetClientPings()
     {
         return ClientPings;
+    }
+
+    // A local prediction puts the item the server equipped back into the inventory without asking the server
+    int UnitTestMoveMarkedItemLocally()
+    {
+        if (!HasChosen) return -1;
+
+        Item[] ownItems = Chosen.GetItems();
+
+        for (uint i = 0; i < ownItems.length(); i++) {
+            if (ownItems[i].UnitTestItemMark == 111) {
+                Chosen.MoveItemLocally(ownItems[i].Id, ident(), CritterItemSlot::Inventory);
+                return 0;
+            }
+        }
+
+        return -2;
     }
 
     int UnitTestDriveChosen()
@@ -603,9 +627,6 @@ namespace ClientServerIntegrationClient
         if (!ownItems.isEmpty()) {
             ownItems[0].UnitTestItemMark = 41;
         }
-
-        // The minimap builds its own hex walk, which nothing else in the suite reaches
-        Game.DrawMiniMap(1, 0, 0, 64, 64);
 
         return 0;
     }
@@ -691,7 +712,7 @@ namespace ClientServerIntegrationClient
         CurMap.GetCritterOnHex(here, CritterFindType::Any);
         CurMap.GetCritterInRadius(here, 5, CritterFindType::Any);
         CurMap.GetCrittersOnHex(here, CritterFindType::Any);
-        CurMap.GetCrittersInRadius(here, 5, CritterFindType::NonDead);
+        CurMap.GetCrittersInRadius(here, 5, CritterFindType::Players);
         CurMap.GetCrittersInPath(here, there, 0.0f, 6, CritterFindType::Any);
 
         mpos preBlockHex;
@@ -715,7 +736,7 @@ namespace ClientServerIntegrationClient
         if (!Game.GetCritters("UnitTestSharedItem".hstr(), CritterFindType::Any).isEmpty()) return -12;
 
         Game.GetCritters(Game.GetProtoCritter("UnitTestSharedCritter".hstr()), CritterFindType::Any);
-        Game.GetCritters(CritterFindType::NonDead);
+        Game.GetCritters(CritterFindType::Npc);
         Game.SortCrittersByDeep(Game.GetCritters(CritterFindType::Any));
 
         // Distance is defined only for placed entities, so map items are used, and the lookup targets a
@@ -996,6 +1017,11 @@ namespace ClientServerIntegrationClient
         // The login handshake is a remote call, so both sides declare it: inbound on the server, outbound on
         // the client. The subsystem hint is the owning script file, whose stem becomes the handler namespace
         auto metadata_blob {BakerTests::MakeMetadataBlob({
+            // The scripts move items into an equipped slot, which is project vocabulary the engine leaves undeclared
+            {"Enum",
+                {
+                    {"CritterItemSlot", "", "Main", "1"},
+                }},
             {"Property",
                 {
                     {"Player", "Server", "int32", "UnitTestLoginMark", "Mutable", "Persistent"},
@@ -1061,6 +1087,10 @@ namespace ClientServerIntegrationClient
     inline auto MakeClientTestResources() -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({
+            {"Enum",
+                {
+                    {"CritterItemSlot", "", "Main", "1"},
+                }},
             {"Property",
                 {
                     {"Player", "Server", "int32", "UnitTestLoginMark", "Mutable", "Persistent"},
@@ -1344,6 +1374,93 @@ namespace ClientServerIntegrationClient
         }
 
         return false;
+    }
+
+    // Services both sessions until the condition holds, so neither one starves while the test waits on the other
+    template<typename Predicate>
+    inline auto PumpClientsUntil(ptr<ClientEngine> first, ptr<ClientEngine> second, Predicate&& predicate) -> bool
+    {
+        for (int32_t i {0}; i < 2000; i++) {
+            first->MainLoop();
+            second->MainLoop();
+
+            if (predicate()) {
+                return true;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+
+        return false;
+    }
+
+    // Replaces the login with a native one that puts every session on one map in sight of the others; a login while
+    // the first critter has no player takes that critter back
+    inline void SetSharedMapLoginHandler(ptr<ServerEngine> server)
+    {
+        // Only the single logic worker reaches a map outside the logging-in player's cover
+        REQUIRE(server->Settings->Server.SingleThreadedLogic);
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([server]() noexcept { safe_call([server] { server.get_no_const()->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestLogin"),
+            [server, map_id = ident_t {}, first_cr_id = ident_t {}, sessions = int32_t {}](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto logged {server->LoginPlayerToTempSession(player)};
+
+                if (first_cr_id) {
+                    auto first_cr {server->EntityMngr.GetCritter(first_cr_id)};
+
+                    if (first_cr && !first_cr->HasPlayer()) {
+                        server->SwitchPlayerCritter(logged, first_cr);
+                        return;
+                    }
+                }
+
+                auto cr {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), true)};
+                // Keeps the sessions in sight of each other under a distance-based visibility hook
+                cr->SetLookDistance(20);
+
+                if (!map_id) {
+                    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                    map_id = loc->GetMapByIndex(0)->GetId();
+                    first_cr_id = cr->GetId();
+                }
+
+                auto map {server->EntityMngr.GetMap(map_id)};
+                mcoord_t offset {numeric_cast<mcoord_t>(10 + sessions * 2)};
+                server->MapMngr.TransferToMap(cr, map, mpos {offset, offset}, mdir {}, std::nullopt);
+                server->SwitchPlayerCritter(logged, cr);
+                sessions++;
+            },
+            true);
+    }
+
+    // Connects a session and logs it in through the login call while the other session keeps being serviced
+    inline auto LogInSharedMapSession(ptr<ClientEngine> client, ptr<ClientEngine> other, ptr<ServerEngine> server, size_t expected_connections) -> bool
+    {
+        client->Connect();
+
+        if (!WaitForConnected(client, server, expected_connections)) {
+            return false;
+        }
+
+        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
+
+        return PumpClientsUntil(client, other, [&client]() { return static_cast<bool>(client->GetChosen()); });
+    }
+
+    // A client's current view of a map critter, looked up anew because a frame may rebuild the view
+    inline auto FindMapCritter(ptr<ClientEngine> client, ident_t cr_id) -> nptr<CritterHexView>
+    {
+        auto map {client->GetCurMap()};
+
+        if (!map) {
+            return nullptr;
+        }
+
+        return map->GetCritter(cr_id);
     }
 
     inline auto WaitForUpdaterResult(Updater& updater) -> bool
