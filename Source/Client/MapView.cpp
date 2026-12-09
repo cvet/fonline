@@ -2585,12 +2585,12 @@ void MapView::Resize(msize size)
 
     for (auto& cr : _critters) {
         if (!size.is_valid_pos(cr->GetHex())) {
-            outside_critters.emplace_back(cr.as_ptr());
+            outside_critters.emplace_back(cr);
         }
     }
     for (auto& item : _items) {
         if (!size.is_valid_pos(item->GetHex())) {
-            outside_items.emplace_back(item.as_ptr());
+            outside_items.emplace_back(item);
         }
     }
 
@@ -4089,7 +4089,7 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
 
     auto process_sprite_list {[&](const MapSpriteList& sprite_list) {
         for (const auto& mspr_owner : sprite_list.GetActiveSprites()) {
-            ptr<const MapSprite> mspr {mspr_owner.as_ptr()};
+            ptr<const MapSprite> mspr {mspr_owner};
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
             if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {

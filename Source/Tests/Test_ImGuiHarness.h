@@ -42,7 +42,7 @@ namespace ImGuiTestHarness
         // A code activation leaves the widget owning the active id with no input source that would ever
         // release it, so the previous press is retired here instead of blocking every later one
         ImGui::ClearActiveID();
-        ImGui::ActivateItemByID(GetItemId(window.as_ptr(), item_label));
+        ImGui::ActivateItemByID(GetItemId(window, item_label));
         return true;
     }
 
@@ -85,7 +85,7 @@ namespace ImGuiTestHarness
         }
 
         ImGui::ClearActiveID();
-        ImGui::ActivateItemByID(GetItemId(window.as_ptr(), item_label));
+        ImGui::ActivateItemByID(GetItemId(window, item_label));
         return true;
     }
 
@@ -99,7 +99,7 @@ namespace ImGuiTestHarness
             return false;
         }
 
-        window->StateStorage.SetInt(GetItemId(window.as_ptr(), item_label), open ? 1 : 0);
+        window->StateStorage.SetInt(GetItemId(window, item_label), open ? 1 : 0);
         return true;
     }
 

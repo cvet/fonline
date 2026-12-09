@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"a075c92015aedd6947b0c6f103cf0d3d5261af9b6e3ea326824947d8489fe2a4"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"6b4dc9b100bc517735dc2e54d70ed7564b5f9d7f8992ca25b6e82094d3b5f7c9"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -157,6 +157,7 @@ NaN и infinity являются ошибкой, а не значениями д
 - `Synced`, `OwnerSync`, `PublicSync`, `NoSync` задают сетевую репликацию.
 - `ModifiableByClient` и `ModifiableByAnyClient` разрешают изменения, пришедшие от клиента.
 - `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable` и `Temporary` влияют на хранение, callback, persistence и скриптовые контракты.
+- `NoDataBase` оставляет `Persistent`-свойство вне базы данных сервера, пока текст и файлы карт его по-прежнему содержат; флаг тега `CritterPosition` у `Hex`, `HexOffset`, `Elevation` и `Dir` существа выбирает его по опции сборки `FO_PERSISTENT_CRITTER_POSITION`.
 - `Min` и `Max` задают включительный clamp range числового scalar или plain numeric array.
 
 При изменении метаданных свойств одновременно обновляйте runtime- и script/nullability-документацию, если изменение затрагивает видимые скриптам сигнатуры. См. [Nullability.md](../../../Nullability.md).

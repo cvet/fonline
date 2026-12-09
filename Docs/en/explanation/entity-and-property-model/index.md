@@ -157,6 +157,7 @@ Property flags are load-bearing:
 - `Synced`, `OwnerSync`, `PublicSync`, `NoSync` route network replication behavior.
 - `ModifiableByClient` and `ModifiableByAnyClient` gate client-originated changes.
 - `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable`, and `Temporary` influence storage, callbacks, persistence, and script contracts.
+- `NoDataBase` keeps a `Persistent` property out of the server database while text and map files still carry it; the tag flag `CritterPosition` on critter `Hex`, `HexOffset`, `Elevation` and `Dir` selects it by the `FO_PERSISTENT_CRITTER_POSITION` build option.
 - `Min` and `Max` declare the inclusive clamp range for a numeric scalar or plain numeric array.
 
 When changing property metadata, update runtime docs and script/nullability docs together if the change affects script-visible signatures. See [Nullability.md](../../../Nullability.md).

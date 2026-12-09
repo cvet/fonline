@@ -126,6 +126,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-cmake-option-fo-database-mongo-14a49240d3"></a>
 - [`entry-cmake-option-fo-database-mongo-14a49240d3`](../../en/reference/cmake/options.md#entry-cmake-option-fo-database-mongo-14a49240d3)
 
+<a id="entry-cmake-option-fo-persistent-critter-position-0083e0fe2e"></a>
+- [`entry-cmake-option-fo-persistent-critter-position-0083e0fe2e`](../../en/reference/cmake/options.md#entry-cmake-option-fo-persistent-critter-position-0083e0fe2e)
+
 <a id="entry-cmake-option-fo-image-frm-1dfd9fbf0c"></a>
 - [`entry-cmake-option-fo-image-frm-1dfd9fbf0c`](../../en/reference/cmake/options.md#entry-cmake-option-fo-image-frm-1dfd9fbf0c)
 

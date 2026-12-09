@@ -134,7 +134,7 @@ TEST_CASE("MapperMultihexMeshMerge")
         REQUIRE(reloaded->GetItems().size() == 1);
         CHECK(reloaded->GetItems().front()->GetHex() == mpos {8, 5});
         CHECK(reloaded->GetItems().front()->GetOffset() == item->GetOffset());
-        CHECK(CollectMeshHexes(reloaded->GetItems().front().as_ptr()) == CollectMeshHexes(item));
+        CHECK(CollectMeshHexes(reloaded->GetItems().front()) == CollectMeshHexes(item));
     }
 
     SECTION("Idempotent: re-running the merge changes nothing")
@@ -602,7 +602,7 @@ TEST_CASE("MapperDrawsEditorPanelsHeadlessly")
     auto map {mapper->LoadMapFromText("PanelMap", "PanelMap.fomap", MakeMapText(body))};
     REQUIRE(map);
 
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SelectAll();
     REQUIRE_FALSE(mapper->SelectedEntities.empty());
     REQUIRE(mapper->GetInspectorEntity());
@@ -617,19 +617,19 @@ TEST_CASE("MapperDrawsEditorPanelsHeadlessly")
     for (int32_t line {3}; line < 8; line++) {
         mapper->SelectInspectorPropertyLine(line);
         mapper->InspectorSelectedLineValue = "1";
-        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
     }
 
     mapper->SelectInspectorPropertyLine(3);
     mapper->InspectorSelectedLineInitialValue = "0";
     mapper->InspectorSelectedLineValue = "not a value";
-    REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+    REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
 
     // Structured values go through the token reader, which handles quoting, escapes and nesting
     for (string_view structured_value : {"{ 1 2 3 }", R"("quoted value")", R"({ "a" 1 "b" 2 })", R"("with \"escape\"")", "{ unterminated"}) {
         mapper->SelectInspectorPropertyLine(4);
         mapper->InspectorSelectedLineValue = string {structured_value};
-        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
     }
 
     mapper->SelectInspectorPropertyLine(0);
@@ -734,10 +734,10 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
 
     auto map {mapper->LoadMapFromText("SelectionMap", "SelectionMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     // Tiles are not authored in map text - the mapper places them, which is also what marks them as roof
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
     REQUIRE_NOTHROW(ignore_unused(map_ptr->AddMapperTile(mapper->Hashes.to_hashed_string(TILE_A), mpos {6, 8}, 0, false).get()));
     REQUIRE_NOTHROW(ignore_unused(map_ptr->AddMapperTile(mapper->Hashes.to_hashed_string(TILE_B), mpos {8, 8}, 0, true).get()));
 
@@ -792,7 +792,7 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
     {
         // Dropping an AnyUnique item out of the selection re-merges it through the per-step driver rather than the
         // whole-map coalescer, a path no other fixture reaches
-        ptr<MapView> selection_map {mapper->GetCurMap().as_ptr()};
+        ptr<MapView> selection_map {mapper->GetCurMap()};
         hstring unique_pid {mapper->Hashes.to_hashed_string(TILE_U)};
 
         auto first_unique {selection_map->AddMapperItem(unique_pid, mpos {4, 12}, nullptr)};
@@ -828,7 +828,7 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
         REQUIRE_FALSE(mapper->SelectedEntities.empty());
 
         size_t before {mapper->SelectedEntities.size()};
-        ptr<ClientEntity> first {mapper->SelectedEntities.front().as_ptr()};
+        ptr<ClientEntity> first {mapper->SelectedEntities.front()};
 
         mapper->SelectRemove(first, false);
         CHECK(mapper->SelectedEntities.size() == before - 1);
@@ -910,7 +910,7 @@ TEST_CASE("MapperPanelControlsRunTheirActions")
 
     auto map {mapper->LoadMapFromText("ControlsMap", "ControlsMap.fomap", MakeMapText(MakeItemBlock(11, TILE_A, 5, 5) + MakeCritterBlock(12, CRITTER_A, 6, 6)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SelectAll();
 
     // The two folded sections of the Controls window hold most of its checkboxes
@@ -1099,7 +1099,7 @@ TEST_CASE("MapperEntityBufferOwnsNestedPropertySnapshots")
 
     auto scene {mapper->LoadMapFromText("BufferSnapshot", "BufferSnapshot.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 5, 5, "Static = False\nLightDistance = 7")))};
     REQUIRE(scene);
-    mapper->ShowMap(scene.as_ptr());
+    mapper->ShowMap(scene);
 
     auto parent {scene->GetItem(ident_t {10})};
     REQUIRE(parent);
@@ -1157,7 +1157,7 @@ TEST_CASE("MapperUndoRedoKeepsNestedSnapshotsAcrossCycles")
 
     auto scene {mapper->LoadMapFromText("UndoRedoSnapshot", "UndoRedoSnapshot.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 5, 5, "Static = False\nLightDistance = 7") + MakeItemBlock(11, SCENERY_A, 14, 14, "Static = False\nLightDistance = 11")))};
     REQUIRE(scene);
-    mapper->ShowMap(scene.as_ptr());
+    mapper->ShowMap(scene);
 
     auto root_a {scene->GetItem(ident_t {10})};
     auto root_b {scene->GetItem(ident_t {11})};
@@ -1361,7 +1361,7 @@ TEST_CASE("MapperEditorOperations")
     auto map {mapper->LoadMapFromText("EditorMap", "EditorMap.fomap", MakeMapText(body))};
     REQUIRE(map);
 
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     REQUIRE(mapper->GetCurMap());
 
     SECTION("PanelModesAndCursorModesSwitch")
@@ -1423,7 +1423,7 @@ TEST_CASE("MapperEditorOperations")
 
     SECTION("MapLifecycleUnloadsCleanly")
     {
-        REQUIRE_NOTHROW(mapper->UnloadMap(map.as_ptr()));
+        REQUIRE_NOTHROW(mapper->UnloadMap(map));
         CHECK_FALSE(mapper->CanUndo());
     }
 }
@@ -1493,11 +1493,11 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
 
     AnimationViewer animation_viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames, &mapper->GameTime};
     ParticleViewer particle_viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
-    ParticleEditorManager particle_editor {mapper.as_ptr()};
+    ParticleEditorManager particle_editor {mapper};
 
     auto preview_map {mapper->LoadMapFromText("PreviewMap", "PreviewMap.fomap", MakeMapText(MakeItemBlock(30, TILE_A, 5, 5)))};
     REQUIRE(preview_map);
-    mapper->ShowMap(preview_map.as_ptr());
+    mapper->ShowMap(preview_map);
 
     REQUIRE_NOTHROW(particle_editor.Initialize());
 
@@ -1614,10 +1614,10 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
     // Switching away from the previewed map and then unloading it must take the placed sprite with it
     auto second_map {mapper->LoadMapFromText("PreviewMapB", "PreviewMapB.fomap", MakeMapText(MakeItemBlock(31, TILE_A, 6, 6)))};
     REQUIRE(second_map);
-    REQUIRE_NOTHROW(particle_editor.OnCurrentMapChanging(second_map.as_ptr()));
-    mapper->ShowMap(second_map.as_ptr());
-    REQUIRE_NOTHROW(particle_editor.OnMapUnloading(preview_map.as_ptr()));
-    mapper->UnloadMap(preview_map.as_ptr());
+    REQUIRE_NOTHROW(particle_editor.OnCurrentMapChanging(second_map));
+    mapper->ShowMap(second_map);
+    REQUIRE_NOTHROW(particle_editor.OnMapUnloading(preview_map));
+    mapper->UnloadMap(preview_map);
 
     // Closing the panel through the layout reset must tear the preview down instead of leaving it placed
     REQUIRE_NOTHROW(particle_editor.ResetLayout());
@@ -1838,7 +1838,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
     string body {MakeItemBlock(10, TILE_A, 5, 5) + MakeItemBlock(11, TILE_B, 7, 7)};
     auto map {mapper->LoadMapFromText("InputMap", "InputMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     REQUIRE(ImGui::GetCurrentContext() == nullptr);
     ImGuiExt::Init();
@@ -1960,7 +1960,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
 
         // Rather than deriving the screen point from a hex, ask the map itself where something is: the
         // press has to land on a hit-testable entity for the drag to become a selection move
-        ptr<MapView> cur_map {mapper->GetCurMap().as_ptr()};
+        ptr<MapView> cur_map {mapper->GetCurMap()};
         cur_map->InstantScrollTo(mpos {5, 5});
         cur_map->RebuildMap();
 
@@ -2027,7 +2027,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
 
         auto dense_map {mapper->LoadMapFromText("DenseMap", "DenseMap.fomap", MakeMapText(dense))};
         REQUIRE(dense_map);
-        mapper->ShowMap(dense_map.as_ptr());
+        mapper->ShowMap(dense_map);
 
         vector<float32_t> zooms {1.0f, 2.0f, 0.5f, 1.0f};
 
@@ -2051,7 +2051,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
         REQUIRE_NOTHROW(mapper->DrawMapperFrame());
         ImGui::Render();
 
-        mapper->UnloadMap(dense_map.as_ptr());
+        mapper->UnloadMap(dense_map);
     }
 
     SECTION("KeyboardHotkeysAreProcessed")
@@ -2153,15 +2153,15 @@ TEST_CASE("MapViewItemHitTestingUsesActiveItemSprites")
 
     nptr<MapView> map {mapper->LoadMapFromText("ItemHitMap", "ItemHitMap.fomap", MakeMapText(MakeItemBlock(10, TILE_A, 8, 8)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
     map_ptr->InstantScrollTo(mpos {8, 8});
     map_ptr->RebuildMap();
 
     span<refcount_ptr<ItemHexView>> items {map_ptr->GetItems()};
     REQUIRE(items.size() == 1);
-    ptr<ItemHexView> item {items.front().as_ptr()};
+    ptr<ItemHexView> item {items.front()};
     REQUIRE(item->IsMapSpriteVisible());
 
     irect32 first_rect {item->GetMapSprite()->GetDrawRect()};
@@ -2247,9 +2247,9 @@ TEST_CASE("MapViewLightingAndViewportOperations")
 
     auto map {mapper->LoadMapFromText("LightMap", "LightMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
 
     for (auto& map_critter : map_ptr->GetCritters()) {
         map_critter->SetLightSource(true);
@@ -2266,7 +2266,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         auto critters {map_ptr->GetCritters()};
         REQUIRE_FALSE(critters.empty());
 
-        ptr<CritterHexView> critter {critters.front().as_ptr()};
+        ptr<CritterHexView> critter {critters.front()};
 
         auto process_frames {[&map_ptr](int32_t count) {
             for (int32_t frame {0}; frame < count; frame++) {
@@ -2311,7 +2311,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         // Moving a light source retraces its fan from the new hex
         for (auto& item : items) {
             if (item->GetLightSource()) {
-                REQUIRE_NOTHROW(map_ptr->MoveItem(item.as_ptr(), mpos {9, 9}));
+                REQUIRE_NOTHROW(map_ptr->MoveItem(item, mpos {9, 9}));
                 break;
             }
         }
@@ -2325,7 +2325,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         REQUIRE_FALSE(critters.empty());
 
         for (auto& cr : critters) {
-            ptr<CritterHexView> cr_ptr {cr.as_ptr()};
+            ptr<CritterHexView> cr_ptr {cr};
 
             REQUIRE_NOTHROW(cr_ptr->RefreshView());
             REQUIRE_NOTHROW(cr_ptr->ChangeDir(mdir {2}));
@@ -2445,7 +2445,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
     auto map {mapper->LoadMapFromText("SaveMap", "SaveMap.fomap", MakeMapText(MakeItemBlock(11, TILE_B, 6, 6)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     SECTION("CanonicalTextPreservesInternalSeparatorsAndOneTerminalNewline")
     {
@@ -2552,7 +2552,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
     SECTION("SavingIntoASubDirectoryWritesTheFile")
     {
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "Generated", "SavedByTest"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "Generated", "SavedByTest"));
         CHECK(std::filesystem::exists(maps_dir / "Generated" / "SavedByTest.fomap"));
         auto saved {fs::read_file((maps_dir / "Generated" / "SavedByTest.fomap").generic_string())};
         REQUIRE(saved);
@@ -2560,7 +2560,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
         CHECK(saved->find("\n\n[$Name/Item]\n") != string::npos);
 
         // Re-saving the same name overwrites in place instead of appending a second container
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "Generated", "SavedByTest"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "Generated", "SavedByTest"));
         CHECK(std::filesystem::exists(maps_dir / "Generated" / "SavedByTest.fomap"));
         CHECK(fs::read_file((maps_dir / "Generated" / "SavedByTest.fomap").generic_string()) == saved);
     }
@@ -2569,7 +2569,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
     {
         // SaveMap falls back to the first source file's directory when the map has no container of its
         // own, which in this fixture is the working directory - so the sandboxed writer is used instead
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "", "SaveMap"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "", "SaveMap"));
         CHECK(std::filesystem::exists(maps_dir / "SaveMap.fomap"));
     }
 
@@ -2610,12 +2610,12 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
         // The engine's only owning reference lives in LoadedMaps, so unloading destroys the view outright. Hold
         // an own reference across it, or the rejection below reads freed memory instead of exercising the guard
-        ptr<MapView> other_view {other.as_ptr()};
+        ptr<MapView> other_view {other};
         refcount_ptr<MapView> unloaded {refcount_ptr<MapView>::from_addref(other_view.get())};
 
         mapper->UnloadMap(other_view);
 
-        CHECK_THROWS(mapper->SaveMapToDir(unloaded.as_ptr(), "Generated", "NotLoaded"));
+        CHECK_THROWS(mapper->SaveMapToDir(unloaded, "Generated", "NotLoaded"));
     }
 }
 
@@ -2669,7 +2669,7 @@ TEST_CASE("MapperConsoleCommands")
     {
         auto map {mapper->LoadMapFromText("ConsoleMap", "ConsoleMap.fomap", MakeMapText(MakeItemBlock(10, TILE_A, 5, 5)))};
         REQUIRE(map);
-        mapper->ShowMap(map.as_ptr());
+        mapper->ShowMap(map);
 
         REQUIRE_NOTHROW(mapper->ParseCommand("@1 2"));
         REQUIRE_NOTHROW(mapper->ParseCommand("@"));
@@ -2695,7 +2695,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
     auto map {mapper->LoadMapFromText("DynamicAuthoring", "DynamicAuthoring.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 8, 8)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     auto item {map->GetItems().front().as_ptr()};
     REQUIRE_FALSE(item->GetStatic());
 
@@ -2748,7 +2748,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
     {
         auto static_map {mapper->LoadMapFromText("StaticAuthoring", "StaticAuthoring.fomap", MakeMapText(MakeItemBlock(20, TILE_A, 12, 12, "DrawFlatten = True")))};
         REQUIRE(static_map);
-        mapper->ShowMap(static_map.as_ptr());
+        mapper->ShowMap(static_map);
         auto static_item {static_map->GetItems().front().as_ptr()};
         CHECK_FALSE(mapper->ApplyEntityPropertyText(static_item, static_item->GetPropertyStatic(), "False"));
         CHECK(static_item->GetStatic());
@@ -2761,7 +2761,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         string body {MakeItemBlock(20, TILE_A, 12, 12) + MakeItemBlock(21, TILE_A, 13, 12, "Static = False")};
         auto mixed_map {mapper->LoadMapFromText("MixedAuthoring", "MixedAuthoring.fomap", MakeMapText(body))};
         REQUIRE(mixed_map);
-        mapper->ShowMap(mixed_map.as_ptr());
+        mapper->ShowMap(mixed_map);
         auto primary {mixed_map->GetItem(ident_t {20})};
         auto sibling {mixed_map->GetItem(ident_t {21})};
         REQUIRE(primary);
@@ -2810,14 +2810,14 @@ TEST_CASE("MapperDynamicItemsNeverCoalesceIntoMesh")
         auto map {mapper->LoadMapFromText("DynamicMerge", "DynamicMerge.fomap", MakeMapText(body))};
         REQUIRE(map);
         CHECK(map->GetItems().size() == 3);
-        CHECK(mapper->MergeItemsToMultihexMeshes(map.as_ptr()) == 0);
+        CHECK(mapper->MergeItemsToMultihexMeshes(map) == 0);
 
         for (const auto& item : map->GetItems()) {
             CHECK(item->GetMultihexMesh().empty());
         }
 
         CHECK_NOTHROW(map->SaveToText("DynamicMergeSaved"));
-        mapper->UnloadMap(map.as_ptr());
+        mapper->UnloadMap(map);
     }
 }
 
@@ -3770,7 +3770,7 @@ TEST_CASE("MapperRotatesSelectedItems")
     string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90") + MakeItemBlock(12, TILE_A, 25, 25) + MakeItemBlock(13, GEOMETRY_A, neighbour_hex.x, neighbour_hex.y, "Dir = 150") + MakeItemBlock(14, GEOMETRY_TILE, 25, 5, "Dir = 90")};
     auto map {mapper->LoadMapFromText("RotateMap", "RotateMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     SetupMapperImGui();
     auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
@@ -3793,11 +3793,11 @@ TEST_CASE("MapperRotatesSelectedItems")
     mapper->SelectAdd(plain);
     REQUIRE(mapper->SelectedEntities.size() == 3);
 
-    size_t undo_depth_before {GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr())};
+    size_t undo_depth_before {GetMapperUndoDepth(mapper, map)};
 
     SECTION("TheHotkeyStepsEveryItemToItsNextAngleWithOneUndo")
     {
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
 
         CHECK(item_a->GetDir() == mdir {90});
         CHECK(item_a->GetSprite()->GetSize() == isize32 {6, 3});
@@ -3812,7 +3812,7 @@ TEST_CASE("MapperRotatesSelectedItems")
         CHECK(plain->GetDir() == mdir {});
         CHECK(mapper->IsMapDirty(map));
 
-        REQUIRE(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before + 1);
+        REQUIRE(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
         REQUIRE(mapper->ExecuteUndo());
 
         CHECK(item_a->GetDir() == mdir {30});
@@ -3823,7 +3823,7 @@ TEST_CASE("MapperRotatesSelectedItems")
         CHECK(item_b->GetSprite()->GetSize() == isize32 {6, 3});
         CHECK(item_b->GetSpriteOffset() == ipos32 {5, 3});
         CHECK(GetItemFootprintEntries(item_b) == vector<mpos> {east_of_b});
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
 
         REQUIRE(mapper->ExecuteRedo());
 
@@ -3886,7 +3886,7 @@ TEST_CASE("MapperRotatesSelectedItems")
         CHECK(item_b->GetDir() == mdir {30});
         CHECK(item_b->GetSprite()->GetSize() == isize32 {4, 2});
         CHECK(GetItemFootprintEntries(item_b).empty());
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before + 1);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
 
         mapper->HandleRotateItemsHotkey(false);
 
@@ -3914,7 +3914,7 @@ TEST_CASE("MapperRotatesSelectedItems")
         mapper->HandleRotateItemsHotkey(false);
 
         CHECK(plain->GetDir() == mdir {});
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
         CHECK_FALSE(mapper->IsMapDirty(map));
     }
 
@@ -3929,11 +3929,11 @@ TEST_CASE("MapperRotatesSelectedItems")
 
         CHECK_FALSE(mapper->CanRotateItems());
 
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
         mapper->RotateSelectedItems(1);
 
         CHECK(tile->GetDir() == mdir {90});
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
         CHECK_FALSE(mapper->IsMapDirty(map));
 
         // A tile in the selection does not stop the standing items beside it
@@ -3941,21 +3941,21 @@ TEST_CASE("MapperRotatesSelectedItems")
 
         CHECK(mapper->CanRotateItems());
 
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
 
         CHECK(item_a->GetDir() == mdir {90});
         CHECK(tile->GetDir() == mdir {90});
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before + 1);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
     }
 
     SECTION("TypingTextBlocksTheHotkey")
     {
         ImGui::GetIO().WantTextInput = true;
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
 
         CHECK(item_a->GetDir() == mdir {30});
         CHECK(item_b->GetDir() == mdir {90});
-        CHECK(GetMapperUndoDepth(mapper.as_ptr(), map.as_ptr()) == undo_depth_before);
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
     }
 }
 
@@ -3969,7 +3969,7 @@ TEST_CASE("MapperEditRefreshesDirAndPicMap")
 
     auto map {mapper->LoadMapFromText("EditMap", "EditMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30")))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
     mpos south_east {StepMapperHex(map->GetSize(), item->GetHex(), hdir::SouthEast)};
@@ -4037,7 +4037,7 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
 
     auto map {mapper->LoadMapFromText("PlaceMap", "PlaceMap.fomap", MakeMapText(""))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
     map->InstantScrollTo(mpos {12, 12});
     map->RebuildMap();
@@ -4087,7 +4087,7 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
     auto find_item_on {[&](hstring proto_id, mpos hex) -> nptr<ItemHexView> {
         for (auto& item : map->GetItems()) {
             if (item->GetProtoId() == proto_id && item->GetHex() == hex) {
-                return item.as_ptr();
+                return item;
             }
         }
 
@@ -4098,14 +4098,14 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
     pick_proto(geometry_a);
     REQUIRE(mapper->CanRotateItems());
 
-    PressMapperKey(mapper.as_ptr(), KeyCode::R);
-    ClickMapperMouse(mapper.as_ptr(), screen_pos_of(first_hex));
+    PressMapperKey(mapper, KeyCode::R);
+    ClickMapperMouse(mapper, screen_pos_of(first_hex));
 
     auto placed {find_item_on(geometry_a, first_hex)};
     REQUIRE(placed);
     CHECK(placed->GetDir() == mdir {90});
     CHECK(placed->GetSprite()->GetSize() == isize32 {6, 3});
-    CHECK(GetItemFootprintEntries(placed.as_ptr()) == vector<mpos> {StepMapperHex(map->GetSize(), first_hex, hdir::East)});
+    CHECK(GetItemFootprintEntries(placed) == vector<mpos> {StepMapperHex(map->GetSize(), first_hex, hdir::East)});
     CHECK(mapper->CurMode == MapperEngine::CUR_MODE_DEFAULT);
     CHECK(mapper->IsMapDirty(map));
 
@@ -4131,20 +4131,20 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
 
         // Picking the same prototype again forgets the direction chosen before
         pick_proto(geometry_a);
-        ClickMapperMouse(mapper.as_ptr(), screen_pos_of(second_hex));
+        ClickMapperMouse(mapper, screen_pos_of(second_hex));
         REQUIRE(find_item_on(geometry_a, second_hex));
         CHECK(find_item_on(geometry_a, second_hex)->GetDir() == mdir {});
 
         // Choosing another prototype and coming back starts over too
         pick_proto(geometry_a);
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
         CHECK(mapper->PlaceItemDir == mdir {90});
         pick_proto(tile_a);
         pick_proto(geometry_a);
         CHECK(mapper->PlaceItemDir == mdir {});
 
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
-        ClickMapperMouse(mapper.as_ptr(), screen_pos_of(third_hex));
+        PressMapperKey(mapper, KeyCode::R);
+        ClickMapperMouse(mapper, screen_pos_of(third_hex));
         REQUIRE(find_item_on(geometry_a, third_hex));
         CHECK(find_item_on(geometry_a, third_hex)->GetDir() == mdir {90});
     }
@@ -4155,7 +4155,7 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
 
         CHECK_FALSE(mapper->CanRotateItems());
 
-        PressMapperKey(mapper.as_ptr(), KeyCode::R);
+        PressMapperKey(mapper, KeyCode::R);
 
         CHECK(mapper->PlaceItemDir == mdir {});
     }
@@ -4172,7 +4172,7 @@ TEST_CASE("MapperRotateButtonMatchesHotkey")
     string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90") + MakeItemBlock(12, GEOMETRY_TILE, 25, 5, "Dir = 30")};
     auto map {mapper->LoadMapFromText("ButtonMap", "ButtonMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     SetupMapperImGui();
     auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
@@ -4250,7 +4250,7 @@ TEST_CASE("MapperRotateButtonMatchesHotkey")
         REQUIRE(controls);
 
         ImGuiContext& context {*ImGui::GetCurrentContext()};
-        ImGuiID button_id {ImGuiTestHarness::GetItemId(controls.as_ptr(), "Rotate")};
+        ImGuiID button_id {ImGuiTestHarness::GetItemId(controls, "Rotate")};
         float32_t button_x {controls->Pos.x + 24.0f};
         bool hovered {false};
 
@@ -4307,11 +4307,11 @@ TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
     {
         auto joined {load_pair("90", "90", hdir::East, 2)};
         REQUIRE(joined);
-        CHECK(CountItemsOfProto(joined.as_ptr(), geometry_a) == 1);
+        CHECK(CountItemsOfProto(joined, geometry_a) == 1);
 
         auto apart {load_pair("30", "30", hdir::East, 2)};
         REQUIRE(apart);
-        CHECK(CountItemsOfProto(apart.as_ptr(), geometry_a) == 2);
+        CHECK(CountItemsOfProto(apart, geometry_a) == 2);
     }
 
     SECTION("TheFootprintLinesJoinItemsWhoseOriginsAreNotAdjacent")
@@ -4365,36 +4365,36 @@ TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
 
         auto joined {load_bent("210")};
         REQUIRE(joined);
-        CHECK(CountItemsOfProto(joined.as_ptr(), bent) == 1);
+        CHECK(CountItemsOfProto(joined, bent) == 1);
 
         // The single-hex angle leaves the same two origins unconnected
         auto apart {load_bent("30")};
         REQUIRE(apart);
-        CHECK(CountItemsOfProto(apart.as_ptr(), bent) == 2);
+        CHECK(CountItemsOfProto(apart, bent) == 2);
     }
 
     SECTION("ItemsWithDifferentDirsAreNotMerged")
     {
         auto same_dir {load_pair("90", "90", hdir::East, 1)};
         REQUIRE(same_dir);
-        CHECK(CountItemsOfProto(same_dir.as_ptr(), geometry_a) == 1);
+        CHECK(CountItemsOfProto(same_dir, geometry_a) == 1);
 
         // A clean item matches its prototype, yet it must not join a neighbour that faces another way
         auto clean_neighbour {load_pair("90", "0", hdir::East, 1)};
         REQUIRE(clean_neighbour);
-        CHECK(CountItemsOfProto(clean_neighbour.as_ptr(), geometry_a) == 2);
+        CHECK(CountItemsOfProto(clean_neighbour, geometry_a) == 2);
 
         auto other_dir {load_pair("90", "150", hdir::East, 1)};
         REQUIRE(other_dir);
-        CHECK(CountItemsOfProto(other_dir.as_ptr(), geometry_a) == 2);
+        CHECK(CountItemsOfProto(other_dir, geometry_a) == 2);
     }
 
     SECTION("ClickingAFootprintHexSelectsTheItem")
     {
         auto map {load_pair("90", "90", hdir::East, 2)};
         REQUIRE(map);
-        mapper->ShowMap(map.as_ptr());
-        REQUIRE(CountItemsOfProto(map.as_ptr(), geometry_a) == 1);
+        mapper->ShowMap(map);
+        REQUIRE(CountItemsOfProto(map, geometry_a) == 1);
 
         SetupMapperImGui();
         auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
@@ -4403,7 +4403,7 @@ TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
 
         for (auto& item : map->GetItems()) {
             if (item->GetProtoId() == geometry_a) {
-                merged = item.as_ptr();
+                merged = item;
             }
         }
 
@@ -4415,7 +4415,7 @@ TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
         mpos mesh_line_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 3)};
         mpos mesh_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 2)};
 
-        mapper->SelectAdd(merged.as_ptr(), mesh_line_hex);
+        mapper->SelectAdd(merged, mesh_line_hex);
 
         REQUIRE(mapper->SelectedEntities.size() == 1);
         auto selected {mapper->SelectedEntities.front().dyn_cast<ItemHexView>()};
@@ -4447,7 +4447,7 @@ static auto GetItemStripSprites(ptr<ItemHexView> item) -> vector<ptr<const MapSp
     if (auto extras {item->GetExtraMapSprites()}) {
         for (auto&& [sprite, valid] : *extras) {
             if (valid) {
-                sprites.emplace_back(sprite.as_ptr());
+                sprites.emplace_back(sprite);
             }
         }
     }
@@ -4484,7 +4484,7 @@ TEST_CASE("MapperClickOnAStripSelectsTheItemAtItsOrigin")
     auto show {[&](string_view body) {
         auto map {mapper->LoadMapFromText("StripClickMap", "StripClickMap.fomap", MakeMapText(body))};
         REQUIRE(map);
-        mapper->ShowMap(map.as_ptr());
+        mapper->ShowMap(map);
         map->InstantScrollTo(origin);
         map->RebuildMap();
         return map;
@@ -4528,14 +4528,14 @@ TEST_CASE("MapperClickOnAStripSelectsTheItemAtItsOrigin")
 
         for (auto& item : map->GetItems()) {
             if (item->GetProtoId() == bench_proto) {
-                found_holder = item.as_ptr();
+                found_holder = item;
             }
         }
 
         REQUIRE(map->GetItems().size() == 1);
         REQUIRE(found_holder);
 
-        ptr<ItemHexView> holder {found_holder.as_ptr()};
+        ptr<ItemHexView> holder {found_holder};
         REQUIRE(holder->IsNonEmptyMultihexMesh());
         REQUIRE(holder->GetHex() == origin);
         REQUIRE(holder->GetMultihexMesh() == vector<mpos> {east});
@@ -4569,7 +4569,7 @@ TEST_CASE("MapperRotationRedrawsTheStrips")
     mpos origin {10, 10};
     auto map {mapper->LoadMapFromText("StripRotateMap", "StripRotateMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0")))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     map->InstantScrollTo(origin);
 
     SetupMapperImGui();
@@ -4664,7 +4664,7 @@ TEST_CASE("MapperRotateHandlesReentrantDirPostSetters")
         CHECK(held_map->IsDestroyed());
         CHECK_FALSE(mapper->GetCurMap());
         CHECK_FALSE(mapper->IsMapDirty(held_map));
-        CHECK_FALSE(mapper->GetUndoContext(nptr<MapView> {held_map.as_ptr()}, false));
+        CHECK_FALSE(mapper->GetUndoContext(nptr<MapView> {held_map}, false));
     }
 
     SECTION("SwitchingTheMapStopsTheRotationAndKeepsTheUndoWithTheOriginalMap")
@@ -4751,7 +4751,7 @@ TEST_CASE("MapperGeometryOverlayBuildsLayers")
     string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 0, 0, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20) + MakeItemBlock(13, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(14, GEOMETRY_BENCH_TILE, 16, 16, "Dir = 0") + MakeItemBlock(15, GEOMETRY_BENCH_FLAT, 20, 12, "Dir = 0") + MakeItemBlock(16, GEOMETRY_BENCH, 12, 8, "Dir = 0\nElevation = 100")};
     auto map {mapper->LoadMapFromText("OverlayMap", "OverlayMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> corner {map->GetItem(ident_t {11}).as_ptr()};
@@ -5095,7 +5095,7 @@ TEST_CASE("MapperExplodedStripsAreDrawnShiftedByTheirIndex")
     mpos origin {10, 10};
     auto map {mapper->LoadMapFromText("ExplodedMap", "ExplodedMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0")))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     map->InstantScrollTo(origin);
 
     SetupMapperImGui();
@@ -5193,7 +5193,7 @@ TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
     string body {MakeItemBlock(10, GEOMETRY_YAWED, 8, 8, "Dir = 0")};
     auto map {mapper->LoadMapFromText("YawMap", "YawMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> yawed {map->GetItem(ident_t {10}).as_ptr()};
     auto geometry {mapper->GetSpriteGeometry(yawed->GetPicMap())};
@@ -5303,7 +5303,7 @@ TEST_CASE("MapperGeometryWarnings")
     string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 12, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 16, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 8) + MakeItemBlock(14, GEOMETRY_BENCH, 24, 8, "Dir = 0\nElevation = 100")};
     auto map {mapper->LoadMapFromText("WarningMap", "WarningMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
@@ -5388,7 +5388,7 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
     string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, TILE_A, 9, 9)};
     auto map {mapper->LoadMapFromText("InfoMap", "InfoMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> plain {map->GetItem(ident_t {11}).as_ptr()};
@@ -5423,7 +5423,7 @@ TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
     string yawed_body {MakeItemBlock(10, GEOMETRY_YAWED, 5, 5, "Dir = 0")};
     auto yawed_map {mapper->LoadMapFromText("InfoYawMap", "InfoYawMap.fomap", MakeMapText(yawed_body))};
     REQUIRE(yawed_map);
-    mapper->ShowMap(yawed_map.as_ptr());
+    mapper->ShowMap(yawed_map);
 
     ptr<ItemHexView> yawed {yawed_map->GetItem(ident_t {10}).as_ptr()};
 
@@ -5600,7 +5600,7 @@ TEST_CASE("SpriteGeometryOverlayBuildProtoAppliesThePrototypeRules")
     string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20)};
     auto map {mapper->LoadMapFromText("ProtoOverlayMap", "ProtoOverlayMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
@@ -5686,7 +5686,7 @@ TEST_CASE("SpriteGeometryOverlayDescribesAPrototype")
     string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 20)};
     auto map {mapper->LoadMapFromText("ProtoInfoMap", "ProtoInfoMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> bench {map->GetItem(ident_t {11}).as_ptr()};
@@ -5981,7 +5981,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
     string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 60") + MakeItemBlock(11, GEOMETRY_A, 16, 16, "Dir = 90") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 20, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 24, 24) + MakeItemBlock(14, GEOMETRY_BENCH_FLAT, 8, 20, "Dir = 60") + MakeItemBlock(15, GEOMETRY_BENCH_OVERRIDE, 12, 12, "Dir = 90")};
     auto map {mapper->LoadMapFromText("PanelsMap", "PanelsMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     SetupMapperImGui();
     auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
@@ -6032,7 +6032,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
             auto menu_window {ImGuiTestHarness::FindWindow("View###Menu_00")};
             REQUIRE(menu_window);
             ImGui::ClearActiveID();
-            ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window.as_ptr(), label));
+            ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window, label));
             draw_text(draw_menu);
 
             CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
@@ -6203,7 +6203,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         auto menu_window {ImGuiTestHarness::FindWindow("Windows###Menu_00")};
         REQUIRE(menu_window);
         ImGui::ClearActiveID();
-        ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window.as_ptr(), "Geometry viewer"));
+        ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window, "Geometry viewer"));
         draw_text(draw_menu);
 
         CHECK(mapper->GeoViewer->IsVisible());
@@ -6433,7 +6433,7 @@ TEST_CASE("MapperGeometryWarningsSummarizeBulkSelection")
     string body {MakeItemBlock(10, GEOMETRY_OVERSIZED, 8, 8, "Dir = 30") + MakeItemBlock(11, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(12, GEOMETRY_BENCH, 16, 8, "Dir = 0")};
     auto map {mapper->LoadMapFromText("BulkMap", "BulkMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     ptr<ItemHexView> first {map->GetItem(ident_t {10}).as_ptr()};
     ptr<ItemHexView> second {map->GetItem(ident_t {11}).as_ptr()};

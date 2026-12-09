@@ -498,7 +498,7 @@ TEST_CASE("MapViewGeometryItemDrawsStrips")
             if (auto extras {item->GetExtraMapSprites()}) {
                 for (auto&& [sprite, valid] : *extras) {
                     if (valid) {
-                        sprites.emplace_back(sprite.as_ptr());
+                        sprites.emplace_back(sprite);
                     }
                 }
             }
@@ -797,7 +797,7 @@ TEST_CASE("MapViewMultihexSpriteVisibilityFixture")
     ipos32 anchor_offset {1234, -5678};
     float32_t anchor_depth {64.0f};
     CHECK(Client_Item_GetSpriteMapAnchor(wall, contact, local_anchor, anchor_offset, anchor_depth));
-    optional<pair<ipos32, float32_t>> expected_anchor {client->SprMngr.GetMapSpritePointAnchor(contact_sprite.as_ptr(), local_anchor)};
+    optional<pair<ipos32, float32_t>> expected_anchor {client->SprMngr.GetMapSpritePointAnchor(contact_sprite, local_anchor)};
     REQUIRE(expected_anchor.has_value());
     CHECK(anchor_offset == expected_anchor->first);
     CHECK(is_float_equal(anchor_depth, expected_anchor->second));

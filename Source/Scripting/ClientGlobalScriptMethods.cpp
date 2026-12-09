@@ -288,7 +288,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
         throw ScriptException("Critter/Item not on map");
     }
 
-    auto contacts {MeasureCritterToFootprint(hex_cr.as_ptr(), hex_item->GetFootprintHexes())};
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
 
     crHex = contacts.First;
     itemHex = contacts.Second;
@@ -312,7 +312,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
         throw ScriptException("Item/Critter not on map");
     }
 
-    auto contacts {MeasureCritterToFootprint(hex_cr.as_ptr(), hex_item->GetFootprintHexes())};
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
 
     crHex = contacts.First;
     itemHex = contacts.Second;
@@ -333,7 +333,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
 
     ValidateContactHex(hex_cr->GetMap(), hex);
 
-    auto contacts {MeasureCritterToHex(hex_cr.as_ptr(), hex)};
+    auto contacts {MeasureCritterToHex(hex_cr, hex)};
 
     crHex = contacts.First;
     targetHex = contacts.Second;
@@ -423,7 +423,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
         throw ScriptException("Critter not on map");
     }
 
-    return MeasureCritterToHex(hex_cr.as_ptr(), hex).Distance;
+    return MeasureCritterToHex(hex_cr, hex).Distance;
 }
 
 // Returns center-to-edge hex distance from a hex to an on-map critter after subtracting its multihex radius; throws when the critter is off map

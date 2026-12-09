@@ -1749,8 +1749,8 @@ TEST_CASE("ServerMapGetItemFootprintHexes")
     {
         auto static_item {static_instance->GetStaticItem(ident_t {41})};
         REQUIRE(static_item);
-        CHECK(Server_Map_GetStaticItemFootprintHexes(static_instance, static_item.as_ptr()) == vector<mpos> {origin, south_east});
-        CHECK_THROWS_AS(Server_Map_GetStaticItemFootprintHexes(map, static_item.as_ptr()), ScriptException);
+        CHECK(Server_Map_GetStaticItemFootprintHexes(static_instance, static_item) == vector<mpos> {origin, south_east});
+        CHECK_THROWS_AS(Server_Map_GetStaticItemFootprintHexes(map, static_item), ScriptException);
     }
 
     SECTION("SpriteAnglesAndResolution")

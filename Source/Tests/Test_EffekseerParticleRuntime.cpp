@@ -366,7 +366,7 @@ EffekseerRuntimeTestRig::EffekseerRuntimeTestRig(string_view effect_path, vector
     _effectPath {effect_path},
     _resources {MakeEffekseerRuntimeTestResources(effect_path, std::move(effect_data), dependencies)},
     _render {safe_alloc::make_unique<CapturingAppRender>(&_settings)},
-    _effectManager {safe_alloc::make_unique<EffectManager>(&_settings, &_resources, _render.as_ptr())},
+    _effectManager {safe_alloc::make_unique<EffectManager>(&_settings, &_resources, _render)},
     _texture {_render->CreateTexture({8, 8}, true, false)},
     _sceneBackground {_render->CreateTexture({16, 16}, true, false)},
     _provideTexture {provide_texture},
