@@ -4743,7 +4743,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
     auto connection {player->GetConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
-    auto controlled_cr {player->GetControlledCritter().try_hold_ref()};
+    refcount_nptr<Critter> controlled_cr {player->GetControlledCritter().try_hold_ref()};
 
     auto data_size {in_buf->Read<uint32_t>()};
 

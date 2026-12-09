@@ -27,6 +27,24 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-09
 
+### Changed
+
+- The `glob` dependency of `BuildTools/angelscript-debugger` is bumped (Dependabot #262). That update was merged as its own commit without a version step, so the master publication check (`master must increment minor by one`) failed on it; this step carries the increment.
+
+### Fixed
+
+- `Validate documentation` failed on the model-format test after the `Seat`, `SeatIk`, `IkChain` and `SteerBone` descriptions were added: it still pinned 33 token groups and 60 parser tokens. It now expects 37 and 64.
+- The native layout check rejected a three-line comment in `Source/Tests/Test_PathFinding.cpp`; it is shortened to the two-line limit.
+- The native safety audits stopped on the mounted-rider step: `exception-safety --require-classified` found 31 unclassified or changed bodies and the smart-pointer audit a `.get()` comparison of two wrappers in `ModelInstance::UnmountModel`. The baseline rows are re-derived for the mount, IK, steering and path-price functions, and the comparison uses the wrappers directly.
+- The smart-pointer audit rejected `ServerEngine::Process_Property()` after the property write authorization step: `target_cr = controlled_cr` read as a raw-pointer assignment to a `refcount_nptr` because `controlled_cr` was declared with `auto`. The local now spells out `refcount_nptr<Critter>`, and the exception-safety baseline row of `Process_Property` carries the new body hash at the same `Basic` level.
+- `test_docs_api.py` and `test_docs_description_translations.py` pinned the API symbol and generated-description counts (2690 explicit contract symbols, 5475 entries); the pre-login session limits of the previous step bring them to 2692 and 5477, and the CMake option of the persistent critter position step raises the description inventory to 5478 (88 CMake entries) and `test_docs_cmake.py` to 65 options.
+
+### Migration
+
+- Only unit tests, audit baselines and a developer-tool dependency change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.208-dev - 2026-12-09
+
 ### Fixed
 
 - `Process_Property()` wrote a client property into a critter, item, map or location that the player job did not cover: the job holds only the player and its controlled critter, so a write to another critter, an item, the map or the location raced the worker that owned it. The handler now syncs the player with the target and the map and location the target belongs to, then rechecks the claimed relationship before it writes; a target that changed in between is a logged, ignored stale update.
