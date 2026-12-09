@@ -807,6 +807,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)
 
+<a id="symbol-setting-common-render-particlewindresponses-66872ecf60"></a>
+- [`symbol-setting-common-render-particlewindresponses-66872ecf60`](../../en/reference/script-api/settings.md#symbol-setting-common-render-particlewindresponses-66872ecf60)
+
 <a id="symbol-setting-common-render-recreateclientonerror-2b0f01ba11"></a>
 - [`symbol-setting-common-render-recreateclientonerror-2b0f01ba11`](../../en/reference/script-api/settings.md#symbol-setting-common-render-recreateclientonerror-2b0f01ba11)
 

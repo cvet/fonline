@@ -1751,6 +1751,7 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
 
     // Update world matrix, only for root
     if (!_parent) {
+        _poseScale = scale;
         _parentMatrix = MakeRootTransformation(pos, scale, _directSceneDraw);
 
         // Direct poses omit the atlas pivot, supersample and camera tilt. Keep their conversion with the pose:
@@ -2002,6 +2003,10 @@ void ModelInstance::UpdateModelParticle(ModelParticleSystem& model_particle, tim
     const mat44& bone_world_matrix {model_particle.Owner->GetWorldMatrix(model_particle.JointIndex)};
     vec3 view_offset {root->_directSceneDraw ? vec3 {} : root->_moveOffset};
     float32_t rotation {model_particle.Id == 0 ? model_particle.Rot : model_particle.Rot + _lookDirAngle};
+
+    // Particles drift in the root's posed space: atlas poses carry the camera tilt, both carry the root scale
+    mat44 wind_scale {glm::scale(mat44 {1.0f}, vec3 {root->_poseScale, root->_poseScale, root->_poseScale})};
+    model_particle.Particle->SetWindTransform(root->_directSceneDraw ? wind_scale : root->_matRot * wind_scale);
 
     // The bone transform already includes camera tilt; applying it again makes frame sizing chase a growing box
     model_particle.Particle->Setup(proj, bone_world_matrix, model_particle.Move, rotation, view_offset, true);

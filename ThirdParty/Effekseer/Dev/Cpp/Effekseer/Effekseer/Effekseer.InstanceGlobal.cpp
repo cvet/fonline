@@ -154,6 +154,18 @@ void InstanceGlobal::SetTargetLocation(const Vector3D& location)
 	targetLocation_ = location;
 }
 
+// (FOnline Patch)
+const SIMD::Vec3f& InstanceGlobal::GetExternalVelocity() const
+{
+	return externalVelocity_;
+}
+
+// (FOnline Patch)
+void InstanceGlobal::SetExternalVelocity(const Vector3D& velocity)
+{
+	externalVelocity_ = velocity;
+}
+
 //----------------------------------------------------------------------------------
 //
 //----------------------------------------------------------------------------------

@@ -630,6 +630,13 @@ public:
 
 	/**
 		@brief
+		\~English (FOnline Patch) Specify a global-space velocity per frame, such as wind. Every update adds it to the
+		global offset of particles whose translation is not always bound to their parent
+	*/
+	virtual void SetExternalVelocity(Handle handle, const Vector3D& velocity) = 0;
+
+	/**
+		@brief
 		\~English get a dynamic parameter, which changes effect parameters dynamically while playing
 		\~Japanese 再生中にエフェクトのパラメーターを変更する動的パラメーターを取得する。
 	*/
