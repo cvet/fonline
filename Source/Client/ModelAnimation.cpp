@@ -14,6 +14,7 @@ FO_GCC_IGNORE_WARNINGS_PUSH("-Wignored-attributes")
 
 #include "ozz/animation/runtime/animation.h"
 #include "ozz/animation/runtime/blending_job.h"
+#include "ozz/animation/runtime/ik_two_bone_job.h"
 #include "ozz/animation/runtime/local_to_model_job.h"
 #include "ozz/animation/runtime/sampling_job.h"
 #include "ozz/animation/runtime/skeleton.h"
@@ -22,6 +23,7 @@ FO_GCC_IGNORE_WARNINGS_PUSH("-Wignored-attributes")
 #include "ozz/base/io/archive.h"
 #include "ozz/base/io/stream.h"
 #include "ozz/base/maths/simd_math.h"
+#include "ozz/base/maths/simd_quaternion.h"
 #include "ozz/base/maths/soa_transform.h"
 #include "ozz/base/maths/transform.h"
 #include "ozz/base/span.h"
@@ -58,16 +60,16 @@ auto ScaleModelAnimationTime(timespan time, float64_t factor) -> timespan
     return timespan {iround<int64_t>(numeric_cast<float64_t>(time.nanoseconds()) * factor)};
 }
 
-auto IsModelAnimationCallbackReached(timespan previous, timespan current, timespan duration, float32_t normalized_time, bool looping) -> bool
+auto IsModelAnimationTimeReached(timespan previous, timespan current, timespan duration, timespan time, bool looping) -> bool
 {
-    FO_VERIFY_AND_THROW(duration > timespan::zero && std::isfinite(normalized_time) && normalized_time >= 0.0f && normalized_time <= 1.0f, "Animation callback phase or duration is invalid");
+    FO_VERIFY_AND_THROW(duration > timespan::zero && time >= timespan::zero && time <= duration, "Animation event time or duration is invalid", time, duration);
 
     if (current <= previous) {
         return false;
     }
 
     int64_t cycle {duration.nanoseconds()};
-    int64_t phase {normalized_time == 1.0f ? cycle : normalized_time == 0.0f ? 0 : iround<int64_t>(numeric_cast<float64_t>(normalized_time) * numeric_cast<float64_t>(cycle))};
+    int64_t phase {time.nanoseconds()};
 
     if (!looping) {
         return previous.nanoseconds() < phase && current.nanoseconds() >= phase;
@@ -103,15 +105,20 @@ auto ModelAnimationController::Copy() const -> ModelAnimationController
     return clone;
 }
 
-auto ModelAnimationController::RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones) -> int32_t
+auto ModelAnimationController::RegisterAnimation(uint32_t clip_index, timespan duration, bool reversed, unordered_set<hstring> bound_bones, vector<ModelAnimationPlaybackEvent> events) -> int32_t
 {
     FO_VERIFY_AND_THROW(_animationBindings, "Animation controller has no tracks");
     FO_VERIFY_AND_THROW(clip_index <= numeric_cast<uint32_t>(std::numeric_limits<int32_t>::max()), "Animation clip index exceeds controller range", clip_index);
     FO_VERIFY_AND_THROW(duration > timespan::zero, "Animation duration is invalid", duration);
     FO_VERIFY_AND_THROW(_animationBindings->size() < numeric_cast<size_t>(std::numeric_limits<int32_t>::max()), "Animation controller table is full", _animationBindings->size());
 
+    for (size_t i {0}; i < events.size(); i++) {
+        FO_VERIFY_AND_THROW(events[i].Name && events[i].Time >= timespan::zero && events[i].Time <= duration, "Animation event is outside its animation", clip_index, i, events[i].Name, events[i].Time, duration);
+        FO_VERIFY_AND_THROW(i == 0 || events[i - 1].Time <= events[i].Time, "Animation events are not in playback order", clip_index, i, events[i].Name);
+    }
+
     int32_t animation_index {numeric_cast<int32_t>(_animationBindings->size())};
-    _animationBindings->emplace_back(AnimationBinding {.ClipIndex = clip_index, .Duration = duration, .Reversed = reversed, .BoundBones = std::move(bound_bones)});
+    _animationBindings->emplace_back(AnimationBinding {.ClipIndex = clip_index, .Duration = duration, .Reversed = reversed, .BoundBones = std::move(bound_bones), .Events = std::move(events)});
     return animation_index;
 }
 
@@ -122,6 +129,23 @@ auto ModelAnimationController::GetAnimDuration(int32_t index) const -> timespan
     FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
 
     return (*_animationBindings)[index].Duration;
+}
+
+auto ModelAnimationController::GetAnimEvents(int32_t index) const -> const_span<ModelAnimationPlaybackEvent>
+{
+    FO_VERIFY_AND_THROW(_animationBindings, "Animation controller has no tracks");
+    FO_VERIFY_AND_THROW(index >= 0, "Index is negative", index);
+    FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
+
+    return (*_animationBindings)[index].Events;
+}
+
+auto ModelAnimationController::GetTrackAnimation(int32_t track) const -> int32_t
+{
+    FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
+    FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
+
+    return _tracks[track].AnimationIndex;
 }
 
 auto ModelAnimationController::GetTrackEnable(int32_t track) const -> bool
@@ -547,13 +571,14 @@ static void SelectModelAnimationRuntimeMovementPose(const array<ModelAnimationRu
 class ModelAnimationRuntimeClip::Impl final
 {
 public:
-    Impl(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap) :
+    Impl(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap, vector<ModelAnimationEvent> events) :
         SourceFile {std::move(source_file)},
         ClipName {std::move(clip_name)},
         SourceSignature {source_signature},
         Duration {animation.duration()},
         Animation {std::move(animation)},
-        JointRemap {std::move(joint_remap)}
+        JointRemap {std::move(joint_remap)},
+        Events {std::move(events)}
     {
     }
 
@@ -563,6 +588,7 @@ public:
     float32_t Duration {};
     ozz::animation::Animation Animation {};
     ModelAnimationJointRemap JointRemap {};
+    vector<ModelAnimationEvent> Events {};
 };
 
 class ModelAnimationRuntimeRig::Impl final
@@ -595,7 +621,7 @@ public:
 class ModelAnimationRuntimeAccess final
 {
 public:
-    static auto CreateClip(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap) -> ModelAnimationRuntimeClip { return ModelAnimationRuntimeClip {safe_alloc::make_unique<ModelAnimationRuntimeClip::Impl>(std::move(source_file), std::move(clip_name), source_signature, std::move(animation), std::move(joint_remap))}; }
+    static auto CreateClip(string source_file, string clip_name, uint64_t source_signature, ozz::animation::Animation animation, ModelAnimationJointRemap joint_remap, vector<ModelAnimationEvent> events) -> ModelAnimationRuntimeClip { return ModelAnimationRuntimeClip {safe_alloc::make_unique<ModelAnimationRuntimeClip::Impl>(std::move(source_file), std::move(clip_name), source_signature, std::move(animation), std::move(joint_remap), std::move(events))}; }
 
     static auto CreateRig(uint64_t rig_signature, uint64_t cache_signature, ozz::animation::Skeleton skeleton, ModelAnimationJointRemap base_joint_remap, vector<ModelAnimationRuntimeClip> clips, vector<ModelAnimationRigBinding> bindings) -> unique_ptr<ModelAnimationRuntimeRig>
     {
@@ -642,6 +668,7 @@ private:
     ozz::vector<ozz::math::SimdFloat4> _jointWeights0 {};
     ozz::vector<ozz::math::SimdFloat4> _jointWeights1 {};
     ozz::vector<ozz::math::Float4x4> _modelMatrices {};
+    ozz::math::Float4x4 _rootMatrix {ozz::math::Float4x4::identity()};
     vector<mat44> _worldMatrices {};
 };
 
@@ -761,6 +788,11 @@ auto ModelAnimationRuntimeClip::GetDuration() const noexcept -> float32_t
 auto ModelAnimationRuntimeClip::GetJointPresence() const noexcept -> const_span<uint8_t>
 {
     return _impl->JointRemap.CanonicalJointPresent;
+}
+
+auto ModelAnimationRuntimeClip::GetEvents() const noexcept -> const_span<ModelAnimationEvent>
+{
+    return _impl->Events;
 }
 
 ModelAnimationRuntimeRig::ModelAnimationRuntimeRig(unique_ptr<Impl> impl) :
@@ -900,10 +932,10 @@ void ModelAnimationRuntimePose::BuildModelMatrices(const mat44& root_matrix)
 {
     ValidateModelAnimationRuntimeMatrix(root_matrix, "root matrix");
 
-    ozz::math::Float4x4 ozz_root_matrix {ConvertModelAnimationRuntimeMatrix(root_matrix)};
+    _impl->_rootMatrix = ConvertModelAnimationRuntimeMatrix(root_matrix);
     ozz::animation::LocalToModelJob local_to_model_job {};
     local_to_model_job.skeleton = &ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig);
-    local_to_model_job.root = &ozz_root_matrix;
+    local_to_model_job.root = &_impl->_rootMatrix;
     local_to_model_job.input = ozz::make_span(_impl->_finalLocals);
     local_to_model_job.output = ozz::make_span(_impl->_modelMatrices);
     bool local_to_model_done {local_to_model_job.Run()};
@@ -940,6 +972,111 @@ void ModelAnimationRuntimePose::Evaluate(const array<TrackInput, 2>& body_tracks
     SelectModelAnimationRuntimeMovementPose(resolved_movement, joint_count, ozz::make_span(_impl->_bodyLocals), ozz::make_span(_impl->_movementLocals), ozz::make_span(_impl->_jointWeights0), ozz::make_span(_impl->_jointWeights1), ozz::make_span(_impl->_finalLocals));
     ApplyModelAnimationRuntimeProceduralRotations(procedural_rotations, ozz::make_span(_impl->_finalLocals));
     BuildModelMatrices(root_matrix);
+}
+
+auto ModelAnimationRuntimePose::SolveTwoBoneIk(const TwoBoneIkChain& chain, vec3 target) -> bool
+{
+    FO_TRACE_ZONE(Model);
+
+    size_t joint_count {GetJointCount()};
+
+    if (chain.StartJoint >= joint_count || chain.MidJoint >= joint_count || chain.EndJoint >= joint_count) {
+        throw ModelAnimationRuntimeException("Animation runtime pose IK chain joint is outside joint range", chain.StartJoint, chain.MidJoint, chain.EndJoint, joint_count);
+    }
+    if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z)) {
+        throw ModelAnimationRuntimeException("Animation runtime pose IK target is not finite", chain.EndJoint);
+    }
+
+    // The root carries the frame scale and camera tilt; solving in the skeleton's own space keeps the chain orthonormal
+    mat44 root_matrix {ConvertModelAnimationRuntimeMatrix(_impl->_rootMatrix)};
+    mat44 root_inverse {glm::inverse(root_matrix)};
+    mat44 start_matrix {root_inverse * _impl->_worldMatrices[chain.StartJoint]};
+    mat44 mid_matrix {root_inverse * _impl->_worldMatrices[chain.MidJoint]};
+    mat44 end_matrix {root_inverse * _impl->_worldMatrices[chain.EndJoint]};
+    vec3 start_pos {start_matrix[3]};
+    vec3 mid_pos {mid_matrix[3]};
+    vec3 end_pos {end_matrix[3]};
+    vec3 local_target {root_inverse * glm::vec4 {target, 1.0f}};
+
+    // The evaluated pose defines the bend: its plane normal is the hinge axis and the elbow side is the pole
+    vec3 bend_normal {glm::cross(mid_pos - start_pos, end_pos - mid_pos)};
+    vec3 start_to_end {end_pos - start_pos};
+    float32_t start_to_end_length_sq {glm::dot(start_to_end, start_to_end)};
+
+    if (glm::dot(bend_normal, bend_normal) < 1.0e-12f || start_to_end_length_sq < 1.0e-12f) {
+        return false;
+    }
+
+    vec3 mid_on_line {start_pos + start_to_end * (glm::dot(mid_pos - start_pos, start_to_end) / start_to_end_length_sq)};
+    vec3 pole {glm::normalize(mid_pos - mid_on_line)};
+    vec3 mid_axis {glm::normalize(vec3 {glm::inverse(mid_matrix) * glm::vec4 {-glm::normalize(bend_normal), 0.0f}})};
+
+    ozz::math::Float4x4 ozz_start {ConvertModelAnimationRuntimeMatrix(start_matrix)};
+    ozz::math::Float4x4 ozz_mid {ConvertModelAnimationRuntimeMatrix(mid_matrix)};
+    ozz::math::Float4x4 ozz_end {ConvertModelAnimationRuntimeMatrix(end_matrix)};
+    ozz::math::SimdQuaternion start_correction {};
+    ozz::math::SimdQuaternion mid_correction {};
+    bool reached {false};
+
+    ozz::animation::IKTwoBoneJob ik_job {};
+    ik_job.target = ozz::math::simd_float4::Load(local_target.x, local_target.y, local_target.z, 1.0f);
+    ik_job.mid_axis = ozz::math::simd_float4::Load(mid_axis.x, mid_axis.y, mid_axis.z, 0.0f);
+    ik_job.pole_vector = ozz::math::simd_float4::Load(pole.x, pole.y, pole.z, 0.0f);
+    ik_job.start_joint = &ozz_start;
+    ik_job.mid_joint = &ozz_mid;
+    ik_job.end_joint = &ozz_end;
+    ik_job.start_joint_correction = &start_correction;
+    ik_job.mid_joint_correction = &mid_correction;
+    ik_job.reached = &reached;
+    bool ik_done {ik_job.Run()};
+    FO_STRONG_ASSERT(ik_done, "Invalid animation runtime two-bone IK job", chain.StartJoint, chain.MidJoint, chain.EndJoint);
+
+    auto apply_correction {[this](size_t joint_index, const ozz::math::SimdQuaternion& correction) {
+        ozz::math::SoaTransform& local {_impl->_finalLocals[joint_index / 4]};
+        size_t lane {joint_index % 4};
+        array<float32_t, 4> correction_xyzw {};
+        array<float32_t, 4> rotation_x {};
+        array<float32_t, 4> rotation_y {};
+        array<float32_t, 4> rotation_z {};
+        array<float32_t, 4> rotation_w {};
+        ozz::math::StorePtrU(correction.xyzw, correction_xyzw.data());
+        ozz::math::StorePtrU(local.rotation.x, rotation_x.data());
+        ozz::math::StorePtrU(local.rotation.y, rotation_y.data());
+        ozz::math::StorePtrU(local.rotation.z, rotation_z.data());
+        ozz::math::StorePtrU(local.rotation.w, rotation_w.data());
+
+        quaternion sampled_rotation {rotation_w[lane], rotation_x[lane], rotation_y[lane], rotation_z[lane]};
+        quaternion local_correction {correction_xyzw[3], correction_xyzw[0], correction_xyzw[1], correction_xyzw[2]};
+        quaternion corrected_rotation {glm::normalize(sampled_rotation * local_correction)};
+        rotation_x[lane] = corrected_rotation.x;
+        rotation_y[lane] = corrected_rotation.y;
+        rotation_z[lane] = corrected_rotation.z;
+        rotation_w[lane] = corrected_rotation.w;
+
+        local.rotation.x = ozz::math::simd_float4::LoadPtrU(rotation_x.data());
+        local.rotation.y = ozz::math::simd_float4::LoadPtrU(rotation_y.data());
+        local.rotation.z = ozz::math::simd_float4::LoadPtrU(rotation_z.data());
+        local.rotation.w = ozz::math::simd_float4::LoadPtrU(rotation_w.data());
+    }};
+
+    apply_correction(chain.StartJoint, start_correction);
+    apply_correction(chain.MidJoint, mid_correction);
+
+    // Only the chain's subtree moved; its ancestors keep the matrices of the evaluated pose
+    ozz::animation::LocalToModelJob local_to_model_job {};
+    local_to_model_job.skeleton = &ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig);
+    local_to_model_job.root = &_impl->_rootMatrix;
+    local_to_model_job.input = ozz::make_span(_impl->_finalLocals);
+    local_to_model_job.output = ozz::make_span(_impl->_modelMatrices);
+    local_to_model_job.from = numeric_cast<int32_t>(chain.StartJoint);
+    bool local_to_model_done {local_to_model_job.Run()};
+    FO_STRONG_ASSERT(local_to_model_done, "Invalid animation runtime IK local-to-model job", chain.StartJoint);
+
+    for (size_t joint {0}; joint < _impl->_modelMatrices.size(); joint++) {
+        _impl->_worldMatrices[joint] = ConvertModelAnimationRuntimeMatrix(_impl->_modelMatrices[joint]);
+    }
+
+    return reached;
 }
 
 void ModelAnimationRuntimePose::OverrideWorldMatrix(size_t joint_index, const mat44& world_matrix)
@@ -1026,7 +1163,7 @@ auto LoadModelAnimationRuntimeRig(const_span<uint8_t> data, string_view model_de
             throw ModelAnimationRuntimeException("Ozz animation nearest-sampling timeline does not match the model interpolation policy", clip_context);
         }
 
-        clips.emplace_back(ModelAnimationRuntimeAccess::CreateClip(source_file, clip_name, clip_data.Animation.Metadata.SourceSignature, std::move(animation), std::move(joint_remap)));
+        clips.emplace_back(ModelAnimationRuntimeAccess::CreateClip(source_file, clip_name, clip_data.Animation.Metadata.SourceSignature, std::move(animation), std::move(joint_remap), std::move(clip_data.Events)));
     }
 
     return ModelAnimationRuntimeAccess::CreateRig(rig_data.RigSignature, rig_data.CacheSignature, std::move(skeleton), std::move(base_joint_remap), std::move(clips), std::move(rig_data.Bindings));
@@ -1363,8 +1500,8 @@ static void ApplyModelAnimationRuntimeProceduralRotations(const_span<ModelAnimat
 
         vec3 sampled_translation {translation_x[lane], translation_y[lane], translation_z[lane]};
         quaternion sampled_rotation {rotation_w[lane], rotation_x[lane], rotation_y[lane], rotation_z[lane]};
-        vec3 rotated_translation {procedural_rotation.Rotation * sampled_translation};
-        quaternion rotated_rotation {procedural_rotation.Rotation * sampled_rotation};
+        vec3 rotated_translation {procedural_rotation.JointSpace ? sampled_translation : procedural_rotation.Rotation * sampled_translation};
+        quaternion rotated_rotation {procedural_rotation.JointSpace ? sampled_rotation * procedural_rotation.Rotation : procedural_rotation.Rotation * sampled_rotation};
         translation_x[lane] = rotated_translation.x;
         translation_y[lane] = rotated_translation.y;
         translation_z[lane] = rotated_translation.z;

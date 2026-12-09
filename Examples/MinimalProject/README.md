@@ -10,9 +10,9 @@ This is the engine-owned executable starter and opt-in validation project. It is
 
 - `CMakeLists.txt` composes FOnline through the public stage helpers and routes
   one server-only `INTERFACE` dependency through the current revision-pinned
-  `FO_SERVER_LIBS` integration list;
+  `FO_SERVER_LIBS` integration list, and provisions the throwaway local channel key before every bake;
 - `CMakePresets.json` provides standalone Windows x64 and Linux GCC configure/smoke presets;
-- `FOnlineStarter.fomain` defines one smoke sub-config and the minimum reusable resource packs;
+- `FOnlineStarter.fomain` defines one smoke sub-config, the minimum reusable resource packs, and the settings an unpackaged server needs from a zero start (map grid types and the channel key);
 - `Scripts/Starter.fos` subscribes to the server start event and declares one remote call in each direction;
 - `StarterServerExtension.cpp` demonstrates a server-scoped native script export and an optional engine hook;
 - `run_starter_smoke.py` enforces a timeout, native/script lifecycle markers, and paired baked remote-call metadata;
@@ -44,6 +44,12 @@ The native marker proves that a `SERVER` source was compiled into `ServerLib`, i
 
 `FO_SERVER_LIBS` is current revision-pinned integration state, not a helper declared by `BuildTools/cmake/ProjectInterface.json`. Re-audit it whenever the Engine pin changes.
 
+## Settings and local channel key
+
+An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so `FOnlineStarter.fomain` authors what the run needs. `Server.ProtoMapGridType` and `Server.MapInstanceGridType` have no valid zero value. `ServerNetwork.ChannelSecretKey` is required because every connection runs the secure channel, in-process ones included, even in the `StarterSmoke` sub-config with `ServerNetwork.DisableNetworking = True`.
+
+The `ProvisionStarterChannelKey` target, which `BakeResources` depends on, runs `Engine/BuildTools/secure_channel_key.py ensure-pair` and keeps a throwaway pair, `Workspace/StarterChannel.key` and `Workspace/StarterChannel.pub`, in the ignored `Workspace/` directory. The config reads the secret at run time through `$TARGET_FILE{Workspace/StarterChannel.key}`. This is a local test identity, never a production key. `run_starter_smoke.py` stops with an instruction when the key is missing.
+
 ## Deliberate limits
 
 The starter does not enable the `Config` baker because distributable configuration requires a complete explicit settings set. It also does not import all engine `CoreScripts`; client-facing core modules depend on project-owned settings, enums, and generated GUI symbols. These are integration contracts for later examples, not hidden starter prerequisites.
@@ -55,6 +61,8 @@ To use the scaffold outside the engine validation wrapper, copy this directory a
 ```text
 -ApplyConfig <project-root>/FOnlineStarter.fomain -ApplySubConfig StarterSmoke
 ```
+
+The Engine repository vendors its dependencies and has no `.gitmodules`, so an empty `git submodule status` inside `Engine/` is expected.
 
 With `Engine/` initialized, the standalone preset route is:
 

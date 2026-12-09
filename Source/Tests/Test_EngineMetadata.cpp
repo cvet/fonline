@@ -89,6 +89,7 @@ ViewBoundsMaxZ = 3
 StateAnimations = 1 1
 ActionAnimations = 3 5
 DurationsMs = 500 250
+Events = 1|3|0.25|FootstepL|L_Toes 1|3|0.75|FootstepR|R_Toes 1|5|0.5|Shot|
 BoundsStateAnimations = 1
 BoundsActionAnimations = 1
 BoundsMinX = -1.5
@@ -644,6 +645,19 @@ TEST_CASE("EngineMetadataModelAnimationInfo")
         CHECK_FALSE(model_info.AnimationBounds.contains(walk_key));
         CHECK_FALSE(model_info.AnimationBounds.contains(run_key));
         CHECK_FALSE(model_info.AnimationDurations.contains(idle_key));
+
+        auto walk_events {model_info.AnimationEvents.find(walk_key)};
+        auto run_events {model_info.AnimationEvents.find(run_key)};
+        REQUIRE(walk_events != model_info.AnimationEvents.end());
+        REQUIRE(run_events != model_info.AnimationEvents.end());
+        REQUIRE(walk_events->second.size() == 2);
+        CHECK(walk_events->second[0].Name == meta.Hashes.to_hashed_string("FootstepL"));
+        CHECK(walk_events->second[0].Bone == meta.Hashes.to_hashed_string("L_Toes"));
+        CHECK(walk_events->second[0].Phase == 0.25f);
+        CHECK(walk_events->second[1].Phase == 0.75f);
+        REQUIRE(run_events->second.size() == 1);
+        CHECK_FALSE(run_events->second[0].Bone);
+        CHECK_FALSE(model_info.AnimationEvents.contains(idle_key));
 
         auto idle_bounds {model_info.AnimationBounds.find(idle_key)};
         REQUIRE(idle_bounds != model_info.AnimationBounds.end());

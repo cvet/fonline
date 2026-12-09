@@ -75,7 +75,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), [&] { RegisterClientMetadata(this, &resources); }),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -166,6 +166,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _conn.AddMessageHandler(NetMessage::AddCustomEntity, [this]() FO_DEFERRED { Net_OnAddCustomEntity(); });
     _conn.AddMessageHandler(NetMessage::RemoveCustomEntity, [this]() FO_DEFERRED { Net_OnRemoveCustomEntity(); });
     _conn.AddMessageHandler(NetMessage::HashList, [this]() FO_DEFERRED { Net_OnHashList(); });
+    _conn.AddMessageHandler(NetMessage::TextList, [this]() FO_DEFERRED { Net_OnTextList(); });
 
     // Properties that sending to clients
     {
@@ -243,6 +244,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         set_callback(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), ItemView::DrawOrderSubLayer_RegIndex, wrap_post_setter(&ClientEngine::OnSetItemDrawOrderSubLayer));
         set_callback(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), ItemView::HideSprite_RegIndex, wrap_post_setter(&ClientEngine::OnSetItemHideSprite));
         set_callback(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), ItemView::Elevation_RegIndex, wrap_post_setter(&ClientEngine::OnSetItemElevation));
+        set_callback(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), ItemView::SpriteEffect_RegIndex, wrap_post_setter(&ClientEngine::OnSetItemSpriteEffect));
     }
 
     _eventUnsubscriber += (*window->GetOnScreenSizeChanged()) += [this]() FO_DEFERRED { OnScreenSizeChanged.Fire(); };
@@ -254,7 +256,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), mapper_registrar),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -503,6 +505,10 @@ void ClientEngine::MainLoop()
         _conn.Connect();
     }
 
+    if (_conn.IsConnected() && GetCurLangName() != _reportedLangName) {
+        Net_SendLanguage();
+    }
+
     _conn.Process();
     ProcessInputEvents();
     ProcessScheduledCallbacks();
@@ -697,6 +703,7 @@ void ClientEngine::Net_OnConnect(ClientConnection::ConnectResult result)
     if (result == ClientConnection::ConnectResult::Success) {
         FO_VERIFY_AND_THROW(!_curPlayer, "Cur player is already set");
         _curPlayer = safe_alloc::make_refcounted<PlayerView>(this, ident_t {});
+        Net_SendLanguage();
         OnConnected.Fire();
     }
     else if (result == ClientConnection::ConnectResult::CompatibilityOutdated) {
@@ -729,6 +736,9 @@ void ClientEngine::Net_OnDisconnect()
 
     DestroyInnerEntities();
 
+    // The next connection delivers its texts anew
+    _deliveredTexts.Clear();
+
     _connectionRequest = false;
     OnDisconnected.Fire();
 }
@@ -744,6 +754,16 @@ void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
     _conn.OutBuf->Write<int32_t>(numeric_cast<int32_t>(data.size()));
     _conn.OutBuf->Push(data);
     _conn.OutBuf->EndMsg();
+}
+
+// The server delivers the texts of its own collections in the language this client reads
+void ClientEngine::Net_SendLanguage()
+{
+    _conn.OutBuf->StartMsg(NetMessage::SendLanguage);
+    _conn.OutBuf->Write(GetCurLangName());
+    _conn.OutBuf->EndMsg();
+
+    _reportedLangName = GetCurLangName();
 }
 
 void ClientEngine::HandleUnresolvedHash(hstring::hash_t hash)
@@ -979,15 +999,30 @@ void ClientEngine::Net_OnHashList()
 
     auto count {_conn.InBuf->Read<uint32_t>()};
 
+    // The server sends the strings this client lacks ahead of the message that carries their hashes
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
-
-        // Learn the string locally so the matching hash now resolves; same hash function as the server
         (void)Hashes.to_hashed_string(str);
     }
+}
 
-    if (count != 0) {
-        logging::write("Learned {} previously unresolved hash(es) from server", count);
+// The server sends an entry once per connection, ahead of the first message carrying its key; a replacing list
+// brings every entry again in the language the client switched to
+void ClientEngine::Net_OnTextList()
+{
+    FO_TRACE_ZONE(Core);
+
+    TextPack texts {&Hashes};
+    bool replace {ReadTextList(*_conn.InBuf, Hashes, texts)};
+
+    if (replace) {
+        _deliveredTexts.Clear();
+    }
+
+    _deliveredTexts.Merge(texts);
+
+    if (replace) {
+        OnServerTextsReplaced.Fire();
     }
 }
 
@@ -1791,6 +1826,7 @@ void ClientEngine::Net_OnAddItemOnMap()
     FO_TRACE_ZONE(Entity);
 
     auto hex {_conn.InBuf->Read<mpos>()};
+    auto dir {_conn.InBuf->Read<mdir>()};
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
@@ -1806,7 +1842,7 @@ void ClientEngine::Net_OnAddItemOnMap()
 
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
-    auto item {map->AddReceivedItem(item_id, item_pid, hex, _tempPropertiesData, _mapLoaded)};
+    auto item {map->AddReceivedItem(item_id, item_pid, hex, dir, _tempPropertiesData, _mapLoaded)};
 
     ReceiveCustomEntities(item);
 
@@ -2446,7 +2482,25 @@ void ClientEngine::UnregisterEntity(ptr<ClientEntity> entity)
 
 auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 {
-    if (auto it {_ifaceAnimationsCache.find({name, atlas_type})}; it != _ifaceAnimationsCache.end()) {
+    return AnimLoadResolved(name, atlas_type, mdir {}, -1, ipos32 {});
+}
+
+auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t
+{
+    nptr<const SpriteGeometry> geometry {GetSpriteGeometry(name)};
+
+    if (!geometry) {
+        return AnimLoadResolved(name, atlas_type, dir, -1, ipos32 {});
+    }
+
+    size_t angle_index {SpriteGeometryHelper::ResolveAngleIndex(*geometry, dir)};
+
+    return AnimLoadResolved(name, atlas_type, dir, numeric_cast<int32_t>(angle_index), geometry->Angles[angle_index].ScreenShift);
+}
+
+auto ClientEngine::AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t
+{
+    if (auto it {_ifaceAnimationsCache.find({name, atlas_type, direction})}; it != _ifaceAnimationsCache.end()) {
         auto& cached_anim {it->second};
 
         cached_anim->Anim->PlayDefault();
@@ -2457,7 +2511,7 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
         return _ifaceAnimCounter;
     }
 
-    auto anim {ResMngr.LoadSprite(name, atlas_type)};
+    auto anim {ResMngr.LoadSprite(name, atlas_type, dir)};
 
     if (!anim) {
         return 0;
@@ -2469,6 +2523,8 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 
     iface_anim->Name = name;
     iface_anim->Atlas = atlas_type;
+    iface_anim->Direction = direction;
+    iface_anim->ScreenShift = screen_shift;
     iface_anim->Anim = anim;
 
     _ifaceAnimations.emplace(++_ifaceAnimCounter, std::move(iface_anim));
@@ -2496,7 +2552,7 @@ void ClientEngine::AnimFree(uint32_t anim_id)
         iface_anim->Anim->Stop();
 
         if (iface_anim->Name) {
-            _ifaceAnimationsCache.emplace(pair {iface_anim->Name, iface_anim->Atlas}, std::move(iface_anim));
+            _ifaceAnimationsCache.emplace(tuple {iface_anim->Name, iface_anim->Atlas, iface_anim->Direction}, std::move(iface_anim));
         }
     }
 }
@@ -2512,6 +2568,15 @@ auto ClientEngine::AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>
     }
 
     return nullptr;
+}
+
+auto ClientEngine::AnimGetScreenShift(uint32_t anim_id) const -> ipos32
+{
+    if (auto it {_ifaceAnimations.find(anim_id)}; it != _ifaceAnimations.end()) {
+        return it->second->ScreenShift;
+    }
+
+    return ipos32 {};
 }
 
 void ClientEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)
@@ -2709,7 +2774,11 @@ void ClientEngine::OnSetCritterHideSprite(ptr<Entity> entity, ptr<const Property
     ignore_unused(prop);
 
     if (auto cr {entity.dyn_cast<CritterHexView>()}) {
+#if FO_ENABLE_3D
+        cr->SetSpriteVisiblity(!cr->GetHideSprite() && !cr->IsMounted());
+#else
         cr->SetSpriteVisiblity(!cr->GetHideSprite());
+#endif
     }
 }
 
@@ -2814,6 +2883,9 @@ void ClientEngine::OnSetItemPicMap(ptr<Entity> entity, ptr<const Property> prop)
 
     if (auto item {entity.dyn_cast<ItemHexView>()}) {
         item->RefreshAnim();
+
+        // The sprite geometry selects the footprint, so the field entries are built again
+        item->GetMap()->RefreshItem(item);
     }
 }
 
@@ -2847,6 +2919,15 @@ void ClientEngine::OnSetItemHideSprite(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
+void ClientEngine::OnSetItemSpriteEffect(ptr<Entity> entity, ptr<const Property> prop)
+{
+    ignore_unused(prop);
+
+    if (auto item {entity.dyn_cast<ItemHexView>()}) {
+        item->RefreshDrawEffect();
+    }
+}
+
 void ClientEngine::OnSetItemElevation(ptr<Entity> entity, ptr<const Property> prop)
 {
     ignore_unused(prop);
@@ -2863,8 +2944,20 @@ void ClientEngine::ChangeLanguage(string_view lang_name)
     auto lang_pack {TextPack {&Hashes}};
     lang_pack.LoadFromResources(Resources, lang_name);
 
+    // The server hears of the change from the next frame and sends the delivered texts again in this language;
+    // until then they stay in the previous one
     _curLang = std::move(lang_pack);
     SetCurLangName(lang_name);
+}
+
+// Texts the server delivered are consulted only for a key the baked packs of the current language do not hold
+auto ClientEngine::GetCurLangPack(TextPackKey key) const -> const TextPack&
+{
+    if (!_curLang.IsTextPresent(key) && _deliveredTexts.IsTextPresent(key)) {
+        return _deliveredTexts;
+    }
+
+    return _curLang;
 }
 
 auto ClientEngine::GetLangPack(string_view lang_name) -> const TextPack&
@@ -3470,27 +3563,9 @@ void ClientEngine::SetEffect(EffectType effectType, int64_t effectSubtype, strin
 
     uint32_t eff_type {static_cast<uint32_t>(effectType)};
 
-    if (((eff_type & static_cast<uint32_t>(EffectType::GenericSprite)) != 0) && effectSubtype != 0) {
-        auto map {GetCurMap()};
-
-        if (map && effectSubtype >= 0 && effectSubtype <= std::numeric_limits<uint32_t>::max()) {
-            auto item {map->GetItem(ident_t {numeric_cast<uint32_t>(effectSubtype)})};
-
-            if (item) {
-                item->SetDrawEffect(reload_effect(EffectMngr.Effects.Generic));
-            }
-        }
-    }
-    if (((eff_type & static_cast<uint32_t>(EffectType::CritterSprite)) != 0) && effectSubtype != 0) {
-        auto map {GetCurMap()};
-
-        if (map && effectSubtype >= 0 && effectSubtype <= std::numeric_limits<uint32_t>::max()) {
-            auto cr {map->GetCritter(ident_t {numeric_cast<uint32_t>(effectSubtype)})};
-
-            if (cr) {
-                cr->SetDrawEffect(reload_effect(EffectMngr.Effects.Critter));
-            }
-        }
+    // An item chooses its own effect through the SpriteEffect property; only the shared slots are rebound here
+    if (((eff_type & (static_cast<uint32_t>(EffectType::GenericSprite) | static_cast<uint32_t>(EffectType::CritterSprite))) != 0) && effectSubtype != 0) {
+        throw ScriptException("Sprite effects of one entity are set through its SpriteEffect property, only the shared slot with subtype 0 can be rebound", effectType, effectSubtype);
     }
 
     if (((eff_type & static_cast<uint32_t>(EffectType::GenericSprite)) != 0) && effectSubtype == 0) {
@@ -3636,7 +3711,7 @@ auto ClientEngine::ResolveEffectScriptValueTarget(EffectType effectType, int64_t
                 throw ScriptException("Generic sprite effect target item not found", effectSubtype);
             }
 
-            return item->GetDrawEffect();
+            return item->GetResolvedDrawEffect();
         }
 
         return EffectMngr.Effects.Generic;
@@ -3657,7 +3732,7 @@ auto ClientEngine::ResolveEffectScriptValueTarget(EffectType effectType, int64_t
                 throw ScriptException("Critter sprite effect target critter not found", effectSubtype);
             }
 
-            return cr->GetDrawEffect();
+            return cr->GetResolvedDrawEffect();
         }
 
         return EffectMngr.Effects.Critter;

@@ -883,4 +883,170 @@ TEST_CASE("NormalizeHexOffset")
     }
 }
 
+TEST_CASE("FindNearestHexes")
+{
+    constexpr mpos A {10, 10};
+    constexpr mpos B {10, 12};
+    constexpr mpos C {10, 20};
+    constexpr mpos D {10, 14};
+
+    SECTION("Separate sets give the closest pair")
+    {
+        vector<mpos> from {A, B};
+        vector<mpos> to {C, D};
+
+        pair<mpos, mpos> nearest {GeometryHelper::FindNearestHexes(from, to)};
+
+        CHECK(nearest.first == B);
+        CHECK(nearest.second == D);
+        CHECK(GeometryHelper::GetDistance(nearest.first, nearest.second) == 2);
+    }
+
+    SECTION("A shared hex gives a zero distance pair of that hex")
+    {
+        vector<mpos> from {A, B};
+        vector<mpos> to {C, B};
+
+        pair<mpos, mpos> nearest {GeometryHelper::FindNearestHexes(from, to)};
+
+        CHECK(nearest.first == B);
+        CHECK(nearest.second == B);
+    }
+
+    SECTION("Equal distances keep the first pair in traversal order")
+    {
+        vector<mpos> first {A, D};
+        vector<mpos> middle {B};
+
+        REQUIRE(GeometryHelper::GetDistance(first[0], middle[0]) == GeometryHelper::GetDistance(first[1], middle[0]));
+
+        pair<mpos, mpos> from_first {GeometryHelper::FindNearestHexes(first, middle)};
+        pair<mpos, mpos> to_first {GeometryHelper::FindNearestHexes(middle, first)};
+
+        CHECK(from_first.first == A);
+        CHECK(from_first.second == B);
+        CHECK(to_first.first == B);
+        CHECK(to_first.second == A);
+    }
+
+    SECTION("Empty sets are refused")
+    {
+        vector<mpos> empty {};
+        vector<mpos> filled {A};
+
+        CHECK_THROWS(GeometryHelper::FindNearestHexes(empty, filled));
+        CHECK_THROWS(GeometryHelper::FindNearestHexes(filled, empty));
+    }
+}
+
+TEST_CASE("GetBodyContactHex")
+{
+    constexpr msize MAP_SIZE {64, 64};
+    constexpr mpos CENTER {30, 30};
+
+    auto step_to {[&](mpos hex, hdir dir, int32_t count) -> mpos {
+        for (int32_t i {0}; i < count; i++) {
+            REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir(dir), MAP_SIZE));
+        }
+
+        return hex;
+    }};
+
+    SECTION("A zero radius body touches only through its center")
+    {
+        mpos target {step_to(CENTER, hdir::East, 3)};
+
+        CHECK(GeometryHelper::GetBodyContactHex(CENTER, 0, target) == CENTER);
+    }
+
+    SECTION("The contact hex lies on the body edge toward the target")
+    {
+        mpos target {step_to(CENTER, hdir::East, 5)};
+        REQUIRE(GeometryHelper::GetDistance(CENTER, target) == 5);
+
+        mpos contact {GeometryHelper::GetBodyContactHex(CENTER, 2, target)};
+
+        CHECK(GeometryHelper::GetDistance(CENTER, contact) == 2);
+        CHECK(GeometryHelper::GetDistance(contact, target) == 3);
+    }
+
+    SECTION("A target inside the body is its own contact hex")
+    {
+        mpos target {step_to(CENTER, hdir::SouthEast, 1)};
+
+        CHECK(GeometryHelper::GetBodyContactHex(CENTER, 2, target) == target);
+        CHECK(GeometryHelper::GetBodyContactHex(CENTER, 2, CENTER) == CENTER);
+    }
+
+    SECTION("A negative radius behaves like a zero radius")
+    {
+        mpos target {step_to(CENTER, hdir::East, 3)};
+
+        CHECK(GeometryHelper::GetBodyContactHex(CENTER, -1, target) == CENTER);
+    }
+
+    SECTION("The walk stays inside a small map for every pair of its hexes")
+    {
+        constexpr msize SMALL_MAP {20, 10};
+
+        for (int32_t radius {0}; radius <= 3; radius++) {
+            for (int32_t cy {0}; cy < SMALL_MAP.height; cy++) {
+                for (int32_t cx {0}; cx < SMALL_MAP.width; cx++) {
+                    mpos center {numeric_cast<mcoord_t>(cx), numeric_cast<mcoord_t>(cy)};
+
+                    for (int32_t ty {0}; ty < SMALL_MAP.height; ty++) {
+                        for (int32_t tx {0}; tx < SMALL_MAP.width; tx++) {
+                            mpos target {numeric_cast<mcoord_t>(tx), numeric_cast<mcoord_t>(ty)};
+                            int32_t dist {GeometryHelper::GetDistance(center, target)};
+                            mpos contact {GeometryHelper::GetBodyContactHex(center, radius, target)};
+
+                            REQUIRE(SMALL_MAP.is_valid_pos(contact));
+                            REQUIRE(contact.x >= std::min(center.x, target.x));
+                            REQUIRE(contact.x <= std::max(center.x, target.x));
+                            REQUIRE(contact.y >= std::min(center.y, target.y));
+                            REQUIRE(contact.y <= std::max(center.y, target.y));
+                            REQUIRE(GeometryHelper::GetDistance(center, contact) == std::min(radius, dist));
+                            REQUIRE(GeometryHelper::GetDistance(contact, target) == std::max(0, dist - radius));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SECTION("A target straight along an edge row keeps the contact on that row")
+    {
+        constexpr msize SMALL_MAP {20, 10};
+
+        // Bottom row, even column: the sector tie must not step off the map
+        CHECK(GeometryHelper::GetBodyContactHex(mpos {0, 9}, 1, mpos {2, 9}) == mpos {1, 9});
+        CHECK(GeometryHelper::GetBodyContactHex(mpos {2, 9}, 1, mpos {0, 9}) == mpos {1, 9});
+
+        // Top row and the last column
+        CHECK(GeometryHelper::GetBodyContactHex(mpos {0, 0}, 1, mpos {2, 0}) == mpos {1, 0});
+        CHECK(GeometryHelper::GetBodyContactHex(mpos {19, 9}, 1, mpos {17, 9}) == mpos {18, 9});
+        CHECK(SMALL_MAP.is_valid_pos(GeometryHelper::GetBodyContactHex(mpos {19, 0}, 2, mpos {15, 0})));
+    }
+
+    SECTION("Every target in a neighbourhood is approached by exactly the body radius")
+    {
+        // Centers of both column parities, because the hex grid is staggered
+        for (mpos center : {CENTER, mpos {31, 31}}) {
+            for (int32_t radius {0}; radius <= 3; radius++) {
+                for (int32_t dy {-12}; dy <= 12; dy++) {
+                    for (int32_t dx {-12}; dx <= 12; dx++) {
+                        mpos target {numeric_cast<mcoord_t>(center.x + dx), numeric_cast<mcoord_t>(center.y + dy)};
+                        int32_t dist {GeometryHelper::GetDistance(center, target)};
+
+                        mpos contact {GeometryHelper::GetBodyContactHex(center, radius, target)};
+
+                        CHECK(GeometryHelper::GetDistance(center, contact) == std::min(radius, dist));
+                        CHECK(GeometryHelper::GetDistance(contact, target) == std::max(0, dist - radius));
+                    }
+                }
+            }
+        }
+    }
+}
+
 FO_END_NAMESPACE

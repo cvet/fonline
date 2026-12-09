@@ -37,6 +37,21 @@ BuildPackages()
 if(FO_BUILD_SERVER AND FO_BUILD_BAKER)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+    # Throwaway local secure-channel identity in the ignored Workspace/: the config reads the secret at run time
+    # and every server needs it, so every bake creates the pair first and keeps an existing secret
+    add_custom_target(ProvisionStarterChannelKey
+        COMMAND ${Python3_EXECUTABLE}
+            "${FO_BUILDTOOLS_DIR}/secure_channel_key.py"
+            ensure-pair
+            Workspace/StarterChannel.key
+            Workspace/StarterChannel.pub
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        VERBATIM
+        COMMENT "Provision the local starter channel key")
+
+    add_dependencies(BakeResources ProvisionStarterChannelKey)
+    add_dependencies(ForceBakeResources ProvisionStarterChannelKey)
+
     add_custom_target(RunStarterSmoke
         COMMAND ${Python3_EXECUTABLE}
             "${CMAKE_CURRENT_SOURCE_DIR}/run_starter_smoke.py"

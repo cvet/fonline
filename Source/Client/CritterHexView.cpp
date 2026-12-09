@@ -12,6 +12,7 @@
 #include "ModelInstance.h"
 #include "ModelSprites.h"
 #include "Movement.h"
+#include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "Settings.h"
 
@@ -39,13 +40,39 @@ void CritterHexView::Init()
 
 void CritterHexView::OnDestroySelf()
 {
+#if FO_ENABLE_3D
+    // A leaving rider takes its model off the seat without building a sprite of its own
+    if (_mountMaster) {
+        if (auto master {_map->GetCritter(_mountMaster)}) {
+            std::erase(master->_mountedCritters, GetId());
+
+            if (master->_model && _model && _model->IsMounted()) {
+                _model->SetAnimationEventCallback({});
+                _model->SetAnimInitCallback({});
+                master->_model->UnmountModel(_model);
+            }
+        }
+
+        _model = nullptr;
+    }
+
+    for (ident_t rider_id : copy(_mountedCritters)) {
+        if (auto rider {_map->GetCritter(rider_id)}) {
+            UnmountCritter(rider);
+        }
+    }
+
+    _mountMaster = {};
+    _mountedCritters.clear();
+#endif
+
     CritterView::OnDestroySelf();
 
     _spr = nullptr;
 
 #if FO_ENABLE_3D
     if (_model) {
-        _model->ClearAnimationCallbacks();
+        _model->SetAnimationEventCallback({});
         _model->SetAnimInitCallback({});
     }
 
@@ -61,7 +88,13 @@ void CritterHexView::SetupSprite(ptr<MapSprite> mspr)
     mspr->SetElevation(GetElevation());
     _map->SetupSpriteLight(mspr, CornerType::EastWest);
 
-    if (!mspr->IsHidden() && GetHideSprite()) {
+#if FO_ENABLE_3D
+    bool mounted {IsMounted()};
+#else
+    bool mounted {false};
+#endif
+
+    if (!mspr->IsHidden() && (GetHideSprite() || mounted)) {
         mspr->SetHidden(true);
     }
 }
@@ -420,10 +453,14 @@ void CritterHexView::RefreshModel()
 {
     FO_TRACE_ZONE(Model);
 
-    vector<ModelAnimationCallback> animCallbacks {};
+    DetachMountedRiders();
 
-    if (_model) {
-        animCallbacks = _model->TakeAnimationCallbacks();
+    // A mounted model belongs to the master's model and leaves it explicitly
+    if (_model && _model->IsMounted()) {
+        auto mount_owner {_model->GetParent()};
+        FO_VERIFY_AND_THROW(mount_owner, "Mounted critter model has no owner model", GetId());
+        _model->SetAnimInitCallback({});
+        mount_owner->UnmountModel(_model);
     }
 
     _spr = nullptr;
@@ -438,8 +475,20 @@ void CritterHexView::RefreshModel()
 
     hstring model_name {GetModelName()};
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
+    auto mount_master {_mountMaster ? _map->GetCritter(_mountMaster) : nullptr};
 
-    if (ext == "fo3d") {
+    if (ext == ResourceExtensions::Fo3d && mount_master && mount_master->_model) {
+        _model = mount_master->_model->MountModel(model_name, _mountSeat);
+        _spr = _engine->ResMngr.GetCritterDummyFrames();
+
+        _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
+            _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
+        });
+        _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
+            _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
+        });
+    }
+    else if (ext == ResourceExtensions::Fo3d) {
         _modelSpr = _engine->ResMngr.LoadSprite(model_name, AtlasType::MapSprites).dyn_cast<ModelSprite>();
 
         if (_modelSpr) {
@@ -450,7 +499,9 @@ void CritterHexView::RefreshModel()
             _model = _modelSpr->GetModel();
             FO_VERIFY_AND_THROW(_model, "Model sprite is missing its model instance");
 
-            _model->SetAnimationCallbacks(std::move(animCallbacks));
+            _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
+                _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
+            });
             _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
                 _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
             });
@@ -469,6 +520,114 @@ void CritterHexView::RefreshModel()
 
             _spr = _engine->ResMngr.GetCritterDummyFrames();
         }
+    }
+
+    RestoreMountedRiders();
+}
+
+void CritterHexView::MountCritter(ptr<CritterHexView> rider, hstring seat_bone)
+{
+    FO_TRACE_ZONE(Model);
+
+    if (rider.get() == this) {
+        throw GenericException("Critter cannot mount itself", GetId());
+    }
+    if (rider->GetAttachMaster() != GetId()) {
+        throw GenericException("Only a critter attached to this critter can be mounted on it", GetId(), rider->GetId());
+    }
+    if (!_model) {
+        throw GenericException("Critter without a model cannot carry a mounted model", GetId());
+    }
+    if (!_model->GetInformation()->FindSeat(seat_bone)) {
+        throw GenericException("Critter model does not declare the requested seat", GetId(), seat_bone);
+    }
+    if (rider->_mountMaster == GetId() && rider->_mountSeat == seat_bone) {
+        return;
+    }
+    if (rider->_mountMaster) {
+        if (auto previous_master {_map->GetCritter(rider->_mountMaster)}) {
+            previous_master->UnmountCritter(rider);
+        }
+    }
+
+    rider->_mountMaster = GetId();
+    rider->_mountSeat = seat_bone;
+    _mountedCritters.emplace_back(rider->GetId());
+
+    rider->RefreshModel();
+    rider->RefreshMountedSpriteVisibility();
+    rider->RefreshView(true);
+}
+
+void CritterHexView::UnmountCritter(ptr<CritterHexView> rider)
+{
+    FO_TRACE_ZONE(Model);
+
+    if (rider->_mountMaster != GetId()) {
+        return;
+    }
+
+    std::erase(_mountedCritters, rider->GetId());
+    rider->_mountMaster = {};
+    rider->_mountSeat = {};
+
+    rider->RefreshUnmountedModel();
+    rider->RefreshMountedSpriteVisibility();
+    rider->RefreshView(true);
+}
+
+void CritterHexView::ReleaseMountedModel()
+{
+    // The owner's model is about to go away together with this mounted model
+    if (_model && _model->IsMounted()) {
+        _model->SetAnimationEventCallback({});
+        _model->SetAnimInitCallback({});
+        _model = nullptr;
+    }
+}
+
+void CritterHexView::DetachMountedRiders()
+{
+    for (ident_t rider_id : _mountedCritters) {
+        if (auto rider {_map->GetCritter(rider_id)}) {
+            rider->ReleaseMountedModel();
+        }
+    }
+}
+
+void CritterHexView::RestoreMountedRiders()
+{
+    for (ident_t rider_id : copy(_mountedCritters)) {
+        auto rider {_map->GetCritter(rider_id)};
+
+        if (!rider || rider->_mountMaster != GetId()) {
+            std::erase(_mountedCritters, rider_id);
+            continue;
+        }
+
+        if (!_model || !_model->GetInformation()->FindSeat(rider->_mountSeat)) {
+            UnmountCritter(rider);
+            continue;
+        }
+
+        rider->RefreshModel();
+        rider->RefreshView(true);
+    }
+}
+
+void CritterHexView::RefreshMountedSpriteVisibility()
+{
+    SetSpriteVisiblity(!GetHideSprite() && !IsMounted());
+}
+
+void CritterHexView::RefreshUnmountedModel()
+{
+    // A rider leaving its seat gets a standalone model that no arrival path will generate meshes for
+    RefreshModel();
+
+    if (_model && !_model->IsMounted()) {
+        _model->PrewarmParticles();
+        _model->StartMeshGeneration();
     }
 }
 #endif
@@ -546,6 +705,22 @@ void CritterHexView::Process()
     if (HasAttachedCritters()) {
         MoveAttachedCritters();
     }
+
+#if FO_ENABLE_3D
+    // A seat holds only an attached rider
+    if (_mountMaster && GetAttachMaster() != _mountMaster) {
+        if (auto master {_map->GetCritter(_mountMaster)}) {
+            master->UnmountCritter(this);
+        }
+        else {
+            _mountMaster = {};
+            _mountSeat = {};
+            RefreshUnmountedModel();
+            RefreshMountedSpriteVisibility();
+            RefreshView(true);
+        }
+    }
+#endif
 
     // Animation
 #if FO_ENABLE_3D

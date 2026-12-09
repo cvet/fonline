@@ -270,10 +270,11 @@ auto AtlasSprite::ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) cons
         return std::nullopt;
     }
 
-    float32_t destination_left {pos.x + pos.width * (clipped_begin.x - requested_begin.x) / requested_size.width};
-    float32_t destination_top {pos.y + pos.height * (clipped_begin.y - requested_begin.y) / requested_size.height};
-    float32_t destination_right {pos.x + pos.width * (clipped_end.x - requested_begin.x) / requested_size.width};
-    float32_t destination_bottom {pos.y + pos.height * (clipped_end.y - requested_begin.y) / requested_size.height};
+    // An edge the frame crop leaves untouched stays exactly on the requested rectangle, so neighbouring regions share it bit for bit
+    float32_t destination_left {is_float_equal(clipped_begin.x, requested_begin.x) ? pos.x : pos.x + pos.width * (clipped_begin.x - requested_begin.x) / requested_size.width};
+    float32_t destination_top {is_float_equal(clipped_begin.y, requested_begin.y) ? pos.y : pos.y + pos.height * (clipped_begin.y - requested_begin.y) / requested_size.height};
+    float32_t destination_right {is_float_equal(clipped_end.x, requested_end.x) ? pos.x + pos.width : pos.x + pos.width * (clipped_end.x - requested_begin.x) / requested_size.width};
+    float32_t destination_bottom {is_float_equal(clipped_end.y, requested_end.y) ? pos.y + pos.height : pos.y + pos.height * (clipped_end.y - requested_begin.y) / requested_size.height};
     float32_t frame_width {numeric_cast<float32_t>(frame_size.width)};
     float32_t frame_height {numeric_cast<float32_t>(frame_size.height)};
     float32_t texture_left {_atlasRect.x + _atlasRect.width * (clipped_begin.x - numeric_cast<float32_t>(frame_offset.x)) / frame_width};
@@ -299,7 +300,32 @@ auto AtlasSprite::ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) cons
     };
 }
 
+auto AtlasSprite::FindAtlasFrame(nptr<const Sprite> spr) -> nptr<const AtlasSprite>
+{
+    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
+        spr = sheet->GetCurrentSprite();
+    }
+
+    return spr.dyn_cast<const AtlasSprite>();
+}
+
+auto AtlasSprite::FindRegionDrawable(nptr<const Sprite> spr) -> nptr<const AtlasSprite>
+{
+    auto atlas_spr {FindAtlasFrame(spr)};
+
+    if (atlas_spr && !atlas_spr->IsRegionDrawable()) {
+        return nullptr;
+    }
+
+    return atlas_spr;
+}
+
 auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) const -> size_t
+{
+    return FillRegionData(dbuf, uv0, uv1, pos, tuple<ucolor, ucolor> {color, color});
+}
+
+auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t
 {
     optional<AtlasSpriteRegion> region {ResolveRegion(uv0, uv1, pos)};
 
@@ -309,6 +335,24 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
 
     const frect32& draw_rect {region->DrawRect};
     const frect32& texture_rect {region->TextureRect};
+    ucolor color_left {std::get<0>(colors)};
+    ucolor color_right {std::get<1>(colors)};
+
+    // Colors belong to the left and right edge of the requested rectangle, so a frame crop interpolates them
+    auto color_at {[&](float32_t x) -> ucolor {
+        if (pos.width <= 0.0f) {
+            return color_left;
+        }
+
+        float32_t weight {std::clamp((x - pos.x) / pos.width, 0.0f, 1.0f)};
+        auto mix {[weight](uint8_t left, uint8_t right) -> uint8_t { //
+            return numeric_cast<uint8_t>(iround<int32_t>(numeric_cast<float32_t>(left) + (numeric_cast<float32_t>(right) - numeric_cast<float32_t>(left)) * weight));
+        }};
+
+        return {mix(color_left.comp.r, color_right.comp.r), mix(color_left.comp.g, color_right.comp.g), mix(color_left.comp.b, color_right.comp.b), mix(color_left.comp.a, color_right.comp.a)};
+    }};
+    ucolor draw_color_left {color_at(draw_rect.x)};
+    ucolor draw_color_right {color_at(draw_rect.x + draw_rect.width)};
 
     dbuf->CheckAllocBuf(4, 6);
 
@@ -332,7 +376,7 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
     v0.TexV = texture_rect.y + texture_rect.height;
     v0.EggFlags[0] = 0.0f;
     v0.EggFlags[1] = 0.0f;
-    v0.Color = color;
+    v0.Color = draw_color_left;
 
     auto& v1 {vbuf[vpos++]};
     v1.PosX = draw_rect.x;
@@ -342,7 +386,7 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
     v1.TexV = texture_rect.y;
     v1.EggFlags[0] = 0.0f;
     v1.EggFlags[1] = 0.0f;
-    v1.Color = color;
+    v1.Color = draw_color_left;
 
     auto& v2 {vbuf[vpos++]};
     v2.PosX = draw_rect.x + draw_rect.width;
@@ -352,7 +396,7 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
     v2.TexV = texture_rect.y;
     v2.EggFlags[0] = 0.0f;
     v2.EggFlags[1] = 0.0f;
-    v2.Color = color;
+    v2.Color = draw_color_right;
 
     auto& v3 {vbuf[vpos++]};
     v3.PosX = draw_rect.x + draw_rect.width;
@@ -362,7 +406,7 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
     v3.TexV = texture_rect.y + texture_rect.height;
     v3.EggFlags[0] = 0.0f;
     v3.EggFlags[1] = 0.0f;
-    v3.Color = color;
+    v3.Color = draw_color_right;
 
     return 6;
 }
@@ -499,6 +543,7 @@ auto SpriteSheet::MakeCopy() const -> shared_ptr<Sprite>
 
     copy->_stateAnim = _stateAnim;
     copy->_actionAnim = _actionAnim;
+    copy->_drawEffect = _drawEffect;
     copy->RefreshParameters();
 
     return copy;
@@ -563,6 +608,17 @@ void SpriteSheet::SetDirection(mdir dir)
     RefreshParameters();
 }
 
+void SpriteSheet::SetSpeed(float32_t speed)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(speed) && speed >= 0.0f, "Sprite speed must be finite and nonnegative", speed);
+
+    if (_playing) {
+        (void)Update();
+    }
+
+    _speed = numeric_cast<float64_t>(speed);
+}
+
 void SpriteSheet::Play(hstring anim_name, bool looped, bool reversed)
 {
     ignore_unused(anim_name);
@@ -614,7 +670,7 @@ auto SpriteSheet::AdvanceTime(timespan elapsed_time) -> bool
         return true;
     }
 
-    float64_t next {_phase + (_reversed ? -1.0 : 1.0) * elapsed_time.div<float64_t>(duration)};
+    float64_t next {_phase + (_reversed ? -1.0 : 1.0) * _speed * elapsed_time.div<float64_t>(duration)};
 
     if (_looped) {
         _phase = std::fmod(next, 1.0);
@@ -717,10 +773,32 @@ auto DefaultSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> sha
     }
 
     SpriteResourceData resource {ReadSpriteResource(file.GetDataSpan())};
+
+    return BuildSprite(path, atlas_type, resource);
+}
+
+auto DefaultSpriteFactory::LoadSpriteDirection(hstring path, AtlasType atlas_type, int32_t direction) -> shared_ptr<Sprite>
+{
+    FO_TRACE_ZONE(Render);
+
+    auto file {_resMngr->GetResources()->ReadFile(path)};
+
+    if (!file) {
+        return nullptr;
+    }
+
+    SpriteResourceData resource {ReadSpriteResourceDirection(file.GetDataSpan(), direction)};
+
+    return BuildSprite(path, atlas_type, resource);
+}
+
+auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, SpriteResourceData& resource) -> shared_ptr<Sprite>
+{
     FO_VERIFY_AND_THROW(resource.Animation.Sprite.has_value(), "Sprite resource has no sprite animation info", path);
+    nptr<RenderEffect> effect {LoadResourceEffect(path, resource.Effect)};
     const SpriteInfo& sprite_info {*resource.Animation.Sprite};
     int32_t direction_count {numeric_cast<int32_t>(resource.Directions.size())};
-    FO_VERIFY_AND_THROW(direction_count == 1 || direction_count == GameSettings::MAP_DIR_COUNT, "Sprite file direction count is unsupported", direction_count, GameSettings::MAP_DIR_COUNT);
+    FO_VERIFY_AND_THROW(direction_count == 1 || direction_count == GameSettings::MAP_DIR_COUNT, "Sprite file direction count is unsupported", path, direction_count, GameSettings::MAP_DIR_COUNT);
 
     shared_ptr<Sprite> result {};
 
@@ -763,6 +841,9 @@ auto DefaultSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> sha
 
                     dir_anim->SetFrame(numeric_cast<int32_t>(j), dir_anim->GetSprite(index)->MakeCopy(), offset, frame.NextOffset);
                 }
+
+                // Owners that draw a single frame of the sheet, such as critters, must see the image's effect too
+                dir_anim->GetSprite(numeric_cast<int32_t>(j))->SetDrawEffect(effect);
             }
 
             dir_anim->RefreshParameters();
@@ -778,6 +859,7 @@ auto DefaultSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> sha
         result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh));
     }
 
+    result->SetDrawEffect(effect);
     return result;
 }
 
@@ -798,8 +880,22 @@ auto DefaultSpriteFactory::LoadSpriteAsQuad(hstring path, AtlasType atlas_type) 
     SpriteResourceFrameData& frame {direction.Frames.front()};
     FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Single-frame image resource cannot contain a shared-frame reference", path);
 
+    nptr<RenderEffect> effect {LoadResourceEffect(path, resource.Effect)};
     SpriteResourceImageData image {ExtractSpriteResourceFrameImage(std::move(frame))};
-    return FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt);
+    auto result {FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt)};
+    result->SetDrawEffect(effect);
+    return result;
+}
+
+auto DefaultSpriteFactory::LoadResourceEffect(hstring path, string_view effect_path) -> nptr<RenderEffect>
+{
+    if (effect_path.empty()) {
+        return nullptr;
+    }
+
+    auto effect {_sprMngr->GetEffectMngr()->LoadEffect(EffectUsage::QuadSprite, effect_path)};
+    FO_VERIFY_AND_THROW(effect, "Sprite resource effect is not found or failed to load", path, effect_path);
+    return effect;
 }
 
 auto DefaultSpriteFactory::CreateDummySprite(ptr<SpriteManager> spr_mngr, AtlasType atlas_type) -> shared_ptr<AtlasSprite>

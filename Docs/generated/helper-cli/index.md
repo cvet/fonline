@@ -59,6 +59,9 @@ Continue with the [canonical reference](../../en/reference/helper-cli/index.md).
 <a id="entry-helper-cli-artifact-checksums-efe1b1aaa6"></a>
 - [`entry-helper-cli-artifact-checksums-efe1b1aaa6`](../../en/reference/helper-cli/index.md#entry-helper-cli-artifact-checksums-efe1b1aaa6)
 
+<a id="entry-helper-cli-symbolize-stack-3fc5a73901"></a>
+- [`entry-helper-cli-symbolize-stack-3fc5a73901`](../../en/reference/helper-cli/index.md#entry-helper-cli-symbolize-stack-3fc5a73901)
+
 <a id="entry-helper-cli-project-version-52ce8849a0"></a>
 - [`entry-helper-cli-project-version-52ce8849a0`](../../en/reference/helper-cli/index.md#entry-helper-cli-project-version-52ce8849a0)
 

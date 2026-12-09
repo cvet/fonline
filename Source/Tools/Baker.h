@@ -19,6 +19,8 @@ FO_DECLARE_EXCEPTION(ResourceBakingException);
 inline constexpr string_view BAKER_CACHE_DIR {".baker-cache"};
 inline constexpr string_view REPORT_FILE_SUFFIX {".report.json"};
 inline constexpr uint64_t ALWAYS_STALE_INPUT_WRITE_TIME {std::numeric_limits<uint64_t>::max()};
+// Zero marks an output without a write time, so an output with no source inputs registers the earliest valid one
+inline constexpr uint64_t NO_SOURCES_INPUT_WRITE_TIME {1};
 
 class Properties;
 class ScriptSystem;
@@ -50,6 +52,7 @@ protected:
     auto GetAsyncMode() const -> async_launch_mode { return _context->GetAsyncMode(); }
     auto IsBakingReportEnabled() const noexcept -> bool { return _context->IsBakingReportEnabled(); }
     auto ValidateProperties(const Properties& props, string_view context_str, nptr<const ScriptSystem> script_sys) const -> size_t;
+    auto GetAllSidesProtoSectionNames() const -> unordered_set<string>;
 
     void AddBakingReportCounter(string_view name, uint64_t value = 1) const;
     void AddBakingReportHistogramValue(string_view name, string_view value, uint64_t count = 1) const;
@@ -83,6 +86,7 @@ private:
     struct ExpectedOutputs;
 
     auto MakeOutputPath(string_view path) const -> string;
+    auto MakeContentSelection() const -> string;
     auto CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const -> ExpectedOutputs;
 
     void BakeAllInternal();
@@ -90,7 +94,10 @@ private:
     auto MountSharedInputDirs() const -> unordered_map<string, unique_ptr<DataSource>>;
     auto PreparePackContexts(unordered_map<string, unique_ptr<DataSource>>& input_dirs, FileSystem& baking_output, std::atomic_bool& force_baking) -> vector<unique_ptr<PackBakeContext>>;
     auto PreparePackContext(const ResourcePackInfo& res_pack, unordered_map<string, unique_ptr<DataSource>>& input_dirs, const string& output_dir, FileSystem& baking_output, std::atomic_bool& force_baking) -> unique_ptr<PackBakeContext>;
+    void VerifyExcludedContentPatterns(const vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const;
     void RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts, FileSystem& baking_output, std::atomic_bool& force_baking);
+    void VerifyExcludedContentClosure(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const;
+    void ValidateImageEffects(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const;
     auto CreateResourceUsageManifest(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const -> string;
     void ReconcileStaleCasedOutputDirs(const ExpectedOutputs& expected);
     void SweepOutdatedOutputs(const ExpectedOutputs& expected);

@@ -40,6 +40,7 @@ private:
     uint32_t _clientSalt {};
     nanotime _connectStartTime {};
     nanotime _lastConnectSend {};
+    vector<uint8_t> _connectCookie {};
     vector<uint8_t> _packetBuf {};
     vector<uint8_t> _readyBuf {};
 };
@@ -174,6 +175,7 @@ void NetworkClientConnection_UdpSockets::DisconnectImpl() noexcept
     _socket.close();
     _connectStartTime = nanotime::zero;
     _lastConnectSend = nanotime::zero;
+    _connectCookie.clear();
 }
 
 auto NetworkClientConnection_UdpSockets::MakeOptions() const -> UdpTransportOptions
@@ -207,12 +209,20 @@ void NetworkClientConnection_UdpSockets::PumpInput()
         }
 
         if (_isConnecting) {
-            if (packet.Type == UdpPacketType::Accept && packet.Value == _clientSalt && packet.SessionId != 0) {
+            if (packet.Type == UdpPacketType::Challenge && packet.Value == _clientSalt && port == _remotePort) {
+                _remoteHost = host;
+                _connectCookie.assign(packet.Payload.begin(), packet.Payload.end());
+                _lastConnectSend = nanotime::zero;
+                continue;
+            }
+
+            if (packet.Type == UdpPacketType::Accept && packet.Value == _clientSalt && packet.SessionId != 0 && host == _remoteHost && port == _remotePort) {
                 _channel.SetSessionId(packet.SessionId);
                 _remoteHost = host;
                 _remotePort = port;
                 _isConnecting = false;
                 _isConnected = true;
+                _connectCookie.clear();
                 logging::write("Connected to server '{}:{}' over UDP", _remoteHost, _remotePort);
             }
 
@@ -266,9 +276,9 @@ void NetworkClientConnection_UdpSockets::ServiceConnect(nanotime now)
     }
 
     if (_socket.can_write()) {
-        auto packet {MakeUdpConnectPacket(_clientSalt)};
+        auto packet {MakeUdpConnectPacket(_clientSalt, _connectCookie)};
 
-        if (_socket.send_to(_requestHost, _remotePort, packet) <= 0) {
+        if (_socket.send_to(_remoteHost, _remotePort, packet) <= 0) {
             throw NetworkClientException("Can't send UDP connect packet");
         }
 

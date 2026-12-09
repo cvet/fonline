@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"59b0f6a48b4d31743ab5f219883394114ce63e7624a8183ffe36b740236f0741"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"cb54d64dfaccf83e550190a359c27cdd128776793bc1a9076e4955142311d1f8"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -53,7 +53,7 @@ Engine предоставляет согласованные байтовые с
 |---|---|---|
 | `Memory` | Нет | Локальное для процесса тестовое состояние. Оно не может удовлетворить цели постоянного backup или recovery. |
 | `JSON <directory>` | Один JSON-файл на запись в каталогах коллекций | Каждая вставка или update публикуется через `fs::write_file` с уникальным временным файлом рядом с записью, но операции над несколькими записями не образуют одну транзакцию. Делайте копию остановленного процесса или filesystem snapshot, согласованность которого доказана для всего каталога. |
-| `DbSQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=NORMAL`; отдельные записи выполняются с autocommit. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
+| `SQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=NORMAL`; отдельные записи выполняются с autocommit. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
 | `Mongo <URI> <database>` | Именованная база Mongo в настроенном deployment | URI и provider определяют write concern, репликацию, snapshot, dump и point-in-time возможности; Engine их не переопределяет. Используйте нативный согласованный метод провайдера и запишите его гарантии. |
 
 JSON/SQLite сохраняют внутренние пробелы каталога. См. [грамматику подключения](../../explanation/persistence/).

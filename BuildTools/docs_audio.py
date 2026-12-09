@@ -13,6 +13,7 @@ from urllib.parse import quote
 import docs_cli
 import docs_description_translations
 import docs_localization
+from docs_source_constants import inline_resource_constants
 
 
 SCHEMA_VERSION = 1
@@ -215,7 +216,9 @@ def _derive_sound_file_extensions(settings_text: str) -> list[str]:
 
 def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]:
     sound_text = (root / str(sources["audio_manager"])).read_text(encoding="utf-8")
-    baker_text = (root / str(sources["audio_baker"])).read_text(encoding="utf-8")
+    baker_text = inline_resource_constants(
+        root, (root / str(sources["audio_baker"])).read_text(encoding="utf-8")
+    )
     settings_text = (root / str(sources["settings"])).read_text(encoding="utf-8")
     application_text = (root / str(sources["application"])).read_text(
         encoding="utf-8"
@@ -232,7 +235,10 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
     )
     native_extension = re.search(
         r'NATIVE_EXTENSION\s*(?:=|\{)\s*"([A-Za-z0-9]+)"',
-        (root / str(sources["audio_baker_header"])).read_text(encoding="utf-8"),
+        inline_resource_constants(
+            root,
+            (root / str(sources["audio_baker_header"])).read_text(encoding="utf-8"),
+        ),
     )
     baker_loader = re.search(r'AddLoader\([^;]+\{"([A-Za-z0-9]+)"\}\);', baker_text)
     clamp_match = re.search(

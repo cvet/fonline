@@ -5,6 +5,8 @@
 
 #include "Common.h"
 
+#include "TextPack.h"
+
 FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(NetBufferException);
@@ -34,6 +36,59 @@ protected:
     size_t _bufEndPos {};
 };
 
+// Strings a peer holds for the hashes it receives. A sender notes each hash it writes, and the hashes the peer can
+// not resolve yet travel as a HashList message ahead of the message that carries them
+class NetHashDelivery final
+{
+public:
+    explicit NetHashDelivery(shared_ptr<const unordered_set<hstring::hash_t>> known_hashes);
+    NetHashDelivery(const NetHashDelivery&) = delete;
+    NetHashDelivery(NetHashDelivery&&) noexcept = delete;
+    auto operator=(const NetHashDelivery&) = delete;
+    auto operator=(NetHashDelivery&&) noexcept = delete;
+    ~NetHashDelivery() = default;
+
+    [[nodiscard]] auto IsKnownByPeer(hstring::hash_t hash) const noexcept -> bool;
+
+    void Note(hstring value);
+    auto TakePending() -> vector<string>;
+    void DiscardPending() noexcept;
+
+private:
+    shared_ptr<const unordered_set<hstring::hash_t>> _knownHashes;
+    unordered_set<hstring::hash_t> _deliveredHashes {};
+    unordered_set<hstring::hash_t> _pendingHashes {};
+    vector<hstring> _pendingStrings {};
+};
+
+// Entries of the text collections the server keeps to itself, delivered to one peer in its language. A sender notes
+// each key a message carries, and the entries the peer has not received travel as a TextList ahead of the message
+class NetTextDelivery final
+{
+public:
+    explicit NetTextDelivery(shared_ptr<const TextPack> texts);
+    NetTextDelivery(const NetTextDelivery&) = delete;
+    NetTextDelivery(NetTextDelivery&&) noexcept = delete;
+    auto operator=(const NetTextDelivery&) = delete;
+    auto operator=(NetTextDelivery&&) noexcept = delete;
+    ~NetTextDelivery() = default;
+
+    [[nodiscard]] auto GetTexts() const noexcept -> const TextPack& { return *_texts; }
+
+    void Note(TextPackKey key);
+    auto TakePending() -> vector<TextPackKey>;
+    void DiscardPending() noexcept;
+    // Switches to the texts of another language and returns every key delivered so far, which the peer needs again;
+    // nothing when the texts stay the same
+    auto ChangeTexts(shared_ptr<const TextPack> texts) -> vector<TextPackKey>;
+
+private:
+    shared_ptr<const TextPack> _texts;
+    unordered_set<TextPackKey> _deliveredKeys {};
+    unordered_set<TextPackKey> _pendingKeys {};
+    vector<TextPackKey> _pendingOrder {};
+};
+
 class NetOutBuffer final : public NetBuffer
 {
 public:
@@ -49,7 +104,16 @@ public:
 
     [[nodiscard]] auto IsEmpty() const noexcept -> bool { return _bufEndPos == 0; }
     [[nodiscard]] auto IsMsgStarted() const noexcept -> bool { return _msgStarted; }
+    [[nodiscard]] auto GetHashDelivery() const noexcept -> nptr<const NetHashDelivery> { return _hashDelivery.get(); }
+    [[nodiscard]] auto GetTextDelivery() const noexcept -> nptr<const NetTextDelivery> { return _textDelivery.get(); }
 
+    void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery) noexcept { _hashDelivery = std::move(hash_delivery); }
+    void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery) noexcept { _textDelivery = std::move(text_delivery); }
+    void NoteHash(hstring value);
+    void NoteText(TextPackKey key);
+    void ChangeTexts(shared_ptr<const TextPack> texts);
+
+    void SetMaxBufLen(size_t len) noexcept { _maxBufLen = len; }
     void Push(const_span<uint8_t> buf);
     void Push(nptr<const void> buf, size_t len);
     void DiscardWriteBuf(size_t len);
@@ -85,10 +149,18 @@ public:
     void AbortMsg() noexcept;
 
 private:
+    void ValidateWriteSize(size_t len) const;
     void WriteHashedString(hstring value);
+    void FinishMsgLength();
+    void PrependTextList(const vector<TextPackKey>& keys);
+    void PrependHashList(const vector<string>& hash_strings);
+    void WriteTextList(const vector<TextPackKey>& keys, bool replace);
 
     bool _msgStarted {};
     size_t _startedBufPos {};
+    size_t _maxBufLen {};
+    unique_nptr<NetHashDelivery> _hashDelivery {};
+    unique_nptr<NetTextDelivery> _textDelivery {};
 };
 
 class NetInBuffer final : public NetBuffer
@@ -175,5 +247,9 @@ private:
     size_t _maxMsgLen {};
     size_t _maxBufLen {};
 };
+
+// Reads the body of a TextList message, adding every variant of its entries to texts; returns whether the entries
+// replace all the peer was delivered before
+auto ReadTextList(NetInBuffer& in_buf, const hash_resolver& hashes, TextPack& texts) -> bool;
 
 FO_END_NAMESPACE

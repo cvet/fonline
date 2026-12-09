@@ -22,7 +22,7 @@ enum class DisconnectReason : uint8_t
     ClientClosed = 1, // Indicates that the transport reported the peer disappearing; voluntary quit and network loss are indistinguishable
     InactivityTimeout = 2, // Indicates that no inbound message arrived before the configured inactivity deadline
     PingTimeout = 3, // Indicates that the peer did not answer the previous server ping
-    LoginTimeout = 4, // Indicates that a pre-login connection made no progress before the configured login deadline
+    LoginTimeout = 4, // Indicates that a pre-login connection exceeded its handshake or login deadline
     ProtocolError = 5, // Indicates malformed or unexpected protocol data or failed connection publication
     UpdaterError = 6, // Indicates that the client requested an invalid updater file or range
     ServerShutdown = 7, // Indicates an orderly server shutdown
@@ -39,6 +39,9 @@ class ScriptCallCompletion;
 class ServerConnection final
 {
 public:
+    // Pings and time syncs share the pre-login queue with updater responses, so the ceiling leaves them room
+    static constexpr size_t UPDATE_OUTPUT_CONTROL_RESERVE {1024};
+
     class RuntimeState;
 
     struct InboundCall
@@ -129,6 +132,7 @@ public:
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
     [[nodiscard]] auto GetRuntimeState() const -> shared_ptr<RuntimeState>;
     [[nodiscard]] auto IsHandshakeComplete() const noexcept -> bool;
+    [[nodiscard]] auto IsHandshakeTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsInactive(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsLoginTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto NeedPing(nanotime time) const noexcept -> bool;
@@ -136,6 +140,7 @@ public:
     [[nodiscard]] auto HasPendingPing() const noexcept -> bool;
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
+    [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
     static auto GetRuntimeDisconnectReason(ptr<const RuntimeState> state) -> DisconnectReason;
@@ -144,16 +149,25 @@ public:
     static void CheckRuntimeState(ptr<RuntimeState> state, nanotime now);
 
     void SetDataArrivedCallback(DataArrivedCallback callback);
+    void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
+    void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery);
     void MarkHandshakeComplete() noexcept;
     void EnsureActivityTime(nanotime time) noexcept;
     void RegisterActivity(nanotime time) noexcept;
     void RegisterLoginProgress(nanotime time) noexcept;
     void RegisterPingRequest(nanotime time) noexcept;
     void RegisterPingAnswer(nanotime time) noexcept;
+    // Every applied language change sends the client all texts it was delivered again, so a few apply a minute;
+    // a request over that waits for the next window, and a later request replaces the waiting one
+    void RequestLanguage(string_view lang_name);
+    auto TakeLanguageChange(nanotime time) -> optional<string>;
+    auto TryRegisterHashReportLog() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
+    auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
+    void ClearUpdateOutputLimit();
 
     // These factories deliberately return a guard that still holds the buffer lock (released when the caller's
     // accessor leaves scope); TSA cannot express "returns holding a lock", so the trivial bodies are exempt
@@ -168,12 +182,17 @@ private:
     struct ActivityState
     {
         bool HandshakeComplete {};
+        nanotime ConnectionStartTime {};
         nanotime NextPingTime {};
         bool PingAnswerReceived {true};
         nanotime PingRequestTime {};
         timespan RoundTrip {};
         nanotime LastActivityTime {};
         nanotime LastLoginProgressTime {};
+        string Language {};
+        optional<string> RequestedLanguage {};
+        nanotime LanguageChangeWindowStart {};
+        int32_t LanguageChanges {};
     };
 
     struct UpdateFileTransferState
@@ -195,6 +214,7 @@ private:
     NetInBuffer _inBuf;
     mutex _outBufLocker {};
     NetOutBuffer _outBuf;
+    optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
     stream_compressor _compressor {};
     vector<uint8_t> _compressedBuf {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input
@@ -212,6 +232,7 @@ private:
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
+    std::atomic<int32_t> _hashReportLogs {};
     shared_ptr<RuntimeState> _runtimeState {};
     size_t _accountedInputBytes FO_TSA_GUARDED_BY(_inBufLocker) {};
 };

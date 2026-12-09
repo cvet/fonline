@@ -23,8 +23,8 @@ stable IDs, source anchors, or machine-readable values matter.
 - `Source/Tools/AudioBaker-Acm.*` owns the guarded ACM decoder and loader.
 - `Source/Client/AudioManager.*` indexes resource paths and owns decoding,
   streaming, handles, placement, repeat, stop, and live volume state.
-- `Source/Scripting/ClientGlobalScriptMethods.cpp` exports `Game.PlaySound`,
-  `Game.UpdateSound`, and `Game.PlayMusic`.
+- `Source/Scripting/ClientGlobalScriptMethods.cpp` exports the playback and
+  state methods for sounds and music.
 - `Source/Frontend/Application.*` owns the SDL audio device, conversion, mixing,
   and callback synchronization. `ApplicationHeadless.cpp` defines the no-audio
   headless boundary.
@@ -120,6 +120,11 @@ finished. Handles are never reused, so a stale handle cannot target a later
 sound. Distance curves, listener selection, occlusion, and recipient filtering
 remain project policy.
 
+`Game.PlaySoundLoop(path)` starts an effect on the sound channel and fills
+each mixer buffer across repeat boundaries. It returns a handle that accepts
+`Game.UpdateSound`. `Game.StopSound(handle)` removes that effect from the mixer
+and reports whether it was still live.
+
 ## Playing music
 
 `Game.PlayMusic(path, repeatTime)` takes an exact path. An empty path stops the
@@ -129,14 +134,17 @@ loads the replacement; a failed replacement does not restore the old track.
 Only one music group is active. Music does not use concept lookup or suffix
 fallback.
 
+`Game.IsMusicPlaying()` reports whether the mixer still holds a music track.
+A muted or repeating track remains live until it finishes or is stopped.
+
 ## Repeat timing
 
 A zero `repeatTime` means play once. A nonzero value retains the playback
 object and restarts it after completion:
 
 - values greater than one millisecond insert that delay;
-- values at or below one millisecond repeat immediately;
-- retained Vorbis streams seek back to byte position zero before replay.
+- values at or below one millisecond fill the same mixer buffer from the start of the clip;
+- retained Vorbis streams seek to PCM frame zero and decode the opening samples again.
 
 The interval begins after playback reaches the end; it is a gap, not a period
 that includes the track duration.
@@ -164,10 +172,7 @@ Set the baking-impact option before `StartProjectGeneration`:
 SetOptionValues(FO_AUDIO_ACM ON)
 ```
 
-The default is OFF. A collection scan or targeted bake containing `.acm` fails
-with `Audio importer is disabled; enable FO_AUDIO_ACM` and the authored path
-when disabled, including inputs an incremental checker would otherwise skip.
-The decoder and loader are compiled only with the numeric definition enabled;
+The default is OFF. The decoder and loader are compiled only with the numeric definition enabled;
 clients still decode the baked Vorbis payload. Changing the option changes
 `Resources.baking-config-hash` and forces a full bake after reconfiguration.
 

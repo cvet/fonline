@@ -20,12 +20,12 @@ This reference describes the revision-pinned Engine video primitive. It is exper
 | Stability | <code>experimental</code> |
 | Support policy | The current CPU-decoded Ogg/Theora path is revision-pinned while focused native fixtures, production cinematic evidence, and a versioned compatibility policy are missing. |
 | Source manifest | [BuildTools/VideoInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/VideoInterface.json) |
-| Contract digest | <code>7d998feb69a226b884f6384b9295e3caddb3eac91db5fa4a9abd9076edd964bf</code> |
+| Contract digest | <code>0bc2b3e55df0ad3eb2456847763aeb955d66be04ace74af74f103c855e59a488</code> |
 | Resource | <code>.ogv / Ogg / Theora</code> |
 | Whole resource buffered | <code>True</code> |
 | Container audio decoded | <code>False</code> |
 | Runtime side | <code>client</code> |
-| Focused native video tests | 0 |
+| Focused native video tests | 1 |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |

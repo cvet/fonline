@@ -35,6 +35,24 @@ TEST_CASE("NetBuffer")
         CHECK(in_overflow_buf.Read<uint32_t>() == 0x12345678u);
     }
 
+    SECTION("OutputLimitRejectsBeforeGrowth")
+    {
+        NetOutBuffer out_buf {2};
+        std::array<uint8_t, 4> admitted {1, 2, 3, 4};
+        uint8_t rejected {5};
+
+        out_buf.SetMaxBufLen(admitted.size());
+        out_buf.Push(admitted);
+
+        CHECK_THROWS_AS(out_buf.Push(&rejected, sizeof(rejected)), NetBufferException);
+        CHECK(out_buf.GetDataSize() == admitted.size());
+        CHECK(std::ranges::equal(out_buf.GetData(), admitted));
+
+        out_buf.SetMaxBufLen(0);
+        CHECK_NOTHROW(out_buf.Push(&rejected, sizeof(rejected)));
+        CHECK(out_buf.GetDataSize() == admitted.size() + sizeof(rejected));
+    }
+
     SECTION("PrimitiveAndStringRoundtrip")
     {
         NetOutBuffer out_buf {8};

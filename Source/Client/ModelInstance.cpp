@@ -19,6 +19,12 @@ static constexpr int32_t SPRITE_BOUNDS_GUARD_PADDING {2};
 static constexpr timespan ANIMATION_END_EXCLUSION {std::chrono::nanoseconds {1}};
 static constexpr timespan MOVE_TRACK_TRANSITION_TIME {std::chrono::milliseconds {1}};
 static constexpr float32_t JOINT_AXIS_TIP_LENGTH {0.3f};
+static constexpr float32_t CUT_GROUND_CLIP_TOLERANCE {0.04f}; // Model units below the ground plane that a cut model still draws
+
+// The body reaches a new heading within a few hundredths of a second, so steering follows that turn quickly and
+// lets the wheel come back slowly; seconds of the exponential approach
+static constexpr float32_t STEER_ATTACK_TIME {0.06f};
+static constexpr float32_t STEER_RELEASE_TIME {0.35f};
 
 ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation> info) :
     _modelMngr {model_mngr},
@@ -85,6 +91,11 @@ auto ModelInstance::GetRoot() const -> ptr<const ModelInstance>
 
 void ModelInstance::StartMeshGeneration()
 {
+    if (_parent) {
+        GetRoot()->StartMeshGeneration();
+        return;
+    }
+
     if (!_allowMeshGeneration) {
         _allowMeshGeneration = true;
 
@@ -99,6 +110,11 @@ void ModelInstance::StartMeshGeneration()
 
 void ModelInstance::PrewarmParticles()
 {
+    if (_parent) {
+        GetRoot()->PrewarmParticles();
+        return;
+    }
+
     auto has_particles {[](ptr<const ModelInstance> model, const auto& recurse) -> bool { //
         return !model->_modelParticles.empty() || std::ranges::any_of(model->_children, [&recurse](const auto& child) { return recurse(child.as_ptr(), recurse); });
     }};
@@ -315,14 +331,14 @@ void ModelInstance::SetAnimData(ModelAnimationData& data, bool clear)
         }
     }
 
-    // Cut
+    // Cuts
     if (clear) {
-        _allCuts.clear();
+        _allCutVolumes.clear();
+        _allSevers.clear();
     }
 
-    for (auto& cut_info : data.CutInfo) {
-        _allCuts.emplace_back(cut_info);
-    }
+    _allCutVolumes.insert(_allCutVolumes.end(), data.CutVolumes.begin(), data.CutVolumes.end());
+    _allSevers.insert(_allSevers.end(), data.Severs.begin(), data.Severs.end());
 }
 
 void ModelInstance::ApplyDisabledMeshes(const vector<hstring>& disabled_meshes)
@@ -533,7 +549,9 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
             RequestRedraw();
 
             for (auto& child : _children) {
-                (void)child->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed);
+                if (!child->_mounted) {
+                    (void)child->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed);
+                }
             }
         }
 
@@ -553,7 +571,8 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
     if (layers_changed || is_enum_set(flags, ModelAnimFlags::Init)) {
         // Store data to compare later
-        auto old_cuts {_allCuts};
+        auto old_cut_volumes {_allCutVolumes};
+        auto old_severs {_allSevers};
 
         for (size_t i {0}; i < _allMeshes.size(); i++) {
             _allMeshesDisabled[i] = _allMeshes[i]->Disabled;
@@ -570,7 +589,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
         // Mark animations as unused
         for (size_t i {0}; i != _children.size(); ++i) {
-            _children[i]->_childChecker = false;
+            _children[i]->_childChecker = _children[i]->_mounted;
         }
 
         // Get unused layers and meshes
@@ -748,9 +767,9 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
             }
         }
 
-        // Affect cut
+        // Affect cuts
         if (!mesh_changed) {
-            mesh_changed = _allCuts != old_cuts;
+            mesh_changed = _allCutVolumes != old_cut_volumes || _allSevers != old_severs;
         }
     }
 
@@ -825,7 +844,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
     // Set animation for children
     for (size_t i {0}; i != _children.size(); ++i) {
-        if (_children[i]->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed)) {
+        if (!_children[i]->_mounted && _children[i]->PlayAnim(state_anim, action_anim, layers, ntime, flags, playback_speed)) {
             mesh_changed = true;
         }
     }
@@ -833,6 +852,18 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
     // Regenerate mesh for drawing
     if (!_parent && mesh_changed) {
         GenerateCombinedMeshes();
+    }
+
+    // Nothing above a mounted model plays it, so it brings its own mesh and frame changes to the drawing root
+    if (_mounted && !is_enum_set(flags, ModelAnimFlags::Init)) {
+        ptr<ModelInstance> root {GetRoot()};
+
+        if (mesh_changed) {
+            root->GenerateCombinedMeshes();
+        }
+
+        root->RefreshFrameLayout();
+        root->RequestRedraw();
     }
 
     // The Init pass runs before the caller assigns _parent, so an attachment would be laid out as a root: its
@@ -1063,25 +1094,9 @@ void ModelInstance::SetAnimInitCallback(function<void(CritterAnimationContext, i
     _animInitCallback = std::move(anim_init);
 }
 
-void ModelInstance::AddAnimationCallback(ModelAnimationCallback callback)
+void ModelInstance::SetAnimationEventCallback(function<void(hstring, hstring)> anim_event)
 {
-    _animationCallbacks.emplace_back(std::move(callback));
-}
-
-void ModelInstance::SetAnimationCallbacks(vector<ModelAnimationCallback> callbacks)
-{
-    _animationCallbacks = std::move(callbacks);
-}
-
-auto ModelInstance::TakeAnimationCallbacks() -> vector<ModelAnimationCallback>
-{
-    return std::move(_animationCallbacks);
-}
-
-void ModelInstance::ClearAnimationCallbacks()
-{
-    _animationCallbacks.clear();
-    RequestRedraw();
+    _animEventCallback = std::move(anim_event);
 }
 
 auto ModelInstance::HasAnimation(CritterStateAnim state_anim, CritterActionAnim action_anim) const noexcept -> bool
@@ -1585,7 +1600,119 @@ auto ModelInstance::FillAnimationProceduralRotations(array<ModelAnimationRuntime
         append_rotation(*_modelInfo->_headRotationJointIndex);
     }
 
+    for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
+        FO_VERIFY_AND_THROW(procedural_rotation_count < procedural_rotations.size(), "Model pose resolves more procedural joints than the animation runtime supports", _modelInfo->_fileName, procedural_rotation_count + 1, procedural_rotations.size());
+        procedural_rotations[procedural_rotation_count] = ModelAnimationRuntimePose::ProceduralLocalRotation {
+            .JointIndex = steer_joint.JointIndex,
+            .Rotation = GetSteerJointRotation(steer_joint),
+            .JointSpace = true,
+        };
+        procedural_rotation_count++;
+    }
+
     return procedural_rotation_count;
+}
+
+auto ModelInstance::GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion
+{
+    float32_t angle {std::clamp(_steerAngle, -steer_joint.MaxAngle, steer_joint.MaxAngle)};
+    return glm::angleAxis(angle * DEG_TO_RAD_FLOAT, steer_joint.Axis);
+}
+
+void ModelInstance::UpdateSteering(timespan elapsed)
+{
+    if (_modelInfo->_steerJoints.empty() || elapsed <= timespan::zero) {
+        return;
+    }
+
+    // The heading still to turn stands for the wheel angle: a sharp corner of the path saturates every steer joint
+    float32_t turn {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
+    bool attack {std::abs(turn) > std::abs(_steerAngle) || turn * _steerAngle < 0.0f};
+    float32_t time_constant {attack ? STEER_ATTACK_TIME : STEER_RELEASE_TIME};
+    float32_t blend {1.0f - std::exp(-elapsed.to_sec<float32_t>() / time_constant)};
+
+    _steerAngle += (turn - _steerAngle) * blend;
+}
+
+void ModelInstance::ApplyMountIk()
+{
+    FO_VERIFY_AND_THROW(_parent, "Mounted model has no seat owner", _modelInfo->_fileName);
+    nptr<const ModelSeatInfo> seat {_parent->_modelInfo->FindSeat(_mountSeat)};
+    FO_VERIFY_AND_THROW(seat, "Mounted model seat is no longer declared by its owner", _modelInfo->_fileName, _mountSeat, _parent->_modelInfo->_fileName);
+
+    // A limb the rider does not declare stays where its own animation puts it
+    for (const ModelSeatIkTarget& target : seat->IkTargets) {
+        nptr<const ModelIkChainInfo> chain {_modelInfo->FindIkChain(target.ChainName)};
+
+        if (!chain) {
+            continue;
+        }
+
+        vec3 target_pos {_parent->GetWorldMatrix(target.TargetJoint)[3]};
+        (void)_animationRuntimePose->SolveTwoBoneIk({.StartJoint = chain->StartJoint, .MidJoint = chain->MidJoint, .EndJoint = chain->EndJoint}, target_pos);
+    }
+}
+
+auto ModelInstance::GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44
+{
+    // Before its first pose a mounted model stands where the seat stood in this model's latest pose
+    if (root_inverse && mounted->_worldPoseReady) {
+        return *root_inverse * mounted->_parentMatrix;
+    }
+    if (root_inverse && _worldPoseReady) {
+        return *root_inverse * GetWorldMatrix(mounted->_parentJointIndex) * mounted->_matScale;
+    }
+
+    return mounted->_matScale;
+}
+
+auto ModelInstance::MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>
+{
+    FO_TRACE_ZONE(Model);
+
+    nptr<const ModelSeatInfo> seat {_modelInfo->FindSeat(seat_bone)};
+
+    if (!seat) {
+        throw GenericException("Model does not declare the requested seat", _modelInfo->_fileName, seat_bone);
+    }
+
+    auto model {_modelMngr->CreateModel(model_name)};
+
+    if (!model) {
+        throw GenericException("Mounted model was not found", model_name);
+    }
+
+    ptr<ModelInstance> mounted {model.get()};
+    mounted->_parent = this;
+    mounted->_parentJointIndex = seat->SeatJoint;
+    mounted->_mounted = true;
+    mounted->_mountSeat = seat_bone;
+    mounted->_childChecker = true;
+    _children.emplace_back(model.take_not_null());
+
+    ptr<ModelInstance> root {GetRoot()};
+    root->GenerateCombinedMeshes();
+    root->_frameLayoutDirty = true;
+    root->RequestRedraw();
+
+    return mounted;
+}
+
+void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
+{
+    FO_TRACE_ZONE(Model);
+
+    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.get() == mounted.get(); })};
+    FO_VERIFY_AND_THROW(it != _children.end() && mounted->_mounted, "Model is not mounted on this model", _modelInfo->_fileName, mounted->_modelInfo->_fileName);
+
+    InvalidateCombinedMeshes();
+    std::erase_if(_modelParticles, [mounted](const ModelParticleSystem& particle) { return particle.Owner == mounted; });
+    _children.erase(it);
+
+    ptr<ModelInstance> root {GetRoot()};
+    root->GenerateCombinedMeshes();
+    root->_frameLayoutDirty = true;
+    root->RequestRedraw();
 }
 
 void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
@@ -1632,6 +1759,8 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         _groundPos = vec3 {_parentMatrix[3][0], _parentMatrix[3][1], _parentMatrix[3][2]};
     }
 
+    UpdateSteering(elapsed);
+
     // Rotate body
     if (!is_float_equal(_moveDirAngle, _targetMoveDirAngle)) {
         float32_t diff {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
@@ -1645,13 +1774,26 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
     timespan prev_track_pos {};
     timespan new_track_pos {};
     bool looping {true};
+    int32_t body_event_track {-1};
+    int32_t body_event_anim {-1};
+    int32_t move_event_track {-1};
+    int32_t move_event_anim {-1};
+    timespan prev_move_pos {};
 
     if (_bodyAnimController && elapsed >= timespan::zero) {
         prev_track_pos = _bodyAnimController->GetTrackPosition(_curTrack);
+        body_event_track = _curTrack;
+        body_event_anim = _bodyAnimController->GetTrackAnimation(_curTrack);
 
         _bodyAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetSpeed()));
 
         if ((_isMoving || _turnAnimPlaying) && _moveAnimController) {
+            if (_moveAnimController->GetTrackEnable(_curMoveTrack)) {
+                move_event_track = _curMoveTrack;
+                move_event_anim = _moveAnimController->GetTrackAnimation(_curMoveTrack);
+                prev_move_pos = _moveAnimController->GetTrackPosition(_curMoveTrack);
+            }
+
             _moveAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetMovementSpeed()));
 
             if (_turnAnimPlaying && !_moveAnimController->GetTrackEnable(_curMoveTrack)) {
@@ -1690,6 +1832,11 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS> procedural_rotations {};
         size_t procedural_rotation_count {FillAnimationProceduralRotations(procedural_rotations)};
         _animationRuntimePose->Evaluate(body_tracks, movement_tracks, _parentMatrix, const_span<ModelAnimationRuntimePose::ProceduralLocalRotation> {procedural_rotations.data(), procedural_rotation_count});
+
+        if (_mounted) {
+            ApplyMountIk();
+        }
+
         SnapshotAnimationWorldMatrices();
     }
     else {
@@ -1745,6 +1892,11 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
 
         child->_groundPos = _groundPos;
         child->_parentMatrix = GetWorldMatrix(child->_parentJointIndex) * child->_matTransBase * child->_matRotBase * child->_matScaleBase;
+
+        // A mounted model keeps the scale its own critter gives it
+        if (child->_mounted) {
+            child->_parentMatrix = child->_parentMatrix * child->_matScale;
+        }
     }
 
     // Move child animations
@@ -1771,20 +1923,54 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         RefreshConfigurationLayout();
     }
 
-    // Animation callbacks
-    if (_bodyAnimController && elapsed >= timespan::zero && _animDuration > timespan::zero) {
-        for (auto& callback : _animationCallbacks) {
-            if ((callback.StateAnim == CritterStateAnim::None || callback.StateAnim == _curStateAnim) && (callback.ActionAnim == CritterActionAnim::None || callback.ActionAnim == _curActionAnim)) {
-                if (IsModelAnimationCallbackReached(prev_track_pos, new_track_pos, _animDuration, callback.NormalizedTime, looping)) {
-                    callback.Callback();
-                }
-            }
+    // Authored clip events. While the movement layer plays, a leg event comes from it, as the legs follow its pose
+    if (_animEventCallback) {
+        bool movement_layer {move_event_anim != -1};
+
+        if (body_event_anim != -1) {
+            EmitAnimationEvents(*_bodyAnimController, body_event_track, body_event_anim, prev_track_pos, false, movement_layer);
+        }
+        if (movement_layer) {
+            EmitAnimationEvents(*_moveAnimController, move_event_track, move_event_anim, prev_move_pos, true, true);
         }
     }
 
     // A callback may add particles anywhere in the posed hierarchy, after its ordinary update has finished
     if (!_parent) {
         InitializePendingParticles();
+    }
+}
+
+void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer)
+{
+    // A restarted or replaced track has no continuous window from the previous update
+    if (controller.GetTrackAnimation(track) != anim_index) {
+        return;
+    }
+
+    ModelAnimationController::TrackState state {controller.GetTrackState(track)};
+    timespan duration {controller.GetAnimDuration(anim_index)};
+    const_span<ModelAnimationPlaybackEvent> events {controller.GetAnimEvents(anim_index)};
+
+    // Callbacks run scripts that may replay this model, so the reached events are chosen before the first one fires
+    vector<ModelAnimationPlaybackEvent> reached {};
+
+    for (const ModelAnimationPlaybackEvent& event : events) {
+        bool leg_event {event.Bone && _modelMngr->_legBones.count(event.Bone) != 0};
+
+        if (movement_layer && leg_event != movement_track) {
+            continue;
+        }
+
+        if (IsModelAnimationTimeReached(previous, state.Position, duration, event.Time, state.Looping)) {
+            reached.emplace_back(event);
+        }
+    }
+
+    for (const ModelAnimationPlaybackEvent& event : reached) {
+        if (_animEventCallback) {
+            _animEventCallback(event.Name, event.Bone);
+        }
     }
 }
 
@@ -1841,23 +2027,31 @@ void ModelInstance::BuildRestWorldMatrices()
     FO_STRONG_ASSERT(!_animationRuntimePose, "Runtime-animated model entered the direct-model rest-pose path", _modelInfo->_fileName);
     BuildModelRestWorldMatrices(const_span<ModelPoseJoint> {_modelInfo->_restPoseJoints}, _parentMatrix, span<mat44> {_worldMatrices});
 
-    if (!_modelInfo->_rotationBone || is_float_equal(_lookDirAngle, _moveDirAngle)) {
+    bool body_rotation {_modelInfo->_rotationBone && !is_float_equal(_lookDirAngle, _moveDirAngle)};
+    bool steering {!_modelInfo->_steerJoints.empty() && !is_float_equal(_steerAngle, 0.0f)};
+
+    if (!body_rotation && !steering) {
         return;
     }
 
-    // The validated helper establishes the base rest pose, and this parent-ordered pass adapts the two optional
+    // The validated helper establishes the base rest pose, and this parent-ordered pass adapts the optional
     // procedural joints that static models still rotate
     for (size_t joint_index {0}; joint_index < _worldMatrices.size(); joint_index++) {
         const ModelPoseJoint& joint {_modelInfo->_restPoseJoints[joint_index]};
         const mat44& parent_matrix {joint.ParentIndex >= 0 ? _worldMatrices[numeric_cast<size_t>(joint.ParentIndex)] : _parentMatrix};
+        mat44 local_matrix {joint.RestLocalTransform};
 
         if (auto procedural_rotation_angle {GetProceduralJointRotationAngle(numeric_cast<uint32_t>(joint_index))}; procedural_rotation_angle) {
-            mat44 procedural_rotation {glm::rotate(mat44 {1.0f}, *procedural_rotation_angle, vec3 {1.0f, 0.0f, 0.0f})};
-            _worldMatrices[joint_index] = parent_matrix * procedural_rotation * joint.RestLocalTransform;
+            local_matrix = glm::rotate(mat44 {1.0f}, *procedural_rotation_angle, vec3 {1.0f, 0.0f, 0.0f}) * local_matrix;
         }
-        else {
-            _worldMatrices[joint_index] = parent_matrix * joint.RestLocalTransform;
+
+        for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
+            if (steer_joint.JointIndex == joint_index) {
+                local_matrix = local_matrix * glm::mat4_cast(GetSteerJointRotation(steer_joint));
+            }
         }
+
+        _worldMatrices[joint_index] = parent_matrix * local_matrix;
     }
 }
 
@@ -1910,10 +2104,7 @@ void ModelInstance::GenerateCombinedMeshes()
 
         combined_mesh->EncapsulatedMeshCount = 0;
         combined_mesh->CurBoneMatrix = 0;
-        combined_mesh->Meshes.clear();
-        combined_mesh->MeshIndices.clear();
-        combined_mesh->MeshVertices.clear();
-        combined_mesh->MeshAnimLayers.clear();
+        combined_mesh->TwoSided = false;
         combined_mesh->MeshBuf->Vertices3D.clear();
         combined_mesh->MeshBuf->VertCount = 0;
         combined_mesh->MeshBuf->Indices.clear();
@@ -1923,12 +2114,11 @@ void ModelInstance::GenerateCombinedMeshes()
 
     _actualCombinedMeshesCount = 0;
 
-    // Combine meshes recursively
-    FillCombinedMeshes(this);
-
-    // Cut
-    _disableCulling = false;
-    CutCombinedMeshes(this);
+    // Combine meshes recursively; cuts declared anywhere in the tree open every mesh of their layers
+    ActiveCuts cuts {};
+    CollectActiveCuts(this, cuts);
+    _clipBelowGround = !cuts.Volumes.empty() || !cuts.Severs.empty();
+    FillCombinedMeshes(this, cuts, 0, mat44 {1.0f});
 
     // Finalize meshes
     for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
@@ -1968,7 +2158,18 @@ void ModelInstance::ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot)
     mesh->CurTexures[0] = mesh->DefaultTexures[0];
 }
 
-void ModelInstance::FillCombinedMeshes(ptr<ModelInstance> cur)
+void ModelInstance::CollectActiveCuts(ptr<const ModelInstance> cur, ActiveCuts& cuts) const
+{
+    cuts.Volumes.insert(cuts.Volumes.end(), cur->_allCutVolumes.begin(), cur->_allCutVolumes.end());
+    cuts.Severs.insert(cuts.Severs.end(), cur->_allSevers.begin(), cur->_allSevers.end());
+
+    for (size_t i {0}; i < cur->_children.size(); i++) {
+        CollectActiveCuts(cur->_children[i], cuts);
+    }
+}
+
+// The layer of a mesh is the root-level link that brought it in, and cut volumes are placed in the root bind space
+void ModelInstance::FillCombinedMeshes(ptr<ModelInstance> cur, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model)
 {
     // Combine meshes
     for (size_t i {0}; i < cur->_allMeshes.size(); i++) {
@@ -1976,12 +2177,23 @@ void ModelInstance::FillCombinedMeshes(ptr<ModelInstance> cur)
             cur->ResolveDefaultTexture(cur->_allMeshes[i], 0);
         }
 
-        CombineMesh(cur, cur->_allMeshes[i], cur->_parent ? cur->_animLink.Layer : 0);
+        CombineMesh(cur, cur->_allMeshes[i], cuts, anim_layer, bind_to_model);
     }
 
     // Fill child
     for (size_t i {0}; i < cur->_children.size(); i++) {
-        FillCombinedMeshes(cur->_children[i]);
+        auto child {cur->_children[i].as_ptr()};
+        int32_t child_layer {cur == this ? child->_animLink.Layer : anim_layer};
+        mat44 child_bind_to_model {bind_to_model};
+
+        // A shared-skeleton child is authored in its parent's bind space; a bone-linked one sits on that bone
+        if (child->_linkJoints.empty()) {
+            nptr<const ModelBone> parent_bone {cur->_modelInfo->_poseBones[numeric_cast<size_t>(child->_parentJointIndex)]};
+            FO_VERIFY_AND_THROW(parent_bone, "Bone-linked model attachment has no physical parent bone", child->_modelInfo->_fileName, cur->_modelInfo->_fileName);
+            child_bind_to_model = bind_to_model * parent_bone->GlobalTransformationMatrix * child->_matTransBase * child->_matRotBase * child->_matScaleBase;
+        }
+
+        FillCombinedMeshes(child, cuts, child_layer, child_bind_to_model);
     }
 }
 
@@ -1993,17 +2205,47 @@ auto ModelInstance::CreateCombinedMesh() -> unique_ptr<CombinedMesh>
     });
 }
 
-void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer)
+void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model)
 {
     // Skip disabled meshes
     if (mesh_instance->Disabled) {
         return;
     }
 
+    // Open the mesh with the cuts of its layer; the result is shared by every instance of the same composition
+    ptr<const MeshData> mesh_data {mesh_instance->Mesh};
+    ptr<const vector<Vertex3D>> source_vertices {&mesh_data->Vertices};
+    ptr<const vector<vindex_t>> source_indices {&mesh_data->Indices};
+    bool two_sided {false};
+    vector<ptr<const ModelCutVolumeData>> mesh_volumes {};
+    vector<ptr<const ModelSeverData>> mesh_severs {};
+
+    for (ptr<const ModelCutVolumeData> volume : cuts.Volumes) {
+        if (std::ranges::find(volume->Layers, anim_layer) != volume->Layers.end()) {
+            mesh_volumes.emplace_back(volume);
+        }
+    }
+    for (ptr<const ModelSeverData> sever : cuts.Severs) {
+        if (std::ranges::find(sever->Layers, anim_layer) != sever->Layers.end()) {
+            mesh_severs.emplace_back(sever);
+        }
+    }
+
+    if (!mesh_volumes.empty() || !mesh_severs.empty()) {
+        mat44 mesh_to_model {bind_to_model * mesh_data->Owner->GlobalTransformationMatrix};
+        ptr<const ModelCutCacheEntry> entry {_modelMngr->GetCutGeometry(mesh_data, std::move(mesh_volumes), std::move(mesh_severs), mesh_to_model)};
+
+        if (entry->Changed) {
+            source_vertices = &entry->Geometry.Vertices;
+            source_indices = &entry->Geometry.Indices;
+            two_sided = true;
+        }
+    }
+
     // Try to encapsulate mesh instance to current combined mesh
     for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
         if (CanBatchCombinedMesh(_combinedMeshes[i], mesh_instance)) {
-            BatchCombinedMesh(_combinedMeshes[i], owner, mesh_instance, anim_layer);
+            BatchCombinedMesh(_combinedMeshes[i], owner, mesh_instance, *source_vertices, *source_indices, two_sided);
             return;
         }
     }
@@ -2013,7 +2255,7 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
         _combinedMeshes.emplace_back(CreateCombinedMesh());
     }
 
-    BatchCombinedMesh(_combinedMeshes[_actualCombinedMeshesCount], owner, mesh_instance, anim_layer);
+    BatchCombinedMesh(_combinedMeshes[_actualCombinedMeshesCount], owner, mesh_instance, *source_vertices, *source_indices, two_sided);
     _actualCombinedMeshesCount++;
 }
 
@@ -2040,7 +2282,7 @@ auto ModelInstance::CanBatchCombinedMesh(ptr<const CombinedMesh> combined_mesh, 
     return combined_mesh->CurBoneMatrix + mesh_instance->Mesh->SkinBones.size() <= combined_mesh->SkinBindings.size();
 }
 
-void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer)
+void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided)
 {
     FO_TRACE_ZONE(Model);
 
@@ -2050,8 +2292,6 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
     auto vertices_old_size {vertices.size()};
     bool replace_combined_mesh {combined_mesh->EncapsulatedMeshCount == 0};
     vindex_t index_offset {replace_combined_mesh ? vindex_t {} : numeric_cast<vindex_t>(vertices_old_size)};
-    auto mesh_vertices_count {numeric_cast<uint32_t>(mesh_data->Vertices.size())};
-    auto mesh_indices_count {numeric_cast<uint32_t>(mesh_data->Indices.size())};
     size_t first_skin_binding {replace_combined_mesh ? 0 : combined_mesh->CurBoneMatrix};
 
     FO_VERIFY_AND_THROW(mesh_data->SkinBones.size() == mesh_data->SkinBoneOffsets.size(), "Mesh skin bones and offsets count mismatch", owner->_modelInfo->_fileName, mesh_data->Owner->Name, mesh_data->SkinBones.size(), mesh_data->SkinBoneOffsets.size());
@@ -2068,19 +2308,19 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
 
     // Set or add data
     if (replace_combined_mesh) {
-        vertices = mesh_data->Vertices;
-        indices = mesh_data->Indices;
+        vertices = source_vertices;
+        indices = source_indices;
         combined_mesh->DrawEffect = mesh_instance->CurEffect;
         std::ranges::fill(combined_mesh->SkinBindings, SkinBinding {});
         std::ranges::for_each(combined_mesh->Textures, [](auto&& tex) { tex = nullptr; });
         combined_mesh->CurBoneMatrix = 0;
     }
     else {
-        vertices.insert(vertices.end(), mesh_data->Vertices.begin(), mesh_data->Vertices.end());
-        indices.insert(indices.end(), mesh_data->Indices.begin(), mesh_data->Indices.end());
+        vertices.insert(vertices.end(), source_vertices.begin(), source_vertices.end());
+        indices.insert(indices.end(), source_indices.begin(), source_indices.end());
 
         // Add indices offset
-        auto start_index {indices.size() - mesh_data->Indices.size()};
+        auto start_index {indices.size() - source_indices.size()};
 
         for (auto i {start_index}, j {indices.size()}; i < j; i++) {
             indices[i] += index_offset;
@@ -2088,7 +2328,7 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
 
         // Add bones matrices offset
         float32_t bone_index_offset {numeric_cast<float32_t>(combined_mesh->CurBoneMatrix)};
-        auto start_vertex {vertices.size() - mesh_data->Vertices.size()};
+        auto start_vertex {vertices.size() - source_vertices.size()};
 
         for (auto i {start_vertex}, j {vertices.size()}; i < j; i++) {
             for (auto& blend_index : vertices[i].BlendIndices) {
@@ -2097,11 +2337,7 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
         }
     }
 
-    // Set mesh transform and anim layer
-    combined_mesh->Meshes.emplace_back(mesh_data);
-    combined_mesh->MeshVertices.emplace_back(mesh_vertices_count);
-    combined_mesh->MeshIndices.emplace_back(mesh_indices_count);
-    combined_mesh->MeshAnimLayers.emplace_back(anim_layer);
+    combined_mesh->TwoSided = combined_mesh->TwoSided || two_sided;
 
     // Add bones matrices
     for (size_t i {0}; i < skin_bindings.size(); i++) {
@@ -2129,342 +2365,6 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
 
     // Increment mesh count
     combined_mesh->EncapsulatedMeshCount++;
-
-    combined_mesh->MeshBuf->VertCount = combined_mesh->MeshBuf->Vertices3D.size();
-    combined_mesh->MeshBuf->IndCount = combined_mesh->MeshBuf->Indices.size();
-}
-
-void ModelInstance::CutCombinedMeshes(ptr<const ModelInstance> cur)
-{
-    // Cut meshes
-    if (!cur->_allCuts.empty()) {
-        for (ptr<const ModelCutData> cut : cur->_allCuts) {
-            for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
-                CutCombinedMesh(_combinedMeshes[i], cut);
-            }
-        }
-
-        _disableCulling = true;
-    }
-
-    // Fill child
-    for (size_t i {0}; i < cur->_children.size(); i++) {
-        CutCombinedMeshes(cur->_children[i]);
-    }
-}
-
-// -2 ignore, -1 inside, 0 outside, 1 one point
-static auto SphereLineIntersection(const Vertex3D& p1, const Vertex3D& p2, const vec3& sp, float32_t r, Vertex3D& in) -> int32_t
-{
-    auto sq {[](float32_t f) -> float32_t { return f * f; }};
-    float32_t a {sq(p2.Position.x - p1.Position.x) + sq(p2.Position.y - p1.Position.y) + sq(p2.Position.z - p1.Position.z)};
-    float32_t b {2 * ((p2.Position.x - p1.Position.x) * (p1.Position.x - sp.x) + (p2.Position.y - p1.Position.y) * (p1.Position.y - sp.y) + (p2.Position.z - p1.Position.z) * (p1.Position.z - sp.z))};
-    float32_t c {sq(sp.x) + sq(sp.y) + sq(sp.z) + sq(p1.Position.x) + sq(p1.Position.y) + sq(p1.Position.z) - 2 * (sp.x * p1.Position.x + sp.y * p1.Position.y + sp.z * p1.Position.z) - sq(r)};
-    float32_t i {sq(b) - 4 * a * c};
-
-    if (i > 0.0f) {
-        float32_t sqrt_i {numeric_cast<float32_t>(std::sqrt(i))};
-        float32_t mu1 {(-b + sqrt_i) / (2 * a)};
-        float32_t mu2 {(-b - sqrt_i) / (2 * a)};
-
-        // Line segment doesn't intersect and on outside of sphere, in which case both values of u wll either be less
-        // than 0 or greater than 1
-        if ((mu1 < 0.0f && mu2 < 0.0f) || (mu1 > 1.0f && mu2 > 1.0f)) {
-            return 0;
-        }
-
-        // Line segment doesn't intersect and is inside sphere, in which case one value of u will be negative and the
-        // other greater than 1
-        if ((mu1 < 0.0f && mu2 > 1.0f) || (mu2 < 0.0f && mu1 > 1.0f)) {
-            return -1;
-        }
-
-        // Line segment intersects at one point, in which case one value of u will be between 0 and 1 and the other not
-        if ((mu1 >= 0.0f && mu1 <= 1.0f && (mu2 < 0.0f || mu2 > 1.0f)) || (mu2 >= 0.0f && mu2 <= 1.0f && (mu1 < 0.0f || mu1 > 1.0f))) {
-            const float32_t& mu {((mu1 >= 0.0f && mu1 <= 1.0f) ? mu1 : mu2)};
-            in = p1;
-            in.Position.x = p1.Position.x + mu * (p2.Position.x - p1.Position.x);
-            in.Position.y = p1.Position.y + mu * (p2.Position.y - p1.Position.y);
-            in.Position.z = p1.Position.z + mu * (p2.Position.z - p1.Position.z);
-            in.TexCoord[0] = p1.TexCoord[0] + mu * (p2.TexCoord[0] - p1.TexCoord[0]);
-            in.TexCoord[1] = p1.TexCoord[1] + mu * (p2.TexCoord[1] - p1.TexCoord[1]);
-            in.TexCoordBase[0] = p1.TexCoordBase[0] + mu * (p2.TexCoordBase[0] - p1.TexCoordBase[0]);
-            in.TexCoordBase[1] = p1.TexCoordBase[1] + mu * (p2.TexCoordBase[1] - p1.TexCoordBase[1]);
-            return 1;
-        }
-
-        // Line segment intersects at two points, in which case both values of u will be between 0 and 1
-        if (mu1 >= 0.0f && mu1 <= 1.0f && mu2 >= 0.0f && mu2 <= 1.0f) {
-            // Ignore
-            return -2;
-        }
-    }
-    else if (i == 0.0f) {
-        // Ignore
-        return -2;
-    }
-
-    return 0;
-}
-
-void ModelInstance::CutCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelCutData> cut)
-{
-    FO_TRACE_ZONE(Model);
-
-    auto& vertices {combined_mesh->MeshBuf->Vertices3D};
-    auto& indices {combined_mesh->MeshBuf->Indices};
-
-    for (const auto& shape : cut->Shapes) {
-        vector<Vertex3D> result_vertices {};
-        vector<vindex_t> result_indices {};
-        vector<uint32_t> result_mesh_vertices {};
-        vector<uint32_t> result_mesh_indices {};
-
-        result_vertices.reserve(vertices.size());
-        result_indices.reserve(indices.size());
-        result_mesh_vertices.reserve(combined_mesh->MeshVertices.size());
-        result_mesh_indices.reserve(combined_mesh->MeshIndices.size());
-
-        uint32_t i_pos {0};
-        uint32_t i_count {0};
-
-        for (size_t k {0}, l {combined_mesh->MeshIndices.size()}; k < l; k++) {
-            // Move shape to face space
-            mat44 mesh_transform {combined_mesh->Meshes[k]->Owner->GlobalTransformationMatrix};
-            auto sm {glm::inverse(mesh_transform) * shape.GlobalTransformationMatrix};
-            vec3 ss {};
-            vec3 sp {};
-            quaternion sr {};
-            vec3 skew {};
-            glm::vec<4, float32_t, glm::defaultp> perspective {};
-            glm::decompose(sm, ss, sr, sp, skew, perspective);
-
-            // Check anim layer
-            int32_t mesh_anim_layer {combined_mesh->MeshAnimLayers[k]};
-            bool skip {std::ranges::find(cut->Layers, mesh_anim_layer) == cut->Layers.end()};
-
-            // Process faces
-            i_count += combined_mesh->MeshIndices[k];
-            auto vertices_old_size {result_vertices.size()};
-            auto indices_old_size {result_indices.size()};
-
-            for (; i_pos < i_count; i_pos += 3) {
-                // Face points
-                const auto& v1 {vertices[indices[i_pos + 0]]};
-                const auto& v2 {vertices[indices[i_pos + 1]]};
-                const auto& v3 {vertices[indices[i_pos + 2]]};
-
-                // Skip mesh
-                if (skip) {
-                    result_vertices.emplace_back(v1);
-                    result_vertices.emplace_back(v2);
-                    result_vertices.emplace_back(v3);
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    continue;
-                }
-
-                if (shape.IsSphere) {
-                    // Find intersections
-                    Vertex3D i1 {};
-                    int32_t r1 {SphereLineIntersection(v1, v2, sp, shape.SphereRadius * ss.x, i1)};
-                    Vertex3D i2 {};
-                    int32_t r2 {SphereLineIntersection(v2, v3, sp, shape.SphereRadius * ss.x, i2)};
-                    Vertex3D i3 {};
-                    int32_t r3 {SphereLineIntersection(v3, v1, sp, shape.SphereRadius * ss.x, i3)};
-
-                    // Process intersections
-                    bool outside {(r1 == 0 && r2 == 0 && r3 == 0)};
-                    bool ignore {(r1 == -2 || r2 == -2 || r3 == -2)};
-                    int32_t sum {r1 + r2 + r3};
-
-                    if (!ignore && sum == 2) {
-                        // 1 1 0, corner in
-                        const Vertex3D& vv1 {(r1 == 0 ? v1 : (r2 == 0 ? v2 : v3))};
-                        const Vertex3D& vv2 {(r1 == 0 ? v2 : (r2 == 0 ? v3 : v1))};
-                        const Vertex3D& vv3 {(r1 == 0 ? i3 : (r2 == 0 ? i1 : i2))};
-                        const Vertex3D& vv4 {(r1 == 0 ? i2 : (r2 == 0 ? i3 : i1))};
-
-                        // First face
-                        result_vertices.emplace_back(vv1);
-                        result_vertices.emplace_back(vv2);
-                        result_vertices.emplace_back(vv3);
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-
-                        // Second face
-                        result_vertices.emplace_back(vv3);
-                        result_vertices.emplace_back(vv2);
-                        result_vertices.emplace_back(vv4);
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    }
-                    else if (!ignore && sum == 1) {
-                        // 1 1 -1, corner out
-                        const Vertex3D& vv1 {(r1 == -1 ? i3 : (r2 == -1 ? v1 : i1))};
-                        const Vertex3D& vv2 {(r1 == -1 ? i2 : (r2 == -1 ? i1 : v2))};
-                        const Vertex3D& vv3 {(r1 == -1 ? v3 : (r2 == -1 ? i3 : i2))};
-
-                        // One face
-                        result_vertices.emplace_back(vv1);
-                        result_vertices.emplace_back(vv2);
-                        result_vertices.emplace_back(vv3);
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    }
-                    else if (ignore || outside) {
-                        if (ignore && sum == 0) {
-                            // 1 1 -2
-                            continue;
-                        }
-
-                        result_vertices.emplace_back(v1);
-                        result_vertices.emplace_back(v2);
-                        result_vertices.emplace_back(v3);
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                        result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    }
-                }
-                else {
-                    if ((v1.Position.x > shape.BBoxMin.x && v1.Position.y > shape.BBoxMin.y && v1.Position.z > shape.BBoxMin.z && v1.Position.x < shape.BBoxMax.x && v1.Position.y < shape.BBoxMax.y && v1.Position.z > shape.BBoxMax.z) || //
-                        (v2.Position.x > shape.BBoxMin.x && v2.Position.y > shape.BBoxMin.y && v2.Position.z > shape.BBoxMin.z && v2.Position.x < shape.BBoxMax.x && v2.Position.y < shape.BBoxMax.y && v2.Position.z > shape.BBoxMax.z) || //
-                        (v3.Position.x > shape.BBoxMin.x && v3.Position.y > shape.BBoxMin.y && v3.Position.z > shape.BBoxMin.z && v3.Position.x < shape.BBoxMax.x && v3.Position.y < shape.BBoxMax.y && v3.Position.z > shape.BBoxMax.z)) {
-                        continue;
-                    }
-
-                    result_vertices.emplace_back(v1);
-                    result_vertices.emplace_back(v2);
-                    result_vertices.emplace_back(v3);
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                    result_indices.emplace_back(numeric_cast<vindex_t>(result_indices.size()));
-                }
-            }
-
-            result_mesh_vertices.emplace_back(numeric_cast<uint32_t>(result_vertices.size() - vertices_old_size));
-            result_mesh_indices.emplace_back(numeric_cast<uint32_t>(result_indices.size() - indices_old_size));
-        }
-
-        vertices = result_vertices;
-        indices = result_indices;
-        combined_mesh->MeshVertices = result_mesh_vertices;
-        combined_mesh->MeshIndices = result_mesh_indices;
-
-        combined_mesh->MeshBuf->VertCount = combined_mesh->MeshBuf->Vertices3D.size();
-        combined_mesh->MeshBuf->IndCount = combined_mesh->MeshBuf->Indices.size();
-    }
-
-    // Unskin
-    if (cut->UnskinBone1 && cut->UnskinBone2) {
-        // Find unskin bones
-        nptr<ModelBone> unskin_bone1 {};
-        float32_t unskin_bone1_index {0.0f};
-        nptr<ModelBone> unskin_bone2 {};
-        float32_t unskin_bone2_index {0.0f};
-
-        for (size_t i {0}; i < combined_mesh->CurBoneMatrix; i++) {
-            auto source_bone {combined_mesh->SkinBindings[i].SourceBone};
-            FO_VERIFY_AND_THROW(source_bone, "Combined mesh skin binding has no source bone", i, combined_mesh->CurBoneMatrix);
-
-            if (source_bone->Name == cut->UnskinBone1) {
-                unskin_bone1 = source_bone;
-                unskin_bone1_index = numeric_cast<float32_t>(i);
-            }
-            if (source_bone->Name == cut->UnskinBone2) {
-                unskin_bone2 = source_bone;
-                unskin_bone2_index = numeric_cast<float32_t>(i);
-            }
-            if (unskin_bone1 && unskin_bone2) {
-                break;
-            }
-        }
-
-        // Unskin
-        if (unskin_bone1 && unskin_bone2) {
-            // Process meshes
-            size_t v_pos {0};
-            size_t v_count {0};
-
-            for (size_t i {0}, j {combined_mesh->MeshVertices.size()}; i < j; i++) {
-                // Check anim layer
-                if (std::ranges::find(cut->Layers, combined_mesh->MeshAnimLayers[i]) == cut->Layers.end()) {
-                    v_count += combined_mesh->MeshVertices[i];
-                    v_pos = v_count;
-                    continue;
-                }
-
-                // Move shape to face space
-                mat44 mesh_transform {combined_mesh->Meshes[i]->Owner->GlobalTransformationMatrix};
-                auto sm {glm::inverse(mesh_transform) * cut->UnskinShape.GlobalTransformationMatrix};
-                vec3 ss {};
-                vec3 sp {};
-                quaternion sr {};
-                vec3 skew {};
-                glm::vec<4, float32_t, glm::defaultp> perspective {};
-                glm::decompose(sm, ss, sr, sp, skew, perspective);
-                float32_t sphere_square_radius {powf(cut->UnskinShape.SphereRadius * ss.x, 2.0f)};
-                bool revert_shape {cut->RevertUnskinShape};
-
-                // Process mesh vertices
-                v_count += combined_mesh->MeshVertices[i];
-
-                for (; v_pos < v_count; v_pos++) {
-                    auto& v {vertices[v_pos]};
-
-                    // Get vertex side
-                    auto diff {v.Position - sp};
-                    bool v_side {(glm::dot(diff, diff) <= sphere_square_radius)};
-
-                    if (revert_shape) {
-                        v_side = !v_side;
-                    }
-
-                    // Check influences
-                    for (size_t b {0}; b < MODEL_BONES_PER_VERTEX; b++) {
-                        // No influence
-                        float32_t w {v.BlendWeights[b]};
-
-                        if (w < 0.00001f) {
-                            continue;
-                        }
-
-                        // Last influence, don't reskin
-                        if (w > 1.0f - 0.00001f) {
-                            break;
-                        }
-
-                        // Skip equal influence side
-                        auto influence_bone {combined_mesh->SkinBindings[iround<int32_t>(v.BlendIndices[b])].SourceBone};
-                        FO_VERIFY_AND_THROW(influence_bone, "Combined mesh cut influence has no source bone");
-                        bool influence_side {!!FindModelBone(unskin_bone1.as_ptr(), influence_bone->Name)};
-
-                        if (v_side == influence_side) {
-                            continue;
-                        }
-
-                        // Last influence, don't reskin
-                        if (w > 1.0f - 0.00001f) {
-                            v.BlendIndices[b] = (influence_side ? unskin_bone2_index : unskin_bone1_index);
-                            v.BlendWeights[b] = 1.0f;
-                            break;
-                        }
-
-                        // Move influence to other bones
-                        v.BlendWeights[b] = 0.0f;
-
-                        for (auto& blend_weight : v.BlendWeights) {
-                            blend_weight += blend_weight / (1.0f - w) * w;
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     combined_mesh->MeshBuf->VertCount = combined_mesh->MeshBuf->Vertices3D.size();
     combined_mesh->MeshBuf->IndCount = combined_mesh->MeshBuf->Indices.size();
@@ -2552,6 +2452,10 @@ void ModelInstance::RequestRedraw() noexcept
 
     for (nptr<ModelInstance> current {this}; current; current = current->_parent) {
         current->_scenePoseReady = false;
+
+        if (_mounted && !current->_parent) {
+            current->_forceDraw = true;
+        }
     }
 }
 
@@ -2718,7 +2622,7 @@ auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale, bool dir
 {
     vec3 pos3d {direct_scene ? vec3 {} : Convert2dTo3d(pos)};
     mat44 mat_scale {glm::scale(mat44 {1.0f}, vec3 {scale, scale, scale})};
-    mat44 mat_rot_y {glm::rotate(mat44 {1.0f}, (_moveDirAngle + (_isMovingBack ? 180.0f : 0.0f)) * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f})};
+    mat44 mat_rot_y {glm::rotate(mat44 {1.0f}, GetBodyDirAngle() * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f})};
     mat44 mat_trans {glm::translate(mat44 {1.0f}, pos3d)};
     mat44 mat_camera_tilt {direct_scene ? mat44 {1.0f} : _matRot};
     return mat_trans * _matTransBase * mat_camera_tilt * mat_rot_y * _matRotBase * mat_scale * _matScale * _matScaleBase;
@@ -2902,7 +2806,7 @@ void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shado
     ptr<float32_t> ground_position {model_buf->GroundPosition};
     auto ground_position_values {make_ptr(glm::value_ptr(_groundPos))};
     memory::copy(ground_position, ground_position_values, 3 * sizeof(float32_t));
-    model_buf->GroundPosition[3] = 0.0f;
+    model_buf->GroundPosition[3] = _clipBelowGround ? CUT_GROUND_CLIP_TOLERANCE * glm::length(vec3 {_parentMatrix[1]}) : 0.0f;
 
     ptr<float32_t> light_color {model_buf->LightColor};
     auto light_color_values {make_ptr(glm::value_ptr(_modelMngr->_lightColor))};
@@ -2934,7 +2838,8 @@ void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shado
         anim_buf->AnimAbsoluteTime[0] = _animPosTime.to_sec<float32_t>();
     }
 
-    effect->CullMode = _disableCulling ? CullModeType::None : CullModeType::Back;
+    // An opened mesh shows its inner side through the cut, and the effect shades those back faces as the interior
+    effect->CullMode = combined_mesh->TwoSided ? CullModeType::None : CullModeType::Back;
     effect->DisableShadow = shadow_disabled || _directSceneDraw || passes == ModelSpritePasses::Body;
     effect->ShadowPassesOnly = passes == ModelSpritePasses::Shadow;
 
@@ -3008,24 +2913,26 @@ auto ModelInstance::GetBonePos(hstring bone_name, vec3 local_offset, nptr<float3
 
     FO_VERIFY_AND_THROW(binding->Owner, "Resolved model pose joint has no owner", bone_name);
 
-    auto frame_pos {_poseToSpriteFrame * binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
+    // A mounted model is drawn into its owner's frame
+    ptr<const ModelInstance> root {GetRoot()};
+    auto frame_pos {root->_poseToSpriteFrame * binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
     vec3 pos {frame_pos.x, frame_pos.y, frame_pos.z};
 
     if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) {
         return std::nullopt;
     }
 
-    const int32_t viewport[4] {0, 0, _frameSize.width, _frameSize.height};
+    const int32_t viewport[4] {0, 0, root->_frameSize.width, root->_frameSize.height};
     vec3 screen_pos {};
 
-    if (!ProjectPoint(pos, mat44 {1.0f}, _frameProj, viewport, screen_pos) || !std::isfinite(screen_pos.x) || !std::isfinite(screen_pos.y)) {
+    if (!ProjectPoint(pos, mat44 {1.0f}, root->_frameProj, viewport, screen_pos) || !std::isfinite(screen_pos.x) || !std::isfinite(screen_pos.y)) {
         return std::nullopt;
     }
 
     // Match Convert3dTo2d's rounding before applying the integer pivot, while rejecting unrepresentable points
-    int32_t frame_height {_frameSize.height / FRAME_SCALE};
-    float64_t x {std::round(numeric_cast<float64_t>(screen_pos.x / const_numeric_cast<float32_t>(FRAME_SCALE))) - _framePivot.x};
-    float64_t y {frame_height - _framePivot.y - std::round(numeric_cast<float64_t>(screen_pos.y / const_numeric_cast<float32_t>(FRAME_SCALE)))};
+    int32_t frame_height {root->_frameSize.height / FRAME_SCALE};
+    float64_t x {std::round(numeric_cast<float64_t>(screen_pos.x / const_numeric_cast<float32_t>(FRAME_SCALE))) - root->_framePivot.x};
+    float64_t y {frame_height - root->_framePivot.y - std::round(numeric_cast<float64_t>(screen_pos.y / const_numeric_cast<float32_t>(FRAME_SCALE)))};
 
     if (x < std::numeric_limits<int32_t>::min() || x > std::numeric_limits<int32_t>::max() || y < std::numeric_limits<int32_t>::min() || y > std::numeric_limits<int32_t>::max()) {
         return std::nullopt;
@@ -3246,6 +3153,14 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
 
     bool links_included {include_active_links(this, include_active_links)};
     FO_STRONG_ASSERT(links_included, "Active model link bounds are invalid", _modelInfo->_fileName);
+
+    // A mounted model has no baked link box: it brings the box of its own playing clips and links
+    for (const auto& child : _children) {
+        if (child->_mounted) {
+            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
+            FO_STRONG_ASSERT(mounted_included, "Mounted model bounds are invalid", _modelInfo->_fileName, child->_modelInfo->_fileName);
+        }
+    }
 
     return *active_bounds;
 }

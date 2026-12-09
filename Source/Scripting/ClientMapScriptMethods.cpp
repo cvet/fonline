@@ -5,6 +5,7 @@
 
 #include "Client.h"
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "ScriptSystem.h"
 
@@ -21,7 +22,7 @@ FO_SCRIPT_API void Client_Map_DrawMap(ptr<MapView> self)
     self->DrawMap();
 }
 
-// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present.
+// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present and, for a sprite loaded with a direction, the screen shift of its angle on top of the holder offset.
 // Rejects a non-finite DepthOffset before processing the holder; otherwise skips invalid, offscreen or unresolved sprites
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr)
@@ -69,8 +70,12 @@ FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHold
         egg_structure = proto->GetIsWall() || is_roof;
     }
 
+    // The shift places the picture inside the hex exactly as ItemHexView does for a placed item
+    ipos32 screen_shift {engine->AnimGetScreenShift(mapSpr->SprId)};
+    ipos32 offset {checked_add(mapSpr->Offset.x, screen_shift.x), checked_add(mapSpr->Offset.y, screen_shift.y)};
+
     auto mspr {self->AddMapSprite(anim, mapSpr->Hex, draw_order, draw_order_sub_layer, //
-        mapSpr->Offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
+        offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
         mapSpr->IsTweakAlpha ? &mapSpr->TweakAlpha : nullptr, &mapSpr->Valid)};
 
     mapSpr->MSpr = mspr;
@@ -201,20 +206,6 @@ FO_SCRIPT_API bool Client_Map_IsScrollCheck(ptr<MapView> self)
 FO_SCRIPT_API void Client_Map_SetScrollCheck(ptr<MapView> self, bool enabled)
 {
     self->SetScrollCheck(enabled);
-}
-
-// Returns the manual-scroll direction flags currently consumed by this map view
-///@ ExportMethod
-FO_SCRIPT_API ScrollDirection Client_Map_GetManualScroll(ptr<MapView> self)
-{
-    return self->GetManualScroll();
-}
-
-// Replaces the manual-scroll direction flags consumed by this map view
-///@ ExportMethod
-FO_SCRIPT_API void Client_Map_SetManualScroll(ptr<MapView> self, ScrollDirection dirs)
-{
-    self->SetManualScroll(dirs);
 }
 
 // Returns the set of layers currently visible in this map view
@@ -912,6 +903,17 @@ FO_SCRIPT_API nptr<ClientEntity> Client_Map_GetEntityAtScreenPos(ptr<MapView> se
 FO_SCRIPT_API bool Client_Map_IsHexValid(ptr<MapView> self, mpos hex)
 {
     return self->GetSize().is_valid_pos(hex);
+}
+
+// Returns the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Client_Map_GetItemFootprintHexes(ptr<MapView> self, ptr<ProtoItem> proto, mpos hex, mdir dir)
+{
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    return ItemFootprint::GetHexes(*self->GetEngine(), *proto, hex, dir, self->GetSize());
 }
 
 // Returns every map hex currently selected for drawing by this view

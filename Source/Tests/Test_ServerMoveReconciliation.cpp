@@ -2096,7 +2096,7 @@ TEST_CASE("ServerMovementAuthorityAfterCommitPilot")
     REQUIRE(first_hex != relocated_hex);
     server->MapMngr.TransferToMap(actor, map, start, mdir {}, std::nullopt);
     server->SwitchPlayerCritter(player, actor);
-    auto trigger {server->ItemMngr.CreateItemOnHex(map, first_hex, server->Hashes.to_hashed_string("CommitTrigger"), nullptr).hold_ref()};
+    auto trigger {server->ItemMngr.CreateItemOnHex(map, first_hex, mdir {}, server->Hashes.to_hashed_string("CommitTrigger"), nullptr).hold_ref()};
     ident_t trigger_id {trigger->GetId()};
     trigger->SetNoBlock(true);
     trigger->SetShootThru(true);
@@ -2480,17 +2480,19 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         CHECK_FALSE(chosen->IsMoving());
         CHECK(player->GetControlledCritter() == chosen.get());
 
-        mdir dir {hdir::NorthEast};
-        SendCritterDir(test_connection, server, master, dir);
-        REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
-            sync_fixture();
-            return dir_calls == 1;
-        }));
-        CHECK(master->GetDir() == dir);
-
+        // A moving pass turns an uncontrolled master back along its route, so the turn is read at rest by its effect:
+        // the stop reconciliation fires the same event, and the facing is neither the default nor the route
         SendCritterStop(test_connection, server, master);
         REQUIRE(wait_move_calls(2));
         CHECK_FALSE(master->IsMoving());
+
+        mdir dir {hdir::NorthWest};
+        SendCritterDir(test_connection, server, master, dir);
+        REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
+            sync_fixture();
+            return master->GetDir() == dir;
+        }));
+
         CHECK(chosen->GetIsAttached());
     }
 
@@ -2514,11 +2516,12 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
         PlantConnectionRoundTrip(player, server, timespan {std::chrono::milliseconds {800}});
         start_master_move(uint16_t {400});
         mpos end_hex {master->GetMoving()->GetEndHex()};
-        auto start_hex {master->GetHex()};
-        SendCritterMoveFinished(test_connection, server, map->GetId(), master->GetId(), end_hex, start_hex, ipos16 {}, mdir {});
+        uint64_t moving_revision {master->GetMovingRevision()};
+        SendCritterMoveFinished(test_connection, server, map->GetId(), master->GetId(), end_hex, master->GetHex(), ipos16 {}, mdir {});
         REQUIRE(wait_move_calls(1));
         CHECK(master->IsMoving());
-        CHECK(master->GetHex() == start_hex);
+        // The refused report leaves the route to run on, so the plan stays the same rather than the hex
+        CHECK(master->GetMovingRevision() == moving_revision);
     }
 
     SECTION("ScriptCanRefuseMastersMoveAndStop")
@@ -3405,7 +3408,7 @@ TEST_CASE("ServerMapTriggerFollowsMultihexFootprint")
     mpos far_hex {step_by(to_hex, hdir::East, 5)};
 
     auto make_trigger {[&](mpos hex, const shared_ptr<MultihexTriggerCounts>& counts, string_view proto_name, int16_t variant) {
-        auto trigger {server->ItemMngr.CreateItemOnHex(map, hex, fn(proto_name), nullptr).hold_ref()};
+        auto trigger {server->ItemMngr.CreateItemOnHex(map, hex, mdir {}, fn(proto_name), nullptr).hold_ref()};
         trigger->SetLightDistance(variant);
         trigger->SetNoBlock(true);
         trigger->SetShootThru(true);
@@ -3619,6 +3622,79 @@ TEST_CASE("ServerMapTriggerFollowsMultihexFootprint")
         CHECK(trigger_case.Counts->Entered.load() == trigger_case.ExpectedEntered);
         CHECK(trigger_case.Counts->Exited.load() == trigger_case.ExpectedExited);
     }
+
+    server->CrMngr.DestroyCritter(cr);
+    server->MapMngr.DestroyLocation(location);
+}
+
+// The facing of an item is placement like its hex, so identical neighbouring triggers that face differently still act
+// as one trigger, while a difference in other data keeps them separate
+TEST_CASE("ServerMapTriggerJoinsIdenticalNeighboursFacingDifferently")
+{
+    auto settings {MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(true))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto location {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")}).hold_ref()};
+    auto map {location->GetMapByIndex(0).try_hold_ref()};
+    REQUIRE(map);
+
+    bool same_data {GENERATE(true, false)};
+    CAPTURE(same_data);
+
+    auto cr {server->CreateCritter(fn("TestCritter"), false).hold_ref()};
+    mpos to_hex {50, 50};
+    server->MapMngr.TransferToMap(cr, map, to_hex, mdir {}, std::nullopt);
+    REQUIRE(cr->GetHex() == to_hex);
+
+    mpos from_hex {to_hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(from_hex, mdir {hdir::West}, map->GetSize()));
+
+    auto make_trigger {[&](mpos hex, mdir dir, int16_t variant, const shared_ptr<MultihexTriggerCounts>& counts) {
+        auto trigger {server->ItemMngr.CreateItemOnHex(map, hex, dir, fn("CommitTrigger"), nullptr).hold_ref()};
+        trigger->SetLightDistance(variant);
+        trigger->SetNoBlock(true);
+        trigger->SetShootThru(true);
+        trigger->SetIsTrigger(true);
+
+        Entity::EventCallbackData walk {};
+        walk.SubscriptionPtr = std::bit_cast<uintptr_t>(trigger.get());
+        walk.Callback = [counts = shared_ptr<MultihexTriggerCounts> {counts}](FuncCallData& call) mutable {
+            ptr<void> entered_data {call.ArgsData[2]};
+
+            if (*cast_from_void<bool*>(entered_data.get())) {
+                counts->Entered.fetch_add(1);
+            }
+            else {
+                counts->Exited.fetch_add(1);
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        trigger->OnCritterWalk.Subscribe(std::move(walk));
+        return trigger;
+    }};
+
+    auto from_counts {safe_alloc::make_shared<MultihexTriggerCounts>()};
+    auto to_counts {safe_alloc::make_shared<MultihexTriggerCounts>()};
+    auto from_trigger {make_trigger(from_hex, mdir(0), 7, from_counts)};
+    auto to_trigger {make_trigger(to_hex, mdir(120), same_data ? int16_t {7} : int16_t {8}, to_counts)};
+    REQUIRE(from_trigger->GetDir() != to_trigger->GetDir());
+
+    small_vector<ptr<ServerEntity>, 5> entities {location, map, cr, from_trigger, to_trigger};
+    server->RequireCurrentSyncContext()->SyncEntities(entities);
+
+    map->VerifyTrigger(cr, from_hex, to_hex, mdir {hdir::East});
+
+    uint32_t expected {same_data ? 0u : 1u};
+    CHECK(from_counts->Exited.load() == expected);
+    CHECK(to_counts->Entered.load() == expected);
+    CHECK(from_counts->Entered.load() == 0u);
+    CHECK(to_counts->Exited.load() == 0u);
 
     server->CrMngr.DestroyCritter(cr);
     server->MapMngr.DestroyLocation(location);

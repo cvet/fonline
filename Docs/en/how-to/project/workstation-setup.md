@@ -203,7 +203,7 @@ BuildTools reads only variables with the `FO_` prefix. The first five rows decid
 | `FO_BINARY_OUTPUT_POSTFIX` | empty | Postfix on binary output directory names |
 | `FO_DOWNLOAD_MIRROR` | unset | Base URL of a pull-through mirror for archive downloads |
 | `FO_WORKSPACE_CACHE` | unset | Base URL for prepared Emscripten and MSVC SDK trees, built once and downloaded whole |
-| `FO_CI_TOKEN` | unset | Bearer token sent only to the host of the two URLs above |
+| `FO_CI_TOKEN` | unset | Bearer token sent only to the exact origin (scheme, host and port) of the two URLs above and dropped on a redirect to another origin |
 | `FO_CI_CA` | unset | Path to a PEM file of extra trust anchors, added to the system store |
 | `FO_CLANG_FORMAT` | search `PATH` | Explicit `clang-format` binary for `format-source` |
 | `FO_DOTNET_DIR` | `dotnet` under the build tree | Managed runtime build workspace; point it at a short path on Windows |

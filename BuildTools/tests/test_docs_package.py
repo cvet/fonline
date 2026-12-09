@@ -105,7 +105,7 @@ class DocumentationPackageTests(unittest.TestCase):
         self.assertEqual(model["generated_by"], "BuildTools/docs_package.py")
         self.assertEqual(model["summary"]["clause_count"], 2)
         self.assertEqual(model["summary"]["option_count"], 1)
-        self.assertEqual(model["summary"]["target_count"], 6)
+        self.assertEqual(model["summary"]["target_count"], 7)
         self.assertEqual(model["summary"]["platform_count"], 6)
         self.assertEqual(model["summary"]["implemented_platform_count"], 4)
         self.assertEqual(model["summary"]["pack_count"], 19)
@@ -117,7 +117,7 @@ class DocumentationPackageTests(unittest.TestCase):
         self.assertIn("FNV-1a", hash_argument["description"])
         self.assertEqual(
             [entry["name"] for entry in model["targets"]],
-            ["Server", "Client", "Mapper", "Baker", "AnimationViewer", "ParticleViewer"],
+            ["Server", "Client", "Mapper", "Baker", "AnimationViewer", "ParticleViewer", "GeometryViewer"],
         )
         self.assertEqual([entry["name"] for entry in model["declaration"]["options"]], ["POSTFIX"])
         self.assertIn("win32-win7", model["platforms"][0]["architectures"])

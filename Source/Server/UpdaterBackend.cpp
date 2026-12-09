@@ -232,6 +232,7 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
     uint64_t update_portion_limit {numeric_cast<uint64_t>(update_file_max_portion_size)};
     uint64_t remaining_size {requested_size};
     uint64_t update_portion {std::min(update_portion_limit, remaining_size)};
+    size_t max_portion_size {numeric_cast<size_t>(update_portion_limit)};
     size_t update_portion_size {numeric_cast<size_t>(update_portion)};
 
     vector<uint8_t> disk_update_data {};
@@ -259,7 +260,12 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
         }
     }
 
-    player->Send_UpdateFileData(update_data);
+    bool output_queued {player->Send_UpdateFileData(update_data, max_portion_size)};
+
+    if (!output_queued) {
+        logging::write(logging::type::warning, "Update output queue limit exceeded, client host '{}'", connection->GetHost());
+        connection->HardDisconnect(DisconnectReason::UpdaterError);
+    }
 }
 
 FO_END_NAMESPACE

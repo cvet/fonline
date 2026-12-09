@@ -50,6 +50,38 @@ Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.
 
 Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#place-and-edit-entities).
 
+## Sprite geometry items
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#sprite-geometry-items).
+
+### Rotation
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#rotation).
+
+### Placement direction
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#placement-direction).
+
+### Geometry layers
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#geometry-layers).
+
+### Inspector and warnings
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#inspector-and-warnings).
+
+### Palette angle preview
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#palette-angle-preview).
+
+### Geometry viewer
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#geometry-viewer).
+
+### Limits
+
+Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#limits).
+
 ## Selection, movement, and clipboard
 
 Continue with the [canonical English manual](en/how-to/tools/mapper-interactive.md#selection-movement-and-clipboard).

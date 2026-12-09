@@ -8,6 +8,7 @@
 #include "ConfigFile.h"
 #include "FileSystem.h"
 #include "ImGuiStuff.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -163,10 +164,10 @@ auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<
 {
     FO_TRACE_ZONE(FileSystem);
 
-    auto configs {resources.FilterFiles("fomain-server")};
+    auto configs {resources.FilterFiles(ResourceExtensions::FomainServer)};
 
     if (configs.GetFilesCount() == 0) {
-        configs = resources.FilterFiles("fomain-client");
+        configs = resources.FilterFiles(ResourceExtensions::FomainClient);
     }
 
     FO_VERIFY_AND_THROW(configs.GetFilesCount() <= 1, "Resource pack contains multiple configurations", configs.GetFilesCount());
@@ -1106,6 +1107,10 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
 
 bool GlobalSettings::IsSecretSettingName(string_view name) const
 {
+    if (name == SettingNames::Server_DbStorage) {
+        return true;
+    }
+
     string lower_name {strex(name).lower().str()};
 
     for (const auto& token : Common.SecretSettingTokens) {

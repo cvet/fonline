@@ -34,7 +34,7 @@ import resource_pack_hash
 import resource_usage
 
 
-TARGET_CHOICES = ['Server', 'Client', 'Mapper', 'Baker', 'AnimationViewer', 'ParticleViewer']
+TARGET_CHOICES = ['Server', 'Client', 'Mapper', 'Baker', 'AnimationViewer', 'ParticleViewer', 'GeometryViewer']
 PLATFORM_CHOICES = ['Windows', 'Linux', 'Android', 'macOS', 'iOS', 'Web']
 # Mirrors CanSelfUpdateNativeModules() in Source/Client/Updater.cpp: only these clients fetch native
 # modules from the server. Every platform still receives its target-specific managed class libraries
@@ -68,6 +68,14 @@ RUNTIME_COMPANION_EXTENSIONS = ('.dll', '.so', '.dylib')
 MANAGED_RUNTIME_DIRECTORY = 'ManagedRuntime'
 MANAGED_ASSEMBLIES_DIRECTORY = 'Assemblies'
 MANAGED_RUNTIME_MANIFEST = 'runtime.manifest'
+# Client symbols travel only with the server package: players receive stripped binaries and report module offsets,
+# which the unstripped binaries and PDBs of the same build resolve
+CLIENT_SYMBOLS_DIRECTORY = 'ClientSymbols'
+MANAGED_CLIENT_SYMBOLS_DIRECTORY = MANAGED_ASSEMBLIES_DIRECTORY + '/ClientSymbols-server'
+MANAGED_CLIENT_SYMBOLS_ENTRY = 'Managed'
+CLIENT_SYMBOL_SOURCE_EXTENSIONS = ('.exe', '.dll', '.pdb', '.so', '.dylib')
+ELF_MAGIC = b'\x7fELF'
+STRIP_TOOL_ENV = 'FO_STRIP'
 MANAGED_CORELIB_RELATIVE_PATH = os.path.join('lib', 'netcoreapp', 'System.Private.CoreLib.dll')
 RESOURCE_TARGET_EXCLUDED_SUFFIXES = {
 	'Server': ('-client', '-mapper'),
@@ -292,6 +300,32 @@ def patch_pe_pdb_path(file_path: str | Path, new_pdb_name: str) -> bool:
 			file.write(bytes(content))
 		return True
 	return False
+
+
+def resolve_strip_tool() -> str:
+	# llvm-strip first: it strips foreign-architecture ELF (Android) as well as the host one
+	for candidate in (os.environ.get(STRIP_TOOL_ENV, ''), 'llvm-strip-20', 'llvm-strip', 'strip'):
+		resolved = shutil.which(candidate) if candidate else None
+		if resolved:
+			return resolved
+	raise AssertionError('No strip tool for client ELF binaries: set ' + STRIP_TOOL_ENV + ' or install llvm-strip')
+
+
+def is_elf_file(file_path: str | Path) -> bool:
+	with open(file_path, 'rb') as file:
+		return file.read(len(ELF_MAGIC)) == ELF_MAGIC
+
+
+def strip_elf_symbols(file_path: str | Path) -> None:
+	assert is_elf_file(file_path), 'Client binary to strip is not an ELF file: ' + str(file_path)
+	subprocess.run([resolve_strip_tool(), '--strip-all', str(file_path)], check=True)
+
+
+def is_client_symbol_source(file_path: str | Path) -> bool:
+	name = os.path.basename(file_path)
+	if os.path.splitext(name)[1].lower() in CLIENT_SYMBOL_SOURCE_EXTENSIONS or re.search(r'\.so\.\d+(?:\.\d+)*$', name):
+		return True
+	return '.' not in name and is_elf_file(file_path)
 
 
 def escape_groovy_string(value: str) -> str:
@@ -1129,14 +1163,35 @@ class Packager:
 		log('PDB file included')
 		shutil.copy(pdb_path, os.path.join(self.target_output_path, output_name + '.pdb'))
 
-	def copy_runtime_pdb(self, bin_path: str, input_name: str, dll_output_path: str) -> None:
-		pdb_path = os.path.join(bin_path, input_name + '.pdb')
-		assert os.path.isfile(pdb_path), 'Runtime PDB file not found: ' + pdb_path
-		pdb_out_name = os.path.basename(dll_output_path) + '.pdb'
-		pdb_out_path = os.path.join(os.path.dirname(dll_output_path), pdb_out_name)
-		log('Runtime PDB file included', pdb_out_path)
-		shutil.copy(pdb_path, pdb_out_path)
-		assert patch_pe_pdb_path(dll_output_path, pdb_out_name), 'Runtime DLL RSDS not patched (no CodeView entry or path too short): ' + dll_output_path
+	def strip_client_binary(self, file_path: str) -> None:
+		# An ELF client carries its debug info and symbol tables inside; a PE client keeps them in a PDB the package leaves out
+		if is_elf_file(file_path):
+			log('Client binary stripped', file_path)
+			strip_elf_symbols(file_path)
+
+	def package_managed_client_symbols(self) -> None:
+		assert self.baking_path, 'Baking path is not initialized'
+		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, MANAGED_CLIENT_SYMBOLS_ENTRY)
+		allowlists = self.get_resource_usage_allowlists()
+		for pack_name in self.get_target_resource_packs('Client'):
+			for relative_path in sorted(allowlists[pack_name]):
+				if not relative_path.startswith(MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/'):
+					continue
+				output_path = os.path.join(symbols_dir, PurePosixPath(relative_path).name)
+				assert not os.path.exists(output_path), 'Two resource packs carry the same client symbols file: ' + relative_path
+				os.makedirs(symbols_dir, exist_ok=True)
+				shutil.copy(os.path.join(self.baking_path, pack_name, *relative_path.split('/')), output_path)
+				log('Client symbols', MANAGED_CLIENT_SYMBOLS_ENTRY, pack_name + '/' + relative_path)
+
+	def package_client_symbols(self, entry_path: str, entry_name: str) -> None:
+		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, entry_name)
+		for file_name in sorted(os.listdir(entry_path)):
+			file_path = os.path.join(entry_path, file_name)
+			if not os.path.isfile(file_path) or not is_client_symbol_source(file_path):
+				continue
+			os.makedirs(symbols_dir, exist_ok=True)
+			shutil.copy(file_path, os.path.join(symbols_dir, file_name))
+			log('Client symbols', entry_name, file_name)
 
 	def copy_runtime_companions(self, bin_path: str, primary_name: str, primary_ext: str, excluded_names: set[str] | None = None) -> None:
 		primary_file_name = primary_name + primary_ext
@@ -1159,6 +1214,8 @@ class Packager:
 	def package_platform_binary(self, bin_path: str, input_name: str, output_name: str, output_ext: str, excluded_companions: set[str] | None = None) -> str:
 		output_file_path = os.path.join(self.target_output_path, output_name + output_ext)
 		shutil.copy(os.path.join(bin_path, input_name + output_ext), output_file_path)
+		if self.args.target == 'Client':
+			self.strip_client_binary(output_file_path)
 		self.patch_packaged_binary(output_file_path, output_name)
 		self.copy_runtime_companions(bin_path, input_name, output_ext, excluded_companions)
 		return output_file_path
@@ -1210,6 +1267,8 @@ class Packager:
 					skipped_entries.append(entry_name + ': built from ' + build_hash + ', package is ' + self.args.buildhash)
 					log('Client platform update payload skipped', entry_name, 'build hash', build_hash, '!= package build hash', self.args.buildhash)
 					continue
+
+				self.package_client_symbols(entry_path, entry_name)
 
 				if managed_runtime_pack is not None:
 					payload_key = (request_target_name, managed_runtime_pack)
@@ -1275,6 +1334,7 @@ class Packager:
 					output_path = os.path.join(payload_dir, output_name + runtime_ext)
 					log('Client runtime update payload', output_path)
 					shutil.copy(runtime_input_path, output_path)
+					self.strip_client_binary(output_path)
 
 					old_embedded_data = self.embedded_data
 					old_config_data = self.config_data
@@ -1286,24 +1346,9 @@ class Packager:
 						self.embedded_data = old_embedded_data
 						self.config_data = old_config_data
 
+					# The PDB stays in ClientSymbols; the payload keeps its name without the build-machine path
 					if platform == 'Windows':
-						pdb_input_path = os.path.join(entry_path, runtime_input_name + '.pdb')
-						assert os.path.isfile(pdb_input_path), 'Client runtime update payload PDB not found: ' + pdb_input_path
-						pdb_out_name = os.path.basename(output_path) + '.pdb'
-						pdb_out_path = os.path.join(payload_dir, pdb_out_name)
-						log('Client runtime update payload PDB', pdb_out_path)
-						shutil.copy(pdb_input_path, pdb_out_path)
-						assert patch_pe_pdb_path(output_path, pdb_out_name), 'Client runtime update payload RSDS not patched: ' + output_path
-
-						# Stage the host executable's PDB (`<name>.pdb`) so a client that lost it can
-						# re-download it. The client fetches it only when its local copy is missing and
-						# never overwrites a present one (see Updater.cpp): an up-to-date host recovers a
-						# matching PDB, while an older host (whose PDB is build-specific) is never clobbered
-						host_pdb_input = os.path.join(entry_path, self.build_client_runtime_alias_name(runtime_variant) + '.pdb')
-						if os.path.isfile(host_pdb_input):
-							host_pdb_out = os.path.join(payload_dir, output_name + '.pdb')
-							log('Client host PDB included', host_pdb_out)
-							shutil.copy(host_pdb_input, host_pdb_out)
+						assert patch_pe_pdb_path(output_path, os.path.basename(output_path) + '.pdb'), 'Client runtime update payload RSDS not patched: ' + output_path
 
 					copied_native_payloads.add(payload_key)
 
@@ -1522,6 +1567,9 @@ class Packager:
 				relative_path for relative_path in selected_paths
 				if relative_path == selected_config_relative_path or not PurePosixPath(relative_path).suffix.startswith('.fomain-')
 			]
+
+		# Client symbols are no resource of any target: the server package keeps them in its ClientSymbols directory
+		selected_paths = [relative_path for relative_path in selected_paths if not relative_path.startswith(MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/')]
 
 		files = [os.path.join(pack_root, *relative_path.split('/')) for relative_path in selected_paths]
 		return [file_path for file_path in files if self.filter_resource_file(target, file_path)]
@@ -1872,6 +1920,8 @@ class Packager:
 				files = self.collect_resource_files(pack_name, 'Client')
 				packs.append((pack_name, files, client_resources_dir))
 
+			self.package_managed_client_symbols()
+
 		self.package_resource_packs(packs)
 		log('Embedded data length', len(self.embedded_data))
 
@@ -1969,19 +2019,20 @@ class Packager:
 
 				excluded_companions = set(client_runtime_companions)
 
+				# A client ships without PDBs, which the server package keeps in ClientSymbols; its binaries still name
+				# their PDB, without the build-machine path
 				if self.args.target == 'Client' and not is_lib:
 					runtime_input_name = self.build_client_runtime_input_name(variant)
 					runtime_out_name = bin_out_name
 					runtime_dll_path = self.package_platform_binary(bin_path, runtime_input_name, runtime_out_name, '.dll', excluded_companions=excluded_companions)
-					self.copy_runtime_pdb(bin_path, runtime_input_name, runtime_dll_path)
+					assert patch_pe_pdb_path(runtime_dll_path, os.path.basename(runtime_dll_path) + '.pdb'), 'Runtime DLL RSDS not patched (no CodeView entry or path too short): ' + runtime_dll_path
 
 				main_binary_path = self.package_platform_binary(bin_path, bin_name, bin_out_name, bin_ext, excluded_companions)
-				self.copy_pdb(bin_path, bin_name, bin_out_name)
+				if self.args.target != 'Client':
+					self.copy_pdb(bin_path, bin_name, bin_out_name)
 				if bin_ext == '.exe':
-					# Point the frozen host exe at its sibling `<name>.pdb` (renamed from the
-					# build's `<bin_name>.pdb`). Otherwise the exe keeps the build-machine
-					# CodeView path and only resolves symbols via a debugger's module-adjacent
-					# basename heuristic
+					# Point the exe at a sibling `<name>.pdb` (renamed from the build's `<bin_name>.pdb`) instead of the
+					# build-machine CodeView path
 					assert patch_pe_pdb_path(main_binary_path, bin_out_name + '.pdb'), 'Host exe RSDS not patched: ' + main_binary_path
 
 	def package_linux(self) -> None:
@@ -2265,6 +2316,7 @@ class Packager:
 			src_so = os.path.join(bin_path, 'lib' + bin_name + '.so')
 			dst_so = os.path.join(jni_libs_dir, 'libmain.so')
 			shutil.copy(src_so, dst_so)
+			strip_elf_symbols(dst_so)
 			log('Native library', src_so, '=>', dst_so)
 
 			# Patch the binary (embedded data, config, packaged mark)

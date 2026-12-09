@@ -127,7 +127,7 @@ The server treats all inbound bytes as hostile. Several complementary layers gua
 - **Per-pass message budget.** The server drains at most `ServerNetwork.MaxMessagesPerProcessPass` messages per connection per worker-job pass, then yields; the periodic player job reschedules, so leftover buffered messages drain on the next pass and one flooding connection cannot monopolize a worker thread shared with world jobs.
 - **UDP reorder window.** `UdpTransportOptions.MaxReorderAhead` (server: `ServerNetwork.MaxUdpReorderAhead`) bounds how far ahead of the next expected sequence the out-of-order reassembly map (`_receivedPackets`) buffers; payloads beyond the window are dropped (the sender retransmits), so a peer that never sends the in-order packet cannot grow the map without limit.
 - **Malformed peer frames stay operational noise at every stage of a session.** A `NetBufferException` (including `UnknownMessageException` and `ClientDataValidationException`) raised while `NotLoggedInPlayerJob()` or `PlayerJob()` reads its connection's input means the peer broke the framing, whether that happens before the handshake, after it, or after login. The job logs one warning with the remote host/port plus the exception's message and context values, hard-disconnects that connection with `ProtocolError`, and does not invoke the global exception reporter. In non-interactive mode the reporter ends the application on any report, and the public handshake is enough to reach these jobs, so a reported frame fault would let one peer end a headless server for every other connection. `ClientDataValidationException` derives from `NetBufferException`: a remote call naming a call the server does not declare, carrying a negative or oversized length or failing `ValidateInboundRemoteCallData()`, and a property write failing `ValidateInboundPropertyData()`, end that connection the same way. A first application message other than `Handshake` is also rejected as a protocol error: the incomplete input is discarded before the peer is disconnected. Other exception types, including internal verification failures, still reach the reporter. A `Ping` is exactly the answer flag and the sender clock; a shorter or longer frame is rejected this way, so the same-length rule for every fixed-layout message is enforced by `NetInBuffer` and not by the handler. The `NetBufferException` context values are captured before the buffer is reset, so the warning shows the real read position, frame end and buffered end. `ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport`, `ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport` and `ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` and `PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport` in `Source/Tests/Test_EntityLifecycle.cpp` pin the rule, and `ServerRejectsForgedRemoteCallWithoutExceptionReport` pins it for forged remote calls.
-- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data over 64 KiB; a write naming an entity that no longer exists stays a logged, ignored stale update. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
+- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data over 64 KiB; a write naming an entity that no longer exists stays a logged, ignored stale update. Before it writes, `Process_Property()` syncs the player with the target and the map and location the target belongs to, then rechecks the relationship the message claims: a `MapItem` must be a visible item on a map hex, a `CritterItem` or `ChosenItem` a visible item in that critter's inventory, and `Chosen`, `ChosenItem`, `Map` and `Location` follow the critter the player controls. A target that fails these checks after the sync is also a logged, ignored stale update, so a write never reaches an entity the worker does not cover. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
 
 The per-type *content* validator (`ClientDataValidation.*`, invoked for client property writes and inbound remote-call payloads) is the complementary layer: it enforces finite floats, valid UTF-8, rejection of embedded NUL bytes in strings (a NUL is valid UTF-8 but never legitimate client text and is dangerous for C-string/log/DB consumers), non-negative sizes, count-to-payload consistency, enum/hash/proto resolution, and the declared remote-call collection ceiling. Absolute input and flood ceilings still live in the buffer/transport layer above.
 
@@ -137,34 +137,56 @@ Network buffers can serialize `hstring` values: `NetOutBuffer` writes the 64-bit
 
 When changing hash serialization, inspect both generated metadata/hash registration and runtime network consumers.
 
-### Unresolved hash recovery
+### Hashed string delivery
 
-Client and server build their hash storages independently from local resources, so the server can transmit an `hstring` that was created at runtime (or that lives in content the client lacks) and which the client cannot resolve. `NetInBuffer::ReadHashedString` resolves the raw hash through the supplied `HashResolver`; when that lookup fails, the resolver's failure handler sees the raw `hstring::hash_t`, the input buffer is reset, and `ReadHashedString` throws a regular `NetBufferException`. The same handler also covers non-buffer lazy resolves, such as converting raw replicated property data into AngelScript `hstring`, arrays, dictionaries, or proto-reference objects.
+Client and server build their hash storages independently. A client's baked packs carry only what the client
+itself uses: client metadata, its prototype records and their hashed values, the strings of the map-bin it
+loads, text keys, sprite paths, model names and client-compiled script literals. They carry no server strings:
+neither `ProtoBaker` nor `MapBaker` copies a server-only property value, a critter or dynamic-item override or a
+hidden static item's strings into a client pack. Every other hash a client receives reaches it with the message
+that carries it.
 
-What fills that client storage decides which strings are at risk. Startup registers local metadata,
-proto/fixed-type identities and hashed property values (including authored `Server` values), client-compiled
-script literals, text keys, sprite paths and model names. `ProtoBaker` carries server-pack strings in the
-client prototype dictionary without enabling server property access. A map's `fomap-bin-client` table
-arrives only when that map loads (`MapView::LoadStaticData`); it also carries the server map's strings,
-including critter/dynamic-item overrides, without serializing those server entities as client records.
-Strings in these public dictionaries are not secrets merely because their source property is `Server`.
+The server delivers those strings itself. `OutboundHashCollector` (`Source/Server/OutboundHashes.*`) walks the
+synced properties of each entity a `Player::Send_*` serializes, a changed property in `Send_Property` and the
+arguments of an outbound remote call, including hashes inside structs, arrays, dictionaries and reference
+types. The sender notes each hash with `NetOutBuffer::NoteHash`; `WriteHashedString` notes the hashes written
+directly. Every server connection owns a `NetHashDelivery` seeded with the hashes a client resolves by itself
+(outbound remote-call names, engine prototype ids and the plain hashed values of their shared properties).
+When a message ends, `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings this connection
+has not received yet in front of it, so the client learns them before it reads the message. An aborted message
+discards its pending strings. A string is sent to a connection once. `HashList` is a count followed by
+length-prefixed strings; `ClientEngine` and `Updater` register each one through `HashResolver::ToHashedString`.
 
-A server-only script literal, a runtime-composed value, or a map value delivered before its map loads
-still has no automatic client registration. A producer must establish the receiving pool before syncing
-the hash, for both AngelScript and Managed C#. The recovery below diagnoses a missing string after the
-failed read; it is not the normal delivery channel. See [Baking](../content-pipeline/baking.md) for the
-coupled output and incremental collection rules.
+A hash in data the collector does not see still fails on the client. `NetInBuffer::ReadHashedString` resolves
+the raw hash through the supplied `HashResolver`; when that fails, the resolver's failure handler sees the raw
+`hstring::hash_t`, the input buffer is reset, and `ReadHashedString` throws a regular `NetBufferException`. The
+same handler covers lazy resolves, such as converting raw replicated property data into script values. The
+client then writes `NetMessage::UnresolvedHash` and performs one immediate pending-output flush, and
+`ClientConnection::Process` turns a buffer failure into a normal disconnect.
 
-The engine recovers from this instead of looping on the disconnect:
+The report is a diagnostic, not a delivery channel. `ServerEngine::RegisterClientReportedHash` answers only a
+hash this connection was sent or resolves by itself, re-sending that one string to the reporter alone and
+logging the missed delivery; nothing is stored or broadcast. A hash the server never sent to the reporter is
+logged, at most a thousand distinct ones per process, and left unanswered, so a peer cannot probe the server's
+strings. Each connection writes at most four report warnings of either kind, so a peer cannot flood the log
+by repeating a report; later reports are still answered. Reports are read before and after login, and a
+hard-disconnected connection is checked for a pending report before cleanup.
+`ServerAnswersUnresolvedHashOnlyForHashesItSent`, `ServerBoundsUnresolvableHashReportsPerConnection`,
+`ServerConnectionBoundsHashReportLogs`, `OutboundHashCollector` and `NetHashDelivery` in `Source/Tests` pin these
+rules.
 
-1. `ClientEngine` registers a `HashStorage` resolve-failure handler. When the client hits an unknown hash on an established connection, the handler writes `NetMessage::UnresolvedHash` and performs one immediate pending-output flush. `ClientConnection::Process` still turns the following `NetBufferException` into a normal disconnect for direct buffer reads; lazy script/property exceptions may be contained by the script event system, so the server also hard-disconnects the reporter after receiving the hash. The report is tiny and the connection was just live, so it lands in the kernel send buffer without a sleep/retry busy-wait. If a wedged socket drops it, the client re-reports the same hash the next time it hits it, so no bounded-wait loop is needed. The client keeps no state, writes nothing to disk, and learns the string on the next normal reconnect.
-2. The server (`Process_UnresolvedHash`) resolves the reported hash against its own storage, logs it, and — when it can resolve the string — stores it in the persistent `HashReports` database collection (keyed by the string) and remembers it in memory. Hashes the server cannot resolve either are logged once per session and not stored. If a transport reports the close before the server worker reaches already-delivered input, the server checks a hard-disconnected connection for a pending `UnresolvedHash` before cleanup. The server then drops the connection (`HardDisconnect`), since a client that reported a bad hash has already stopped parsing the stream and is reconnecting — this also covers a client that reports without disconnecting itself.
-3. The server broadcasts a newly learned string to all already-connected clients (`NetMessage::HashList`) and, on every handshake, sends the full known set to the connecting client right after `InitData` (`SendAllReportedHashes`). `HashList` is a count followed by length-prefixed strings.
-4. Clients feed each received string through `HashResolver::ToHashedString`, which registers the same hash locally, so subsequent resolves of that hash succeed. Because the server resends the full set on every connect, a client that reported a hash and dropped resolves it after reconnecting.
+### Server text delivery
 
-The reported strings are stored raw (not registered into the server hash storage) so the server can keep and rebroadcast them without recreating dead entries. On startup the server loads the persisted `HashReports` collection after static content is loaded but before runtime/world strings are created, and checks each stored string with `HashStorage::CheckHashedString` (a non-inserting existence check). A reported gap is treated as fixed once its string resolves — i.e. the missing data was added to content — so it is deleted from storage and no longer broadcast. A string that is still unresolvable is logged with a warning, kept, and rebroadcast, since the underlying content is still missing.
-
-This is a serialized contract change: `NetMessage::HashList` (server→client) and `NetMessage::UnresolvedHash` (client→server) were added, so the central compatibility marker in `Source/Common/Common.h` is bumped accordingly.
+Text collections listed in `Baking.ServerTextCollections` are baked for the server alone and reach a
+client entry by entry. The same collector finds each `TextPackKey` of such a collection in what a message
+carries, and the connection's `NetTextDelivery` places a `NetMessage::TextList` with the entries the
+client lacks, in its language, between the `HashList` and the message. `TextList` is a replace flag and a
+count, then per entry the four key hashes, a variant count and the length-prefixed variants. The client
+reports its language with `NetMessage::SendLanguage`, at most once a frame; a change re-sends every
+delivered entry as one replacing list. A connection gets ten changes a minute, and a request over that
+waits for the next minute instead of dropping the client. The
+[text guide](../../how-to/content/text-and-localization.md#server-text-collections) owns the authoring
+contract; `OutboundHashCollectorFindsServerTextKeys` and `NetTextDelivery` pin the wire rules.
 
 ## Client connection abstraction
 
@@ -232,13 +254,18 @@ transport-specific listener/io-context shutdown and thread join. A connection ac
 shutdown is either included in that snapshot or rejected and disconnected by `TrackConnection()`; it cannot
 escape between the accept callback and io-thread teardown. Repeated `Shutdown()` calls are no-ops.
 
-The server runtime applies two independent limits to connections that have not logged in:
+The server runtime bounds admission and lifetime before login:
 
-- `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
+- `ServerNetwork.HandshakeTimeout` is an absolute deadline from transport creation through the secure and application handshakes. Incoming progress cannot refresh it;
 - `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). Handshake,
   authentication remote calls, and update-file requests refresh progress; transport pings do not. This lets a
   legitimate updater continue while preventing a peer from keeping an unauthenticated slot forever by only
-  answering pings.
+  answering pings;
+- `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
+- `ServerNetwork.MaxPreLoginConnections` caps sessions before `ServerConnection`, RPC state, `Player`, and worker-job allocation. `MaxConnections` and `MaxPlayers` independently cap total connections and logged-in players;
+- `ServerNetwork.NewConnectionRatePerSec` caps accepts from one source in each one-second window. The source-state table also refuses new identities at its fixed capacity.
+
+The defaults are 15000 milliseconds for the absolute handshake, 300000 milliseconds between login progress, 60000 milliseconds for inbound silence, 100 pre-login sessions, 900 logged-in players, 1000 total connections, and 20 new connections per source each second. The separate pre-login ceiling preserves the remaining total capacity for established players. Zero retains the explicit unlimited configuration for each setting.
 
 A logged-in connection is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy.
 
@@ -343,7 +370,7 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 | `ClientClosed` | the transport reported that the peer disappeared; voluntary quit and lost network are indistinguishable here |
 | `InactivityTimeout` | no inbound message before `InactivityDisconnectTime` |
 | `PingTimeout` | the previous ping was not answered |
-| `LoginTimeout` | no pre-login progress before `LoginTimeout` |
+| `LoginTimeout` | the absolute handshake deadline or progress-based pre-login deadline expired |
 | `ProtocolError` | malformed/unexpected data or failed connection publication |
 | `UpdaterError` | invalid update-file request |
 | `ServerShutdown` | orderly server stop |
@@ -354,7 +381,7 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 
 The first recorded reason wins, preventing the transport's later generic `ClientClosed` callback from overwriting the specific cause. The reason appears in the closed-connection log and is available to `OnPlayerLogout` handlers through `Player.GetDisconnectReason()`. `ServerConnectionRecordsWhyItWasDisconnected` pins this contract.
 
-`ServerDisconnectsPreLoginConnectionAfterLoginTimeout` covers the runtime deadline, while
+`ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout`, and `ServerEngineConnectionAcceptPredicates` cover the admission deadlines and population boundaries, while
 `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `NetworkServerInterthreadOptsOutOfPingWatchdog`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
 
 `NetworkServer` starts transport-specific servers through factories:
@@ -438,10 +465,15 @@ AddressSanitizer to check state serialization and lifetime separately.
 Packet types:
 
 - `Connect`
+- `Challenge`
 - `Accept`
 - `Payload`
 - `KeepAlive`
 - `Disconnect`
+
+UDP session admission starts with a stateless reachability check. An initial `Connect` has no cookie; the server answers with a 16-byte `Challenge` cookie authenticated by an ephemeral server secret and bound to the source host, source port, client salt and a ten-second monotonic-time bucket. The client echoes that cookie in its next `Connect`. The server accepts the current or previous bucket and allocates a transport only after validation, so a spoofed source cannot create session or pre-login application state. The packet version is 2; mismatched UDP peers time out and use the existing TCP fallback.
+
+Allocation is also bounded before it happens: the UDP server retains at most 4,096 sessions globally (or a lower positive `ServerNetwork.MaxConnections`) and 256 sessions per source host. A receive pass handles at most 256 datagrams before connection sending and cleanup run, and an application-rejected connection is never inserted into the session maps. These transport ceilings remain active when application admission settings are unlimited.
 
 `UdpTransportOptions` controls:
 
@@ -474,10 +506,11 @@ Packet types:
 Standalone helpers:
 
 - `MakeUdpConnectPacket()`
+- `MakeUdpChallengePacket()`
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 

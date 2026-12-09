@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/continuous-integration.html
 ---
 
 # Настройка непрерывной интеграции для игрового проекта
-<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"44ae2b6d5884d31cca47971741876c93a5499ab3d9746cc551ca236441796fde"} -->
+<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"390a6d359ec619ce7a53e697b1eed58b7dd0b645df894520b23a52cf50884888"} -->
 Руководство показывает, как встраивающий игровой проект строит непрерывную
 интеграцию вокруг движка: какие линии запускать, как извлекать submodule
 движка, как готовить runner командами, принадлежащими движку, как упорядочивать
@@ -203,7 +203,7 @@ py -3 Engine\BuildTools\buildtools.py prepare-host-workspace windows
 |---|---|
 | `FO_DOWNLOAD_MIRROR` | Загружает `https://host/path` как `<mirror>/host/path` |
 | `FO_WORKSPACE_CACHE` | Базовый URL подготовленных workspaces (Emscripten, дерево MSVC SDK), которые собираются один раз и загружаются целиком |
-| `FO_CI_TOKEN` | Bearer-токен, который отправляется только на схему и хост двух адресов выше и никогда на upstream-хост |
+| `FO_CI_TOKEN` | Bearer-токен, который отправляется только на точный origin (схема, хост и порт) двух адресов выше и никогда на upstream-хост; перенаправление на другой origin его отбрасывает |
 | `FO_CI_CA` | Путь к PEM-файлу с дополнительными якорями доверия, которые добавляются к системному хранилищу |
 
 На что можно полагаться: загрузка сверяется с upstream `Content-Length`;
