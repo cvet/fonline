@@ -5,7 +5,7 @@ document_id: model-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/model-format.html
 ---
-<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"4f40905f4611c1e93b85af5dff0afe5b78eebafe3d32167c675e3c1d8ff69b75"} -->
+<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"41a7aac1ae8447919027e3dd9e8519dd0b14529c4a74de8f6c6aa765bca992c0"} -->
 # Формат моделей и 3D-композиция
 
 FOnline использует описания моделей `.fo3d`, чтобы собрать на клиенте запечённые 3D-меши, преобразованные исходные анимации, выбираемую слоями экипировку, дочерние модели, частицы, переопределения материалов и объёмы отсечения.
@@ -148,7 +148,7 @@ Scale* %scale%
 Правила include:
 
 - path задаётся относительно файла, содержащего `Include`;
-- пути `Model`, `Attach` и `Cut` в подключённом тексте задаются относительно include-файла;
+- пути `Model`, `Attach` и `CutVolume` в подключённом тексте задаются относительно include-файла;
 - внешний файл `Anim` позднее разрешается относительно итогового конкретного `.fo3d`;
 - include arguments занимают остаток строки, поэтому следующую directive на той же строке размещать нельзя;
 - replacements являются простой заменой текста, а не token-aware операцией;
@@ -245,6 +245,42 @@ Attach ArmorTorso.fbx
 Используйте `Attach child.fo3d`, когда child нужны собственные base mesh, layers/attachments, default material/effect policy, cuts, animations или rendering flags. Для простой запечённой иерархии достаточно прямого `.fbx` / `.obj`. Дочерний `.fo3d` запекается самостоятельно; parent проверяет существование descriptor и bone из `Link`.
 
 У direct attachment нет description-level коррекции scale. Maximum-axis extent его static bounds должен оставаться в диапазоне `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; иначе bake завершается ошибкой с измеренным extent и limit. Используйте child `.fo3d`, если composition требует явного scale. Mesh nodes с отрицательным transform determinant раньше отклоняет `ModelMeshBaker`: reset/freeze mirrored geometry к положительному transform до export, не рассчитывая на переворот normals и winding в baker-е.
+
+## Посадка, IK и руление
+
+Описание машины или верхового животного объявляет, где может сидеть живая модель другого криттера и какие конечности
+седока она тянет; описание седока объявляет его конечности. Движок рисует обе модели в одном кадре атласа с одной
+тенью, поэтому седок перекрывает и перекрывается попиксельно, а не сортируется отдельным спрайтом.
+
+```text
+# Vehicle
+Seat Seat
+SeatIk Seat HandL Grip_L
+SeatIk Seat HandR Grip_R
+SteerBone Steer Z 30
+
+# Rider body
+IkChain HandL L_UpperArm L_Forearm L_Hand
+IkChain HandR R_UpperArm R_Forearm R_Hand
+```
+
+- `Seat <bone>` объявляет место. Корень модели седока ставится на кость места, поэтому кость несёт ту ориентацию
+  корня, которую ждёт седок (исходник Z-up с корнем Y-up компенсирует этот поворот на кости места).
+- `SeatIk <seat> <chain> <target>` тянет цепочку седока с этим именем к целевой кости после оценки позы седока.
+  Начало конечной кости приходит в цель; плоскость сгиба и сторона локтя берутся из оценённой позы; недосягаемая
+  цель вытягивает конечность в её сторону. Седок без такой цепочки сохраняет анимированную конечность.
+- `IkChain <name> <start> <mid> <end>` называет конечность из двух костей; кости спускаются от start к mid и к end.
+- `SteerBone <bone> <axis> <max-degrees>` поворачивает кость вокруг собственной оси на угол руления модели,
+  ограниченный пределом кости. Угол руления следует за курсом, который модели ещё нужно довернуть до направления
+  движения: растёт за несколько сотых секунды, пока поворот нарастает, и успокаивается примерно за треть секунды.
+  Не больше шести костей руления на модель; кость руления не может быть `RotationBone`.
+
+Клиентские скрипты сажают и снимают седоков вызовами `Critter.MountCritter(rider, seatBone)` и
+`Critter.UnmountCritter(rider)`. Посадить можно только криттера, прикреплённого к этому криттеру; посадка снимается
+сама, когда кончается прикрепление или любой из двух уходит с карты. Пока седок сидит, его собственный спрайт карты
+скрыт, анимация, слои и колбэки анимации работают на посаженной модели, а `Critter.GetBonePos` у обоих криттеров
+находит кости в кадре машины. `Critter.IsMounted()` и `Critter.GetSteerAngle()` показывают состояние. Посадка —
+только представление: позиции, прикрепление и все правила сервера остаются за системой прикреплений.
 
 ## Присоединение частиц
 
@@ -351,28 +387,51 @@ DisableMesh Hair-HelmetBase
 
 Используйте отключения для взаимоисключающей композиции, но явно документируйте project ownership слоёв. Циклическая и зависящая от порядка политика плохо тестируется.
 
-## Объёмы отсечения
+## Объёмы отсечения и отделение частей
 
-`Cut` удаляет geometry из выбранных слоёв combined mesh:
+Отсечение открывает mesh так, что одно описание модели даёт одинаковую рану или отделение части для любого тела и
+любого набора экипировки на его скелете. Для этого на текущем link есть две директивы:
 
 ```text
-Cut CutVolumes/Helmet.obj All HeadVolume - - -
+CutVolume CutVolumes/Helmet.obj All HeadVolume
+Sever Spine_1 All
 ```
 
-Шесть arguments:
+`CutVolume` принимает путь `.fbx` / `.obj` объёма относительно объявляющего файла, целевые layers через дефис либо
+`All` и имена drawable shapes этого файла через дефис либо `All`. Baker определяет тип каждой выбранной shape по её
+геометрии и записывает в запечённое описание примитив, а не файл:
 
-1. path `.fbx` / `.obj` cut volume относительно declaring file;
-2. target layers через дефис либо `All`;
-3. drawable shape names из cut file через дефис либо `All`;
-4. первая unskin bone либо `-`;
-5. вторая unskin bone либо `-`;
-6. unskin shape, `~shape` для reversed behavior либо `-`.
+- box, если каждая вершина лежит в углу локальных bounds формы;
+- ellipsoid, если вершины ложатся на осевой эллипсоид вокруг центра bounds (sphere с любой тесселяцией);
+- всё остальное, skinned shape или shape, плоская по какой-либо оси, останавливает запекание.
 
-`All` для layers раскрывается во все compile-time layers, кроме текущего выбранного. В default-root scope включаются все layers. `All` для shapes выбирает все drawable shapes, кроме отдельно указанного unskin shape.
+Поворот и масштаб примитива задавайте transform его узла. Каждый mesh выбранного layer теряет часть внутри примитивов.
+Треугольник, который примитив пересекает, не накрывая ни одной его вершины, делится по рёбрам пополам до шести раз,
+пока вершина не окажется внутри, поэтому крупная сетка тоже режется; из-за предела у края примитива остаются лишь
+узкие обрезки.
 
-Runtime классифицирует cut shape по числу запечённых vertices: ровно `36` означает axis-aligned box bounds, любое другое число — sphere radius по X extent. Это правило формата движка, а не общий mesh heuristic. Создавайте простые специализированные cut assets и проверяйте результат визуально.
+`Sever` принимает кость модели объявляющего описания и целевые layers. Вершина принадлежит поддереву кости, если ему
+принадлежит не меньше половины её skin weight. Треугольники на этой границе разрезаются по ней на совпадающие вершины
+обеих сторон, и каждая вершина сохраняет влияния только своей стороны. Если анимация уводит поддерево от остального
+скелета, части расходятся без растяжения при любых attachments на общем скелете. Культи и внутренние части добавляйте
+авторскими attachments (`Attach` на том же layer value).
 
-Обе unskin bones задаются вместе; unskin shape требует обеих. Все bones и drawable shapes проверяются при запекании. Любой cut отключает обычный culling composed model, поэтому это correctness feature с render cost.
+`All` для layers раскрывается во все compile-time layers, кроме текущего выбранного, поэтому cut никогда не вскрывает
+attachments своего layer value. В default-root scope включаются все layers. Префикс `~` убирает layer из списка, где бы он
+ни стоял (`All-~Layers::Backpack`), поэтому жёсткий аксессуар, например рюкзак или труба печки, остаётся целым. Cut, объявленный в любом месте дерева
+модели, действует на все meshes своих layers; layer mesh у attachment — это layer корневого link, который его добавил.
+Attachments, привязанные к кости, режутся в своём положении привязки на этой кости.
+
+Клиент режет каждый mesh один раз для композиции и делит результат между экземплярами моделей. Разрезанное ребро
+получает одну интерполированную вершину, общую для обоих соседних треугольников, поэтому mesh остаётся индексированным.
+Mesh, вскрытый cut или sever, рисуется без back-face culling, а стандартные effects моделей закрашивают его обратные
+грани как внутреннюю сторону; невскрытые batches сохраняют обычный culling. Каждый effect разрезанного mesh должен
+объявлять `CullVariants = True`.
+
+Модель с активным cut или sever также обрезается под плоскостью земли: части разрезанного тела, которые анимация
+уводит под землю (летящие куски, оторванные половины), не рисуются, с допуском `0.04` единицы модели под плоскостью.
+Рендерер передаёт допуск в `GroundPosition.w`, а проходы тела и тени стандартных effects моделей отбрасывают фрагменты под
+плоскостью, поэтому такая часть не оставляет и тени, а проверять высоту анимации не нужно. Проектный effect, который их заменяет, должен делать то же.
 
 ## Управление рендерингом
 
@@ -438,7 +497,7 @@ Combined mesh generation объединяет совместимые видим�
 
 ## Поведение при ошибках
 
-`ModelInfoBaker` отклоняет или сообщает: отсутствующий `Model`; недоступные, устаревшие или malformed baked meshes и sources; primary mesh без drawable geometry; отсутствующие textures/effects/particles/children/cuts; неверные layer/texture indices; нулевые layer values для `Root`/`Attach`; отсутствующие bones или meshes; malformed includes; invalid/non-finite numbers; отрицательный `Speed`; неположительный `AnimSpeed`; неизвестные enums, clips или несовместимые skeleton; attached FBX с clips; внешнюю animation geometry без точного временного исключения; mirrored mesh nodes; direct FBX/OBJ attachments вне настроенного диапазона Engine world units; неверные cut combinations; неизвестные tokens.
+`ModelInfoBaker` отклоняет или сообщает: отсутствующий `Model`; недоступные, устаревшие или malformed baked meshes и sources; primary mesh без drawable geometry; отсутствующие textures/effects/particles/children/cuts; неверные layer/texture indices; нулевые layer values для `Root`/`Attach`; отсутствующие bones или meshes; malformed includes; invalid/non-finite numbers; отрицательный `Speed`; неположительный `AnimSpeed`; неизвестные enums, clips или несовместимые skeleton; attached FBX с clips; внешнюю animation geometry без точного временного исключения; mirrored mesh nodes; direct FBX/OBJ attachments вне настроенного диапазона Engine world units; неверные layers у cut, отсутствующие или неклассифицируемые cut shapes и отсутствующие кости sever; неизвестные tokens.
 
 Runtime повторяет критические binary и range checks. Runtime exception означает повреждённые или устаревшие baked data либо пробел в validation; не ловите её для тихой подстановки несвязанной модели.
 

@@ -13,6 +13,8 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 
 // A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
+static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
+static constexpr int32_t MAX_SERVED_UPDATE_RANGES_PER_CONNECTION {1024};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -282,6 +284,7 @@ ServerConnection::OutBufAccessor::OutBufAccessor(ptr<ServerConnection> owner, op
             _outBuf->StartMsg(_msg.value());
         }
         catch (...) {
+            _outBuf->AbortMsg();
             _owner->_outBufLocker.unlock();
             throw;
         }
@@ -354,6 +357,11 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
+    nanotime connection_time {_netConnection->GetConnectionTime()};
+    _activity.ConnectionStartTime = connection_time;
+    _activity.LastActivityTime = connection_time;
+    _activity.LastLoginProgressTime = connection_time;
+
     auto send {[this]() FO_DEFERRED -> vector<uint8_t> { return AsyncSendData(); }};
     auto receive {[this](const_span<uint8_t> buf) FO_DEFERRED { AsyncReceiveData(buf); }};
     auto disconnect {[this]() FO_DEFERRED {
@@ -499,6 +507,11 @@ auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
     return _activity.HandshakeComplete;
 }
 
+auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
+{
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
+}
+
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
 {
     return _settings->ServerNetwork.InactivityDisconnectTime != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityDisconnectTime};
@@ -573,6 +586,67 @@ auto ServerConnection::RegisterSenderTime(int64_t sender_ms, nanotime receive_ti
     return _uplinkDelay.AddSample(sender_ms, receive_time);
 }
 
+// Hashes the peer can resolve: baked into its packs or already sent to it ahead of a message
+auto ServerConnection::IsHashKnownByPeer(hstring::hash_t hash) -> bool
+{
+    scoped_lock locker {_outBufLocker};
+
+    nptr<const NetHashDelivery> hash_delivery {_outBuf.GetHashDelivery()};
+    return hash_delivery && hash_delivery->IsKnownByPeer(hash);
+}
+
+void ServerConnection::SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery)
+{
+    scoped_lock locker {_outBufLocker};
+
+    FO_VERIFY_AND_THROW(_outBuf.IsEmpty() && !_outBuf.IsMsgStarted(), "Hash delivery must be installed before the connection sends anything");
+    _outBuf.SetHashDelivery(std::move(hash_delivery));
+}
+
+void ServerConnection::SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery)
+{
+    scoped_lock locker {_outBufLocker};
+
+    FO_VERIFY_AND_THROW(_outBuf.IsEmpty() && !_outBuf.IsMsgStarted(), "Text delivery must be installed before the connection sends anything");
+    _outBuf.SetTextDelivery(std::move(text_delivery));
+}
+
+void ServerConnection::RequestLanguage(string_view lang_name)
+{
+    _activity.RequestedLanguage = string {lang_name};
+}
+
+auto ServerConnection::TakeLanguageChange(nanotime time) -> optional<string>
+{
+    constexpr int32_t max_changes {10};
+    constexpr timespan window {std::chrono::minutes {1}};
+
+    if (!_activity.RequestedLanguage.has_value()) {
+        return std::nullopt;
+    }
+
+    // A request that returns to the language in force costs nothing and spends no budget
+    if (*_activity.RequestedLanguage == _activity.Language) {
+        _activity.RequestedLanguage.reset();
+        return std::nullopt;
+    }
+
+    if (!_activity.LanguageChangeWindowStart || time - _activity.LanguageChangeWindowStart >= window) {
+        _activity.LanguageChangeWindowStart = time;
+        _activity.LanguageChanges = 0;
+    }
+
+    if (_activity.LanguageChanges >= max_changes) {
+        return std::nullopt;
+    }
+
+    _activity.LanguageChanges++;
+    _activity.Language = std::move(*_activity.RequestedLanguage);
+    _activity.RequestedLanguage.reset();
+
+    return _activity.Language;
+}
+
 void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
 {
     _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
@@ -594,6 +668,19 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
     _activity.PingRequestTime = {};
 }
 
+auto ServerConnection::TryRegisterHashReportLog() noexcept -> bool
+{
+    int32_t report_count {_hashReportLogs.load(std::memory_order_relaxed)};
+
+    while (report_count < MAX_HASH_REPORT_LOGS_PER_CONNECTION) {
+        if (_hashReportLogs.compare_exchange_weak(report_count, report_count + 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time)
 {
     if (size == 0) {
@@ -604,51 +691,49 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
         return;
     }
 
+    uint64_t begin {offset};
     uint64_t end {checked_add(offset, size)};
-    auto ranges_it {_updateFileTransfer.ServedRanges.find(file_index)};
+    auto& ranges {_updateFileTransfer.ServedRanges[file_index]};
 
-    if (ranges_it == _updateFileTransfer.ServedRanges.end()) {
-        _updateFileTransfer.ServedRanges.emplace(file_index, vector<UpdateFileTransferState::ServedRange> {{offset, end}});
-        RegisterLoginProgress(time);
-        return;
-    }
+    // Stored ranges are disjoint and never touch, so only the one starting at or before the request can cover it
+    auto first_it {ranges.upper_bound(begin)};
 
-    const auto& ranges {ranges_it->second};
+    if (first_it != ranges.begin()) {
+        auto prev_it {std::prev(first_it)};
 
-    for (const auto& range : ranges) {
-        if (range.Begin <= offset && range.End >= end) {
+        if (prev_it->second >= end) {
             return;
         }
-    }
-
-    vector<UpdateFileTransferState::ServedRange> merged_ranges {};
-    merged_ranges.reserve(checked_add(ranges.size(), size_t {1}));
-    UpdateFileTransferState::ServedRange merged {offset, end};
-    bool inserted {};
-
-    for (const auto& range : ranges) {
-        if (range.End < merged.Begin) {
-            merged_ranges.emplace_back(range);
-        }
-        else if (merged.End < range.Begin) {
-            if (!inserted) {
-                merged_ranges.emplace_back(merged);
-                inserted = true;
-            }
-
-            merged_ranges.emplace_back(range);
-        }
-        else {
-            merged.Begin = std::min(merged.Begin, range.Begin);
-            merged.End = std::max(merged.End, range.End);
+        if (prev_it->second >= begin) {
+            first_it = prev_it;
         }
     }
 
-    if (!inserted) {
-        merged_ranges.emplace_back(merged);
+    auto last_it {first_it};
+
+    while (last_it != ranges.end() && last_it->first <= end) {
+        ++last_it;
     }
 
-    ranges_it->second = std::move(merged_ranges);
+    // At the limit a disjoint range absorbs the gap to its neighbour, so peer-chosen offsets cannot grow the set
+    if (first_it == last_it && _updateFileTransfer.ServedRangeCount >= MAX_SERVED_UPDATE_RANGES_PER_CONNECTION) {
+        if (first_it != ranges.begin()) {
+            first_it = std::prev(first_it);
+        }
+        else if (last_it != ranges.end()) {
+            ++last_it;
+        }
+    }
+
+    if (first_it != last_it) {
+        begin = std::min(begin, first_it->first);
+        end = std::max(end, std::prev(last_it)->second);
+        _updateFileTransfer.ServedRangeCount -= numeric_cast<int32_t>(std::distance(first_it, last_it));
+        ranges.erase(first_it, last_it);
+    }
+
+    ranges.emplace(begin, end);
+    _updateFileTransfer.ServedRangeCount++;
     RegisterLoginProgress(time);
 }
 
@@ -678,6 +763,64 @@ auto ServerConnection::PullUpdateFilePortion(size_t file_size, size_t max_portio
     }
 
     return {offset, portion_size};
+}
+
+auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool
+{
+    constexpr size_t message_overhead {sizeof(NetBuffer::NETMSG_SIGNATURE) + sizeof(uint32_t) + sizeof(NetMessage) + sizeof(int32_t)};
+
+    FO_VERIFY_AND_THROW(update_data.size() <= max_portion_size, "Updater response exceeds its configured portion limit", update_data.size(), max_portion_size);
+    FO_VERIFY_AND_THROW(update_data.size() <= numeric_cast<size_t>(std::numeric_limits<int32_t>::max()), "Updater response exceeds its wire size", update_data.size());
+
+    size_t max_message_size {checked_add(max_portion_size, message_overhead)};
+    size_t message_size {checked_add(update_data.size(), message_overhead)};
+
+    {
+        scoped_lock locker {_outBufLocker};
+
+        // Freeze on the first response: one transport batch may stall, but later requests cannot ratchet the plaintext queue.
+        // The control reserve keeps a pending ping answer from rejecting a full response
+        if (!_updateOutputLimit) {
+            size_t queued_size {_outBuf.GetDataSize()};
+            size_t reserved_message_size {checked_add(max_message_size, UPDATE_OUTPUT_CONTROL_RESERVE)};
+
+            if (reserved_message_size > std::numeric_limits<size_t>::max() - queued_size) {
+                return false;
+            }
+
+            _updateOutputLimit = checked_add(queued_size, reserved_message_size);
+            _outBuf.SetMaxBufLen(*_updateOutputLimit);
+        }
+
+        size_t queued_size {_outBuf.GetDataSize()};
+
+        if (queued_size > *_updateOutputLimit || message_size > *_updateOutputLimit - queued_size) {
+            return false;
+        }
+
+        _outBuf.StartMsg(NetMessage::UpdateFileData);
+        auto abort_message {scope_fail([this]() noexcept { _outBuf.AbortMsg(); })};
+
+        _outBuf.Write(numeric_cast<int32_t>(update_data.size()));
+
+        if (!update_data.empty()) {
+            _outBuf.Push(update_data);
+        }
+
+        _outBuf.EndMsg();
+        abort_message.release();
+    }
+
+    StartAsyncSend();
+    return true;
+}
+
+void ServerConnection::ClearUpdateOutputLimit()
+{
+    scoped_lock locker {_outBufLocker};
+
+    _outBuf.SetMaxBufLen(0);
+    _updateOutputLimit.reset();
 }
 
 void ServerConnection::StartAsyncSend()

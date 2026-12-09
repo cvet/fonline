@@ -21,7 +21,7 @@ auto MapLoader::CanOverrideItemProperty(bool is_static, ptr<const Property> prop
     }
 
     // Placement context supplies these values outside the synchronized property payload
-    array<uint16_t, 8> placement_property_indices {ItemProperties::Static_RegIndex, ItemProperties::Ownership_RegIndex, ItemProperties::MapId_RegIndex, ItemProperties::Hex_RegIndex, ItemProperties::CritterId_RegIndex, ItemProperties::CritterSlot_RegIndex, ItemProperties::ContainerId_RegIndex, ItemProperties::ContainerStack_RegIndex};
+    array<uint16_t, 9> placement_property_indices {ItemProperties::Static_RegIndex, ItemProperties::Ownership_RegIndex, ItemProperties::MapId_RegIndex, ItemProperties::Hex_RegIndex, ItemProperties::Dir_RegIndex, ItemProperties::CritterId_RegIndex, ItemProperties::CritterSlot_RegIndex, ItemProperties::ContainerId_RegIndex, ItemProperties::ContainerStack_RegIndex};
     return std::ranges::find(placement_property_indices, prop->GetRegIndex()) != placement_property_indices.end();
 }
 

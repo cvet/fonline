@@ -4,6 +4,7 @@
 #include "MapView.h"
 
 #include "Client.h"
+#include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "ResourceDefaults.h"
@@ -49,6 +50,7 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     _viewSize = fsize32(_screenSize);
     _scrollCheckEnabled = true;
 
+    SetManualScrollSpeed(_engine->Settings->Hex.ScrollSpeed);
     SetSpritesZoom(1.0f);
     SetSpritesZoomTarget(1.0f);
     RefreshMinZoom();
@@ -286,7 +288,7 @@ void MapView::LoadStaticData()
     // Static items the map instance dropped are skipped outright: no view, no field entry, no sprite
     unordered_set<ident_t> removed_ids {CollectRemovedStaticItemIds()};
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", GetProtoId()))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", GetProtoId(), ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", GetProtoId());
@@ -390,7 +392,7 @@ auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, mpos source
         throw MapViewLoadException("Source area is outside the source map", map_pid, source_hex, source_size, source_map_size);
     }
 
-    auto file {_engine->Resources.ReadFile(strex("{}.fomap-bin-client", map_pid))};
+    auto file {_engine->Resources.ReadFile(strex("{}.{}", map_pid, ResourceExtensions::FomapBinClient))};
 
     if (!file) {
         throw MapViewLoadException("Map file not found", map_pid);
@@ -583,9 +585,9 @@ void MapView::DestroyUnloadedRuntimeStaticItems(span<refcount_ptr<ItemHexView>> 
 
         extend(item->GetHex());
 
-        if (item->IsNonEmptyMultihexMesh()) {
-            for (mpos mesh_hex : item->GetMultihexMesh()) {
-                extend(mesh_hex);
+        if (auto multihex_entries {item->GetMultihexEntries()}) {
+            for (mpos multihex : *multihex_entries) {
+                extend(multihex);
             }
         }
     }
@@ -853,50 +855,25 @@ void MapView::AddItemToField(ptr<ItemHexView> item)
     vec_add_unique_value(field->Items, item);
     RecacheHexFlags(hex, field);
 
-    if (item->IsNonEmptyMultihexLines() || item->IsNonEmptyMultihexMesh()) {
-        vector<mpos> multihex_entries {};
-        auto multihex_lines {item->GetMultihexLines()};
-        auto multihex_mesh {item->GetMultihexMesh()};
-        multihex_entries.reserve((1 + multihex_mesh.size()) * (1 + multihex_lines.size() / 2));
+    vector<mpos> footprint_entries {};
 
-        GeometryHelper::ForEachMultihexLines(multihex_lines, hex, _mapSize, [&](mpos multihex) {
-            auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-            if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                vec_add_unique_value(multihex_field->MultihexItems, pair(item, item->GetDrawMultihexLines()));
-                RecacheHexFlags(multihex, multihex_field);
-                multihex_entries.emplace_back(multihex);
-            }
-        });
-
-        for (auto multihex : multihex_mesh) {
-            if (multihex != hex && _mapSize.is_valid_pos(multihex)) {
-                auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-                if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                    vec_add_unique_value(multihex_field->MultihexItems, pair(item, item->GetDrawMultihexMesh()));
-                    RecacheHexFlags(multihex, multihex_field);
-                    multihex_entries.emplace_back(multihex);
-                }
-
-                if (item->IsNonEmptyMultihexLines()) {
-                    GeometryHelper::ForEachMultihexLines(multihex_lines, multihex, _mapSize, [&](mpos multihex2) {
-                        auto multihex_field2 {_hexField->GetCellForWriting(multihex2)};
-
-                        if (vec_safe_add_unique_value(multihex_field2->Items, item)) {
-                            vec_add_unique_value(multihex_field2->MultihexItems, pair(item, item->GetDrawMultihexLines()));
-                            RecacheHexFlags(multihex2, multihex_field2);
-                            multihex_entries.emplace_back(multihex2);
-                        }
-                    });
-                }
-            }
+    ItemFootprint::ForEachHex(*_engine, *item, hex, item->GetDir(), _mapSize, [&](mpos multihex, ItemFootprintSource source) {
+        if (source == ItemFootprintSource::Origin) {
+            return;
         }
 
-        if (!multihex_entries.empty()) {
-            item->SetMultihexEntries(std::move(multihex_entries));
+        auto multihex_field {_hexField->GetCellForWriting(multihex)};
+
+        if (vec_safe_add_unique_value(multihex_field->Items, item)) {
+            bool drawable {source == ItemFootprintSource::Mesh ? item->GetDrawMultihexMesh() : item->GetDrawMultihexLines()};
+
+            vec_add_unique_value(multihex_field->MultihexItems, pair(item, drawable));
+            RecacheHexFlags(multihex, multihex_field);
+            footprint_entries.emplace_back(multihex);
         }
-    }
+    });
+
+    item->SetMultihexEntries(std::move(footprint_entries));
 
     if (!item->GetLightThru()) {
         UpdateHexLightSources(hex);
@@ -1003,26 +980,30 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     bool hidden_roof_for_indoor_mask {is_roof && _hiddenRoofNum != 0 && _hiddenRoofNum == field->RoofNum};
     MapSpriteList& target_sprites {hidden_roof_for_indoor_mask ? _indoorMaskSprites : _mapSprites};
 
-    DrawOrderType draw_order {};
-
-    if (item->GetIsTile()) {
-        if (item->GetIsRoofTile()) {
-            draw_order = static_cast<DrawOrderType>(static_cast<int32_t>(DrawOrderType::Roof) + item->GetTileLayer());
-        }
-        else {
-            draw_order = static_cast<DrawOrderType>(static_cast<int32_t>(DrawOrderType::Tile) + item->GetTileLayer());
-        }
-    }
-    else {
-        if (item->GetDrawFlatten()) {
-            draw_order = item->GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
-        }
-        else {
-            draw_order = DrawOrderType::Item;
-        }
-    }
-
+    DrawOrderType draw_order {MapSpriteList::GetItemDrawOrder(*item)};
     int8_t sub_layer {item->GetDrawOrderSubLayer()};
+
+    // A standing item with sprite geometry is drawn as clipped strips, each ordered and lit by its own hex
+    // but placed at the origin screen position, so the strips join into the full sprite
+    vector<ItemStrip> strips {};
+
+    if (!extra_draw) {
+        strips = item->GetStrips(hex);
+    }
+
+    if (!strips.empty()) {
+        for (size_t i {0}; i < strips.size(); i++) {
+            const ItemStrip& strip {strips[i]};
+            auto strip_spr {i == 0 ? item->AddSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset)};
+            strip_spr->SetClipX(strip.Left, strip.Right);
+            strip_spr->SetItemOwner(item, false);
+
+            AddSpriteToChain(field, strip_spr);
+        }
+
+        return;
+    }
+
     auto mspr {!extra_draw ? item->AddSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset)};
     mspr->SetItemOwner(item, extra_draw);
 
@@ -1033,7 +1014,7 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     }
 }
 
-auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>
+auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>
 {
     FO_VERIFY_AND_THROW(id, "Received client map item has an empty entity id", GetId(), pid, hex);
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Received client map item targets a hex outside map bounds", GetId(), id, pid, hex, _mapSize);
@@ -1046,6 +1027,7 @@ auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, const vector<ve
     item->RestoreData(data);
     item->SetStatic(false);
     item->SetHex(hex);
+    item->SetDir(dir);
 
     if (!item->GetShootThru()) {
         RebuildFog();
@@ -2603,12 +2585,12 @@ void MapView::Resize(msize size)
 
     for (auto& cr : _critters) {
         if (!size.is_valid_pos(cr->GetHex())) {
-            outside_critters.emplace_back(cr.as_ptr());
+            outside_critters.emplace_back(cr);
         }
     }
     for (auto& item : _items) {
         if (!size.is_valid_pos(item->GetHex())) {
-            outside_items.emplace_back(item.as_ptr());
+            outside_items.emplace_back(item);
         }
     }
 
@@ -3454,16 +3436,18 @@ void MapView::ProcessScroll(timespan elapsed)
             return;
         }
 
-        if (is_enum_set(_manualScroll, ScrollDirection::Left)) {
+        ScrollDirection manual_scroll {GetManualScroll()};
+
+        if (is_enum_set(manual_scroll, ScrollDirection::Left)) {
             scroll.x -= 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Right)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Right)) {
             scroll.x += 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Up)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Up)) {
             scroll.y -= 1.0f;
         }
-        if (is_enum_set(_manualScroll, ScrollDirection::Down)) {
+        if (is_enum_set(manual_scroll, ScrollDirection::Down)) {
             scroll.y += 1.0f;
         }
 
@@ -3472,7 +3456,7 @@ void MapView::ProcessScroll(timespan elapsed)
         }
 
         float32_t zoom {GetSpritesZoom()};
-        float32_t scroll_step {numeric_cast<float32_t>(_engine->Settings->Hex.ScrollSpeed) / zoom * elapsed.to_sec<float32_t>()};
+        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * elapsed.to_sec<float32_t>()};
         scroll.x *= scroll_step;
         scroll.y *= scroll_step;
     }
@@ -4088,6 +4072,10 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
             return;
         }
 
+        if (auto clip_x {mspr->GetClipMapX()}; clip_x && (pos.x < clip_x->first || pos.x >= clip_x->second)) {
+            return;
+        }
+
         bool potentially_egg {!ignore_transparent_egg && _engine->SprMngr.IsEggTransp(pos, mspr)};
 
         if (potentially_egg ? sort_value <= best_egg_sort : sort_value <= best_sort) {
@@ -4120,10 +4108,10 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
 
     auto process_sprite_list {[&](const MapSpriteList& sprite_list) {
         for (const auto& mspr_owner : sprite_list.GetActiveSprites()) {
-            ptr<const MapSprite> mspr {mspr_owner.as_ptr()};
+            ptr<const MapSprite> mspr {mspr_owner};
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
-            if (!item || (mspr->IsHidden() && !mspr->IsItemHitTestWhenHidden())) {
+            if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {
                 continue;
             }
 

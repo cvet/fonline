@@ -3,7 +3,10 @@
 
 #include "Common.h"
 
+#include "ItemFootprint.h"
 #include "MapLoader.h"
+#include "SpriteGeometryOverlay.h"
+#include "Test_ClientEngineHelpers.h"
 #include "Test_MapperHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -131,7 +134,7 @@ TEST_CASE("MapperMultihexMeshMerge")
         REQUIRE(reloaded->GetItems().size() == 1);
         CHECK(reloaded->GetItems().front()->GetHex() == mpos {8, 5});
         CHECK(reloaded->GetItems().front()->GetOffset() == item->GetOffset());
-        CHECK(CollectMeshHexes(reloaded->GetItems().front().as_ptr()) == CollectMeshHexes(item));
+        CHECK(CollectMeshHexes(reloaded->GetItems().front()) == CollectMeshHexes(item));
     }
 
     SECTION("Idempotent: re-running the merge changes nothing")
@@ -599,7 +602,7 @@ TEST_CASE("MapperDrawsEditorPanelsHeadlessly")
     auto map {mapper->LoadMapFromText("PanelMap", "PanelMap.fomap", MakeMapText(body))};
     REQUIRE(map);
 
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SelectAll();
     REQUIRE_FALSE(mapper->SelectedEntities.empty());
     REQUIRE(mapper->GetInspectorEntity());
@@ -614,19 +617,19 @@ TEST_CASE("MapperDrawsEditorPanelsHeadlessly")
     for (int32_t line {3}; line < 8; line++) {
         mapper->SelectInspectorPropertyLine(line);
         mapper->InspectorSelectedLineValue = "1";
-        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
     }
 
     mapper->SelectInspectorPropertyLine(3);
     mapper->InspectorSelectedLineInitialValue = "0";
     mapper->InspectorSelectedLineValue = "not a value";
-    REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+    REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
 
     // Structured values go through the token reader, which handles quoting, escapes and nesting
     for (string_view structured_value : {"{ 1 2 3 }", R"("quoted value")", R"({ "a" 1 "b" 2 })", R"("with \"escape\"")", "{ unterminated"}) {
         mapper->SelectInspectorPropertyLine(4);
         mapper->InspectorSelectedLineValue = string {structured_value};
-        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity().as_ptr()));
+        REQUIRE_NOTHROW(mapper->ApplyInspectorPropertyEdit(mapper->GetInspectorEntity()));
     }
 
     mapper->SelectInspectorPropertyLine(0);
@@ -731,10 +734,10 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
 
     auto map {mapper->LoadMapFromText("SelectionMap", "SelectionMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     // Tiles are not authored in map text - the mapper places them, which is also what marks them as roof
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
     REQUIRE_NOTHROW(ignore_unused(map_ptr->AddMapperTile(mapper->Hashes.to_hashed_string(TILE_A), mpos {6, 8}, 0, false).get()));
     REQUIRE_NOTHROW(ignore_unused(map_ptr->AddMapperTile(mapper->Hashes.to_hashed_string(TILE_B), mpos {8, 8}, 0, true).get()));
 
@@ -789,7 +792,7 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
     {
         // Dropping an AnyUnique item out of the selection re-merges it through the per-step driver rather than the
         // whole-map coalescer, a path no other fixture reaches
-        ptr<MapView> selection_map {mapper->GetCurMap().as_ptr()};
+        ptr<MapView> selection_map {mapper->GetCurMap()};
         hstring unique_pid {mapper->Hashes.to_hashed_string(TILE_U)};
 
         auto first_unique {selection_map->AddMapperItem(unique_pid, mpos {4, 12}, nullptr)};
@@ -825,7 +828,7 @@ TEST_CASE("MapperSelectionFollowsLayerVisibility")
         REQUIRE_FALSE(mapper->SelectedEntities.empty());
 
         size_t before {mapper->SelectedEntities.size()};
-        ptr<ClientEntity> first {mapper->SelectedEntities.front().as_ptr()};
+        ptr<ClientEntity> first {mapper->SelectedEntities.front()};
 
         mapper->SelectRemove(first, false);
         CHECK(mapper->SelectedEntities.size() == before - 1);
@@ -907,7 +910,7 @@ TEST_CASE("MapperPanelControlsRunTheirActions")
 
     auto map {mapper->LoadMapFromText("ControlsMap", "ControlsMap.fomap", MakeMapText(MakeItemBlock(11, TILE_A, 5, 5) + MakeCritterBlock(12, CRITTER_A, 6, 6)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SelectAll();
 
     // The two folded sections of the Controls window hold most of its checkboxes
@@ -1099,7 +1102,7 @@ TEST_CASE("MapperEntityBufferOwnsNestedPropertySnapshots")
 
     auto scene {mapper->LoadMapFromText("BufferSnapshot", "BufferSnapshot.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 5, 5, "Static = False\nLightDistance = 7")))};
     REQUIRE(scene);
-    mapper->ShowMap(scene.as_ptr());
+    mapper->ShowMap(scene);
 
     auto parent {scene->GetItem(ident_t {10})};
     REQUIRE(parent);
@@ -1157,7 +1160,7 @@ TEST_CASE("MapperUndoRedoKeepsNestedSnapshotsAcrossCycles")
 
     auto scene {mapper->LoadMapFromText("UndoRedoSnapshot", "UndoRedoSnapshot.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 5, 5, "Static = False\nLightDistance = 7") + MakeItemBlock(11, SCENERY_A, 14, 14, "Static = False\nLightDistance = 11")))};
     REQUIRE(scene);
-    mapper->ShowMap(scene.as_ptr());
+    mapper->ShowMap(scene);
 
     auto root_a {scene->GetItem(ident_t {10})};
     auto root_b {scene->GetItem(ident_t {11})};
@@ -1361,7 +1364,7 @@ TEST_CASE("MapperEditorOperations")
     auto map {mapper->LoadMapFromText("EditorMap", "EditorMap.fomap", MakeMapText(body))};
     REQUIRE(map);
 
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     REQUIRE(mapper->GetCurMap());
 
     SECTION("PanelModesAndCursorModesSwitch")
@@ -1423,7 +1426,7 @@ TEST_CASE("MapperEditorOperations")
 
     SECTION("MapLifecycleUnloadsCleanly")
     {
-        REQUIRE_NOTHROW(mapper->UnloadMap(map.as_ptr()));
+        REQUIRE_NOTHROW(mapper->UnloadMap(map));
         CHECK_FALSE(mapper->CanUndo());
     }
 }
@@ -1493,11 +1496,11 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
 
     AnimationViewer animation_viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr, &mapper->CritterFrames, &mapper->GameTime};
     ParticleViewer particle_viewer {mapper.as_ptr(), &mapper->SprMngr, &mapper->ResMngr};
-    ParticleEditorManager particle_editor {mapper.as_ptr()};
+    ParticleEditorManager particle_editor {mapper};
 
     auto preview_map {mapper->LoadMapFromText("PreviewMap", "PreviewMap.fomap", MakeMapText(MakeItemBlock(30, TILE_A, 5, 5)))};
     REQUIRE(preview_map);
-    mapper->ShowMap(preview_map.as_ptr());
+    mapper->ShowMap(preview_map);
 
     REQUIRE_NOTHROW(particle_editor.Initialize());
 
@@ -1614,10 +1617,10 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
     // Switching away from the previewed map and then unloading it must take the placed sprite with it
     auto second_map {mapper->LoadMapFromText("PreviewMapB", "PreviewMapB.fomap", MakeMapText(MakeItemBlock(31, TILE_A, 6, 6)))};
     REQUIRE(second_map);
-    REQUIRE_NOTHROW(particle_editor.OnCurrentMapChanging(second_map.as_ptr()));
-    mapper->ShowMap(second_map.as_ptr());
-    REQUIRE_NOTHROW(particle_editor.OnMapUnloading(preview_map.as_ptr()));
-    mapper->UnloadMap(preview_map.as_ptr());
+    REQUIRE_NOTHROW(particle_editor.OnCurrentMapChanging(second_map));
+    mapper->ShowMap(second_map);
+    REQUIRE_NOTHROW(particle_editor.OnMapUnloading(preview_map));
+    mapper->UnloadMap(preview_map);
 
     // Closing the panel through the layout reset must tear the preview down instead of leaving it placed
     REQUIRE_NOTHROW(particle_editor.ResetLayout());
@@ -1838,7 +1841,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
     string body {MakeItemBlock(10, TILE_A, 5, 5) + MakeItemBlock(11, TILE_B, 7, 7)};
     auto map {mapper->LoadMapFromText("InputMap", "InputMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     REQUIRE(ImGui::GetCurrentContext() == nullptr);
     ImGuiExt::Init();
@@ -1960,7 +1963,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
 
         // Rather than deriving the screen point from a hex, ask the map itself where something is: the
         // press has to land on a hit-testable entity for the drag to become a selection move
-        ptr<MapView> cur_map {mapper->GetCurMap().as_ptr()};
+        ptr<MapView> cur_map {mapper->GetCurMap()};
         cur_map->InstantScrollTo(mpos {5, 5});
         cur_map->RebuildMap();
 
@@ -2027,7 +2030,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
 
         auto dense_map {mapper->LoadMapFromText("DenseMap", "DenseMap.fomap", MakeMapText(dense))};
         REQUIRE(dense_map);
-        mapper->ShowMap(dense_map.as_ptr());
+        mapper->ShowMap(dense_map);
 
         vector<float32_t> zooms {1.0f, 2.0f, 0.5f, 1.0f};
 
@@ -2051,7 +2054,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
         REQUIRE_NOTHROW(mapper->DrawMapperFrame());
         ImGui::Render();
 
-        mapper->UnloadMap(dense_map.as_ptr());
+        mapper->UnloadMap(dense_map);
     }
 
     SECTION("KeyboardHotkeysAreProcessed")
@@ -2153,15 +2156,15 @@ TEST_CASE("MapViewItemHitTestingUsesActiveItemSprites")
 
     nptr<MapView> map {mapper->LoadMapFromText("ItemHitMap", "ItemHitMap.fomap", MakeMapText(MakeItemBlock(10, TILE_A, 8, 8)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
     map_ptr->InstantScrollTo(mpos {8, 8});
     map_ptr->RebuildMap();
 
     span<refcount_ptr<ItemHexView>> items {map_ptr->GetItems()};
     REQUIRE(items.size() == 1);
-    ptr<ItemHexView> item {items.front().as_ptr()};
+    ptr<ItemHexView> item {items.front()};
     REQUIRE(item->IsMapSpriteVisible());
 
     irect32 first_rect {item->GetMapSprite()->GetDrawRect()};
@@ -2205,9 +2208,9 @@ TEST_CASE("MapViewLightingAndViewportOperations")
 
     auto map {mapper->LoadMapFromText("LightMap", "LightMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
-    ptr<MapView> map_ptr {map.as_ptr()};
+    ptr<MapView> map_ptr {map};
 
     for (auto& map_critter : map_ptr->GetCritters()) {
         map_critter->SetLightSource(true);
@@ -2224,7 +2227,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         auto critters {map_ptr->GetCritters()};
         REQUIRE_FALSE(critters.empty());
 
-        ptr<CritterHexView> critter {critters.front().as_ptr()};
+        ptr<CritterHexView> critter {critters.front()};
 
         auto process_frames {[&map_ptr](int32_t count) {
             for (int32_t frame {0}; frame < count; frame++) {
@@ -2275,7 +2278,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         // Moving a light source retraces its fan from the new hex
         for (auto& item : items) {
             if (item->GetLightSource()) {
-                REQUIRE_NOTHROW(map_ptr->MoveItem(item.as_ptr(), mpos {9, 9}));
+                REQUIRE_NOTHROW(map_ptr->MoveItem(item, mpos {9, 9}));
                 break;
             }
         }
@@ -2289,7 +2292,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         REQUIRE_FALSE(critters.empty());
 
         for (auto& cr : critters) {
-            ptr<CritterHexView> cr_ptr {cr.as_ptr()};
+            ptr<CritterHexView> cr_ptr {cr};
 
             REQUIRE_NOTHROW(cr_ptr->RefreshView());
             REQUIRE_NOTHROW(cr_ptr->ChangeDir(mdir {2}));
@@ -2409,7 +2412,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
     auto map {mapper->LoadMapFromText("SaveMap", "SaveMap.fomap", MakeMapText(MakeItemBlock(11, TILE_B, 6, 6)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     SECTION("CanonicalTextPreservesInternalSeparatorsAndOneTerminalNewline")
     {
@@ -2516,7 +2519,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
     SECTION("SavingIntoASubDirectoryWritesTheFile")
     {
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "Generated", "SavedByTest"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "Generated", "SavedByTest"));
         CHECK(std::filesystem::exists(maps_dir / "Generated" / "SavedByTest.fomap"));
         auto saved {fs::read_file((maps_dir / "Generated" / "SavedByTest.fomap").generic_string())};
         REQUIRE(saved);
@@ -2524,7 +2527,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
         CHECK(saved->find("\n\n[$Name/Item]\n") != string::npos);
 
         // Re-saving the same name overwrites in place instead of appending a second container
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "Generated", "SavedByTest"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "Generated", "SavedByTest"));
         CHECK(std::filesystem::exists(maps_dir / "Generated" / "SavedByTest.fomap"));
         CHECK(fs::read_file((maps_dir / "Generated" / "SavedByTest.fomap").generic_string()) == saved);
     }
@@ -2533,7 +2536,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
     {
         // SaveMap falls back to the first source file's directory when the map has no container of its
         // own, which in this fixture is the working directory - so the sandboxed writer is used instead
-        REQUIRE_NOTHROW(mapper->SaveMapToDir(map.as_ptr(), "", "SaveMap"));
+        REQUIRE_NOTHROW(mapper->SaveMapToDir(map, "", "SaveMap"));
         CHECK(std::filesystem::exists(maps_dir / "SaveMap.fomap"));
     }
 
@@ -2574,12 +2577,12 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
 
         // The engine's only owning reference lives in LoadedMaps, so unloading destroys the view outright. Hold
         // an own reference across it, or the rejection below reads freed memory instead of exercising the guard
-        ptr<MapView> other_view {other.as_ptr()};
+        ptr<MapView> other_view {other};
         refcount_ptr<MapView> unloaded {refcount_ptr<MapView>::from_addref(other_view.get())};
 
         mapper->UnloadMap(other_view);
 
-        CHECK_THROWS(mapper->SaveMapToDir(unloaded.as_ptr(), "Generated", "NotLoaded"));
+        CHECK_THROWS(mapper->SaveMapToDir(unloaded, "Generated", "NotLoaded"));
     }
 }
 
@@ -2633,7 +2636,7 @@ TEST_CASE("MapperConsoleCommands")
     {
         auto map {mapper->LoadMapFromText("ConsoleMap", "ConsoleMap.fomap", MakeMapText(MakeItemBlock(10, TILE_A, 5, 5)))};
         REQUIRE(map);
-        mapper->ShowMap(map.as_ptr());
+        mapper->ShowMap(map);
 
         REQUIRE_NOTHROW(mapper->ParseCommand("@1 2"));
         REQUIRE_NOTHROW(mapper->ParseCommand("@"));
@@ -2659,7 +2662,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
     auto map {mapper->LoadMapFromText("DynamicAuthoring", "DynamicAuthoring.fomap", MakeMapText(MakeItemBlock(10, SCENERY_A, 8, 8)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     auto item {map->GetItems().front().as_ptr()};
     REQUIRE_FALSE(item->GetStatic());
 
@@ -2712,7 +2715,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
     {
         auto static_map {mapper->LoadMapFromText("StaticAuthoring", "StaticAuthoring.fomap", MakeMapText(MakeItemBlock(20, TILE_A, 12, 12, "DrawFlatten = True")))};
         REQUIRE(static_map);
-        mapper->ShowMap(static_map.as_ptr());
+        mapper->ShowMap(static_map);
         auto static_item {static_map->GetItems().front().as_ptr()};
         CHECK_FALSE(mapper->ApplyEntityPropertyText(static_item, static_item->GetPropertyStatic(), "False"));
         CHECK(static_item->GetStatic());
@@ -2725,7 +2728,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         string body {MakeItemBlock(20, TILE_A, 12, 12) + MakeItemBlock(21, TILE_A, 13, 12, "Static = False")};
         auto mixed_map {mapper->LoadMapFromText("MixedAuthoring", "MixedAuthoring.fomap", MakeMapText(body))};
         REQUIRE(mixed_map);
-        mapper->ShowMap(mixed_map.as_ptr());
+        mapper->ShowMap(mixed_map);
         auto primary {mixed_map->GetItem(ident_t {20})};
         auto sibling {mixed_map->GetItem(ident_t {21})};
         REQUIRE(primary);
@@ -2774,14 +2777,53 @@ TEST_CASE("MapperDynamicItemsNeverCoalesceIntoMesh")
         auto map {mapper->LoadMapFromText("DynamicMerge", "DynamicMerge.fomap", MakeMapText(body))};
         REQUIRE(map);
         CHECK(map->GetItems().size() == 3);
-        CHECK(mapper->MergeItemsToMultihexMeshes(map.as_ptr()) == 0);
+        CHECK(mapper->MergeItemsToMultihexMeshes(map) == 0);
 
         for (const auto& item : map->GetItems()) {
             CHECK(item->GetMultihexMesh().empty());
         }
 
         CHECK_NOTHROW(map->SaveToText("DynamicMergeSaved"));
-        mapper->UnloadMap(map.as_ptr());
+        mapper->UnloadMap(map);
+    }
+}
+
+TEST_CASE("AnimationViewerListsAnimationsInTableOrderSortedAndSearched")
+{
+    // Labels are the lower-case "state / action" rows in the order the model description lists them
+    vector<string> labels {"unarmed / walk", "knife / idle", "unarmed / idle", "unarmed / dance", "club / idle"};
+
+    SECTION("TableOrderKeepsEveryRow")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, false, "") == vector<int32_t> {0, 1, 2, 3, 4});
+    }
+
+    SECTION("SortingOrdersRowsByLabelAndKeepsTheirTableIndex")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "") == vector<int32_t> {4, 1, 3, 2, 0});
+    }
+
+    SECTION("SearchIsCaseInsensitiveAndNarrowsRowsInTheCurrentOrder")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, false, "  IDLE ") == vector<int32_t> {1, 2, 4});
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "idle") == vector<int32_t> {4, 1, 2});
+    }
+
+    SECTION("SearchMatchesTheStatePartOfTheLabelToo")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "unarmed") == vector<int32_t> {3, 2, 0});
+    }
+
+    SECTION("NoMatchAndNoLabelsGiveNoRows")
+    {
+        CHECK(AnimationViewer::MakeAnimationListOrder(labels, true, "zzz").empty());
+        CHECK(AnimationViewer::MakeAnimationListOrder({}, true, "").empty());
+    }
+
+    SECTION("EqualLabelsKeepTheirTableOrder")
+    {
+        vector<string> equal_labels {"unarmed / idle", "unarmed / idle", "unarmed / idle"};
+        CHECK(AnimationViewer::MakeAnimationListOrder(equal_labels, true, "") == vector<int32_t> {0, 1, 2});
     }
 }
 
@@ -2896,7 +2938,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
     SECTION("PlaybackPositionUsesTheSelectedDrivingMode")
     {
         CAPTURE(phase_data.size(), phase_data.capacity());
-        REQUIRE(phase_data.size() == 618);
+        REQUIRE(phase_data.size() == 620);
         REQUIRE(phase_data.capacity() >= phase_data.size());
         SpriteResourceData decoded {ReadSpriteResource(phase_data)};
         REQUIRE(decoded.Directions.size() == 1);
@@ -3608,6 +3650,2884 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         CHECK(held_map->IsDestroyed());
         CHECK_FALSE(mapper->GetCurMap());
         CHECK_FALSE(mapper->IsMapDirty(held_map));
+    }
+}
+
+static void SetupMapperImGui()
+{
+    REQUIRE(ImGui::GetCurrentContext() == nullptr);
+    ImGuiExt::Init();
+
+    ImGuiIO& io {ImGui::GetIO()};
+    io.DisplaySize = ImVec2 {1920.0f, 1080.0f};
+    io.DeltaTime = 1.0f / 60.0f;
+    io.IniFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+}
+
+static void DestroyMapperImGui() noexcept
+{
+    safe_call([] {
+        if (ImGui::GetCurrentContext() != nullptr) {
+            ImGui::DestroyContext();
+        }
+    });
+}
+
+static void PressMapperKey(ptr<MapperEngine> mapper, KeyCode code)
+{
+    InputEvent down {};
+    down.Type = InputEvent::EventType::KeyDownEvent;
+    down.KeyDown.Code = code;
+    mapper->ProcessMapperInputEvent(down);
+
+    InputEvent up {};
+    up.Type = InputEvent::EventType::KeyUpEvent;
+    up.KeyUp.Code = code;
+    mapper->ProcessMapperInputEvent(up);
+}
+
+static void ClickMapperMouse(ptr<MapperEngine> mapper, ipos32 screen_pos)
+{
+    mapper->MousePos = screen_pos;
+
+    InputEvent down {};
+    down.Type = InputEvent::EventType::MouseDownEvent;
+    down.MouseDown.Button = MouseButton::Left;
+    mapper->ProcessMapperInputEvent(down);
+
+    InputEvent up {};
+    up.Type = InputEvent::EventType::MouseUpEvent;
+    up.MouseUp.Button = MouseButton::Left;
+    mapper->ProcessMapperInputEvent(up);
+}
+
+static auto StepMapperHex(msize map_size, mpos hex, hdir dir, int32_t count = 1) -> mpos
+{
+    ipos32 raw_hex {hex.x, hex.y};
+
+    for (int32_t i {0}; i < count; i++) {
+        GeometryHelper::MoveHexByDirUnsafe(raw_hex, dir);
+    }
+
+    return map_size.from_raw_pos(raw_hex);
+}
+
+static auto GetMapperUndoDepth(ptr<MapperEngine> mapper, ptr<MapView> map) -> size_t
+{
+    auto ctx {mapper->GetUndoContext(nptr<MapView> {map}, false)};
+    return ctx ? ctx->UndoStack.size() : 0;
+}
+
+static auto GetItemFootprintEntries(ptr<const ItemHexView> item) -> vector<mpos>
+{
+    auto entries {item->GetMultihexEntries()};
+    return entries ? *entries : vector<mpos> {};
+}
+
+TEST_CASE("MapperRotatesSelectedItems")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // Item 13 is a same-prototype neighbour of item 10 that the tests never select
+    mpos neighbour_hex {StepMapperHex(msize {32, 32}, mpos {5, 5}, hdir::East)};
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90") + MakeItemBlock(12, TILE_A, 25, 25) + MakeItemBlock(13, GEOMETRY_A, neighbour_hex.x, neighbour_hex.y, "Dir = 150") + MakeItemBlock(14, GEOMETRY_TILE, 25, 5, "Dir = 90")};
+    auto map {mapper->LoadMapFromText("RotateMap", "RotateMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+    mpos east_of_a {StepMapperHex(map->GetSize(), item_a->GetHex(), hdir::East)};
+    mpos east_of_b {StepMapperHex(map->GetSize(), item_b->GetHex(), hdir::East)};
+    mpos south_east_of_b {StepMapperHex(map->GetSize(), item_b->GetHex(), hdir::SouthEast)};
+
+    REQUIRE(item_a->GetSprite()->GetSize() == isize32 {4, 2});
+    REQUIRE(item_b->GetSprite()->GetSize() == isize32 {6, 3});
+    REQUIRE(GetItemFootprintEntries(item_a).empty());
+    REQUIRE(GetItemFootprintEntries(item_b) == vector<mpos> {east_of_b});
+    REQUIRE_FALSE(mapper->IsMapDirty(map));
+
+    mapper->SelectAdd(item_a);
+    mapper->SelectAdd(item_b);
+    mapper->SelectAdd(plain);
+    REQUIRE(mapper->SelectedEntities.size() == 3);
+
+    size_t undo_depth_before {GetMapperUndoDepth(mapper, map)};
+
+    SECTION("TheHotkeyStepsEveryItemToItsNextAngleWithOneUndo")
+    {
+        PressMapperKey(mapper, KeyCode::R);
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_a->GetSpriteOffset() == ipos32 {5, 3});
+        CHECK(GetItemFootprintEntries(item_a) == vector<mpos> {east_of_a});
+
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item_b->GetSpriteOffset() == ipos32 {-4, 6});
+        CHECK(GetItemFootprintEntries(item_b) == vector<mpos> {south_east_of_b});
+
+        CHECK(plain->GetDir() == mdir {});
+        CHECK(mapper->IsMapDirty(map));
+
+        REQUIRE(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(item_a->GetSpriteOffset() == ipos32 {2, -1});
+        CHECK(GetItemFootprintEntries(item_a).empty());
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_b->GetSpriteOffset() == ipos32 {5, 3});
+        CHECK(GetItemFootprintEntries(item_b) == vector<mpos> {east_of_b});
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
+
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+    }
+
+    SECTION("OnlySelectedItemsRotateAndUndoReplaysExactlyThem")
+    {
+        ptr<ItemHexView> neighbour {map->GetItem(ident_t {13}).as_ptr()};
+        REQUIRE(neighbour->GetHex() == neighbour_hex);
+        REQUIRE(neighbour->GetDir() == mdir {150});
+
+        mapper->SelectClear();
+        mapper->SelectAdd(item_a);
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(neighbour->GetDir() == mdir {150});
+        CHECK(item_b->GetDir() == mdir {90});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(neighbour->GetDir() == mdir {150});
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(neighbour->GetDir() == mdir {150});
+    }
+
+    SECTION("TwoSelectedItemsRotateIndependentlyAndUndoRestoresEach")
+    {
+        mapper->SelectClear();
+        mapper->SelectAdd(item_a);
+        mapper->SelectAdd(item_b);
+
+        mapper->HandleRotateItemsHotkey(false);
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {150});
+        CHECK(item_b->GetDir() == mdir {30});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {150});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheReverseHotkeyWrapsAroundTheAngles")
+    {
+        mapper->HandleRotateItemsHotkey(true);
+
+        CHECK(item_a->GetDir() == mdir {150});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item_b->GetDir() == mdir {30});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(GetItemFootprintEntries(item_b).empty());
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheSavedMapKeepsTheNewDirections")
+    {
+        mapper->RotateSelectedItems(1);
+
+        string saved {map->SaveToText("RotateSaved")};
+        CHECK(saved.find("Dir = 90") != string::npos);
+        CHECK(saved.find("Dir = 150") != string::npos);
+        CHECK(saved.find("Dir = 30") == string::npos);
+    }
+
+    SECTION("ItemsWithoutGeometryAreSkipped")
+    {
+        mapper->SelectClear();
+        mapper->SelectAdd(plain);
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        mapper->HandleRotateItemsHotkey(false);
+
+        CHECK(plain->GetDir() == mdir {});
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
+        CHECK_FALSE(mapper->IsMapDirty(map));
+    }
+
+    SECTION("TilesKeepTheirDirectionLikeInPlacementMode")
+    {
+        ptr<ItemHexView> tile {map->GetItem(ident_t {14}).as_ptr()};
+        REQUIRE(tile->GetIsTile());
+        REQUIRE(tile->GetDir() == mdir {90});
+
+        mapper->SelectClear();
+        mapper->SelectAdd(tile);
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        PressMapperKey(mapper, KeyCode::R);
+        mapper->RotateSelectedItems(1);
+
+        CHECK(tile->GetDir() == mdir {90});
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
+        CHECK_FALSE(mapper->IsMapDirty(map));
+
+        // A tile in the selection does not stop the standing items beside it
+        mapper->SelectAdd(item_a);
+
+        CHECK(mapper->CanRotateItems());
+
+        PressMapperKey(mapper, KeyCode::R);
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(tile->GetDir() == mdir {90});
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before + 1);
+    }
+
+    SECTION("TypingTextBlocksTheHotkey")
+    {
+        ImGui::GetIO().WantTextInput = true;
+        PressMapperKey(mapper, KeyCode::R);
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(GetMapperUndoDepth(mapper, map) == undo_depth_before);
+    }
+}
+
+TEST_CASE("MapperEditRefreshesDirAndPicMap")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    auto map {mapper->LoadMapFromText("EditMap", "EditMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30")))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    mpos south_east {StepMapperHex(map->GetSize(), item->GetHex(), hdir::SouthEast)};
+
+    REQUIRE(item->GetSprite()->GetSize() == isize32 {4, 2});
+
+    SECTION("DirEditSwitchesTheSpriteAngleAndFootprint")
+    {
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyDir(), "150"));
+
+        CHECK(item->GetDir() == mdir {150});
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item->GetSpriteOffset() == ipos32 {-4, 6});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+        CHECK(item->GetFootprintHexes() == vector<mpos> {item->GetHex(), south_east});
+    }
+
+    SECTION("PicMapEditReloadsTheSpriteAndDropsTheFootprint")
+    {
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyDir(), "90"));
+        REQUIRE_FALSE(GetItemFootprintEntries(item).empty());
+
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyPicMap(), TILE_PICTURE));
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {32, 16});
+        CHECK(item->GetSpriteOffset() == ipos32 {});
+        CHECK(GetItemFootprintEntries(item).empty());
+
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyPicMap(), BakerTests::ANGLE_SPRITE_PATH));
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK_FALSE(GetItemFootprintEntries(item).empty());
+    }
+
+    SECTION("InspectorEditAndItsUndoRefreshTheItem")
+    {
+        mapper->ShowProps = {item->GetPropertyDir()};
+        mapper->InspectorSelectedLine = 3;
+        mapper->InspectorSelectedLineInitialValue = "30";
+        mapper->InspectorSelectedLineValue = "150";
+
+        mapper->ApplyInspectorPropertyEdit(item);
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item->GetDir() == mdir {30});
+        CHECK(item->GetSprite()->GetSize() == isize32 {4, 2});
+        CHECK(GetItemFootprintEntries(item).empty());
+        REQUIRE(mapper->ExecuteRedo());
+
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(GetItemFootprintEntries(item) == vector<mpos> {south_east});
+    }
+}
+
+TEST_CASE("MapperPlacesItemsWithChosenDir")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    auto map {mapper->LoadMapFromText("PlaceMap", "PlaceMap.fomap", MakeMapText(""))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+    mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+    map->InstantScrollTo(mpos {12, 12});
+    map->RebuildMap();
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+    hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
+
+    auto pick_proto {[&](hstring proto_id) {
+        REQUIRE(mapper->ActiveItemProtos);
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                mapper->SetActiveProtoIndex(i);
+                mapper->SetCurMode(MapperEngine::CUR_MODE_PLACE_OBJECT);
+                return;
+            }
+        }
+
+        FAIL("Prototype is missing from the item palette");
+    }};
+
+    // The hexes are spread out so that the placed items never merge into one mesh
+    auto screen_pos_of {[&](mpos hex) {
+        ipos32 origin_pos {map->MapToScreenPos(map->GetHexMapPos(hex))};
+        ipos32 found_pos {};
+        bool found {false};
+
+        for (int32_t dy {0}; dy < 40 && !found; dy += 2) {
+            for (int32_t dx {0}; dx < 40 && !found; dx += 2) {
+                mpos hit_hex {};
+                ipos32 pos {origin_pos.x + dx, origin_pos.y + dy};
+
+                if (map->GetHexAtScreen(pos, hit_hex, nullptr) && hit_hex == hex) {
+                    found_pos = pos;
+                    found = true;
+                }
+            }
+        }
+
+        REQUIRE(found);
+        return found_pos;
+    }};
+
+    auto find_item_on {[&](hstring proto_id, mpos hex) -> nptr<ItemHexView> {
+        for (auto& item : map->GetItems()) {
+            if (item->GetProtoId() == proto_id && item->GetHex() == hex) {
+                return item;
+            }
+        }
+
+        return nullptr;
+    }};
+
+    mpos first_hex {12, 12};
+    pick_proto(geometry_a);
+    REQUIRE(mapper->CanRotateItems());
+
+    PressMapperKey(mapper, KeyCode::R);
+    ClickMapperMouse(mapper, screen_pos_of(first_hex));
+
+    auto placed {find_item_on(geometry_a, first_hex)};
+    REQUIRE(placed);
+    CHECK(placed->GetDir() == mdir {90});
+    CHECK(placed->GetSprite()->GetSize() == isize32 {6, 3});
+    CHECK(GetItemFootprintEntries(placed) == vector<mpos> {StepMapperHex(map->GetSize(), first_hex, hdir::East)});
+    CHECK(mapper->CurMode == MapperEngine::CUR_MODE_DEFAULT);
+    CHECK(mapper->IsMapDirty(map));
+
+    ident_t placed_id {placed->GetId()};
+
+    SECTION("UndoRemovesTheItemAndRedoRestoresItsDir")
+    {
+        REQUIRE(mapper->ExecuteUndo());
+        CHECK_FALSE(find_item_on(geometry_a, first_hex));
+
+        REQUIRE(mapper->ExecuteRedo());
+
+        auto restored {map->GetItem(placed_id)};
+        REQUIRE(restored);
+        CHECK(restored->GetDir() == mdir {90});
+        CHECK(restored->GetSprite()->GetSize() == isize32 {6, 3});
+    }
+
+    SECTION("EveryPaletteChoiceStartsFromThePrototypeDirection")
+    {
+        mpos second_hex {12, 17};
+        mpos third_hex {17, 17};
+
+        // Picking the same prototype again forgets the direction chosen before
+        pick_proto(geometry_a);
+        ClickMapperMouse(mapper, screen_pos_of(second_hex));
+        REQUIRE(find_item_on(geometry_a, second_hex));
+        CHECK(find_item_on(geometry_a, second_hex)->GetDir() == mdir {});
+
+        // Choosing another prototype and coming back starts over too
+        pick_proto(geometry_a);
+        PressMapperKey(mapper, KeyCode::R);
+        CHECK(mapper->PlaceItemDir == mdir {90});
+        pick_proto(tile_a);
+        pick_proto(geometry_a);
+        CHECK(mapper->PlaceItemDir == mdir {});
+
+        PressMapperKey(mapper, KeyCode::R);
+        ClickMapperMouse(mapper, screen_pos_of(third_hex));
+        REQUIRE(find_item_on(geometry_a, third_hex));
+        CHECK(find_item_on(geometry_a, third_hex)->GetDir() == mdir {90});
+    }
+
+    SECTION("TilePrototypesDoNotTakePartInPlacementRotation")
+    {
+        pick_proto(mapper->Hashes.to_hashed_string(GEOMETRY_TILE));
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        PressMapperKey(mapper, KeyCode::R);
+
+        CHECK(mapper->PlaceItemDir == mdir {});
+    }
+}
+
+TEST_CASE("MapperRotateButtonMatchesHotkey")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90") + MakeItemBlock(12, GEOMETRY_TILE, 25, 5, "Dir = 30")};
+    auto map {mapper->LoadMapFromText("ButtonMap", "ButtonMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    mapper->MapWindowVisible = true;
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+
+    auto draw_frame {[&] {
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapWindowImGui());
+        ImGui::Render();
+    }};
+
+    auto press_button {[&] {
+        draw_frame();
+        REQUIRE(ImGuiTestHarness::ActivateItem("Controls", "Rotate"));
+        draw_frame();
+    }};
+
+    SECTION("PressingTheButtonDoesWhatTheHotkeyDoes")
+    {
+        mapper->SelectAdd(item_a);
+        mapper->SelectAdd(item_b);
+
+        press_button();
+
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_a->GetSprite()->GetSize() == isize32 {6, 3});
+        CHECK(item_b->GetDir() == mdir {150});
+        CHECK(item_b->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(mapper->IsMapDirty(map));
+        CHECK(mapper->GetUndoLabel() == "Rotate items");
+
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+
+    SECTION("TheButtonIsUnavailableWithoutRotatableSelection")
+    {
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        press_button();
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK_FALSE(mapper->CanUndo());
+    }
+
+    SECTION("TheButtonIsUnavailableWhenOnlyTilesAreSelected")
+    {
+        ptr<ItemHexView> tile {map->GetItem(ident_t {12}).as_ptr()};
+        REQUIRE(tile->GetIsTile());
+
+        mapper->SelectAdd(tile);
+
+        CHECK_FALSE(mapper->CanRotateItems());
+
+        press_button();
+
+        CHECK(tile->GetDir() == mdir {30});
+        CHECK_FALSE(mapper->CanUndo());
+    }
+
+    SECTION("TheButtonTooltipNamesTheHotkey")
+    {
+        mapper->SelectAdd(item_a);
+        draw_frame();
+        draw_frame();
+
+        auto controls {ImGuiTestHarness::FindWindow("Controls")};
+        REQUIRE(controls);
+
+        ImGuiContext& context {*ImGui::GetCurrentContext()};
+        ImGuiID button_id {ImGuiTestHarness::GetItemId(controls, "Rotate")};
+        float32_t button_x {controls->Pos.x + 24.0f};
+        bool hovered {false};
+
+        // The button position is not known up front, so the cursor sweeps the window until the button reports a hover
+        for (float32_t y {controls->Pos.y}; y < controls->Pos.y + controls->Size.y && !hovered; y += 2.0f) {
+            ImGui::GetIO().AddMousePosEvent(button_x, y);
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapWindowImGui());
+            hovered = context.HoveredId == button_id;
+            ImGui::Render();
+        }
+
+        REQUIRE(hovered);
+
+        // The tooltip window sizes itself from the previous frame, so the hover is held for one more frame
+        draw_frame();
+
+        auto tooltip {ImGuiTestHarness::FindWindow("##Tooltip_00")};
+        REQUIRE(tooltip);
+        CHECK(tooltip->WasActive);
+
+        float32_t text_width {tooltip->Size.x - ImGui::GetStyle().WindowPadding.x * 2.0f};
+        CHECK(std::abs(text_width - ImGui::CalcTextSize("Rotate selected items, or the placement direction in placement mode (R / Shift+R)").x) < 1.0f);
+    }
+}
+
+TEST_CASE("MapperMultihexToolsUseGeometryFootprint")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+
+    REQUIRE(mapper->GetProtoItem(geometry_a));
+    REQUIRE(mapper->GetProtoItem(geometry_a)->GetMultihexLines().empty());
+    REQUIRE(mapper->GetProtoItem(geometry_a)->GetMultihexGeneration() == MultihexGenerationType::SameSibling);
+
+    int32_t map_counter {0};
+
+    // Two items on one row: the offset decides whether the footprint of the first angle reaches the hex between them
+    auto load_pair {[&](string_view dir_a, string_view dir_b, hdir offset_dir, int32_t offset_count) {
+        mpos origin {10, 10};
+        mpos other {StepMapperHex(msize {32, 32}, origin, offset_dir, offset_count)};
+        string body {MakeItemBlock(10, GEOMETRY_A, origin.x, origin.y, strex("Dir = {}", dir_a).str()) + MakeItemBlock(11, GEOMETRY_A, other.x, other.y, strex("Dir = {}", dir_b).str())};
+        string map_name {strex("PairMap{}", map_counter++).str()};
+
+        return mapper->LoadMapFromText(map_name, strex("{}.fomap", map_name).str(), MakeMapText(body));
+    }};
+
+    SECTION("MergeCountsTheFootprintHexesOfTheAngle")
+    {
+        auto joined {load_pair("90", "90", hdir::East, 2)};
+        REQUIRE(joined);
+        CHECK(CountItemsOfProto(joined, geometry_a) == 1);
+
+        auto apart {load_pair("30", "30", hdir::East, 2)};
+        REQUIRE(apart);
+        CHECK(CountItemsOfProto(apart, geometry_a) == 2);
+    }
+
+    SECTION("TheFootprintLinesJoinItemsWhoseOriginsAreNotAdjacent")
+    {
+        hstring bent {mapper->Hashes.to_hashed_string(GEOMETRY_B)};
+        msize map_size {32, 32};
+
+        auto footprint_of {[&](mpos origin) { return vector<mpos> {origin, StepMapperHex(map_size, origin, hdir::East), StepMapperHex(map_size, origin, hdir::SouthEast)}; }};
+
+        auto is_near {[&](mpos hex, const vector<mpos>& hexes, bool allow_same) {
+            for (mpos other : hexes) {
+                if (hex == other) {
+                    if (allow_same) {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                for (int32_t i {0}; i < GameSettings::MAP_DIR_COUNT; i++) {
+                    if (StepMapperHex(map_size, hex, hdir(i)) == other) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }};
+
+        // The second origin is two steps away along east minus south-east
+        mpos first {10, 10};
+        mpos second {StepMapperHex(map_size, StepMapperHex(map_size, StepMapperHex(map_size, StepMapperHex(map_size, first, hdir::East), hdir::NorthWest), hdir::East), hdir::NorthWest)};
+
+        // The footprints touch each other while neither origin touches the other footprint
+        bool footprints_touch {false};
+
+        for (mpos hex : footprint_of(first)) {
+            footprints_touch = footprints_touch || is_near(hex, footprint_of(second), true);
+        }
+
+        REQUIRE(footprints_touch);
+        REQUIRE_FALSE(is_near(second, footprint_of(first), true));
+        REQUIRE_FALSE(is_near(first, footprint_of(second), true));
+
+        auto load_bent {[&](string_view dir) {
+            string body {MakeItemBlock(10, GEOMETRY_B, first.x, first.y, strex("Dir = {}", dir).str()) + MakeItemBlock(11, GEOMETRY_B, second.x, second.y, strex("Dir = {}", dir).str())};
+            string map_name {strex("BentMap{}", map_counter++).str()};
+
+            return mapper->LoadMapFromText(map_name, strex("{}.fomap", map_name).str(), MakeMapText(body));
+        }};
+
+        auto joined {load_bent("210")};
+        REQUIRE(joined);
+        CHECK(CountItemsOfProto(joined, bent) == 1);
+
+        // The single-hex angle leaves the same two origins unconnected
+        auto apart {load_bent("30")};
+        REQUIRE(apart);
+        CHECK(CountItemsOfProto(apart, bent) == 2);
+    }
+
+    SECTION("ItemsWithDifferentDirsAreNotMerged")
+    {
+        auto same_dir {load_pair("90", "90", hdir::East, 1)};
+        REQUIRE(same_dir);
+        CHECK(CountItemsOfProto(same_dir, geometry_a) == 1);
+
+        // A clean item matches its prototype, yet it must not join a neighbour that faces another way
+        auto clean_neighbour {load_pair("90", "0", hdir::East, 1)};
+        REQUIRE(clean_neighbour);
+        CHECK(CountItemsOfProto(clean_neighbour, geometry_a) == 2);
+
+        auto other_dir {load_pair("90", "150", hdir::East, 1)};
+        REQUIRE(other_dir);
+        CHECK(CountItemsOfProto(other_dir, geometry_a) == 2);
+    }
+
+    SECTION("ClickingAFootprintHexSelectsTheItem")
+    {
+        auto map {load_pair("90", "90", hdir::East, 2)};
+        REQUIRE(map);
+        mapper->ShowMap(map);
+        REQUIRE(CountItemsOfProto(map, geometry_a) == 1);
+
+        SetupMapperImGui();
+        auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+        nptr<ItemHexView> merged {};
+
+        for (auto& item : map->GetItems()) {
+            if (item->GetProtoId() == geometry_a) {
+                merged = item;
+            }
+        }
+
+        REQUIRE(merged);
+        REQUIRE(merged->IsNonEmptyMultihexMesh());
+
+        // The first line hex belongs to the item at the origin, the second one to the item in the mesh
+        mpos origin_line_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East)};
+        mpos mesh_line_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 3)};
+        mpos mesh_hex {StepMapperHex(map->GetSize(), mpos {10, 10}, hdir::East, 2)};
+
+        mapper->SelectAdd(merged, mesh_line_hex);
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        auto selected {mapper->SelectedEntities.front().dyn_cast<ItemHexView>()};
+        REQUIRE(selected);
+        CHECK(selected->GetHex() == mesh_hex);
+        CHECK(selected->GetDir() == mdir {90});
+
+        mapper->SelectClear();
+
+        auto rest {map->GetItemsOnHex(mpos {10, 10})};
+        REQUIRE_FALSE(rest.empty());
+
+        mapper->SelectAdd(rest.front(), origin_line_hex);
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        CHECK(mapper->SelectedEntities.front().dyn_cast<ItemHexView>()->GetHex() == mpos {10, 10});
+    }
+}
+
+// The strip sprites of an item: the primary one first, then the extra ones in creation order
+static auto GetItemStripSprites(ptr<ItemHexView> item) -> vector<ptr<const MapSprite>>
+{
+    vector<ptr<const MapSprite>> sprites {};
+
+    if (item->IsMapSpriteValid()) {
+        sprites.emplace_back(item->GetMapSprite());
+    }
+
+    if (auto extras {item->GetExtraMapSprites()}) {
+        for (auto&& [sprite, valid] : *extras) {
+            if (valid) {
+                sprites.emplace_back(sprite);
+            }
+        }
+    }
+
+    return sprites;
+}
+
+// A screen pixel four pixels inside the strip, on the sprite row middle
+static auto GetStripScreenPos(ptr<MapView> map, const vector<ptr<const MapSprite>>& sprites, size_t index) -> ipos32
+{
+    irect32 rect {sprites[0]->GetDrawRect()};
+    int32_t center_x {sprites[0]->GetHexOffset().x + sprites[0]->GetPHexOffset()->x};
+    pair<int32_t, int32_t> clip {*sprites[index]->GetClipX()};
+    int32_t x {center_x + (clip.first == std::numeric_limits<int32_t>::min() ? clip.second - 4 : clip.first + 4)};
+
+    return map->MapToScreenPos({x, rect.y + rect.height / 2});
+}
+
+TEST_CASE("MapperClickOnAStripSelectsTheItemAtItsOrigin")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    hstring bench_proto {mapper->Hashes.to_hashed_string(GEOMETRY_BENCH)};
+    mpos origin {10, 10};
+    mpos east {StepMapperHex(msize {32, 32}, origin, hdir::East)};
+
+    auto show {[&](string_view body) {
+        auto map {mapper->LoadMapFromText("StripClickMap", "StripClickMap.fomap", MakeMapText(body))};
+        REQUIRE(map);
+        mapper->ShowMap(map);
+        map->InstantScrollTo(origin);
+        map->RebuildMap();
+        return map;
+    }};
+
+    // Clicks the second strip, which belongs to the item but stands over the east hex
+    auto click_second_strip {[&](ptr<MapView> map, ptr<ItemHexView> item) {
+        REQUIRE(item->IsMapSpriteVisible());
+
+        auto sprites {GetItemStripSprites(item)};
+        REQUIRE(sprites.size() == 2);
+        REQUIRE(sprites[1]->GetHex() == east);
+
+        ipos32 screen_pos {GetStripScreenPos(map, sprites, 1)};
+        auto hit {map->GetEntityAtScreen(screen_pos, 0, true)};
+        REQUIRE(hit.first == item);
+        REQUIRE(hit.second->GetClipX().has_value());
+        REQUIRE(hit.second->GetHex() == east);
+
+        ClickMapperMouse(mapper, screen_pos);
+    }};
+
+    SECTION("AWholeItemIsSelectedAndNothingIsBrokenOut")
+    {
+        auto map {show(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0"))};
+        ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+        REQUIRE(map->GetItems().size() == 1);
+
+        click_second_strip(map.as_ptr(), item);
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        CHECK(mapper->SelectedEntities.front() == item);
+        CHECK(map->GetItems().size() == 1);
+        CHECK(item->GetHex() == origin);
+    }
+
+    SECTION("AMeshHolderWithAnOverrideIsBrokenOutAtItsOwnOrigin")
+    {
+        auto map {show(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, east.x, east.y, "Dir = 0"))};
+        nptr<ItemHexView> found_holder {};
+
+        for (auto& item : map->GetItems()) {
+            if (item->GetProtoId() == bench_proto) {
+                found_holder = item;
+            }
+        }
+
+        REQUIRE(map->GetItems().size() == 1);
+        REQUIRE(found_holder);
+
+        ptr<ItemHexView> holder {found_holder};
+        REQUIRE(holder->IsNonEmptyMultihexMesh());
+        REQUIRE(holder->GetHex() == origin);
+        REQUIRE(holder->GetMultihexMesh() == vector<mpos> {east});
+
+        // The strips keep following the box, while the override moves the footprint west of the origin, off the strip hex
+        ipos32 raw_origin {origin};
+        ipos32 raw_west {raw_origin};
+        GeometryHelper::MoveHexByDirUnsafe(raw_west, hdir::West);
+        holder->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, raw_west}, raw_origin));
+        map->RebuildMap();
+
+        click_second_strip(map.as_ptr(), holder);
+
+        // The strip is the holder's own, so the holder part is the one that leaves the mesh, never the item at the strip hex
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        auto selected {mapper->SelectedEntities.front().dyn_cast<ItemHexView>()};
+        REQUIRE(selected);
+        CHECK(selected->GetHex() == origin);
+        CHECK(map->GetItems().size() == 2);
+    }
+}
+
+TEST_CASE("MapperRotationRedrawsTheStrips")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    mpos origin {10, 10};
+    auto map {mapper->LoadMapFromText("StripRotateMap", "StripRotateMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0")))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+    map->InstantScrollTo(origin);
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+
+    // A frame is what applies the refresh the rotation requested
+    auto draw_frame {[&] {
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+        ImGui::Render();
+    }};
+
+    // The drawn strips are exactly the strips of the current direction
+    auto check_strips_of {[&](mdir dir) {
+        REQUIRE(bench->GetDir() == dir);
+
+        auto expected {ItemFootprint::GetStrips(*mapper, bench->GetPicMap(), bench->GetHex(), dir, map->GetSize())};
+        auto sprites {GetItemStripSprites(bench)};
+        REQUIRE(expected.size() == 2);
+        REQUIRE(sprites.size() == expected.size());
+
+        for (size_t i {0}; i < expected.size(); i++) {
+            CHECK(sprites[i]->GetHex() == expected[i].Hex);
+            REQUIRE(sprites[i]->GetClipX().has_value());
+            CHECK(sprites[i]->GetClipX()->first == expected[i].Left);
+            CHECK(sprites[i]->GetClipX()->second == expected[i].Right);
+        }
+
+        return expected;
+    }};
+
+    draw_frame();
+    auto first_strips {check_strips_of(mdir {0})};
+
+    mapper->SelectAdd(bench);
+    mapper->HandleRotateItemsHotkey(false);
+    draw_frame();
+
+    auto rotated_strips {check_strips_of(mdir {60})};
+
+    // The second strip moved from the east hex to the south-east one
+    REQUIRE(first_strips[1].Hex != rotated_strips[1].Hex);
+    CHECK(rotated_strips[1].Hex == StepMapperHex(map->GetSize(), origin, hdir::SouthEast));
+
+    REQUIRE(mapper->ExecuteUndo());
+    draw_frame();
+    check_strips_of(mdir {0});
+
+    REQUIRE(mapper->ExecuteRedo());
+    draw_frame();
+    check_strips_of(mdir {60});
+}
+
+TEST_CASE("MapperRotateHandlesReentrantDirPostSetters")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 30") + MakeItemBlock(11, GEOMETRY_A, 15, 15, "Dir = 90")};
+    auto map {mapper->LoadMapFromText("ReentrantRotateMap", "ReentrantRotateMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> item_a {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> item_b {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<const Property> dir_prop {item_a->GetPropertyDir()};
+
+    mapper->SelectAdd(item_a);
+    mapper->SelectAdd(item_b);
+    REQUIRE(mapper->SelectedEntities.size() == 2);
+
+    bool armed {true};
+
+    SECTION("UnloadingTheMapStopsTheRotationAndPushesNoUndo")
+    {
+        auto held_map {map.hold_ref()};
+        dir_prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            if (armed) {
+                armed = false;
+                mapper->UnloadMap(map);
+            }
+        });
+
+        CHECK_NOTHROW(mapper->RotateSelectedItems(1));
+
+        CHECK_FALSE(armed);
+        CHECK(held_map->IsDestroyed());
+        CHECK_FALSE(mapper->GetCurMap());
+        CHECK_FALSE(mapper->IsMapDirty(held_map));
+        CHECK_FALSE(mapper->GetUndoContext(nptr<MapView> {held_map}, false));
+    }
+
+    SECTION("SwitchingTheMapStopsTheRotationAndKeepsTheUndoWithTheOriginalMap")
+    {
+        auto other_map {mapper->LoadMapFromText("OtherRotateMap", "OtherRotateMap.fomap", MakeMapText(""))};
+        REQUIRE(other_map);
+        dir_prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            if (armed) {
+                armed = false;
+                mapper->ShowMap(other_map);
+            }
+        });
+
+        mapper->RotateSelectedItems(1);
+
+        CHECK_FALSE(armed);
+        CHECK(item_a->GetDir() == mdir {90});
+        CHECK(item_b->GetDir() == mdir {90});
+        CHECK(mapper->GetCurMap() == other_map);
+        CHECK_FALSE(mapper->CanUndo());
+        CHECK(mapper->IsMapDirty(map));
+
+        mapper->ShowMap(map);
+
+        REQUIRE(mapper->CanUndo());
+        REQUIRE(mapper->ExecuteUndo());
+
+        CHECK(item_a->GetDir() == mdir {30});
+        CHECK(item_b->GetDir() == mdir {90});
+    }
+}
+
+static auto CountDistinctColors(const vector<PrimitivePoint>& points) -> size_t
+{
+    set<uint32_t> colors {};
+
+    for (const auto& point : points) {
+        colors.emplace(point.PointColor.underlying_value());
+    }
+
+    return colors.size();
+}
+
+static auto GetOverlayPercent(string_view label) -> int32_t
+{
+    return strex(label.substr(0, label.size() - 1)).to_int32();
+}
+
+static auto GetOverlayLocalToScreen(ptr<MapView> map, mpos hex, ipos32 local) -> ipos32
+{
+    ipos32 center {map->GetHexMapPos(hex) + ipos32 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}};
+
+    return map->MapToScreenPos(center + local);
+}
+
+static auto ProjectOverlayGround(fpos32 ground, float32_t height) -> ipos32
+{
+    vec3 projected {GeometryHelper::ProjectWorldToMap(vec3 {ground.x, height, ground.y})};
+
+    return ipos32 {iround<int32_t>(projected.x), iround<int32_t>(projected.y)};
+}
+
+static auto CountColoredVertices(const vector<PrimitivePoint>& points, ucolor color) -> size_t
+{
+    return numeric_cast<size_t>(std::ranges::count_if(points, [&](const PrimitivePoint& point) { return point.PointColor == color; }));
+}
+
+static auto GetOverlayHexCenter(ptr<MapView> map, mpos hex) -> ipos32
+{
+    ipos32 center {map->GetHexMapPos(hex) + ipos32 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}};
+
+    return map->MapToScreenPos(center);
+}
+
+TEST_CASE("MapperGeometryOverlayBuildsLayers")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // The bench at angle 0 spans its hex and the east neighbour; the corner item pokes outside the map
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 0, 0, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20) + MakeItemBlock(13, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(14, GEOMETRY_BENCH_TILE, 16, 16, "Dir = 0") + MakeItemBlock(15, GEOMETRY_BENCH_FLAT, 20, 12, "Dir = 0") + MakeItemBlock(16, GEOMETRY_BENCH, 12, 8, "Dir = 0\nElevation = 100")};
+    auto map {mapper->LoadMapFromText("OverlayMap", "OverlayMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> corner {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {13}).as_ptr()};
+    ptr<ItemHexView> tile {map->GetItem(ident_t {14}).as_ptr()};
+    ptr<ItemHexView> flat {map->GetItem(ident_t {15}).as_ptr()};
+    ptr<ItemHexView> elevated {map->GetItem(ident_t {16}).as_ptr()};
+
+    auto build {[&](ptr<ItemHexView> item, uint8_t layers) { return SpriteGeometryOverlay::Build(*mapper, *map, *item, layers); }};
+    auto layer_bits {[](SpriteGeometryLayer layer) { return static_cast<uint8_t>(layer); }};
+
+    auto strips {ItemFootprint::GetStrips(*mapper, bench->GetPicMap(), bench->GetHex(), bench->GetDir(), map->GetSize())};
+    auto angle {ItemFootprint::GetAngle(*mapper, bench->GetPicMap(), bench->GetDir())};
+    REQUIRE(strips.size() == 2);
+    REQUIRE(angle);
+    REQUIRE(SpriteGeometryHelper::GetWalkOrder(angle->MultihexLines, ipos32 {bench->GetHex()}).size() == 2);
+
+    SECTION("TheBoxLayerDrawsTwelveEdgesAndTheFloor")
+    {
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Box))};
+
+        // Twelve edges are the box colour, the base centre cross is two more lines of its own colour
+        CHECK(CountColoredVertices(data.Lines, SpriteGeometryOverlay::BoxColor) == 24);
+        CHECK(data.Lines.size() == 28);
+        CHECK(data.Triangles.size() == 6);
+        CHECK(data.Labels.empty());
+        CHECK(CountDistinctColors(data.Lines) == 2);
+
+        // The first edge starts at the first base corner of the box at this angle
+        auto geometry {mapper->GetSpriteGeometry(bench->GetPicMap())};
+        REQUIRE(geometry);
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(geometry->Box, angle->Angle, angle->GroundShift)};
+        CHECK(data.Lines.front().PointPos == GetOverlayLocalToScreen(map, bench->GetHex(), ProjectOverlayGround(base.front(), 0.0f)));
+
+        // The base centre cross sits at the screen shift of the angle
+        const PrimitivePoint& cross_left {data.Lines[data.Lines.size() - 4]};
+        const PrimitivePoint& cross_right {data.Lines[data.Lines.size() - 3]};
+        CHECK(cross_left.PointColor == SpriteGeometryOverlay::BaseCenterColor);
+        CHECK((cross_left.PointPos.x + cross_right.PointPos.x) / 2 == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).x);
+        CHECK(cross_left.PointPos.y == GetOverlayLocalToScreen(map, bench->GetHex(), angle->ScreenShift).y);
+    }
+
+    SECTION("TheBoxStandsAtTheItemElevationLikeItsSprite")
+    {
+        REQUIRE(elevated->GetDrawElevation() == 100);
+        REQUIRE(bench->IsMapSpriteValid());
+        REQUIRE(elevated->IsMapSpriteValid());
+
+        auto flat_box {build(bench, layer_bits(SpriteGeometryLayer::Box))};
+        auto raised_box {build(elevated, layer_bits(SpriteGeometryLayer::Box))};
+        REQUIRE(flat_box.Lines.size() == raised_box.Lines.size());
+
+        // Positions relative to each own hex centre, so the two hexes can differ
+        ipos32 flat_center {GetOverlayLocalToScreen(map, bench->GetHex(), ipos32 {})};
+        ipos32 raised_center {GetOverlayLocalToScreen(map, elevated->GetHex(), ipos32 {})};
+        int32_t box_shift {(raised_box.Lines.front().PointPos.y - raised_center.y) - (flat_box.Lines.front().PointPos.y - flat_center.y)};
+
+        ipos32 flat_sprite_origin {bench->GetMapSprite()->GetDrawRect().x, bench->GetMapSprite()->GetDrawRect().y};
+        ipos32 raised_sprite_origin {elevated->GetMapSprite()->GetDrawRect().x, elevated->GetMapSprite()->GetDrawRect().y};
+        int32_t sprite_shift {(raised_sprite_origin.y - map->GetHexMapPos(elevated->GetHex()).y) - (flat_sprite_origin.y - map->GetHexMapPos(bench->GetHex()).y)};
+
+        CHECK(box_shift < -50);
+        CHECK(std::abs(box_shift - sprite_shift) <= 1);
+    }
+
+    SECTION("TheFootprintLayerLabelsOccupiedAndTouchedHexes")
+    {
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
+
+        REQUIRE(data.Labels.size() > 2);
+        CHECK(data.Triangles.empty());
+
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, bench->GetHex()); })};
+        REQUIRE(main_label != data.Labels.end());
+        CHECK(main_label->second.ends_with("%"));
+        CHECK(GetOverlayPercent(main_label->second) >= 55);
+
+        // The occupied east hex and at least one hex touched below the threshold are told apart by colour
+        mpos east {StepMapperHex(map->GetSize(), bench->GetHex(), hdir::East)};
+        auto east_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, east); })};
+        REQUIRE(east_label != data.Labels.end());
+        CHECK(GetOverlayPercent(east_label->second) >= 55);
+
+        for (const auto& label : data.Labels) {
+            CHECK(label.second.ends_with("%"));
+        }
+
+        CHECK(CountDistinctColors(data.Lines) == 3);
+    }
+
+    SECTION("TheFootprintLayerShowsTheOverrideFootprintAsOccupied")
+    {
+        mpos west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West)};
+        ipos32 raw_origin {overridden->GetHex()};
+        ipos32 raw_west {west};
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, raw_west}, raw_origin));
+
+        auto data {build(overridden, layer_bits(SpriteGeometryLayer::Footprint))};
+        auto reference {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
+        int32_t center_x {GetOverlayHexCenter(map, overridden->GetHex()).x};
+        int32_t reference_center_x {GetOverlayHexCenter(map, bench->GetHex()).x};
+
+        auto max_x_of {[](const vector<PrimitivePoint>& points, ucolor color) {
+            int32_t max_x {std::numeric_limits<int32_t>::min()};
+
+            for (const auto& point : points) {
+                if (point.PointColor == color) {
+                    max_x = std::max(max_x, point.PointPos.x);
+                }
+            }
+
+            return max_x;
+        }};
+
+        // The override puts the occupied hex west of the main hex, and the box-claimed east hex is only touched
+        REQUIRE(CountColoredVertices(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(max_x_of(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < center_x);
+        CHECK(max_x_of(data.Lines, SpriteGeometryOverlay::TouchedHexColor) > center_x);
+
+        // Without the override the same box claims the east hex
+        CHECK(max_x_of(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > reference_center_x);
+
+        // Coverage stays the box coverage
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, overridden->GetHex()); })};
+        REQUIRE(main_label != data.Labels.end());
+        CHECK(GetOverlayPercent(main_label->second) >= 55);
+    }
+
+    SECTION("AnOccupiedHexTheBoxNeverTouchesIsLabelledZeroPercent")
+    {
+        // The override walks three hexes west of the origin, where the box projection reaches only part of the way
+        vector<ipos32> chain {ipos32 {overridden->GetHex()}};
+
+        for (int32_t i {0}; i < 3; i++) {
+            ipos32 next {chain.back()};
+            GeometryHelper::MoveHexByDirUnsafe(next, hdir::West);
+            chain.emplace_back(next);
+        }
+
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(chain, chain.front()));
+
+        auto data {build(overridden, layer_bits(SpriteGeometryLayer::Footprint))};
+        mpos far_west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West, 3)};
+        auto far_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, far_west); })};
+
+        REQUIRE(far_label != data.Labels.end());
+        CHECK(far_label->second == "0%");
+
+        for (const auto& label : data.Labels) {
+            CHECK(label.second != "<1%");
+        }
+    }
+
+    SECTION("AHexOutsideTheMapHasItsOwnColour")
+    {
+        auto inside {build(bench, layer_bits(SpriteGeometryLayer::Footprint))};
+        auto outside {build(corner, layer_bits(SpriteGeometryLayer::Footprint))};
+
+        set<uint32_t> inside_colors {};
+        set<uint32_t> outside_colors {};
+
+        for (const auto& point : inside.Lines) {
+            inside_colors.emplace(point.PointColor.underlying_value());
+        }
+
+        for (const auto& point : outside.Lines) {
+            outside_colors.emplace(point.PointColor.underlying_value());
+        }
+
+        // The colour of the outside hexes is the one the interior item never uses
+        CHECK(std::ranges::any_of(outside_colors, [&](uint32_t color) { return !inside_colors.contains(color); }));
+        CHECK(outside.Labels.size() > 2);
+    }
+
+    SECTION("TheStripLayerDrawsCutsAndHexLinks")
+    {
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Strips))};
+
+        // One vertical line per cut and one link per strip, two vertices each
+        CHECK(data.Lines.size() == 2 * ((strips.size() - 1) + strips.size()));
+        CHECK(data.Labels.size() == strips.size());
+        CHECK(data.Triangles.empty());
+
+        // The cut stands at the strip boundary in map pixels from the main hex centre
+        int32_t cut_x {GetOverlayLocalToScreen(map, bench->GetHex(), ipos32 {strips.front().Right, 0}).x};
+        bool has_cut {false};
+
+        for (size_t i {0}; i + 1 < data.Lines.size(); i += 2) {
+            // A link can run straight down too, so the cut is the vertical line standing at the boundary
+            if (data.Lines[i].PointPos.x == cut_x && data.Lines[i + 1].PointPos.x == cut_x && data.Lines[i].PointPos.y != data.Lines[i + 1].PointPos.y) {
+                has_cut = true;
+            }
+        }
+
+        CHECK(has_cut);
+
+        for (const auto& label : data.Labels) {
+            CHECK_FALSE(label.second.empty());
+        }
+    }
+
+    SECTION("StripLabelsFollowTheDrawOrderOfTheirHexes")
+    {
+        // Angle 60 spans the origin and its south-east neighbour, which is drawn later
+        bench->SetDir(mdir {60});
+
+        auto data {build(bench, layer_bits(SpriteGeometryLayer::Strips))};
+
+        REQUIRE(data.Labels.size() == 2);
+        set<string> texts {};
+
+        for (const auto& label : data.Labels) {
+            texts.emplace(label.second);
+        }
+
+        CHECK(texts == set<string> {"#0", "#1"});
+
+        // The strip linked to the south-east hex is drawn last
+        mpos south_east {StepMapperHex(map->GetSize(), bench->GetHex(), hdir::SouthEast)};
+        ipos32 south_east_center {GetOverlayHexCenter(map, south_east)};
+        optional<ipos32> link_start {};
+
+        for (size_t i {0}; i + 1 < data.Lines.size(); i += 2) {
+            if (data.Lines[i + 1].PointPos == south_east_center) {
+                link_start = data.Lines[i].PointPos;
+            }
+        }
+
+        REQUIRE(link_start.has_value());
+        auto south_east_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == link_start.value(); })};
+        REQUIRE(south_east_label != data.Labels.end());
+        CHECK(south_east_label->second == "#1");
+    }
+
+    SECTION("OnlyStandingItemsAreCutIntoStrips")
+    {
+        REQUIRE_FALSE(bench->GetStrips(bench->GetHex()).empty());
+        REQUIRE(tile->GetIsTile());
+        REQUIRE(flat->GetDrawFlatten());
+
+        for (ptr<ItemHexView> whole_item : {tile, flat}) {
+            CHECK(whole_item->GetStrips(whole_item->GetHex()).empty());
+
+            auto data {build(whole_item, layer_bits(SpriteGeometryLayer::Strips))};
+
+            CHECK(data.Lines.empty());
+            CHECK(data.Labels.empty());
+
+            // The other layers still describe the box and the footprint
+            CHECK(build(whole_item, layer_bits(SpriteGeometryLayer::Box)).Lines.size() == 28);
+            CHECK_FALSE(build(whole_item, layer_bits(SpriteGeometryLayer::Footprint)).Labels.empty());
+        }
+    }
+
+    SECTION("AnglePreviewCutsOnlyStandingItems")
+    {
+        hstring tile_proto {mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_TILE)};
+        hstring flat_proto {mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_FLAT)};
+
+        // The previews of all three share one picture, and only the standing item is drawn in strips
+        auto standing_proto {mapper->GetProtoItem(bench->GetProtoId())};
+        REQUIRE(standing_proto);
+
+        auto standing_data {SpriteGeometryOverlay::BuildAngle(*mapper, *standing_proto, mdir {0}, layer_bits(SpriteGeometryLayer::Strips))};
+        CHECK_FALSE(standing_data.Lines.empty());
+        CHECK(standing_data.Labels.size() == strips.size());
+
+        for (hstring proto_id : {tile_proto, flat_proto}) {
+            auto proto {mapper->GetProtoItem(proto_id)};
+            REQUIRE(proto);
+            REQUIRE(proto->GetPicMap() == bench->GetPicMap());
+
+            auto data {SpriteGeometryOverlay::BuildAngle(*mapper, *proto, mdir {0}, layer_bits(SpriteGeometryLayer::Strips))};
+
+            CHECK(data.Lines.empty());
+            CHECK(data.Labels.empty());
+        }
+    }
+
+    SECTION("NoLayersBuildNothing")
+    {
+        for (uint8_t layers : {uint8_t {0}, layer_bits(SpriteGeometryLayer::ExplodedStrips)}) {
+            auto data {build(bench, layers)};
+
+            CHECK(data.Lines.empty());
+            CHECK(data.Triangles.empty());
+            CHECK(data.Labels.empty());
+        }
+    }
+
+    SECTION("AnItemWithoutGeometryBuildsNothing")
+    {
+        auto data {build(plain, 0xFF)};
+
+        CHECK(data.Lines.empty());
+        CHECK(data.Triangles.empty());
+        CHECK(data.Labels.empty());
+    }
+
+    SECTION("BuildingIsRepeatable")
+    {
+        auto first {build(bench, 0xFF)};
+        auto second {build(bench, 0xFF)};
+
+        REQUIRE(first.Lines.size() == second.Lines.size());
+        REQUIRE(first.Triangles.size() == second.Triangles.size());
+        REQUIRE(first.Labels == second.Labels);
+
+        for (size_t i {0}; i < first.Lines.size(); i++) {
+            CHECK(first.Lines[i].PointPos == second.Lines[i].PointPos);
+            CHECK(first.Lines[i].PointColor == second.Lines[i].PointColor);
+        }
+    }
+
+    SECTION("AnglePreviewUsesTheSameLayersWithoutAMap")
+    {
+        auto bench_proto {mapper->GetProtoItem(bench->GetProtoId())};
+        auto plain_proto {mapper->GetProtoItem(plain->GetProtoId())};
+        REQUIRE(bench_proto);
+        REQUIRE(plain_proto);
+
+        auto data {SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0xFF)};
+
+        CHECK(data.Lines.size() >= 24);
+        CHECK(data.Triangles.size() == 6);
+        CHECK(data.Labels.size() > 2);
+        CHECK(SpriteGeometryOverlay::BuildAngle(*mapper, *plain_proto, mdir {0}, 0xFF).Lines.empty());
+        CHECK(SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, 0).Lines.empty());
+    }
+}
+
+TEST_CASE("MapperExplodedStripsAreDrawnShiftedByTheirIndex")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    mpos origin {10, 10};
+    auto map {mapper->LoadMapFromText("ExplodedMap", "ExplodedMap.fomap", MakeMapText(MakeItemBlock(10, GEOMETRY_BENCH, origin.x, origin.y, "Dir = 0")))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+    map->InstantScrollTo(origin);
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    mapper->InterfaceHidden = true;
+    map->RebuildMap();
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    auto strips {ItemFootprint::GetStrips(*mapper, bench->GetPicMap(), bench->GetHex(), bench->GetDir(), map->GetSize())};
+    REQUIRE(strips.size() == 2);
+
+    // The recording effect catches every quad of the item sprite, the strips of the map and the exploded copies alike
+    ClientEngineTests::RecordingQuadEffect effect {};
+    REQUIRE(bench->GetSprite());
+    bench->GetSprite()->SetDrawEffect(make_nptr(&effect));
+    bench->SetDrawEffect(make_nptr(&effect));
+    auto reset_effect {scope_exit([&]() noexcept {
+        bench->SetDrawEffect(nullptr);
+        bench->GetSprite()->SetDrawEffect(nullptr);
+    })};
+
+    auto draw_quads {[&](uint8_t layers) {
+        mapper->GeometryLayers = layers;
+        effect.Draws.clear();
+
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->MapperMainLoop());
+        ImGui::EndFrame();
+
+        vector<frect32> quads {};
+
+        for (const auto& draw : effect.Draws) {
+            for (size_t vertex {0}; vertex + 3 < draw.Vertices.size(); vertex += 4) {
+                const Vertex2D& top_left {draw.Vertices[vertex + 1]};
+                const Vertex2D& bottom_right {draw.Vertices[vertex + 3]};
+                quads.emplace_back(top_left.PosX, top_left.PosY, bottom_right.PosX - top_left.PosX, bottom_right.PosY - top_left.PosY);
+            }
+        }
+
+        return quads;
+    }};
+
+    auto count_quads {[](const vector<frect32>& quads, frect32 quad) {
+        return std::ranges::count_if(quads, [&](const frect32& other) { //
+            return std::abs(other.x - quad.x) < 0.01f && std::abs(other.y - quad.y) < 0.01f && std::abs(other.width - quad.width) < 0.01f && std::abs(other.height - quad.height) < 0.01f;
+        });
+    }};
+
+    mapper->SelectAdd(bench);
+    auto plain_quads {draw_quads(0)};
+    REQUIRE(bench->IsMapSpriteValid());
+    REQUIRE_FALSE(plain_quads.empty());
+
+    auto exploded_quads {draw_quads(static_cast<uint8_t>(SpriteGeometryLayer::ExplodedStrips))};
+
+    // One extra quad per strip, each cut from the sprite rectangle and shifted right by eight pixels per index
+    CHECK(exploded_quads.size() == plain_quads.size() + strips.size());
+
+    irect32 rect {bench->GetMapSprite()->GetDrawRect()};
+    int32_t center_x {map->GetHexMapPos(bench->GetHex()).x + GameSettings::MAP_HEX_WIDTH / 2};
+    float32_t zoom {map->GetSpritesZoom()};
+
+    for (size_t i {0}; i < strips.size(); i++) {
+        int32_t left {strips[i].Left == std::numeric_limits<int32_t>::min() ? rect.x : std::max(rect.x, center_x + strips[i].Left)};
+        int32_t right {strips[i].Right == std::numeric_limits<int32_t>::max() ? rect.x + rect.width : std::min(rect.x + rect.width, center_x + strips[i].Right)};
+        ipos32 screen_pos {map->MapToScreenPos(ipos32 {left, rect.y})};
+        frect32 expected {numeric_cast<float32_t>(screen_pos.x + numeric_cast<int32_t>(i) * 8), numeric_cast<float32_t>(screen_pos.y), numeric_cast<float32_t>(right - left) * zoom, numeric_cast<float32_t>(rect.height) * zoom};
+
+        INFO("strip " << i);
+        REQUIRE(right > left);
+        CHECK(count_quads(exploded_quads, expected) == count_quads(plain_quads, expected) + 1);
+    }
+
+    // The second strip stands eight pixels right of where its own region would sit on the map
+    frect32 unshifted_second {};
+    {
+        int32_t left {std::max(rect.x, center_x + strips[1].Left)};
+        int32_t right {rect.x + rect.width};
+        ipos32 screen_pos {map->MapToScreenPos(ipos32 {left, rect.y})};
+        unshifted_second = frect32 {numeric_cast<float32_t>(screen_pos.x), numeric_cast<float32_t>(screen_pos.y), numeric_cast<float32_t>(right - left) * zoom, numeric_cast<float32_t>(rect.height) * zoom};
+    }
+
+    CHECK(count_quads(exploded_quads, unshifted_second) == count_quads(plain_quads, unshifted_second));
+}
+
+TEST_CASE("MapperGeometryOverlayHonoursBoxYaw")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_YAWED, 8, 8, "Dir = 0")};
+    auto map {mapper->LoadMapFromText("YawMap", "YawMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> yawed {map->GetItem(ident_t {10}).as_ptr()};
+    auto geometry {mapper->GetSpriteGeometry(yawed->GetPicMap())};
+    auto angle {ItemFootprint::GetAngle(*mapper, yawed->GetPicMap(), yawed->GetDir())};
+    REQUIRE(geometry);
+    REQUIRE(angle);
+    REQUIRE(geometry->Box.Yaw == 40.0f);
+    REQUIRE(angle->Angle == 0);
+
+    SpriteGeometryBox plain_box {.Width = geometry->Box.Width, .Depth = geometry->Box.Depth, .Height = geometry->Box.Height};
+
+    SECTION("TheBoxLayerDrawsTheBaseTurnedByTheYaw")
+    {
+        auto data {SpriteGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(SpriteGeometryLayer::Box))};
+        REQUIRE(data.Lines.size() >= 2);
+
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, angle->GroundShift)};
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, angle->GroundShift)};
+        ipos32 first_corner {GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(turned.front(), 0.0f))};
+        ipos32 unturned_corner {GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(unturned.front(), 0.0f))};
+
+        CHECK(data.Lines.front().PointPos == first_corner);
+        CHECK(data.Lines.front().PointPos != unturned_corner);
+
+        // The second vertex of the first edge is the next corner of the turned base
+        CHECK(data.Lines[1].PointPos == GetOverlayLocalToScreen(map, yawed->GetHex(), ProjectOverlayGround(turned[1], 0.0f)));
+    }
+
+    SECTION("TheFootprintLayerLabelsTheCoverageOfTheTurnedBase")
+    {
+        ipos32 origin_raw {yawed->GetHex()};
+        fpos32 origin_ground {SpriteGeometryHelper::GetHexGroundPos(origin_raw)};
+        fpos32 base_shift {angle->GroundShift.x + origin_ground.x, angle->GroundShift.y + origin_ground.y};
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 40, base_shift)};
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, base_shift)};
+
+        // The hex around the main one whose coverage the yaw changes the most tells the turned base from the unturned one
+        mpos probe_hex {yawed->GetHex()};
+        int32_t probe_turned {};
+        int32_t probe_unturned {};
+
+        for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+            mpos hex {StepMapperHex(map->GetSize(), yawed->GetHex(), hdir(dir))};
+            int32_t turned_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, ipos32(hex)) * 100.0f)};
+            int32_t unturned_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(unturned, ipos32(hex)) * 100.0f)};
+
+            if (turned_percent >= 5 && std::abs(turned_percent - unturned_percent) > std::abs(probe_turned - probe_unturned)) {
+                probe_hex = hex;
+                probe_turned = turned_percent;
+                probe_unturned = unturned_percent;
+            }
+        }
+
+        REQUIRE(probe_hex != yawed->GetHex());
+        REQUIRE(std::abs(probe_turned - probe_unturned) > 1);
+
+        auto data {SpriteGeometryOverlay::Build(*mapper, *map, *yawed, static_cast<uint8_t>(SpriteGeometryLayer::Footprint))};
+        auto main_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, yawed->GetHex()); })};
+        auto probe_label {std::ranges::find_if(data.Labels, [&](const auto& label) { return label.first == GetOverlayHexCenter(map, probe_hex); })};
+        int32_t main_percent {iround<int32_t>(SpriteGeometryHelper::GetCellCoverage(turned, origin_raw) * 100.0f)};
+
+        REQUIRE(main_label != data.Labels.end());
+        REQUIRE(probe_label != data.Labels.end());
+        CHECK(std::abs(GetOverlayPercent(main_label->second) - main_percent) <= 1);
+        CHECK(std::abs(GetOverlayPercent(probe_label->second) - probe_turned) <= 1);
+        CHECK(std::abs(GetOverlayPercent(probe_label->second) - probe_unturned) > 1);
+    }
+
+    SECTION("TheSpriteWidthLimitFollowsTheTurnedProjection")
+    {
+        // The sprite is 98 pixels wide: past the allowance of the unturned box and within the allowance of the turned one
+        vector<fpos32> unturned {SpriteGeometryHelper::GetBoxBasePolygon(plain_box, 0, angle->GroundShift)};
+        float32_t unturned_limit {std::abs(unturned.front().x) * 1.5f};
+        REQUIRE(49.0f > unturned_limit);
+
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *yawed)};
+        CHECK(std::ranges::none_of(warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+    }
+}
+
+TEST_CASE("MapperGeometryLayerFlagsToggleIndependently")
+{
+    uint8_t layers {};
+
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Footprint, true);
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Strips, true);
+
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Footprint));
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Strips));
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Box));
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::ExplodedStrips));
+
+    layers = SpriteGeometryOverlay::SetLayerEnabled(layers, SpriteGeometryLayer::Footprint, false);
+
+    CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Footprint));
+    CHECK(SpriteGeometryOverlay::IsLayerEnabled(layers, SpriteGeometryLayer::Strips));
+}
+
+TEST_CASE("MapperGeometryWarnings")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 12, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 16, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 8) + MakeItemBlock(14, GEOMETRY_BENCH, 24, 8, "Dir = 0\nElevation = 100")};
+    auto map {mapper->LoadMapFromText("WarningMap", "WarningMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {13}).as_ptr()};
+    ptr<ItemHexView> elevated {map->GetItem(ident_t {14}).as_ptr()};
+
+    SECTION("ANormalItemHasNoWarnings")
+    {
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+    }
+
+    SECTION("AnElevatedItemRaisesItsSpriteAndBoxTogether")
+    {
+        REQUIRE(elevated->GetDrawElevation() == 100);
+        REQUIRE(bench->IsMapSpriteValid());
+        REQUIRE(elevated->IsMapSpriteValid());
+
+        // The premise: against the item standing on the ground, both the sprite and the box really moved up, by the same amount
+        uint8_t box_layer {static_cast<uint8_t>(SpriteGeometryLayer::Box)};
+        auto flat_box {SpriteGeometryOverlay::Build(*mapper, *map, *bench, box_layer)};
+        auto raised_box {SpriteGeometryOverlay::Build(*mapper, *map, *elevated, box_layer)};
+        REQUIRE(flat_box.Lines.size() == raised_box.Lines.size());
+
+        auto lowest_y {[](const vector<PrimitivePoint>& lines) {
+            int32_t result {std::numeric_limits<int32_t>::min()};
+
+            for (const auto& point : lines) {
+                result = std::max(result, point.PointPos.y);
+            }
+
+            return result;
+        }};
+
+        int32_t box_shift {(lowest_y(raised_box.Lines) - GetOverlayHexCenter(map, elevated->GetHex()).y) - (lowest_y(flat_box.Lines) - GetOverlayHexCenter(map, bench->GetHex()).y)};
+        int32_t sprite_shift {(elevated->GetMapSprite()->GetDrawRect().y - map->GetHexMapPos(elevated->GetHex()).y) - (bench->GetMapSprite()->GetDrawRect().y - map->GetHexMapPos(bench->GetHex()).y)};
+
+        CHECK(box_shift < -50);
+        CHECK(sprite_shift < -50);
+        CHECK(std::abs(box_shift - sprite_shift) <= 1);
+
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *elevated).empty());
+    }
+
+    SECTION("AnItemWithoutGeometryHasNoWarnings")
+    {
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *plain).empty());
+    }
+
+    SECTION("AMultihexLinesOverrideWarns")
+    {
+        ipos32 raw_origin {overridden->GetHex()};
+        ipos32 east {raw_origin};
+        GeometryHelper::MoveHexByDirUnsafe(east, hdir::East);
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, east}, raw_origin));
+
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *overridden)};
+
+        REQUIRE(warnings.size() == 1);
+        CHECK(warnings.front().find("MultihexLines") != string::npos);
+        CHECK(SpriteGeometryOverlay::GetWarnings(*mapper, *bench).empty());
+    }
+
+    SECTION("ASpriteFarWiderThanTheBoxProjectionWarns")
+    {
+        auto warnings {SpriteGeometryOverlay::GetWarnings(*mapper, *oversized)};
+
+        REQUIRE_FALSE(warnings.empty());
+        CHECK(std::ranges::any_of(warnings, [](const string& warning) { return warning.find("horizontally") != string::npos; }));
+    }
+}
+
+TEST_CASE("MapperGeometryInfoRowsDescribeTheResolvedAngle")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    // Dir 100 is not an authored angle and resolves to the nearest one, 90
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, TILE_A, 9, 9)};
+    auto map {mapper->LoadMapFromText("InfoMap", "InfoMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {11}).as_ptr()};
+
+    auto find_row {[](const vector<pair<string, string>>& rows, string_view label) -> string {
+        for (const auto& [row_label, row_value] : rows) {
+            if (row_label == label) {
+                return row_value;
+            }
+        }
+
+        return "<missing>";
+    }};
+
+    auto rows {SpriteGeometryOverlay::GetInfoRows(*mapper, *item)};
+
+    CHECK(find_row(rows, "Angles") == "30, 90, 150");
+    CHECK(find_row(rows, "Set angle") == "100");
+    CHECK(find_row(rows, "Effective angle") == "90");
+    CHECK(find_row(rows, "Footprint source") == "Box");
+    CHECK(find_row(rows, "Shift").find("ground") != string::npos);
+    CHECK(find_row(rows, "Shift").find("screen (5, 3)") != string::npos);
+    CHECK(SpriteGeometryOverlay::GetInfoRows(*mapper, *plain).empty());
+
+    item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+
+    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *item), "Footprint source") == "Manual MultihexLines");
+
+    // Only a turned box reports its yaw
+    CHECK(find_row(rows, "Box yaw") == "<missing>");
+
+    string yawed_body {MakeItemBlock(10, GEOMETRY_YAWED, 5, 5, "Dir = 0")};
+    auto yawed_map {mapper->LoadMapFromText("InfoYawMap", "InfoYawMap.fomap", MakeMapText(yawed_body))};
+    REQUIRE(yawed_map);
+    mapper->ShowMap(yawed_map);
+
+    ptr<ItemHexView> yawed {yawed_map->GetItem(ident_t {10}).as_ptr()};
+
+    CHECK(find_row(SpriteGeometryOverlay::GetInfoRows(*mapper, *yawed), "Box yaw") == "40.0");
+}
+
+static auto IsSameOverlay(const SpriteGeometryOverlayData& left, const SpriteGeometryOverlayData& right) -> bool
+{
+    auto same_points {[](const vector<PrimitivePoint>& points_a, const vector<PrimitivePoint>& points_b) { return std::ranges::equal(points_a, points_b, [](const PrimitivePoint& a, const PrimitivePoint& b) { return a.PointPos == b.PointPos && a.PointColor == b.PointColor; }); }};
+
+    return same_points(left.Lines, right.Lines) && same_points(left.Triangles, right.Triangles) && left.Labels == right.Labels;
+}
+
+static auto IsSameAngle(const SpriteGeometryAngle& left, const SpriteGeometryAngle& right) -> bool
+{
+    return left.Angle == right.Angle && left.GroundShift == right.GroundShift && left.ScreenShift == right.ScreenShift && left.MultihexLines == right.MultihexLines && left.StripCuts == right.StripCuts && left.StripHexes == right.StripHexes;
+}
+
+static auto GetOverlayMinX(const vector<PrimitivePoint>& points, ucolor color) -> int32_t
+{
+    int32_t result {std::numeric_limits<int32_t>::max()};
+
+    for (const auto& point : points) {
+        if (point.PointColor == color) {
+            result = std::min(result, point.PointPos.x);
+        }
+    }
+
+    return result;
+}
+
+static auto GetOverlayMaxX(const vector<PrimitivePoint>& points, ucolor color) -> int32_t
+{
+    int32_t result {std::numeric_limits<int32_t>::min()};
+
+    for (const auto& point : points) {
+        if (point.PointColor == color) {
+            result = std::max(result, point.PointPos.x);
+        }
+    }
+
+    return result;
+}
+
+static auto FindInfoRow(const vector<pair<string, string>>& rows, string_view label) -> string
+{
+    for (const auto& [row_label, row_value] : rows) {
+        if (row_label == label) {
+            return row_value;
+        }
+    }
+
+    return "<missing>";
+}
+
+TEST_CASE("SpriteGeometryOverlayBuildPictureRecomputesLikeTheBaker")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    hstring bench_pic {mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+    hstring wide_pic {mapper->Hashes.to_hashed_string(BakerTests::WIDE_STRIP_SPRITE_PATH)};
+    auto bench_geometry {mapper->GetSpriteGeometry(bench_pic)};
+    auto wide_geometry {mapper->GetSpriteGeometry(wide_pic)};
+    REQUIRE(bench_geometry);
+    REQUIRE(wide_geometry);
+    REQUIRE(bench_geometry->Angles.size() == 2);
+
+    uint8_t all_layers {0xFF};
+
+    SECTION("WithoutOverridesTheBakedAngleIsBuilt")
+    {
+        auto bench_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH))};
+        REQUIRE(bench_proto);
+
+        for (size_t index {0}; index < bench_geometry->Angles.size(); index++) {
+            auto picture_data {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, std::nullopt, all_layers)};
+            auto angle_data {SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {numeric_cast<int32_t>(bench_geometry->Angles[index].Angle)}, all_layers)};
+
+            REQUIRE_FALSE(picture_data.Lines.empty());
+            CHECK(IsSameOverlay(picture_data, angle_data));
+        }
+    }
+
+    SECTION("TheBakedBoxAndCoverageRecomputeTheBakedAngles")
+    {
+        for (size_t index {0}; index < bench_geometry->Angles.size(); index++) {
+            auto baked {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, std::nullopt, all_layers)};
+
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, bench_geometry->Box, std::nullopt, all_layers)));
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, std::nullopt, bench_geometry->FootprintCoverage, all_layers)));
+            CHECK(IsSameOverlay(baked, SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, index, bench_geometry->Box, bench_geometry->FootprintCoverage, all_layers)));
+        }
+
+        auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, bench_geometry->Box, bench_geometry->FootprintCoverage)};
+        REQUIRE(resolved.has_value());
+        REQUIRE(resolved->Angles.size() == bench_geometry->Angles.size());
+        CHECK(resolved->FootprintCoverage == bench_geometry->FootprintCoverage);
+
+        for (size_t index {0}; index < resolved->Angles.size(); index++) {
+            CHECK(IsSameAngle(resolved->Angles[index], bench_geometry->Angles[index]));
+        }
+    }
+
+    SECTION("ABoxOverrideBuildsTheGeometryTheBakerWouldBakeForIt")
+    {
+        // The two-hex picture under the box of the three-hex picture is the three-hex picture
+        auto widened {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, wide_geometry->Box, std::nullopt, all_layers)};
+        auto reference {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, std::nullopt, all_layers)};
+        auto baked {SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, std::nullopt, all_layers)};
+
+        CHECK(IsSameOverlay(widened, reference));
+        CHECK_FALSE(IsSameOverlay(widened, baked));
+
+        uint8_t strips_layer {static_cast<uint8_t>(SpriteGeometryLayer::Strips)};
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, std::nullopt, strips_layer).Labels.size() == 2);
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, wide_geometry->Box, std::nullopt, strips_layer).Labels.size() == 3);
+
+        auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, wide_geometry->Box, std::nullopt)};
+        REQUIRE(resolved.has_value());
+        CHECK(resolved->Box.Width == wide_geometry->Box.Width);
+        CHECK(IsSameAngle(resolved->Angles[0], wide_geometry->Angles[0]));
+        CHECK(resolved->Angles[0].Angle == bench_geometry->Angles[0].Angle);
+        CHECK(resolved->Angles[1].Angle == bench_geometry->Angles[1].Angle);
+    }
+
+    SECTION("TheCoverageThresholdMovesTheClaimedHexes")
+    {
+        auto claimed_hexes {[&](int32_t coverage) {
+            auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, wide_pic, std::nullopt, coverage)};
+            REQUIRE(resolved.has_value());
+            CHECK(resolved->FootprintCoverage == coverage);
+
+            return SpriteGeometryHelper::GetWalkOrder(resolved->Angles[0].MultihexLines, ipos32 {}).size();
+        }};
+
+        size_t strict {claimed_hexes(95)};
+        size_t baked {claimed_hexes(wide_geometry->FootprintCoverage)};
+        size_t loose {claimed_hexes(5)};
+
+        CHECK(strict < baked);
+        CHECK(baked <= loose);
+        CHECK(strict < loose);
+
+        // The footprint layer outlines every hex the lower threshold claims
+        uint8_t footprint_layer {static_cast<uint8_t>(SpriteGeometryLayer::Footprint)};
+        auto strict_data {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, 95, footprint_layer)};
+        auto loose_data {SpriteGeometryOverlay::BuildPicture(*mapper, wide_pic, 0, std::nullopt, 5, footprint_layer)};
+
+        CHECK(CountColoredVertices(strict_data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < CountColoredVertices(loose_data.Lines, SpriteGeometryOverlay::OccupiedHexColor));
+    }
+
+    SECTION("AMissingPictureAndInvalidArgumentsAreHandledAtTheirOwner")
+    {
+        hstring missing {mapper->Hashes.to_hashed_string("gfx/missing.fofrm")};
+
+        CHECK(SpriteGeometryOverlay::BuildPicture(*mapper, missing, 0, std::nullopt, std::nullopt, all_layers).Lines.empty());
+        CHECK_FALSE(SpriteGeometryOverlay::ResolvePicture(*mapper, missing, std::nullopt, std::nullopt).has_value());
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, bench_geometry->Angles.size(), std::nullopt, std::nullopt, all_layers));
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, SpriteGeometryBox {.Width = 0.0f, .Depth = 10.0f, .Height = 10.0f}, std::nullopt, all_layers));
+        CHECK_THROWS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, 0, all_layers));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayBuildProtoAppliesThePrototypeRules")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(11, GEOMETRY_BENCH, 16, 8, "Dir = 0") + MakeItemBlock(12, TILE_A, 20, 20)};
+    auto map {mapper->LoadMapFromText("ProtoOverlayMap", "ProtoOverlayMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> overridden {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto bench_proto {mapper->GetProtoItem(bench->GetProtoId())};
+    auto tile_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_TILE))};
+    auto flat_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_FLAT))};
+    REQUIRE(bench_proto);
+    REQUIRE(tile_proto);
+    REQUIRE(flat_proto);
+
+    uint8_t all_layers {0xFF};
+    uint8_t footprint_layer {static_cast<uint8_t>(SpriteGeometryLayer::Footprint)};
+    uint8_t strips_layer {static_cast<uint8_t>(SpriteGeometryLayer::Strips)};
+
+    SECTION("APrototypeWithoutAnOverrideShowsTheBakedAngle")
+    {
+        auto proto_data {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, all_layers)};
+
+        REQUIRE_FALSE(proto_data.Lines.empty());
+        CHECK(IsSameOverlay(proto_data, SpriteGeometryOverlay::BuildAngle(*mapper, *bench_proto, mdir {0}, all_layers)));
+        CHECK(IsSameOverlay(proto_data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 0, std::nullopt, std::nullopt, all_layers)));
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *plain, mdir {0}, all_layers).Lines.empty());
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, 0).Lines.empty());
+    }
+
+    SECTION("TheMultihexLinesOverrideReplacesTheBoxFootprint")
+    {
+        mpos west {StepMapperHex(map->GetSize(), overridden->GetHex(), hdir::West)};
+        ipos32 raw_origin {overridden->GetHex()};
+        overridden->SetMultihexLines(SpriteGeometryHelper::EncodeMultihexLines(vector<ipos32> {raw_origin, ipos32 {west}}, raw_origin));
+
+        auto data {SpriteGeometryOverlay::BuildProto(*mapper, *overridden, mdir {0}, footprint_layer)};
+        auto reference {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, footprint_layer)};
+
+        // The local origin is the main hex centre: the override occupies the west hex, the box alone the east one
+        REQUIRE(CountColoredVertices(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(GetOverlayMaxX(data.Lines, SpriteGeometryOverlay::OccupiedHexColor) < 0);
+        CHECK(GetOverlayMaxX(data.Lines, SpriteGeometryOverlay::TouchedHexColor) > 0);
+        REQUIRE(CountColoredVertices(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK(GetOverlayMinX(reference.Lines, SpriteGeometryOverlay::OccupiedHexColor) > 0);
+        CHECK_FALSE(IsSameOverlay(data, reference));
+
+        // The override does not change the strips, which follow the baked angle
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildProto(*mapper, *overridden, mdir {0}, strips_layer), SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, strips_layer)));
+
+        // The angle preview of a prototype keeps showing the baked footprint
+        CHECK(IsSameOverlay(reference, SpriteGeometryOverlay::BuildAngle(*mapper, *overridden, mdir {0}, footprint_layer)));
+    }
+
+    SECTION("OnlyAStandingPrototypeIsCutIntoStrips")
+    {
+        CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, strips_layer).Labels.size() == 2);
+
+        for (auto proto : {tile_proto, flat_proto}) {
+            REQUIRE(proto->GetPicMap() == bench_proto->GetPicMap());
+
+            CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, strips_layer).Lines.empty());
+            CHECK(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, strips_layer).Labels.empty());
+            CHECK_FALSE(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, static_cast<uint8_t>(SpriteGeometryLayer::Box)).Lines.empty());
+            CHECK_FALSE(SpriteGeometryOverlay::BuildProto(*mapper, *proto, mdir {0}, footprint_layer).Labels.empty());
+        }
+    }
+
+    SECTION("TheDirectionPicksTheNearestAuthoredAngle")
+    {
+        auto data {SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {70}, all_layers)};
+
+        CHECK(IsSameOverlay(data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 1, std::nullopt, std::nullopt, all_layers)));
+        CHECK_FALSE(IsSameOverlay(data, SpriteGeometryOverlay::BuildPicture(*mapper, bench_proto->GetPicMap(), 0, std::nullopt, std::nullopt, all_layers)));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayDescribesAPrototype")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_A, 5, 5, "Dir = 100") + MakeItemBlock(11, GEOMETRY_BENCH, 8, 8, "Dir = 0") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 20, 20)};
+    auto map {mapper->LoadMapFromText("ProtoInfoMap", "ProtoInfoMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> item {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> bench {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+    ptr<ItemHexView> plain {map->GetItem(ident_t {13}).as_ptr()};
+
+    SECTION("TheInfoRowsExtendTheItemRowsWithThePrototypeRules")
+    {
+        auto item_rows {SpriteGeometryOverlay::GetInfoRows(*mapper, *item)};
+        auto rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *item, mdir {100})};
+
+        REQUIRE(rows.size() > item_rows.size());
+
+        for (size_t i {0}; i < item_rows.size(); i++) {
+            CHECK(rows[i] == item_rows[i]);
+        }
+
+        CHECK(FindInfoRow(rows, "Angles") == "30, 90, 150");
+        CHECK(FindInfoRow(rows, "Set angle") == "100");
+        CHECK(FindInfoRow(rows, "Effective angle") == "90");
+        CHECK(FindInfoRow(rows, "Offset") == "0, 0");
+        CHECK(FindInfoRow(rows, "Strips") == "Whole (single strip)");
+        CHECK(SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *plain, mdir {0}).empty());
+
+        item->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+        item->SetOffset(ipos16 {7, -2});
+
+        auto changed_rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *item, mdir {100})};
+
+        CHECK(FindInfoRow(changed_rows, "Footprint source") == "Manual MultihexLines");
+        CHECK(FindInfoRow(changed_rows, "Offset") == "7, -2");
+    }
+
+    SECTION("TheStripRuleNamesTheKindOfPrototype")
+    {
+        auto strips_of {[&](string_view proto_name) {
+            auto proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(proto_name))};
+            REQUIRE(proto);
+
+            return FindInfoRow(SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *proto, mdir {0}), "Strips");
+        }};
+
+        CHECK(strips_of(GEOMETRY_BENCH) == "Cut into 2 strips");
+        CHECK(strips_of(GEOMETRY_BENCH_TILE) == "Whole (tile)");
+        CHECK(strips_of(GEOMETRY_BENCH_FLAT) == "Whole (flattened)");
+    }
+
+    SECTION("TheSpriteOffsetAddsTheAngleShiftToThePrototypeOffset")
+    {
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *item, mdir {100}) == ipos32 {5, 3});
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *plain, mdir {0}) == ipos32 {});
+
+        item->SetOffset(ipos16 {7, -2});
+
+        CHECK(SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *item, mdir {100}) == ipos32 {12, 1});
+    }
+
+    SECTION("TheWarningsMatchTheItemWarningsAndFollowTheOffset")
+    {
+        REQUIRE(bench->GetSprite());
+        REQUIRE(oversized->GetSprite());
+
+        CHECK(SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, bench->GetSprite()).empty());
+        CHECK(SpriteGeometryOverlay::GetProtoWarnings(*mapper, *plain, mdir {0}, bench->GetSprite()).empty());
+
+        auto oversized_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *oversized, mdir {30}, oversized->GetSprite())};
+
+        REQUIRE_FALSE(oversized_warnings.empty());
+        CHECK(oversized_warnings == SpriteGeometryOverlay::GetWarnings(*mapper, *oversized));
+        CHECK(std::ranges::any_of(oversized_warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+
+        // A prototype Offset pushes the sprite off the box, so the same picture starts to warn
+        bench->SetOffset(ipos16 {200, 0});
+
+        auto shifted_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, bench->GetSprite())};
+
+        REQUIRE_FALSE(shifted_warnings.empty());
+        CHECK(std::ranges::any_of(shifted_warnings, [](const string& warning) { return warning.contains("horizontally"); }));
+
+        // Without a sprite only the override warning remains
+        bench->SetMultihexLines(vector<uint8_t> {1, 2, 3});
+
+        auto override_warnings {SpriteGeometryOverlay::GetProtoWarnings(*mapper, *bench, mdir {0}, nullptr)};
+
+        REQUIRE(override_warnings.size() == 1);
+        CHECK(override_warnings.front().contains("MultihexLines"));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayValidatesAndNormalizesAnOverride")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    hstring bench_pic {mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+    auto bench_geometry {mapper->GetSpriteGeometry(bench_pic)};
+    REQUIRE(bench_geometry);
+
+    uint8_t all_layers {0xFF};
+    SpriteGeometryBox baked_box {bench_geometry->Box};
+
+    SECTION("TheYawIsFoldedIntoTheCanonicalRangeLikeTheBakerDoes")
+    {
+        SpriteGeometryBox negative {baked_box};
+        negative.Yaw = -30.0f;
+
+        auto resolved {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, negative, std::nullopt)};
+        REQUIRE(resolved.has_value());
+        CHECK(resolved->Box.Yaw == 330.0f);
+        CHECK(resolved->Box.Width == baked_box.Width);
+
+        SpriteGeometryBox canonical {baked_box};
+        canonical.Yaw = 330.0f;
+        CHECK(IsSameAngle(resolved->Angles[0], SpriteGeometryHelper::ComputeAngle(canonical, bench_geometry->Angles[0].Angle, bench_geometry->FootprintCoverage)));
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, negative, std::nullopt, all_layers), SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, canonical, std::nullopt, all_layers)));
+
+        SpriteGeometryBox full_turn {baked_box};
+        full_turn.Yaw = 360.0f;
+
+        auto turned {SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, full_turn, std::nullopt)};
+        REQUIRE(turned.has_value());
+        CHECK(turned->Box.Yaw == 0.0f);
+
+        // A full turn is the baked box, which has no yaw
+        for (size_t index {0}; index < turned->Angles.size(); index++) {
+            CHECK(IsSameAngle(turned->Angles[index], bench_geometry->Angles[index]));
+        }
+    }
+
+    SECTION("ABoxTheBakerRejectsIsReportedAndThrowsAtTheBuilders")
+    {
+        constexpr float32_t nan {std::numeric_limits<float32_t>::quiet_NaN()};
+        constexpr float32_t inf {std::numeric_limits<float32_t>::infinity()};
+
+        CHECK(SpriteGeometryOverlay::GetOverrideError(std::nullopt, std::nullopt).empty());
+        CHECK(SpriteGeometryOverlay::GetOverrideError(baked_box, bench_geometry->FootprintCoverage).empty());
+
+        for (SpriteGeometryBox box : {SpriteGeometryBox {baked_box.Width, baked_box.Depth, 0.0f, 0.0f}, SpriteGeometryBox {0.0f, baked_box.Depth, baked_box.Height, 0.0f}, SpriteGeometryBox {baked_box.Width, -1.0f, baked_box.Height, 0.0f}, SpriteGeometryBox {inf, baked_box.Depth, baked_box.Height, 0.0f}, SpriteGeometryBox {baked_box.Width, baked_box.Depth, baked_box.Height, nan}}) {
+            CAPTURE(box.Width, box.Depth, box.Height, box.Yaw);
+            CHECK_FALSE(SpriteGeometryOverlay::GetOverrideError(box, std::nullopt).empty());
+            CHECK_THROWS_AS(SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, box, std::nullopt, all_layers), VerificationException);
+            CHECK_THROWS_AS(SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, box, std::nullopt), VerificationException);
+        }
+
+        for (int32_t coverage : {0, -5, 101}) {
+            CAPTURE(coverage);
+            CHECK_FALSE(SpriteGeometryOverlay::GetOverrideError(std::nullopt, coverage).empty());
+            CHECK_THROWS_AS(SpriteGeometryOverlay::ResolvePicture(*mapper, bench_pic, std::nullopt, coverage), VerificationException);
+        }
+
+        CHECK(SpriteGeometryOverlay::GetOverrideError(SpriteGeometryBox {baked_box.Width, baked_box.Depth, 0.0f, 0.0f}, std::nullopt).contains("height"));
+    }
+}
+
+TEST_CASE("SpriteGeometryOverlayDrawsAnAlreadyResolvedAngle")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    hstring bench_pic {mapper->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)};
+    hstring wide_pic {mapper->Hashes.to_hashed_string(BakerTests::WIDE_STRIP_SPRITE_PATH)};
+    auto bench_geometry {mapper->GetSpriteGeometry(bench_pic)};
+    auto wide_geometry {mapper->GetSpriteGeometry(wide_pic)};
+    auto bench_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH))};
+    auto flat_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_FLAT))};
+    REQUIRE(bench_geometry);
+    REQUIRE(wide_geometry);
+    REQUIRE(bench_proto);
+    REQUIRE(flat_proto);
+
+    uint8_t all_layers {0xFF};
+    const SpriteGeometryAngle& angle {bench_geometry->Angles[0]};
+
+    SECTION("ResolvedBuildersMatchThePictureAndPrototypeBuilders")
+    {
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildResolved(bench_pic, bench_geometry->Box, angle, angle.MultihexLines, true, all_layers), SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, std::nullopt, std::nullopt, all_layers)));
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildResolved(bench_pic, bench_geometry->Box, angle, angle.MultihexLines, true, all_layers), SpriteGeometryOverlay::BuildProto(*mapper, *bench_proto, mdir {0}, all_layers)));
+
+        // A flattened item stays whole whatever its angle holds
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildResolved(bench_pic, bench_geometry->Box, angle, angle.MultihexLines, false, all_layers), SpriteGeometryOverlay::BuildProto(*mapper, *flat_proto, mdir {0}, all_layers)));
+
+        // An angle recomputed for another box draws the footprint that box claims
+        SpriteGeometryAngle wide_angle {SpriteGeometryHelper::ComputeAngle(wide_geometry->Box, 0, bench_geometry->FootprintCoverage)};
+
+        CHECK(IsSameOverlay(SpriteGeometryOverlay::BuildResolved(bench_pic, wide_geometry->Box, wide_angle, wide_angle.MultihexLines, true, all_layers), SpriteGeometryOverlay::BuildPicture(*mapper, bench_pic, 0, wide_geometry->Box, std::nullopt, all_layers)));
+    }
+
+    SECTION("TheHexCoverageMatchesTheFootprintLabels")
+    {
+        uint8_t footprint_layer {static_cast<uint8_t>(SpriteGeometryLayer::Footprint)};
+        auto data {SpriteGeometryOverlay::BuildResolved(bench_pic, bench_geometry->Box, angle, angle.MultihexLines, true, footprint_layer)};
+        ipos32 origin {SpriteGeometryOverlay::VirtualHex};
+        vector<ipos32> hexes {SpriteGeometryHelper::GetWalkOrder(angle.MultihexLines, origin)};
+        REQUIRE(hexes.size() == 2);
+
+        for (const ipos32& hex : hexes) {
+            float32_t coverage {SpriteGeometryOverlay::GetHexCoverage(bench_geometry->Box, angle, origin, hex)};
+            ipos32 offset {GeometryHelper::GetHexOffset(origin, hex)};
+            string label {strex("{}%", iround<int32_t>(coverage * 100.0f)).str()};
+
+            CHECK(coverage > 0.5f);
+            CHECK(std::ranges::find(data.Labels, pair<ipos32, string> {offset, label}) != data.Labels.end());
+        }
+
+        // A hex far from the box has none
+        CHECK(SpriteGeometryOverlay::GetHexCoverage(bench_geometry->Box, angle, origin, ipos32 {origin.x + 12, origin.y}) == 0.0f);
+    }
+
+    SECTION("TheHexOutlineIsTheProjectedCell")
+    {
+        vector<ipos32> outline {SpriteGeometryOverlay::GetHexOutline()};
+
+        REQUIRE(outline.size() == SpriteGeometryHelper::GetCellPolygon().size());
+
+        // The cell is centred on the hex centre, which is the local origin
+        int32_t left {std::numeric_limits<int32_t>::max()};
+        int32_t right {std::numeric_limits<int32_t>::min()};
+
+        for (const ipos32& point : outline) {
+            left = std::min(left, point.x);
+            right = std::max(right, point.x);
+        }
+
+        CHECK(left < 0);
+        CHECK(right > 0);
+    }
+
+    SECTION("TheAngleWarningsMatchThePrototypeWarningsAndTheRuleRowsComeFromTheAngle")
+    {
+        auto oversized_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_OVERSIZED))};
+        REQUIRE(oversized_proto);
+
+        hstring oversized_pic {oversized_proto->GetPicMap()};
+        auto oversized_geometry {mapper->GetSpriteGeometry(oversized_pic)};
+        REQUIRE(oversized_geometry);
+
+        auto sprite {mapper->ResMngr.LoadSprite(oversized_pic, AtlasType::IfaceSprites, mdir {30})};
+        REQUIRE(sprite);
+
+        const SpriteGeometryAngle& oversized_angle {oversized_geometry->Angles[0]};
+        ipos32 sprite_offset {SpriteGeometryOverlay::GetProtoSpriteOffset(*mapper, *oversized_proto, mdir {30})};
+        auto warnings {SpriteGeometryOverlay::GetAngleWarnings(oversized_geometry->Box, oversized_angle, false, sprite.get(), sprite_offset, 0.0f)};
+
+        REQUIRE_FALSE(warnings.empty());
+        CHECK(warnings == SpriteGeometryOverlay::GetProtoWarnings(*mapper, *oversized_proto, mdir {30}, sprite.get()));
+        CHECK(SpriteGeometryOverlay::GetAngleWarnings(oversized_geometry->Box, oversized_angle, true, nullptr, sprite_offset, 0.0f).size() == 1);
+
+        auto rule_rows {SpriteGeometryOverlay::GetProtoRuleRows(*bench_proto, angle)};
+        auto info_rows {SpriteGeometryOverlay::GetProtoInfoRows(*mapper, *bench_proto, mdir {0})};
+
+        REQUIRE(rule_rows.size() == 2);
+        REQUIRE(info_rows.size() >= 2);
+        CHECK(rule_rows[0] == info_rows[info_rows.size() - 2]);
+        CHECK(rule_rows[1] == info_rows[info_rows.size() - 1]);
+        CHECK(rule_rows[1].second == "Cut into 2 strips");
+        CHECK(FindInfoRow(SpriteGeometryOverlay::GetProtoRuleRows(*flat_proto, angle), "Strips") == "Whole (flattened)");
+    }
+}
+
+TEST_CASE("EngineMetadataEnumeratesTheSpriteGeometriesByPictureName")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    vector<string_view> expected {BakerTests::ANGLE_SPRITE_PATH, BENT_SPRITE_PATH, OVERSIZED_SPRITE_PATH, YAWED_SPRITE_PATH, BakerTests::STRIP_SPRITE_PATH, BakerTests::WIDE_STRIP_SPRITE_PATH};
+    std::ranges::sort(expected);
+
+    auto geometries {mapper->GetSpriteGeometries()};
+
+    REQUIRE(geometries.size() == expected.size());
+
+    for (size_t i {0}; i < expected.size(); i++) {
+        CHECK(geometries[i].first.as_str() == expected[i]);
+        CHECK(geometries[i].second == mapper->GetSpriteGeometry(geometries[i].first));
+    }
+}
+
+TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
+{
+    // The mapper owns a Geometry Viewer that keeps its selection in the per-user store
+    ViewerSettingsGuard viewer_settings_guard {};
+
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_BENCH, 8, 8, "Dir = 60") + MakeItemBlock(11, GEOMETRY_A, 16, 16, "Dir = 90") + MakeItemBlock(12, GEOMETRY_OVERSIZED, 20, 8, "Dir = 30") + MakeItemBlock(13, TILE_A, 24, 24) + MakeItemBlock(14, GEOMETRY_BENCH_FLAT, 8, 20, "Dir = 60") + MakeItemBlock(15, GEOMETRY_BENCH_OVERRIDE, 12, 12, "Dir = 90")};
+    auto map {mapper->LoadMapFromText("PanelsMap", "PanelsMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    SetupMapperImGui();
+    auto destroy_context {scope_exit([]() noexcept { DestroyMapperImGui(); })};
+
+    mapper->MapWindowVisible = true;
+    mapper->WorkspaceWindowVisible = true;
+    mapper->InspectorVisible = true;
+
+    ptr<ItemHexView> bench {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> oversized {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto seed_controls_header {[&] {
+        if (auto controls_window {make_nptr(ImGui::FindWindowByName("Controls"))}) {
+            controls_window->StateStorage.SetInt(controls_window->GetID("Geometry"), 1);
+        }
+    }};
+
+    auto draw_text {[&](auto&& draw_panels) {
+        ImGui::NewFrame();
+        seed_controls_header();
+        ImGui::LogToBuffer(12);
+        REQUIRE_NOTHROW(draw_panels());
+        string text {ImGui::GetCurrentContext()->LogBuffer.c_str()};
+        ImGui::LogFinish();
+        ImGui::Render();
+        return text;
+    }};
+
+    SECTION("TheViewMenuTogglesTheLayers")
+    {
+        auto draw_menu {[&] { mapper->DrawMainPanelImGui(); }};
+
+        for (auto [label, layer] : {pair<string_view, SpriteGeometryLayer> {"Geometry box", SpriteGeometryLayer::Box}, {"Geometry footprint", SpriteGeometryLayer::Footprint}, {"Geometry strips", SpriteGeometryLayer::Strips}, {"Exploded strips", SpriteGeometryLayer::ExplodedStrips}}) {
+            INFO(label);
+
+            draw_text(draw_menu);
+
+            // Menu bar items live under the "##MenuBar" id scope that ImGui pushes inside the bar window
+            auto menu_bar {ImGuiTestHarness::FindWindow("##MainMenuBar")};
+            REQUIRE(menu_bar);
+
+            ImGui::NewFrame();
+            ImGui::OpenPopupEx(ImHashStr("View", 0, ImHashStr("##MenuBar", 0, menu_bar->ID)), ImGuiPopupFlags_None);
+            REQUIRE_NOTHROW(draw_menu());
+            ImGui::Render();
+            draw_text(draw_menu);
+
+            auto menu_window {ImGuiTestHarness::FindWindow("View###Menu_00")};
+            REQUIRE(menu_window);
+            ImGui::ClearActiveID();
+            ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window, label));
+            draw_text(draw_menu);
+
+            CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+        }
+
+        CHECK(mapper->GeometryLayers == 0x0F);
+    }
+
+    SECTION("TheControlsWindowTogglesTheLayers")
+    {
+        auto draw_controls {[&] { mapper->DrawMapWindowImGui(); }};
+
+        for (auto [label, layer] : {pair<string_view, SpriteGeometryLayer> {"Geometry box", SpriteGeometryLayer::Box}, {"Geometry footprint", SpriteGeometryLayer::Footprint}, {"Geometry strips", SpriteGeometryLayer::Strips}, {"Exploded strips", SpriteGeometryLayer::ExplodedStrips}}) {
+            INFO(label);
+
+            draw_text(draw_controls);
+            REQUIRE(ImGuiTestHarness::ActivateItem("Controls", label));
+            draw_text(draw_controls);
+
+            CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, layer));
+        }
+
+        // A second press switches the layer off again
+        draw_text(draw_controls);
+        REQUIRE(ImGuiTestHarness::ActivateItem("Controls", "Geometry box"));
+        draw_text(draw_controls);
+
+        CHECK_FALSE(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, SpriteGeometryLayer::Box));
+        CHECK(SpriteGeometryOverlay::IsLayerEnabled(mapper->GeometryLayers, SpriteGeometryLayer::Strips));
+    }
+
+    SECTION("TheInspectorShowsTheGeometryOfTheSelectedItem")
+    {
+        mapper->SelectAdd(bench);
+        REQUIRE(mapper->GetInspectorEntity() == bench.as_ptr());
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        INFO(text);
+        CHECK(text.find("Angles") != string::npos);
+        CHECK(text.find("0, 60") != string::npos);
+        CHECK(text.find("Set angle") != string::npos);
+        CHECK(text.find("Effective angle") != string::npos);
+        CHECK(text.find("Footprint source") != string::npos);
+        CHECK(text.find("Box") != string::npos);
+        CHECK(text.find("Shift") != string::npos);
+        CHECK(text.find("Warning") == string::npos);
+    }
+
+    SECTION("TheInspectorAndTheConsoleReportWarningsOnce")
+    {
+        auto count_warning_messages {[&] {
+            int32_t count {0};
+
+            for (const auto& message : mapper->MessBox) {
+                if (message.Mess.find("horizontally") != string::npos) {
+                    count++;
+                }
+            }
+
+            return count;
+        }};
+
+        REQUIRE(count_warning_messages() == 0);
+
+        mapper->SelectAdd(oversized);
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 3; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        INFO(text);
+        CHECK(text.find("Warning") != string::npos);
+        CHECK(text.find("horizontally") != string::npos);
+
+        // The console line comes with the selection and is not repeated by the frames
+        CHECK(count_warning_messages() == 1);
+
+        mapper->SelectAdd(bench);
+        CHECK(count_warning_messages() == 1);
+    }
+
+    SECTION("ThePaletteShowsTheAnglesWithoutPlacingAnything")
+    {
+        mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+        REQUIRE(mapper->ActiveItemProtos);
+
+        hstring geometry_a {mapper->Hashes.to_hashed_string(GEOMETRY_A)};
+        int32_t proto_index {-1};
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == geometry_a) {
+                proto_index = i;
+            }
+        }
+
+        REQUIRE(proto_index >= 0);
+        mapper->SetActiveProtoIndex(proto_index);
+
+        size_t items_before {map->GetItems().size()};
+        int32_t cur_mode_before {mapper->CurMode};
+        mdir place_dir_before {mapper->PlaceItemDir};
+        mapper->GeometryLayers = 0x07;
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }
+
+        INFO(text);
+
+        for (string_view angle_label : {"Angle 30", "Angle 90", "Angle 150"}) {
+            CHECK(text.find(angle_label) != string::npos);
+        }
+
+        CHECK(map->GetItems().size() == items_before);
+        CHECK(mapper->CurMode == cur_mode_before);
+        CHECK(mapper->PlaceItemDir == place_dir_before);
+        CHECK_FALSE(mapper->CanUndo());
+
+        // A picture without geometry shows no angle preview
+        mapper->GeometryLayers = 0;
+        hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
+
+        for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == tile_a) {
+                mapper->SetActiveProtoIndex(i);
+            }
+        }
+
+        text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        CHECK(text.find("Angle 30") == string::npos);
+    }
+
+    // A control inside a table lives in the id scope of the table instance, which the window id alone does not give
+    auto activate_table_item {[](nptr<ImGuiWindow> window, string_view table_label, string_view item_label) {
+        REQUIRE(window);
+
+        string table {table_label};
+        string item {item_label};
+        ImGui::ClearActiveID();
+        ImGui::ActivateItemByID(ImHashStr(item.c_str(), 0, window->GetID(table.c_str())));
+    }};
+
+    SECTION("TheWindowsMenuOpensTheGeometryViewer")
+    {
+        auto draw_menu {[&] { mapper->DrawMainPanelImGui(); }};
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+
+        draw_text(draw_menu);
+
+        auto menu_bar {ImGuiTestHarness::FindWindow("##MainMenuBar")};
+        REQUIRE(menu_bar);
+
+        ImGui::NewFrame();
+        ImGui::OpenPopupEx(ImHashStr("Windows", 0, ImHashStr("##MenuBar", 0, menu_bar->ID)), ImGuiPopupFlags_None);
+        REQUIRE_NOTHROW(draw_menu());
+        ImGui::Render();
+        draw_text(draw_menu);
+
+        auto menu_window {ImGuiTestHarness::FindWindow("Windows###Menu_00")};
+        REQUIRE(menu_window);
+        ImGui::ClearActiveID();
+        ImGui::ActivateItemByID(ImGuiTestHarness::GetItemId(menu_window, "Geometry viewer"));
+        draw_text(draw_menu);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+    }
+
+    SECTION("ThePaletteButtonOpensTheViewerAtTheActivePrototype")
+    {
+        mapper->SetActivePanelMode(MapperEngine::INT_MODE_ITEM);
+        REQUIRE(mapper->ActiveItemProtos);
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+
+        auto select_proto {[&](string_view proto_name) {
+            hstring proto_id {mapper->Hashes.to_hashed_string(proto_name)};
+
+            for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
+                if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                    mapper->SetActiveProtoIndex(i);
+                    return true;
+                }
+            }
+
+            return false;
+        }};
+
+        auto press_open_button {[&] {
+            for (int32_t frame {0}; frame < 2; frame++) {
+                draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+            }
+
+            activate_table_item(ImGuiTestHarness::FindWindow("Workspace"), "##WorkspaceTable", "Open in Geometry Viewer");
+            draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }};
+
+        // A prototype is shown at the direction it would be placed at
+        REQUIRE(select_proto(GEOMETRY_A));
+        mapper->PlaceItemDir = mdir {150};
+        press_open_button();
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == mapper->Hashes.to_hashed_string(GEOMETRY_A));
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {150});
+
+        // The palette and the map are not touched by the hand-over
+        CHECK(mapper->PlaceItemDir == mdir {150});
+        CHECK(map->GetItems().size() == 6);
+        CHECK_FALSE(mapper->CanUndo());
+
+        // The viewer draws the handed-over selection
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+
+        // A tile is placed at its own direction, not at the palette direction
+        mapper->GeoViewer->SetVisible(false);
+        REQUIRE(select_proto(GEOMETRY_BENCH_TILE));
+        mapper->PlaceItemDir = mdir {150};
+        press_open_button();
+
+        auto tile_proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(GEOMETRY_BENCH_TILE))};
+        REQUIRE(tile_proto);
+        REQUIRE(tile_proto->GetIsTile());
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetSelectedProto() == tile_proto->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == tile_proto->GetDir());
+
+        // A prototype without geometry offers no button
+        mapper->GeoViewer->SetVisible(false);
+        REQUIRE(select_proto(TILE_A));
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawWorkspaceWindowImGui(); });
+        }
+
+        CHECK(text.find("Open in Geometry Viewer") == string::npos);
+        CHECK_FALSE(mapper->GeoViewer->IsVisible());
+    }
+
+    SECTION("TheInspectorButtonOpensTheViewerForTheSelectedItem")
+    {
+        auto press_open_button = [&](ptr<ItemHexView> item) {
+            mapper->SelectAdd(item);
+            REQUIRE(mapper->GetInspectorEntity() == item.as_ptr());
+
+            for (int32_t frame {0}; frame < 2; frame++) {
+                draw_text([&] { mapper->DrawInspectorImGui(); });
+            }
+
+            activate_table_item(ImGuiTestHarness::FindChildWindow("Inspector", {"##InspectorProps"}), "##InspectorGrid", "Open in Geometry Viewer");
+            draw_text([&] { mapper->DrawInspectorImGui(); });
+        };
+
+        REQUIRE_FALSE(mapper->GeoViewer->IsVisible());
+        press_open_button(bench);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == bench->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == bench->GetPicMap());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == bench->GetDir());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {60});
+
+        // Another selected item replaces the selection of the viewer
+        mapper->SelectClear();
+        ptr<ItemHexView> other {map->GetItem(ident_t {11}).as_ptr()};
+        press_open_button(other);
+
+        CHECK(mapper->GeoViewer->GetSelectedProto() == other->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {90});
+    }
+
+    SECTION("AnItemWithItsOwnPictureKeepsTheRulesOfItsPrototype")
+    {
+        hstring angle_picture {mapper->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+
+        // The override prototype claims two hexes through its MultihexLines, whatever picture an item of it carries
+        ptr<ItemHexView> override_item {map->GetItem(ident_t {15}).as_ptr()};
+        auto override_proto {mapper->GetProtoItem(override_item->GetProtoId())};
+        REQUIRE(override_proto);
+        REQUIRE(override_proto->GetPicMap() != angle_picture);
+        override_item->SetPicMap(angle_picture);
+
+        mapper->OpenInGeometryViewer(override_item);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetTab() == GeometryViewerTab::Prototypes);
+        CHECK(mapper->GeoViewer->GetSelectedProto() == override_item->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == angle_picture);
+        CHECK(mapper->GeoViewer->GetSelectedDir() == mdir {90});
+        CHECK(mapper->GeoViewer->IsFootprintOverridden());
+
+        for (size_t count : mapper->GeoViewer->GetAngleHexCounts()) {
+            CHECK(count == 2);
+        }
+
+        // A flattened prototype is not cut into strips, whatever picture an item of it carries
+        mapper->GeoViewer->SetVisible(false);
+
+        ptr<ItemHexView> flat_item {map->GetItem(ident_t {14}).as_ptr()};
+        flat_item->SetPicMap(angle_picture);
+
+        mapper->OpenInGeometryViewer(flat_item);
+
+        CHECK(mapper->GeoViewer->IsVisible());
+        CHECK(mapper->GeoViewer->GetSelectedProto() == flat_item->GetProtoId());
+        CHECK(mapper->GeoViewer->GetSelectedPicture() == angle_picture);
+        CHECK_FALSE(mapper->GeoViewer->IsFootprintOverridden());
+
+        bool has_flat_rule {false};
+
+        for (const auto& [row_label, row_value] : mapper->GeoViewer->GetInfoRows()) {
+            has_flat_rule = has_flat_rule || (row_label == "Strips" && row_value == "Whole (flattened)");
+        }
+
+        CHECK(has_flat_rule);
+
+        // The nearest angle of the picture to the item Dir is the one in view
+        CHECK(mapper->GeoViewer->GetAngleIndex() == SpriteGeometryHelper::ResolveAngleIndex(*mapper->GetSpriteGeometry(angle_picture), flat_item->GetDir()));
+    }
+
+    SECTION("TheInspectorOffersNoViewerButtonForAnItemWithoutGeometry")
+    {
+        ptr<ItemHexView> tile {map->GetItem(ident_t {13}).as_ptr()};
+        mapper->SelectAdd(tile);
+        REQUIRE(mapper->GetInspectorEntity() == tile.as_ptr());
+
+        string text {};
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            text = draw_text([&] { mapper->DrawInspectorImGui(); });
+        }
+
+        CHECK(text.find("Open in Geometry Viewer") == string::npos);
+    }
+
+    SECTION("AFrameWithEveryLayerDrawsForTheSelectionAndForTheWholeMap")
+    {
+        mapper->GeometryLayers = 0x0F;
+
+        // Nothing selected: every visible item with geometry gets its layers
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+
+        // A selection limits the layers to the selected items and adds the exploded strips
+        mapper->SelectAdd(bench);
+
+        for (int32_t frame {0}; frame < 2; frame++) {
+            ImGui::NewFrame();
+            REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+            ImGui::Render();
+        }
+    }
+
+    SECTION("TheLabelsAreDrawnThroughImGuiWithoutAGameFont")
+    {
+        mapper->SelectAdd(bench);
+
+        mapper->GeometryLayers = 0;
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+        CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size == 0);
+        ImGui::Render();
+
+        mapper->GeometryLayers = static_cast<uint8_t>(SpriteGeometryLayer::Footprint);
+        ImGui::NewFrame();
+        REQUIRE_NOTHROW(mapper->DrawMapperFrame());
+        CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size > 0);
+        ImGui::Render();
+    }
+}
+
+TEST_CASE("MapperGeometryWarningsSummarizeBulkSelection")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    string body {MakeItemBlock(10, GEOMETRY_OVERSIZED, 8, 8, "Dir = 30") + MakeItemBlock(11, GEOMETRY_OVERSIZED, 12, 8, "Dir = 30") + MakeItemBlock(12, GEOMETRY_BENCH, 16, 8, "Dir = 0")};
+    auto map {mapper->LoadMapFromText("BulkMap", "BulkMap.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    ptr<ItemHexView> first {map->GetItem(ident_t {10}).as_ptr()};
+    ptr<ItemHexView> second {map->GetItem(ident_t {11}).as_ptr()};
+    ptr<ItemHexView> bench {map->GetItem(ident_t {12}).as_ptr()};
+
+    auto count_messages {[&](string_view text) {
+        int32_t count {0};
+
+        for (const auto& message : mapper->MessBox) {
+            if (message.Mess.find(text) != string::npos) {
+                count++;
+            }
+        }
+
+        return count;
+    }};
+
+    SECTION("ASingleSelectionKeepsItsOwnLine")
+    {
+        mapper->SelectAdd(first);
+
+        CHECK(count_messages("horizontally") == 1);
+        CHECK(count_messages("selected items have geometry warnings") == 0);
+
+        mapper->SelectAdd(second);
+
+        CHECK(count_messages("horizontally") == 2);
+    }
+
+    SECTION("SelectAllPrintsOneSummary")
+    {
+        mapper->SelectItemsEnabled = true;
+        mapper->SelectAll();
+
+        REQUIRE(mapper->SelectedEntities.size() >= 3);
+        CHECK(count_messages("horizontally") == 0);
+        REQUIRE(count_messages("2 selected items have geometry warnings; first: ") == 1);
+        CHECK(count_messages(GEOMETRY_OVERSIZED) == 1);
+    }
+
+    SECTION("AnExplicitBatchPrintsTheSummaryWhenItEnds")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(second);
+        mapper->SelectAdd(bench);
+
+        CHECK(mapper->MessBox.empty());
+
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
+        CHECK(count_messages("horizontally") == 0);
+    }
+
+    SECTION("ABatchWithOneWarnedItemKeepsItsLine")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(bench);
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("horizontally") == 1);
+        CHECK(count_messages("selected items have geometry warnings") == 0);
+    }
+
+    SECTION("AFailingBatchBodyLeavesNoPendingState")
+    {
+        auto failing_body {[&] {
+            mapper->SelectAdd(first);
+            mapper->SelectAdd(second);
+
+            throw GenericException("Selection batch body failed");
+        }};
+
+        REQUIRE_THROWS_AS(mapper->RunSelectionBatch(failing_body), GenericException);
+
+        // The failed batch reports nothing
+        CHECK(mapper->MessBox.empty());
+
+        // The depth is back to zero, so the next single selection reports at once
+        mapper->SelectClear();
+        mapper->SelectAdd(first);
+
+        CHECK(count_messages("horizontally") == 1);
+        CHECK(count_messages("selected items have geometry warnings") == 0);
+
+        // The warnings the failed batch collected are gone, so a later batch counts only its own items
+        mapper->SelectClear();
+        mapper->RunSelectionBatch([&] {
+            mapper->SelectAdd(first);
+            mapper->SelectAdd(second);
+        });
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
+        CHECK(count_messages("4 selected items have geometry warnings") == 0);
+    }
+
+    SECTION("ASuccessfulBatchSummarizesOnceAndNestedBatchesWaitForTheOutermost")
+    {
+        mapper->RunSelectionBatch([&] {
+            mapper->RunSelectionBatch([&] {
+                mapper->SelectAdd(first);
+                mapper->SelectAdd(second);
+            });
+
+            CHECK(mapper->MessBox.empty());
+        });
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
+        CHECK(count_messages("horizontally") == 0);
+    }
+
+    SECTION("NestedBatchesFlushWhenTheOutermostEnds")
+    {
+        mapper->BeginSelectionBatch();
+        mapper->BeginSelectionBatch();
+        mapper->SelectAdd(first);
+        mapper->SelectAdd(second);
+        mapper->EndSelectionBatch();
+
+        CHECK(mapper->MessBox.empty());
+
+        mapper->EndSelectionBatch();
+
+        CHECK(count_messages("2 selected items have geometry warnings") == 1);
     }
 }
 

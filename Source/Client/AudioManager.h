@@ -26,14 +26,17 @@ public:
     [[nodiscard]] auto GetSoundNames() const noexcept -> const_span<string> { return _soundNames; }
     [[nodiscard]] auto GetMusicVolume() const noexcept -> int32_t { return _musicVolume; }
     [[nodiscard]] auto GetSoundVolume() const noexcept -> int32_t { return _soundVolume; }
+    [[nodiscard]] auto IsMusicPlaying() -> bool;
 
     void IndexFiles();
     void SetMusicVolume(int32_t volume) noexcept { _musicVolume = volume; }
     void SetSoundVolume(int32_t volume) noexcept { _soundVolume = volume; }
     auto PlaySound(string_view name) -> uint32_t;
     auto PlaySound(string_view name, float32_t attenuation, float32_t pan) -> uint32_t;
-    auto UpdateSound(uint32_t sound_id, float32_t attenuation, float32_t pan) -> bool;
+    auto PlaySoundLoop(string_view name) -> uint32_t;
     auto PlayMusic(string_view fname, timespan repeat_time) -> bool;
+    auto UpdateSound(uint32_t sound_id, float32_t attenuation, float32_t pan) -> bool;
+    auto StopSound(uint32_t sound_id) -> bool;
     void StopSounds();
     void StopMusic();
 
@@ -47,6 +50,7 @@ private:
     auto Load(string_view fname, bool is_music, timespan repeat_time, float32_t attenuation, float32_t pan) -> uint32_t;
     void ProcessSounds(uint8_t silence, span<uint8_t> output);
     auto ProcessSound(ptr<Sound> sound, uint8_t silence, span<uint8_t> output) -> bool;
+    auto RewindSound(ptr<Sound> sound) -> bool;
     auto StreamOgg(ptr<Sound> sound) -> bool;
     auto ConvertData(ptr<Sound> sound) -> bool;
 

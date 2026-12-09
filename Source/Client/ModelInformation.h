@@ -8,27 +8,29 @@
 #if FO_ENABLE_3D
 
 #include "ModelAnimation.h"
+#include "ModelAnimationData.h"
 #include "ModelBounds.h"
 
 FO_BEGIN_NAMESPACE
 
-struct ModelCutData
+// One baked cut primitive; ModelToUnit maps the base model bind space into the unit sphere or the -1..1 cube
+struct ModelCutShape
 {
-    struct Shape
-    {
-        mat44 GlobalTransformationMatrix {};
-        bool IsSphere {};
-        float32_t SphereRadius {};
-        vec3 BBoxMin {};
-        vec3 BBoxMax {};
-    };
+    ModelCutShapeKind Kind {};
+    mat44 ModelToUnit {};
+};
 
-    vector<Shape> Shapes {};
+struct ModelCutVolumeData
+{
     vector<int32_t> Layers {};
-    hstring UnskinBone1 {};
-    hstring UnskinBone2 {};
-    Shape UnskinShape {};
-    bool RevertUnskinShape {};
+    vector<ModelCutShape> Shapes {};
+};
+
+struct ModelSeverData
+{
+    vector<int32_t> Layers {};
+    hstring Bone {};
+    unordered_set<hstring> SubtreeBones {}; // The severed bone and every descendant in the declaring hierarchy
 };
 
 struct ModelAnimationData
@@ -53,9 +55,37 @@ struct ModelAnimationData
     vector<hstring> DisabledMesh {};
     vector<tuple<string, hstring, int32_t>> TextureInfo {}; // Name, mesh, slot
     vector<tuple<string, hstring>> EffectInfo {}; // Name, mesh
-    vector<ptr<ModelCutData>> CutInfo {};
+    vector<ptr<const ModelCutVolumeData>> CutVolumes {};
+    vector<ptr<const ModelSeverData>> Severs {};
     optional<ModelBounds3D> Bounds {};
     vector<optional<ModelBounds3D>> ClipBounds {}; // Indexed by animation clip, empty entries fall back to Bounds
+};
+
+// Two-bone limb of a mounted model that a seat may pull to its targets
+struct ModelIkChainInfo
+{
+    uint32_t StartJoint {};
+    uint32_t MidJoint {};
+    uint32_t EndJoint {};
+};
+
+struct ModelSeatIkTarget
+{
+    hstring ChainName {};
+    uint32_t TargetJoint {};
+};
+
+struct ModelSeatInfo
+{
+    uint32_t SeatJoint {};
+    vector<ModelSeatIkTarget> IkTargets {};
+};
+
+struct ModelSteerJoint
+{
+    uint32_t JointIndex {};
+    vec3 Axis {};
+    float32_t MaxAngle {};
 };
 
 struct MeshData;
@@ -81,23 +111,22 @@ public:
 
     [[nodiscard]] auto GetAvailableAnimations() const -> vector<pair<CritterStateAnim, CritterActionAnim>>;
     [[nodiscard]] auto GetRootBone() const -> ptr<const ModelBone>;
+    [[nodiscard]] auto FindSeat(hstring seat_bone) const noexcept -> nptr<const ModelSeatInfo>;
+    [[nodiscard]] auto FindIkChain(hstring chain_name) const noexcept -> nptr<const ModelIkChainInfo>;
+    [[nodiscard]] auto GetSteerJoints() const noexcept -> const_span<ModelSteerJoint> { return _steerJoints; }
 
 private:
-    struct BakedModelDescriptionCutInfo
+    struct BakedModelDescriptionSever
     {
-        string FileName {};
         vector<int32_t> Layers {};
-        vector<string> Shapes {};
-        string UnskinBone1 {};
-        string UnskinBone2 {};
-        string UnskinShape {};
-        bool RevertUnskinShape {};
+        string Bone {};
     };
 
     struct BakedModelDescriptionLink
     {
         ModelAnimationData Data {};
-        vector<BakedModelDescriptionCutInfo> CutInfo {};
+        vector<ModelCutVolumeData> CutVolumes {};
+        vector<BakedModelDescriptionSever> Severs {};
         vector<tuple<int32_t, int32_t, ModelBounds3D>> AnimationBounds {};
     };
 
@@ -117,18 +146,28 @@ private:
         int32_t LayerValue {};
     };
 
+    struct BakedModelDescriptionMounting
+    {
+        vector<array<string, 4>> IkChains {}; // Name, start, mid, end
+        vector<string> Seats {};
+        vector<array<string, 3>> SeatIks {}; // Seat, chain, target
+        vector<tuple<string, vec3, float32_t>> SteerBones {}; // Bone, axis, max angle
+    };
+
     auto Load(string_view name) -> bool;
     auto LoadBaked(string_view name, data_reader& reader) -> bool;
     auto ReadBakedModelDescriptionLink(data_reader& reader, string_view context) const -> BakedModelDescriptionLink;
-    auto ReadBakedModelDescriptionCutInfo(data_reader& reader) const -> BakedModelDescriptionCutInfo;
+    auto ReadBakedModelDescriptionCutVolume(data_reader& reader, string_view context) const -> ModelCutVolumeData;
+    auto ReadBakedModelDescriptionSever(data_reader& reader, string_view context) const -> BakedModelDescriptionSever;
     auto ReadBakedModelDescriptionAnimationEntry(data_reader& reader) const -> BakedModelDescriptionAnimationEntry;
     auto ReadBakedModelDescriptionAnimLayerValue(data_reader& reader) const -> BakedModelDescriptionAnimLayerValue;
+    auto ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> BakedModelDescriptionMounting;
+    void ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig);
 
     void IndexDirectPoseJoints();
     void IndexAnimationPoseJoints(const ModelAnimationRuntimeRig& rig);
     void IndexPoseJointLookups();
     auto CalculateHierarchyBounds() const -> optional<ModelBounds3D>;
-    auto CreateCutShape(ptr<const MeshData> mesh) const -> ModelCutData::Shape;
     auto GetAnimationIndex(CritterStateAnim& state_anim, CritterActionAnim& action_anim, nptr<float32_t> speed) -> int32_t;
     auto GetAnimationIndexEx(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<float32_t> speed) const -> int32_t;
     auto CreateInstance() -> unique_ptr<ModelInstance>;
@@ -158,10 +197,14 @@ private:
     unordered_set<hstring> _fastTransitionBones {};
     ModelAnimationData _animDataDefault {};
     vector<ModelAnimationData> _animData {};
-    vector<unique_ptr<ModelCutData>> _cutData {};
+    vector<unique_ptr<ModelCutVolumeData>> _cutVolumes {};
+    vector<unique_ptr<ModelSeverData>> _severs {};
     bool _shadowDisabled {};
     bool _disableBackwardAnim {};
     hstring _rotationBone {};
+    unordered_map<hstring, ModelIkChainInfo> _ikChains {};
+    unordered_map<hstring, ModelSeatInfo> _seats {};
+    vector<ModelSteerJoint> _steerJoints {};
 };
 
 FO_END_NAMESPACE

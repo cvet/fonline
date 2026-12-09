@@ -2001,6 +2001,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6"></a>
 - [`symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-customholderid-5164c3a0d6)
 
+<a id="symbol-script-enum-value-itemproperty-dir-b61406dfbb"></a>
+- [`symbol-script-enum-value-itemproperty-dir-b61406dfbb`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-dir-b61406dfbb)
+
 <a id="symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a"></a>
 - [`symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-disableegg-c1f9dcea1a)
 
@@ -2111,6 +2114,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-itemproperty-shootthru-bc731b7dca"></a>
 - [`symbol-script-enum-value-itemproperty-shootthru-bc731b7dca`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-shootthru-bc731b7dca)
+
+<a id="symbol-script-enum-value-itemproperty-spriteeffect-970b938f83"></a>
+- [`symbol-script-enum-value-itemproperty-spriteeffect-970b938f83`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-spriteeffect-970b938f83)
 
 <a id="symbol-script-enum-value-itemproperty-static-8e7c73113d"></a>
 - [`symbol-script-enum-value-itemproperty-static-8e7c73113d`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-static-8e7c73113d)
@@ -2550,6 +2556,12 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8"></a>
 - [`symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-locmapindex-0dba1de3b8)
+
+<a id="symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413"></a>
+- [`symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-manualscroll-9d8ffc5413)
+
+<a id="symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09"></a>
+- [`symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-manualscrollspeed-26be90ed09)
 
 <a id="symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8"></a>
 - [`symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-mapdaycolor-ce998ef7b8)

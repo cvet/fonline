@@ -82,6 +82,8 @@ public:
     [[nodiscard]] auto GetGlobalMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _globalMapCritters; }
     [[nodiscard]] auto GetGlobalMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _globalMapCritters; }
     [[nodiscard]] auto GetCurLang() const noexcept -> const TextPack& { return _curLang; }
+    [[nodiscard]] auto GetDeliveredTexts() const noexcept -> const TextPack& { return _deliveredTexts; }
+    [[nodiscard]] auto GetCurLangPack(TextPackKey key) const -> const TextPack&;
     [[nodiscard]] auto GetLangPack(string_view lang_name) -> const TextPack&;
     [[nodiscard]] auto IsVideoPlaying() const noexcept -> bool { return !!_video || !_videoQueue.empty(); }
     [[nodiscard]] auto GetCurPlayer() noexcept -> nptr<PlayerView> { return _curPlayer; }
@@ -111,9 +113,11 @@ public:
     auto GetOffscreenEffect(int32_t effectSubtype) -> ptr<RenderEffect>;
 
     auto AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t;
+    auto AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t;
     auto AnimAdd(shared_ptr<Sprite> sprite) -> uint32_t;
     void AnimFree(uint32_t anim_id);
     auto AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>;
+    auto AnimGetScreenShift(uint32_t anim_id) const -> ipos32;
 
     void Connect();
     void Disconnect();
@@ -155,6 +159,10 @@ public:
     // Runs after the client transport connection closes
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnDisconnected);
+    // Runs when the server has replaced the texts it delivered with their translation into the language the client
+    // switched to; text resolved from them earlier is in the previous language
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnServerTextsReplaced);
     // Runs when the server accepts login and the client receives the login-success message
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLoginSuccess);
@@ -305,6 +313,9 @@ public:
     // Runs after animation selection and before playback; `refreshAnim` distinguishes view refresh from a queued action
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationProcess, ptr<CritterView> /*cr*/, CritterStateAnim /*stateAnim*/, CritterActionAnim /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, bool /*refreshAnim*/);
+    // Runs when a playing 3D clip reaches an event authored in it; `boneName` is the event point, empty for an event without one
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnCritterAnimationEvent, ptr<CritterView> /*cr*/, hstring /*eventName*/, hstring /*boneName*/);
     // Resolves a project-owned 2D animation; a nonzero sprId transfers a loaded sprite handle to the engine, while StopChain reports failure
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationSprite, hstring /*modelName*/, CritterStateAnim /*stateAnim*/, CritterActionAnim /*actionAnim*/, uint32_t& /*sprId*/);
@@ -347,10 +358,13 @@ public:
 #endif
 
 protected:
+    // Direction is the baked angle index of a directed geometry load, or -1 for every other load
     struct IfaceAnim
     {
         hstring Name {};
         AtlasType Atlas {};
+        int32_t Direction {-1};
+        ipos32 ScreenShift {};
         shared_ptr<Sprite> Anim {};
     };
 
@@ -380,6 +394,7 @@ protected:
     void PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run);
     void TraceFrameHealth();
 
+    auto AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t;
     void CleanupSpriteCache();
     void DestroyInnerEntities();
 
@@ -396,6 +411,7 @@ protected:
     void HandleUnresolvedHash(hstring::hash_t hash);
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
+    void Net_SendLanguage();
     void Net_SendDir(ptr<CritterHexView> cr);
     void Net_SendMove(ptr<CritterHexView> cr);
     void Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, float32_t lease_distance);
@@ -406,6 +422,7 @@ protected:
     void Net_OnDisconnect();
     void Net_OnInitData();
     void Net_OnHashList();
+    void Net_OnTextList();
     void Net_OnLoginSuccess();
     void Net_OnAddCritter();
     void Net_OnRemoveCritter();
@@ -461,11 +478,15 @@ protected:
     void OnSetItemDrawOrderSubLayer(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHideSprite(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemElevation(ptr<Entity> entity, ptr<const Property> prop);
+    void OnSetItemSpriteEffect(ptr<Entity> entity, ptr<const Property> prop);
 
     ClientConnection _conn;
     bool _connectionRequest {};
     EventUnsubscriber _eventUnsubscriber {};
     TextPack _curLang {make_ptr(&Hashes)};
+    string _reportedLangName {};
+    // Entries of the collections the server keeps to itself, in the language this connection reads
+    TextPack _deliveredTexts {make_ptr(&Hashes)};
     vector<pair<string, TextPack>> _langPackCache {};
 
     atomic_mutex _allEntitiesLocker {};
@@ -500,7 +521,7 @@ protected:
 
     uint32_t _ifaceAnimCounter {};
     unordered_map<uint32_t, unique_ptr<IfaceAnim>> _ifaceAnimations {};
-    unordered_multimap<pair<hstring, AtlasType>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
+    unordered_multimap<tuple<hstring, AtlasType, int32_t>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
 
     vector<PrimitivePoint> _lmapPrepPix {};
     irect32 _lmapWMap {};

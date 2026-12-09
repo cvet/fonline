@@ -76,6 +76,7 @@ DeclareBoolOptions(
 	FO_DATABASE_JSON "Enable the JSON file database provider" OFF
 	FO_DATABASE_SQLITE "Enable the SQLite CBOR database provider" OFF
 	FO_DATABASE_MONGO "Enable the MongoDB database provider" OFF
+	FO_PERSISTENT_CRITTER_POSITION "Store critter Hex, HexOffset, Elevation and Dir in the server database" ON
 	FO_AI_CONTROL "Compile the development AiControl listener into desktop clients" OFF
 	FO_DISABLE_ASIO "Force disable using of Asio" OFF
 	FO_DISABLE_WEB_SOCKETS "Force disable using of WebSockets" OFF
@@ -561,6 +562,9 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux")
 	# opens libssl itself) would bind its own internal calls to those unversioned definitions
 	AddLinkOptionsList(-Wl,--exclude-libs,libssl.a:libcrypto.a:libtls.a)
 
+	# A module without symbols is reported by its GNU build id, which finds the unstripped module offline
+	AddLinkOptionsList(-Wl,--build-id)
+
 	if(FO_BUILD_BAKER OR (FO_BUILD_CLIENT AND NOT FO_BUILD_LIBRARY) OR FO_MANAGED_SCRIPTING)
 		AddCompileOptionsList(-fPIC)
 	else()
@@ -806,6 +810,7 @@ SetBinaryOutputPath(FO_SERVER_OUTPUT Server)
 SetBinaryOutputPath(FO_MAPPER_OUTPUT Mapper)
 SetBinaryOutputPath(FO_ANIMATION_VIEWER_OUTPUT AnimationViewer)
 SetBinaryOutputPath(FO_PARTICLE_VIEWER_OUTPUT ParticleViewer)
+SetBinaryOutputPath(FO_GEOMETRY_VIEWER_OUTPUT GeometryViewer)
 SetBinaryOutputPath(FO_ASCOMPILER_OUTPUT ASCompiler)
 SetBinaryOutputPath(FO_BAKER_OUTPUT Baker)
 SetBinaryOutputPath(FO_TESTS_OUTPUT Tests)

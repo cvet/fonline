@@ -257,6 +257,67 @@ namespace ClientServerIntegrationServer
         return WorldSteps;
     }
 
+    int ClientPropertyMismatch = -1;
+
+    [[ServerRemoteCall]]
+    [[Async]]
+    void UnitTestCheckClientPropertyWrites(Player player)
+    {
+        int mismatch = 0;
+
+        Critter? controlled = player.GetControlledCritter();
+
+        if (controlled is null) {
+            ClientPropertyMismatch = 31;
+            return;
+        }
+
+        Critter cr = controlled;
+
+        if (player.UnitTestPlayerMark != 7) mismatch |= 1;
+        if (cr.UnitTestClientMark != 5) mismatch |= 2;
+
+        Item[] items = cr.GetItems();
+        bool itemFound = false;
+
+        for (uint i = 0; i < items.length(); i++) {
+            if (items[i].UnitTestItemMark == 6) itemFound = true;
+        }
+
+        if (!itemFound) mismatch |= 4;
+
+        Map? mapHandle = cr.GetMap();
+
+        if (mapHandle is null) {
+            ClientPropertyMismatch = mismatch | 24;
+            return;
+        }
+
+        Map map = mapHandle;
+        Game.Sync(cr, map);
+
+        if (map.UnitTestMapMark != 8) mismatch |= 8;
+
+        Location? locationHandle = map.GetLocation();
+
+        if (locationHandle is null) {
+            ClientPropertyMismatch = mismatch | 16;
+            return;
+        }
+
+        Location location = locationHandle;
+        Game.Sync(map, location);
+
+        if (location.UnitTestLocationMark != 9) mismatch |= 16;
+
+        ClientPropertyMismatch = mismatch;
+    }
+
+    int UnitTestGetClientPropertyMismatch()
+    {
+        return ClientPropertyMismatch;
+    }
+
     int EveryArgCalls = 0;
     int EveryArgMismatch = 0;
 
@@ -543,6 +604,9 @@ namespace ClientServerIntegrationClient
     int UnitTestWriteChosenProperty()
     {
         if (!HasChosen) return -1;
+        if (!HasCurMap) return -2;
+        if (!HasCurLocation) return -3;
+        if (!HasCurPlayer) return -4;
 
         // A ModifiableByClient property is the one thing a client may write straight into the world state,
         // and each entity kind takes its own send-value path on the way out
@@ -554,12 +618,12 @@ namespace ClientServerIntegrationClient
             ownItems[0].UnitTestItemMark = 6;
         }
 
-        if (HasCurPlayer) {
-            CurPlayer.UnitTestPlayerMark = 7;
-        }
+        CurPlayer.UnitTestPlayerMark = 7;
 
-        // Map and location writes are not driven here: the server applies an inbound property write on a
-        // worker that covers the player and its critter, not the map or location behind them
+        CurMap.UnitTestMapMark = 8;
+        CurLocation.UnitTestLocationMark = 9;
+        CurPlayer.ServerCall.UnitTestCheckClientPropertyWrites();
+
         return 0;
     }
 
@@ -1010,6 +1074,7 @@ namespace ClientServerIntegrationClient
                 {
                     {"UnitTestLogin", "ClientServerIntegrationServer.fos", "In", "Limits", "0", "0"},
                     {"UnitTestWorldStep", "ClientServerIntegrationServer.fos", "In", "int32", "", "step", "Limits", "0", "0"},
+                    {"UnitTestCheckClientPropertyWrites", "ClientServerIntegrationServer.fos", "In", "Limits", "0", "0"},
                     {"UnitTestClientPing", "ClientServerIntegrationServer.fos", "Out", "int32", "", "value", "Limits", "0", "0"},
                     // One call per direction carrying every wire-representable argument shape, so the
                     // marshalling walks each type's own branch on both sides
@@ -1075,6 +1140,7 @@ namespace ClientServerIntegrationClient
                 {
                     {"UnitTestLogin", "ClientServerIntegrationClient.fos", "Out", "Limits", "0", "0"},
                     {"UnitTestWorldStep", "ClientServerIntegrationClient.fos", "Out", "int32", "", "step", "Limits", "0", "0"},
+                    {"UnitTestCheckClientPropertyWrites", "ClientServerIntegrationClient.fos", "Out", "Limits", "0", "0"},
                     {"UnitTestClientPing", "ClientServerIntegrationClient.fos", "In", "int32", "", "value", "Limits", "0", "0"},
                     {"UnitTestEveryArgToServer", "ClientServerIntegrationClient.fos", "Out", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
                     {"UnitTestEveryArgToClient", "ClientServerIntegrationClient.fos", "In", "int8", "", "i8", "int16", "", "i16", "int32", "", "i32", "int64", "", "i64", "uint8", "", "u8", "uint16", "", "u16", "uint32", "", "u32", "uint64", "", "u64", "float32", "", "f32", "float64", "", "f64", "bool", "", "flag", "string", "", "text", "hstring", "", "hash", "ident", "", "id", "timespan", "", "span", "ucolor", "", "color", "mpos", "", "hex", "ipos", "", "offset", "int32 [ ]", "", "ints", "string [ ]", "", "texts", "hstring [ ]", "", "hashes", "Limits", "0", "0"},
@@ -1337,26 +1403,6 @@ namespace ClientServerIntegrationClient
             client->MainLoop();
 
             if (!client->IsConnecting() && !client->IsConnected() && !client->GetCurPlayer() && GetServerConnectionCount(server) == 0) {
-                return true;
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds {2});
-        }
-
-        return false;
-    }
-
-    inline auto WaitForLearnedHash(ptr<ClientEngine> client, hstring::hash_t hash, string_view expected_string) -> bool
-    {
-        constexpr int32_t max_attempts {15000};
-
-        for (int32_t i {0}; i < max_attempts; i++) {
-            client->MainLoop();
-
-            bool failed {false};
-            hstring resolved {client->Hashes.resolve_hash(hash, &failed)};
-
-            if (!failed && string_view {resolved.as_str()} == expected_string) {
                 return true;
             }
 

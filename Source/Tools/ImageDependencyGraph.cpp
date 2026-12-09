@@ -4,6 +4,7 @@
 #include "ImageDependencyGraph.h"
 
 #include "ImageRecipe.h"
+#include "ResourceDefaults.h"
 #include "SpriteResource.h"
 
 FO_BEGIN_NAMESPACE
@@ -161,7 +162,7 @@ auto BuildImageDependencyGraph(ImageSourceCatalog sources, const_span<ImageOutpu
         bool cyclic {std::ranges::find(chain, path) != chain.end()};
         FO_VERIFY_AND_THROW(!cyclic, "Image dependency cycle", describe_chain(path));
 
-        bool is_recipe {strex(path).get_file_extension() == "fofrm"};
+        bool is_recipe {strex(path).get_file_extension() == ResourceExtensions::Fofrm};
 
         if (auto loader {loaders.find(strex(path).get_file_extension())}; loader != loaders.end()) {
             graph.ResourcePaths.try_emplace(path, loader->second.ResolveOutput ? loader->second.ResolveOutput(path) : path);

@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"28abf7d3cfec6b9d18e54c5c6e54bacb5edc97ae32c0d74cadb49b52deae02c8"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"97ab9f9697a7378b154cdd4b255ef0788b9c1cefa5626e18345c7d7e0a340b6d"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -286,16 +286,16 @@ runtime с `-Wl,-Bsymbolic`: global data, allocator и logging разрешаю�
 `cannot allocate memory in static TLS block`. C ABI копирует строки на границе,
 поэтому владение allocation остаётся внутри создавшего её модуля.
 
-В Windows соответствующий PDB называется `<live>.pdb`, например
-`<runtime-name>.dll.pdb`, и сначала попадает в `<live>.pdb-staging`. Его обычно
-можно продвинуть сразу; при lock debugger host повторяет попытку после DLL swap.
-Сбой PDB ухудшает stack traces, но не блокирует атомарную замену DLL с backup и
-rollback. Runtime DLL и runtime PDB загружаются вместе только в binaries mode.
-Host PDB (`<host_name>.pdb`) используется только для восстановления отсутствующей
-локальной копии и никогда не перезаписывает существующую: host exe заморожен, и
-PDB другой сборки не должен уничтожить подходящие symbols. Условие
-`_binariesMode || CanSelfUpdateNativeModules(...)` позволяет восстановить
-отсутствующий host PDB и при обычной resource sync.
+**Native update не несёт символов.** Client-side filter работает только в
+binaries mode, когда runtime действительно обновляется, и принимает файл
+`UpdateFileTarget::ClientBinaries`, basename которого равен `<runtime_name>` или
+начинается с `<runtime_name>.`. Server payload содержит только stripped runtime
+library, поэтому рядом с ней ничего не staged, а клиент с актуальным runtime не
+получает native-файлов. Unstripped binaries и PDB каждой распространяемой client
+build остаются в каталоге `ClientSymbols/` server package (см. «Упаковка» ниже);
+stripped client сообщает module offsets, которые
+[`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901)
+разрешает по этому каталогу.
 
 ## Протокол updater
 
@@ -381,6 +381,8 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 Сервер ограничивает portion настройкой `Network.UpdateFileMaxPortionSize` (по умолчанию 1 000 000 bytes) и отвергает неверные границы, несовпадение ожидаемого hash и ошибку чтения. Клиент запрашивает остаток ограниченного диапазона. Полная загрузка файла возобновляется от размера временного файла после reconnect без server-side состояния; ресурсный диапазон охватывает каталог либо целый закодированный ресурс, но не бинарную дельту внутри него.
 
+Когда первый `UpdateFileData` поставлен в очередь, сервер фиксирует plaintext output ceiling этого pre-login connection на уровне уже ожидающих bytes плюс один максимальный response и небольшой запас (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) под ping answers и time syncs, которые делят эту queue. Transport может удерживать один sealed batch, пока ожидает эта ограниченная plaintext queue, но следующий updater response, который в неё не помещается, завершает connection с `UpdaterError`. Успешный login снимает updater-only ceiling до отправки обычного player state.
+
 Updater connection участвует и в общем протоколе connection stages. После
 `InitData` сервер может отправить `NetMessage::HashList` с message id 122, чтобы
 передать строки для ранее неизвестных runtime hashes. Updater записывает их в
@@ -394,7 +396,8 @@ Updater connection участвует и в общем протоколе connec
 - `start_offset > file_size` приводит к warning и hard disconnect;
 - `requested_size` за пределами файла или несовпадающий `expected_hash` приводит к hard disconnect;
 - `update_file_max_portion_size <= 0` считается ошибкой конфигурации и разрывает соединение;
-- ошибка чтения disk-mode payload также завершает соединение. Disk mode держит открытый позиционный reader именно того artifact, который был объявлен, а memory mode — его bytes; развёртывание заменяет опубликованные файлы, но не переписывает их на месте.
+- ошибка чтения disk-mode payload также завершает соединение. Disk mode держит открытый позиционный reader именно того artifact, который был объявлен, а memory mode — его bytes; развёртывание заменяет опубликованные файлы, но не переписывает их на месте;
+- `UpdateFileData`, который превысил бы фиксированный pre-login output ceiling, приводит к warning и `HardDisconnect` с `UpdaterError`.
 
 Для native files updater сохраняет загрузку во временном файле, проверяет потоковый FNV-1a hash и только затем заменяет live-файл. Для `.fores` он сравнивает логический `ContentHash` выбранной пары base/patch с descriptor, получает актуальный каталог, повторно использует локальные ресурсы по hash и размеру и скачивает лишь отсутствующие закодированные bytes. Append публикует полный каталог и footer после проверки payload; прерванный хвост может возобновить уже проверенные payload. Если итоговый patch достигнет размера полного pack или превысит его, либо base отсутствует или негодна, скачивается и проверяется полная замена. См. [формат пакетов ресурсов](../../../ResourcePackFormat.md).
 
@@ -468,6 +471,11 @@ Resolution идемпотентен и создаёт выбранный root. �
 в updater читают уже загруженный снимок `Common.Packaged`; из него же caller передаёт
 явный режим монтирования в файловую систему. Прямые проверки marker исполняемого
 файла остаются только в application bootstrap.
+`Client.UpdaterSplashLayout` задаёт раскладку заставки в первом кадре и во всех кадрах прогресса.
+`Fit` (по умолчанию) целиком вписывает изображение по центру с сохранением пропорций. `Stretch`
+растягивает изображение по двум осям. `Fill` заполняет область просмотра с сохранением пропорций
+и обрезает края. `Center` центрирует изображение в исходном размере и обрезает выходящие за края части.
+Регистр символов важен. При неизвестном значении апдейтер пишет предупреждение и использует `Fit`.
 
 Этот же precedence является путём восстановления после смены `METADATA_FILE_VERSION`:
 новый runtime считает нечитаемый старый install pack не имеющим локальной metadata
@@ -479,7 +487,7 @@ failed. Please install the latest full client package.` вместо `MetadataOu
 
 Native runtime установленного клиента также обновляется в writable root.
 `Updater::_binaryDir` равен `<root>` для installed и exe directory для portable.
-Файл `<root>/<runtime_name><ext>` имеет рядом `-staging` и PDB. Self-update не
+Файл `<root>/<runtime_name><ext>` имеет рядом `-staging`. Self-update не
 отключается для installed-клиента на Windows/Linux/macOS.
 
 Host выбирает runtime до settings, поэтому runtime возвращает writable live path
@@ -511,8 +519,8 @@ command line. MSI packager добавляет marker только во врем�
 - server package размещает доступные runtime в `<Settings.PlatformBinaries>/<binary_target>/<output_name><runtime_ext>`, чтобы клиенты других платформ могли обновиться;
 - Managed resource payload пересобирается для каждого распространяемого client target и размещается под `PlatformBinaries/<target>/`; если несколько native binary variants разделяют updater target, один target-wide pack получает payload наименее квалифицированной подходящей entry, обычно default Release, а независимо собранные эквивалентные CoreLib не обязаны быть byte-identical;
 - Windows Client с `Wix` строит обязательный MSI из staged Raw payload, временно добавляет `INSTALLED`, регистрирует URI scheme через HKCU и падает при отсутствии toolset или ошибке generator; Windows `light` повторяется один раз с `-sval` только для точного сообщения о недоступности Windows Installer service, а прочие linker/ICE failures и failed fallback остаются фатальными;
-- Windows runtime PDB называется `<runtime_dll>.pdb`, а host PDB сохраняет `<host_name>.pdb`; package patch CodeView `RSDS` меняет embedded PDB path на итоговое имя, и отсутствие input или неудачный patch считаются ошибкой;
-- host PDB staged вместе с runtime payload, но client скачивает его только при отсутствии локального файла и никогда не clobber существующую подходящую копию.
+- client binaries поставляются без символов: client package и каждый server-staged payload `PlatformBinaries/<target>/` не содержат PDB, а каждый ELF client binary проходит `llvm-strip` или `strip` либо инструмент из `FO_STRIP`; без strip tool упаковка падает. Переименованные runtime DLL и host exe сохраняют patched CodeView `RSDS` с именами `<runtime_dll>.pdb` и `<host_name>.pdb` без пути build-машины, поэтому разработчик, положивший рядом подходящий PDB, получает символы DbgHelp; неудачный patch RSDS считается ошибкой;
+- server package хранит client symbols: `package_client_symbols` копирует unstripped binaries и PDB каждой staged client build entry в `ClientSymbols/<entry>/`, а `package_managed_client_symbols` копирует client assembly и её portable PDB из `Assemblies/ClientSymbols-server/`, который managed baker пишет, а упаковка исключает из всех resource packs, в `ClientSymbols/Managed/`. Этот каталог никто не загружает и никакой update channel не раздаёт; храните его с server package той же сборки, потому что только эти файлы разрешают frames `<module>+0x<offset>` и таблицу build id `Modules:` от stripped client.
 
 Bundled runtime и server-staged runtime проходят тот же package-time patch, что и
 обычные executable: embedded resources, internal config и packaged mark.
@@ -579,7 +587,7 @@ Linux и macOS.
 - outdated runtime доходит до restart prompt, promotion, exit и успешного следующего запуска;
 - corrupt resource/native binary, missing resource pack и отсутствие target payload на server завершаются предсказуемо;
 - interrupted transfer возобновляется, stale staging восстанавливается, repeated outdated launch не зацикливается, invalid selector безопасно отклоняется;
-- postfix-варианты не конфликтуют, а Windows PDB staged и разрешается debugger, если эти outputs публикуются;
+- postfix-варианты не конфликтуют, а client symbols из server package разрешают отчёт stripped client, если пакет их хранит;
 - тестируется точный release package profile и directory server payload, а не только development build tree.
 
 [Внутренний реестр evidence внешних проектов](https://github.com/cvet/fonline/blob/master/Docs/generated/external-project-evidence/index.md)
@@ -611,7 +619,7 @@ response. Подробная граница описана в
 | Native portable client | загрузка sibling runtime, resource update, native update, restart, выполнение при следующем запуске, resume, rollback/staging recovery |
 | Native installed client | read-only install, writable overlay, validation/persistence selector, native update, corrupt-selector fallback, повторное обновление |
 | Variant/postfix | уникальные package/server names, совпадающий runtime remap, отсутствие cross-variant clobber |
-| Windows symbols | восстановление host PDB, обновление runtime PDB, patched CodeView names, проверка signature после final patch |
+| Client symbols | ни PDB, ни ELF symbol table в client packages и server payloads, `ClientSymbols/` совпадает с каждым поставленным binary и client assembly, отчёт stripped client разрешается через `symbolize_stack.py`, проверка signature после final patch |
 | Web / Android / iOS | resource update где доступен, явный unsupported-native-update result, инструкция store/manual replacement |
 | Packaged server | точный release profile, полный resource list, payload каждого target, memory/disk mode, missing-payload failure |
 | Compatibility break | тексты отказа updater generation/runtime ABI, full-client reinstall, rollback и support instructions |
@@ -679,8 +687,7 @@ compatibility на этих платформах updater возвращает `P
 | Остался staging | следующий startup выполняет `ApplyStagedBinaryUpdate` до load runtime |
 | Linux каждый раз пишет `LoadModule failed` | проверить `-Wl,-Bsymbolic` и отсутствие initial-exec TLS; standalone `dlopen` выявит `cannot allocate memory in static TLS block`; silent embedded fallback иначе создаёт update loop |
 | Update завершился и ждёт на screen | ожидаемое поведение: закрыть client после prompt; host продвинет runtime и выйдет, следующий процесс выполнит единственный `InitApp` |
-| Runtime stack trace содержит только addresses | CodeView DLL должен ссылаться на sibling `<live>.dll.pdb`; package.py обязан patch RSDS и падает при ошибке |
-| Host frames потеряли symbols, а runtime frames разрешаются | `<host_name>.pdb` не совпадает с frozen exe; восстановить PDB этой сборки или удалить mismatch для recovery, если сервер содержит подходящую копию |
+| Client stack trace содержит frames `<module>+0x<offset>` и `Assembly!0x<token>+IL_0x<offset>`, за которыми идёт таблица `Modules:` | ожидаемо для stripped client: символов у него нет, а message box показывает только ошибку. Разрешите отчёт server package той же сборки: `python BuildTools/symbolize_stack.py <log> --symbols <server-package>/ClientSymbols`. Engine module без символов в выводе принадлежит другой сборке; system libraries остаются неразрешёнными |
 
 Локальная приёмка:
 
@@ -699,7 +706,7 @@ compatibility на этих платформах updater возвращает `P
 Project release gate должен дополнительно запускать точные updater pipeline tests
 для распространяемых package profiles: missing/corrupt packs, binary corruption,
 server missing payload, repeated outdated launches, selector на каждой
-поддерживаемой OS, postfix isolation, staging promotion, Windows PDB и restart.
+поддерживаемой OS, postfix isolation, staging promotion, client symbols и restart.
 
 ## См. также
 

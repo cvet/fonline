@@ -14,15 +14,20 @@
 #include "ModelInstance.h"
 #include "ModelManager.h"
 #include "ModelMeshData.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
 
 static constexpr size_t BAKED_STRING_MIN_SIZE {sizeof(uint32_t)};
-static constexpr size_t BAKED_MODEL_DESCRIPTION_LINK_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE + 2 * sizeof(uint8_t) + 10 * sizeof(float32_t) + 5 * sizeof(uint32_t)};
-static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_MIN_SIZE {BAKED_STRING_MIN_SIZE + sizeof(uint32_t) + sizeof(uint32_t) + 3 * BAKED_STRING_MIN_SIZE + sizeof(uint8_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_LINK_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE + 2 * sizeof(uint8_t) + 10 * sizeof(float32_t) + 6 * sizeof(uint32_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_VOLUME_MIN_SIZE {2 * sizeof(uint32_t)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_CUT_SHAPE_SIZE {sizeof(uint8_t) + sizeof(mat44)};
+static constexpr size_t BAKED_MODEL_DESCRIPTION_SEVER_MIN_SIZE {BAKED_STRING_MIN_SIZE + sizeof(uint32_t)};
 static constexpr size_t BAKED_MODEL_DESCRIPTION_ANIM_ENTRY_MIN_SIZE {2 * sizeof(int32_t) + 2 * BAKED_STRING_MIN_SIZE};
 static constexpr size_t BAKED_MODEL_LINK_ANIMATION_BOUNDS_SIZE {2 * sizeof(int32_t) + 6 * sizeof(float32_t)};
+
+static void CollectModelSubtreeBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& names);
 
 ModelInformation::ModelInformation(ptr<ModelManager> model_mngr) :
     _modelMngr {model_mngr}
@@ -43,7 +48,7 @@ auto ModelInformation::Load(string_view name) -> bool
     }
 
     // Load fonline 3d file
-    if (ext == "fo3d") {
+    if (ext == ResourceExtensions::Fo3d) {
         // Load main fo3d file
         auto fo3d {_modelMngr->_resources->ReadFile(name)};
 
@@ -185,6 +190,8 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
         _actionAnimEquals.emplace(static_cast<CritterActionAnim>(from), static_cast<CritterActionAnim>(to));
     }
 
+    BakedModelDescriptionMounting mounting {ReadBakedModelDescriptionMounting(reader, name)};
+
     uint64_t animation_rig_data_size {reader.read<uint64_t>()};
     FO_VERIFY_AND_THROW(animation_rig_data_size != 0 && animation_rig_data_size <= std::numeric_limits<size_t>::max(), "Baked model description contains invalid animation rig-data size", name, animation_rig_data_size);
     VerifyModelBakedCountFitsData(reader, static_cast<size_t>(animation_rig_data_size), sizeof(uint8_t), "animation rig data", name);
@@ -201,6 +208,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     _fileName = name;
     _hierarchy = hierarchy;
     IndexAnimationPoseJoints(*animation_runtime_rig);
+    ResolveMounting(mounting, *animation_runtime_rig);
 
     auto anim_info {_modelMngr->_engineMetadata->GetAnimationInfo(_modelMngr->_engineMetadata->Hashes.to_hashed_string(name))};
     FO_VERIFY_AND_THROW(anim_info && anim_info->Model, "Baked model animation information was not found", name);
@@ -214,70 +222,38 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
         FO_VERIFY_AND_THROW(FindModelBone(_hierarchy->_rootBone, bone_name), "Fast transition bone was not found in a baked model description", bone_name, name);
     }
 
-    auto append_cut_info {[this](ModelAnimationData& link, const BakedModelDescriptionCutInfo& raw_cut) {
-        auto area {_modelMngr->GetHierarchy(raw_cut.FileName)};
-        FO_VERIFY_AND_THROW(area, "Cut file was not found", raw_cut.FileName);
-
-        auto cut_holder {safe_alloc::make_unique<ModelCutData>()};
-        auto cut {cut_holder.as_ptr()};
-        _cutData.emplace_back(std::move(cut_holder));
-
-        link.CutInfo.emplace_back(cut);
-        cut->Layers = raw_cut.Layers;
-        cut->UnskinBone1 = !raw_cut.UnskinBone1.empty() ? _modelMngr->GetBoneHashedString(raw_cut.UnskinBone1) : hstring {};
-        cut->UnskinBone2 = !raw_cut.UnskinBone2.empty() ? _modelMngr->GetBoneHashedString(raw_cut.UnskinBone2) : hstring {};
-        cut->RevertUnskinShape = raw_cut.RevertUnskinShape;
-
-        hstring unskin_shape_name {};
-
-        if (cut->UnskinBone1 && cut->UnskinBone2 && !raw_cut.UnskinShape.empty()) {
-            unskin_shape_name = _modelMngr->GetBoneHashedString(raw_cut.UnskinShape);
-            bool unskin_shape_found {false};
-
-            for (ptr<ModelBone> bone : area->_allDrawBones) {
-                if (unskin_shape_name == bone->Name) {
-                    auto mesh {bone->AttachedMesh ? make_nptr(&*bone->AttachedMesh) : nullptr};
-                    cut->UnskinShape = CreateCutShape(mesh);
-                    unskin_shape_found = true;
-                    break;
-                }
-            }
-
-            FO_VERIFY_AND_THROW(unskin_shape_found, "Unskin shape was not found in a cut file", raw_cut.UnskinShape, raw_cut.FileName);
+    // Cut volumes arrive baked; a sever resolves its subtree against this description's own skeleton
+    auto append_cuts {[this](ModelAnimationData& data, BakedModelDescriptionLink& link) {
+        for (ModelCutVolumeData& volume : link.CutVolumes) {
+            auto volume_holder {safe_alloc::make_unique<ModelCutVolumeData>(std::move(volume))};
+            data.CutVolumes.emplace_back(volume_holder);
+            _cutVolumes.emplace_back(std::move(volume_holder));
         }
 
-        for (const string& shape : raw_cut.Shapes) {
-            hstring shape_name {!shape.empty() ? _modelMngr->GetBoneHashedString(shape) : hstring {}};
-            bool shape_found {false};
+        for (const BakedModelDescriptionSever& raw_sever : link.Severs) {
+            hstring bone_name {_modelMngr->GetBoneHashedString(raw_sever.Bone)};
+            nptr<const ModelBone> bone {FindModelBone(_hierarchy->_rootBone, bone_name)};
+            FO_VERIFY_AND_THROW(bone, "Sever bone was not found in the model hierarchy", raw_sever.Bone, _fileName);
 
-            for (ptr<ModelBone> bone : area->_allDrawBones) {
-                if ((!shape_name || shape_name == bone->Name) && bone->Name != unskin_shape_name) {
-                    auto mesh {bone->AttachedMesh ? make_nptr(&*bone->AttachedMesh) : nullptr};
-                    cut->Shapes.emplace_back(CreateCutShape(mesh));
-                    shape_found = true;
-                }
-            }
-
-            FO_VERIFY_AND_THROW(shape_found, "Cut shape was not found in a cut file", !shape.empty() ? shape : string {"All"}, raw_cut.FileName);
+            auto sever_holder {safe_alloc::make_unique<ModelSeverData>()};
+            sever_holder->Layers = raw_sever.Layers;
+            sever_holder->Bone = bone_name;
+            CollectModelSubtreeBoneNames(bone, sever_holder->SubtreeBones);
+            data.Severs.emplace_back(sever_holder);
+            _severs.emplace_back(std::move(sever_holder));
         }
-
-        FO_VERIFY_AND_THROW(!cut->Shapes.empty(), "Cut file produced no cut shapes", raw_cut.FileName);
     }};
 
     _animDataDefault = std::move(default_link.Data);
 
-    for (const BakedModelDescriptionCutInfo& cut : default_link.CutInfo) {
-        append_cut_info(_animDataDefault, cut);
-    }
+    append_cuts(_animDataDefault, default_link);
 
     _animData.reserve(links.size());
 
     for (BakedModelDescriptionLink& link : links) {
         link.Data.Id = ++_modelMngr->_linkId;
 
-        for (const BakedModelDescriptionCutInfo& cut : link.CutInfo) {
-            append_cut_info(link.Data, cut);
-        }
+        append_cuts(link.Data, link);
 
         // Attachment boxes arrive keyed by state/action and are re-keyed to the clip index the runtime asks with,
         // the same way the model's own animation bounds are, so a pose can claim its own box instead of the union
@@ -363,7 +339,15 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
 
             unordered_set<hstring> bound_bones {BuildModelAnimationBoundBones(_poseJointCanonicalNames, _poseJointRuntimeNames, runtime_clip.GetJointPresence(), name)};
             timespan duration {iround<int64_t>(numeric_cast<float64_t>(runtime_clip.GetDuration()) * 1e9)};
-            int32_t anim_index {_animController->RegisterAnimation(binding->ClipIndex, duration, reversed, std::move(bound_bones))};
+            vector<ModelAnimationPlaybackEvent> playback_events {};
+
+            for (const ModelAnimationEvent& event : GetModelAnimationPlaybackEvents(runtime_clip.GetEvents(), runtime_clip.GetDuration(), reversed)) {
+                timespan event_time {iround<int64_t>(numeric_cast<float64_t>(event.Time) * 1e9)};
+                hstring event_bone {!event.Bone.empty() ? _modelMngr->GetBoneHashedString(event.Bone) : hstring {}};
+                playback_events.emplace_back(ModelAnimationPlaybackEvent {.Name = _modelMngr->GetBoneHashedString(event.Name), .Bone = event_bone, .Time = event_time});
+            }
+
+            int32_t anim_index {_animController->RegisterAnimation(binding->ClipIndex, duration, reversed, std::move(bound_bones), std::move(playback_events))};
             _animIndexes.emplace(anim_pair, anim_index);
         }
 
@@ -473,7 +457,7 @@ void ModelInformation::IndexPoseJointLookups()
         }
 
         FO_VERIFY_AND_THROW(source_bone->Name == _poseJointRuntimeNames[joint_index], "Physical model bone runtime name differs from canonical pose lookup metadata", _fileName, joint_index, source_bone->Name, _poseJointRuntimeNames[joint_index]);
-        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone.as_ptr(), numeric_cast<uint32_t>(joint_index))};
+        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone, numeric_cast<uint32_t>(joint_index))};
         ignore_unused(it);
         FO_VERIFY_AND_THROW(inserted, "Model pose contains the same physical bone more than once", _fileName, source_bone->Name, joint_index);
     }
@@ -493,6 +477,117 @@ void ModelInformation::IndexPoseJointLookups()
             _headRotationJointIndex = head_it->second;
         }
     }
+}
+
+auto ModelInformation::ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionMounting
+{
+    BakedModelDescriptionMounting mounting {};
+
+    uint32_t ik_chains_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, ik_chains_count, 4 * BAKED_STRING_MIN_SIZE, "IK chains", context);
+
+    for (uint32_t i {0}; i < ik_chains_count; i++) {
+        string chain_name {reader.read_string()};
+        string start_bone {reader.read_string()};
+        string mid_bone {reader.read_string()};
+        string end_bone {reader.read_string()};
+        mounting.IkChains.emplace_back(array<string, 4> {std::move(chain_name), std::move(start_bone), std::move(mid_bone), std::move(end_bone)});
+    }
+
+    uint32_t seats_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, seats_count, BAKED_STRING_MIN_SIZE, "seats", context);
+
+    for (uint32_t i {0}; i < seats_count; i++) {
+        mounting.Seats.emplace_back(reader.read_string());
+    }
+
+    uint32_t seat_iks_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, seat_iks_count, 3 * BAKED_STRING_MIN_SIZE, "seat IK targets", context);
+
+    for (uint32_t i {0}; i < seat_iks_count; i++) {
+        string seat_bone {reader.read_string()};
+        string chain_name {reader.read_string()};
+        string target_bone {reader.read_string()};
+        mounting.SeatIks.emplace_back(array<string, 3> {std::move(seat_bone), std::move(chain_name), std::move(target_bone)});
+    }
+
+    uint32_t steer_bones_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, steer_bones_count, BAKED_STRING_MIN_SIZE + 4 * sizeof(float32_t), "steer bones", context);
+    FO_VERIFY_AND_THROW(steer_bones_count <= MODEL_MAX_STEER_BONES, "Baked model description declares too many steer bones", context, steer_bones_count, MODEL_MAX_STEER_BONES);
+
+    for (uint32_t i {0}; i < steer_bones_count; i++) {
+        string bone_name {reader.read_string()};
+        float32_t axis_x {reader.read<float32_t>()};
+        float32_t axis_y {reader.read<float32_t>()};
+        float32_t axis_z {reader.read<float32_t>()};
+        float32_t max_angle {reader.read<float32_t>()};
+        vec3 axis {axis_x, axis_y, axis_z};
+        FO_VERIFY_AND_THROW(std::isfinite(max_angle) && max_angle > 0.0f && max_angle <= 90.0f, "Baked model steer bone has an invalid maximum angle", context, bone_name, max_angle);
+        FO_VERIFY_AND_THROW(float_abs(glm::length(axis) - 1.0f) < 1.0e-4f, "Baked model steer bone axis is not normalized", context, bone_name);
+        mounting.SteerBones.emplace_back(std::move(bone_name), axis, max_angle);
+    }
+
+    return mounting;
+}
+
+void ModelInformation::ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig)
+{
+    auto resolve_joint {[this](string_view bone_name, string_view token) -> uint32_t {
+        hstring bone {_modelMngr->GetBoneHashedString(bone_name)};
+        auto it {_poseJointIndexes.find(bone)};
+        FO_VERIFY_AND_THROW(it != _poseJointIndexes.end(), "Model description bone was not found in the pose", _fileName, token, bone_name);
+        return it->second;
+    }};
+
+    auto is_ancestor {[&rig](uint32_t ancestor, uint32_t joint) -> bool {
+        for (int32_t current {rig.GetJointParentIndex(joint)}; current >= 0; current = rig.GetJointParentIndex(numeric_cast<size_t>(current))) {
+            if (numeric_cast<uint32_t>(current) == ancestor) {
+                return true;
+            }
+        }
+
+        return false;
+    }};
+
+    for (const auto& [chain_name, start_bone, mid_bone, end_bone] : mounting.IkChains) {
+        ModelIkChainInfo chain {
+            .StartJoint = resolve_joint(start_bone, "IkChain"),
+            .MidJoint = resolve_joint(mid_bone, "IkChain"),
+            .EndJoint = resolve_joint(end_bone, "IkChain"),
+        };
+
+        FO_VERIFY_AND_THROW(is_ancestor(chain.StartJoint, chain.MidJoint) && is_ancestor(chain.MidJoint, chain.EndJoint), "IK chain bones must descend from start to mid to end", _fileName, chain_name, start_bone, mid_bone, end_bone);
+        _ikChains.emplace(_modelMngr->GetBoneHashedString(chain_name), chain);
+    }
+
+    for (const string& seat_bone : mounting.Seats) {
+        _seats.emplace(_modelMngr->GetBoneHashedString(seat_bone), ModelSeatInfo {.SeatJoint = resolve_joint(seat_bone, "Seat")});
+    }
+
+    for (const auto& [seat_bone, chain_name, target_bone] : mounting.SeatIks) {
+        auto seat_it {_seats.find(_modelMngr->GetBoneHashedString(seat_bone))};
+        FO_VERIFY_AND_THROW(seat_it != _seats.end(), "Seat IK target refers to an undeclared seat", _fileName, seat_bone, chain_name);
+        seat_it->second.IkTargets.emplace_back(ModelSeatIkTarget {.ChainName = _modelMngr->GetBoneHashedString(chain_name), .TargetJoint = resolve_joint(target_bone, "SeatIk")});
+    }
+
+    for (const auto& [bone_name, axis, max_angle] : mounting.SteerBones) {
+        uint32_t joint_index {resolve_joint(bone_name, "SteerBone")};
+        bool rotation_joint {(_bodyRotationJointIndex && *_bodyRotationJointIndex == joint_index) || (_headRotationJointIndex && *_headRotationJointIndex == joint_index)};
+        FO_VERIFY_AND_THROW(!rotation_joint, "Steer bone cannot also be a body or head rotation joint", _fileName, bone_name);
+        _steerJoints.emplace_back(ModelSteerJoint {.JointIndex = joint_index, .Axis = axis, .MaxAngle = max_angle});
+    }
+}
+
+auto ModelInformation::FindSeat(hstring seat_bone) const noexcept -> nptr<const ModelSeatInfo>
+{
+    auto it {_seats.find(seat_bone)};
+    return it != _seats.end() ? make_nptr(&it->second) : nullptr;
+}
+
+auto ModelInformation::FindIkChain(hstring chain_name) const noexcept -> nptr<const ModelIkChainInfo>
+{
+    auto it {_ikChains.find(chain_name)};
+    return it != _ikChains.end() ? make_nptr(&it->second) : nullptr;
 }
 
 auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionLink
@@ -554,12 +649,20 @@ auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string
         link.Data.EffectInfo.emplace_back(std::move(effect_name), !mesh_name.empty() ? _modelMngr->GetBoneHashedString(mesh_name) : hstring {});
     }
 
-    uint32_t cut_count {reader.read<uint32_t>()};
-    VerifyModelBakedCountFitsData(reader, cut_count, BAKED_MODEL_DESCRIPTION_CUT_MIN_SIZE, "cut entries", context);
-    link.CutInfo.reserve(cut_count);
+    uint32_t cut_volume_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, cut_volume_count, BAKED_MODEL_DESCRIPTION_CUT_VOLUME_MIN_SIZE, "cut volumes", context);
+    link.CutVolumes.reserve(cut_volume_count);
 
-    for (uint32_t i {0}; i < cut_count; i++) {
-        link.CutInfo.emplace_back(ReadBakedModelDescriptionCutInfo(reader));
+    for (uint32_t i {0}; i < cut_volume_count; i++) {
+        link.CutVolumes.emplace_back(ReadBakedModelDescriptionCutVolume(reader, context));
+    }
+
+    uint32_t sever_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, sever_count, BAKED_MODEL_DESCRIPTION_SEVER_MIN_SIZE, "severs", context);
+    link.Severs.reserve(sever_count);
+
+    for (uint32_t i {0}; i < sever_count; i++) {
+        link.Severs.emplace_back(ReadBakedModelDescriptionSever(reader, context));
     }
 
     uint8_t has_geometry_value {reader.read<uint8_t>()};
@@ -594,17 +697,55 @@ auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string
     return link;
 }
 
-auto ModelInformation::ReadBakedModelDescriptionCutInfo(data_reader& reader) const -> ModelInformation::BakedModelDescriptionCutInfo
+auto ModelInformation::ReadBakedModelDescriptionCutVolume(data_reader& reader, string_view context) const -> ModelCutVolumeData
 {
-    BakedModelDescriptionCutInfo cut {};
-    cut.FileName = reader.read_string();
-    cut.Layers = reader.read_sized_object_vector<int32_t>();
-    cut.Shapes = reader.read_string_vector();
-    cut.UnskinBone1 = reader.read_string();
-    cut.UnskinBone2 = reader.read_string();
-    cut.UnskinShape = reader.read_string();
-    cut.RevertUnskinShape = reader.read<uint8_t>() != 0;
-    return cut;
+    ModelCutVolumeData volume {};
+    volume.Layers = reader.read_sized_object_vector<int32_t>();
+    FO_VERIFY_AND_THROW(!volume.Layers.empty(), "Baked cut volume has no layers", context);
+
+    for (int32_t layer : volume.Layers) {
+        FO_VERIFY_AND_THROW(layer >= 0 && layer < numeric_cast<int32_t>(MODEL_LAYERS_COUNT), "Baked cut volume layer is out of range", context, layer);
+    }
+
+    uint32_t shape_count {reader.read<uint32_t>()};
+    FO_VERIFY_AND_THROW(shape_count != 0, "Baked cut volume has no shapes", context);
+    VerifyModelBakedCountFitsData(reader, shape_count, BAKED_MODEL_DESCRIPTION_CUT_SHAPE_SIZE, "cut shapes", context);
+    volume.Shapes.reserve(shape_count);
+
+    for (uint32_t i {0}; i < shape_count; i++) {
+        uint8_t kind {reader.read<uint8_t>()};
+        FO_VERIFY_AND_THROW(kind <= static_cast<uint8_t>(ModelCutShapeKind::Box), "Baked cut shape kind is unknown", context, kind);
+
+        mat44 model_to_unit {reader.read<mat44>()};
+        bool finite {true};
+
+        for (int32_t column {0}; column < 4; column++) {
+            for (int32_t row {0}; row < 4; row++) {
+                finite = finite && std::isfinite(model_to_unit[column][row]);
+            }
+        }
+
+        FO_VERIFY_AND_THROW(finite, "Baked cut shape transform is not finite", context);
+
+        volume.Shapes.emplace_back(ModelCutShape {.Kind = static_cast<ModelCutShapeKind>(kind), .ModelToUnit = model_to_unit});
+    }
+
+    return volume;
+}
+
+auto ModelInformation::ReadBakedModelDescriptionSever(data_reader& reader, string_view context) const -> BakedModelDescriptionSever
+{
+    BakedModelDescriptionSever sever {};
+    sever.Bone = reader.read_string();
+    sever.Layers = reader.read_sized_object_vector<int32_t>();
+    FO_VERIFY_AND_THROW(!sever.Bone.empty(), "Baked sever has no bone", context);
+    FO_VERIFY_AND_THROW(!sever.Layers.empty(), "Baked sever has no layers", context, sever.Bone);
+
+    for (int32_t layer : sever.Layers) {
+        FO_VERIFY_AND_THROW(layer >= 0 && layer < numeric_cast<int32_t>(MODEL_LAYERS_COUNT), "Baked sever layer is out of range", context, sever.Bone, layer);
+    }
+
+    return sever;
 }
 
 auto ModelInformation::ReadBakedModelDescriptionAnimationEntry(data_reader& reader) const -> ModelInformation::BakedModelDescriptionAnimationEntry
@@ -816,62 +957,13 @@ auto ModelInformation::CreateInstance() -> unique_ptr<ModelInstance>
     return model;
 }
 
-auto ModelInformation::CreateCutShape(ptr<const MeshData> mesh) const -> ModelCutData::Shape
+static void CollectModelSubtreeBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& names)
 {
-    FO_VERIFY_AND_THROW(!mesh->Vertices.empty(), "Cut mesh has no vertices");
+    names.emplace(bone->Name);
 
-    ModelCutData::Shape shape {};
-    shape.GlobalTransformationMatrix = mesh->Owner->GlobalTransformationMatrix;
-
-    if (mesh->Vertices.size() != 36) {
-        shape.IsSphere = true;
-
-        // Evaluate sphere radius
-        float32_t vmin {mesh->Vertices[0].Position.x};
-        float32_t vmax {mesh->Vertices[0].Position.x};
-
-        for (size_t i {0}; i < mesh->Vertices.size(); i++) {
-            const Vertex3D& v {mesh->Vertices[i]};
-            vmin = std::min(v.Position.x, vmin);
-            vmax = std::max(v.Position.x, vmax);
-        }
-
-        shape.SphereRadius = (vmax - vmin) / 2.0f;
+    for (size_t i {0}; i < bone->Children.size(); i++) {
+        CollectModelSubtreeBoneNames(ptr<const ModelBone>(bone->Children[i]), names);
     }
-    else {
-        shape.IsSphere = false;
-
-        // Calculate bounding box size
-        float32_t vmin[3] {};
-        float32_t vmax[3] {};
-
-        for (size_t i {0}, j {mesh->Vertices.size()}; i < j; i++) {
-            const Vertex3D& v {mesh->Vertices[i]};
-
-            if (i == 0) {
-                vmin[0] = vmax[0] = v.Position.x;
-                vmin[1] = vmax[1] = v.Position.y;
-                vmin[2] = vmax[2] = v.Position.z;
-            }
-            else {
-                vmin[0] = std::max(vmin[0], v.Position.x);
-                vmin[1] = std::max(vmin[1], v.Position.y);
-                vmin[2] = std::max(vmin[2], v.Position.z);
-                vmax[0] = std::min(vmax[0], v.Position.x);
-                vmax[1] = std::min(vmax[1], v.Position.y);
-                vmax[2] = std::min(vmax[2], v.Position.z);
-            }
-        }
-
-        shape.BBoxMin.x = vmin[0];
-        shape.BBoxMin.y = vmin[1];
-        shape.BBoxMin.z = vmin[2];
-        shape.BBoxMax.x = vmax[0];
-        shape.BBoxMax.y = vmax[1];
-        shape.BBoxMax.z = vmax[2];
-    }
-
-    return shape;
 }
 
 FO_END_NAMESPACE

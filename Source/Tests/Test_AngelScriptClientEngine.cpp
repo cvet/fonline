@@ -17,11 +17,11 @@ TEST_CASE("AngelScriptScriptDebuggerEndpointServesItsTcpPort")
     // The debugger was assumed to need an attached debugger client, but the endpoint server is ordinary
     // engine code: it binds a loopback port and runs its worker threads without anyone connecting
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
-    auto backend {GetScriptBackend(client.as_ptr())};
+    auto backend {GetScriptBackend(client)};
 
     DebuggerEndpointServer debugger {backend};
 
@@ -113,7 +113,7 @@ TEST_CASE("AngelScriptScriptDebuggerEndpointServesItsTcpPort")
 TEST_CASE("AngelScriptClientEngineScriptModuleInitAndLoopAreCallable")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -145,7 +145,7 @@ TEST_CASE("AngelScriptClientEngineScriptModuleInitAndLoopAreCallable")
 TEST_CASE("AngelScriptClientEngineMethodRefTypeOps")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 

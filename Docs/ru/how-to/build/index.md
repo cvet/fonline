@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/
 ---
 
 # Процесс сборки
-<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"6e2cd87e3ac278c3ff46e250a495c8c15ad39a3555db3a23c9f8d3935a1e5a5e"} -->
+<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"569baef3d669ef87f925533ee85139d5638c3eb64bb13c6356ddac5077ec8a72"} -->
 Этот документ объясняет, как работать со сборками FOnline, не перенося
 предположения одного проекта в другой.
 
@@ -186,7 +186,7 @@ dotnet run --project Engine/BuildTools/WinApiUndefGenerator/WinApiUndefGenerator
 |---|---|
 | `FO_DOWNLOAD_MIRROR` | Базовый URL pull-through зеркала. `https://host/path` скачивается как `<mirror>/host/path`. |
 | `FO_WORKSPACE_CACHE` | Базовый URL для подготовленных workspace. Emscripten получает ключ из версии SDK, host OS и architecture; дерево MSVC SDK — из версии xwin и набора architectures. Каждое полное дерево собирается один раз и дальше скачивается целиком. |
-| `FO_CI_TOKEN` | Bearer-токен для двух адресов выше. Он отправляется **только** на их собственные scheme и host, никогда на вышестоящий. |
+| `FO_CI_TOKEN` | Bearer-токен для двух адресов выше. Он отправляется **только** на их точный origin (scheme, host и port), никогда на вышестоящий, а перенаправление на любой другой origin его отбрасывает. |
 | `FO_CI_CA` | Дополнительные корни доверия, добавляемые к системному хранилищу, а не заменяющие его, для машины, чьё хранилище починить нельзя. |
 
 Если переменная не задана, путь загрузки остаётся ровно прежним.

@@ -216,10 +216,15 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestWriteChosenProperty"), write_result));
     CHECK(write_result == 0);
 
-    for (int32_t i {0}; i < 100; i++) {
+    int32_t client_property_mismatch {-1};
+
+    for (int32_t i {0}; i < 1000 && client_property_mismatch == -1; i++) {
         client->MainLoop();
+        REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetClientPropertyMismatch"), client_property_mismatch));
         std::this_thread::sleep_for(std::chrono::milliseconds {2});
     }
+
+    CHECK(client_property_mismatch == 0);
 
     // Drive the server-side world steps through the second remote call, so each one runs with proper cover
     for (int32_t step {0}; step < 6; step++) {
@@ -364,7 +369,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     {
         auto session_map {client->GetCurMap()};
         REQUIRE(session_map);
-        ptr<MapView> map_view {session_map.as_ptr()};
+        ptr<MapView> map_view {session_map};
 
         REQUIRE(ImGui::GetCurrentContext() == nullptr);
         ImGuiExt::Init();
@@ -462,7 +467,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     {
         auto session_map {client->GetCurMap()};
         REQUIRE(session_map);
-        ptr<MapView> map_view {session_map.as_ptr()};
+        ptr<MapView> map_view {session_map};
 
         REQUIRE(static_cast<bool>(map_view->GetItem(STATIC_ITEM_ID)));
 
@@ -494,7 +499,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
         isize32 screen_size {client->SprMngr.GetScreenSize()};
 
         auto load_view {[&](bool with_removal) {
-            auto map_view {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), screen_size)};
+            auto map_view {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), screen_size)};
             auto destroy_view {scope_exit([&map_view]() noexcept { safe_call([&map_view] { map_view->DestroySelf(); }); })};
 
             if (with_removal) {
@@ -727,7 +732,7 @@ TEST_CASE("AngelScriptTwoClientsShareOneMapSession")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
-TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashAndLearnsWithoutDisconnect")
+TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentStrings")
 {
     using namespace TestClientServerIntegration;
 
@@ -784,13 +789,18 @@ TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashAndLearnsWithoutDisconnect"
     CHECK(failed);
     CHECK_FALSE(static_cast<bool>(unresolved));
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_lazy_hash"));
+    // The server never sent this hash to the client, so the report is logged and left unanswered
+    for (int32_t i {0}; i < 500; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    bool still_failed {false};
+    (void)client->Hashes.resolve_hash(reported.as_hash(), &still_failed);
+    CHECK(still_failed);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
-
-    string model_name {};
-    REQUIRE(client->CallFunc<string, ptr<CritterView>>(get_client_func_name("ClientServerIntegrationClient::UnitTestReadCritterModelName"), critter, model_name));
-    CHECK(model_name == "integration_test_lazy_hash");
+    ignore_unused(critter, get_client_func_name);
 }
 
 FO_END_NAMESPACE

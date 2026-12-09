@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-model-format-animation","locale":"ru","source_path":"Docs/en/reference/model-format/animation.md","source_sha256":"c0c90055df146cf245c99b2c25d48dc9680f0e86a3c07d82559e735600e771be"} -->
+<!-- docs-translation: {"document_id":"generated-model-format-animation","locale":"ru","source_path":"Docs/en/reference/model-format/animation.md","source_sha256":"b6f57bc5680bd0e1413bd3e1859d983ba932877a171b087d95995bd196cf1b75"} -->
 
 # Директивы анимации моделей
 
@@ -27,6 +27,8 @@ generated: true
 | <code>DisableAnimationInterpolation</code> | <code>DisableAnimationInterpolation</code> | Отключает keyframe interpolation model animation controller. | Registered controller выполняет sampling без interpolation. |
 | <code>DisableBackwardAnim</code> | <code>DisableBackwardAnim</code> | Выбирает контекст движения вперёд вместо движения назад. | Движение использует контекст движения вперёд, а SetMoveDir также выравнивает направление взгляда; идентификаторы анимаций выбирает проект. |
 | <code>RotationBone</code> | <code>RotationBone &lt;bone&gt;</code> | Выбирает проверенную torso/body rotation bone и включает movement overlay controller. | Look/move directions могут различаться; body и настроенные head bones получают directional rotation, пока movement/turn animations идут на overlay controller. |
+| <code>IkChain</code> | <code>IkChain &lt;name&gt; &lt;start-bone&gt; &lt;mid-bone&gt; &lt;end-bone&gt;</code> | Объявляет именованную двухкостную конечность модели: end bone спускается от mid bone, а mid bone — от start bone. | Когда модель посажена на seat, владелец которого объявил SeatIk для этого имени цепочки, конечность сгибается two-bone IK так, что начало end bone приходит в целевую кость; плоскость сгиба следует оценённой позе. Непосаженные модели объявление игнорируют. |
+| <code>SteerBone</code> | <code>SteerBone &lt;bone&gt; &lt;X&#124;Y&#124;Z&#124;-X&#124;-Y&#124;-Z&gt; &lt;max-degrees&gt;</code> | Поворачивает кость вокруг собственной оси на угол руления модели, ограниченный (0, 90] градусов; не больше шести костей на модель и никогда не rotation bone. | Угол руления следует за курсом, который модели ещё нужно довернуть до направления движения: быстро, пока поворот растёт, и медленно, пока он успокаивается; применяется поверх играющего клипа в пространстве сустава. |
 
 ## Отделение от 2D root motion
 

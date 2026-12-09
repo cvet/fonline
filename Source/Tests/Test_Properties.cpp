@@ -2795,6 +2795,46 @@ TEST_CASE("PropertiesOverlayDataStaysAlignedThroughRepack")
     }
 }
 
+TEST_CASE("NoDataBasePropertyStaysInTextAndLeavesDataBaseDocuments")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"NoDataBaseEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto position {registrar.RegisterProperty({"Common", "int32", "Position", "Persistent", "NoDataBase", "CoreProperty"})};
+    auto health {registrar.RegisterProperty({"Common", "int32", "Health", "Mutable", "Persistent", "NoSync"})};
+
+    CHECK(position->IsPersistent());
+    CHECK_FALSE(position->IsDataBaseStored());
+    CHECK_FALSE(position->IsTemporary());
+    CHECK(health->IsDataBaseStored());
+
+    Properties props {&registrar};
+    props.SetValue<int32_t>(position, 17);
+    props.SetValue<int32_t>(health, 5);
+
+    // The database document skips the property, while the text form that maps and the mapper use still carries it
+    auto doc {PropertiesSerializer::SaveToDocument(&props, nullptr, hashes, resolver)};
+    CHECK_FALSE(doc.Contains("Position"));
+    CHECK(doc.Contains("Health"));
+
+    auto text_data {props.SaveToText(nullptr)};
+    CHECK(text_data.contains("Position"));
+
+    Properties from_text {&registrar};
+    REQUIRE_NOTHROW(from_text.ApplyFromText(text_data));
+    CHECK(from_text.GetValue<int32_t>(position) == 17);
+
+    // A value left in an old document does not override the current state
+    auto stale {PropertiesSerializer::SaveToDocument(&props, nullptr, hashes, resolver)};
+    stale.Emplace("Position", AnyData::Value {int64_t {99}});
+    Properties loaded {&registrar};
+    REQUIRE(PropertiesSerializer::LoadFromDocument(&loaded, stale, hashes, resolver));
+    CHECK(loaded.GetValue<int32_t>(position) == 0);
+    CHECK(loaded.GetValue<int32_t>(health) == 5);
+
+    CHECK_THROWS_AS(registrar.RegisterProperty({"Common", "int32", "Orphan", "Mutable", "NoSync", "NoDataBase"}), VerificationException);
+}
+
 TEST_CASE("PropertiesSnapshotNeverTransmitsUnsyncedProperties")
 {
     hash_storage hashes {};

@@ -147,16 +147,15 @@ TEST_CASE("MapModelBoneAnchorMatchesThePoseSubmittedAfterBeforeSprites")
         client->GameTime.FrameAdvance(false);
         model->PoseSpriteFrame(true);
 
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback =
-                [&cr, &replacement_callbacks, &callback_source_name, replacement_name] {
-                    replacement_callbacks++;
-                    callback_source_name = cr->GetModelName();
-                    cr->SetModelName(replacement_name);
-                },
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        model->SetAnimationEventCallback([&cr, &replacement_callbacks, &callback_source_name, replacement_name, middle_event](hstring event_name, hstring event_bone) {
+            ignore_unused(event_bone);
+
+            if (event_name == middle_event) {
+                replacement_callbacks++;
+                callback_source_name = cr->GetModelName();
+                cr->SetModelName(replacement_name);
+            }
         });
 
         model->SetSpeed(10.0f);

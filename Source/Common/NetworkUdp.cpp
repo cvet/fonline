@@ -6,7 +6,7 @@
 FO_BEGIN_NAMESPACE
 
 constexpr uint32_t UDP_PACKET_MAGIC {0x31445055};
-constexpr uint16_t UDP_PACKET_VERSION {1};
+constexpr uint16_t UDP_PACKET_VERSION {2};
 constexpr size_t UDP_PACKET_HEADER_SIZE {sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint16_t)};
 
 static auto MakeRawPacket(UdpPacketType type, uint32_t session_id, uint32_t sequence, uint32_t ack_sequence, uint32_t ack_bits, uint32_t value, const_span<uint8_t> payload) -> vector<uint8_t>
@@ -281,9 +281,18 @@ auto UdpOrderedChannel::MakePacket(UdpPacketType type, uint32_t sequence, const_
     return MakeRawPacket(type, _sessionId, sequence, _nextIncomingSequence != 0 ? _nextIncomingSequence - 1 : 0U, _ackBits, value, payload);
 }
 
-auto MakeUdpConnectPacket(uint32_t client_salt) -> vector<uint8_t>
+auto MakeUdpConnectPacket(uint32_t client_salt, const_span<uint8_t> cookie) -> vector<uint8_t>
 {
-    return MakeRawPacket(UdpPacketType::Connect, 0, 0, 0, 0, client_salt, {});
+    FO_VERIFY_AND_THROW(cookie.empty() || cookie.size() == UDP_CONNECT_COOKIE_SIZE, "UDP connect cookie has an invalid size", cookie.size());
+
+    return MakeRawPacket(UdpPacketType::Connect, 0, 0, 0, 0, client_salt, cookie);
+}
+
+auto MakeUdpChallengePacket(uint32_t client_salt, const_span<uint8_t> cookie) -> vector<uint8_t>
+{
+    FO_VERIFY_AND_THROW(cookie.size() == UDP_CONNECT_COOKIE_SIZE, "UDP challenge cookie has an invalid size", cookie.size());
+
+    return MakeRawPacket(UdpPacketType::Challenge, 0, 0, 0, 0, client_salt, cookie);
 }
 
 auto MakeUdpAcceptPacket(uint32_t session_id, uint32_t client_salt) -> vector<uint8_t>
@@ -335,6 +344,7 @@ auto TryParseUdpPacket(const_span<uint8_t> data, UdpPacketInfo& packet) -> bool
     case static_cast<uint8_t>(UdpPacketType::Payload):
     case static_cast<uint8_t>(UdpPacketType::KeepAlive):
     case static_cast<uint8_t>(UdpPacketType::Disconnect):
+    case static_cast<uint8_t>(UdpPacketType::Challenge):
         break;
     default:
         return false;
@@ -346,9 +356,11 @@ auto TryParseUdpPacket(const_span<uint8_t> data, UdpPacketInfo& packet) -> bool
         return false;
     }
 
-    ignore_unused(reserved);
-
     if (pos + payload_size != data.size()) {
+        return false;
+    }
+
+    if ((flags & uint8_t {0xFE}) != 0 || reserved != 0) {
         return false;
     }
 
@@ -367,6 +379,18 @@ auto TryParseUdpPacket(const_span<uint8_t> data, UdpPacketInfo& packet) -> bool
         FO_STRONG_ASSERT(pos < data.size(), "UDP buffer offset is past the end of the data");
         auto payload_begin {make_ptr(data.data() + pos)};
         packet.Payload = {payload_begin.get(), payload_size};
+    }
+
+    if (packet.Type == UdpPacketType::Connect) {
+        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 && (packet.Payload.empty() || packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE);
+    }
+
+    if (packet.Type == UdpPacketType::Challenge) {
+        return packet.SessionId == 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 && packet.Payload.size() == UDP_CONNECT_COOKIE_SIZE;
+    }
+
+    if (packet.Type == UdpPacketType::Accept) {
+        return packet.SessionId != 0 && packet.Sequence == 0 && packet.AckSequence == 0 && packet.AckBits == 0 && packet.Payload.empty();
     }
 
     return true;

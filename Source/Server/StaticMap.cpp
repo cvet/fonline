@@ -237,27 +237,12 @@ void StaticMap::ApplyItemToField(ptr<StaticItem> item, ptr<Field> field)
 
 void StaticMap::ForEachItemHex(ptr<const StaticItem> item, const function<void(mpos)>& callback) const
 {
-    mpos hex {item->GetHex()};
-    callback(hex);
+    callback(item->GetHex());
 
-    if (item->IsNonEmptyMultihexLines()) {
-        GeometryHelper::ForEachMultihexLines(item->GetMultihexLines(), hex, _mapSize, [&](mpos multihex) {
-            if (multihex != hex) {
-                callback(multihex);
-            }
-        });
-    }
-
-    if (item->IsNonEmptyMultihexMesh()) {
-        for (mpos multihex : item->GetMultihexMesh()) {
-            if (multihex != hex && _mapSize.is_valid_pos(multihex)) {
-                callback(multihex);
-
-                // A mesh hex carries the lines too, so an item drawn as a mesh still blocks along them
-                if (item->IsNonEmptyMultihexLines()) {
-                    GeometryHelper::ForEachMultihexLines(item->GetMultihexLines(), multihex, _mapSize, [&](mpos line_hex) { callback(line_hex); });
-                }
-            }
+    // The loader stores the footprint hexes on the item, because the static map knows no engine metadata
+    if (auto multihex_entries {item->GetMultihexEntries()}) {
+        for (mpos multihex : *multihex_entries) {
+            callback(multihex);
         }
     }
 }

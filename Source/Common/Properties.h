@@ -168,6 +168,7 @@ public:
     [[nodiscard]] auto IsVirtual() const noexcept -> bool { return _isVirtual; }
     [[nodiscard]] auto IsMutable() const noexcept -> bool { return _isMutable; }
     [[nodiscard]] auto IsPersistent() const noexcept -> bool { return _isPersistent; }
+    [[nodiscard]] auto IsDataBaseStored() const noexcept -> bool { return _isPersistent && !_isNoDataBase; }
     [[nodiscard]] auto IsHistorical() const noexcept -> bool { return _isHistorical; }
     [[nodiscard]] auto IsNullGetterForProto() const noexcept -> bool { return _isNullGetterForProto; }
     [[nodiscard]] auto IsNullable() const noexcept -> bool { return _isNullable; }
@@ -239,6 +240,7 @@ private:
     bool _isVirtual {};
     bool _isMutable {};
     bool _isPersistent {};
+    bool _isNoDataBase {};
     bool _isSynced {};
     bool _isOwnerSync {};
     bool _isPublicSync {};

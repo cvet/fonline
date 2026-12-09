@@ -4,6 +4,7 @@
 #include "TextBaker.h"
 
 #include "ConfigFile.h"
+#include "ResourceDefaults.h"
 #include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
@@ -24,7 +25,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fotxt")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourceExtensions::Fotxt)) {
         return;
     }
 
@@ -38,7 +39,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 
@@ -47,7 +48,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         const auto& text_pack_name {name_pair[0]};
         const auto& lang_name {name_pair[1]};
 
-        if (_context->HasBakeChecker() && !_context->CheckOutput(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), text_pack_name, lang_name), file_header.GetWriteTime())) {
+        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), file_header.GetWriteTime())) {
             continue;
         }
 
@@ -60,7 +61,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 
@@ -149,7 +150,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     // Save parsed packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
         }
     }
 }

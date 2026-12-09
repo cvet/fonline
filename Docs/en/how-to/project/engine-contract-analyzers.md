@@ -48,7 +48,7 @@ Rule categories are `Dispatch` (`FOENTRY`), `Verification` (`FOVERIFY`) and `Lif
 
 ### Entry points: FOENTRY001 and FOENTRY002
 
-Dispatched attributes are `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[AnimCallback]`, `[ScriptFuncRegistrar]` and every attribute whose class carries `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, the three remote-call markers, `[ItemInit]`, `[ItemTrigger]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` and `[LocationInit]`. A direct call skips the context the dispatcher prepares and voids the entry point's `[RequiresCover]` declaration, which `FOSYNC003` relies on. Subscribing the method group remains the registration route and is not reported.
+Dispatched attributes are `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[ScriptFuncRegistrar]` and every attribute whose class carries `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, the three remote-call markers, `[ItemInit]`, `[ItemTrigger]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` and `[LocationInit]`. A direct call skips the context the dispatcher prepares and voids the entry point's `[RequiresCover]` declaration, which `FOSYNC003` relies on. Subscribing the method group remains the registration route and is not reported.
 
 Registered attributes are `[CallableByName]`, `[CallableFromNative]`, `[CallableByEngine]`, `[PropertyMigrator]` and `[ProtoMigrator]`. An ordinary C# call of such a method is legal; only its access is checked.
 

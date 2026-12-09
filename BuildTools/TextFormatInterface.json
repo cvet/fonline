@@ -10,7 +10,8 @@
       ".fotxt file naming, brace-field syntax, multiline values, structured keys, and duplicate variants",
       "BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names",
       "$Text prototype fields, inheritance, output-pack routing, escape decoding, and validation",
-      "client and server script lookup surfaces, language switching, and inline renderer color tags"
+      "client and server script lookup surfaces, language switching, and inline renderer color tags",
+      "server text collections baked for the server alone and their per-connection delivery to clients"
     ],
     "excluded": [
       "project language priorities, translation ownership, terminology, and release-readiness policy",
@@ -36,7 +37,8 @@
     "tests": [
       "Source/Tests/Test_TextPack.cpp",
       "Source/Tests/Test_TextBaker.cpp",
-      "Source/Tests/Test_ProtoTextBaker.cpp"
+      "Source/Tests/Test_ProtoTextBaker.cpp",
+      "Source/Tests/Test_OutboundHashes.cpp"
     ]
   },
   "outputs": {
@@ -166,7 +168,7 @@
             "void TextPack::AppendBinaryData",
             "_strData.capacity() * 2",
             "auto TextPack::LoadFromBinaryData(const_span<uint8_t> data, string_view collection) -> bool",
-            "void TextPack::LoadFromResources(FileSystem& resources, string_view language)"
+            "void TextPack::LoadFromResources(FileSystem& resources, string_view language, string_view extension)"
           ]
         },
         {
@@ -362,14 +364,34 @@
     {
       "id": "text-format.language.binary-name",
       "name": "Baked filename",
-      "requirement": "Raw and prototype text bakers emit <ResourcePack>.<TextPack>.<Language>.fotxt-bin.",
-      "rationale": "TextPack::LoadFromResources later requires exactly those three basename segments.",
+      "requirement": "Raw and prototype text bakers name every output through BakingContext::GetTextOutputName: <ResourcePack>.<TextPack>.<Language>.fotxt-bin, or the fotxt-bin-server extension for a pack listed in Baking.ServerTextCollections.",
+      "rationale": "TextPack::LoadFromResources later requires exactly those three basename segments and loads one extension; the -server suffix keeps server text collections out of client and mapper packages.",
       "stability": "experimental",
       "source": [
         {
+          "path": "Source/Tools/BakingContext.cpp",
+          "anchors": [
+            "auto BakingContext::GetTextOutputName(string_view collection, string_view language) const -> string",
+            "server_only ? ResourceExtensions::FotxtBinServer : ResourceExtensions::FotxtBin"
+          ]
+        },
+        {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "_context->WriteData(strex(\"{}.{}.{}.fotxt-bin\", _context->GetPackName(), pack_name, lang_name)"
+            "_context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());"
+          ]
+        },
+        {
+          "path": "Source/Tools/ProtoTextBaker.cpp",
+          "anchors": [
+            "_context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());"
+          ]
+        },
+        {
+          "path": "Source/Common/ResourceDefaults.h",
+          "anchors": [
+            "inline constexpr string FotxtBin {\"fotxt-bin\"};",
+            "inline constexpr string FotxtBinServer {\"fotxt-bin-server\"};"
           ]
         },
         {
@@ -550,7 +572,7 @@
       "name": "Game.GetText current language",
       "signature": "string Game.GetText(TextPackKey textKey)",
       "sides": ["client", "mapper"],
-      "behavior": "Returns a uniformly random variant from the current client language; a single variant is returned directly.",
+      "behavior": "Returns a uniformly random variant from the current client language; a single variant is returned directly. A key the baked current-language packs lack resolves from the server-delivered entries.",
       "missing_behavior": "A missing key returns an empty string.",
       "stability": "experimental",
       "source": [
@@ -558,7 +580,7 @@
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
           "anchors": [
             "FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey textKey)",
-            "client->GetCurLang().GetText(textKey)"
+            "client->GetCurLangPack(textKey).GetText(textKey)"
           ]
         }
       ]
@@ -568,7 +590,7 @@
       "name": "Game.GetText indexed current language",
       "signature": "string Game.GetText(TextPackKey textKey, int32 textIndex)",
       "sides": ["client", "mapper"],
-      "behavior": "Returns the zero-based variant selected by textIndex from the current client language.",
+      "behavior": "Returns the zero-based variant selected by textIndex from the current client language, or from the server-delivered entries for a key the baked packs lack.",
       "missing_behavior": "A missing key or out-of-range index returns an empty string; a negative index throws.",
       "stability": "experimental",
       "source": [
@@ -577,7 +599,7 @@
           "anchors": [
             "FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey textKey, int32_t textIndex)",
             "Text index arg must not be negative",
-            "client->GetCurLang().GetText(textKey, numeric_cast<size_t>(textIndex))"
+            "client->GetCurLangPack(textKey).GetText(textKey, numeric_cast<size_t>(textIndex))"
           ]
         }
       ]
@@ -587,14 +609,15 @@
       "name": "Game.GetText explicit language",
       "signature": "string Game.GetText(string langName, TextPackKey textKey)",
       "sides": ["client", "mapper"],
-      "behavior": "An empty langName or the current language uses the current pack; another langName loads/caches that pack. Selection is uniformly random among its variants.",
+      "behavior": "An empty langName or the current language uses the current pack and the server-delivered entries; another langName loads/caches that pack, without delivered entries. Selection is uniformly random among its variants.",
       "missing_behavior": "An absent or unsupported non-empty language has no automatic fallback and therefore yields an empty string for the key.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
           "anchors": [
-            "FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, string_view langName, TextPackKey textKey)"
+            "FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, string_view langName, TextPackKey textKey)",
+            "return string(client->GetCurLangPack(textKey).GetText(textKey));"
           ]
         },
         {
@@ -613,14 +636,15 @@
       "name": "Game.GetTextCount",
       "signature": "int32 Game.GetTextCount(TextPackKey textKey)",
       "sides": ["server", "client", "mapper"],
-      "behavior": "Returns the number of variants stored under the complete key.",
+      "behavior": "Returns the number of variants stored under the complete key; on the client, a key the baked packs lack counts the server-delivered entry.",
       "missing_behavior": "Returns zero when the key is absent.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
           "anchors": [
-            "FO_SCRIPT_API int32_t Client_Game_GetTextCount"
+            "FO_SCRIPT_API int32_t Client_Game_GetTextCount",
+            "client->GetCurLangPack(textKey).GetTextCount(textKey)"
           ]
         },
         {
@@ -636,14 +660,15 @@
       "name": "Game.IsTextPresent",
       "signature": "bool Game.IsTextPresent(TextPackKey textKey)",
       "sides": ["server", "client", "mapper"],
-      "behavior": "Reports whether at least one variant exists under the complete key.",
+      "behavior": "Reports whether at least one variant exists under the complete key; on the client, in the baked packs or the server-delivered entries.",
       "missing_behavior": "Returns false when the key is absent.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
           "anchors": [
-            "FO_SCRIPT_API bool Client_Game_IsTextPresent"
+            "FO_SCRIPT_API bool Client_Game_IsTextPresent",
+            "client->GetCurLangPack(textKey).IsTextPresent(textKey)"
           ]
         },
         {
@@ -659,7 +684,7 @@
       "name": "Game.ChangeLanguage",
       "signature": "void Game.ChangeLanguage(string langName)",
       "sides": ["client", "mapper"],
-      "behavior": "Loads langName into the current client pack and updates the engine-owned current-language state without mutating the configured Client.Language setting.",
+      "behavior": "Loads langName into the current client pack and updates the engine-owned current-language state without mutating the configured Client.Language setting. While connected, the client reports the language a frame ends in to the server, which re-sends every delivered entry in it.",
       "missing_behavior": "The Engine does not validate the identifier, apply another fallback, or invoke a project GUI refresh callback.",
       "stability": "experimental",
       "source": [
@@ -673,7 +698,9 @@
           "path": "Source/Client/Client.cpp",
           "anchors": [
             "void ClientEngine::ChangeLanguage(string_view lang_name)",
-            "SetCurLangName(lang_name);"
+            "SetCurLangName(lang_name);",
+            "GetCurLangName() != _reportedLangName",
+            "void ClientEngine::Net_SendLanguage()"
           ]
         }
       ]
@@ -683,14 +710,15 @@
       "name": "Server text boundary",
       "signature": "server: IsTextPresent and GetTextCount only",
       "sides": ["server"],
-      "behavior": "The server loads one pack from the configured Client.Language startup value and exposes presence and count queries.",
+      "behavior": "The server loads one pack from the configured Client.Language startup value, merged with that language's server text collections, and exposes presence and count queries.",
       "missing_behavior": "There is no server script Game.GetText overload in the Engine API.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Server/Server.cpp",
           "anchors": [
-            "_defaultLang.LoadFromResources(Resources, Settings->Client.Language);"
+            "_defaultLang.LoadFromResources(Resources, Settings->Client.Language);",
+            "_defaultLang.Merge(*default_texts);"
           ]
         },
         {
@@ -698,6 +726,42 @@
           "anchors": [
             "Server_Game_IsTextPresent",
             "Server_Game_GetTextCount"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "text-format.runtime.server-text-delivery",
+      "name": "Server text delivery",
+      "signature": "client event OnServerTextsReplaced()",
+      "sides": ["server", "client"],
+      "behavior": "The server loads the Baking.ServerTextCollections packs of every bake language and sends a connection each entry, once and in its reported language, in a NetMessage::TextList ahead of the first message whose remote-call arguments, synced properties or property updates carry its TextPackKey. The client reports its language with NetMessage::SendLanguage after the handshake and at the start of a frame that follows a ChangeLanguage to another language; the server answers with one replacing list, after which the client fires OnServerTextsReplaced. A connection gets ten changes a minute; a request over that waits for the next minute, and a later request replaces the waiting one.",
+      "missing_behavior": "A key the server never sent typed, another language's pack and the mapper see no delivered entries; an entry without text in the connection language arrives empty; delivered entries are cleared on disconnect.",
+      "stability": "experimental",
+      "source": [
+        {
+          "path": "Source/Server/Server.cpp",
+          "anchors": [
+            "texts->LoadFromResources(Resources, lang_name, ResourceExtensions::FotxtBinServer);",
+            "void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)",
+            "void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)"
+          ]
+        },
+        {
+          "path": "Source/Common/NetBuffer.cpp",
+          "anchors": [
+            "void NetOutBuffer::NoteText(TextPackKey key)",
+            "void NetOutBuffer::ChangeTexts(shared_ptr<const TextPack> texts)",
+            "auto ReadTextList(NetInBuffer& in_buf, const hash_resolver& hashes, TextPack& texts) -> bool"
+          ]
+        },
+        {
+          "path": "Source/Client/Client.cpp",
+          "anchors": [
+            "void ClientEngine::Net_SendLanguage()",
+            "void ClientEngine::Net_OnTextList()",
+            "OnServerTextsReplaced.Fire();",
+            "auto ClientEngine::GetCurLangPack(TextPackKey key) const -> const TextPack&"
           ]
         }
       ]
