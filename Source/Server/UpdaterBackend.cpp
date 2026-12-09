@@ -265,7 +265,10 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
     if (!output_queued) {
         logging::write(logging::type::warning, "Update output queue limit exceeded, client host '{}'", connection->GetHost());
         connection->HardDisconnect(DisconnectReason::UpdaterError);
+        return;
     }
+
+    connection->RegisterUpdateFileProgress(file_index, start_offset, update_portion, nanotime::now());
 }
 
 FO_END_NAMESPACE

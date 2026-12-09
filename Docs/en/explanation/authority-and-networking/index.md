@@ -257,10 +257,13 @@ escape between the accept callback and io-thread teardown. Repeated `Shutdown()`
 The server runtime bounds admission and lifetime before login:
 
 - `ServerNetwork.HandshakeTimeout` is an absolute deadline from transport creation through the secure and application handshakes. Incoming progress cannot refresh it;
-- `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). Handshake,
-  authentication remote calls, and update-file requests refresh progress; transport pings do not. This lets a
-  legitimate updater continue while preventing a peer from keeping an unauthenticated slot forever by only
-  answering pings;
+- `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). The handshake and
+  newly served update-file bytes count as progress, while successful authentication ends pre-login tracking;
+  repeated ranges, empty updater requests, remote calls (including failed authentication attempts), and transport
+  pings do not count. Served ranges are tracked per connection as a bounded set: past 1024 disjoint ranges a new
+  one absorbs the gap to its neighbour, so peer-chosen offsets cannot grow it. This lets a legitimate updater
+  continue while preventing messages that do not advance authentication or transfer state from retaining an
+  unauthenticated slot;
 - `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
 - `ServerNetwork.MaxPreLoginConnections` caps sessions before `ServerConnection`, RPC state, `Player`, and worker-job allocation. `MaxConnections` and `MaxPlayers` independently cap total connections and logged-in players;
 - `ServerNetwork.NewConnectionRatePerSec` caps accepts from one source in each one-second window. The source-state table also refuses new identities at its fixed capacity.
