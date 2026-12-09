@@ -216,10 +216,15 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestWriteChosenProperty"), write_result));
     CHECK(write_result == 0);
 
-    for (int32_t i {0}; i < 100; i++) {
+    int32_t client_property_mismatch {-1};
+
+    for (int32_t i {0}; i < 1000 && client_property_mismatch == -1; i++) {
         client->MainLoop();
+        REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetClientPropertyMismatch"), client_property_mismatch));
         std::this_thread::sleep_for(std::chrono::milliseconds {2});
     }
+
+    CHECK(client_property_mismatch == 0);
 
     // Drive the server-side world steps through the second remote call, so each one runs with proper cover
     for (int32_t step {0}; step < 6; step++) {

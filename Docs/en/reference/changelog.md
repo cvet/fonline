@@ -39,7 +39,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-1. Introduced in this version, after `2026.1.207-dev`. It affects every `///@ RemoteCall` declaration with `MaxBytes` or `MaxCollectionSize` after `)` and every `///@ RemoteCall Server` declaration with a string, ref-type or collection argument in AngelScript and Managed C# sources, native code that reads `RemoteCallDesc::MaxPayloadSize` / `MaxCollectionSize`, builds a `RemoteCallDesc` or calls `ValidateInboundRemoteCallData`, hand-written `RemoteCall` metadata records in tests, and consumers of the generated `project-remote-calls` JSON.
+1. Introduced in this version, after `2026.1.210-dev`. It affects every `///@ RemoteCall` declaration with `MaxBytes` or `MaxCollectionSize` after `)` and every `///@ RemoteCall Server` declaration with a string, ref-type or collection argument in AngelScript and Managed C# sources, native code that reads `RemoteCallDesc::MaxPayloadSize` / `MaxCollectionSize`, builds a `RemoteCallDesc` or calls `ValidateInboundRemoteCallData`, hand-written `RemoteCall` metadata records in tests, and consumers of the generated `project-remote-calls` JSON.
 2. Old meaning: `MaxBytes N` bounded the whole serialized body and `MaxCollectionSize N` the element count of every collection level of the call; `0` or omission meant no limit. New meaning: each limit bounds one node of one argument. Whole-argument `MaxBytes` keeps its unit (serialized bytes including length and count prefixes); `MaxCount` replaces `MaxCollectionSize` and bounds only the level it names, so the outer dictionary and its nested arrays take separate counts (`MaxCount`, `Value.MaxCount`); `Key.MaxBytes`, `Value.MaxBytes`, `Item.MaxBytes` and `Value.Item.MaxBytes` bound each key, value or item on its own. The wire encoding does not change. Omission still means unbounded for a `Client` call, but a `Server` call may no longer leave any level unbounded, a whole-argument `MaxBytes` no longer satisfies a collection of a `Server` call, and `0` is rejected in source. A call whose arguments all have a fixed size is now bounded by its exact size without any declaration. The call-level form and the shared count are removed because one budget let a short field borrow the allowance of a long one and left unclear whether a limit applied to a collection or to each of its elements.
 3. Detection: `grep -rnE '///@ RemoteCall .*(\) *(MaxBytes|MaxCollectionSize)|MaxCollectionSize)'` over every script source directory, including generated and test sources. A limit after `)` fails the bake with `Invalid RemoteCall codegen tag: unexpected tokens after ')', declare limits per argument as [MaxCount N, Item.MaxBytes N] before its type`; `MaxCollectionSize` fails with `unknown argument limit`; a limit on a node the type lacks or has of fixed size fails with `names no value of variable size or collection`. A `Server` call with an unbounded level fails with `Invalid RemoteCall codegen tag: a Server remote call needs MaxCount on every collection level and MaxBytes on every string or ref-type value` and names the call and the first such argument; list the candidates with `grep -rnE '///@ RemoteCall Server .*(string|any|\[\]|=>)'`. Native consumers fail to compile on the removed fields, and metadata baked by an older Engine fails with `Baked metadata file version does not match the engine, resources must be rebaked`. A project with no match and no native remote-call code is unaffected apart from the rebake.
 4. Transformation: delete the options after `)`. Rename `MaxCollectionSize` to `MaxCount` on each collection argument it was meant to bound; for a dictionary of arrays add `Value.MaxCount` for the nested arrays. Split the old `MaxBytes` budget between the arguments by each one's largest legitimate serialized size, and drop it when every argument has a fixed size. Give each string or ref-type value of a `Server` call its own `MaxBytes`: `[MaxBytes N]` on a string argument, `Item.MaxBytes` on the items of `string[]` or a ref-type array, `Key.MaxBytes` / `Value.MaxBytes` on dictionary keys and values, `Value.Item.MaxBytes` on the items of nested arrays; size a string by its UTF-8 bytes plus the 4-byte length prefix, not by a character count. For example `///@ RemoteCall Server Submit(int64 id, string[] lines) MaxBytes 65536 MaxCollectionSize 256` becomes `///@ RemoteCall Server Submit(int64 id, [MaxCount 256, Item.MaxBytes 4096, MaxBytes 65528] string[] lines)`, `///@ RemoteCall Server Ping(int32 id) MaxBytes 4` becomes `///@ RemoteCall Server Ping(int32 id)`, and an unbounded `///@ RemoteCall Server Say(string text)` becomes `///@ RemoteCall Server Say([MaxBytes 4096] string text)`. When a limit repeats a configured value, name the setting instead: `[MaxCount Batch.MaxEntries, Item.MaxBytes 4096] string[] lines`; it must be an integer engine setting or a `///@ Setting` whose target is `Common` or the receiving side. Native code: include `RemoteCall.h` instead of `RemoteCallWire.h` and call `RemoteCall::WriteSimple`, `RemoteCall::ReadSimple` and `RemoteCall::GetSimpleValueMinWireSize` instead of `WriteRemoteCallSimple`, `ReadRemoteCallSimple` and `GetRemoteCallSimpleValueMinWireSize`; replace `call.MaxPayloadSize` with `RemoteCall::GetMaxPayloadSize(call, settings)`, where an empty result means unbounded; read an argument's limits with `RemoteCall::ResolveArgLimits(call.ArgLimits[i], settings)`, whose `Arg.MaxBytes`, `Arg.MaxCount`, `Key.MaxBytes`, `Value.MaxBytes`, `Value.MaxCount` and `Item.MaxBytes` are `0` when unbounded; give every hand-built `RemoteCallDesc` exactly one `ArgLimits` entry per argument; pass the receiving side's settings as the new last argument of `ValidateInboundRemoteCallData`. Hand-written metadata records drop the `"Limits", "0", "0"` tail and add, after every argument's type, nullability and name, the limit count and its pairs, such as `"0"` or `"1", "MaxCount", "8"`. Tools that read the generated catalog read `arguments[].limits` keyed by selector instead of the call-level `limits`.
@@ -47,6 +47,46 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 6. Persisted data does not change; no data migration or `MigrationRule` is needed.
 7. The metadata layout changed and the compatibility marker is bumped, so server and client must come from the same Engine revision and the same bake and are deployed together. Call names, argument order, types, nullability and the argument wire encoding do not change. Rollback is the previous Engine with the previous declarations and bake.
 8. Acceptance: the old syntax and a `Server` call with an unbounded level fail the bake; a count, key, value, item, nested array or argument over its own limit is rejected with `ClientDataValidationException` and disconnects only its sender; a setting-backed limit follows the runtime configuration; a setting that does not hold a positive integer stops server and client startup.
+
+## 2026.1.210-dev - 2026-12-09
+
+### Fixed
+
+- The push validation of the previous step still stopped on two checks that run after the ones it had fixed. `Check formatting` found two files that `clang-format` rewrites (the `log_stale_update` lambda in `ServerEngine::Process_Property()` and a blank line in `Test_ModelAnimationPoseProcedural.cpp`), and `Validate documentation` ran `validate_project_interface.cmake`, which still expected 64 CMake options instead of the 65 that `FO_PERSISTENT_CRITTER_POSITION` brings. Both are corrected; the exception-safety baseline keeps its hashes because the audit ignores layout.
+
+### Migration
+
+- Only formatting and a build-tool test change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.209-dev - 2026-12-09
+
+### Changed
+
+- The `glob` dependency of `BuildTools/angelscript-debugger` is bumped (Dependabot #262). That update was merged as its own commit without a version step, so the master publication check (`master must increment minor by one`) failed on it; this step carries the increment.
+
+### Fixed
+
+- `Validate documentation` failed on the model-format test after the `Seat`, `SeatIk`, `IkChain` and `SteerBone` descriptions were added: it still pinned 33 token groups and 60 parser tokens. It now expects 37 and 64.
+- The native layout check rejected a three-line comment in `Source/Tests/Test_PathFinding.cpp`; it is shortened to the two-line limit.
+- The native safety audits stopped on the mounted-rider step: `exception-safety --require-classified` found 31 unclassified or changed bodies and the smart-pointer audit a `.get()` comparison of two wrappers in `ModelInstance::UnmountModel`. The baseline rows are re-derived for the mount, IK, steering and path-price functions, and the comparison uses the wrappers directly.
+- The smart-pointer audit rejected `ServerEngine::Process_Property()` after the property write authorization step: `target_cr = controlled_cr` read as a raw-pointer assignment to a `refcount_nptr` because `controlled_cr` was declared with `auto`. The local now spells out `refcount_nptr<Critter>`, and the exception-safety baseline row of `Process_Property` carries the new body hash at the same `Basic` level.
+- `test_docs_api.py` and `test_docs_description_translations.py` pinned the API symbol and generated-description counts (2690 explicit contract symbols, 5475 entries); the pre-login session limits of the previous step bring them to 2692 and 5477, and the CMake option of the persistent critter position step raises the description inventory to 5478 (88 CMake entries) and `test_docs_cmake.py` to 65 options.
+
+### Migration
+
+- Only unit tests, audit baselines and a developer-tool dependency change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.208-dev - 2026-12-09
+
+### Fixed
+
+- `Process_Property()` wrote a client property into a critter, item, map or location that the player job did not cover: the job holds only the player and its controlled critter, so a write to another critter, an item, the map or the location raced the worker that owned it. The handler now syncs the player with the target and the map and location the target belongs to, then rechecks the claimed relationship before it writes; a target that changed in between is a logged, ignored stale update.
+- A `MapItem` write accepted any item by id, including an item in a critter's inventory or one hidden from players, so a client that learned the id of another player's item could change its `ModifiableByAnyClient` properties. The item must now be a visible item on a map hex of its map.
+- The property metadata checks (disabled, virtual, not synced, not public sync, not client-writable) now run before the target is looked up, so a forbidden write is refused even when its target no longer exists.
+
+### Migration
+
+- Projects require no migration. A client that wrote `ModifiableByAnyClient` properties of map items through an inventory item id, or of hidden map items, now has those writes ignored and logged as stale updates.
 
 ## 2026.1.207-dev - 2026-12-08
 

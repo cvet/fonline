@@ -257,6 +257,67 @@ namespace ClientServerIntegrationServer
         return WorldSteps;
     }
 
+    int ClientPropertyMismatch = -1;
+
+    [[ServerRemoteCall]]
+    [[Async]]
+    void UnitTestCheckClientPropertyWrites(Player player)
+    {
+        int mismatch = 0;
+
+        Critter? controlled = player.GetControlledCritter();
+
+        if (controlled is null) {
+            ClientPropertyMismatch = 31;
+            return;
+        }
+
+        Critter cr = controlled;
+
+        if (player.UnitTestPlayerMark != 7) mismatch |= 1;
+        if (cr.UnitTestClientMark != 5) mismatch |= 2;
+
+        Item[] items = cr.GetItems();
+        bool itemFound = false;
+
+        for (uint i = 0; i < items.length(); i++) {
+            if (items[i].UnitTestItemMark == 6) itemFound = true;
+        }
+
+        if (!itemFound) mismatch |= 4;
+
+        Map? mapHandle = cr.GetMap();
+
+        if (mapHandle is null) {
+            ClientPropertyMismatch = mismatch | 24;
+            return;
+        }
+
+        Map map = mapHandle;
+        Game.Sync(cr, map);
+
+        if (map.UnitTestMapMark != 8) mismatch |= 8;
+
+        Location? locationHandle = map.GetLocation();
+
+        if (locationHandle is null) {
+            ClientPropertyMismatch = mismatch | 16;
+            return;
+        }
+
+        Location location = locationHandle;
+        Game.Sync(map, location);
+
+        if (location.UnitTestLocationMark != 9) mismatch |= 16;
+
+        ClientPropertyMismatch = mismatch;
+    }
+
+    int UnitTestGetClientPropertyMismatch()
+    {
+        return ClientPropertyMismatch;
+    }
+
     int EveryArgCalls = 0;
     int EveryArgMismatch = 0;
 
@@ -543,6 +604,9 @@ namespace ClientServerIntegrationClient
     int UnitTestWriteChosenProperty()
     {
         if (!HasChosen) return -1;
+        if (!HasCurMap) return -2;
+        if (!HasCurLocation) return -3;
+        if (!HasCurPlayer) return -4;
 
         // A ModifiableByClient property is the one thing a client may write straight into the world state,
         // and each entity kind takes its own send-value path on the way out
@@ -554,12 +618,12 @@ namespace ClientServerIntegrationClient
             ownItems[0].UnitTestItemMark = 6;
         }
 
-        if (HasCurPlayer) {
-            CurPlayer.UnitTestPlayerMark = 7;
-        }
+        CurPlayer.UnitTestPlayerMark = 7;
 
-        // Map and location writes are not driven here: the server applies an inbound property write on a
-        // worker that covers the player and its critter, not the map or location behind them
+        CurMap.UnitTestMapMark = 8;
+        CurLocation.UnitTestLocationMark = 9;
+        CurPlayer.ServerCall.UnitTestCheckClientPropertyWrites();
+
         return 0;
     }
 
@@ -1010,6 +1074,7 @@ namespace ClientServerIntegrationClient
                 {
                     {"UnitTestLogin", "ClientServerIntegrationServer.fos", "In"},
                     {"UnitTestWorldStep", "ClientServerIntegrationServer.fos", "In", "int32", "", "step", "0"},
+                    {"UnitTestCheckClientPropertyWrites", "ClientServerIntegrationServer.fos", "In"},
                     {"UnitTestClientPing", "ClientServerIntegrationServer.fos", "Out", "int32", "", "value", "0"},
                     // One call per direction carrying every wire-representable argument shape, so the
                     // marshalling walks each type's own branch on both sides
@@ -1075,6 +1140,7 @@ namespace ClientServerIntegrationClient
                 {
                     {"UnitTestLogin", "ClientServerIntegrationClient.fos", "Out"},
                     {"UnitTestWorldStep", "ClientServerIntegrationClient.fos", "Out", "int32", "", "step", "0"},
+                    {"UnitTestCheckClientPropertyWrites", "ClientServerIntegrationClient.fos", "Out"},
                     {"UnitTestClientPing", "ClientServerIntegrationClient.fos", "In", "int32", "", "value", "0"},
                     {"UnitTestEveryArgToServer", "ClientServerIntegrationClient.fos", "Out", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
                     {"UnitTestEveryArgToClient", "ClientServerIntegrationClient.fos", "In", "int8", "", "i8", "0", "int16", "", "i16", "0", "int32", "", "i32", "0", "int64", "", "i64", "0", "uint8", "", "u8", "0", "uint16", "", "u16", "0", "uint32", "", "u32", "0", "uint64", "", "u64", "0", "float32", "", "f32", "0", "float64", "", "f64", "0", "bool", "", "flag", "0", "string", "", "text", "0", "hstring", "", "hash", "0", "ident", "", "id", "0", "timespan", "", "span", "0", "ucolor", "", "color", "0", "mpos", "", "hex", "0", "ipos", "", "offset", "0", "int32 [ ]", "", "ints", "0", "string [ ]", "", "texts", "0", "hstring [ ]", "", "hashes", "0"},
