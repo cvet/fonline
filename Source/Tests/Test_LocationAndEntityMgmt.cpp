@@ -621,7 +621,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
 
         refcount_ptr<ServerEngine> server {LocationAndEntityMgmtTests::MakeServerEngine(settings)};
-        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server.as_ptr())};
+        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server)};
         INFO(startup_error);
         REQUIRE(startup_error.empty());
 
@@ -656,7 +656,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
             });
         })};
 
-        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server.as_ptr())};
+        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server)};
         INFO(startup_error);
         REQUIRE(startup_error.empty());
 
@@ -1099,7 +1099,7 @@ TEST_CASE("EntityManagerLoadDocumentDiagnostics")
         CHECK(loc->GetMapsCount() == 0);
         CHECK(loc->GetMapIds().empty());
 
-        server->MapMngr.DestroyLocation(loc.as_ptr());
+        server->MapMngr.DestroyLocation(loc);
     }
 
     ignore_unused(maps_collection, items_collection);

@@ -647,7 +647,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     for (const auto& input_dir : res_pack.InputDirs) {
         auto it {input_dirs.find(input_dir)};
         FO_VERIFY_AND_THROW(it != input_dirs.end(), "Resource pack input dir was not mounted before the prepare pass", res_pack.Name, input_dir);
-        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second.as_ptr()));
+        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
     }
     for (const auto& input_file : res_pack.InputFiles) {
         string dir {strex(input_file).extract_dir().str()};

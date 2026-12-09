@@ -483,7 +483,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         REQUIRE(static_cast<bool>(map));
 
         auto spectator {MakeSpectatorPlayer(server)};
-        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator};
         ctx->SyncEntities(full_cover);
         spectator->SetViewMap(map, mpos {10, 10});
 
@@ -505,7 +505,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         auto covered_map {covered_loc->GetMapByIndex(0)};
         REQUIRE(static_cast<bool>(covered_map));
 
-        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator};
         ctx->SyncEntities(covered_cover);
         spectator->SetViewMap(covered_map, mpos {10, 10});
         REQUIRE(covered_map->GetSpectatorPlayersForSend().size() == 1);

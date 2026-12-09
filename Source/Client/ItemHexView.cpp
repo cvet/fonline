@@ -50,7 +50,7 @@ void ItemHexView::RefreshDrawEffect()
     hstring sprite_effect {GetSpriteEffect()};
 
     // The map sprites borrow the override slot, so a changed effect reaches them without rebuilding the sprite
-    SetDrawEffectOverride(sprite_effect ? nptr<RenderEffect> {_engine->EffectMngr.ResolveEffect(GetDrawEffect().as_ptr(), sprite_effect.as_str())} : nptr<RenderEffect> {});
+    SetDrawEffectOverride(sprite_effect ? nptr<RenderEffect> {_engine->EffectMngr.ResolveEffect(GetDrawEffect(), sprite_effect.as_str())} : nptr<RenderEffect> {});
 }
 
 void ItemHexView::SetupSprite(ptr<MapSprite> mspr)

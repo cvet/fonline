@@ -5982,7 +5982,7 @@ auto ServerEngine::CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) cons
         if (auto custom {current.dyn_cast<const CustomEntity>()}; custom) {
             ptr<const Entity> holder {this};
             if (parent) {
-                holder = parent.as_ptr();
+                holder = parent;
             }
             auto entry {GetEntityType(holder->GetTypeName()).HolderEntries.find(custom->GetCustomHolderEntry())};
             if (entry == GetEntityType(holder->GetTypeName()).HolderEntries.end() || !entry->second.Persistent) {

@@ -65,8 +65,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
             REQUIRE(sprites.size() == 2);
 
-            ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-            ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+            ptr<const MapSprite> drawn_first {sprites[0]};
+            ptr<const MapSprite> drawn_second {sprites[1]};
 
             CHECK(drawn_first == ptr<const MapSprite>(wall));
             CHECK(drawn_second == ptr<const MapSprite>(vent));
@@ -84,8 +84,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
         REQUIRE(sprites.size() == 2);
 
-        ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-        ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+        ptr<const MapSprite> drawn_first {sprites[0]};
+        ptr<const MapSprite> drawn_second {sprites[1]};
 
         CHECK(drawn_first == ptr<const MapSprite>(first));
         CHECK(drawn_second == ptr<const MapSprite>(second));

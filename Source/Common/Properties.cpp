@@ -1036,7 +1036,7 @@ void Properties::RestoreAllData(const vector<uint8_t>& all_data)
             FO_VERIFY_AND_THROW(prop, "Serialized overlay property index does not resolve to a registered property", _registrar->GetTypeName(), prop_index, _registrar->_registeredProperties.size());
             auto data_size {reader.read<uint32_t>()};
             const_span<uint8_t> data {reader.read_bytes(data_size)};
-            VerifyRestoredPropertyData(prop.as_ptr(), data_size);
+            VerifyRestoredPropertyData(prop, data_size);
             SetRawData(prop, data);
         }
     }
@@ -1206,7 +1206,7 @@ void Properties::RestoreData(const vector<nptr<const uint8_t>>& all_data, const 
             FO_VERIFY_AND_THROW(prop, "Serialized separate property index does not resolve to a registered property", _registrar->GetTypeName(), prop_index, i, property_data_count);
             auto data_size {separate_sizes[1 + i]};
             auto data {separate_data[1 + i]};
-            VerifyRestoredPropertyData(prop.as_ptr(), data_size);
+            VerifyRestoredPropertyData(prop, data_size);
             SetRawData(prop, read_raw_data_span(data, data_size));
         }
     }};
@@ -1372,7 +1372,7 @@ void Properties::ApplyFromText(const map<string_view, string_view>& key_values)
         }
 
         try {
-            bool first_seen {seen_properties.emplace(prop.as_ptr()).second};
+            bool first_seen {seen_properties.emplace(prop).second};
             FO_VERIFY_AND_THROW(first_seen, "Duplicate persisted property", key);
             ApplyPropertyFromText(prop, value);
         }

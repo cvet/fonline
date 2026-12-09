@@ -223,7 +223,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     auto append_cuts {[this](ModelAnimationData& data, BakedModelDescriptionLink& link) {
         for (ModelCutVolumeData& volume : link.CutVolumes) {
             auto volume_holder {safe_alloc::make_unique<ModelCutVolumeData>(std::move(volume))};
-            data.CutVolumes.emplace_back(volume_holder.as_ptr());
+            data.CutVolumes.emplace_back(volume_holder);
             _cutVolumes.emplace_back(std::move(volume_holder));
         }
 
@@ -235,8 +235,8 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
             auto sever_holder {safe_alloc::make_unique<ModelSeverData>()};
             sever_holder->Layers = raw_sever.Layers;
             sever_holder->Bone = bone_name;
-            CollectModelSubtreeBoneNames(bone.as_ptr(), sever_holder->SubtreeBones);
-            data.Severs.emplace_back(sever_holder.as_ptr());
+            CollectModelSubtreeBoneNames(bone, sever_holder->SubtreeBones);
+            data.Severs.emplace_back(sever_holder);
             _severs.emplace_back(std::move(sever_holder));
         }
     }};
@@ -454,7 +454,7 @@ void ModelInformation::IndexPoseJointLookups()
         }
 
         FO_VERIFY_AND_THROW(source_bone->Name == _poseJointRuntimeNames[joint_index], "Physical model bone runtime name differs from canonical pose lookup metadata", _fileName, joint_index, source_bone->Name, _poseJointRuntimeNames[joint_index]);
-        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone.as_ptr(), numeric_cast<uint32_t>(joint_index))};
+        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone, numeric_cast<uint32_t>(joint_index))};
         ignore_unused(it);
         FO_VERIFY_AND_THROW(inserted, "Model pose contains the same physical bone more than once", _fileName, source_bone->Name, joint_index);
     }

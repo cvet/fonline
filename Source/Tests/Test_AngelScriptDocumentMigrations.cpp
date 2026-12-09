@@ -389,7 +389,7 @@ TEST_CASE("AngelScriptDocumentMigrations", "[angelscript][migration]")
         auto document {MakeGameDocument(1)};
         AnyData::Document updates {};
 
-        CHECK(PropertiesSerializer::MigrateDocument(game_registrar.as_ptr(), document, &updates));
+        CHECK(PropertiesSerializer::MigrateDocument(game_registrar, document, &updates));
         CHECK(document["MigrationFirst"].AsString() == "new-first");
         CHECK(document["MigrationSecond"].AsString() == "new-second");
         CHECK(document["MigrationNote"].AsString() == "new-note");
@@ -408,14 +408,14 @@ TEST_CASE("AngelScriptDocumentMigrations", "[angelscript][migration]")
 
         AnyData::Document repeated_updates {};
 
-        CHECK_FALSE(PropertiesSerializer::MigrateDocument(game_registrar.as_ptr(), document, &repeated_updates));
+        CHECK_FALSE(PropertiesSerializer::MigrateDocument(game_registrar, document, &repeated_updates));
         CHECK(repeated_updates.Empty());
     }
     SECTION("FalseRetainsDifferentDomain")
     {
         auto document {MakeGameDocument(0)};
 
-        CHECK(PropertiesSerializer::MigrateDocument(game_registrar.as_ptr(), document));
+        CHECK(PropertiesSerializer::MigrateDocument(game_registrar, document));
         CHECK(document["MigrationFirst"].AsString() == "old-first");
         CHECK(document["MigrationVariant"].AsString() == "old-variant");
     }
@@ -426,7 +426,7 @@ TEST_CASE("AngelScriptDocumentMigrations", "[angelscript][migration]")
             string original {AnyData::ValueToString(AnyData::Value {document.Copy()})};
             AnyData::Document updates {};
 
-            CHECK_THROWS(PropertiesSerializer::MigrateDocument(game_registrar.as_ptr(), document, &updates));
+            CHECK_THROWS(PropertiesSerializer::MigrateDocument(game_registrar, document, &updates));
             CHECK(AnyData::ValueToString(AnyData::Value {document.Copy()}) == original);
             CHECK(updates.Empty());
         }
@@ -443,7 +443,7 @@ TEST_CASE("AngelScriptDocumentMigrations", "[angelscript][migration]")
 
         CHECK(result.as_str() == "Current");
         AnyData::Document updates {};
-        CHECK(PropertiesSerializer::MigrateDocument(server->GetPropertyRegistrar(item).as_ptr(), document, &updates, AnyData::Value {string {result.as_str()}}));
+        CHECK(PropertiesSerializer::MigrateDocument(server->GetPropertyRegistrar(item), document, &updates, AnyData::Value {string {result.as_str()}}));
         CHECK(document["_Proto"].AsString() == "Current");
         CHECK(document["MigrationIdentity"].AsString() == "new-item");
         CHECK(updates.Size() == 2);
@@ -452,7 +452,7 @@ TEST_CASE("AngelScriptDocumentMigrations", "[angelscript][migration]")
         defaults.Emplace("_Proto", string {"Current"});
         defaults.Emplace("MigrationIdentity", string {"old-item"});
 
-        CHECK(PropertiesSerializer::MigrateDocument(server->GetPropertyRegistrar(item).as_ptr(), defaults));
+        CHECK(PropertiesSerializer::MigrateDocument(server->GetPropertyRegistrar(item), defaults));
         CHECK(defaults["MigrationIdentity"].AsString() == "prototype-default");
 
         document.Assign("_Proto", AnyData::Value {string {"Legacy"}});
