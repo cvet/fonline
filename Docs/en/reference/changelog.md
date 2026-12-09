@@ -12,6 +12,15 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- CMake option `FO_PERSISTENT_CRITTER_POSITION` (default `ON`). With `OFF` the server does not store critter `Hex`, `HexOffset`, `Elevation` and `Dir` in the database and ignores previously stored values on load, so critter movement no longer writes a database update on every step. The properties keep `Persistent`, so text and map loading is unchanged.
+- Property flag `NoDataBase`: a `Persistent` property that database documents and post-setter writes skip while text and maps still carry it (`Property::IsDataBaseStored`). The `///@ ExportProperty` tag flag `CritterPosition` resolves to it from the `FO_PERSISTENT_CRITTER_POSITION` define at codegen.
+
+### Migration
+
+- No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
+
 ## Current - 2026-12-08
 
 ### Changed

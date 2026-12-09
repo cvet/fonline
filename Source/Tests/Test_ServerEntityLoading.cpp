@@ -6,6 +6,7 @@
 #include "catch_amalgamated.hpp"
 
 #include "EntitySync.h"
+#include "PropertiesSerializer.h"
 #include "Server.h"
 #include "Test_BakerHelpers.h"
 
@@ -820,6 +821,54 @@ TEST_CASE("ServerUnloadLoadKeepsPersistentNpcAndItemRecordsUntilDestroy", "[serv
     CHECK_FALSE(server->EntityMngr.GetItem(item_id));
     CHECK_FALSE(server->DbStorage.Valid(critters_collection, cr_id));
     CHECK_FALSE(server->DbStorage.Valid(items_collection, item_id));
+}
+
+// The build option decides whether movement writes the critter position to the database and whether a load restores it
+TEST_CASE("ServerCritterPositionStorageFollowsBuildOption", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    constexpr bool position_stored {FO_PERSISTENT_CRITTER_POSITION != 0};
+    hstring critters_collection {server->Hashes.to_hashed_string("Critters")};
+    ptr<const Property> hex_offset_prop {server->GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME)->GetPropertyByIndexUnsafe(Critter::HexOffset_RegIndex)};
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, false)};
+    cr->SetHex(mpos {5, 7});
+    cr->SetElevation(int16_t {9});
+    cr->SetDir(mdir {3});
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    ident_t cr_id {cr->GetId()};
+    auto inserted_doc {server->DbStorage.Get(critters_collection, cr_id)};
+    CHECK(inserted_doc.Contains("Hex") == position_stored);
+    CHECK(inserted_doc.Contains("Elevation") == position_stored);
+    CHECK(inserted_doc.Contains("Dir") == position_stored);
+
+    size_t requests_before {server->DbStorage.GetDbRequestsTotal()};
+    cr->SetHexOffset(ipos16 {4, -2});
+    server->DbStorage.WaitCommitChanges();
+    size_t requests_after {server->DbStorage.GetDbRequestsTotal()};
+
+    CHECK((requests_after != requests_before) == position_stored);
+    CHECK(server->DbStorage.Get(critters_collection, cr_id).Contains("HexOffset") == position_stored);
+
+    // A value left in the record by a build that stored the position is stale and must not come back on load
+    if constexpr (!position_stored) {
+        server->DbStorage.Update(critters_collection, cr_id, "HexOffset", PropertiesSerializer::SavePropertyToValue(cr->GetProperties(), hex_offset_prop, server->Hashes, *server));
+        server->DbStorage.WaitCommitChanges();
+    }
+
+    server->UnloadCritter(cr);
+    server->DbStorage.WaitCommitChanges();
+
+    ptr<Critter> loaded {server->LoadCritter(cr_id, false)};
+    CHECK(loaded->GetHexOffset() == (position_stored ? ipos16 {4, -2} : ipos16 {}));
+    CHECK(loaded->GetHex() == (position_stored ? mpos {5, 7} : mpos {}));
+    CHECK(loaded->GetElevation() == (position_stored ? int16_t {9} : int16_t {}));
+
+    server->CrMngr.DestroyCritter(loaded);
+    server->DbStorage.WaitCommitChanges();
 }
 
 TEST_CASE("ServerFailedNpcLoadKeepsRecoverableRecords", "[server][entity][database]")

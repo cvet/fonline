@@ -287,7 +287,7 @@ TEST_CASE("LoadUnloadCritter")
 
         auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
         CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == mpos {20, 21});
+        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 21} : mpos {}));
         CHECK(loaded->GetCritter(cr_id) == loaded_cr);
 
         auto loaded_item {server->EntityMngr.GetItem(item_id)};
@@ -379,7 +379,7 @@ TEST_CASE("LoadUnloadCritter")
 
         auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
         CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == mpos {0, 199});
+        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {0, 199} : mpos {}));
         CHECK(loaded->GetCritter(cr_id) == loaded_cr);
 
         auto loaded_item {server->EntityMngr.GetItem(item_id)};

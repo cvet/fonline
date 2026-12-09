@@ -506,7 +506,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
             if (prop->IsDisabled()) {
                 continue;
             }
-            if (!prop->IsPersistent()) {
+            if (!prop->IsDataBaseStored()) {
                 continue;
             }
             if (prop == sync_time_prop) {

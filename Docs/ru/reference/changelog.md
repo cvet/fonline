@@ -7,10 +7,19 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"28bcc40a2c020aa4bef09fe571ab80b4b4614fd7657018615bf796c7a91a2745"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"642d8b013177948cd115f51f632b7270e2f5fb3ac4064742d68dbbf229a9582d"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+### Добавлено
+
+- CMake-опция `FO_PERSISTENT_CRITTER_POSITION` (по умолчанию `ON`). При `OFF` сервер не хранит `Hex`, `HexOffset`, `Elevation` и `Dir` существа в базе данных и игнорирует ранее сохранённые значения при загрузке, поэтому движение существа больше не пишет обновление в базу на каждом шаге. Свойства остаются `Persistent`, поэтому загрузка текста и карт не меняется.
+- Флаг свойства `NoDataBase`: `Persistent`-свойство, которое документы базы данных и запись post-setter пропускают, а текст и карты по-прежнему его содержат (`Property::IsDataBaseStored`). Флаг тега `///@ ExportProperty` `CritterPosition` превращается в него по определению `FO_PERSISTENT_CRITTER_POSITION` при кодогенерации.
+
+### Миграция
+
+- При значении по умолчанию `ON` миграция не требуется: хранение не меняется. Проект, выключивший опцию, не должен полагаться на позицию восстановленных существ карты; они загружаются в позиции по умолчанию, и проект размещает их явно.
 
 ## Current - 2026-12-08
 
