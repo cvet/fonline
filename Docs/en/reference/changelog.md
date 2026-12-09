@@ -25,7 +25,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 - No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
-## Current - 2026-12-08
+## Current - 2026-12-09
+
+### Fixed
+
+- `Process_Property()` wrote a client property into a critter, item, map or location that the player job did not cover: the job holds only the player and its controlled critter, so a write to another critter, an item, the map or the location raced the worker that owned it. The handler now syncs the player with the target and the map and location the target belongs to, then rechecks the claimed relationship before it writes; a target that changed in between is a logged, ignored stale update.
+- A `MapItem` write accepted any item by id, including an item in a critter's inventory or one hidden from players, so a client that learned the id of another player's item could change its `ModifiableByAnyClient` properties. The item must now be a visible item on a map hex of its map.
+- The property metadata checks (disabled, virtual, not synced, not public sync, not client-writable) now run before the target is looked up, so a forbidden write is refused even when its target no longer exists.
+
+### Migration
+
+- Projects require no migration. A client that wrote `ModifiableByAnyClient` properties of map items through an inventory item id, or of hidden map items, now has those writes ignored and logged as stale updates.
+
+## 2026.1.207-dev - 2026-12-08
 
 ### Added
 
