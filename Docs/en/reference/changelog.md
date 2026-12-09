@@ -22,7 +22,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `LFMODINF` model descriptions move to schema 6 and the compatibility marker to 0.0.97: rebuild the baker and runtime together and force-rebake every model description. Existing descriptions need no edits; schema-5 files are rejected with `Unsupported baked model description schema`.
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 
-## Current - 2026-12-08
+## Current - 2026-12-09
+
+### Added
+
+- Particle wind. `ParticleManager::SetWind(velocity)` sets a wind in map world units per second (+X screen right, +Y up, +Z toward the camera), and client scripts set it for sprite and model particles at once with `Game.SetParticleWind(float32 x, float32 y, float32 z)`; a non-finite component throws. The new `Render.ParticleWindResponses` setting lists the affected effects as `path,response` entries, where the response is the finite non-negative share of the wind; malformed or repeated entries fail particle manager construction. A listed effect's particles that already live in the world drift with `wind * response` on top of their own motion, while newborns still start at the emitter; calm air stops the drift without pulling particles back. `ParticleSystem::SetWindTransform` maps the wind into a system's placement space, and model particles receive their root's posed space, including the atlas camera tilt and pose scale.
+- `ParticleRuntimeSystem::SetExternalVelocity(velocity)` drifts world-space particles in placement units per second. Effekseer applies it through the new `(FOnline Patch)` `Manager::SetExternalVelocity`, which adds the velocity to the global offset of particles bound `NotBind`, `NotBind_Root` or `WhenCreating`, so parent-bound particles move only with their parent; SPARK shifts its live particles before each simulation step.
+
+### Migration
+
+- Projects need no migration: `Render.ParticleWindResponses` is empty by default and the wind starts at zero, so particles behave as before. A custom `ParticleRuntimeSystem` backend must implement the new pure virtual `SetExternalVelocity`. Code that constructs `ParticleSystem` goes through `ParticleManager::CreateParticle`, whose signature is unchanged.
+
+## 2026.1.207-dev - 2026-12-08
 
 ### Added
 

@@ -19212,6 +19212,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-08 (version 2026.1.207-dev), sections Added, Changed, Fixed and Migration.",
       "compatibility": "Only the default changes; the setting keeps its name, type, unit and meaning, and 0 still selects the unlimited policy. Saved data, generated metadata and the wire protocol are unchanged, so no compatibility marker change is needed.",
       "owner": "Engine server network maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.880cc28ec43c072a",
+      "baseline_contract_sha256": "bf440b5ff121174d114435ebe814ea26398ec140e6906ddb2ff5ad2ce780998f",
+      "current_contract_sha256": "e89db04dba6cfdac3cbd4acf78bc7d707173a5ac2c0c7c7e8aeded7a76f6d0ad",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2692 to 2694 symbols for particle wind: the client Game.SetParticleWind method and the Render.ParticleWindResponses setting. The pinned inventory changes intentionally.",
+      "migration": "Regenerate script bindings and API artifacts and rebuild the client. The setting defaults to an empty list, so no particle effect drifts until a project lists its effects.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-09 (version 2026.1.208-dev), sections Added and Migration.",
+      "compatibility": "Both symbols are additive and client-only; existing calls and effects keep their behavior. Build the client and bake scripts together.",
+      "owner": "Engine client particle runtime maintainers"
     }
   ]
 }

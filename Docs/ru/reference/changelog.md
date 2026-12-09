@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"08aa4af79aeb06c1f3502a47bea87fbd7c2583b82b3f16f5549df8e47344a590"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d5d8cc56e7f936a0403442957afb424ad6528908fe552e55faeedc86d64dfb7c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -22,7 +22,18 @@ permalink: /Docs/ru/reference/changelog.html
 - Описания моделей `LFMODINF` переходят на схему 6, маркер совместимости — на 0.0.97: пересоберите бейкер и runtime вместе и принудительно перезапеките все описания моделей. Правки существующих описаний не нужны; файлы схемы 5 отклоняются с `Unsupported baked model description schema`.
 - `Critter.GetBonePos` у модели, нарисованной внутри другой модели, проецирует через рисующий корень; смысл существующих вызовов не меняется, потому что так вложены только посаженные модели.
 
-## Current - 2026-12-08
+## Current - 2026-12-09
+
+### Добавлено
+
+- Ветер частиц. `ParticleManager::SetWind(velocity)` задаёт ветер в мировых единицах карты в секунду (+X — вправо по экрану, +Y — вверх, +Z — к камере); клиентские скрипты задают его сразу для частиц спрайтов и моделей через `Game.SetParticleWind(float32 x, float32 y, float32 z)`, неконечная компонента вызывает исключение. Новая настройка `Render.ParticleWindResponses` перечисляет затронутые эффекты записями `path,response`, где response — конечная неотрицательная доля ветра; ошибочные или повторные записи прерывают создание менеджера частиц. Частицы такого эффекта, уже живущие в мире, сносятся на `wind * response` поверх собственного движения, а новые по-прежнему рождаются у эмиттера; в штиль снос прекращается без возврата частиц. `ParticleSystem::SetWindTransform` переводит ветер в пространство размещения системы, а частицы модели получают пространство позы корня с наклоном камеры атласа и масштабом позы.
+- `ParticleRuntimeSystem::SetExternalVelocity(velocity)` сносит частицы в мировом пространстве в единицах размещения в секунду. Effekseer применяет её через новый `(FOnline Patch)` `Manager::SetExternalVelocity`: скорость прибавляется к глобальному смещению частиц с привязкой `NotBind`, `NotBind_Root` или `WhenCreating`, поэтому привязанные к родителю частицы движутся только с ним; SPARK сдвигает живые частицы перед каждым шагом симуляции.
+
+### Миграция
+
+- Проектам миграция не нужна: `Render.ParticleWindResponses` по умолчанию пуста, ветер начинается с нуля, поэтому частицы ведут себя как раньше. Собственный backend `ParticleRuntimeSystem` должен реализовать новый чисто виртуальный `SetExternalVelocity`. Код, создающий `ParticleSystem`, проходит через `ParticleManager::CreateParticle`, сигнатура которого не изменилась.
+
+## 2026.1.207-dev - 2026-12-08
 
 ### Добавлено
 

@@ -235,6 +235,7 @@ SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction o
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
+SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind
 SETTING(bool, Render, RecreateClientOnError, false); // If true, client is recreated on error
 SETTING(string, Render, ImGuiColorStyle); // ImGui theme: Light, Classic, Dark
 SETTING(string, Render, ImGuiDefaultEffect, "Effects/ImGui_Default.fofx"); // Shader effect for ImGui

@@ -378,6 +378,7 @@ struct EffekseerParticleRuntimeSystem::Impl
     vec3 BakedPositionMax {};
     float32_t BakedBillboardRadius {};
     vec3 BaseOffset {};
+    vec3 ExternalVelocity {};
     bool HasBaseMatrix {};
     bool RebasePending {};
     mutable optional<ParticleBounds3D> LiveBounds {};
@@ -3211,6 +3212,14 @@ static void ApplyEffekseerRootMatrix(ptr<EffekseerParticleRuntimeSystem::Impl> s
     system->RebasePending = false;
 }
 
+static void ApplyEffekseerExternalVelocity(ptr<EffekseerParticleRuntimeSystem::Impl> system)
+{
+    // Effekseer integrates in frames, so the per-second velocity becomes a per-frame step
+    vec3 per_frame {system->ExternalVelocity / EFFEKSEER_FRAMES_PER_SECOND};
+
+    system->Runtime->GetManager()->SetExternalVelocity(system->Handle, Effekseer::Vector3D {per_frame.x, per_frame.y, per_frame.z});
+}
+
 static void RetireEffekseerHandle(ptr<EffekseerParticleRuntimeSystem::Impl> system)
 {
     FO_TRACE_ZONE(Particles);
@@ -3352,6 +3361,21 @@ void EffekseerParticleRuntimeSystem::RebaseWorldParticles(vec3 delta) noexcept
     // The model caller pairs its new absolute placement with a zero-time refresh before drawing
 }
 
+void EffekseerParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(velocity.x) && std::isfinite(velocity.y) && std::isfinite(velocity.z), "Particle external velocity must be finite", velocity.x, velocity.y, velocity.z);
+
+    if (_impl->ExternalVelocity == velocity) {
+        return;
+    }
+
+    _impl->ExternalVelocity = velocity;
+
+    if (_impl->Handle >= 0 && _impl->Runtime->GetManager()->Exists(_impl->Handle)) {
+        ApplyEffekseerExternalVelocity(_impl);
+    }
+}
+
 void EffekseerParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
 {
     if (!std::isfinite(setup.LookDirectionAngle)) {
@@ -3450,6 +3474,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
     int32_t resolved_seed {seed ? *seed : std::bit_cast<int32_t>(static_cast<uint32_t>(_impl->RandomGenerator.next()))};
     _impl->Runtime->GetManager()->SetAutoDrawing(_impl->Handle, false);
     _impl->Runtime->GetManager()->SetRandomSeed(_impl->Handle, resolved_seed);
+    ApplyEffekseerExternalVelocity(_impl);
     ApplyEffekseerRootMatrix(_impl);
 }
 
