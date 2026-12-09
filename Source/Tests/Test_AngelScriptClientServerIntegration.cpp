@@ -369,7 +369,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     {
         auto session_map {client->GetCurMap()};
         REQUIRE(session_map);
-        ptr<MapView> map_view {session_map.as_ptr()};
+        ptr<MapView> map_view {session_map};
 
         REQUIRE(ImGui::GetCurrentContext() == nullptr);
         ImGuiExt::Init();
@@ -467,7 +467,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     {
         auto session_map {client->GetCurMap()};
         REQUIRE(session_map);
-        ptr<MapView> map_view {session_map.as_ptr()};
+        ptr<MapView> map_view {session_map};
 
         REQUIRE(static_cast<bool>(map_view->GetItem(STATIC_ITEM_ID)));
 
@@ -499,7 +499,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
         isize32 screen_size {client->SprMngr.GetScreenSize()};
 
         auto load_view {[&](bool with_removal) {
-            auto map_view {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), screen_size)};
+            auto map_view {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), screen_size)};
             auto destroy_view {scope_exit([&map_view]() noexcept { safe_call([&map_view] { map_view->DestroySelf(); }); })};
 
             if (with_removal) {

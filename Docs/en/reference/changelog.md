@@ -16,11 +16,14 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Mounted riders: a model description declares `Seat <bone>` and `SeatIk <seat> <chain> <target>`, a rider body declares `IkChain <name> <start> <mid> <end>`, and client scripts call `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)` to draw an attached critter's own model on the seat in the same atlas frame and shadow. The rider keeps its animation, layers and callbacks; listed limbs are bent by ozz two-bone IK toward the seat targets. `Critter.IsMounted()` reports the state. The mount ends with the attachment.
 - `SteerBone <bone> <axis> <max-degrees>` turns up to six bones about their own axis by a steering angle derived from the heading the model still has to turn; `Critter.GetSteerAngle()` reports it. `ModelAnimationRuntimePose` gains joint-space procedural rotations, `SolveTwoBoneIk` and a limit of eight procedural rotations.
+- CMake option `FO_PERSISTENT_CRITTER_POSITION` (default `ON`). With `OFF` the server does not store critter `Hex`, `HexOffset`, `Elevation` and `Dir` in the database and ignores previously stored values on load, so critter movement no longer writes a database update on every step. The properties keep `Persistent`, so text and map loading is unchanged.
+- Property flag `NoDataBase`: a `Persistent` property that database documents and post-setter writes skip while text and maps still carry it (`Property::IsDataBaseStored`). The `///@ ExportProperty` tag flag `CritterPosition` resolves to it from the `FO_PERSISTENT_CRITTER_POSITION` define at codegen.
 
 ### Migration
 
 - `LFMODINF` model descriptions move to schema 6 and the compatibility marker to 0.0.97: rebuild the baker and runtime together and force-rebake every model description. Existing descriptions need no edits; schema-5 files are rejected with `Unsupported baked model description schema`.
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
+- No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
 ## Current - 2026-12-09
 

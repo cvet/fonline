@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"39d68fa10c09b604c972c7365bbdd04ff72b60243f419c3d66ef9f0a53f00d8f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1b0a3fc55bd24ac97f78e5a39691a335c2c1524325e39af9ac1b0e1679ca4a1b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -16,11 +16,14 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Посаженные седоки: описание модели объявляет `Seat <bone>` и `SeatIk <seat> <chain> <target>`, тело седока — `IkChain <name> <start> <mid> <end>`, а клиентские скрипты вызывают `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)`, чтобы нарисовать собственную модель прикреплённого криттера на месте в том же кадре атласа и с той же тенью. Седок сохраняет анимацию, слои и колбэки; перечисленные конечности сгибаются к целям места двухкостным IK из ozz. `Critter.IsMounted()` сообщает состояние. Посадка кончается вместе с прикреплением.
 - `SteerBone <bone> <axis> <max-degrees>` поворачивает до шести костей вокруг собственной оси на угол руления, выведенный из курса, который модели ещё нужно довернуть; `Critter.GetSteerAngle()` сообщает его. `ModelAnimationRuntimePose` получает процедурные повороты в пространстве сустава, `SolveTwoBoneIk` и предел в восемь процедурных поворотов.
+- CMake-опция `FO_PERSISTENT_CRITTER_POSITION` (по умолчанию `ON`). При `OFF` сервер не хранит `Hex`, `HexOffset`, `Elevation` и `Dir` существа в базе данных и игнорирует ранее сохранённые значения при загрузке, поэтому движение существа больше не пишет обновление в базу на каждом шаге. Свойства остаются `Persistent`, поэтому загрузка текста и карт не меняется.
+- Флаг свойства `NoDataBase`: `Persistent`-свойство, которое документы базы данных и запись post-setter пропускают, а текст и карты по-прежнему его содержат (`Property::IsDataBaseStored`). Флаг тега `///@ ExportProperty` `CritterPosition` превращается в него по определению `FO_PERSISTENT_CRITTER_POSITION` при кодогенерации.
 
 ### Миграция
 
 - Описания моделей `LFMODINF` переходят на схему 6, маркер совместимости — на 0.0.97: пересоберите бейкер и runtime вместе и принудительно перезапеките все описания моделей. Правки существующих описаний не нужны; файлы схемы 5 отклоняются с `Unsupported baked model description schema`.
 - `Critter.GetBonePos` у модели, нарисованной внутри другой модели, проецирует через рисующий корень; смысл существующих вызовов не меняется, потому что так вложены только посаженные модели.
+- При значении по умолчанию `ON` миграция не требуется: хранение не меняется. Проект, выключивший опцию, не должен полагаться на позицию восстановленных существ карты; они загружаются в позиции по умолчанию, и проект размещает их явно.
 
 ## Current - 2026-12-09
 

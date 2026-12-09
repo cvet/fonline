@@ -12331,6 +12331,10 @@
           "source_sha256": "b13a62f36dcbb184bb7edc66cb2dbedb54a2051a422298f06cbe8829b53f5741",
           "translation": "Общий корень для сгенерированных бинарных файлов, пакетов, данных запекания и результатов проверки."
         },
+        "/options/@id=cmake.option.FO_PERSISTENT_CRITTER_POSITION/description": {
+          "source_sha256": "88a7b2b9c7ab533892930e68d3914a5486fbaeca31076b6d765db780a8490a1a",
+          "translation": "Сохраняет Hex, HexOffset, Elevation и Dir криттера в серверной базе данных; выключите, если карты пересоздаются, а не восстанавливаются, чтобы движение не писало обновление в базу на каждом шаге."
+        },
         "/options/@id=cmake.option.FO_RESHARPER_SETTINGS/description": {
           "source_sha256": "8ca6c46afedb50209bd28a1508c7f0972511d24c903a91315c676dbb277dbe6b",
           "translation": "Необязательный файл настроек решения ReSharper, копируемый при финализации."

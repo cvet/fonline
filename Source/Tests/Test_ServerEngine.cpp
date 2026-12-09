@@ -800,12 +800,12 @@ TEST_CASE("ServerMoveItemToMapRefusedPlacementKeepsTheItemWithItsHolder")
 
     // A placement the map refuses is refused before the item leaves the critter, so it is not left without a holder
     mpos outside_hex {SERVER_TEST_MAP_SIZE.width, SERVER_TEST_MAP_SIZE.height};
-    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex, item->GetDir()), VerificationException);
+    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map, outside_hex, item->GetDir()), VerificationException);
     CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
     CHECK(item->GetCritterId() == critter->GetId());
     CHECK(static_cast<bool>(critter->GetInvItem(item->GetId())));
 
-    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX, item->GetDir())};
+    auto moved {server->ItemMngr.MoveItem(item, map, SERVER_TEST_MOVE_START_HEX, item->GetDir())};
     REQUIRE(static_cast<bool>(moved));
     CHECK(item->GetOwnership() == ItemOwnership::MapHex);
     CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
@@ -2157,7 +2157,7 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     auto nested_item {server->ItemMngr.CreateItem(item_pid, nullptr).hold_ref()};
     ptr<ServerEntity> cr_a_entity {cr_a};
     ptr<ServerEntity> cr_b_entity {cr_b};
-    ptr<ServerEntity> nested_item_entity {nested_item.as_ptr()};
+    ptr<ServerEntity> nested_item_entity {nested_item};
 
     server->MapMngr.TransferToMap(cr_a, map, mpos {10, 10}, mdir {}, std::nullopt);
     server->MapMngr.TransferToMap(cr_b, map, mpos {12, 12}, mdir {}, std::nullopt);

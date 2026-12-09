@@ -43,7 +43,7 @@ namespace GeometryViewerTests
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
-            _viewer = safe_alloc::make_unique<GeometryViewer>(_mapper.as_ptr(), &_mapper->SprMngr, &_mapper->ResMngr, &_mapper->CritterFrames);
+            _viewer = safe_alloc::make_unique<GeometryViewer>(_mapper, &_mapper->SprMngr, &_mapper->ResMngr, &_mapper->CritterFrames);
             _viewer->SetVisible(true);
             _viewer->SetFillViewport(true);
         }
