@@ -124,8 +124,8 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critterfindtype-any-758b9aeb5e"></a>
 - [`symbol-script-enum-value-critterfindtype-any-758b9aeb5e`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-any-758b9aeb5e)
 
-<a id="symbol-script-enum-value-critterfindtype-npc-42e615cf6b"></a>
-- [`symbol-script-enum-value-critterfindtype-npc-42e615cf6b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-npc-42e615cf6b)
+<a id="symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b"></a>
+- [`symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b)
 
 <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a>
 - [`symbol-script-enum-value-critterfindtype-players-44460b3235`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-players-44460b3235)

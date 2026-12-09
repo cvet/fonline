@@ -11,7 +11,7 @@
       "stability": "experimental",
       "since": "2022.1.0.wip",
       "symbol_count": 2595,
-      "inventory_sha256": "ae0490cdf06f94bac259e14eaaa8c86ee1851f504fb70b70cf7c94b8319ba3af",
+      "inventory_sha256": "91401a6017e56a4ab0e72342029db6f428b92906844d53ba64e0e9ffb97e060e",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -2043,18 +2043,18 @@
       "generated": false
     },
     {
-      "id": "script.enum-value.CritterFindType.Npc",
-      "family_id": "script.enum-value.CritterFindType.Npc",
+      "id": "script.enum-value.CritterFindType.NonPlayers",
+      "family_id": "script.enum-value.CritterFindType.NonPlayers",
       "kind": "enum-value",
-      "name": "Npc",
+      "name": "NonPlayers",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "CritterFindType",
-      "signature": "CritterFindType.Npc = 0x20",
-      "description": "Selects non-player critters",
+      "signature": "CritterFindType.NonPlayers = 2",
+      "description": "Selects critters not controlled by a player",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -2074,8 +2074,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.CritterFindType",
-      "value": "0x20",
-      "evaluated_value": 32,
+      "value": "2",
+      "evaluated_value": 2,
       "generated": false
     },
     {
@@ -2089,7 +2089,7 @@
         "mapper"
       ],
       "receiver": "CritterFindType",
-      "signature": "CritterFindType.Players = 0x10",
+      "signature": "CritterFindType.Players = 1",
       "description": "Selects player-controlled critters",
       "flags": [],
       "stability": "experimental",
@@ -2110,8 +2110,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.CritterFindType",
-      "value": "0x10",
-      "evaluated_value": 16,
+      "value": "1",
+      "evaluated_value": 1,
       "generated": false
     },
     {
@@ -26973,7 +26973,7 @@
       ],
       "receiver": null,
       "signature": "enum CritterFindType : uint8",
-      "description": "Filters for selecting critters by player-or-NPC ownership",
+      "description": "Exclusive filter for selecting critters by player-or-NPC ownership",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",

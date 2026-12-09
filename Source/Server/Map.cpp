@@ -150,14 +150,12 @@ auto Map::GetCritters(CritterFindType find_type) -> vector<ptr<Critter>>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
-    bool find_players {is_enum_set(find_type, CritterFindType::Players)};
-    bool find_npc {is_enum_set(find_type, CritterFindType::Npc)};
     span<ptr<Critter>> source {_critters};
 
-    if (find_players && !find_npc) {
+    if (find_type == CritterFindType::Players) {
         source = _playerCritters;
     }
-    else if (find_npc && !find_players) {
+    else if (find_type == CritterFindType::NonPlayers) {
         source = _nonPlayerCritters;
     }
 

@@ -659,23 +659,12 @@ TEST_CASE("LocationCppApi")
 
         CHECK(contains(map->GetCritters(CritterFindType::Players), player_cr.get()));
         CHECK_FALSE(contains(map->GetCritters(CritterFindType::Players), npc.get()));
-        CHECK(contains(map->GetCritters(CritterFindType::Npc), npc.get()));
-        CHECK_FALSE(contains(map->GetCritters(CritterFindType::Npc), player_cr.get()));
+        CHECK(contains(map->GetCritters(CritterFindType::NonPlayers), npc.get()));
+        CHECK_FALSE(contains(map->GetCritters(CritterFindType::NonPlayers), player_cr.get()));
         CHECK(map->GetCritters(CritterFindType::Any).size() == map->GetCritters().size());
 
-        CritterFindType players_and_npc {combine_enum(CritterFindType::Players, CritterFindType::Npc)};
-        size_t expected_players_and_npc {0};
-
-        for (ptr<Critter> cr : map->GetCritters()) {
-            if (cr->CheckFind(players_and_npc)) {
-                expected_players_and_npc++;
-            }
-        }
-
-        CHECK(map->GetCritters(players_and_npc).size() == expected_players_and_npc);
-
         player_cr->UnmarkIsForPlayer();
-        CHECK(contains(map->GetCritters(CritterFindType::Npc), player_cr.get()));
+        CHECK(contains(map->GetCritters(CritterFindType::NonPlayers), player_cr.get()));
         CHECK_FALSE(contains(map->GetCritters(CritterFindType::Players), player_cr.get()));
 
         server->CrMngr.DestroyCritter(player_cr);

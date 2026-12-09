@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2595 InventorySha256=ae0490cdf06f94bac259e14eaaa8c86ee1851f504fb70b70cf7c94b8319ba3af
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2595 InventorySha256=91401a6017e56a4ab0e72342029db6f428b92906844d53ba64e0e9ffb97e060e
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 98
@@ -1022,13 +1022,13 @@ enum class CritterVisibilityMode : uint8_t
     Full = 1, // Forces the target into full visibility for the selected relation
 };
 
-// Filters for selecting critters by player-or-NPC ownership
+// Exclusive filter for selecting critters by player-or-NPC ownership
 ///@ ExportEnum
 enum class CritterFindType : uint8_t
 {
     Any = 0, // Selects critters without filtering player ownership
-    Players = 0x10, // Selects player-controlled critters
-    Npc = 0x20, // Selects non-player critters
+    Players = 1, // Selects player-controlled critters
+    NonPlayers = 2, // Selects critters not controlled by a player
 };
 
 // Current ownership location of an item: map hex, critter inventory, item container, or no owner

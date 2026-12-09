@@ -800,7 +800,7 @@ namespace ClientServerIntegrationClient
         if (!Game.GetCritters("UnitTestSharedItem".hstr(), CritterFindType::Any).isEmpty()) return -12;
 
         Game.GetCritters(Game.GetProtoCritter("UnitTestSharedCritter".hstr()), CritterFindType::Any);
-        Game.GetCritters(CritterFindType::Npc);
+        Game.GetCritters(CritterFindType::NonPlayers);
         Game.SortCrittersByDeep(Game.GetCritters(CritterFindType::Any));
 
         // Distance is defined only for placed entities, so map items are used, and the lookup targets a

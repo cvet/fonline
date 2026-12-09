@@ -286,14 +286,12 @@ auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
     if (find_type == CritterFindType::Any) {
         return true;
     }
-    if (is_enum_set(find_type, CritterFindType::Players) && !GetControlledByPlayer()) {
-        return false;
-    }
-    if (is_enum_set(find_type, CritterFindType::Npc) && GetControlledByPlayer()) {
-        return false;
+    if (find_type == CritterFindType::Players) {
+        return GetControlledByPlayer();
     }
 
-    return true;
+    FO_VERIFY_AND_RETURN_VALUE(find_type == CritterFindType::NonPlayers, false, "Unknown critter find type", static_cast<int32_t>(find_type));
+    return !GetControlledByPlayer();
 }
 
 void Critter::MarkIsForPlayer()

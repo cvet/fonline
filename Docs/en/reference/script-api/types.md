@@ -116,13 +116,13 @@ Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><b
 Flags: -<br>
 Source: [Source/Common/Common.h:1026](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1026)
 
-Filters for selecting critters by player-or-NPC ownership
+Exclusive filter for selecting critters by player-or-NPC ownership
 
 | Value | Declared | Numeric | Symbol ID | Contract | Source | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | <code>Any</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-critterfindtype-any-758b9aeb5e"></a><code>script.enum-value.CritterFindType.Any</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1029](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1029) | Selects critters without filtering player ownership |
-| <code>Npc</code> | <code>0x20</code> | 32 | <a id="symbol-script-enum-value-critterfindtype-npc-42e615cf6b"></a><code>script.enum-value.CritterFindType.Npc</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1031](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1031) | Selects non-player critters |
-| <code>Players</code> | <code>0x10</code> | 16 | <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a><code>script.enum-value.CritterFindType.Players</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1030](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1030) | Selects player-controlled critters |
+| <code>NonPlayers</code> | <code>2</code> | 2 | <a id="symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b"></a><code>script.enum-value.CritterFindType.NonPlayers</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1031](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1031) | Selects critters not controlled by a player |
+| <code>Players</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a><code>script.enum-value.CritterFindType.Players</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1030](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1030) | Selects player-controlled critters |
 
 <a id="symbol-script-enum-critteritemslot-048a7d85c7"></a>
 ### <code>CritterItemSlot</code>

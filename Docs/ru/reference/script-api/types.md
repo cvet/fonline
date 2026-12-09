@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"735275444a5d712ec598bb16ff2b3b1c8368fa17a49154ee6b7cdc6d6bfc2c04"} -->
+<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"d2b5f2bc432d8293eb612baad50bebd50bccd94d2a1e0ce3f7980c512cfddf35"} -->
 
 # Типы скриптов
 
@@ -118,13 +118,13 @@ Runtime: server, client, mapper<br>
 Флаги: -<br>
 Исходник: [Source/Common/Common.h:1026](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1026)
 
-Фильтры выбора существ по принадлежности игроку или NPC.
+Взаимоисключающий фильтр выбора существ по принадлежности игроку или NPC.
 
 | Значение | Объявлено | Число | ID символа | Контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
 | <code>Any</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-critterfindtype-any-758b9aeb5e"></a><code>script.enum-value.CritterFindType.Any</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1029](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1029) | Выбирает существ без фильтрации по принадлежности игроку. |
-| <code>Npc</code> | <code>0x20</code> | 32 | <a id="symbol-script-enum-value-critterfindtype-npc-42e615cf6b"></a><code>script.enum-value.CritterFindType.Npc</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1031](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1031) | Выбирает существ, не принадлежащих игрокам. |
-| <code>Players</code> | <code>0x10</code> | 16 | <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a><code>script.enum-value.CritterFindType.Players</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1030](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1030) | Выбирает существ, управляемых игроками. |
+| <code>NonPlayers</code> | <code>2</code> | 2 | <a id="symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b"></a><code>script.enum-value.CritterFindType.NonPlayers</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1031](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1031) | Выбирает существ, не управляемых игроками. |
+| <code>Players</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a><code>script.enum-value.CritterFindType.Players</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1030](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1030) | Выбирает существ, управляемых игроками. |
 
 <a id="symbol-script-enum-critteritemslot-048a7d85c7"></a>
 ### <code>CritterItemSlot</code>

@@ -295,7 +295,7 @@ namespace EntityOps
     {
         // Parse a generic enum value via Game method
         int val = Game.ParseGenericEnum("CritterFindType", "Players");
-        if (val != 16) return -1;
+        if (val != 1) return -1;
 
         // Enum to string via Game method
         string s = Game.EnumToString(CritterFindType::Players);
@@ -305,8 +305,8 @@ namespace EntityOps
         if (sFull.isEmpty()) return -3;
 
         // Different find types should have different string representations
-        string sNpc = Game.EnumToString(CritterFindType::Npc);
-        if (s == sNpc) return -4;
+        string sNonPlayers = Game.EnumToString(CritterFindType::NonPlayers);
+        if (s == sNonPlayers) return -4;
 
         return 0;
     }
@@ -953,7 +953,7 @@ namespace EntityOps
         if (cr1 is null || cr2 is null || cr3 is null) return -1;
 
         // Get NPCs
-        array<Critter> npcs = Game.GetCritters(CritterFindType::Npc);
+        array<Critter> npcs = Game.GetCritters(CritterFindType::NonPlayers);
         if (npcs.length() < 3) return -2;
 
         // Get by Any
@@ -973,7 +973,7 @@ namespace EntityOps
 
         if (!playerFound) return -5;
 
-        array<Critter> npcs2 = Game.GetCritters(CritterFindType::Npc);
+        array<Critter> npcs2 = Game.GetCritters(CritterFindType::NonPlayers);
         if (npcs2.length() + 1 != npcs.length()) return -6;
 
         array<Critter> all2 = Game.GetCritters(CritterFindType::Any);

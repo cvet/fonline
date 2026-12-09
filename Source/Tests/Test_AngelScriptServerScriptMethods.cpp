@@ -724,12 +724,12 @@ namespace ScriptMethodsTest
         array<Critter> mapPlayers = map.GetCritters(CritterFindType::Players);
         if (mapPlayers.length() != 1 || mapPlayers[0].Id != playerCr.Id) return -5;
 
-        array<Critter> mapNpc = map.GetCritters(CritterFindType::Npc);
+        array<Critter> mapNpc = map.GetCritters(CritterFindType::NonPlayers);
         if (mapNpc.length() != 1 || mapNpc[0].Id != npc.Id) return -6;
 
         Critter? playerOnHex = map.GetCritterOnHex(mpos(46, 20), CritterFindType::Players);
         if (playerOnHex is null || playerOnHex.Id != playerCr.Id) return -7;
-        if (map.GetCritterOnHex(mpos(46, 20), CritterFindType::Npc) !is null) return -8;
+        if (map.GetCritterOnHex(mpos(46, 20), CritterFindType::NonPlayers) !is null) return -8;
 
         array<Critter> gameAny = Game.GetCritters(CritterFindType::Any);
         if (!ContainsCritterId(gameAny, npc.Id) || !ContainsCritterId(gameAny, playerCr.Id)) return -9;
@@ -737,14 +737,14 @@ namespace ScriptMethodsTest
         array<Critter> gamePlayers = Game.GetCritters(CritterFindType::Players);
         if (ContainsCritterId(gamePlayers, npc.Id) || !ContainsCritterId(gamePlayers, playerCr.Id)) return -10;
 
-        array<Critter> gameNpc = Game.GetCritters(CritterFindType::Npc);
+        array<Critter> gameNpc = Game.GetCritters(CritterFindType::NonPlayers);
         if (!ContainsCritterId(gameNpc, npc.Id) || ContainsCritterId(gameNpc, playerCr.Id)) return -11;
 
         // Releasing player control returns the critter to the NPC population
         playerCr.MakeControllable(false);
 
         if (!map.GetCritters(CritterFindType::Players).isEmpty()) return -12;
-        if (map.GetCritters(CritterFindType::Npc).length() != 2) return -13;
+        if (map.GetCritters(CritterFindType::NonPlayers).length() != 2) return -13;
 
         Game.DestroyLocation(loc);
         return 0;

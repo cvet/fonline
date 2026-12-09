@@ -774,9 +774,9 @@
           "source_sha256": "671faf9cb7f18ae61b4d6fa3f3d65fed0895a91eacf8596c7114a4dc1a62f624",
           "translation": "Выбирает существ без фильтрации по принадлежности игроку."
         },
-        "/symbols/@id=script.enum-value.CritterFindType.Npc/description": {
-          "source_sha256": "ceb21e20c0f2879a8316a4187c84a6d9233b7c570eef4803a3a5755651852dc5",
-          "translation": "Выбирает существ, не принадлежащих игрокам."
+        "/symbols/@id=script.enum-value.CritterFindType.NonPlayers/description": {
+          "source_sha256": "b94bdbd3c297727bea4070b87dbd5be47523caa343a80c0ee7e73691bb11f0ef",
+          "translation": "Выбирает существ, не управляемых игроками."
         },
         "/symbols/@id=script.enum-value.CritterFindType.Players/description": {
           "source_sha256": "56b77796fc12d8b8a4e249a076de60a7a8f5a4935bf0e22ec23ca89f3acdace1",
@@ -3547,8 +3547,8 @@
           "translation": "Независимые параметры воспроизведения, возвращаемые выбором анимации проекта"
         },
         "/symbols/@id=script.enum.CritterFindType/description": {
-          "source_sha256": "8d1e47e642ae35351906ea2c1df572896ce3a7f3319946ff4cfa974ea6f64466",
-          "translation": "Фильтры выбора существ по принадлежности игроку или NPC."
+          "source_sha256": "43171435ec6acb007f3429d4aebd7540af70770c57ab08b810b070d0a4c63284",
+          "translation": "Взаимоисключающий фильтр выбора существ по принадлежности игроку или NPC."
         },
         "/symbols/@id=script.enum.CritterItemSlot/description": {
           "source_sha256": "f29f77538670ad1f59d7562d6a188c9a9cf2626f55927041e682710ff4364666",

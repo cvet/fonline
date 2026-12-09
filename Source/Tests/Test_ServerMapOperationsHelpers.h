@@ -716,7 +716,7 @@ namespace MapOpsTest
         if (anyNpc is null) return -4;
         if (anyNpc.Id != cr.Id) return -5;
 
-        Critter? npc = map.GetCritterOnHex(cr.Hex, CritterFindType::Npc);
+        Critter? npc = map.GetCritterOnHex(cr.Hex, CritterFindType::NonPlayers);
         if (npc is null) return -6;
         if (npc.Id != cr.Id) return -7;
         if (map.GetCritterOnHex(cr.Hex, CritterFindType::Players) !is null) return -8;
@@ -731,7 +731,7 @@ namespace MapOpsTest
         Critter? playerCr = map.GetCritterOnHex(cr.Hex, CritterFindType::Players);
         if (playerCr is null) return -11;
         if (playerCr.Id != cr.Id) return -12;
-        if (map.GetCritterOnHex(cr.Hex, CritterFindType::Npc) !is null) return -13;
+        if (map.GetCritterOnHex(cr.Hex, CritterFindType::NonPlayers) !is null) return -13;
 
         cr.MakeControllable(false);
 
@@ -791,7 +791,7 @@ namespace MapOpsTest
         if (all.length() < 2) return -4;
 
         // Without player-controlled critters every critter is an NPC
-        array<Critter> npcs = map.GetCritters(CritterFindType::Npc);
+        array<Critter> npcs = map.GetCritters(CritterFindType::NonPlayers);
         if (npcs.length() != all.length()) return -5;
 
         // Make one critter player-controlled
@@ -802,7 +802,7 @@ namespace MapOpsTest
         if (players.length() != 1 || players[0].Id != cr1.Id) return -6;
 
         // Get NPCs should be fewer
-        array<Critter> npcsNow = map.GetCritters(CritterFindType::Npc);
+        array<Critter> npcsNow = map.GetCritters(CritterFindType::NonPlayers);
         if (npcsNow.length() >= all.length()) return -7;
 
         cr1.MakeControllable(false);
