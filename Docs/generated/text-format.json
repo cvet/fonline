@@ -13,16 +13,15 @@
     "included": [
       ".fotxt file naming, the section-less ConfigFile grammar of Key1 [Key2 [Key3]] = \"Text\" entries, ' \\' line continuation, escaped \\n line breaks, comments, structured keys, and duplicate variants",
       "BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names",
-      "$Text prototype fields, raw entries a project text binder binds to prototypes, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation",
-      "the project text rules extension points: the raw text binder, the text filters every written text pack passes, and the excluded content of the bake they read",
+      "$Text prototype fields, typed raw prototype entries Type Proto [Key2 [Key3]] in any raw file, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation",
       "client and server script lookup surfaces, language switching, and inline renderer color tags",
+      "the excluded content of the bake, the texts of its prototypes left out of every pack, and Baking.OwnerKeyedTextPacks packs that leave out the entries of excluded owners",
       "text collections outside Baking.ClientTextCollections baked for the server alone and their per-connection delivery to clients"
     ],
     "excluded": [
       "project language priorities, translation ownership, terminology, and release-readiness policy",
       "project-specific lexems, argument substitution, random-choice syntax, dialog formatting, and chat wrappers",
       "concrete pack names beyond the Engine defaults of Baking.ProtoTextPacks",
-      "any key convention that binds raw entries to prototypes and any text filter policy; a project registers both",
       "font selection, layout, shaping, and general GUI authoring"
     ]
   },
@@ -32,8 +31,8 @@
     "text_baker": "Source/Tools/TextBaker.cpp",
     "proto_text_baker": "Source/Tools/ProtoTextBaker.cpp",
     "proto_text_baker_header": "Source/Tools/ProtoTextBaker.h",
-    "text_baking_rules_header": "Source/Tools/TextBakingRules.h",
-    "text_baking_rules": "Source/Tools/TextBakingRules.cpp",
+    "excluded_content_header": "Source/Tools/ExcludedContent.h",
+    "excluded_content": "Source/Tools/ExcludedContent.cpp",
     "baking_context": "Source/Tools/BakingContext.cpp",
     "client_runtime": "Source/Client/Client.cpp",
     "client_script_api": "Source/Scripting/ClientGlobalScriptMethods.cpp",
@@ -59,7 +58,7 @@
     "baked_filename": "<ResourcePack>.<TextPack>.<Language>.fotxt-bin",
     "raw_entry": "Key1 [Key2 [Key3]] = \"Text\"",
     "raw_key3": "optional",
-    "text_rules_access": "BakingContext::GetTextRules",
+    "typed_prototype_entry": "Type Proto [Key2 [Key3]] = \"Text\"",
     "prototype_text_packs_setting": "Baking.ProtoTextPacks"
   },
   "setting_defaults": {
@@ -132,8 +131,8 @@
     {
       "id": "text-format.syntax.key-parts",
       "name": "Key parts",
-      "requirement": "One to three key parts are separated by spaces; Key1 is required, unused parts are empty, and a part must not contain a double quote or a tab. A '#' cannot occur in a key because it starts a comment. ParseFotxt also reads a fourth part, left for a project text binder that reads the entry as a prototype text; loading an entry that stays in its pack into a text pack rejects it.",
-      "rationale": "TextPackKey has three authored key fields, a project convention may name a prototype before them, and the excluded characters would be ambiguous with values and separators.",
+      "requirement": "One to three key parts are separated by spaces; Key1 is required, unused parts are empty, and a part must not contain a double quote or a tab. A '#' cannot occur in a key because it starts a comment. ParseFotxt also reads a fourth part, which only a typed prototype text Type Proto Key2 Key3 uses; loading entries into a text pack rejects it.",
+      "rationale": "TextPackKey has three authored key fields, a typed prototype text names its type before them, and the excluded characters would be ambiguous with values and separators.",
       "stability": "experimental",
       "source": [
         {
@@ -538,23 +537,25 @@
       ]
     },
     {
-      "id": "text-format.language.text-filters",
-      "name": "Project text filters",
-      "requirement": "Every pack written through BakingContext::WriteTextPack first passes the text filters a project added with TextBakingRules::AddTextFilter, in the order added, once per written language pack after language normalization. A filter sees the collection, the language, whether the pack is server-only, and the excluded content of the bake; an entry it rejects is left out of that pack. A filter that left entries out adds them to the bake report counter TextFilter.{Filter}.{Collection}.{Language}.",
-      "rationale": "One writing point lets a project keep content out of client and server packs without the bakers knowing its policy, and the counter shows what each filter took.",
+      "id": "text-format.language.owner-keyed-packs",
+      "name": "Owner-keyed packs",
+      "requirement": "Every pack written through BakingContext::WriteTextPack whose collection Baking.OwnerKeyedTextPacks lists first leaves out each entry whose first key part is the name of a prototype or record that Baking.ExcludeContent leaves out, whatever its type, once per written language pack after language normalization. The entries taken are added to the bake report counter ExcludedOwnerTexts.{Collection}.{Language}. Packs the setting does not list are written as they are.",
+      "rationale": "A text pack keyed by its owner holds texts of content the profile leaves out, which then reach clients or the server as texts of content that does not exist; one writing point drops them for every baker, including a project one, without the bakers knowing the pack layout.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/BakingContext.cpp",
           "anchors": [
-            "for (const auto& [filter_name, dropped] : _textRules->FilterTextPack(pack, output)) {",
-            "AddBakingReportCounter(strex(\"TextFilter.{}.{}.{}\", filter_name, collection, language), numeric_cast<uint64_t>(dropped));"
+            "const vector<string>& owner_keyed_packs {_settings->Baking.OwnerKeyedTextPacks};",
+            "size_t dropped {EraseExcludedOwnerTexts(pack, *_excludedContent)};",
+            "AddBakingReportCounter(strex(\"ExcludedOwnerTexts.{}.{}\", collection, language), numeric_cast<uint64_t>(dropped));"
           ]
         },
         {
-          "path": "Source/Tools/TextBakingRules.cpp",
+          "path": "Source/Tools/ExcludedContent.cpp",
           "anchors": [
-            "size_t count {pack.EraseIf([&](TextPackKey key, string_view text) { return !filter(output, key, text); })};"
+            "auto EraseExcludedOwnerTexts(TextPack& pack, const ExcludedContent& content) -> size_t",
+            "return excluded_names.contains(key.Key1.as_str());"
           ]
         },
         {
@@ -566,7 +567,7 @@
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "TextFiltersLeaveEntriesOutOfWrittenPacks"
+            "LeavesOutTextsOfExcludedOwnersInOwnerKeyedPacks"
           ]
         }
       ]
@@ -630,7 +631,7 @@
     {
       "id": "text-format.proto.inheritance",
       "name": "Inherited text",
-      "requirement": "Own texts of the parents, from $Text fields and bound raw entries alike, apply recursively before the child's own texts; an own text replaces every inherited variant of the same language, Key2, and Key3.",
+      "requirement": "Own texts of the parents, from $Text fields and typed raw entries alike, apply recursively before the child's own texts; an own text replaces every inherited variant of the same language, Key2, and Key3.",
       "rationale": "A child inherits missing exact text keys while its own exact key replaces the inherited value, whichever source declares either of them.",
       "stability": "experimental",
       "source": [
@@ -652,60 +653,19 @@
       ]
     },
     {
-      "id": "text-format.proto.raw-text-binder",
-      "name": "Raw text binder",
-      "requirement": "The Engine reads no key convention of raw entries: an entry belongs to the pack its file names unless the raw text binder a project set with TextBakingRules::SetRawTextBinder binds it to a prototype or drops it. TextBaker and ProtoTextBaker ask the same binder of a resource pack's bake context with the entry, its pack, language, and file, and the excluded content of the bake. A dropped entry enters no pack.",
-      "rationale": "Which raw entries are prototype texts is a project convention; the bakers keep one answer for every entry by asking one binder.",
-      "stability": "experimental",
-      "source": [
-        {
-          "path": "Source/Tools/TextBakingRules.cpp",
-          "anchors": [
-            "if (!_rawTextBinder) {",
-            "return RawTextBinding {.Kind = RawTextKind::PackText};"
-          ]
-        },
-        {
-          "path": "Source/Tools/BakingContext.cpp",
-          "anchors": [
-            "auto BakingContext::BindRawText(const FotxtEntry& entry, string_view pack, string_view language, string_view path) const -> RawTextBinding"
-          ]
-        },
-        {
-          "path": "Source/Tools/ProtoTextBaker.cpp",
-          "anchors": [
-            "if (binding.Kind == RawTextKind::Dropped) {"
-          ]
-        },
-        {
-          "path": "Source/Tests/Test_TextBaker.cpp",
-          "anchors": [
-            "KeepsEveryEntryInItsPackWithoutBinder",
-            "LeavesOutEntriesTheBinderDrops"
-          ]
-        },
-        {
-          "path": "Source/Tests/Test_ProtoTextBaker.cpp",
-          "anchors": [
-            "KeepsRawEntriesInTheirPackWithoutBinder"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "text-format.proto.bound-entry",
-      "name": "Bound prototype entries",
-      "requirement": "ProtoTextBaker reads every <Pack>.<Language>.fotxt of its resource pack. An entry the binder binds to a prototype type, name, Key2, and Key3 is the own text of the migration-resolved prototype of that type in the file's language, wherever the file is: Key2 and Key3 become the $Text sub keys, a repeated key adds a variant, and the baked key stays {Pack}{Proto}{Key2}{Key3}.",
-      "rationale": "Prototype text can live in translator-friendly text files instead of prototype sections, while keeping the runtime key, inheritance, and output of $Text.",
+      "id": "text-format.proto.typed-entry",
+      "name": "Typed prototype entries",
+      "requirement": "ProtoTextBaker reads every <Pack>.<Language>.fotxt of its resource pack. An entry Type Proto [Key2 [Key3]] whose first key part is a Baking.ProtoTextPacks type is the own text of the migration-resolved prototype Proto of that type in the file's language, wherever the file is: Key2 and Key3 become the $Text sub keys, a repeated key adds a variant, and the baked key stays {Pack}{Proto}{Key2}{Key3}.",
+      "rationale": "Prototype text can live in translator-friendly text files instead of prototype sections, while keeping the runtime key, inheritance, and output of $Text; the type prefix makes the binding independent of the file name.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
             "if (strex(file_header.GetNameNoExt()).split('.').size() == 2) {",
-            "RawTextBinding binding {_context->BindRawText(entry, pack_name, lang_name, file.GetPath())};",
+            "if (!type_text_packs.contains(entry.Key1)) {",
             "pid = engine.CheckMigrationRule(proto_rule_name, type_name, pid).value_or(pid);",
-            "auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};"
+            "auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, entry.Key3, entry.Key4}]};"
           ]
         },
         {
@@ -719,9 +679,9 @@
     },
     {
       "id": "text-format.proto.excluded-content",
-      "name": "Excluded content",
-      "requirement": "Before baking, MasterBaker collects the files Baking.ExcludeContent leaves out of every resource pack, by file stem, and the prototypes their Baking.ProtoFileExtensions files declare, by type (a [Proto<Type>] section, otherwise the section name) and name ($Name, otherwise the file stem), and gives this one collection to every baker. Binders and filters read it; while a project registered text rules, the newest excluded file write time takes part in the text output checks.",
-      "rationale": "A text may name content of another resource pack, so the binder and filters need what the whole bake leaves out, and changing the excluded set must rebake the texts it shapes.",
+      "name": "Excluded prototype texts",
+      "requirement": "Before baking, MasterBaker collects the files Baking.ExcludeContent leaves out of every resource pack, by file stem, and the prototypes their Baking.ProtoFileExtensions files declare, by type (a [Proto<Type>] section, otherwise the section name) and name ($Name, otherwise the file stem), into one ExcludedContent shared by every baker. A typed prototype entry naming a prototype of that collection is left out of every pack and is no error, whether or not the resource pack requests ProtoText. The newest excluded file write time takes part in the text output checks of TextBaker and ProtoTextBaker.",
+      "rationale": "A text may name content of another resource pack, so the decision needs what the whole bake leaves out; a text of a prototype the profile leaves out must leave with it, and changing the excluded set must rebake the texts it shapes.",
       "stability": "experimental",
       "source": [
         {
@@ -732,15 +692,36 @@
           ]
         },
         {
-          "path": "Source/Tools/TextBakingRules.cpp",
+          "path": "Source/Tools/ExcludedContent.cpp",
           "anchors": [
-            "content.Protos.emplace(pair {std::move(type_name), std::move(proto_name)}, source_path);"
+            "content.Protos.emplace(pair {std::move(type_name), std::move(proto_name)}, source_path);",
+            "return content.Protos.contains(pair {string(type_name), string(proto_name)});"
           ]
         },
         {
           "path": "Source/Tools/BakingContext.cpp",
           "anchors": [
-            "return _textRules->HasRules() ? _excludedContent->MaxWriteTime : 0;"
+            "auto BakingContext::GetExcludedContentWriteTime() const -> uint64_t",
+            "return _excludedContent->MaxWriteTime;"
+          ]
+        },
+        {
+          "path": "Source/Tools/ProtoTextBaker.cpp",
+          "anchors": [
+            "if (IsProtoExcluded(_context->GetExcludedContent(), entry.Key1, entry.Key2)) {"
+          ]
+        },
+        {
+          "path": "Source/Tools/TextBaker.cpp",
+          "anchors": [
+            "else if (!IsProtoExcluded(_context->GetExcludedContent(), entry.Key1, entry.Key2) && !proto_texts_delegated) {",
+            "std::max(file_header.GetWriteTime(), excluded_write_time)"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_TextBaker.cpp",
+          "anchors": [
+            "LeavesOutTextsOfExcludedPrototypes"
           ]
         },
         {
@@ -753,8 +734,8 @@
     },
     {
       "id": "text-format.proto.raw-unbound",
-      "name": "Unbound raw entries",
-      "requirement": "An entry the binder leaves in its pack, in a raw file whose pack is one of the Baking.ProtoTextPacks packs, enters that pack unchanged, in the file's language; ProtoTextBaker ignores such entries of other files.",
+      "name": "Untyped raw entries",
+      "requirement": "An untyped entry of a raw file whose pack is one of the Baking.ProtoTextPacks packs enters that pack unchanged, in the file's language; ProtoTextBaker ignores the untyped entries of other files.",
       "rationale": "Prototype text packs may also carry auxiliary keys, while every other pack stays with TextBaker.",
       "stability": "experimental",
       "source": [
@@ -775,7 +756,7 @@
     {
       "id": "text-format.proto.text-baker-delegation",
       "name": "TextBaker delegation",
-      "requirement": "When one resource pack requests both Text and ProtoText, TextBaker skips the raw files of the Baking.ProtoTextPacks packs, which ProtoTextBaker owns, and leaves out the entries of every other file that the binder binds to prototypes; without ProtoText, TextBaker bakes those packs as ordinary raw packs and a bound entry fails the bake.",
+      "requirement": "When one resource pack requests both Text and ProtoText, TextBaker skips the raw files of the Baking.ProtoTextPacks packs, which ProtoTextBaker owns, and drops the typed prototype entries of every other file; without ProtoText, TextBaker bakes those packs as ordinary raw packs and a typed prototype entry fails the bake unless it names an excluded prototype.",
       "rationale": "Each binary pack has exactly one writer, and the merge with prototype texts happens only where prototypes are baked.",
       "stability": "experimental",
       "source": [
@@ -783,14 +764,14 @@
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
             "bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};",
-            "RawTextBinding binding {_context->BindRawText(entry, text_pack_name, lang_name, file.GetPath())};"
+            "if (!type_text_packs.contains(entry.Key1)) {"
           ]
         },
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
             "LeavesPrototypePacksToRequestedProtoTextBaker",
-            "LeavesBoundPrototypeTextsToProtoTextBaker",
+            "LeavesTypedPrototypeTextsToProtoTextBaker",
             "BakesPrototypePackWithoutProtoTextBaker"
           ]
         }
@@ -799,7 +780,7 @@
     {
       "id": "text-format.proto.raw-incremental",
       "name": "Raw prototype-pack rebakes",
-      "requirement": "The write time of every raw <Pack>.<Language>.fotxt file of the resource pack takes part in the ProtoText output check, together with the excluded content write time while text rules are registered, and an unsupported raw-file language is warned and skipped.",
+      "requirement": "The write time of every raw <Pack>.<Language>.fotxt file of the resource pack takes part in the ProtoText output check, together with the newest excluded file write time, and an unsupported raw-file language is warned and skipped.",
       "rationale": "Editing only a raw text file must rebake the prototype text packs, as editing a prototype does.",
       "stability": "experimental",
       "source": [
@@ -808,7 +789,7 @@
           "anchors": [
             "max_write_time = std::max(max_write_time, file_header.GetWriteTime());",
             "Unsupported language {} in text file {}",
-            "max_write_time = std::max(max_write_time, _context->GetTextRulesWriteTime());"
+            "max_write_time = std::max(max_write_time, _context->GetExcludedContentWriteTime());"
           ]
         },
         {
@@ -1189,7 +1170,7 @@
     {
       "id": "text-format.validation.malformed-raw",
       "name": "Malformed raw text",
-      "requirement": "A logical line that is not Key1 [Key2 [Key3]] = Value (no key or '=', or a '[' header without ']' or a name), more than four key parts, a fourth key part in an entry that stays in its pack, a quote or tab in a key part, an unclosed quoted value (including a literal line break inside quotes), text after the closing quote, or an unfinished unquoted escape fails the bake with the file and line; the file contributes no entries.",
+      "requirement": "A logical line that is not Key1 [Key2 [Key3]] = Value (no key or '=', or a '[' header without ']' or a name), more than four key parts, a fourth key part outside a typed prototype entry, a quote or tab in a key part, an unclosed quoted value (including a literal line break inside quotes), text after the closing quote, or an unfinished unquoted escape fails the bake with the file and line; the file contributes no entries.",
       "rationale": "ParseFotxt throws TextPackException at the first malformed entry, and LoadFromFotxtEntries rejects a fourth key part, before anything is added.",
       "stability": "experimental",
       "source": [
@@ -1287,8 +1268,8 @@
     },
     {
       "id": "text-format.validation.raw-proto-collision",
-      "name": "Bound entry and $Text collision",
-      "requirement": "A raw entry bound to a prototype repeating a language, Key2, and Key3 that the same prototype declares in $Text fails the bake; an inherited parent text is overridden instead.",
+      "name": "Typed entry and $Text collision",
+      "requirement": "A typed prototype entry repeating a language, Key2, and Key3 that the same prototype declares in $Text fails the bake; an inherited parent text is overridden instead.",
       "rationale": "One prototype text must have one authored source.",
       "stability": "experimental",
       "source": [
@@ -1307,16 +1288,16 @@
       ]
     },
     {
-      "id": "text-format.validation.bound-unknown-proto",
-      "name": "Bound entry naming no prototype",
-      "requirement": "A raw entry the binder binds to a type and a migration-resolved prototype name that is not a loaded prototype of that type fails the bake; an entry the binder drops is no error.",
-      "rationale": "A typo or a removed prototype must not leave a text silently unused, while content the profile leaves out takes its texts along.",
+      "id": "text-format.validation.typed-unknown-proto",
+      "name": "Typed entry naming no prototype",
+      "requirement": "A typed prototype entry whose migration-resolved prototype name is not a loaded prototype of that type fails the bake; an entry naming an excluded prototype is left out instead.",
+      "rationale": "A typo or a removed prototype must not leave a text silently unused.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
-            "Text file {} line {} binds to unknown prototype {} {}"
+            "Text file {} line {} names unknown prototype {} {}"
           ]
         },
         {
@@ -1329,10 +1310,10 @@
       ]
     },
     {
-      "id": "text-format.validation.raw-pack-intersection",
-      "name": "Pack entry repeating a prototype key",
-      "requirement": "An entry left in a prototype text pack whose complete key a prototype text of that pack and language already has fails the bake.",
-      "rationale": "One baked key must have one authored source; a prototype text is written as a bound entry instead.",
+      "id": "text-format.validation.raw-untyped-intersection",
+      "name": "Untyped entry repeating a prototype key",
+      "requirement": "An untyped entry of a prototype text pack whose complete key a prototype text of that pack and language already has fails the bake.",
+      "rationale": "One baked key must have one authored source; a prototype text is written as a typed entry instead.",
       "stability": "experimental",
       "source": [
         {
@@ -1394,9 +1375,9 @@
       ]
     },
     {
-      "id": "text-format.validation.bound-without-proto-text",
-      "name": "Bound entry without ProtoText",
-      "requirement": "A raw entry the binder binds to a prototype in a file that TextBaker bakes fails the bake when its resource pack does not request ProtoText.",
+      "id": "text-format.validation.typed-without-proto-text",
+      "name": "Typed entry without ProtoText",
+      "requirement": "A typed prototype entry in a raw file that TextBaker bakes fails the bake when its resource pack does not request ProtoText, unless it names an excluded prototype.",
       "rationale": "Only ProtoTextBaker can bind the entry to its prototype, and dropping it silently would lose the text.",
       "stability": "experimental",
       "source": [
@@ -1409,30 +1390,7 @@
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "LeavesBoundPrototypeTextsToProtoTextBaker"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "text-format.validation.text-rules-registration",
-      "name": "Text rules registration",
-      "requirement": "Setting a second raw text binder on one bake context, or adding a text filter under a name already added, throws TextBakingRulesException.",
-      "rationale": "Two conventions for the same entries or two filters under one report name would make the baked output ambiguous.",
-      "stability": "experimental",
-      "source": [
-        {
-          "path": "Source/Tools/TextBakingRules.cpp",
-          "anchors": [
-            "Raw text binder is already set",
-            "Text filter is already added"
-          ]
-        },
-        {
-          "path": "Source/Tests/Test_TextBaker.cpp",
-          "anchors": [
-            "LeavesOutEntriesTheBinderDrops",
-            "TextFiltersLeaveEntriesOutOfWrittenPacks"
+            "LeavesTypedPrototypeTextsToProtoTextBaker"
           ]
         }
       ]
@@ -1549,17 +1507,17 @@
     }
   ],
   "summary": {
-    "entry_count": 62,
+    "entry_count": 60,
     "syntax_rule_count": 10,
     "language_rule_count": 11,
-    "proto_text_rule_count": 14,
+    "proto_text_rule_count": 13,
     "runtime_method_count": 9,
     "rendering_rule_count": 2,
-    "validation_rule_count": 16,
+    "validation_rule_count": 15,
     "entries_by_stability": {
-      "experimental": 61,
+      "experimental": 59,
       "internal": 1
     }
   },
-  "contract_digest": "5ec7c2cea30ffc912849fa3205f6b3a75a4836a72d67e00f6be17396a66ef00d"
+  "contract_digest": "b60e29040925cb40734db70a6e5b336b9ded7135f702521b7312ca2381c99830"
 }

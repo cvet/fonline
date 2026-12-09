@@ -97,9 +97,8 @@ class TextFormatDocumentationTests(unittest.TestCase):
         self.assertEqual(self.model["outputs"]["raw_key3"], "optional")
         self.assertEqual(self.model["outputs"]["raw_entry"], 'Key1 [Key2 [Key3]] = "Text"')
         self.assertEqual(
-            self.model["outputs"]["text_rules_access"], "BakingContext::GetTextRules"
+            self.model["outputs"]["typed_prototype_entry"], 'Type Proto [Key2 [Key3]] = "Text"'
         )
-        self.assertNotIn("typed_prototype_entry", self.model["outputs"])
 
     def test_prototype_pack_merge_contract_is_recorded(self) -> None:
         rules = {
@@ -108,36 +107,39 @@ class TextFormatDocumentationTests(unittest.TestCase):
             for entry in self.model[collection]
         }
 
-        self.assertIn("reads no key convention", rules["text-format.proto.raw-text-binder"]["requirement"])
-        self.assertIn("SetRawTextBinder", rules["text-format.proto.raw-text-binder"]["requirement"])
-        self.assertIn("{Pack}{Proto}{Key2}{Key3}", rules["text-format.proto.bound-entry"]["requirement"])
-        self.assertIn("Baking.ExcludeContent", rules["text-format.proto.excluded-content"]["requirement"])
-        self.assertIn("bound raw entries", rules["text-format.proto.inheritance"]["requirement"])
-        self.assertNotIn("text-format.proto.typed-entry", rules)
-        for rule in rules.values():
-            self.assertNotIn("Type Proto", rule["requirement"])
+        self.assertIn("Type Proto [Key2 [Key3]]", rules["text-format.proto.typed-entry"]["requirement"])
+        self.assertIn("{Pack}{Proto}{Key2}{Key3}", rules["text-format.proto.typed-entry"]["requirement"])
+        self.assertIn("typed raw entries", rules["text-format.proto.inheritance"]["requirement"])
         self.assertIn("TextBaker skips", rules["text-format.proto.text-baker-delegation"]["requirement"])
         self.assertIn("Baking.ProtoTextPacks", rules["text-format.proto.pack-routing"]["requirement"])
         self.assertNotIn("text-format.proto.raw-pack-binding", rules)
         self.assertNotIn("text-format.validation.raw-proto-ambiguous", rules)
         for rule_id in (
-            "text-format.validation.bound-unknown-proto",
-            "text-format.validation.raw-pack-intersection",
+            "text-format.validation.typed-unknown-proto",
+            "text-format.validation.raw-untyped-intersection",
             "text-format.validation.proto-text-packs",
             "text-format.validation.missing-text-pack",
-            "text-format.validation.bound-without-proto-text",
+            "text-format.validation.typed-without-proto-text",
         ):
             self.assertIn("fails the bake", rules[rule_id]["requirement"])
         self.assertIn("fails the bake", rules["text-format.validation.raw-proto-collision"]["requirement"])
         self.assertIn("convert_fotxt_syntax.py", rules["text-format.validation.removed-brace-syntax"]["requirement"])
         self.assertIn("has no sections", rules["text-format.validation.section"]["requirement"])
         self.assertIn("+=", rules["text-format.validation.append"]["requirement"])
-        self.assertIn("TextBakingRulesException", rules["text-format.validation.text-rules-registration"]["requirement"])
+        self.assertIn("Baking.ExcludeContent", rules["text-format.proto.excluded-content"]["requirement"])
+        self.assertIn("is no error", rules["text-format.proto.excluded-content"]["requirement"])
+        self.assertIn("excluded prototype", rules["text-format.validation.typed-without-proto-text"]["requirement"])
+        for rule_id in ("text-format.proto.raw-text-binder", "text-format.validation.text-rules-registration"):
+            self.assertNotIn(rule_id, rules)
         language_rules = {entry["id"]: entry for entry in self.model["language_rules"]}
         self.assertIn(
-            "TextFilter.{Filter}.{Collection}.{Language}",
-            language_rules["text-format.language.text-filters"]["requirement"],
+            "Baking.OwnerKeyedTextPacks", language_rules["text-format.language.owner-keyed-packs"]["requirement"]
         )
+        self.assertIn(
+            "ExcludedOwnerTexts.{Collection}.{Language}",
+            language_rules["text-format.language.owner-keyed-packs"]["requirement"],
+        )
+        self.assertNotIn("text-format.language.text-filters", language_rules)
 
     def test_runtime_contract_is_indexed_and_side_specific(self) -> None:
         methods = {

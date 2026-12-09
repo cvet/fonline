@@ -26,26 +26,6 @@ static auto MakeTextKey(hash_storage& hashes, string_view pack_name, string_view
     return TextPackKey::FromPack(hashes, pack_name, proto_name, key2, key3);
 }
 
-// The convention a project registers in these tests: `Type Proto [Key2 [Key3]]` with a type of Baking.ProtoTextPacks
-static auto MakeTypedContext(BakerTests::TestRig& rig, string_view pack_name, BakeCheckerCallback bake_checker = BakeCheckerCallback {}) -> shared_ptr<BakingContext>
-{
-    auto ctx {rig.MakeContext(pack_name, std::move(bake_checker))};
-    map<string, string> type_packs {ProtoTextBaker::ParseTextPacks(rig.Settings.Baking.ProtoTextPacks)};
-
-    ctx->GetTextRules().SetRawTextBinder([type_packs](const FotxtEntry& entry, const RawTextSource& source) -> RawTextBinding {
-        if (!type_packs.contains(entry.Key1)) {
-            return RawTextBinding {.Kind = RawTextKind::PackText};
-        }
-        if (IsProtoExcluded(*source.Excluded, entry.Key1, entry.Key2)) {
-            return RawTextBinding {.Kind = RawTextKind::Dropped};
-        }
-
-        return RawTextBinding {.Kind = RawTextKind::ProtoText, .ProtoType = entry.Key1, .ProtoName = entry.Key2, .Key2 = entry.Key3, .Key3 = entry.Key4};
-    });
-
-    return ctx;
-}
-
 TEST_CASE("ProtoTextBaker")
 {
     using namespace BakerTests;
@@ -174,7 +154,7 @@ $Name = TextChild
 $Parent = )")
                 .append(child_parents));
 
-        ProtoTextBaker baker {MakeTypedContext(*local_rig, "ProtoTextDiamond")};
+        ProtoTextBaker baker {local_rig->MakeContext("ProtoTextDiamond")};
         baker.BakeFiles(local_rig->GetAllSourceFiles(), "");
         return local_rig;
     }};
@@ -282,7 +262,7 @@ $Text engl Name = Proto name
         local_rig.AddSourceFile("Texts/Critters.engl.fotxt", "RawCritter = \"Raw critter\"\n");
         local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Ignored = \"Not a prototype pack\"\nItem MergedItem Short = \"From another file\"\n");
 
-        ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextMerge")};
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextMerge")};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         CHECK(local_rig.Outputs.size() == 8);
@@ -334,39 +314,20 @@ $Text engl Name = Base
 )");
             local_rig.AddSourceFile("Texts/Items.engl.fotxt", string(raw_text));
 
-            ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextCollision")};
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextCollision")};
             baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
         }};
 
         CHECK_THROWS_AS(bake_collision("Item CollisionBase Name = \"Raw\"\n"), ProtoTextBakerException);
         CHECK_NOTHROW(bake_collision("Item CollisionBase Desc = \"Raw\"\nItem CollisionBase Desc = \"Raw variant\"\n"));
 
-        // An unbound entry of the pack may not take a key a prototype text already has
+        // An untyped entry of the pack may not take a key a prototype text already has
         CHECK_THROWS_AS(bake_collision("CollisionBase Name = \"Untyped\"\n"), ProtoTextBakerException);
         CHECK_NOTHROW(bake_collision("CollisionBase Other = \"Untyped\"\n"));
 
-        // A bound entry must name a loaded prototype of that type
+        // A typed entry must name a loaded prototype of that type
         CHECK_THROWS_AS(bake_collision("Item MissingProto = \"Nobody\"\n"), ProtoTextBakerException);
         CHECK_THROWS_AS(bake_collision("Critter CollisionBase = \"Wrong type\"\n"), ProtoTextBakerException);
-    }
-
-    SECTION("KeepsRawEntriesInTheirPackWithoutBinder")
-    {
-        TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
-        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
-        local_rig.AddSourceFile("Items/Plain.fopro", R"([ProtoItem]
-$Name = PlainItem
-)");
-        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "Item PlainItem Desc = \"Pack entry\"\n");
-
-        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextPlain")};
-        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
-
-        hash_storage hashes {};
-        auto items {LoadOutputTextPack(local_rig, "ProtoTextPlain.Items.engl.fotxt-bin", hashes)};
-        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "Item", "PlainItem", "Desc"), 0) == "Pack entry");
-        CHECK_FALSE(items.IsTextPresent(MakeTextKey(hashes, "Items", "PlainItem", "Desc")));
     }
 
     SECTION("DropsTextsOfExcludedPrototypesAndRejectsUnknownOnes")
@@ -383,7 +344,7 @@ $Name = KeptItem
             auto excluded {safe_alloc::make_shared<ExcludedContent>()};
             excluded->Protos.emplace(pair {string("Item"), string("ExcludedItem")}, "ProtoTextExcluded/Items/Excluded.fopro");
 
-            ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextExcluded")};
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextExcluded")};
             baker.SetExcludedContent(excluded);
             baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
 
@@ -418,7 +379,7 @@ Item InheritBase Desc = "Second"
 Item InheritChild Desc = "Child description"
 )");
 
-        ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextInherit")};
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextInherit")};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         hash_storage hashes {};
@@ -446,7 +407,7 @@ $Text engl Name = Timed
         local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Item TimedItem Desc = \"Newer\"\n", 99);
 
         vector<pair<string, uint64_t>> checks {};
-        ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextTimed", [&checks](string_view path, uint64_t write_time) {
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextTimed", [&checks](string_view path, uint64_t write_time) {
             checks.emplace_back(string(path), write_time);
             return false;
         })};
@@ -472,7 +433,7 @@ $Name = RoutedLocation
 )");
         local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "Location RoutedLocation RoutedMap Name = \"Map in location\"\nNote = \"Stays in its own pack\"\n");
 
-        ProtoTextBaker baker {MakeTypedContext(local_rig, "ProtoTextRouted")};
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextRouted")};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         CHECK(local_rig.Outputs.size() == 2);

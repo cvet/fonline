@@ -42,7 +42,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     }
 
     auto is_delegated_pack {[&](const string& text_pack_name) { return delegated_packs.contains(text_pack_name); }};
-    uint64_t rules_write_time {_context->GetTextRulesWriteTime()};
+    uint64_t excluded_write_time {_context->GetExcludedContentWriteTime()};
 
     // Collect files
     vector<File> filtered_files {};
@@ -65,7 +65,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         if (is_delegated_pack(text_pack_name)) {
             continue;
         }
-        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), std::max(file_header.GetWriteTime(), rules_write_time))) {
+        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), std::max(file_header.GetWriteTime(), excluded_write_time))) {
             continue;
         }
 
@@ -146,15 +146,14 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
                 vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
                 vector<FotxtEntry> pack_entries {};
 
-                // The project binder tells a prototype text, which ProtoTextBaker bakes, from an entry of this pack
+                // An entry naming a prototype type first is a prototype text, which ProtoTextBaker bakes; the text of an
+                // excluded prototype belongs to no pack
                 for (auto& entry : entries) {
-                    RawTextBinding binding {_context->BindRawText(entry, text_pack_name, lang_name, file.GetPath())};
-
-                    if (binding.Kind == RawTextKind::PackText) {
+                    if (!type_text_packs.contains(entry.Key1)) {
                         pack_entries.emplace_back(std::move(entry));
                     }
-                    else if (binding.Kind == RawTextKind::ProtoText && !proto_texts_delegated) {
-                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, binding.ProtoType, binding.ProtoName);
+                    else if (!IsProtoExcluded(_context->GetExcludedContent(), entry.Key1, entry.Key2) && !proto_texts_delegated) {
+                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, entry.Key1, entry.Key2);
                     }
                 }
 

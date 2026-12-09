@@ -22,11 +22,8 @@ Continue with the [canonical reference](../../en/reference/text-format/proto-tex
 <a id="entry-text-format-proto-inheritance-bf3c06135b"></a>
 - [`entry-text-format-proto-inheritance-bf3c06135b`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-inheritance-bf3c06135b)
 
-<a id="entry-text-format-proto-raw-text-binder-39ef15c1dd"></a>
-- [`entry-text-format-proto-raw-text-binder-39ef15c1dd`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-raw-text-binder-39ef15c1dd)
-
-<a id="entry-text-format-proto-bound-entry-388f929d04"></a>
-- [`entry-text-format-proto-bound-entry-388f929d04`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-bound-entry-388f929d04)
+<a id="entry-text-format-proto-typed-entry-b8627db65e"></a>
+- [`entry-text-format-proto-typed-entry-b8627db65e`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-typed-entry-b8627db65e)
 
 <a id="entry-text-format-proto-excluded-content-8be83d30e3"></a>
 - [`entry-text-format-proto-excluded-content-8be83d30e3`](../../en/reference/text-format/proto-text.md#entry-text-format-proto-excluded-content-8be83d30e3)

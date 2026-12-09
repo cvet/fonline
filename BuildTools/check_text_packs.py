@@ -3,7 +3,7 @@
 The checks follow the Engine text-pack grammar (``ParseFotxt``, read through ``fo_formats``), file
 naming (``TextBaker``) and language normalization (``TextPack::FixPacks``) for an ordered
 ``Baking.BakeLanguages`` declaration. A key is reported as its authored ``Key1 [Key2 [Key3 [Key4]]]``
-text; the fourth part is left for a project text binder that reads the entry as a prototype text:
+text; only a typed prototype text ``Type Proto [Key2 [Key3]]`` uses the fourth part:
 
   invalid-file-name        the name is not ``<TextPack>.<Language>.fotxt``; baking fails
   invalid-utf8             the file is not UTF-8 text

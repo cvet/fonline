@@ -212,7 +212,9 @@ Do not document one embedding project's `.fomain` contents as universal engine b
 `Baking.BakeLanguages` is an ordered content contract, not an unordered locale
 allowlist: text baking uses the first value as the normalization base.
 `Client.Language` selects the initial client text pack. `Baking.ProtoTextPacks`
-maps each prototype type to its text pack as `Type:Pack`. Exact `.fotxt`, `$Text`,
+maps each prototype type to its text pack as `Type:Pack`, and `Baking.OwnerKeyedTextPacks`
+lists the text packs whose first key part names the owning prototype, so a profile that
+excludes content leaves out their entries. Exact `.fotxt`, `$Text`,
 fallback, and runtime lookup behavior belongs to
 [Text and Localization](../../how-to/content/text-and-localization.md).
 

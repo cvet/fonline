@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 ---
 
 # Чтение форматов контента движка из инструментов проекта
-<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"33f1a511323c1a60ea4dfb8298d4fa5d8843f787ddf07852e9a24b24c5f57564"} -->
+<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"93cbbb8da4825b55a54904176386f3b4eb06aa0b55110f0f14934d50e0302ac0"} -->
 Аудиты, линтеры и генераторы игрового проекта читают те же файлы, что и сборщики
 ресурсов: главную конфигурацию, пакеты ресурсов, прототипы и текстовые пакеты.
 `BuildTools/fo_formats.py` читает их так же, как парсеры движка, поэтому
@@ -54,7 +54,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 | Настройки, директивы `$ENV{}` и `$FILE{}`, `[ResourcePack]`, `[SubConfig]`, `Baking.IgnoreInputDirs` | `Settings.cpp` | `load_project_config`, `resolve_setting_value`, `ProjectConfig.setting`, `setting_list`, `setting_bool` |
 | Входные файлы пакетов ресурсов | `DataSource-Directory.cpp`, `DiskFileSystem.cpp`, `FileSystem::FilterFiles` | `pack_files`, `project_files`, `match_resource_glob` |
 | Секции прототипов, `$Name`, `$Parent` | `ProtoBaker.cpp` | `collect_prototypes`, `resolve_prototypes`, `load_project_prototypes`, `load_project_migrations` |
-| Тексты прототипов: `$Text`, объединённые с исходными записями, которые проектный привязчик текстов привязывает к прототипам, с маршрутизацией через `Baking.ProtoTextPacks` | `ProtoTextBaker.cpp`, `TextBakingRules.cpp` | `RawTextBinding`, `bind_raw_text`, `load_raw_text_binder`, `parse_proto_text_packs`, `project_proto_text_packs`, `collect_prototype_texts`, `prototype_text_entries`, `bake_prototype_text_packs`, `load_project_prototype_texts`, `project_prototype_text_packs`, `decode_string` |
+| Тексты прототипов: `$Text`, объединённые с типизированными исходными записями, с маршрутизацией через `Baking.ProtoTextPacks` | `ProtoTextBaker.cpp` | `parse_proto_text_packs`, `project_proto_text_packs`, `collect_prototype_texts`, `prototype_text_entries`, `bake_prototype_text_packs`, `load_project_prototype_texts`, `project_prototype_text_packs`, `decode_string` |
 | Текстовые пакеты `.fotxt` и языковой fallback | `TextPack.cpp`, `TextBaker.cpp` | `parse_text_pack`, `read_text_pack`, `project_text_packs`, `parse_bake_languages`, `normalize_language_packs` |
 | Теги `///@` и `MigrationRule` | `MetadataBaker.cpp`, `EngineBase.cpp` | `iter_metadata_tags`, `parse_migration_rule`, `MigrationRules` |
 
@@ -71,7 +71,7 @@ Windows:
 
 ```powershell
 py -3 Engine\BuildTools\fo_formats.py config MyGame.fomain --sub-config LocalTest --files
-py -3 Engine\BuildTools\fo_formats.py protos MyGame.fomain --type Item --name Pistol --raw-text-binder Tools\TextRules.py:bind_raw_text
+py -3 Engine\BuildTools\fo_formats.py protos MyGame.fomain --type Item --name Pistol
 py -3 Engine\BuildTools\fo_formats.py text Texts\Dialogs.engl.fotxt
 ```
 
@@ -79,7 +79,7 @@ Linux:
 
 ```bash
 python3 Engine/BuildTools/fo_formats.py config MyGame.fomain --sub-config LocalTest --files
-python3 Engine/BuildTools/fo_formats.py protos MyGame.fomain --type Item --name Pistol --raw-text-binder Tools/TextRules.py:bind_raw_text
+python3 Engine/BuildTools/fo_formats.py protos MyGame.fomain --type Item --name Pistol
 python3 Engine/BuildTools/fo_formats.py text Texts/Dialogs.engl.fotxt
 ```
 
@@ -97,10 +97,6 @@ python3 Engine/BuildTools/fo_formats.py text Texts/Dialogs.engl.fotxt
   декодированный `text`, а также `path` и `line` объявившего поля `$Text` или
   записи исходного пакета). Текстовые замечания, проваливающие запекание, попадают
   в `issues` и дают код выхода 1; неподдерживаемые языки перечислены в `warnings`.
-  `--raw-text-binder MODULE.py:FUNCTION` загружает проектный привязчик исходных
-  текстов — функцию `(entry, pack) -> RawTextBinding`, повторяющую привязчик, который
-  проект регистрирует в бейкере; без него каждая исходная запись остаётся в своём
-  пакете, как при запекании без правил текстов.
 - `text` печатает записи (`key1`, `key2`, `key3`, декодированный `text`, `line`)
   и замечания одного файла `<TextPack>.<Language>.fotxt`.
 
@@ -209,23 +205,17 @@ sys.exit(1 if issues or missing else 0)
 - `Baking.ProtoTextPacks` направляет каждый тип прототипов в его текстовый пакет
   (`parse_proto_text_packs`, `project_proto_text_packs`; значение движка по умолчанию
   хранит `ENGINE_SETTING_DEFAULTS`). Тексты прототипа берутся из полей
-  `$Text [Language] [Key2] [Key3] = Value` и из записей любого исходного файла
-  `<Pack>.<Language>.fotxt` пакетов ProtoText, которые проектный `binder` привязывает
-  к прототипу (`collect_prototype_texts`); своего соглашения о ключах у движка нет,
-  поэтому без привязчика ни одна исходная запись не является текстом прототипа.
-  Привязчик возвращает `RawTextBinding('pack')` (`PACK_TEXT`),
-  `RawTextBinding('proto', type, name, key2, key3)` или `RawTextBinding('dropped')`
-  (`DROPPED_TEXT`), как нативный привязчик возвращает `RawTextKind`; отброшенная
-  запись не попадает ни в один пакет, а всё, что привязчик читает, например
-  исключённое содержимое, он замыкает в себе. Записи пакета из файла, чей пакет
+  `$Text [Language] [Key2] [Key3] = Value` и из типизированных записей
+  `Type Proto [Key2 [Key3]]` любого исходного файла `<Pack>.<Language>.fotxt` пакетов
+  ProtoText (`collect_prototype_texts`); нетипизированные записи файла, чей пакет
   сопоставлен типу, попадают в `PrototypeTexts.unbound`, записи остальных файлов
   пропускаются. Они наследуются по
   `ancestors` как свойства, причём ключ заменяет все унаследованные варианты
   (`prototype_text_entries`). Значение декодируется: `\n`, `\"` и `\\` раскрываются, `\r` отбрасывается,
   прочие экранирования остаются буквальными, а значение, начинающееся с `"`,
   должно заканчиваться закрывающей кавычкой. `TEXT_COLLISION` (тот же прототип,
-  язык и ключи и в `$Text`, и в привязанной записи), `UNKNOWN_TEXT_PROTO`
-  (привязанная запись без прототипа своего типа), `MISSING_TEXT_PACK` (прототип
+  язык и ключи и в `$Text`, и в типизированной записи), `UNKNOWN_TEXT_PROTO`
+  (типизированная запись без прототипа своего типа), `MISSING_TEXT_PACK` (прототип
   сущности с текстами, для типа которого нет пакета), а также, из
   `bake_prototype_text_packs`, `PROTO_TEXT_INTERSECTION` и `RAW_TEXT_INTERSECTION`
   проваливают запекание; секции fixed type текста не дают. Является ли
@@ -237,8 +227,8 @@ sys.exit(1 if issues or missing else 0)
 - Текстовый файл — config-файл без секций, читаемый тем же портом
   `iter_config_lines` и `parse_config_key_value`, что и `parse_config_text`.
   Каждая логическая строка — запись `Key1 [Key2 [Key3]] = Value` (`parse_text_pack`;
-  `parse_fotxt` также сохраняет четвёртую часть, оставленную для проектного
-  привязчика, в `TextEntry.key4`) по
+  `parse_fotxt` также сохраняет четвёртую часть типизированной записи прототипа в
+  `TextEntry.key4`) по
   [исходному синтаксису](../content/text-and-localization.md#raw-fotxt-syntax):
   комментарии `#`, конечный ` \`, соединяющий следующую строку одним пробелом,
   значения в кавычках, закрытые на своей логической строке, значения без кавычек,
@@ -252,10 +242,9 @@ sys.exit(1 if issues or missing else 0)
 - `project_text_packs` перечисляет исходные файлы, которые запекает `TextBaker`.
   В ресурсном пакете, который также запрашивает `ProtoText`, файлы пакетов
   `Baking.ProtoTextPacks` вместо этого достаются `project_prototype_text_packs`.
-  `project_text_baker_packs` (`text_baker_entries`, обе с необязательным `binder`)
-  возвращает записи, которые загружает `TextBaker`: привязанные записи не берутся
-  там, где их запекает ProtoText, и дают `PROTO_TEXT_WITHOUT_BAKER` в остальных
-  случаях, а отброшенные записи не берутся.
+  `project_text_baker_packs` (`text_baker_entries`) возвращает записи, которые
+  загружает `TextBaker`: типизированные записи отбрасываются там, где их запекает
+  ProtoText, и дают `PROTO_TEXT_WITHOUT_BAKER` в остальных случаях.
 - Повторные ключи являются упорядоченными вариантами. `normalize_language_packs`
   даёт языку без ключа первый вариант его fallback-языка и удаляет ключи,
   которых нет в fallback-языке.
@@ -271,15 +260,14 @@ sys.exit(1 if issues or missing else 0)
   движок ведёт себя для строковых и списочных настроек.
 - Читается только одна главная конфигурация; наслоение через `--ApplyConfig` в
   командной строке не моделируется.
+- Библиотека читает исходные файлы, а не профиль запекания, поэтому не моделирует
+  `Baking.ExcludeContent` и `Baking.OwnerKeyedTextPacks`: запекание не берёт
+  типизированную запись исключённого прототипа и записи с ключом-владельцем исключённого
+  содержимого, а библиотека сообщает о первой как о `UNKNOWN_TEXT_PROTO`, если прототипа
+  нет среди собранных ею.
 
 ## Расширение в проекте
 
-- Держите проектный привязчик исходных текстов в модуле проекта и передавайте его
-  как `binder` (или `--raw-text-binder`), чтобы инструменты привязывали исходные
-  записи так же, как запекание. Нативный привязчик и фильтры текстов, которые проект
-  регистрирует через `BakingContext::GetTextRules()`, описаны в разделе
-  [Проектные правила текстов](../content/text-and-localization.md#проектные-правила-текстов);
-  фильтры текстов не моделируются.
 - Держите политику проекта в модуле проекта, который импортирует `fo_formats`:
   соглашения об именах, обязательные поля по типам, соглашения о корнях
   контента, допустимые наборы языков. Библиотека отвечает на вопрос «что видит

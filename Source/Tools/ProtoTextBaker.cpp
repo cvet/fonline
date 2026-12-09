@@ -80,7 +80,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         return;
     }
 
-    max_write_time = std::max(max_write_time, _context->GetTextRulesWriteTime());
+    max_write_time = std::max(max_write_time, _context->GetExcludedContentWriteTime());
 
     if (_context->GetSettings()->Baking.BakeLanguages.empty()) {
         throw ProtoTextBakerException("Prototype text baker cannot choose a default language because BakeLanguages is empty", _context->GetPackName());
@@ -213,8 +213,9 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         }
     }
 
-    // A raw entry the project binder binds to a prototype is that prototype's own text, wherever the file is, and
-    // inherits along $Parent like `$Text`; other entries of a file of an output pack go to that pack as they are
+    // A raw entry naming a prototype type first is that prototype's own text, wherever the file is, and inherits along
+    // $Parent like `$Text`; the text of an excluded prototype is left out, other entries of a file of an output pack go
+    // to that pack as they are
     size_t errors {0};
     vector<tuple<string, string, TextPack>> unbound_raw_packs {};
 
@@ -233,13 +234,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         vector<FotxtEntry> unbound_entries {};
 
         for (auto& entry : entries) {
-            RawTextBinding binding {_context->BindRawText(entry, pack_name, lang_name, file.GetPath())};
-
-            if (binding.Kind == RawTextKind::Dropped) {
-                continue;
-            }
-
-            if (binding.Kind == RawTextKind::PackText) {
+            if (!type_text_packs.contains(entry.Key1)) {
                 if (output_pack) {
                     unbound_entries.emplace_back(std::move(entry));
                 }
@@ -247,8 +242,12 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
                 continue;
             }
 
-            hstring type_name {engine.Hashes.to_hashed_string(binding.ProtoType)};
-            hstring pid {engine.Hashes.to_hashed_string(binding.ProtoName)};
+            if (IsProtoExcluded(_context->GetExcludedContent(), entry.Key1, entry.Key2)) {
+                continue;
+            }
+
+            hstring type_name {engine.Hashes.to_hashed_string(entry.Key1)};
+            hstring pid {engine.Hashes.to_hashed_string(entry.Key2)};
             pid = engine.CheckMigrationRule(proto_rule_name, type_name, pid).value_or(pid);
 
             auto type_it {all_own_texts.find(type_name)};
@@ -263,15 +262,15 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
             }
 
             if (!bound_texts) {
-                logging::write("Text file {} line {} binds to unknown prototype {} {}", file.GetPath(), entry.Line, binding.ProtoType, binding.ProtoName);
+                logging::write("Text file {} line {} names unknown prototype {} {}", file.GetPath(), entry.Line, entry.Key1, entry.Key2);
                 errors++;
                 continue;
             }
 
-            auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};
+            auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, entry.Key3, entry.Key4}]};
 
             if (!own_text.Values.empty() && !own_text.FromRawFile) {
-                logging::write("Text file {} line {} repeats text {} {} {} already declared by prototype {} as $Text", file.GetPath(), entry.Line, lang_name, binding.Key2, binding.Key3, pid);
+                logging::write("Text file {} line {} repeats text {} {} {} already declared by prototype {} as $Text", file.GetPath(), entry.Line, lang_name, entry.Key3, entry.Key4, pid);
                 errors++;
             }
 

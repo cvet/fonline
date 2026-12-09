@@ -1,7 +1,7 @@
 // FOnline Engine
 // SPDX-License-Identifier: MIT
 
-#include "TextBakingRules.h"
+#include "ExcludedContent.h"
 
 #include "ConfigFile.h"
 
@@ -44,45 +44,24 @@ auto IsProtoExcluded(const ExcludedContent& content, string_view type_name, stri
     return content.Protos.contains(pair {string(type_name), string(proto_name)});
 }
 
-auto TextBakingRules::BindRawText(const FotxtEntry& entry, const RawTextSource& source) const -> RawTextBinding
-{
-    if (!_rawTextBinder) {
-        return RawTextBinding {.Kind = RawTextKind::PackText};
-    }
-
-    return _rawTextBinder(entry, source);
-}
-
-void TextBakingRules::SetRawTextBinder(RawTextBinder binder)
-{
-    if (_rawTextBinder) {
-        throw TextBakingRulesException("Raw text binder is already set");
-    }
-
-    _rawTextBinder = std::move(binder);
-}
-
-void TextBakingRules::AddTextFilter(string_view name, TextFilter filter)
-{
-    if (std::ranges::any_of(_textFilters, [name](const auto& named_filter) { return named_filter.first == name; })) {
-        throw TextBakingRulesException("Text filter is already added", name);
-    }
-
-    _textFilters.emplace_back(string(name), std::move(filter));
-}
-
-auto TextBakingRules::FilterTextPack(TextPack& pack, const TextPackOutput& output) const -> vector<pair<string, size_t>>
+auto EraseExcludedOwnerTexts(TextPack& pack, const ExcludedContent& content) -> size_t
 {
     FO_TRACE_ZONE(Baking);
 
-    vector<pair<string, size_t>> dropped {};
+    set<string_view> excluded_names {};
 
-    for (const auto& [name, filter] : _textFilters) {
-        size_t count {pack.EraseIf([&](TextPackKey key, string_view text) { return !filter(output, key, text); })};
-        dropped.emplace_back(name, count);
+    for (const auto& excluded_proto : content.Protos) {
+        excluded_names.emplace(excluded_proto.first.second);
     }
 
-    return dropped;
+    if (excluded_names.empty()) {
+        return 0;
+    }
+
+    return pack.EraseIf([&excluded_names](TextPackKey key, string_view text) {
+        ignore_unused(text);
+        return excluded_names.contains(key.Key1.as_str());
+    });
 }
 
 FO_END_NAMESPACE
