@@ -129,7 +129,7 @@ auto ParticleManager::GetExtensions() const -> vector<string>
 
 auto ParticleManager::GetWindResponse(string_view name) const -> float32_t
 {
-    auto it {_windResponses.find(string(name))};
+    auto it {_windResponses.find(name)};
 
     return it != _windResponses.end() ? it->second : 0.0f;
 }
