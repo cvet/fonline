@@ -31,8 +31,8 @@ public:
 
     [[nodiscard]] virtual auto GetHost() const noexcept -> string_view { return _host; }
     [[nodiscard]] virtual auto GetPort() const noexcept -> uint16_t { return _port; }
-    [[nodiscard]] auto GetConnectionTime() const noexcept -> nanotime { return _connectionTime; }
     [[nodiscard]] virtual auto NeedsPingWatchdog() const noexcept -> bool { return true; }
+    [[nodiscard]] auto GetConnectionTime() const noexcept -> nanotime { return _connectionTime; }
     [[nodiscard]] auto IsDisconnected() const noexcept -> bool { return _isDisconnected; }
 
     void SetAsyncCallbacks(AsyncSendCallback send, AsyncReceiveCallback receive, DisconnectCallback disconnect);
