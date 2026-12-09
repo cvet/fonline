@@ -11279,8 +11279,8 @@
           "translation": "Время в миллисекундах, в течение которого повторяются попытки для слушателя, чей порт всё ещё держит предыдущий процесс (0 — не повторять)"
         },
         "/symbols/@id=setting.server.ServerNetwork.LoginTimeout/description": {
-          "source_sha256": "c8d412b042c6dac764bda0a88b6bca5739ebdce6f79ddb13880b4520f5bc0c81",
-          "translation": "Максимальное время жизни соединения до входа без прогресса handshake, аутентификации или обновления, в миллисекундах (0 = без ограничения)"
+          "source_sha256": "fc4b8709337b6d6c02eb205df0baed3a1d11a6996381cd02192ad132e1dadcbd",
+          "translation": "Максимальное время жизни соединения до входа без handshake или новых переданных байтов update-файлов, в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxBufferedInputSize/description": {
           "source_sha256": "a4acd521d44db235f411db199f70381bad1adbd374231eaed8d191f66085d2fc",

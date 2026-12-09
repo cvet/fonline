@@ -164,6 +164,7 @@ public:
     auto TryRegisterHashReportLog() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
+    void RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time);
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
     auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
@@ -199,6 +200,9 @@ private:
     {
         optional<size_t> PendingFileIndex {};
         size_t PortionIndex {};
+        // Disjoint served byte ranges per update file, keyed by begin offset with the end as value
+        map<uint32_t, map<uint64_t, uint64_t>> ServedRanges {};
+        int32_t ServedRangeCount {};
     };
 
     void StartAsyncSend();

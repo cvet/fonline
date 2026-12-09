@@ -8,8 +8,8 @@ using FOnline;
 
 ///@ Property Item Common CritterItemSlot EquipSlot
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9
-///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9
+///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 
 public static class EquipSlot
 {

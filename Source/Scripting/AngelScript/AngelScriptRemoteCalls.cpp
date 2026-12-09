@@ -252,7 +252,7 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
     FO_VERIFY_AND_THROW(engine->GetSide() != EngineSideKind::MapperSide, "Remote calls are not supported on mapper side");
 
     ptr<AngelScript::asIScriptEngine> as_engine {func->GetEngine()};
-    FO_VERIFY_AND_THROW(inbound_call.MaxPayloadSize == 0 || data.size() <= inbound_call.MaxPayloadSize, "Remote call payload exceeds structural limit", inbound_call.Name, data.size(), inbound_call.MaxPayloadSize);
+    FO_VERIFY_AND_THROW(inbound_call.ArgLimits.size() == inbound_call.Args.size(), "Remote call limits do not cover every argument", inbound_call.Name, inbound_call.ArgLimits.size(), inbound_call.Args.size());
     data_reader reader {data};
 
     struct RemoteCallPlainArgData
@@ -335,6 +335,22 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
         return value;
     }};
 
+    // The node names the declaration selector whose limit applies, for the failure report
+    auto read_node {[&](const BaseTypeDesc& type, string_view node, size_t max_bytes) -> ptr<void> {
+        size_t unread_before {reader.get_unread_size()};
+        nptr<void> value {read_simple(type)};
+        size_t node_size {unread_before - reader.get_unread_size()};
+        FO_VERIFY_AND_THROW(max_bytes == 0 || node_size <= max_bytes, "Value exceeds structural remote-call size limit", inbound_call.Name, node, node_size, max_bytes);
+        return require_value_ptr(value);
+    }};
+
+    auto read_count {[&](string_view node, size_t max_count) -> int32_t {
+        int32_t count {reader.read<int32_t>()};
+        FO_VERIFY_AND_THROW(count >= 0, "Collection size is negative", inbound_call.Name, node, count);
+        FO_VERIFY_AND_THROW(max_count == 0 || numeric_cast<size_t>(count) <= max_count, "Collection size exceeds structural remote-call limit", inbound_call.Name, node, count, max_count);
+        return count;
+    }};
+
     auto accessor {make_ptr(&SCRIPT_DATA_ACCESSOR)};
     FuncCallData call {.Accessor = accessor};
 
@@ -361,6 +377,8 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
 
     for (size_t i {0}; i < inbound_call.Args.size(); i++) {
         auto arg {make_ptr(&inbound_call.Args[i])};
+        RemoteCallArgBounds bounds {RemoteCall::ResolveArgLimits(inbound_call.ArgLimits[i], *engine->Settings)};
+        size_t unread_before {reader.get_unread_size()};
 
         if (arg->Type.Kind == ComplexTypeKind::Simple) {
             nptr<void> value {read_simple(arg->Type.BaseType)};
@@ -368,10 +386,8 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
             arg_index++;
         }
         else if (arg->Type.Kind == ComplexTypeKind::Array) {
-            int32_t arr_size {reader.read<int32_t>()};
-            FO_VERIFY_AND_THROW(arr_size >= 0, "Arr size is negative", arr_size);
-            FO_VERIFY_AND_THROW(inbound_call.MaxCollectionSize == 0 || numeric_cast<size_t>(arr_size) <= inbound_call.MaxCollectionSize, "Arr size exceeds structural remote-call limit", inbound_call.Name, arg->Name, arr_size, inbound_call.MaxCollectionSize);
-            reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType));
+            int32_t arr_size {read_count(arg->Name, bounds.Arg.MaxCount)};
+            reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType));
             auto arr_holder {CreateScriptArray(as_engine, MakeScriptTypeName(arg->Type).c_str())};
             auto arr {arr_holder.as_ptr()};
             ptr<refcount_ptr<ScriptArray>> arr_ref {&std::get<refcount_ptr<ScriptArray>>(temp_data.emplace_back(std::move(arr_holder)))};
@@ -380,17 +396,13 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
             arr->Reserve(arr_size);
 
             for (int32_t j {0}; j < arr_size; j++) {
-                nptr<void> value {read_simple(arg->Type.BaseType)};
-                auto value_ptr {require_value_ptr(value)};
-                arr->InsertLast(value_ptr);
+                arr->InsertLast(read_node(arg->Type.BaseType, "Item", bounds.Item.MaxBytes));
             }
         }
         else if (arg->Type.Kind == ComplexTypeKind::Dict) {
-            int32_t dict_size {reader.read<int32_t>()};
-            FO_VERIFY_AND_THROW(dict_size >= 0, "Dict size is negative", dict_size);
-            FO_VERIFY_AND_THROW(inbound_call.MaxCollectionSize == 0 || numeric_cast<size_t>(dict_size) <= inbound_call.MaxCollectionSize, "Dict size exceeds structural remote-call limit", inbound_call.Name, arg->Name, dict_size, inbound_call.MaxCollectionSize);
-            size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.KeyType.value())};
-            size_t value_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType)};
+            int32_t dict_size {read_count(arg->Name, bounds.Arg.MaxCount)};
+            size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.KeyType.value())};
+            size_t value_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType)};
             FO_VERIFY_AND_THROW(value_min_size <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict entry minimum serialized size overflows", arg->Name);
             reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + value_min_size);
             auto dict_holder {CreateScriptDict(as_engine, MakeScriptTypeName(arg->Type).c_str())};
@@ -400,16 +412,14 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
             arg_index++;
 
             for (int32_t j {0}; j < dict_size; j++) {
-                nptr<void> key {read_simple(arg->Type.KeyType.value())};
-                nptr<void> value {read_simple(arg->Type.BaseType)};
-                dict->Set(require_value_ptr(key), require_value_ptr(value));
+                ptr<void> key {read_node(arg->Type.KeyType.value(), "Key", bounds.Key.MaxBytes)};
+                ptr<void> value {read_node(arg->Type.BaseType, "Value", bounds.Value.MaxBytes)};
+                dict->Set(key, value);
             }
         }
         else if (arg->Type.Kind == ComplexTypeKind::DictOfArray) {
-            int32_t dict_size {reader.read<int32_t>()};
-            FO_VERIFY_AND_THROW(dict_size >= 0, "Dict size is negative", dict_size);
-            FO_VERIFY_AND_THROW(inbound_call.MaxCollectionSize == 0 || numeric_cast<size_t>(dict_size) <= inbound_call.MaxCollectionSize, "Dict-of-array size exceeds structural remote-call limit", inbound_call.Name, arg->Name, dict_size, inbound_call.MaxCollectionSize);
-            size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(arg->Type.KeyType.value())};
+            int32_t dict_size {read_count(arg->Name, bounds.Arg.MaxCount)};
+            size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(arg->Type.KeyType.value())};
             FO_VERIFY_AND_THROW(sizeof(int32_t) <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict-of-array entry minimum serialized size overflows", arg->Name);
             reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + sizeof(int32_t));
             auto dict_holder {CreateScriptDict(as_engine, MakeScriptTypeName(arg->Type).c_str())};
@@ -419,26 +429,29 @@ static void InboundRemoteCallHandler(const RemoteCallDesc& inbound_call, nptr<En
             arg_index++;
 
             for (int32_t j {0}; j < dict_size; j++) {
-                nptr<void> key {read_simple(arg->Type.KeyType.value())};
+                ptr<void> key {read_node(arg->Type.KeyType.value(), "Key", bounds.Key.MaxBytes)};
 
-                int32_t arr_size {reader.read<int32_t>()};
-                FO_VERIFY_AND_THROW(arr_size >= 0, "Arr size is negative", arr_size);
-                FO_VERIFY_AND_THROW(inbound_call.MaxCollectionSize == 0 || numeric_cast<size_t>(arr_size) <= inbound_call.MaxCollectionSize, "Nested arr size exceeds structural remote-call limit", inbound_call.Name, arg->Name, arr_size, inbound_call.MaxCollectionSize);
-                reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(arg->Type.BaseType));
+                size_t nested_unread_before {reader.get_unread_size()};
+                int32_t arr_size {read_count("Value", bounds.Value.MaxCount)};
+                reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(arg->Type.BaseType));
                 auto arr {CreateScriptArray(as_engine, strex("array<{}>", MakeScriptTypeName(arg->Type.BaseType)).c_str())};
 
                 for (int32_t l {0}; l < arr_size; l++) {
-                    nptr<void> value {read_simple(arg->Type.BaseType)};
-                    auto value_ptr {require_value_ptr(value)};
-                    arr->InsertLast(value_ptr);
+                    arr->InsertLast(read_node(arg->Type.BaseType, "Value.Item", bounds.Item.MaxBytes));
                 }
 
-                dict->Set(require_value_ptr(key), require_value_ptr(make_nptr(arr.get()).void_cast()));
+                size_t nested_size {nested_unread_before - reader.get_unread_size()};
+                FO_VERIFY_AND_THROW(bounds.Value.MaxBytes == 0 || nested_size <= bounds.Value.MaxBytes, "Nested array exceeds structural remote-call size limit", inbound_call.Name, arg->Name, nested_size, bounds.Value.MaxBytes);
+
+                dict->Set(key, require_value_ptr(make_nptr(arr.get()).void_cast()));
             }
         }
         else {
             throw NotSupportedException(FO_LINE_STR);
         }
+
+        size_t arg_size {unread_before - reader.get_unread_size()};
+        FO_VERIFY_AND_THROW(bounds.Arg.MaxBytes == 0 || arg_size <= bounds.Arg.MaxBytes, "Arg exceeds structural remote-call size limit", inbound_call.Name, arg->Name, arg_size, bounds.Arg.MaxBytes);
     }
 
     reader.verify_end();

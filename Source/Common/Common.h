@@ -704,17 +704,6 @@ struct RefTypeDesc
     bool IsDynamicLayout {};
 };
 
-struct RemoteCallDesc
-{
-    hstring Name {};
-    vector<ArgDesc> Args {};
-    string SubsystemHint {}; // File extension: fos, cs
-    size_t MaxPayloadSize {}; // Structural wire limit generated from the RemoteCall declaration; 0 means unspecified
-    size_t MaxCollectionSize {}; // Structural limit for every declared collection in this call; 0 means unspecified
-};
-
-auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t;
-
 template<typename Fn>
 void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
 {

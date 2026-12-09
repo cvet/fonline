@@ -368,6 +368,7 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningIntervalMs >= 0, "ServerNetwork.RemoteCallWarningIntervalMs must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxPendingRemoteCalls >= 0, "ServerNetwork.MaxPendingRemoteCalls must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize == 0 || Settings->ServerNetwork.MaxMessageSize == 0 || Settings->ServerNetwork.MaxBufferedInputSize >= Settings->ServerNetwork.MaxMessageSize, "ServerNetwork.MaxBufferedInputSize must be zero or at least ServerNetwork.MaxMessageSize", Settings->ServerNetwork.MaxBufferedInputSize, Settings->ServerNetwork.MaxMessageSize);
+    VerifyInboundRemoteCallLimits();
 
     // Every connection runs the secure channel, so a server without its key must not accept anyone
     _channelIdentity.emplace(ParseSecureChannelKey(Settings->ServerNetwork.ChannelSecretKey, SettingNames::ServerNetwork_ChannelSecretKey));
@@ -2765,12 +2766,10 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
 
                 auto updater_backend {make_ptr(&*_updaterBackend)};
                 updater_backend->ProcessUpdateFile(not_logged_in_player, Settings->Network.UpdateFileMaxPortionSize);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             }
             case NetMessage::RemoteCall:
                 Process_RemoteCall(not_logged_in_player);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
@@ -6085,16 +6084,17 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
 
     int32_t remote_call_data_size {in_buf->Read<int32_t>()};
 
-    // Structural generated bounds are checked before runtime configuration and before allocating. Runtime
-    // limits may only narrow a declaration, never enlarge it
+    // The bound the declared arguments add up to and the server-wide ceiling are both checked before allocating;
+    // the ceiling may only narrow a declaration, never enlarge it
     if (remote_call_data_size < 0 || numeric_cast<size_t>(remote_call_data_size) > in_buf->GetUnreadSize()) {
         throw ClientDataValidationException("Invalid remote call data size", remote_call_name, remote_call_data_size);
     }
 
     size_t remote_call_payload_size {numeric_cast<size_t>(remote_call_data_size)};
+    optional<size_t> structural_payload_size {RemoteCall::GetMaxPayloadSize(remote_call_it->second, *Settings)};
 
-    if (remote_call_it->second.MaxPayloadSize != 0 && remote_call_payload_size > remote_call_it->second.MaxPayloadSize) {
-        throw ClientDataValidationException("Remote call data exceeds structural payload limit", remote_call_name, remote_call_payload_size, remote_call_it->second.MaxPayloadSize);
+    if (structural_payload_size.has_value() && remote_call_payload_size > structural_payload_size.value()) {
+        throw ClientDataValidationException("Remote call data exceeds structural payload limit", remote_call_name, remote_call_payload_size, structural_payload_size.value());
     }
     if (Settings->ServerNetwork.MaxRemoteCallPayloadSize != 0 && remote_call_payload_size > numeric_cast<size_t>(Settings->ServerNetwork.MaxRemoteCallPayloadSize)) {
         throw ClientDataValidationException("Remote call data exceeds runtime payload limit", remote_call_name, remote_call_payload_size, Settings->ServerNetwork.MaxRemoteCallPayloadSize);
@@ -6113,7 +6113,7 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
         return;
     }
 
-    ValidateInboundRemoteCallData(remote_call_it->second, remote_call_data, *this);
+    ValidateInboundRemoteCallData(remote_call_it->second, remote_call_data, *this, *Settings);
 
     auto ctx {RequireCurrentSyncContext()};
     ctx->SyncEntity(player);

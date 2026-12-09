@@ -112,8 +112,8 @@
         "///@ Property Critter Common int32 ActionEnergy Mutable Persistent OwnerSync",
         "///@ Property Item Server ident DeviceOwnerId Mutable Persistent",
         "///@ Property Item Common int32 DeviceActivations Mutable Persistent PublicSync",
-        "///@ RemoteCall Server ActivateDevice(ident deviceId) MaxBytes 8",
-        "///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted) MaxBytes 9"
+        "///@ RemoteCall Server ActivateDevice(ident deviceId)",
+        "///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted)"
       ],
       "builtins": [
         "[[ServerRemoteCall]]",
@@ -309,8 +309,8 @@
       "metadata": [
         "///@ Enum CritterItemSlot Armor = 2",
         "///@ Property Item Common CritterItemSlot EquipSlot",
-        "///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9",
-        "///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9"
+        "///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)",
+        "///@ RemoteCall Client EquipResult(ident itemId, bool accepted)"
       ],
       "builtins": [
         "[[ServerRemoteCall]]",
@@ -442,9 +442,9 @@
       "metadata": [
         "///@ Property Item Common int32 ContainerCapacity",
         "///@ Property Item Common int32 StorageSection",
-        "///@ RemoteCall Server TransferItem(ident containerId, ident itemId, bool put) MaxBytes 17",
-        "///@ RemoteCall Server OpenContainer(ident containerId) MaxBytes 8",
-        "///@ RemoteCall Client ContainerResult(ident containerId, bool accepted) MaxBytes 9"
+        "///@ RemoteCall Server TransferItem(ident containerId, ident itemId, bool put)",
+        "///@ RemoteCall Server OpenContainer(ident containerId)",
+        "///@ RemoteCall Client ContainerResult(ident containerId, bool accepted)"
       ],
       "builtins": [
         "[[ServerRemoteCall]]",
@@ -671,8 +671,8 @@
         "///@ Property Critter Server ident ActionTarget Mutable",
         "///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync",
         "///@ Property Item Common int32 NodeWorkMs",
-        "///@ RemoteCall Server BeginGather(ident nodeId) MaxBytes 8",
-        "///@ RemoteCall Client GatherResult(ident nodeId, bool accepted) MaxBytes 9"
+        "///@ RemoteCall Server BeginGather(ident nodeId)",
+        "///@ RemoteCall Client GatherResult(ident nodeId, bool accepted)"
       ],
       "builtins": [
         "[[TimeEvent]]",
