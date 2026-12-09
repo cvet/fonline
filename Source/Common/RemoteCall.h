@@ -5,9 +5,6 @@
 
 #include "Common.h"
 
-#include "DataSerialization.h"
-#include "HashedString.h"
-
 FO_BEGIN_NAMESPACE
 
 struct GlobalSettings;
