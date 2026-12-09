@@ -14,14 +14,63 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Mounted riders: a model description declares `Seat <bone>` and `SeatIk <seat> <chain> <target>`, a rider body declares `IkChain <name> <start> <mid> <end>`, and client scripts call `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)` to draw an attached critter's own model on the seat in the same atlas frame and shadow. The rider keeps its animation, layers and callbacks; listed limbs are bent by ozz two-bone IK toward the seat targets. `Critter.IsMounted()` reports the state. The mount ends with the attachment.
+- `SteerBone <bone> <axis> <max-degrees>` turns up to six bones about their own axis by a steering angle derived from the heading the model still has to turn; `Critter.GetSteerAngle()` reports it. `ModelAnimationRuntimePose` gains joint-space procedural rotations, `SolveTwoBoneIk` and a limit of eight procedural rotations.
 - CMake option `FO_PERSISTENT_CRITTER_POSITION` (default `ON`). With `OFF` the server does not store critter `Hex`, `HexOffset`, `Elevation` and `Dir` in the database and ignores previously stored values on load, so critter movement no longer writes a database update on every step. The properties keep `Persistent`, so text and map loading is unchanged.
 - Property flag `NoDataBase`: a `Persistent` property that database documents and post-setter writes skip while text and maps still carry it (`Property::IsDataBaseStored`). The `///@ ExportProperty` tag flag `CritterPosition` resolves to it from the `FO_PERSISTENT_CRITTER_POSITION` define at codegen.
 
 ### Migration
 
+- `LFMODINF` model descriptions move to schema 6 and the compatibility marker to 0.0.97: rebuild the baker and runtime together and force-rebake every model description. Existing descriptions need no edits; schema-5 files are rejected with `Unsupported baked model description schema`.
+- `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 - No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
 ## Current - 2026-12-08
+
+### Added
+
+- `ServerNetwork.HandshakeTimeout` (default 15000 ms) is an absolute deadline from transport creation until the secure and application handshakes complete. Nothing extends it, so a peer that never completes the handshake releases its pre-login slot within seconds instead of the minutes `LoginTimeout` allows between authentication and update steps. Expiry records `DisconnectReason::LoginTimeout`; zero disables the deadline. `ServerConnectionHandshakeTimeoutIsAbsolute` covers it.
+- `ServerNetwork.MaxPreLoginConnections` (default 100) caps sessions that have not logged in. Over the limit a new connection is rejected at accept, before `ServerConnection`, RPC state, `Player` and worker-job allocation, so unauthenticated peers cannot consume the capacity left for established players. The rejection log line now also reports the pre-login count and limit.
+
+### Changed
+
+- Server admission defaults are bounded: `ServerNetwork.InactivityDisconnectTime` 0 → 60000 ms, `LoginTimeout` 0 → 300000 ms, `MaxConnections` 0 → 1000, `MaxPlayers` 0 → 900 and `NewConnectionRatePerSec` 0 → 20. Previously a server with default settings kept any number of silent pre-login sockets indefinitely. Zero still selects the unlimited policy for each setting.
+- `ServerEngine::ShouldAcceptConnection` takes the current pre-login count and the pre-login limit after the existing connection and player arguments.
+- The activity and login-progress clocks of a connection start when its transport is created, not on its first worker pass.
+
+### Fixed
+
+- The per-source connection-rate table refused nothing when full: after dropping buckets of past seconds it still inserted every new source, so distinct sources within one second grew it without bound. At its fixed capacity of 50000 sources it now refuses new source identities until their window rolls over; known sources keep their buckets.
+
+### Migration
+
+- Projects that relied on the unlimited defaults set the values they need explicitly in their configuration; `0` restores the previous unlimited behavior of each setting. Check servers expecting more than 900 players or 1000 connections, load tests and bot farms that open more than 20 connections per second or more than 100 pre-login sessions from one host, and clients whose handshake can take longer than 15 seconds.
+- Handlers of `DisconnectReason::LoginTimeout` now also see the expired handshake deadline; the value and its number are unchanged.
+- Callers of `ServerEngine::ShouldAcceptConnection` pass the pre-login count and `ServerNetwork.MaxPreLoginConnections`.
+
+## 2026.1.206-dev - 2026-12-08
+
+### Fixed
+
+- A connected client could flood the server log through `NetMessage::UnresolvedHash`. Every report of a hash the connection could resolve wrote a `could not resolve delivered hash` warning, and such hashes include everything baked into the client packs, so repeating one value wrote a line per message without limit. Reports of hashes the server never sent were already bounded to 1000 distinct values per server, but one connection could fill that set alone. `ServerConnection::TryRegisterHashReportLog` now gives each connection four report warnings shared by both kinds; later reports are still processed, and a delivered hash is still answered with its string, but they write nothing. `ServerConnectionBoundsHashReportLogs` and `ServerBoundsUnresolvableHashReportsPerConnection` cover the budget.
+- `ServerConnectionBoundsQueuedUpdaterOutput` expected the second updater response at the start of the next transport batch, but the ping answer it queues first leaves first, so the test always failed on its message id. It now reads that ping answer before the response.
+
+### Migration
+
+- Projects require no migration: the wire protocol and the answers are unchanged, and only repeated report warnings of one connection are dropped. Look for the first warnings of a connection when diagnosing a delivery that missed its hash.
+
+## 2026.1.205-dev - 2026-12-08
+
+### Added
+
+- Playback speed and pose weight for sprite animations. `Sprite::SetSpeed(speed)` sets a playback rate multiplier (finite, `>= 0`; `1` keeps the authored timing, `0` holds the pose) that persists across later `Play` calls; `SpriteSheet` scales its elapsed frame time by it. `Sprite::SetWeight(weight)` sets the `0..1` share of the clip pose over the rest pose for sprites that have one, such as skeletal sprites of an embedding project; the base implementation and `SpriteSheet` ignore it. Both default to `1`.
+- Client `Item.SetAnimSpeed(float32 speed)` and `Item.SetAnimWeight(float32 weight)` forward to the map item's sprite and keep the values across picture changes, as `ItemHexView` already keeps the phase and direction; a script error rejects a non-finite or negative speed and a weight outside `0..1`. Items outside the map view ignore both calls.
+
+### Migration
+
+- Projects need no migration: existing sprites keep speed and weight `1`, so playback is unchanged. A project sprite factory may override `SetSpeed`/`SetWeight` to support them.
+
+## 2026.1.204-dev - 2026-12-08
 
 ### Changed
 

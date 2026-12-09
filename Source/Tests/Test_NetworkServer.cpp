@@ -342,6 +342,23 @@ TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
     CHECK(connection->GetDisconnectReason() == DisconnectReason::None);
 }
 
+TEST_CASE("ServerConnectionBoundsHashReportLogs")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+
+    // Reports of delivered and never-sent hashes share one budget, so neither kind floods the log from one peer
+    for (int32_t i {0}; i < 4; i++) {
+        CHECK(connection->TryRegisterHashReportLog());
+    }
+
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+}
+
 TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -397,6 +414,16 @@ TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
 
     NetInBuffer next_response {plaintext.size()};
     next_response.AddData(plaintext);
+
+    // The ping answer was queued before the second response, so it leaves first
+    REQUIRE(next_response.NeedProcess());
+    REQUIRE(next_response.ReadMsg() == NetMessage::Ping);
+
+    vector<uint8_t> control_payload {};
+    control_payload.resize(next_response.GetUnreadSize());
+    next_response.Pop(control_payload.data(), control_payload.size());
+    CHECK(control_payload == vector<uint8_t>(64, uint8_t {0xEF}));
+
     REQUIRE(next_response.NeedProcess());
     REQUIRE(next_response.ReadMsg() == NetMessage::UpdateFileData);
     REQUIRE(next_response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
@@ -539,6 +566,31 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
         CHECK_FALSE(connection->HasPendingPing());
         CHECK(connection->GetRoundTrip() == timespan {std::chrono::milliseconds {40}});
     }
+}
+
+TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 100);
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    nanotime transport_time {net_connection->GetConnectionTime()};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime after_deadline {transport_time + std::chrono::seconds {1}};
+
+    connection->RegisterLoginProgress(after_deadline);
+
+    CHECK(connection->IsHandshakeTimedOut(after_deadline));
+
+    connection->MarkHandshakeComplete();
+
+    CHECK_FALSE(connection->IsHandshakeTimedOut(after_deadline));
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 0);
+    auto unlimited_net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
+
+    CHECK_FALSE(unlimited_connection->IsHandshakeTimedOut(after_deadline));
 }
 
 TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")

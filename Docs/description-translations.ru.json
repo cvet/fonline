@@ -1067,8 +1067,8 @@
           "translation": "Вход был отменён после ошибки на стороне сервера."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.LoginTimeout/description": {
-          "source_sha256": "3d8aa070dceee9b2e70958e8c791569fc9d6541335d94a0e41d0a7fa301adcd8",
-          "translation": "Соединение до входа не продвинулось до истечения настроенного срока входа."
+          "source_sha256": "dcfaa0db4f9e6c008d10857e2d3951f70c5286942829c6fd664bbf426e5a246a",
+          "translation": "Соединение до входа превысило срок рукопожатия или срок входа."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.None/description": {
           "source_sha256": "3e69cdc59a58ca9a42e771e761bb1a070fabcacb83d764ff10eddfa71598f3c0",
@@ -4606,6 +4606,10 @@
           "source_sha256": "ffdcebec8a9f5ba7b2ef42622a834a48fbc91110e71ba1b579e29a6e03341188",
           "translation": "Возвращает текущее отображаемое смещение спрайта существа на карте в пикселях; выбрасывает исключение, если существо не находится на загруженной карте."
         },
+        "/symbols/@id=script.method.client.Critter.GetSteerAngle/description": {
+          "source_sha256": "8299a3a560716d1e45b4170848deb4c3ea8779426a2d0c6873ec3207fe3cdf22",
+          "translation": "Возвращает текущий процедурный угол руления модели этого криттера в градусах; ноль для 2D-криттера или модели без костей руления"
+        },
         "/symbols/@id=script.method.client.Critter.GetTextPos/description": {
           "source_sha256": "748a568786ea2931caf8cca21c4a6387d309ee96456df44cdcf0e514b627cda5",
           "translation": "Записывает экранную позицию текста имени над корректным спрайтом карты и возвращает true либо false при отсутствии корректного спрайта; выбрасывает исключение для существа вне карты."
@@ -4634,6 +4638,10 @@
           "source_sha256": "1e94dc506edca8e2d1c8763e7853b28637e1f8072686f8c8e84718d7327d2499",
           "translation": "Сообщает, использует ли существо на карте загруженную 3D-модель; возвращает false при отключенной поддержке 3D и выбрасывает исключение, если существо не находится на загруженной карте."
         },
+        "/symbols/@id=script.method.client.Critter.IsMounted/description": {
+          "source_sha256": "454a16f4bb29703c6396d3caf41af2b7e5b484fd6907325cec7e2b9a0130afd9",
+          "translation": "Сообщает, рисуется ли модель этого криттера на месте модели другого криттера"
+        },
         "/symbols/@id=script.method.client.Critter.IsMoving/description": {
           "source_sha256": "02f7bdc3ab0d3dd4dafe2c913d089b72f8ea06bd80b087204c0023694ef8be5e",
           "translation": "Сообщает, выполняется ли клиентское перемещение существа на карте; выбрасывает исключение, если существо не находится на загруженной карте."
@@ -4649,6 +4657,10 @@
         "/symbols/@id=script.method.client.Critter.IsVisible/description": {
           "source_sha256": "c7d0f05710b3c2d56321aa87847c9ca60e5c24d36ff55671ecef6c0a79b2bb5d",
           "translation": "Возвращает, участвует ли сейчас спрайт существа на карте в отрисовке; выбрасывает исключение, если существо не находится на загруженной карте."
+        },
+        "/symbols/@id=script.method.client.Critter.MountCritter/description": {
+          "source_sha256": "bf699922ce103be5dc5a76fd99e701ab91293e982832b30734f454a896feb8b6",
+          "translation": "Рисует собственную модель прикреплённого криттера на объявленной кости места модели этого криттера, пока длится прикрепление.\nБросает исключение для криттера вне карты, без 3D-модели, не прикреплённого к этому криттеру, или для необъявленного места"
         },
         "/symbols/@id=script.method.client.Critter.MoveItemLocally/description": {
           "source_sha256": "ae8f6a405608e2df8ed2d437b3b03c2e77bfb972cfc8bf34671d0f9622bd72ee",
@@ -4689,6 +4701,10 @@
         "/symbols/@id=script.method.client.Critter.StopMove/description": {
           "source_sha256": "824be16c41c9b423790495891e9f6d306d91b6580db59f79e38189543b39ef44",
           "translation": "Останавливает текущее клиентское перемещение существа на карте; выбрасывает исключение, если существо не находится на загруженной карте."
+        },
+        "/symbols/@id=script.method.client.Critter.UnmountCritter/description": {
+          "source_sha256": "45eebb06f5362d77de730288f436314553119ca486b218ac59ab3cb52d8e0a86",
+          "translation": "Возвращает криттеру, посаженному на этого криттера, его собственную модель; ничего не делает, если он посажен не сюда"
         },
         "/symbols/@id=script.method.client.Entity.CountTimeEvent%233032339c32e34b9d/description": {
           "source_sha256": "356cb69f440e68c4cc103e016c616bac260f40911423bd001852f614e957f5c4",
@@ -5549,6 +5565,14 @@
         "/symbols/@id=script.method.client.Item.SetAnimPhase/description": {
           "source_sha256": "5009598adde02262666632e9706169197e510c0df4ea491159c75bd890990546",
           "translation": "Устанавливает нормализованную фазу воспроизведения анимации спрайта предмета на карте; вне map view ничего не делает"
+        },
+        "/symbols/@id=script.method.client.Item.SetAnimSpeed/description": {
+          "source_sha256": "317bae04990bc33df8a68c0f39dc9bb524ca46998ee0ad4839d0001d67f26fb4",
+          "translation": "Задаёт множитель темпа анимации спрайта предмета на карте и сохраняет его при смене картинки; 1 — авторский темп, 0 держит позу; ничего не делает с предметами вне представления карты."
+        },
+        "/symbols/@id=script.method.client.Item.SetAnimWeight/description": {
+          "source_sha256": "b1e477cac9293a957d22dc8164f38da0c9560a03488dbcb7e2e86952c608e633",
+          "translation": "Задаёт долю 0..1 позы скелетной анимации предмета на карте поверх позы покоя и сохраняет её при смене картинки; спрайты без позы покоя её игнорируют; ничего не делает с предметами вне представления карты."
         },
         "/symbols/@id=script.method.client.Item.StopAnim/description": {
           "source_sha256": "700cb7b56627183d99e5154d467493de7bdbe6bac51ee77c38695b568b17c21a",
@@ -11230,9 +11254,13 @@
           "source_sha256": "3d9c5c1a76f3d1ae56b0e916154a432f852fbc4d0ab18e387f0fb4b6d203579d",
           "translation": "Если true, listener UDP включен для нативных клиентов"
         },
+        "/symbols/@id=setting.server.ServerNetwork.HandshakeTimeout/description": {
+          "source_sha256": "1ce23559f6bce84cf49dc8b32203fecc4e53e278772819c35baabc06688d3926",
+          "translation": "Абсолютное время от создания transport до завершения handshake защищённого канала и приложения в миллисекундах (0 = без ограничения)"
+        },
         "/symbols/@id=setting.server.ServerNetwork.InactivityDisconnectTime/description": {
-          "source_sha256": "e439335f922cc3a536c43f737d14de7bb4e493cfd2cb0c07b2e8b42f4319e090",
-          "translation": "Время до отключения из-за неактивности в миллисекундах"
+          "source_sha256": "610ad230ed353fe5ddee7b984f670d66c7c129c05ebf7d449b1f24015e9c81df",
+          "translation": "Время до отключения из-за неактивности в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.ListenRetryDelay/description": {
           "source_sha256": "071d6043d7f11341caaba2acbc22bb0dbe6e0fe43c8ec147fd551a5dedba0fc4",
@@ -11269,6 +11297,10 @@
         "/symbols/@id=setting.server.ServerNetwork.MaxPlayers/description": {
           "source_sha256": "ad0b40cccc89c090046777b0a7244e3e320502281206d088671be349d3ab88d9",
           "translation": "Максимальное число одновременно вошедших игроков (0 = без ограничения); сверх лимита новые соединения отклоняются при accept"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.MaxPreLoginConnections/description": {
+          "source_sha256": "6785ee28c88d8855b342d2e37cf21f0481882f9ae69563dde49eac8c1fbec3e2",
+          "translation": "Максимальное число одновременных соединений до входа (0 = без ограничения); сверх лимита новые соединения отклоняются до выделения session"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxPropertyDataSize/description": {
           "source_sha256": "9e6ff27f801207f3975a715b4321a1147bb01614b081859827eb02658cd7947b",
@@ -17755,8 +17787,8 @@
           "translation": "Текстуры моделей статические; многокадровые изображения и директива TextureAnimation отвергаются вместо неявного выбора первого кадра."
         },
         "/rules/@id=model-format.rule.texture-wire/requirement": {
-          "source_sha256": "d09aa5bb01dcd94ebb8a9a8390f0b1ca8cf03f26cb52de97cfbecf29f46a4bcd",
-          "translation": "LFMODINF schema 6 хранит имя текстуры, меш и слот без флага анимации, а каждый link хранит cut-объёмы как запечённые примитивы и sever. Соберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.76. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
+          "source_sha256": "76a63bf62ffa2c3e0c178780e300ab2f3e3650050df8a8c56df7ba25088641ce",
+          "translation": "LFMODINF description schema 6 хранит имя текстуры, меш и слот без флага анимации, каждый link хранит cut-объёмы как запечённые примитивы и sever, а IK chains, seats, seat IK targets и steer bones идут после animation aliases. Пересоберите согласованные baker/runtime и принудительно перепеките описания моделей и метаданные; runtime compatibility 0.0.97. Прежние схемы описания отвергаются. Схемы LFMODMSH, LFOZZRIG, sprite v3 и SpriteInfo 2 не меняются."
         },
         "/rules/@id=model-format.rule.validation-boundary/name": {
           "source_sha256": "a85b39052525b1a4847f90f005ab12ab8268bce08e53d07077416c73e12e0852",
@@ -17924,6 +17956,14 @@
           "source_sha256": "404d1e97908c74d2dac7eab0a16098eef5a2b69562823fd3a49ca5426a2cca83",
           "translation": "Следующий body-animation track сбрасывает transition state attachment bone."
         },
+        "/tokens/@id=model-format.token.ik-chain/description": {
+          "source_sha256": "0c9fe5abdd959a9457f661ff31ebf1400ed5b8f9a35c12e0bb5cc70b4c901a5e",
+          "translation": "Объявляет именованную двухкостную конечность модели: end bone спускается от mid bone, а mid bone — от start bone."
+        },
+        "/tokens/@id=model-format.token.ik-chain/runtime_effect": {
+          "source_sha256": "cf23a571dcf89c9463f999338b81360a8cb1f0d67824959b2f999d83f788c3e0",
+          "translation": "Когда модель посажена на seat, владелец которого объявил SeatIk для этого имени цепочки, конечность сгибается two-bone IK так, что начало end bone приходит в целевую кость; плоскость сгиба следует оценённой позе. Непосаженные модели объявление игнорируют."
+        },
         "/tokens/@id=model-format.token.include/description": {
           "source_sha256": "2abd501174eb9c0d53d4bad816972200a48a39da4930d0694726c77bc6a7f437",
           "translation": "Разбирает другое description inline с optional replacements %name%. Include paths относительны, arguments идут парами, state общий, recursion запрещена."
@@ -18004,6 +18044,22 @@
           "source_sha256": "7e85364e191c9376df5ca5cf046c59f0295c2aede4eb03704441711fdd8c113b",
           "translation": "Ненулевое value создаёт uniform scale transform."
         },
+        "/tokens/@id=model-format.token.seat-ik/description": {
+          "source_sha256": "1940390e66fbd280e003a27612fe00e05788b72876b4d371e3b56f7d37516693",
+          "translation": "Тянет IkChain седока с этим именем к кости этой модели, пока седок сидит на объявленном seat."
+        },
+        "/tokens/@id=model-format.token.seat-ik/runtime_effect": {
+          "source_sha256": "55b37e2333c2fc07a4d5c4137e4e095db4f7124973dfc4550dae34c2b47d0c42",
+          "translation": "После оценки позы посаженной модели её цепочка решается к текущей мировой позиции target bone; седок без такой цепочки сохраняет анимированную конечность."
+        },
+        "/tokens/@id=model-format.token.seat/description": {
+          "source_sha256": "162c687b10479df15f96a5f3a41952e836381e74263ca0edb3ead01604926730",
+          "translation": "Объявляет кость, на которую клиентский скрипт может посадить живую модель прикреплённого криттера."
+        },
+        "/tokens/@id=model-format.token.seat/runtime_effect": {
+          "source_sha256": "46399239f99c7df4a5684a8a2e12d51947ada01e5b426049d112b72db82f1cc1",
+          "translation": "Client Critter.MountCritter рисует собственную модель седока дочерней моделью этой модели с корнем на seat bone, в том же atlas frame и с той же тенью; седок сохраняет свою анимацию и слои."
+        },
         "/tokens/@id=model-format.token.sever/description": {
           "source_sha256": "5be3f9f3265822ba1565ab1aaeca1f3ff53b0fba374ce8b58550b7e57e7b8c67",
           "translation": "Отделяет skin поддерева кости от остального скелета в мешах выбранных layers. Кость должна существовать в модели объявляющего description; All layers исключает объявляющий layer, а префикс ~ убирает layer из списка."
@@ -18019,6 +18075,14 @@
         "/tokens/@id=model-format.token.state-alias/runtime_effect": {
           "source_sha256": "fbdb163372be08cf923248f0a81087ee5930cbc9f8bdc3c2720defbab5145686",
           "translation": "Alias применяется один раз до exact lookup и имеет приоритет над exact source-key entry."
+        },
+        "/tokens/@id=model-format.token.steer-bone/description": {
+          "source_sha256": "ca8063f859d5adaa8a714b29e30ae41f9e29e6f0f39fac9a41aa20670556e53d",
+          "translation": "Поворачивает кость вокруг собственной оси на угол руления модели, ограниченный (0, 90] градусов; не больше шести костей на модель и никогда не rotation bone."
+        },
+        "/tokens/@id=model-format.token.steer-bone/runtime_effect": {
+          "source_sha256": "a3b96ff9949f35bf9df793c6d0d97d8815212c41cb8ed9dd29c072de6a04bf7d",
+          "translation": "Угол руления следует за курсом, который модели ещё нужно довернуть до направления движения: быстро, пока поворот растёт, и медленно, пока он успокаивается; применяется поверх играющего клипа в пространстве сустава."
         },
         "/tokens/@id=model-format.token.subset/description": {
           "source_sha256": "0b76a10c8e94ce1a637db22f93985f8ceb8c7dc5aaae09bea27b15ccb61a1569",

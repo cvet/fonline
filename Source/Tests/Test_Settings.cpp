@@ -213,6 +213,20 @@ TEST_CASE("CommandLineArgsSettingLookup")
 
 TEST_CASE("Settings")
 {
+    SECTION("ServerAdmissionDefaultsBoundUnauthenticatedSessions")
+    {
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+
+        CHECK(settings.ServerNetwork.InactivityDisconnectTime == 60000);
+        CHECK(settings.ServerNetwork.HandshakeTimeout == 15000);
+        CHECK(settings.ServerNetwork.LoginTimeout == 300000);
+        CHECK(settings.ServerNetwork.MaxConnections == 1000);
+        CHECK(settings.ServerNetwork.MaxPreLoginConnections == 100);
+        CHECK(settings.ServerNetwork.MaxPlayers == 900);
+        CHECK(settings.ServerNetwork.NewConnectionRatePerSec == 20);
+    }
+
     SECTION("ProjectDayCurvesAreNotEngineSettings")
     {
         GlobalSettings settings {false};

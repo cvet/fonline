@@ -191,6 +191,24 @@ void ItemHexView::SetAnimDir(mdir dir)
     }
 }
 
+void ItemHexView::SetAnimSpeed(float32_t speed)
+{
+    _animSpeed = speed;
+
+    if (_anim) {
+        _anim->SetSpeed(_animSpeed);
+    }
+}
+
+void ItemHexView::SetAnimWeight(float32_t weight)
+{
+    _animWeight = weight;
+
+    if (_anim) {
+        _anim->SetWeight(_animWeight);
+    }
+}
+
 void ItemHexView::RefreshAnim()
 {
     bool is_anim_init {!_anim};
@@ -209,9 +227,13 @@ void ItemHexView::RefreshAnim()
             _anim->SetPhase(0.0f);
         }
         else if (is_anim_init) {
+            _anim->SetSpeed(_animSpeed);
+            _anim->SetWeight(_animWeight);
             _anim->PlayDefault();
         }
         else {
+            _anim->SetSpeed(_animSpeed);
+            _anim->SetWeight(_animWeight);
             _anim->SetPhase(_animPhase);
             _anim->SetDirection(_animDir);
 

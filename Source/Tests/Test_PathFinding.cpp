@@ -1249,6 +1249,36 @@ TEST_CASE("PathFinding::AStar")
         CHECK(crosses_critter(55));
     }
 
+    SECTION("FreeMovementStraighteningDoesNotCutThroughACritterTheSearchWentRoundOf")
+    {
+        // One critter stands on the straight way and a free hex beside it costs a step or two, far under the detour a
+        // critter is priced at. Control-step straightening must not trade that detour back for a line through the
+        // critter, for a single hex and for a hull that also takes the hexes around its centre
+        for (int32_t multihex {0}; multihex <= 1; multihex++) {
+            const mpos critter_hex {30, 30};
+            auto settings {MakeClearSettings(mpos {25, 30}, mpos {35, 30})};
+            settings.MapSize = msize {60, 60};
+            settings.FreeMovement = true;
+            settings.Multihex = multihex;
+            // A hull of the same size as the mover's takes every hex around its centre
+            settings.CheckHex = [critter_hex, multihex](mpos hex) -> HexBlockResult { return GeometryHelper::GetDistance(hex, critter_hex) <= multihex ? HexBlockResult::DeferCritter : HexBlockResult::Passable; };
+            auto output {PathFinding::FindPath(settings)};
+
+            REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+
+            mpos cur {settings.FromHex};
+            bool crossed {false};
+
+            for (mdir dir : output.Steps) {
+                GeometryHelper::MoveHexByDir(cur, dir, settings.MapSize);
+                crossed = crossed || GeometryHelper::GetDistance(cur, critter_hex) <= multihex * 2;
+            }
+
+            CHECK(cur == settings.ToHex);
+            CHECK_FALSE(crossed);
+        }
+    }
+
     SECTION("RouteThroughFewerCrittersWinsOverAShortDetour")
     {
         // Column 15 is all critters and column 16 has them above row 9: the straight way crosses two, a way through

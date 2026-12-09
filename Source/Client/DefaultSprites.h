@@ -98,6 +98,7 @@ public:
     void Prewarm() override;
     void SetPhase(float32_t normalized_phase) override;
     void SetDirection(mdir dir) override;
+    void SetSpeed(float32_t speed) override;
     void Play(hstring anim_name, bool looped, bool reversed) override;
     void Stop() override;
     auto AdvanceTime(timespan elapsed) -> bool;
@@ -117,6 +118,7 @@ private:
     vector<timespan> _frameDurations {};
     vector<timespan> _frameEnds {};
     float64_t _phase {};
+    float64_t _speed {1.0};
     CritterStateAnim _stateAnim {};
     CritterActionAnim _actionAnim {};
     int32_t _dirCount {};

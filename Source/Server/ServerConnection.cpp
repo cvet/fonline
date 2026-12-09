@@ -13,6 +13,7 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 
 // A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
+static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -355,6 +356,11 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
+    nanotime connection_time {_netConnection->GetConnectionTime()};
+    _activity.ConnectionStartTime = connection_time;
+    _activity.LastActivityTime = connection_time;
+    _activity.LastLoginProgressTime = connection_time;
+
     auto send {[this]() FO_DEFERRED -> vector<uint8_t> { return AsyncSendData(); }};
     auto receive {[this](const_span<uint8_t> buf) FO_DEFERRED { AsyncReceiveData(buf); }};
     auto disconnect {[this]() FO_DEFERRED {
@@ -498,6 +504,11 @@ void ServerConnection::UpdateInputDiagnostics(size_t added_bytes)
 auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
 {
     return _activity.HandshakeComplete;
+}
+
+auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
+{
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
@@ -654,6 +665,19 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
     }
 
     _activity.PingRequestTime = {};
+}
+
+auto ServerConnection::TryRegisterHashReportLog() noexcept -> bool
+{
+    int32_t report_count {_hashReportLogs.load(std::memory_order_relaxed)};
+
+    while (report_count < MAX_HASH_REPORT_LOGS_PER_CONNECTION) {
+        if (_hashReportLogs.compare_exchange_weak(report_count, report_count + 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept

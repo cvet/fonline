@@ -67,6 +67,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba"></a>
 - [`symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba)
 
+<a id="symbol-script-method-client-critter-getsteerangle-01ddc081ec"></a>
+- [`symbol-script-method-client-critter-getsteerangle-01ddc081ec`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-getsteerangle-01ddc081ec)
+
 <a id="symbol-script-method-client-critter-gettextpos-61228b11c3"></a>
 - [`symbol-script-method-client-critter-gettextpos-61228b11c3`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-gettextpos-61228b11c3)
 
@@ -88,6 +91,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-ismodel-39645e81d9"></a>
 - [`symbol-script-method-client-critter-ismodel-39645e81d9`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-ismodel-39645e81d9)
 
+<a id="symbol-script-method-client-critter-ismounted-f2ba9be6ac"></a>
+- [`symbol-script-method-client-critter-ismounted-f2ba9be6ac`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-ismounted-f2ba9be6ac)
+
 <a id="symbol-script-method-client-critter-ismoving-aab98bc70e"></a>
 - [`symbol-script-method-client-critter-ismoving-aab98bc70e`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-ismoving-aab98bc70e)
 
@@ -99,6 +105,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-critter-isvisible-6e6fd0cf54"></a>
 - [`symbol-script-method-client-critter-isvisible-6e6fd0cf54`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-isvisible-6e6fd0cf54)
+
+<a id="symbol-script-method-client-critter-mountcritter-e794cc911f"></a>
+- [`symbol-script-method-client-critter-mountcritter-e794cc911f`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-mountcritter-e794cc911f)
 
 <a id="symbol-script-method-client-critter-moveitemlocally-f2805f9bc3"></a>
 - [`symbol-script-method-client-critter-moveitemlocally-f2805f9bc3`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-moveitemlocally-f2805f9bc3)
@@ -129,6 +138,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-critter-stopmove-97a6dcaa20"></a>
 - [`symbol-script-method-client-critter-stopmove-97a6dcaa20`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-stopmove-97a6dcaa20)
+
+<a id="symbol-script-method-client-critter-unmountcritter-d7f42c9143"></a>
+- [`symbol-script-method-client-critter-unmountcritter-d7f42c9143`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-unmountcritter-d7f42c9143)
 
 <a id="group-method-client-entity-8ff5c6e040"></a>
 - [`group-method-client-entity-8ff5c6e040`](../../en/reference/script-api/methods.md#group-method-client-entity-8ff5c6e040)
@@ -802,6 +814,12 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-item-setanimphase-8bf8692294"></a>
 - [`symbol-script-method-client-item-setanimphase-8bf8692294`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimphase-8bf8692294)
+
+<a id="symbol-script-method-client-item-setanimspeed-fef0f62da5"></a>
+- [`symbol-script-method-client-item-setanimspeed-fef0f62da5`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimspeed-fef0f62da5)
+
+<a id="symbol-script-method-client-item-setanimweight-c02ce1278b"></a>
+- [`symbol-script-method-client-item-setanimweight-c02ce1278b`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-setanimweight-c02ce1278b)
 
 <a id="symbol-script-method-client-item-stopanim-3d1617d6b8"></a>
 - [`symbol-script-method-client-item-stopanim-3d1617d6b8`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-stopanim-3d1617d6b8)

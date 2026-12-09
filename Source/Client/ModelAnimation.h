@@ -232,7 +232,7 @@ private:
 class ModelAnimationRuntimePose final
 {
 public:
-    static constexpr size_t MAX_PROCEDURAL_ROTATIONS {2};
+    static constexpr size_t MAX_PROCEDURAL_ROTATIONS {8};
 
     struct TrackInput
     {
@@ -245,10 +245,20 @@ public:
         bool Looping {true};
     };
 
+    // A parent-space rotation turns the joint with its offset about the parent origin; a joint-space one spins
+    // the joint about its own axes and keeps its position
     struct ProceduralLocalRotation
     {
         size_t JointIndex {};
         quaternion Rotation {1.0f, 0.0f, 0.0f, 0.0f};
+        bool JointSpace {};
+    };
+
+    struct TwoBoneIkChain
+    {
+        size_t StartJoint {};
+        size_t MidJoint {};
+        size_t EndJoint {};
     };
 
     ModelAnimationRuntimePose() = delete;
@@ -266,6 +276,8 @@ public:
 
     void BuildModelMatrices(const mat44& root_matrix);
     void Evaluate(const array<TrackInput, 2>& body_tracks, const array<TrackInput, 2>& movement_tracks, const mat44& root_matrix, const_span<ProceduralLocalRotation> procedural_rotations = {});
+    // Bends the chain so its end joint origin reaches the world-space target, keeping the bend plane of the evaluated pose; returns whether the target was in reach
+    auto SolveTwoBoneIk(const TwoBoneIkChain& chain, vec3 target) -> bool;
     void OverrideWorldMatrix(size_t joint_index, const mat44& world_matrix);
 
 private:

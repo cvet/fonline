@@ -14,6 +14,7 @@ FO_GCC_IGNORE_WARNINGS_PUSH("-Wignored-attributes")
 
 #include "ozz/animation/runtime/animation.h"
 #include "ozz/animation/runtime/blending_job.h"
+#include "ozz/animation/runtime/ik_two_bone_job.h"
 #include "ozz/animation/runtime/local_to_model_job.h"
 #include "ozz/animation/runtime/sampling_job.h"
 #include "ozz/animation/runtime/skeleton.h"
@@ -22,6 +23,7 @@ FO_GCC_IGNORE_WARNINGS_PUSH("-Wignored-attributes")
 #include "ozz/base/io/archive.h"
 #include "ozz/base/io/stream.h"
 #include "ozz/base/maths/simd_math.h"
+#include "ozz/base/maths/simd_quaternion.h"
 #include "ozz/base/maths/soa_transform.h"
 #include "ozz/base/maths/transform.h"
 #include "ozz/base/span.h"
@@ -666,6 +668,7 @@ private:
     ozz::vector<ozz::math::SimdFloat4> _jointWeights0 {};
     ozz::vector<ozz::math::SimdFloat4> _jointWeights1 {};
     ozz::vector<ozz::math::Float4x4> _modelMatrices {};
+    ozz::math::Float4x4 _rootMatrix {ozz::math::Float4x4::identity()};
     vector<mat44> _worldMatrices {};
 };
 
@@ -929,10 +932,10 @@ void ModelAnimationRuntimePose::BuildModelMatrices(const mat44& root_matrix)
 {
     ValidateModelAnimationRuntimeMatrix(root_matrix, "root matrix");
 
-    ozz::math::Float4x4 ozz_root_matrix {ConvertModelAnimationRuntimeMatrix(root_matrix)};
+    _impl->_rootMatrix = ConvertModelAnimationRuntimeMatrix(root_matrix);
     ozz::animation::LocalToModelJob local_to_model_job {};
     local_to_model_job.skeleton = &ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig);
-    local_to_model_job.root = &ozz_root_matrix;
+    local_to_model_job.root = &_impl->_rootMatrix;
     local_to_model_job.input = ozz::make_span(_impl->_finalLocals);
     local_to_model_job.output = ozz::make_span(_impl->_modelMatrices);
     bool local_to_model_done {local_to_model_job.Run()};
@@ -969,6 +972,111 @@ void ModelAnimationRuntimePose::Evaluate(const array<TrackInput, 2>& body_tracks
     SelectModelAnimationRuntimeMovementPose(resolved_movement, joint_count, ozz::make_span(_impl->_bodyLocals), ozz::make_span(_impl->_movementLocals), ozz::make_span(_impl->_jointWeights0), ozz::make_span(_impl->_jointWeights1), ozz::make_span(_impl->_finalLocals));
     ApplyModelAnimationRuntimeProceduralRotations(procedural_rotations, ozz::make_span(_impl->_finalLocals));
     BuildModelMatrices(root_matrix);
+}
+
+auto ModelAnimationRuntimePose::SolveTwoBoneIk(const TwoBoneIkChain& chain, vec3 target) -> bool
+{
+    FO_TRACE_ZONE(Model);
+
+    size_t joint_count {GetJointCount()};
+
+    if (chain.StartJoint >= joint_count || chain.MidJoint >= joint_count || chain.EndJoint >= joint_count) {
+        throw ModelAnimationRuntimeException("Animation runtime pose IK chain joint is outside joint range", chain.StartJoint, chain.MidJoint, chain.EndJoint, joint_count);
+    }
+    if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z)) {
+        throw ModelAnimationRuntimeException("Animation runtime pose IK target is not finite", chain.EndJoint);
+    }
+
+    // The root carries the frame scale and camera tilt; solving in the skeleton's own space keeps the chain orthonormal
+    mat44 root_matrix {ConvertModelAnimationRuntimeMatrix(_impl->_rootMatrix)};
+    mat44 root_inverse {glm::inverse(root_matrix)};
+    mat44 start_matrix {root_inverse * _impl->_worldMatrices[chain.StartJoint]};
+    mat44 mid_matrix {root_inverse * _impl->_worldMatrices[chain.MidJoint]};
+    mat44 end_matrix {root_inverse * _impl->_worldMatrices[chain.EndJoint]};
+    vec3 start_pos {start_matrix[3]};
+    vec3 mid_pos {mid_matrix[3]};
+    vec3 end_pos {end_matrix[3]};
+    vec3 local_target {root_inverse * glm::vec4 {target, 1.0f}};
+
+    // The evaluated pose defines the bend: its plane normal is the hinge axis and the elbow side is the pole
+    vec3 bend_normal {glm::cross(mid_pos - start_pos, end_pos - mid_pos)};
+    vec3 start_to_end {end_pos - start_pos};
+    float32_t start_to_end_length_sq {glm::dot(start_to_end, start_to_end)};
+
+    if (glm::dot(bend_normal, bend_normal) < 1.0e-12f || start_to_end_length_sq < 1.0e-12f) {
+        return false;
+    }
+
+    vec3 mid_on_line {start_pos + start_to_end * (glm::dot(mid_pos - start_pos, start_to_end) / start_to_end_length_sq)};
+    vec3 pole {glm::normalize(mid_pos - mid_on_line)};
+    vec3 mid_axis {glm::normalize(vec3 {glm::inverse(mid_matrix) * glm::vec4 {-glm::normalize(bend_normal), 0.0f}})};
+
+    ozz::math::Float4x4 ozz_start {ConvertModelAnimationRuntimeMatrix(start_matrix)};
+    ozz::math::Float4x4 ozz_mid {ConvertModelAnimationRuntimeMatrix(mid_matrix)};
+    ozz::math::Float4x4 ozz_end {ConvertModelAnimationRuntimeMatrix(end_matrix)};
+    ozz::math::SimdQuaternion start_correction {};
+    ozz::math::SimdQuaternion mid_correction {};
+    bool reached {false};
+
+    ozz::animation::IKTwoBoneJob ik_job {};
+    ik_job.target = ozz::math::simd_float4::Load(local_target.x, local_target.y, local_target.z, 1.0f);
+    ik_job.mid_axis = ozz::math::simd_float4::Load(mid_axis.x, mid_axis.y, mid_axis.z, 0.0f);
+    ik_job.pole_vector = ozz::math::simd_float4::Load(pole.x, pole.y, pole.z, 0.0f);
+    ik_job.start_joint = &ozz_start;
+    ik_job.mid_joint = &ozz_mid;
+    ik_job.end_joint = &ozz_end;
+    ik_job.start_joint_correction = &start_correction;
+    ik_job.mid_joint_correction = &mid_correction;
+    ik_job.reached = &reached;
+    bool ik_done {ik_job.Run()};
+    FO_STRONG_ASSERT(ik_done, "Invalid animation runtime two-bone IK job", chain.StartJoint, chain.MidJoint, chain.EndJoint);
+
+    auto apply_correction {[this](size_t joint_index, const ozz::math::SimdQuaternion& correction) {
+        ozz::math::SoaTransform& local {_impl->_finalLocals[joint_index / 4]};
+        size_t lane {joint_index % 4};
+        array<float32_t, 4> correction_xyzw {};
+        array<float32_t, 4> rotation_x {};
+        array<float32_t, 4> rotation_y {};
+        array<float32_t, 4> rotation_z {};
+        array<float32_t, 4> rotation_w {};
+        ozz::math::StorePtrU(correction.xyzw, correction_xyzw.data());
+        ozz::math::StorePtrU(local.rotation.x, rotation_x.data());
+        ozz::math::StorePtrU(local.rotation.y, rotation_y.data());
+        ozz::math::StorePtrU(local.rotation.z, rotation_z.data());
+        ozz::math::StorePtrU(local.rotation.w, rotation_w.data());
+
+        quaternion sampled_rotation {rotation_w[lane], rotation_x[lane], rotation_y[lane], rotation_z[lane]};
+        quaternion local_correction {correction_xyzw[3], correction_xyzw[0], correction_xyzw[1], correction_xyzw[2]};
+        quaternion corrected_rotation {glm::normalize(sampled_rotation * local_correction)};
+        rotation_x[lane] = corrected_rotation.x;
+        rotation_y[lane] = corrected_rotation.y;
+        rotation_z[lane] = corrected_rotation.z;
+        rotation_w[lane] = corrected_rotation.w;
+
+        local.rotation.x = ozz::math::simd_float4::LoadPtrU(rotation_x.data());
+        local.rotation.y = ozz::math::simd_float4::LoadPtrU(rotation_y.data());
+        local.rotation.z = ozz::math::simd_float4::LoadPtrU(rotation_z.data());
+        local.rotation.w = ozz::math::simd_float4::LoadPtrU(rotation_w.data());
+    }};
+
+    apply_correction(chain.StartJoint, start_correction);
+    apply_correction(chain.MidJoint, mid_correction);
+
+    // Only the chain's subtree moved; its ancestors keep the matrices of the evaluated pose
+    ozz::animation::LocalToModelJob local_to_model_job {};
+    local_to_model_job.skeleton = &ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig);
+    local_to_model_job.root = &_impl->_rootMatrix;
+    local_to_model_job.input = ozz::make_span(_impl->_finalLocals);
+    local_to_model_job.output = ozz::make_span(_impl->_modelMatrices);
+    local_to_model_job.from = numeric_cast<int32_t>(chain.StartJoint);
+    bool local_to_model_done {local_to_model_job.Run()};
+    FO_STRONG_ASSERT(local_to_model_done, "Invalid animation runtime IK local-to-model job", chain.StartJoint);
+
+    for (size_t joint {0}; joint < _impl->_modelMatrices.size(); joint++) {
+        _impl->_worldMatrices[joint] = ConvertModelAnimationRuntimeMatrix(_impl->_modelMatrices[joint]);
+    }
+
+    return reached;
 }
 
 void ModelAnimationRuntimePose::OverrideWorldMatrix(size_t joint_index, const mat44& world_matrix)
@@ -1392,8 +1500,8 @@ static void ApplyModelAnimationRuntimeProceduralRotations(const_span<ModelAnimat
 
         vec3 sampled_translation {translation_x[lane], translation_y[lane], translation_z[lane]};
         quaternion sampled_rotation {rotation_w[lane], rotation_x[lane], rotation_y[lane], rotation_z[lane]};
-        vec3 rotated_translation {procedural_rotation.Rotation * sampled_translation};
-        quaternion rotated_rotation {procedural_rotation.Rotation * sampled_rotation};
+        vec3 rotated_translation {procedural_rotation.JointSpace ? sampled_translation : procedural_rotation.Rotation * sampled_translation};
+        quaternion rotated_rotation {procedural_rotation.JointSpace ? sampled_rotation * procedural_rotation.Rotation : procedural_rotation.Rotation * sampled_rotation};
         translation_x[lane] = rotated_translation.x;
         translation_y[lane] = rotated_translation.y;
         translation_z[lane] = rotated_translation.z;

@@ -42,6 +42,8 @@ public:
     void StopAnim();
     void SetAnimPhase(float32_t normalized_phase);
     void SetAnimDir(mdir dir);
+    void SetAnimSpeed(float32_t speed);
+    void SetAnimWeight(float32_t weight);
     void RefreshAnim();
     void RefreshDrawEffect();
     void MoveToHex(mpos hex, float32_t speed);
@@ -60,6 +62,8 @@ private:
     bool _animStopped {};
     float32_t _animPhase {};
     mdir _animDir {};
+    float32_t _animSpeed {1.0f};
+    float32_t _animWeight {1.0f};
 
     bool _isMoving {};
     float32_t _moveSpeed {};
