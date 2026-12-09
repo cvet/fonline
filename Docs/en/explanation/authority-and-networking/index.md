@@ -254,13 +254,18 @@ transport-specific listener/io-context shutdown and thread join. A connection ac
 shutdown is either included in that snapshot or rejected and disconnected by `TrackConnection()`; it cannot
 escape between the accept callback and io-thread teardown. Repeated `Shutdown()` calls are no-ops.
 
-The server runtime applies two independent limits to connections that have not logged in:
+The server runtime bounds admission and lifetime before login:
 
-- `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
+- `ServerNetwork.HandshakeTimeout` is an absolute deadline from transport creation through the secure and application handshakes. Incoming progress cannot refresh it;
 - `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). Handshake,
   authentication remote calls, and update-file requests refresh progress; transport pings do not. This lets a
   legitimate updater continue while preventing a peer from keeping an unauthenticated slot forever by only
-  answering pings.
+  answering pings;
+- `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
+- `ServerNetwork.MaxPreLoginConnections` caps sessions before `ServerConnection`, RPC state, `Player`, and worker-job allocation. `MaxConnections` and `MaxPlayers` independently cap total connections and logged-in players;
+- `ServerNetwork.NewConnectionRatePerSec` caps accepts from one source in each one-second window. The source-state table also refuses new identities at its fixed capacity.
+
+The defaults are 15000 milliseconds for the absolute handshake, 300000 milliseconds between login progress, 60000 milliseconds for inbound silence, 100 pre-login sessions, 900 logged-in players, 1000 total connections, and 20 new connections per source each second. The separate pre-login ceiling preserves the remaining total capacity for established players. Zero retains the explicit unlimited configuration for each setting.
 
 A logged-in connection is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy.
 
@@ -365,7 +370,7 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 | `ClientClosed` | the transport reported that the peer disappeared; voluntary quit and lost network are indistinguishable here |
 | `InactivityTimeout` | no inbound message before `InactivityDisconnectTime` |
 | `PingTimeout` | the previous ping was not answered |
-| `LoginTimeout` | no pre-login progress before `LoginTimeout` |
+| `LoginTimeout` | the absolute handshake deadline or progress-based pre-login deadline expired |
 | `ProtocolError` | malformed/unexpected data or failed connection publication |
 | `UpdaterError` | invalid update-file request |
 | `ServerShutdown` | orderly server stop |
@@ -376,7 +381,7 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 
 The first recorded reason wins, preventing the transport's later generic `ClientClosed` callback from overwriting the specific cause. The reason appears in the closed-connection log and is available to `OnPlayerLogout` handlers through `Player.GetDisconnectReason()`. `ServerConnectionRecordsWhyItWasDisconnected` pins this contract.
 
-`ServerDisconnectsPreLoginConnectionAfterLoginTimeout` covers the runtime deadline, while
+`ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout`, and `ServerEngineConnectionAcceptPredicates` cover the admission deadlines and population boundaries, while
 `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `NetworkServerInterthreadOptsOutOfPingWatchdog`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
 
 `NetworkServer` starts transport-specific servers through factories:
