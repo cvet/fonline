@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6c85e691ac1de8e781b7f0e417965fb27d6ba661523fac0abdd4b1cbfa7998ea"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"570926efd6d863143a83c6b098e9e02b65da26f705a658cc867ac686f97abdac"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -26,6 +26,16 @@ permalink: /Docs/ru/reference/changelog.html
 - При значении по умолчанию `ON` миграция не требуется: хранение не меняется. Проект, выключивший опцию, не должен полагаться на позицию восстановленных существ карты; они загружаются в позиции по умолчанию, и проект размещает их явно.
 
 ## Current - 2026-12-09
+
+### Исправлено
+
+- Проверка публикации предыдущего шага остановилась ещё на двух проверках, которые идут после уже исправленных. `Check formatting` нашла два файла, которые `clang-format` переписывает (лямбда `log_stale_update` в `ServerEngine::Process_Property()` и пустая строка в `Test_ModelAnimationPoseProcedural.cpp`), а `Validate documentation` запустила `validate_project_interface.cmake`, который всё ещё ждал 64 опции CMake вместо 65, которые даёт `FO_PERSISTENT_CRITTER_POSITION`. Оба места исправлены; baseline безопасности исключений сохраняет прежние хеши, потому что аудит не учитывает разметку.
+
+### Миграция
+
+- Меняются только форматирование и тест инструментов сборки; API, форматы и ресурсы движка остаются прежними, поэтому проектам миграция не нужна.
+
+## 2026.1.209-dev - 2026-12-09
 
 ### Изменено
 

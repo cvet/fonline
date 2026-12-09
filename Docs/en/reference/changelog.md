@@ -27,6 +27,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-09
 
+### Fixed
+
+- The push validation of the previous step still stopped on two checks that run after the ones it had fixed. `Check formatting` found two files that `clang-format` rewrites (the `log_stale_update` lambda in `ServerEngine::Process_Property()` and a blank line in `Test_ModelAnimationPoseProcedural.cpp`), and `Validate documentation` ran `validate_project_interface.cmake`, which still expected 64 CMake options instead of the 65 that `FO_PERSISTENT_CRITTER_POSITION` brings. Both are corrected; the exception-safety baseline keeps its hashes because the audit ignores layout.
+
+### Migration
+
+- Only formatting and a build-tool test change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.209-dev - 2026-12-09
+
 ### Changed
 
 - The `glob` dependency of `BuildTools/angelscript-debugger` is bumped (Dependabot #262). That update was merged as its own commit without a version step, so the master publication check (`master must increment minor by one`) failed on it; this step carries the increment.
