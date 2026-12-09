@@ -1702,7 +1702,7 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
 {
     FO_TRACE_ZONE(Model);
 
-    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.get() == mounted.get(); })};
+    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.as_ptr() == mounted; })};
     FO_VERIFY_AND_THROW(it != _children.end() && mounted->_mounted, "Model is not mounted on this model", _modelInfo->_fileName, mounted->_modelInfo->_fileName);
 
     InvalidateCombinedMeshes();

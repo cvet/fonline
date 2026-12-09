@@ -4741,7 +4741,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
     auto connection {player->GetConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
-    auto controlled_cr {player->GetControlledCritter().try_hold_ref()};
+    refcount_nptr<Critter> controlled_cr {player->GetControlledCritter().try_hold_ref()};
 
     auto data_size {in_buf->Read<uint32_t>()};
 
@@ -4878,9 +4878,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         throw ClientDataValidationException("Property is public but not modifiable by any client", prop->GetName(), player->GetName(), type);
     }
 
-    auto log_stale_update {[&]() {
-        logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id);
-    }};
+    auto log_stale_update {[&]() { logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id); }};
     auto is_unavailable {[](const auto& target) noexcept -> bool { return !target || target->IsDestroying() || target->IsDestroyed(); }};
     auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed(); }};
     auto ctx {RequireCurrentSyncContext()};
