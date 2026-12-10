@@ -648,7 +648,6 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     FO_TRACE_ZONE(Baking);
 
     auto pack_bake_context {safe_alloc::make_unique<PackBakeContext>()};
-    auto pack_bake_context_ptr {pack_bake_context.as_ptr()};
     shared_ptr<BakingReport> pack_report {_report};
 
     pack_bake_context->PackName = res_pack.Name;
@@ -663,12 +662,12 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     for (const auto& input_dir : res_pack.InputDirs) {
         auto it {input_dirs.find(input_dir)};
         FO_VERIFY_AND_THROW(it != input_dirs.end(), "Resource pack input dir was not mounted before the prepare pass", res_pack.Name, input_dir);
-        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
+        pack_bake_context->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
     }
     for (const auto& input_file : res_pack.InputFiles) {
         string dir {strex(input_file).extract_dir().str()};
         string pack {strex(input_file).extract_file_name().erase_file_extension().str()};
-        pack_bake_context_ptr->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
+        pack_bake_context->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
     }
 
     // Excluded content reaches no baker, so no side receives any output of it
@@ -681,7 +680,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         pack_bake_context->InputBytes += numeric_cast<uint64_t>(file.GetSize());
     }
 
-    auto bake_checker {[context = pack_bake_context_ptr, &force_baking](string_view path, uint64_t write_time) mutable -> bool {
+    auto bake_checker {[context = pack_bake_context.as_ptr(), &force_baking](string_view path, uint64_t write_time) mutable -> bool {
         // ModelInfoBaker fans BakeChecker calls across PPL tasks, so the path set has
         // to be guarded; without it concurrent emplace() races on the bucket array
         {
@@ -699,7 +698,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         }
     }};
 
-    auto write_data {[context = pack_bake_context_ptr](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
+    auto write_data {[context = pack_bake_context.as_ptr()](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
         {
             scoped_lock lock {context->BakedFilePathsLocker};
 

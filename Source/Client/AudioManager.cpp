@@ -188,8 +188,7 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
         return 0;
     }
 
-    auto sound_owner {safe_alloc::make_unique<Sound>()};
-    auto sound {sound_owner.as_ptr()};
+    auto sound {safe_alloc::make_unique<Sound>()};
     sound->Attenuation = attenuation;
     sound->Pan = pan;
 
@@ -353,7 +352,7 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
     sound->Id = sound_id;
 
     _audio->LockDevice();
-    _playingSounds.emplace_back(std::move(sound_owner));
+    _playingSounds.emplace_back(std::move(sound));
     _audio->UnlockDevice();
 
     return sound_id;
