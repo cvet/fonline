@@ -1309,6 +1309,18 @@ FO_SCRIPT_API bool Server_Map_IsOutsideArea(ptr<Map> self, mpos hex)
     return self->IsOutsideArea(hex);
 }
 
+///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.214-dev
+// Return whether a critter of the find type other than ignoreCr is moving to a valid map hex or has reserved it as its move destination
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Map_IsMoveDestination(ptr<Map> self, mpos hex, CritterFindType findType, nptr<Critter> ignoreCr)
+{
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    return self->IsMoveDestination(hex, findType, ignoreCr);
+}
+
 // Return the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first
 ///@ ExportMethod
 FO_SCRIPT_API vector<mpos> Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir)

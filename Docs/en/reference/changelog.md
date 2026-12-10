@@ -25,7 +25,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 - No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
-## Current - 2026-12-09
+## Current - 2026-12-10
+
+### Added
+
+- A per-map move destination index on the server. `Map.IsMoveDestination(hex, findType, ignoreCr)` answers whether another critter of the map is heading to a hex without walking the map's critters: a critter claims the end hex of its active movement, registered by `Critter::SetMoving` and released by `Critter::StopMoving`, and one optional script reservation set by `Critter.ReserveMoveDestination(hex)` and cleared by `Critter.ClearMoveDestinationReservation()`. `Map::AddCritter` and `Map::RemoveCritter` keep the index exact across transfers, teleports and destruction; the index has its own lock because claims change under the claiming critter's cover alone. See [Move destination index](../explanation/maps-and-movement.md#move-destination-index).
+
+### Fixed
+
+- `test_docs_api.py` and `test_docs_description_translations.py` still pinned 2692 explicit contract symbols and 5478 generated-description entries (2695 of them API), while master already generated 2694 symbols and 5480 entries (2697 API). With the three move destination methods they now pin 2697 symbols from 13 explicit contract declarations and 5483 entries (2700 API), and the methods carry `Since=2026.1.214-dev`.
+
+### Migration
+
+- No project migration is required: the methods are new, existing movement, persistence and wire formats are unchanged, and a reservation is runtime state that is never saved. Scripts that walked `Map.GetCritters` to find the movement end hexes of other critters may switch to `Map.IsMoveDestination`; a planner that also counted its own queued destinations reserves them with `Critter.ReserveMoveDestination`. The new exports enter `FO_COMPATIBILITY_VERSION`, so the server and client are rebuilt from this Engine revision together; existing script names, IDs and stored data keep their meaning.
+
+## 2026.1.213-dev - 2026-12-09
 
 ### Added
 
