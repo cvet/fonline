@@ -617,7 +617,7 @@ Effective prototype values and texts of every Proto and ProtoText baker pack.
 Stable ID: `helper-cli.fo-formats.command.protos`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 ```
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
@@ -626,11 +626,12 @@ usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [-
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-sub-config-717ae55730"></a><code>helper-cli.fo-formats.command.protos.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | no | <code>1</code> | - | - | Apply this [SubConfig] section after the main settings. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-type-name-f7ba8ff641"></a><code>helper-cli.fo-formats.command.protos.argument.type_name</code> | <code>--type</code> | <code>option</code> | no | <code>1</code> | - | - | Print only prototypes of this type. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a><code>helper-cli.fo-formats.command.protos.argument.name</code> | <code>--name</code> | <code>option</code> | no | <code>1</code> | - | - | Print only the prototype with this migrated name. |
+| <a id="entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1"></a><code>helper-cli.fo-formats.command.protos.argument.text_rules</code> | <code>--text-rules</code> | <code>option</code> | no | <code>1</code> | - | - | Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it. |
 
 #### Exact `--help` output
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 
 positional arguments:
   main_config           Main configuration file (.fomain).
@@ -641,6 +642,8 @@ options:
                         Apply this [SubConfig] section after the main settings.
   --type TYPE_NAME      Print only prototypes of this type.
   --name NAME           Print only the prototype with this migrated name.
+  --text-rules MODULE.py
+                        Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.
 ```
 
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>

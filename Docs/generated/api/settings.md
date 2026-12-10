@@ -387,9 +387,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4"></a>
 - [`symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4)
 
-<a id="symbol-setting-common-baking-ownerkeyedtextpacks-6e45f52457"></a>
-- [`symbol-setting-common-baking-ownerkeyedtextpacks-6e45f52457`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-ownerkeyedtextpacks-6e45f52457)
-
 <a id="symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4"></a>
 - [`symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4)
 

@@ -175,7 +175,7 @@ TEST_CASE("TextBaker")
         CHECK(rig.Outputs.contains("CorePack.Game.engl.fotxt-bin"));
     }
 
-    SECTION("LeavesTypedPrototypeTextsToProtoTextBaker")
+    SECTION("LeavesBoundPrototypeTextsToProtoTextBaker")
     {
         auto bake {[](bool proto_text_requested) {
             TestRig rig {};
@@ -188,7 +188,9 @@ TEST_CASE("TextBaker")
                 options.RequestedBakers.emplace_back(ProtoTextBaker::NAME);
             }
 
-            TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+            auto ctx {safe_alloc::make_shared<BakingContext>(std::move(options))};
+            SetTypedProtoTextBinder(*ctx);
+            TextBaker baker {ctx};
             baker.BakeFiles(rig.GetAllSourceFiles(), "");
 
             return LoadPackSize(rig, "CorePack.Game.engl.fotxt-bin", "Game");
@@ -213,7 +215,9 @@ TEST_CASE("TextBaker")
                 options.RequestedBakers.emplace_back(ProtoTextBaker::NAME);
             }
 
-            TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+            auto ctx {safe_alloc::make_shared<BakingContext>(std::move(options))};
+            SetTypedProtoTextBinder(*ctx);
+            TextBaker baker {ctx};
             baker.SetExcludedContent(excluded);
             baker.BakeFiles(rig.GetAllSourceFiles(), "");
 
@@ -225,23 +229,47 @@ TEST_CASE("TextBaker")
         CHECK(bake(false) == 1);
     }
 
-    SECTION("LeavesOutTextsOfExcludedOwnersInOwnerKeyedPacks")
+    SECTION("RunsTextFiltersOnEveryWrittenPack")
     {
         TestRig rig {};
         OverrideSetting(rig.Settings.Baking.ClientTextCollections, vector<string> {"Game"});
-        OverrideSetting(rig.Settings.Baking.OwnerKeyedTextPacks, vector<string> {"Quest"});
-        rig.AddSourceFile("Game.engl.fotxt", "Gone Note = \"Kept, Game is not owner keyed\"\n", 7);
+        rig.AddSourceFile("Game.engl.fotxt", "Gone Note = \"Kept, the filter keeps Game\"\n", 7);
         rig.AddSourceFile("Quest.engl.fotxt", "Gone Stage = \"Left out\"\nGone = \"Left out\"\nKept Stage = \"Kept\"\n", 7);
 
         auto excluded {safe_alloc::make_shared<ExcludedContent>()};
         excluded->Protos.emplace(pair {string("Quest"), string("Gone")}, "CorePack/Quests/Gone.fopro");
+        excluded->ProtoNames.emplace("Gone");
 
-        TextBaker baker {rig.MakeContext("CorePack")};
+        vector<pair<string, bool>> outputs {};
+        auto ctx {rig.MakeContext("CorePack")};
+        ctx->GetTextRules().AddTextFilter("ExcludedQuests", [&outputs](const TextPackOutput& output, TextPackKey key, string_view text) {
+            ignore_unused(text);
+            outputs.emplace_back(string(output.Collection), output.ServerOnly);
+            return output.Collection != "Quest" || !IsProtoNameExcluded(*output.Excluded, key.Key1.as_str());
+        });
+
+        TextBaker baker {ctx};
         baker.SetExcludedContent(excluded);
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
 
         CHECK(LoadPackSize(rig, "CorePack.Game.engl.fotxt-bin", "Game") == 1);
         CHECK(LoadPackSize(rig, "CorePack.Quest.engl.fotxt-bin-server", "Quest") == 1);
+        CHECK(std::ranges::find(outputs, pair<string, bool> {"Game", false}) != outputs.end());
+        CHECK(std::ranges::find(outputs, pair<string, bool> {"Quest", true}) != outputs.end());
+        CHECK_THROWS_AS(ctx->GetTextRules().AddTextFilter("ExcludedQuests", [](const TextPackOutput&, TextPackKey, string_view) { return true; }), TextBakingRulesException);
+    }
+
+    SECTION("KeepsEveryRawEntryInItsPackWithoutBinder")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Game.engl.fotxt", "1 = \"Hello wasteland\"\nItem LaserRifle Desc = \"Plain entry\"\n", 7);
+
+        auto options {rig.MakeContextOptions("CorePack")};
+        options.RequestedBakers = {string(TextBaker::NAME)};
+        TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        CHECK(LoadPackSize(rig, "CorePack.Game.engl.fotxt-bin", "Game") == 2);
     }
 
     SECTION("BakesPrototypePackWithoutProtoTextBaker")

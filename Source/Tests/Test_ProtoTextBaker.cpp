@@ -262,7 +262,9 @@ $Text engl Name = Proto name
         local_rig.AddSourceFile("Texts/Critters.engl.fotxt", "RawCritter = \"Raw critter\"\n");
         local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Ignored = \"Not a prototype pack\"\nItem MergedItem Short = \"From another file\"\n");
 
-        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextMerge")};
+        auto ctx {local_rig.MakeContext("ProtoTextMerge")};
+        SetTypedProtoTextBinder(*ctx);
+        ProtoTextBaker baker {ctx};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         CHECK(local_rig.Outputs.size() == 8);
@@ -314,7 +316,9 @@ $Text engl Name = Base
 )");
             local_rig.AddSourceFile("Texts/Items.engl.fotxt", string(raw_text));
 
-            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextCollision")};
+            auto ctx {local_rig.MakeContext("ProtoTextCollision")};
+            SetTypedProtoTextBinder(*ctx);
+            ProtoTextBaker baker {ctx};
             baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
         }};
 
@@ -325,7 +329,7 @@ $Text engl Name = Base
         CHECK_THROWS_AS(bake_collision("CollisionBase Name = \"Untyped\"\n"), ProtoTextBakerException);
         CHECK_NOTHROW(bake_collision("CollisionBase Other = \"Untyped\"\n"));
 
-        // A typed entry must name a loaded prototype of that type
+        // A bound entry must name a loaded prototype of that type
         CHECK_THROWS_AS(bake_collision("Item MissingProto = \"Nobody\"\n"), ProtoTextBakerException);
         CHECK_THROWS_AS(bake_collision("Critter CollisionBase = \"Wrong type\"\n"), ProtoTextBakerException);
     }
@@ -344,7 +348,9 @@ $Name = KeptItem
             auto excluded {safe_alloc::make_shared<ExcludedContent>()};
             excluded->Protos.emplace(pair {string("Item"), string("ExcludedItem")}, "ProtoTextExcluded/Items/Excluded.fopro");
 
-            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextExcluded")};
+            auto ctx {local_rig.MakeContext("ProtoTextExcluded")};
+            SetTypedProtoTextBinder(*ctx);
+            ProtoTextBaker baker {ctx};
             baker.SetExcludedContent(excluded);
             baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
 
@@ -379,7 +385,9 @@ Item InheritBase Desc = "Second"
 Item InheritChild Desc = "Child description"
 )");
 
-        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextInherit")};
+        auto ctx {local_rig.MakeContext("ProtoTextInherit")};
+        SetTypedProtoTextBinder(*ctx);
+        ProtoTextBaker baker {ctx};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         hash_storage hashes {};
@@ -418,7 +426,7 @@ $Text engl Name = Timed
         CHECK(std::ranges::all_of(checks, [](const auto& check) { return check.second == 99; }));
     }
 
-    SECTION("RoutesTypedTextsByConfiguredPacks")
+    SECTION("RoutesBoundTextsByConfiguredPacks")
     {
         TestRig local_rig {};
         OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
@@ -433,7 +441,9 @@ $Name = RoutedLocation
 )");
         local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "Location RoutedLocation RoutedMap Name = \"Map in location\"\nNote = \"Stays in its own pack\"\n");
 
-        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextRouted")};
+        auto ctx {local_rig.MakeContext("ProtoTextRouted")};
+        SetTypedProtoTextBinder(*ctx);
+        ProtoTextBaker baker {ctx};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
 
         CHECK(local_rig.Outputs.size() == 2);
@@ -449,25 +459,86 @@ $Name = RoutedLocation
 
     SECTION("RejectsInvalidProtoTextPacks")
     {
-        auto bake_with_packs {[](vector<string> packs, string_view proto_source) {
+        auto bake_with_packs {[](vector<string> packs, string_view proto_source, string_view raw_text = {}, bool bind_every_entry = false) {
             TestRig local_rig {};
             OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
             OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, std::move(packs));
             local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}}}}));
             local_rig.AddSourceFile("Content/Packs.fopro", string(proto_source));
 
-            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextPacksConfig")};
+            if (!raw_text.empty()) {
+                local_rig.AddSourceFile("Texts/Notes.engl.fotxt", string(raw_text));
+            }
+
+            auto ctx {local_rig.MakeContext("ProtoTextPacksConfig")};
+
+            if (bind_every_entry) {
+                ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
+                    ignore_unused(source);
+                    return RawTextBinding {.Kind = RawTextKind::ProtoText, .ProtoType = entry.Key1, .ProtoName = entry.Key2};
+                });
+            }
+            else {
+                SetTypedProtoTextBinder(*ctx);
+            }
+
+            ProtoTextBaker baker {ctx};
             baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
         }};
 
         string gizmo_with_text {"[ProtoGizmo]\n$Name = PackGizmo\n$Text engl Name = Gizmo\n"};
+        string silent_gizmo {"[ProtoGizmo]\n$Name = SilentGizmo\n"};
 
         CHECK_THROWS_AS(bake_with_packs({"Item"}, gizmo_with_text), ProtoTextBakerException);
         CHECK_THROWS_AS(bake_with_packs({"Item:Items", "Item:Gear"}, gizmo_with_text), ProtoTextBakerException);
         CHECK_THROWS_AS(bake_with_packs({"Item:Items", "Unknown:Items"}, gizmo_with_text), ProtoTextBakerException);
         CHECK_THROWS_AS(bake_with_packs({"Item:Items"}, gizmo_with_text), ProtoTextBakerException);
         CHECK_NOTHROW(bake_with_packs({"Item:Items", "Gizmo:Protos"}, gizmo_with_text));
-        CHECK_NOTHROW(bake_with_packs({"Item:Items"}, "[ProtoGizmo]\n$Name = SilentGizmo\n"));
+        CHECK_NOTHROW(bake_with_packs({"Item:Items"}, silent_gizmo));
+
+        CHECK_NOTHROW(bake_with_packs({"Gizmo:Protos"}, silent_gizmo, "Gizmo SilentGizmo = \"Bound\"\n"));
+        CHECK_NOTHROW(bake_with_packs({"Item:Items"}, silent_gizmo, "Gizmo SilentGizmo = \"Not bound, Notes is no output\"\n"));
+
+        // A raw entry bound to a type without a text pack has nowhere to go, and a binding needs a type and a name
+        CHECK_THROWS_AS(bake_with_packs({"Item:Items"}, silent_gizmo, "Gizmo SilentGizmo = \"Bound\"\n", true), ProtoTextBakerException);
+        CHECK_THROWS_AS(bake_with_packs({"Gizmo:Protos"}, silent_gizmo, "Gizmo = \"No name\"\n", true), TextBakingRulesException);
+    }
+
+    SECTION("FollowsTheBinderOfTheRules")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Items/Bound.fopro", R"([ProtoItem]
+$Name = BoundItem
+)");
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "Own BoundItem Desc = \"Bound\"\nDrop BoundItem = \"Dropped\"\nLoose = \"Pack entry\"\n");
+
+        auto ctx {local_rig.MakeContext("ProtoTextBinder")};
+        ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
+            CHECK(source.Pack == "Items");
+            CHECK(source.Language == "engl");
+
+            if (entry.Key1 == "Own") {
+                return RawTextBinding {.Kind = RawTextKind::ProtoText, .ProtoType = "Item", .ProtoName = entry.Key2, .Key2 = entry.Key3};
+            }
+            if (entry.Key1 == "Drop") {
+                return RawTextBinding {.Kind = RawTextKind::Dropped};
+            }
+
+            return RawTextBinding {.Kind = RawTextKind::PackText};
+        });
+
+        ProtoTextBaker baker {ctx};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        hash_storage hashes {};
+        auto items {LoadOutputTextPack(local_rig, "ProtoTextBinder.Items.engl.fotxt-bin", hashes)};
+
+        CHECK(items.GetSize() == 2);
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "BoundItem", "Desc"), 0) == "Bound");
+        CHECK(items.GetStr(MakeTextKey(hashes, "Items", "Loose"), 0) == "Pack entry");
+        CHECK_THROWS_AS(ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry&, const RawTextSource&) { return RawTextBinding {}; }), TextBakingRulesException);
     }
 
     SECTION("RejectsInvalidProtoTextInputs")

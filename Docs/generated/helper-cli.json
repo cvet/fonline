@@ -1393,8 +1393,8 @@
           "name": "protos",
           "summary": "Effective prototype values and texts of every Proto and ProtoText baker pack.",
           "description": null,
-          "usage": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config",
-          "help_output": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config\n\npositional arguments:\n  main_config           Main configuration file (.fomain).\n\noptions:\n  -h, --help            show this help message and exit\n  --sub-config SUB_CONFIG\n                        Apply this [SubConfig] section after the main settings.\n  --type TYPE_NAME      Print only prototypes of this type.\n  --name NAME           Print only the prototype with this migrated name.\n",
+          "usage": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config",
+          "help_output": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config\n\npositional arguments:\n  main_config           Main configuration file (.fomain).\n\noptions:\n  -h, --help            show this help message and exit\n  --sub-config SUB_CONFIG\n                        Apply this [SubConfig] section after the main settings.\n  --type TYPE_NAME      Print only prototypes of this type.\n  --name NAME           Print only the prototype with this migrated name.\n  --text-rules MODULE.py\n                        Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.\n",
           "arguments": [
             {
               "id": "helper-cli.fo-formats.command.protos.argument.main_config",
@@ -1457,6 +1457,22 @@
               "default": null,
               "type": null,
               "description": "Print only the prototype with this migrated name."
+            },
+            {
+              "id": "helper-cli.fo-formats.command.protos.argument.text_rules",
+              "destination": "text_rules",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--text-rules"
+              ],
+              "metavar": "MODULE.py",
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it."
             }
           ]
         },
@@ -6167,7 +6183,7 @@
     "helper_count": 26,
     "command_count": 26,
     "global_argument_count": 155,
-    "command_argument_count": 176
+    "command_argument_count": 177
   },
-  "contract_digest": "8e853d8f612565c55ee098e0d278a60355d7e3ec5e1261b371a3937d68a242a5"
+  "contract_digest": "e8eacfe0ec72dd1e84242f4e3c0d00578164f81eb39ca28451459e1e0f359620"
 }

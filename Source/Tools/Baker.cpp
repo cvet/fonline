@@ -475,7 +475,6 @@ auto MasterBaker::MakeContentSelection() const -> string
 
     selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
     selection += strex("ClientTextCollections={}\n", strex(" ").join(_settings->Baking.ClientTextCollections)).str();
-    selection += strex("OwnerKeyedTextPacks={}\n", strex(" ").join(_settings->Baking.OwnerKeyedTextPacks)).str();
     return selection;
 }
 

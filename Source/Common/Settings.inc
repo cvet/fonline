@@ -306,9 +306,8 @@ SETTING(bool, Baking, Direct3DLevel9Shaders, false); // If true, Direct3D effect
 SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto container extensions
 SETTING(bool, Baking, AllowRepeatedProtoParents, true); // If false, a prototype reaching one ancestor through several $Parent entries fails baking; when allowed, a repeated ancestor contributes its fields only where it is first reached
 SETTING(vector<string>, Baking, BakeLanguages, "engl"); // Bake languages
+SETTING(vector<string>, Baking, ProtoTextPacks, "Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"); // Text pack of each prototype type as Type:Pack: its `$Text` fields and the raw .fotxt entries the project text rules bind to its prototypes bake there
 SETTING(vector<string>, Baking, ClientTextCollections); // Text collections baked into the client packs; every other collection is baked for the server alone, which delivers its entries to each client, in its language, ahead of the first message that carries their key
-SETTING(vector<string>, Baking, ProtoTextPacks, "Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"); // Text pack of each prototype type as Type:Pack: its `$Text` fields and the raw .fotxt entries `Type Proto [Key2 [Key3]]` bake there
-SETTING(vector<string>, Baking, OwnerKeyedTextPacks); // Text packs whose first key part names the prototype owning the entry; an entry of a prototype that Baking.ExcludeContent leaves out is baked into no pack
 SETTING(string, Baking, BakeOutput, "Baking"); // Bake output directory
 SETTING(int32_t, Baking, ResourcePackCompressLevel, 1); // Compression level of the resource packs, on the zlib scale whatever the codec: 0 stores, 9 is the strongest
 SETTING(int32_t, Baking, ResourcePackMinCompressGain, 5); // Percent a blob must give back before it is deflated rather than stored as it is

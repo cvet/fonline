@@ -395,6 +395,9 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a>
 - [`entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2)
 
+<a id="entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1"></a>
+- [`entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1)
+
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 - [`entry-helper-cli-fo-formats-command-text-0daf766e0e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-text-0daf766e0e)
 

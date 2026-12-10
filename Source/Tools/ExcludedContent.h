@@ -6,7 +6,6 @@
 #include "Common.h"
 
 #include "FileSystem.h"
-#include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -15,6 +14,7 @@ FO_BEGIN_NAMESPACE
 struct ExcludedContent
 {
     map<pair<string, string>, string> Protos {};
+    set<string> ProtoNames {};
     map<string, string> Files {};
     uint64_t MaxWriteTime {};
 };
@@ -22,8 +22,7 @@ struct ExcludedContent
 // Adds the excluded files of one pack; a prototype file names its prototypes by `[Proto<Type>]` or fixed-type sections
 void CollectExcludedContent(ExcludedContent& content, string_view pack_name, const_span<FileHeader> files, const_span<string> proto_extensions);
 auto IsProtoExcluded(const ExcludedContent& content, string_view type_name, string_view proto_name) -> bool;
-
-// Leaves out the entries whose first key part names an excluded prototype of any type and returns how many it took
-auto EraseExcludedOwnerTexts(TextPack& pack, const ExcludedContent& content) -> size_t;
+// A text keyed by its owner's name alone cannot tell the owner's type, so a name excluded under any type matches
+auto IsProtoNameExcluded(const ExcludedContent& content, string_view proto_name) -> bool;
 
 FO_END_NAMESPACE

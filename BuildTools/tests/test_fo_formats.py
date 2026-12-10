@@ -23,6 +23,21 @@ import fo_formats as ff  # noqa: E402
 DATA = Path(__file__).resolve().parent / 'data' / 'fo_formats'
 PROJECT = DATA / 'Project'
 EXPECTED = json.loads((DATA / 'expected.json').read_text(encoding='utf-8'))
+TEXT_RULES = DATA / 'text_rules.py'
+GOLDEN_RULES = ff.load_text_rules(TEXT_RULES)
+
+
+def typed_rules(text_packs=ff.DEFAULT_PROTO_TEXT_PACKS) -> ff.TextBakingRules:
+    # The rules these tests register, as SetTypedProtoTextBinder does: `Type Proto [Key2 [Key3]]` with a mapped type
+    def bind_typed(entry: ff.TextEntry, pack: ff.TextPack) -> ff.RawTextBinding:
+        del pack
+        if entry.key1 not in text_packs:
+            return ff.PACK_TEXT
+        return ff.RawTextBinding('proto', entry.key1, entry.key2, entry.key3, entry.key4)
+
+    rules = ff.TextBakingRules()
+    rules.set_raw_text_binder(bind_typed)
+    return rules
 
 
 def section(text: str, name: str = '', **options: bool) -> dict[str, str]:
@@ -358,7 +373,7 @@ def test_golden_prototypes():
 def test_golden_prototype_texts():
     config = ff.load_project_config(PROJECT / 'Golden.fomain')
     prototypes, resolved, _ = ff.load_project_prototypes(config)
-    languages, texts = ff.load_project_prototype_texts(config, prototypes)
+    languages, texts = ff.load_project_prototype_texts(config, prototypes, rules=GOLDEN_RULES)
 
     assert sorted(pack_file.path for pack_file in ff.project_prototype_text_packs(config)) == ['Items.engl.fotxt', 'Items.russ.fotxt', 'Lore.engl.fotxt']
     assert texts.issues == []
@@ -378,7 +393,8 @@ def test_golden_prototype_texts():
     assert [issue.code for issue in issues] == ['UNSUPPORTED_LANGUAGE']
 
 
-def collect_texts(proto_text: str, raw: dict[str, str], languages: tuple[str, ...] = ('engl', 'russ'), text_packs: list[str] | None = None):
+def collect_texts(proto_text: str, raw: dict[str, str], languages: tuple[str, ...] = ('engl', 'russ'), text_packs: list[str] | None = None,
+                  rules: ff.TextBakingRules | None = None):
     prototypes = ff.collect_prototypes([('Items/Case.fopro', proto_text)])
     resolved, issues = ff.resolve_prototypes(prototypes)
     assert issues == []
@@ -389,12 +405,14 @@ def collect_texts(proto_text: str, raw: dict[str, str], languages: tuple[str, ..
         collection, language = ff.text_pack_name(name)
         raw_packs.append(ff.parse_fotxt(content, collection, language=language, path=name))
 
-    packs = ff.parse_proto_text_packs(text_packs) if text_packs is not None else None
-    return resolved, bake_languages, ff.collect_prototype_texts(prototypes, raw_packs, bake_languages, text_packs=packs)
+    packs = ff.parse_proto_text_packs(text_packs) if text_packs is not None else ff.DEFAULT_PROTO_TEXT_PACKS
+    if rules is None:
+        rules = typed_rules(packs)
+    return resolved, bake_languages, ff.collect_prototype_texts(prototypes, raw_packs, bake_languages, text_packs=packs, rules=rules)
 
 
-def test_typed_prototype_texts_bind_from_any_file_and_inherit():
-    # ProtoTextBaker: 'Type Proto [Key2 [Key3]]' is that prototype's own text wherever the file is and inherits along $Parent like $Text
+def test_bound_prototype_texts_bind_from_any_file_and_inherit():
+    # ProtoTextBaker: an entry the binder binds to a prototype is its own text wherever the file is and inherits along $Parent like $Text
     resolved, languages, texts = collect_texts(
         '[ProtoItem]\n$Name = Base\n$Text engl Name = Base name\n[ProtoItem]\n$Name = Child\n$Parent = Base\n'
         '[ProtoCritter]\n$Name = Npc\n',
@@ -412,8 +430,8 @@ def test_typed_prototype_texts_bind_from_any_file_and_inherit():
     assert 'Dialogs' not in texts.unbound.get('engl', {})
 
 
-def test_typed_texts_route_by_configured_packs():
-    # RoutesTypedTextsByConfiguredPacks: Key3 and Key4 of a typed entry are the $Text sub keys of the mapped pack
+def test_bound_texts_route_by_configured_packs():
+    # RoutesBoundTextsByConfiguredPacks: the bound Key2 and Key3 are the $Text sub keys of the mapped pack
     resolved, languages, texts = collect_texts(
         '[ProtoItem]\n$Name = RoutedItem\n$Text engl Name = Routed item\n[ProtoLocation]\n$Name = RoutedLocation\n',
         {'Notes.engl.fotxt': 'Location RoutedLocation RoutedMap Name = "Map in location"\nNote = "Stays in its own pack"\n'},
@@ -427,14 +445,58 @@ def test_typed_texts_route_by_configured_packs():
     assert [(entry.key1, entry.key2, entry.text) for entry in packs['engl']['Gear']] == [('RoutedItem', 'Name', 'Routed item')]
 
 
-def test_typed_text_naming_unknown_prototype_fails():
-    # RejectsRawTextRepeatingPrototypeKey: a typed entry must name a loaded prototype of that type
-    _, _, texts = collect_texts('[ProtoItem]\n$Name = Lamp\n', {'Items.engl.fotxt': 'Item Missing = "Nobody"\nCritter Lamp = "Wrong type"\nItem = "No name"\n'})
+def test_bound_text_naming_unknown_prototype_fails():
+    # RejectsRawTextRepeatingPrototypeKey: a bound entry must name a loaded prototype of that type
+    _, _, texts = collect_texts('[ProtoItem]\n$Name = Lamp\n', {'Items.engl.fotxt': 'Item Missing = "Nobody"\nCritter Lamp = "Wrong type"\n'})
 
     assert [(issue.code, issue.line, issue.message) for issue in texts.issues] == [
-        ('UNKNOWN_TEXT_PROTO', 1, 'Text entry names unknown prototype Item Missing'),
-        ('UNKNOWN_TEXT_PROTO', 2, 'Text entry names unknown prototype Critter Lamp'),
-        ('UNKNOWN_TEXT_PROTO', 3, 'Text entry names unknown prototype Item ')]
+        ('UNKNOWN_TEXT_PROTO', 1, 'Text entry binds to unknown prototype Item Missing'),
+        ('UNKNOWN_TEXT_PROTO', 2, 'Text entry binds to unknown prototype Critter Lamp')]
+
+
+def test_binding_needs_a_mapped_type_and_a_prototype_name():
+    # RejectsInvalidProtoTextPacks: a bound type needs a Baking.ProtoTextPacks pack, and a binding needs a type and a name
+    rules = ff.TextBakingRules()
+    rules.set_raw_text_binder(lambda entry, pack: ff.RawTextBinding('proto', entry.key1, entry.key2))
+
+    _, _, texts = collect_texts('[ProtoGizmo]\n$Name = SilentGizmo\n', {'Notes.engl.fotxt': 'Gizmo SilentGizmo = "Bound"\n'}, rules=rules)
+    assert [(issue.code, issue.message) for issue in texts.issues] == [
+        ('UNMAPPED_TEXT_TYPE', 'Text entry binds to prototype type Gizmo that Baking.ProtoTextPacks maps to no text pack')]
+
+    with pytest.raises(ff.FormatError, match='prototype without type or name'):
+        collect_texts('[ProtoItem]\n$Name = Lamp\n', {'Notes.engl.fotxt': 'Item = "No name"\n'}, rules=rules)
+
+
+def test_binder_of_the_rules_decides_every_raw_entry():
+    # FollowsTheBinderOfTheRules: the binder maps any key to a prototype text, a pack entry or a dropped entry
+    def bind(entry: ff.TextEntry, pack: ff.TextPack) -> ff.RawTextBinding:
+        assert (pack.collection, pack.language) == ('Items', 'engl')
+        if entry.key1 == 'Own':
+            return ff.RawTextBinding('proto', 'Item', entry.key2, entry.key3)
+        if entry.key1 == 'Drop':
+            return ff.DROPPED_TEXT
+        return ff.PACK_TEXT
+
+    rules = ff.TextBakingRules()
+    rules.set_raw_text_binder(bind)
+    resolved, languages, texts = collect_texts('[ProtoItem]\n$Name = BoundItem\n',
+                                               {'Items.engl.fotxt': 'Own BoundItem Desc = "Bound"\nDrop BoundItem = "Dropped"\nLoose = "Pack entry"\n'},
+                                               languages=('engl',), rules=rules)
+
+    assert texts.issues == []
+    packs, issues = ff.bake_prototype_text_packs(resolved, texts, languages)
+    assert issues == []
+    assert sorted((entry.key1, entry.key2, entry.text) for entry in packs['engl']['Items']) == [('BoundItem', 'Desc', 'Bound'), ('Loose', '', 'Pack entry')]
+
+
+def test_raw_entries_stay_in_their_pack_without_binder():
+    # KeepsEveryRawEntryInItsPackWithoutBinder: the Engine reads no key convention of its own
+    _, _, texts = collect_texts('[ProtoItem]\n$Name = Plain\n', {'Items.engl.fotxt': 'Item Plain Desc = "Pack entry"\n'}, languages=('engl',),
+                                rules=ff.TextBakingRules())
+
+    assert texts.issues == []
+    assert texts.own[('Item', 'Plain')] == {}
+    assert [(entry.key1, entry.key2, entry.key3) for entry in texts.unbound['engl']['Items']] == [('Item', 'Plain', 'Desc')]
 
 
 def test_untyped_entries_of_output_pack_may_not_repeat_prototype_keys():
@@ -488,14 +550,43 @@ def test_proto_text_packs_parse_and_project_setting(tmp_path):
     assert ff.project_proto_text_packs(ff.load_project_config(tmp_path / 'Main.fomain')) == {'Item': 'Gear', 'Gizmo': 'Protos'}
 
 
+def test_text_baking_rules_registration(tmp_path):
+    # TextBakingRules: one binder and uniquely named filters; no binder leaves every raw entry in its pack
+    rules = ff.TextBakingRules()
+    assert rules.bind_raw_text(ff.TextEntry('Items', 'Item', 'Knife'), ff.TextPack('Items', 'engl', [])) == ff.PACK_TEXT
+
+    rules.set_raw_text_binder(lambda entry, pack: ff.RawTextBinding('other'))
+    with pytest.raises(ff.FormatError, match='already set'):
+        rules.set_raw_text_binder(lambda entry, pack: ff.PACK_TEXT)
+    with pytest.raises(ff.FormatError, match='unknown kind'):
+        rules.bind_raw_text(ff.TextEntry('Items', 'Item'), ff.TextPack('Items', 'engl', []))
+
+    # RunsTextFiltersOnEveryWrittenPack: filters run in order and report what each left out
+    rules.add_text_filter('NoDrafts', lambda output, entry: not entry.key1.startswith('Draft'))
+    rules.add_text_filter('ServerKeepsAll', lambda output, entry: output.server_only or entry.key2 != 'Secret')
+    with pytest.raises(ff.FormatError, match='already added: NoDrafts'):
+        rules.add_text_filter('NoDrafts', lambda output, entry: True)
+
+    entries = [ff.TextEntry('Quest', 'Draft1'), ff.TextEntry('Quest', 'Gone', 'Secret'), ff.TextEntry('Quest', 'Kept')]
+    kept, dropped = rules.filter_text_pack(ff.TextPackOutput('Quest', 'engl'), entries)
+    assert [entry.key1 for entry in kept] == ['Kept'] and dropped == {'NoDrafts': 1, 'ServerKeepsAll': 1}
+    kept, dropped = rules.filter_text_pack(ff.TextPackOutput('Quest', 'engl', server_only=True), entries)
+    assert [entry.key1 for entry in kept] == ['Gone', 'Kept'] and dropped == {'NoDrafts': 1, 'ServerKeepsAll': 0}
+
+    (tmp_path / 'no_rules.py').write_text('RULES = None\n', encoding='utf-8')
+    with pytest.raises(ff.FormatError, match='no register_text_rules'):
+        ff.load_text_rules(tmp_path / 'no_rules.py')
+    assert GOLDEN_RULES.binder is not None and GOLDEN_RULES.filters == []
+
+
 def test_fixed_type_prototypes_contribute_no_texts():
-    # ProtoTextBaker get_text_pack_name: fixed types keep their texts out of every pack, and an unmapped Key1 is no typed entry
+    # ProtoTextBaker get_text_pack_name: fixed types keep their texts out of every pack, and the binder leaves an unmapped Key1 in the pack
     prototypes = ff.collect_prototypes([('Protos/Mixed.fopro', '[Blueprint]\n$Name = Door\n$Text engl Name = Door\n'
                                                                '[ProtoGizmo]\n$Name = Gear\n')])
     resolved, _ = ff.resolve_prototypes(prototypes)
     languages = ff.parse_bake_languages(['engl'])
     raw = ff.parse_fotxt('Blueprint Door Desc = "Loose"\nGizmo Gear Desc = "Bound"\n', 'Protos', language='engl')
-    texts = ff.collect_prototype_texts(prototypes, [raw], languages, text_packs={'Gizmo': 'Protos'})
+    texts = ff.collect_prototype_texts(prototypes, [raw], languages, text_packs={'Gizmo': 'Protos'}, rules=typed_rules({'Gizmo': 'Protos'}))
 
     assert ff.prototype_text_entries(resolved[('Blueprint', 'Door')], texts, languages) == ({}, [])
     assert [entry.text for entry in ff.prototype_text_entries(resolved[('Gizmo', 'Gear')], texts, languages)[0]['engl']] == ['Bound']
@@ -527,7 +618,7 @@ def test_project_text_packs_leave_prototype_packs_to_proto_text(tmp_path):
         'Shared/Game.engl.fotxt', 'Plain/Game.engl.fotxt', 'Plain/Items.engl.fotxt']
     assert [pack_file.file.relative_to(tmp_path).as_posix() for pack_file in ff.project_prototype_text_packs(config)] == [
         'Shared/Game.engl.fotxt', 'Shared/Items.engl.fotxt']
-    assert [[issue.code for issue in pack.issues] for pack in ff.project_text_baker_packs(config)] == [
+    assert [[issue.code for issue in pack.issues] for pack in ff.project_text_baker_packs(config, rules=GOLDEN_RULES)] == [
         [], ['PROTO_TEXT_WITHOUT_BAKER'], ['PROTO_TEXT_WITHOUT_BAKER']]
 
 
@@ -745,17 +836,20 @@ def test_parse_fotxt_keeps_fourth_key_part_of_prototype_text():
     assert 'more than four parts: 5' in ff.parse_fotxt('One Two Three Four Five = "Text"\n', 'Game').issues[0].message
 
 
-def test_text_baker_entries_leave_typed_texts_to_proto_text():
-    # LeavesTypedPrototypeTextsToProtoTextBaker: dropped with ProtoText in the same resource pack, an error without it
+def test_text_baker_entries_leave_bound_texts_to_proto_text():
+    # LeavesBoundPrototypeTextsToProtoTextBaker: left out with ProtoText in the same resource pack, an error without it
     raw = ff.parse_fotxt('1 = "Hello wasteland"\nItem LaserRifle Desc = "Typed"\n', 'Game', language='engl', path='Game.engl.fotxt')
-    text_packs = ff.parse_proto_text_packs(['Item:Items'])
+    rules = typed_rules(ff.parse_proto_text_packs(['Item:Items']))
 
-    delegated = ff.text_baker_entries(raw, text_packs, True)
+    delegated = ff.text_baker_entries(raw, True, rules)
     assert entries_of(delegated) == [('1', '', 'Hello wasteland')] and delegated.issues == []
 
-    alone = ff.text_baker_entries(raw, text_packs, False)
+    alone = ff.text_baker_entries(raw, False, rules)
     assert entries_of(alone) == [('1', '', 'Hello wasteland')]
     assert [(issue.code, issue.line) for issue in alone.issues] == [('PROTO_TEXT_WITHOUT_BAKER', 2)]
+
+    # KeepsEveryRawEntryInItsPackWithoutBinder
+    assert entries_of(ff.text_baker_entries(raw, False)) == [('1', '', 'Hello wasteland'), ('Item', 'LaserRifle', 'Typed')]
 
 
 def test_text_pack_file_names():
@@ -930,7 +1024,7 @@ def test_cli(capsys):
     output = json.loads(capsys.readouterr().out)
     assert output['prototypes']['Item Dagger']['properties'] == {'Damage': '5'}
 
-    assert ff.main(['protos', str(PROJECT / 'Golden.fomain'), '--name', 'ChildItem']) == 0
+    assert ff.main(['protos', str(PROJECT / 'Golden.fomain'), '--name', 'ChildItem', '--text-rules', str(TEXT_RULES)]) == 0
     output = json.loads(capsys.readouterr().out)
     assert [(item['key2'], item['text']) for item in output['prototypes']['Item ChildItem']['texts']['russ']] == [
         ('Desc', 'Child item ru'), ('Name', 'Имя потомка')]

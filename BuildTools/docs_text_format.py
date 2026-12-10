@@ -127,6 +127,8 @@ def _validate_sources(root: Path, raw: object) -> dict[str, object]:
         "text_baker",
         "proto_text_baker",
         "proto_text_baker_header",
+        "text_baking_rules_header",
+        "text_baking_rules",
         "excluded_content_header",
         "excluded_content",
         "baking_context",
@@ -195,7 +197,7 @@ def _validate_outputs(
         "baked_filename": "<ResourcePack>.<TextPack>.<Language>.fotxt-bin",
         "raw_entry": 'Key1 [Key2 [Key3]] = "Text"',
         "raw_key3": "optional",
-        "typed_prototype_entry": 'Type Proto [Key2 [Key3]] = "Text"',
+        "text_rules_access": "BakingContext::GetTextRules",
         "prototype_text_packs_setting": "Baking.ProtoTextPacks",
     }
     for field, value in expected.items():
@@ -460,7 +462,7 @@ def _render_index(model: dict[str, object]) -> str:
             ("Source filename", docs_cli._code(outputs["source_filename"])),
             ("Baked filename", docs_cli._code(outputs["baked_filename"])),
             ("Raw entry", docs_cli._code(outputs["raw_entry"])),
-            ("Typed prototype entry", docs_cli._code(outputs["typed_prototype_entry"])),
+            ("Project text rules", docs_cli._code(outputs["text_rules_access"])),
             ("Prototype text packs", docs_cli._code(outputs["prototype_text_packs_setting"])),
         ],
     )
@@ -481,7 +483,7 @@ def _render_index(model: dict[str, object]) -> str:
             (
                 "[Prototype text](proto-text.md)",
                 str(summary["proto_text_rule_count"]),
-                "$Text grammar, typed raw entries, inheritance, pack routing, and decoding.",
+                "$Text grammar, bound raw entries, text rules, inheritance, pack routing, and decoding.",
             ),
             (
                 "[Runtime](runtime.md)",
@@ -522,9 +524,10 @@ def _render_syntax(model: dict[str, object]) -> str:
             "removed `{Key1}{Key2}{Text}` syntax fails the bake; "
             "`BuildTools/convert_fotxt_syntax.py` converts it.",
             "",
-            "An entry whose first key part is a type named by `Baking.ProtoTextPacks` "
-            "is a typed prototype text `Type Proto [Key2 [Key3]]`, the only entry with "
-            "four key parts; see [Prototype text](proto-text.md).",
+            "The Engine reads no key convention of its own: every entry belongs to the "
+            "pack its file names unless a project text binder binds it to a prototype "
+            "or drops it, and only such a bound entry may use a fourth key part; see "
+            "[Prototype text](proto-text.md).",
             "",
         ]
     )
@@ -544,12 +547,6 @@ def _render_languages(model: dict[str, object]) -> str:
         [
             "Language fallback is materialized by the bakers. Runtime lookup reads "
             "the selected binary language pack and does not consult the base pack.",
-            "",
-            "`Baking.OwnerKeyedTextPacks` lists the text packs whose first key part "
-            "names the prototype owning the entry. Every pack of that list written "
-            "through `BakingContext::WriteTextPack` leaves out the entries of the "
-            "prototypes and records that `Baking.ExcludeContent` leaves out of the "
-            "bake, and reports them in `ExcludedOwnerTexts.{Collection}.{Language}`.",
             "",
             "## Engine defaults",
             "",
@@ -602,8 +599,13 @@ def _render_proto_text(model: dict[str, object]) -> str:
             "and optional Key3. Omitting the language selects the first configured "
             "BakeLanguages entry.",
             "",
-            "The same texts may live in any raw text file of that language as typed "
-            "entries, the type and the prototype id before Key2 and Key3:",
+            "The same texts may live in any raw text file of that language when the "
+            "project registers a raw text binder (`TextBakingRules::SetRawTextBinder` "
+            "through `BakingContext::GetTextRules`, for example in `SetupBakersHook`). "
+            "The binder decides for each raw entry whether it stays in its pack, is an "
+            "own text of a prototype type, name, Key2, and Key3, or is dropped; the "
+            "Engine has no convention of its own. With a binder that reads the type and "
+            "the prototype id before Key2 and Key3, a project writes:",
             "",
             "```text",
             "# Game.engl.fotxt",
@@ -611,10 +613,11 @@ def _render_proto_text(model: dict[str, object]) -> str:
             'Item LaserRifle Desc Short = "Compact description"',
             "```",
             "",
-            "A typed entry naming a prototype that `Baking.ExcludeContent` leaves out "
-            "of the bake is left out of every pack and is no error, so the text of "
-            "excluded content leaves the bake with it; an entry naming any other "
-            "unknown prototype fails the bake.",
+            "A bound text of a prototype that the bake profile excludes "
+            "(`Baking.ExcludeContent`) leaves the bake with its prototype. Text "
+            "filters (`TextBakingRules::AddTextFilter`) see every entry of every "
+            "pack written through `BakingContext::WriteTextPack`, together with the "
+            "excluded content, and leave out what they reject.",
             "",
             "## Prototype text packs",
             "",
@@ -744,14 +747,14 @@ RUSSIAN_REPLACEMENTS = {
     "Source filename": "Имя исходного файла",
     "Baked filename": "Имя запечённого файла",
     "Raw entry": "Исходная запись",
-    "Typed prototype entry": "Типизированная запись прототипа",
+    "Project text rules": "Проектные правила текстов",
     "Prototype text packs": "Текстовые пакеты прототипов",
     "[Syntax](syntax.md)": "[Синтаксис](syntax.md)",
     "Raw entries, key identity, quoted values, line continuation, escapes, comments, and variants.": "Исходные записи, идентичность ключей, значения в кавычках, продолжение строки, escape-последовательности, комментарии и варианты.",
     "[Languages](languages.md)": "[Языки](languages.md)",
     "Filename selection, defaults, rebakes, and normalization.": "Выбор имени файла, значения по умолчанию, повторное запекание и нормализация.",
     "[Prototype text](proto-text.md)": "[Текст прототипов](proto-text.md)",
-    "$Text grammar, typed raw entries, inheritance, pack routing, and decoding.": "Грамматика `$Text`, типизированные исходные записи, наследование, маршрутизация пакетов и декодирование.",
+    "$Text grammar, bound raw entries, text rules, inheritance, pack routing, and decoding.": "Грамматика `$Text`, привязанные исходные записи, правила текстов, наследование, маршрутизация пакетов и декодирование.",
     "Script lookup, language switching, server boundary, and color tags.": "Script lookup, переключение языка, граница сервера и цветовые теги.",
     "## Boundary": "## Граница",
     "Included:": "Включено:",
@@ -760,16 +763,14 @@ RUSSIAN_REPLACEMENTS = {
         "Исходный текстовый файл — обычный config-файл без секций, коллекцию он задаёт своим именем. Каждая запись задаёт от одной до трёх частей ключа и значение:",
     "Values use the `$Text` escapes, so a line break inside a text is `\\n`; a trailing ` \\` continues a long entry on the next line with one space. The removed `{Key1}{Key2}{Text}` syntax fails the bake; `BuildTools/convert_fotxt_syntax.py` converts it.":
         "Значения используют escape-последовательности `$Text`, поэтому перенос строки внутри текста записывается как `\\n`; конечный ` \\` продолжает длинную запись на следующей строке через один пробел. Удалённый синтаксис `{Key1}{Key2}{Text}` приводит к ошибке запекания; его конвертирует `BuildTools/convert_fotxt_syntax.py`.",
-    "An entry whose first key part is a type named by `Baking.ProtoTextPacks` is a typed prototype text `Type Proto [Key2 [Key3]]`, the only entry with four key parts; see [Prototype text](proto-text.md).":
-        "Запись, первая часть ключа которой — тип из `Baking.ProtoTextPacks`, является типизированным текстом прототипа `Type Proto [Key2 [Key3]]` — единственной записью с четырьмя частями ключа; см. [Текст прототипов](proto-text.md).",
-    "The same texts may live in any raw text file of that language as typed entries, the type and the prototype id before Key2 and Key3:":
-        "Те же тексты могут лежать в любом исходном текстовом файле этого языка как типизированные записи: тип и id прототипа перед Key2 и Key3:",
+    "The Engine reads no key convention of its own: every entry belongs to the pack its file names unless a project text binder binds it to a prototype or drops it, and only such a bound entry may use a fourth key part; see [Prototype text](proto-text.md).":
+        "Собственного соглашения о ключах у движка нет: каждая запись принадлежит пакету, который называет её файл, пока проектный привязчик текстов не привяжет её к прототипу или не отбросит, и только такая привязанная запись может иметь четвёртую часть ключа; см. [Текст прототипов](proto-text.md).",
+    "The same texts may live in any raw text file of that language when the project registers a raw text binder (`TextBakingRules::SetRawTextBinder` through `BakingContext::GetTextRules`, for example in `SetupBakersHook`). The binder decides for each raw entry whether it stays in its pack, is an own text of a prototype type, name, Key2, and Key3, or is dropped; the Engine has no convention of its own. With a binder that reads the type and the prototype id before Key2 and Key3, a project writes:":
+        "Те же тексты могут лежать в любом исходном текстовом файле этого языка, если проект регистрирует привязчик исходных текстов (`TextBakingRules::SetRawTextBinder` через `BakingContext::GetTextRules`, например в `SetupBakersHook`). Привязчик решает для каждой исходной записи, остаётся ли она в своём пакете, является ли собственным текстом прототипа с типом, именем, Key2 и Key3 или отбрасывается; своего соглашения у движка нет. С привязчиком, который читает тип и id прототипа перед Key2 и Key3, проект пишет:",
+    "A bound text of a prototype that the bake profile excludes (`Baking.ExcludeContent`) leaves the bake with its prototype. Text filters (`TextBakingRules::AddTextFilter`) see every entry of every pack written through `BakingContext::WriteTextPack`, together with the excluded content, and leave out what they reject.":
+        "Привязанный текст прототипа, который профиль запекания исключает (`Baking.ExcludeContent`), уходит из сборки вместе с прототипом. Фильтры текстов (`TextBakingRules::AddTextFilter`) видят каждую запись каждого пакета, записываемого через `BakingContext::WriteTextPack`, вместе с исключённым содержимым, и не пропускают отвергнутые.",
     "`Baking.ProtoTextPacks` maps each prototype type to its text pack as `Type:Pack`; several types may share a pack. Engine defaults:":
         "`Baking.ProtoTextPacks` сопоставляет каждому типу прототипов его текстовый пакет в виде `Type:Pack`; несколько типов могут делить один пакет. Значения движка по умолчанию:",
-    "`Baking.OwnerKeyedTextPacks` lists the text packs whose first key part names the prototype owning the entry. Every pack of that list written through `BakingContext::WriteTextPack` leaves out the entries of the prototypes and records that `Baking.ExcludeContent` leaves out of the bake, and reports them in `ExcludedOwnerTexts.{Collection}.{Language}`.":
-        "`Baking.OwnerKeyedTextPacks` перечисляет текстовые пакеты, первая часть ключа которых называет прототип-владельца записи. Каждый пакет этого списка, записываемый через `BakingContext::WriteTextPack`, не содержит записей прототипов и записей, которые `Baking.ExcludeContent` исключает из сборки, и сообщает о них в `ExcludedOwnerTexts.{Collection}.{Language}`.",
-    "A typed entry naming a prototype that `Baking.ExcludeContent` leaves out of the bake is left out of every pack and is no error, so the text of excluded content leaves the bake with it; an entry naming any other unknown prototype fails the bake.":
-        "Типизированная запись, называющая прототип, который `Baking.ExcludeContent` исключает из сборки, не попадает ни в один пакет и не считается ошибкой, поэтому текст исключённого содержимого уходит из сборки вместе с ним; запись, называющая любой другой неизвестный прототип, приводит к ошибке запекания.",
     "Language fallback is materialized by the bakers. Runtime lookup reads the selected binary language pack and does not consult the base pack.":
         "Языковой fallback материализуется baker-ами. Runtime lookup читает выбранный бинарный языковой пакет и не обращается к базовому пакету.",
     "## Engine defaults": "## Значения движка по умолчанию",

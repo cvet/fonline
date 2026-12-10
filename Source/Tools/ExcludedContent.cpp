@@ -34,6 +34,7 @@ void CollectExcludedContent(ExcludedContent& content, string_view pack_name, con
             string type_name {section.starts_with("Proto") && section.length() > "Proto"_len ? string(section.substr("Proto"_len)) : string(section)};
             auto name_it {section_kv.find("$Name")};
             string proto_name {name_it != section_kv.end() ? string(name_it->second) : string(file.GetNameNoExt())};
+            content.ProtoNames.emplace(proto_name);
             content.Protos.emplace(pair {std::move(type_name), std::move(proto_name)}, source_path);
         }
     }
@@ -44,24 +45,9 @@ auto IsProtoExcluded(const ExcludedContent& content, string_view type_name, stri
     return content.Protos.contains(pair {string(type_name), string(proto_name)});
 }
 
-auto EraseExcludedOwnerTexts(TextPack& pack, const ExcludedContent& content) -> size_t
+auto IsProtoNameExcluded(const ExcludedContent& content, string_view proto_name) -> bool
 {
-    FO_TRACE_ZONE(Baking);
-
-    set<string_view> excluded_names {};
-
-    for (const auto& excluded_proto : content.Protos) {
-        excluded_names.emplace(excluded_proto.first.second);
-    }
-
-    if (excluded_names.empty()) {
-        return 0;
-    }
-
-    return pack.EraseIf([&excluded_names](TextPackKey key, string_view text) {
-        ignore_unused(text);
-        return excluded_names.contains(key.Key1.as_str());
-    });
+    return content.ProtoNames.contains(proto_name);
 }
 
 FO_END_NAMESPACE
