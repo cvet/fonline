@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2692 InventorySha256=dc21acaec8a6d5b2d88bc51f3a407922ed3362add523dcec8b298f99006a368e
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2696 InventorySha256=034035641616502eb42916b96f3fd973d345b002805db57fb46c8f6a6c07a37e
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 97
@@ -703,17 +703,6 @@ struct RefTypeDesc
     nptr<const PropertyRegistrar> FieldsRegistrar {};
     bool IsDynamicLayout {};
 };
-
-struct RemoteCallDesc
-{
-    hstring Name {};
-    vector<ArgDesc> Args {};
-    string SubsystemHint {}; // File extension: fos, cs
-    size_t MaxPayloadSize {}; // Structural wire limit generated from the RemoteCall declaration; 0 means unspecified
-    size_t MaxCollectionSize {}; // Structural limit for every declared collection in this call; 0 means unspecified
-};
-
-auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t;
 
 template<typename Fn>
 void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)

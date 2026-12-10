@@ -1067,8 +1067,8 @@
           "translation": "Вход был отменён после ошибки на стороне сервера."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.LoginTimeout/description": {
-          "source_sha256": "3d8aa070dceee9b2e70958e8c791569fc9d6541335d94a0e41d0a7fa301adcd8",
-          "translation": "Соединение до входа не продвинулось до истечения настроенного срока входа."
+          "source_sha256": "dcfaa0db4f9e6c008d10857e2d3951f70c5286942829c6fd664bbf426e5a246a",
+          "translation": "Соединение до входа превысило срок рукопожатия или срок входа."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.None/description": {
           "source_sha256": "3e69cdc59a58ca9a42e771e761bb1a070fabcacb83d764ff10eddfa71598f3c0",
@@ -5401,6 +5401,10 @@
         "/symbols/@id=script.method.client.Game.SetParticleScale/description": {
           "source_sha256": "4ee74bce3d66361d3a3e3db26a66c169b4ada2d07116b85aa9961a870fdcce4f",
           "translation": "Изменяет масштаб загруженного спрайта частиц и возвращает false для неизвестного дескриптора или спрайта другого типа."
+        },
+        "/symbols/@id=script.method.client.Game.SetParticleWind/description": {
+          "source_sha256": "fee1a7c4f9a40d9d3d3832be1bd1290422ce35d4eed37ca9ea433e6d39afbe9b",
+          "translation": "Задаёт ветер, который сносит уже выпущенные в мир частицы эффектов из Render.ParticleWindResponses, в мировых единицах карты в секунду: +X — вправо по экрану, +Y — вверх, +Z — к камере; неконечная компонента вызывает исключение"
         },
         "/symbols/@id=script.method.client.Game.SetResolution/description": {
           "source_sha256": "df262ecc00279a5c5681d422f3970701c8473bd74596620828f58aea8f4ebca6",
@@ -11010,6 +11014,10 @@
           "source_sha256": "5fa4323150c42ed136c2e451204ff83952651661633de8674dc03b16e5fbb922",
           "translation": "Если true, используется null renderer"
         },
+        "/symbols/@id=setting.common.Render.ParticleWindResponses/description": {
+          "source_sha256": "51d445ab0f2b5b0e313bf9a0eed125d0f4b0421f2029c6be8d09a9bc02b7f914",
+          "translation": "Эффекты частиц, которые сносит ветер частиц, записями 'path,response'; response — конечная неотрицательная доля скорости ветра, неперечисленные эффекты ветер игнорируют"
+        },
         "/symbols/@id=setting.common.Render.RecreateClientOnError/description": {
           "source_sha256": "02d8054ba9a130f1208a5badcc456ccaa57db6d0943ab56127c8ef2436f2aafb",
           "translation": "Если true, при ошибке клиент создается заново"
@@ -11262,9 +11270,13 @@
           "source_sha256": "3d9c5c1a76f3d1ae56b0e916154a432f852fbc4d0ab18e387f0fb4b6d203579d",
           "translation": "Если true, listener UDP включен для нативных клиентов"
         },
+        "/symbols/@id=setting.server.ServerNetwork.HandshakeTimeout/description": {
+          "source_sha256": "1ce23559f6bce84cf49dc8b32203fecc4e53e278772819c35baabc06688d3926",
+          "translation": "Абсолютное время от создания transport до завершения handshake защищённого канала и приложения в миллисекундах (0 = без ограничения)"
+        },
         "/symbols/@id=setting.server.ServerNetwork.InactivityDisconnectTime/description": {
-          "source_sha256": "e439335f922cc3a536c43f737d14de7bb4e493cfd2cb0c07b2e8b42f4319e090",
-          "translation": "Время до отключения из-за неактивности в миллисекундах"
+          "source_sha256": "610ad230ed353fe5ddee7b984f670d66c7c129c05ebf7d449b1f24015e9c81df",
+          "translation": "Время до отключения из-за неактивности в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.ListenRetryDelay/description": {
           "source_sha256": "071d6043d7f11341caaba2acbc22bb0dbe6e0fe43c8ec147fd551a5dedba0fc4",
@@ -11275,8 +11287,8 @@
           "translation": "Время в миллисекундах, в течение которого повторяются попытки для слушателя, чей порт всё ещё держит предыдущий процесс (0 — не повторять)"
         },
         "/symbols/@id=setting.server.ServerNetwork.LoginTimeout/description": {
-          "source_sha256": "c8d412b042c6dac764bda0a88b6bca5739ebdce6f79ddb13880b4520f5bc0c81",
-          "translation": "Максимальное время жизни соединения до входа без прогресса handshake, аутентификации или обновления, в миллисекундах (0 = без ограничения)"
+          "source_sha256": "fc4b8709337b6d6c02eb205df0baed3a1d11a6996381cd02192ad132e1dadcbd",
+          "translation": "Максимальное время жизни соединения до входа без handshake или новых переданных байтов update-файлов, в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxBufferedInputSize/description": {
           "source_sha256": "a4acd521d44db235f411db199f70381bad1adbd374231eaed8d191f66085d2fc",
@@ -11301,6 +11313,10 @@
         "/symbols/@id=setting.server.ServerNetwork.MaxPlayers/description": {
           "source_sha256": "ad0b40cccc89c090046777b0a7244e3e320502281206d088671be349d3ab88d9",
           "translation": "Максимальное число одновременно вошедших игроков (0 = без ограничения); сверх лимита новые соединения отклоняются при accept"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.MaxPreLoginConnections/description": {
+          "source_sha256": "6785ee28c88d8855b342d2e37cf21f0481882f9ae69563dde49eac8c1fbec3e2",
+          "translation": "Максимальное число одновременных соединений до входа (0 = без ограничения); сверх лимита новые соединения отклоняются до выделения session"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxPropertyDataSize/description": {
           "source_sha256": "9e6ff27f801207f3975a715b4321a1147bb01614b081859827eb02658cd7947b",
@@ -12330,6 +12346,10 @@
         "/options/@id=cmake.option.FO_OUTPUT_PATH/description": {
           "source_sha256": "b13a62f36dcbb184bb7edc66cb2dbedb54a2051a422298f06cbe8829b53f5741",
           "translation": "Общий корень для сгенерированных бинарных файлов, пакетов, данных запекания и результатов проверки."
+        },
+        "/options/@id=cmake.option.FO_PERSISTENT_CRITTER_POSITION/description": {
+          "source_sha256": "88a7b2b9c7ab533892930e68d3914a5486fbaeca31076b6d765db780a8490a1a",
+          "translation": "Сохраняет Hex, HexOffset, Elevation и Dir криттера в серверной базе данных; выключите, если карты пересоздаются, а не восстанавливаются, чтобы движение не писало обновление в базу на каждом шаге."
         },
         "/options/@id=cmake.option.FO_RESHARPER_SETTINGS/description": {
           "source_sha256": "8ca6c46afedb50209bd28a1508c7f0972511d24c903a91315c676dbb277dbe6b",

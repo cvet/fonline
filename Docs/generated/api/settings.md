@@ -801,6 +801,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)
 
+<a id="symbol-setting-common-render-particlewindresponses-66872ecf60"></a>
+- [`symbol-setting-common-render-particlewindresponses-66872ecf60`](../../en/reference/script-api/settings.md#symbol-setting-common-render-particlewindresponses-66872ecf60)
+
 <a id="symbol-setting-common-render-recreateclientonerror-2b0f01ba11"></a>
 - [`symbol-setting-common-render-recreateclientonerror-2b0f01ba11`](../../en/reference/script-api/settings.md#symbol-setting-common-render-recreateclientonerror-2b0f01ba11)
 
@@ -1039,6 +1042,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-servernetwork-enableudp-4e3a7b0529"></a>
 - [`symbol-setting-server-servernetwork-enableudp-4e3a7b0529`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-enableudp-4e3a7b0529)
 
+<a id="symbol-setting-server-servernetwork-handshaketimeout-4307073628"></a>
+- [`symbol-setting-server-servernetwork-handshaketimeout-4307073628`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-handshaketimeout-4307073628)
+
 <a id="symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b"></a>
 - [`symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b)
 
@@ -1068,6 +1074,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-servernetwork-maxplayers-0880fd7288"></a>
 - [`symbol-setting-server-servernetwork-maxplayers-0880fd7288`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxplayers-0880fd7288)
+
+<a id="symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae"></a>
+- [`symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae)
 
 <a id="symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb"></a>
 - [`symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb)

@@ -12,7 +12,7 @@ namespace Test_MapTransition
 ///@ Property Critter Server ident TestKeptId Mutable Persistent
 ///@ Property Critter Server ident TestDemotedId Mutable Persistent
 
-///@ RemoteCall Server MapReloaded(ident mapId) MaxBytes 8
+///@ RemoteCall Server MapReloaded(ident mapId)
 
 #if SERVER
 

@@ -96,8 +96,9 @@ SETTING(bool, ServerNetwork, EnableUdp, false); // If true, UDP listener is enab
 SETTING(bool, ServerNetwork, RejectUdpConnections, false); // If true, UDP listener silently drops incoming Connect packets so clients fall back to TCP (debug aid)
 SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater files are served from memory, otherwise from disk
 SETTING(int32_t, ServerNetwork, ClientPingTime, 10000); // Client ping time in milliseconds
-SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 0); // Inactivity disconnect time in milliseconds
-SETTING(int32_t, ServerNetwork, LoginTimeout, 0); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 60000); // Inactivity disconnect time in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, HandshakeTimeout, 15000); // Absolute time from transport creation through secure/application handshake in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without a handshake or newly served update-file bytes in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxMessageSize, 1048576); // Max single inbound message size in bytes (0 = unlimited); rejected at the header
 SETTING(int32_t, ServerNetwork, MaxBufferedInputSize, 4194304); // Max total unread input bytes retained per connection (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxRemoteCallPayloadSize, 1048576); // Runtime cap for a decoded remote-call payload (0 = structural per-call cap only)
@@ -108,9 +109,10 @@ SETTING(int32_t, ServerNetwork, RemoteCallDisconnectTimeMs, 30000); // Disconnec
 SETTING(int32_t, ServerNetwork, RemoteCallWarningIntervalMs, 10000); // Repeat warning interval per connection (0 = once per violating episode)
 SETTING(int32_t, ServerNetwork, MaxPendingRemoteCalls, 256); // Concurrent accepted RPC handlers per connection; the next call disconnects (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxUdpReorderAhead, 1024); // Max UDP packets buffered ahead of the next expected sequence (0 = unlimited)
-SETTING(int32_t, ServerNetwork, MaxConnections, 0); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, MaxPlayers, 0); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 0); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
+SETTING(int32_t, ServerNetwork, MaxConnections, 1000); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, MaxPreLoginConnections, 100); // Max simultaneous connections that have not logged in (0 = unlimited); over this, new connections are rejected before session allocation
+SETTING(int32_t, ServerNetwork, MaxPlayers, 900); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 20); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
 SETTING(int32_t, ServerNetwork, ListenRetryTime, 30000); // Time in milliseconds to keep retrying a listener whose port is still held by the previous process (0 = do not retry)
 SETTING(int32_t, ServerNetwork, ListenRetryDelay, 500); // Delay in milliseconds between listener bind attempts
 SETTING(string, ServerNetwork, WssPrivateKey, ""); // WebSocket Secure private key
@@ -233,6 +235,7 @@ SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction o
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
+SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind
 SETTING(bool, Render, RecreateClientOnError, false); // If true, client is recreated on error
 SETTING(string, Render, ImGuiColorStyle); // ImGui theme: Light, Classic, Dark
 SETTING(string, Render, ImGuiDefaultEffect, "Effects/ImGui_Default.fofx"); // Shader effect for ImGui

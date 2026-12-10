@@ -28,18 +28,18 @@
     "declared interface default"
   ],
   "summary": {
-    "option_count": 64,
+    "option_count": 65,
     "required_option_count": 8,
-    "optional_option_count": 56,
+    "optional_option_count": 57,
     "options_by_cache_type": {
-      "BOOL": 38,
+      "BOOL": 39,
       "STRING": 26
     },
     "options_by_category": {
       "capacity": 3,
       "dependency": 17,
       "diagnostics": 1,
-      "feature": 4,
+      "feature": 5,
       "geometry": 6,
       "model-shape": 4,
       "native-interface": 1,
@@ -501,6 +501,17 @@
       "description": "Enable the MongoDB database provider.",
       "affects_baking": false,
       "id": "cmake.option.FO_DATABASE_MONGO"
+    },
+    {
+      "name": "FO_PERSISTENT_CRITTER_POSITION",
+      "cache_type": "BOOL",
+      "value_kind": "boolean",
+      "required": false,
+      "default": "ON",
+      "category": "feature",
+      "description": "Store critter Hex, HexOffset, Elevation and Dir in the server database; turn it OFF when maps are recreated instead of restored, so movement does not write a database update on every step.",
+      "affects_baking": false,
+      "id": "cmake.option.FO_PERSISTENT_CRITTER_POSITION"
     },
     {
       "name": "FO_IMAGE_FRM",

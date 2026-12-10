@@ -429,6 +429,16 @@
       "affects_baking": false
     },
     {
+      "name": "FO_PERSISTENT_CRITTER_POSITION",
+      "cache_type": "BOOL",
+      "value_kind": "boolean",
+      "required": false,
+      "default": "ON",
+      "category": "feature",
+      "description": "Store critter Hex, HexOffset, Elevation and Dir in the server database; turn it OFF when maps are recreated instead of restored, so movement does not write a database update on every step.",
+      "affects_baking": false
+    },
+    {
       "name": "FO_IMAGE_FRM",
       "cache_type": "BOOL",
       "value_kind": "boolean",

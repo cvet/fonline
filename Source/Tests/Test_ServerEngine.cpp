@@ -237,26 +237,28 @@ TEST_CASE("ServerResourcesFollowPackagedSetting")
 
 TEST_CASE("ServerEngineConnectionAcceptPredicates")
 {
-    // Pure accept-path decision logic for the network population cap + per-source rate guard
-    // (launch-network-load-test-and-caps Track 1). Static + side-effect-free, so no live server is needed
-
     SECTION("PopulationCapAcceptsUnderLimitAndRejectsAtOrOver")
     {
-        // 0 means unlimited on both axes
-        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 0, 0));
+        // Zero keeps the explicit unlimited configuration on every axis
+        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 1000, 0, 0, 0));
 
         // Connection cap
-        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 10, 0));
+        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 4, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 6, 10, 0, 0));
 
         // Player cap
-        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 0, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 0, 5));
+        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 96, 0, 5, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 95, 0, 5, 0));
+
+        // Pre-login cap reserves the rest of the total connection budget for established players
+        CHECK(ServerEngine::ShouldAcceptConnection(99, 0, 99, 1000, 900, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 0, 100, 1000, 900, 100));
 
         // Either ceiling rejects
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 10, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(1, 5, 10, 5));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 9, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(5, 5, 0, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 100, 100, 5));
     }
 
     SECTION("RateGuardCountsPerSecondBucketAndResetsOnRollover")
@@ -798,12 +800,12 @@ TEST_CASE("ServerMoveItemToMapRefusedPlacementKeepsTheItemWithItsHolder")
 
     // A placement the map refuses is refused before the item leaves the critter, so it is not left without a holder
     mpos outside_hex {SERVER_TEST_MAP_SIZE.width, SERVER_TEST_MAP_SIZE.height};
-    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map.as_ptr(), outside_hex, item->GetDir()), VerificationException);
+    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map, outside_hex, item->GetDir()), VerificationException);
     CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
     CHECK(item->GetCritterId() == critter->GetId());
     CHECK(static_cast<bool>(critter->GetInvItem(item->GetId())));
 
-    auto moved {server->ItemMngr.MoveItem(item, map.as_ptr(), SERVER_TEST_MOVE_START_HEX, item->GetDir())};
+    auto moved {server->ItemMngr.MoveItem(item, map, SERVER_TEST_MOVE_START_HEX, item->GetDir())};
     REQUIRE(static_cast<bool>(moved));
     CHECK(item->GetOwnership() == ItemOwnership::MapHex);
     CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
@@ -2155,7 +2157,7 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     auto nested_item {server->ItemMngr.CreateItem(item_pid, nullptr).hold_ref()};
     ptr<ServerEntity> cr_a_entity {cr_a};
     ptr<ServerEntity> cr_b_entity {cr_b};
-    ptr<ServerEntity> nested_item_entity {nested_item.as_ptr()};
+    ptr<ServerEntity> nested_item_entity {nested_item};
 
     server->MapMngr.TransferToMap(cr_a, map, mpos {10, 10}, mdir {}, std::nullopt);
     server->MapMngr.TransferToMap(cr_b, map, mpos {12, 12}, mdir {}, std::nullopt);

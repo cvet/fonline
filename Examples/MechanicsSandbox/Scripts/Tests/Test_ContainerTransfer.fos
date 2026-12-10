@@ -3,8 +3,8 @@
 namespace Test_ContainerTransfer
 {
 
-///@ RemoteCall Client RunContainerDrill(int32 testId, ident[] ids) MaxBytes 64 MaxCollectionSize 8
-///@ RemoteCall Server ContainerDrillSent(int32 testId) MaxBytes 4
+///@ RemoteCall Client RunContainerDrill(int32 testId, [MaxCount 8] ident[] ids)
+///@ RemoteCall Server ContainerDrillSent(int32 testId)
 
 #if SERVER
 

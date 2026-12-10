@@ -16,6 +16,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Mounted riders: a model description declares `Seat <bone>` and `SeatIk <seat> <chain> <target>`, a rider body declares `IkChain <name> <start> <mid> <end>`, and client scripts call `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)` to draw an attached critter's own model on the seat in the same atlas frame and shadow. The rider keeps its animation, layers and callbacks; listed limbs are bent by ozz two-bone IK toward the seat targets. `Critter.IsMounted()` reports the state. The mount ends with the attachment.
 - `SteerBone <bone> <axis> <max-degrees>` turns up to six bones about their own axis by a steering angle derived from the heading the model still has to turn; `Critter.GetSteerAngle()` reports it. `ModelAnimationRuntimePose` gains joint-space procedural rotations, `SolveTwoBoneIk` and a limit of eight procedural rotations.
+- CMake option `FO_PERSISTENT_CRITTER_POSITION` (default `ON`). With `OFF` the server does not store critter `Hex`, `HexOffset`, `Elevation` and `Dir` in the database and ignores previously stored values on load, so critter movement no longer writes a database update on every step. The properties keep `Persistent`, so text and map loading is unchanged.
+- Property flag `NoDataBase`: a `Persistent` property that database documents and post-setter writes skip while text and maps still carry it (`Property::IsDataBaseStored`). The `///@ ExportProperty` tag flag `CritterPosition` resolves to it from the `FO_PERSISTENT_CRITTER_POSITION` define at codegen.
 
 ### Changed
 
@@ -27,8 +29,116 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `LFMODINF` model descriptions move to schema 6 and the compatibility marker to 0.0.97: rebuild the baker and runtime together and force-rebake every model description. Existing descriptions need no edits; schema-5 files are rejected with `Unsupported baked model description schema`.
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 - No content, script or saved data change is required. Review the visible order: a part of a corpse or of a dynamic flat item on a nearer screen row now paints over a standing sprite of a farther row whose picture hangs over it, as a standing sprite of that nearer row does. A fog layer added at `FlatCritter` or `FlatItemAfterLight` is drawn before the ground bands, so corpses and loot now paint over it; add it at a later order if it must cover them. Native code that compared the draw order of a critter or item map sprite with `FlatCritter` or `FlatItemAfterLight` now sees `GroundCritter` or `GroundItem`, and code that walks the map sprites of such an entity finds one sprite per band through `HexView::GetExtraMapSprites`.
+- No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
-## Current - 2026-12-08
+## Current - 2026-12-09
+
+### Added
+
+- Particle wind. `ParticleManager::SetWind(velocity)` sets a wind in map world units per second (+X screen right, +Y up, +Z toward the camera), and client scripts set it for sprite and model particles at once with `Game.SetParticleWind(float32 x, float32 y, float32 z)`; a non-finite component throws. The new `Render.ParticleWindResponses` setting lists the affected effects as `path,response` entries, where the response is the finite non-negative share of the wind; malformed or repeated entries fail particle manager construction. A listed effect's particles that already live in the world drift with `wind * response` on top of their own motion, while newborns still start at the emitter; calm air stops the drift without pulling particles back. `ParticleSystem::SetWindTransform` maps the wind into a system's placement space, and model particles receive their root's posed space, including the atlas camera tilt and pose scale.
+- `ParticleRuntimeSystem::SetExternalVelocity(velocity)` drifts world-space particles in placement units per second. Effekseer applies it through the new `(FOnline Patch)` `Manager::SetExternalVelocity`, which adds the velocity to the global offset of particles bound `NotBind`, `NotBind_Root` or `WhenCreating`, so parent-bound particles move only with their parent; SPARK shifts its live particles before each simulation step.
+
+### Migration
+
+- Projects need no migration: `Render.ParticleWindResponses` is empty by default and the wind starts at zero, so particles behave as before. A custom `ParticleRuntimeSystem` backend must implement the new pure virtual `SetExternalVelocity`. Code that constructs `ParticleSystem` goes through `ParticleManager::CreateParticle`, whose signature is unchanged.
+
+## 2026.1.212-dev - 2026-12-09
+
+### Changed
+
+- `///@ RemoteCall` structural limits moved from the whole call to the parts of its arguments. An argument may start with a bracketed list of limits, each `MaxCount N` (element count of a collection) or `MaxBytes N` (serialized size in bytes, including the 4-byte length or count prefix), optionally after a node: `Item.` for each array item, `Key.` and `Value.` for each dictionary key and value, and `Value.Item.` for each item of a nested array; for example `[MaxCount 256, Item.MaxBytes 4096] string[] entries` or `[MaxCount 16, Key.MaxBytes 64, Value.MaxCount 8, Value.Item.MaxBytes 128] string=>string[] tags`. A limit without a node bounds the argument itself, and on a collection its `MaxBytes` narrows the bound its counts give. A node must exist in the argument type and hold a value of variable size. A `Server` call must bound every level: each collection and nested array declares its count, and each string or ref-type value its own `MaxBytes`, so every call a client sends has a body ceiling; a `Client` call may leave nodes unbounded. A value is a positive integer or the `Group.Name` of an integer engine setting or `///@ Setting` that the receiving side can read; the receiver reads that setting from its own runtime configuration, so sub-configurations and command-line overrides apply. The server derives a call's body ceiling from these limits and checks it before allocating, together with `ServerNetwork.MaxRemoteCallPayloadSize`; the validator and both scripting decoders check each count and each key, value, item and nested-array size. The server verifies every inbound call's setting-backed limits in `InitNetworkingJob` and the client in its engine constructor; a setting that does not hold a positive integer stops startup with `SettingsException`.
+- Native API: `RemoteCallDesc::MaxPayloadSize` and `RemoteCallDesc::MaxCollectionSize` are replaced by `RemoteCallDesc::ArgLimits`, one `RemoteCallArgLimits` per argument with `RemoteCallNodeLimits` `Arg`, `Key`, `Value` and `Item`, each holding `MaxBytes` and `MaxCount` as `RemoteCallLimit` records with a literal `Value` or a `SettingName`. The remote-call types and functions move from `Common.h` and `EngineBase.h` to the `RemoteCall.h` module, which replaces `RemoteCallWire.h`; its functions live in `namespace RemoteCall`. `RemoteCall::ResolveLimit`, `RemoteCall::ResolveArgLimits` (into `RemoteCallArgBounds`), `RemoteCall::GetMaxPayloadSize`, `RemoteCall::FindLimit`, `RemoteCall::IsArgBounded`, `RemoteCall::HasFixedWireSize`, `RemoteCall::ParseLimitValue`, `RemoteCall::LIMIT_SELECTORS` and `BaseEngine::VerifyInboundRemoteCallLimits` are new; `GetRemoteCallSimpleValueMinWireSize`, `WriteRemoteCallSimple` and `ReadRemoteCallSimple` become `RemoteCall::GetSimpleValueMinWireSize`, `RemoteCall::WriteSimple` and `RemoteCall::ReadSimple`; `ValidateInboundRemoteCallData` takes the receiving side's `GlobalSettings`.
+- Metadata: every `RemoteCall` argument record is `type, nullable, name, limit count` followed by a `selector, value` pair per declared limit, such as `Item.MaxBytes 4096`, and the call-level `Limits` trailer is removed. `METADATA_FILE_VERSION` is 7 and the compatibility marker is bumped. `BuildTools/docs_metadata.py` emits schema version 4: each `arguments[]` entry carries `limits` as an object from declared selector to an integer or setting name, the call-level `limits` object and the Markdown `Limits` column are removed, and the declaration writes the bracketed argument limits back.
+
+### Fixed
+
+- `BuildTools/docs_metadata.py` failed on every Managed C# remote call with `RemoteCall subsystem hint has an unsupported script extension: cs`. Since `2026.1.196-dev` the baker stores the bare backend `cs` instead of the source file name for a Managed declaration, but the decoder still recognized Managed calls by a `.cs` file suffix. It now treats the hint `cs` as Managed C# and a `.fos` file name as AngelScript; any other hint is still rejected.
+
+### Migration
+
+1. Introduced in this version, after `2026.1.211-dev`. It affects every `///@ RemoteCall` declaration with `MaxBytes` or `MaxCollectionSize` after `)` and every `///@ RemoteCall Server` declaration with a string, ref-type or collection argument in AngelScript and Managed C# sources, native code that reads `RemoteCallDesc::MaxPayloadSize` / `MaxCollectionSize`, builds a `RemoteCallDesc` or calls `ValidateInboundRemoteCallData`, hand-written `RemoteCall` metadata records in tests, and consumers of the generated `project-remote-calls` JSON.
+2. Old meaning: `MaxBytes N` bounded the whole serialized body and `MaxCollectionSize N` the element count of every collection level of the call; `0` or omission meant no limit. New meaning: each limit bounds one node of one argument. Whole-argument `MaxBytes` keeps its unit (serialized bytes including length and count prefixes); `MaxCount` replaces `MaxCollectionSize` and bounds only the level it names, so the outer dictionary and its nested arrays take separate counts (`MaxCount`, `Value.MaxCount`); `Key.MaxBytes`, `Value.MaxBytes`, `Item.MaxBytes` and `Value.Item.MaxBytes` bound each key, value or item on its own. The wire encoding does not change. Omission still means unbounded for a `Client` call, but a `Server` call may no longer leave any level unbounded, a whole-argument `MaxBytes` no longer satisfies a collection of a `Server` call, and `0` is rejected in source. A call whose arguments all have a fixed size is now bounded by its exact size without any declaration. The call-level form and the shared count are removed because one budget let a short field borrow the allowance of a long one and left unclear whether a limit applied to a collection or to each of its elements.
+3. Detection: `grep -rnE '///@ RemoteCall .*(\) *(MaxBytes|MaxCollectionSize)|MaxCollectionSize)'` over every script source directory, including generated and test sources. A limit after `)` fails the bake with `Invalid RemoteCall codegen tag: unexpected tokens after ')', declare limits per argument as [MaxCount N, Item.MaxBytes N] before its type`; `MaxCollectionSize` fails with `unknown argument limit`; a limit on a node the type lacks or has of fixed size fails with `names no value of variable size or collection`. A `Server` call with an unbounded level fails with `Invalid RemoteCall codegen tag: a Server remote call needs MaxCount on every collection level and MaxBytes on every string or ref-type value` and names the call and the first such argument; list the candidates with `grep -rnE '///@ RemoteCall Server .*(string|any|\[\]|=>)'`. Native consumers fail to compile on the removed fields, and metadata baked by an older Engine fails with `Baked metadata file version does not match the engine, resources must be rebaked`. A project with no match and no native remote-call code is unaffected apart from the rebake.
+4. Transformation: delete the options after `)`. Rename `MaxCollectionSize` to `MaxCount` on each collection argument it was meant to bound; for a dictionary of arrays add `Value.MaxCount` for the nested arrays. Split the old `MaxBytes` budget between the arguments by each one's largest legitimate serialized size, and drop it when every argument has a fixed size. Give each string or ref-type value of a `Server` call its own `MaxBytes`: `[MaxBytes N]` on a string argument, `Item.MaxBytes` on the items of `string[]` or a ref-type array, `Key.MaxBytes` / `Value.MaxBytes` on dictionary keys and values, `Value.Item.MaxBytes` on the items of nested arrays; size a string by its UTF-8 bytes plus the 4-byte length prefix, not by a character count. For example `///@ RemoteCall Server Submit(int64 id, string[] lines) MaxBytes 65536 MaxCollectionSize 256` becomes `///@ RemoteCall Server Submit(int64 id, [MaxCount 256, Item.MaxBytes 4096, MaxBytes 65528] string[] lines)`, `///@ RemoteCall Server Ping(int32 id) MaxBytes 4` becomes `///@ RemoteCall Server Ping(int32 id)`, and an unbounded `///@ RemoteCall Server Say(string text)` becomes `///@ RemoteCall Server Say([MaxBytes 4096] string text)`. When a limit repeats a configured value, name the setting instead: `[MaxCount Batch.MaxEntries, Item.MaxBytes 4096] string[] lines`; it must be an integer engine setting or a `///@ Setting` whose target is `Common` or the receiving side. Native code: include `RemoteCall.h` instead of `RemoteCallWire.h` and call `RemoteCall::WriteSimple`, `RemoteCall::ReadSimple` and `RemoteCall::GetSimpleValueMinWireSize` instead of `WriteRemoteCallSimple`, `ReadRemoteCallSimple` and `GetRemoteCallSimpleValueMinWireSize`; replace `call.MaxPayloadSize` with `RemoteCall::GetMaxPayloadSize(call, settings)`, where an empty result means unbounded; read an argument's limits with `RemoteCall::ResolveArgLimits(call.ArgLimits[i], settings)`, whose `Arg.MaxBytes`, `Arg.MaxCount`, `Key.MaxBytes`, `Value.MaxBytes`, `Value.MaxCount` and `Item.MaxBytes` are `0` when unbounded; give every hand-built `RemoteCallDesc` exactly one `ArgLimits` entry per argument; pass the receiving side's settings as the new last argument of `ValidateInboundRemoteCallData`. Hand-written metadata records drop the `"Limits", "0", "0"` tail and add, after every argument's type, nullability and name, the limit count and its pairs, such as `"0"` or `"1", "MaxCount", "8"`. Tools that read the generated catalog read `arguments[].limits` keyed by selector instead of the call-level `limits`.
+5. Rebuild the Engine and the baker, rebake server and client metadata from the same sources, regenerate the remote-call catalog with `python Engine/BuildTools/docs_metadata.py --root . --metadata <server .fometa> --metadata <client .fometa> --write`, then compile both scripting backends and every role.
+6. Persisted data does not change; no data migration or `MigrationRule` is needed.
+7. The metadata layout changed and the compatibility marker is bumped, so server and client must come from the same Engine revision and the same bake and are deployed together. Call names, argument order, types, nullability and the argument wire encoding do not change. Rollback is the previous Engine with the previous declarations and bake.
+8. Acceptance: the old syntax and a `Server` call with an unbounded level fail the bake; a count, key, value, item, nested array or argument over its own limit is rejected with `ClientDataValidationException` and disconnects only its sender; a setting-backed limit follows the runtime configuration; a setting that does not hold a positive integer stops server and client startup.
+
+## 2026.1.211-dev - 2026-12-09
+
+### Fixed
+
+- Any update-file request and any remote call refreshed the pre-login progress clock of `ServerNetwork.LoginTimeout`, so a peer could keep an unauthenticated slot indefinitely by replaying one cheap updater range or repeating a failed authentication call. Only the handshake and update-file bytes the connection has not been served yet now count; successful authentication still ends pre-login tracking. `ServerConnection::RegisterUpdateFileProgress()` keeps the served ranges per connection as an ordered, bounded set: past 1024 disjoint ranges a new one absorbs the gap to its neighbour, so peer-chosen offsets cannot grow memory or the per-request cost. `ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress` and `ServerConnectionBoundsServedUpdateRanges` cover it.
+
+### Migration
+
+- Projects require no migration. A pre-login flow that relies on repeated remote calls to stay connected, such as several failed authentication attempts, must now succeed within `ServerNetwork.LoginTimeout` of the handshake or the last new update data; raise the setting if a project's login screen keeps a connection open longer.
+
+## 2026.1.210-dev - 2026-12-09
+
+### Fixed
+
+- The push validation of the previous step still stopped on two checks that run after the ones it had fixed. `Check formatting` found two files that `clang-format` rewrites (the `log_stale_update` lambda in `ServerEngine::Process_Property()` and a blank line in `Test_ModelAnimationPoseProcedural.cpp`), and `Validate documentation` ran `validate_project_interface.cmake`, which still expected 64 CMake options instead of the 65 that `FO_PERSISTENT_CRITTER_POSITION` brings. Both are corrected; the exception-safety baseline keeps its hashes because the audit ignores layout.
+
+### Migration
+
+- Only formatting and a build-tool test change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.209-dev - 2026-12-09
+
+### Changed
+
+- The `glob` dependency of `BuildTools/angelscript-debugger` is bumped (Dependabot #262). That update was merged as its own commit without a version step, so the master publication check (`master must increment minor by one`) failed on it; this step carries the increment.
+
+### Fixed
+
+- `Validate documentation` failed on the model-format test after the `Seat`, `SeatIk`, `IkChain` and `SteerBone` descriptions were added: it still pinned 33 token groups and 60 parser tokens. It now expects 37 and 64.
+- The native layout check rejected a three-line comment in `Source/Tests/Test_PathFinding.cpp`; it is shortened to the two-line limit.
+- The native safety audits stopped on the mounted-rider step: `exception-safety --require-classified` found 31 unclassified or changed bodies and the smart-pointer audit a `.get()` comparison of two wrappers in `ModelInstance::UnmountModel`. The baseline rows are re-derived for the mount, IK, steering and path-price functions, and the comparison uses the wrappers directly.
+- The smart-pointer audit rejected `ServerEngine::Process_Property()` after the property write authorization step: `target_cr = controlled_cr` read as a raw-pointer assignment to a `refcount_nptr` because `controlled_cr` was declared with `auto`. The local now spells out `refcount_nptr<Critter>`, and the exception-safety baseline row of `Process_Property` carries the new body hash at the same `Basic` level.
+- `test_docs_api.py` and `test_docs_description_translations.py` pinned the API symbol and generated-description counts (2690 explicit contract symbols, 5475 entries); the pre-login session limits of the previous step bring them to 2692 and 5477, and the CMake option of the persistent critter position step raises the description inventory to 5478 (88 CMake entries) and `test_docs_cmake.py` to 65 options.
+
+### Migration
+
+- Only unit tests, audit baselines and a developer-tool dependency change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.208-dev - 2026-12-09
+
+### Fixed
+
+- `Process_Property()` wrote a client property into a critter, item, map or location that the player job did not cover: the job holds only the player and its controlled critter, so a write to another critter, an item, the map or the location raced the worker that owned it. The handler now syncs the player with the target and the map and location the target belongs to, then rechecks the claimed relationship before it writes; a target that changed in between is a logged, ignored stale update.
+- A `MapItem` write accepted any item by id, including an item in a critter's inventory or one hidden from players, so a client that learned the id of another player's item could change its `ModifiableByAnyClient` properties. The item must now be a visible item on a map hex of its map.
+- The property metadata checks (disabled, virtual, not synced, not public sync, not client-writable) now run before the target is looked up, so a forbidden write is refused even when its target no longer exists.
+
+### Migration
+
+- Projects require no migration. A client that wrote `ModifiableByAnyClient` properties of map items through an inventory item id, or of hidden map items, now has those writes ignored and logged as stale updates.
+
+## 2026.1.207-dev - 2026-12-08
+
+### Added
+
+- `ServerNetwork.HandshakeTimeout` (default 15000 ms) is an absolute deadline from transport creation until the secure and application handshakes complete. Nothing extends it, so a peer that never completes the handshake releases its pre-login slot within seconds instead of the minutes `LoginTimeout` allows between authentication and update steps. Expiry records `DisconnectReason::LoginTimeout`; zero disables the deadline. `ServerConnectionHandshakeTimeoutIsAbsolute` covers it.
+- `ServerNetwork.MaxPreLoginConnections` (default 100) caps sessions that have not logged in. Over the limit a new connection is rejected at accept, before `ServerConnection`, RPC state, `Player` and worker-job allocation, so unauthenticated peers cannot consume the capacity left for established players. The rejection log line now also reports the pre-login count and limit.
+
+### Changed
+
+- Server admission defaults are bounded: `ServerNetwork.InactivityDisconnectTime` 0 → 60000 ms, `LoginTimeout` 0 → 300000 ms, `MaxConnections` 0 → 1000, `MaxPlayers` 0 → 900 and `NewConnectionRatePerSec` 0 → 20. Previously a server with default settings kept any number of silent pre-login sockets indefinitely. Zero still selects the unlimited policy for each setting.
+- `ServerEngine::ShouldAcceptConnection` takes the current pre-login count and the pre-login limit after the existing connection and player arguments.
+- The activity and login-progress clocks of a connection start when its transport is created, not on its first worker pass.
+
+### Fixed
+
+- The per-source connection-rate table refused nothing when full: after dropping buckets of past seconds it still inserted every new source, so distinct sources within one second grew it without bound. At its fixed capacity of 50000 sources it now refuses new source identities until their window rolls over; known sources keep their buckets.
+
+### Migration
+
+- Projects that relied on the unlimited defaults set the values they need explicitly in their configuration; `0` restores the previous unlimited behavior of each setting. Check servers expecting more than 900 players or 1000 connections, load tests and bot farms that open more than 20 connections per second or more than 100 pre-login sessions from one host, and clients whose handshake can take longer than 15 seconds.
+- Handlers of `DisconnectReason::LoginTimeout` now also see the expired handshake deadline; the value and its number are unchanged.
+- Callers of `ServerEngine::ShouldAcceptConnection` pass the pre-login count and `ServerNetwork.MaxPreLoginConnections`.
+
+## 2026.1.206-dev - 2026-12-08
 
 ### Fixed
 

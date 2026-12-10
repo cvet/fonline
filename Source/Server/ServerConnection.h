@@ -22,7 +22,7 @@ enum class DisconnectReason : uint8_t
     ClientClosed = 1, // Indicates that the transport reported the peer disappearing; voluntary quit and network loss are indistinguishable
     InactivityTimeout = 2, // Indicates that no inbound message arrived before the configured inactivity deadline
     PingTimeout = 3, // Indicates that the peer did not answer the previous server ping
-    LoginTimeout = 4, // Indicates that a pre-login connection made no progress before the configured login deadline
+    LoginTimeout = 4, // Indicates that a pre-login connection exceeded its handshake or login deadline
     ProtocolError = 5, // Indicates malformed or unexpected protocol data or failed connection publication
     UpdaterError = 6, // Indicates that the client requested an invalid updater file or range
     ServerShutdown = 7, // Indicates an orderly server shutdown
@@ -132,6 +132,7 @@ public:
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
     [[nodiscard]] auto GetRuntimeState() const -> shared_ptr<RuntimeState>;
     [[nodiscard]] auto IsHandshakeComplete() const noexcept -> bool;
+    [[nodiscard]] auto IsHandshakeTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsInactive(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto IsLoginTimedOut(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto NeedPing(nanotime time) const noexcept -> bool;
@@ -163,6 +164,7 @@ public:
     auto TryRegisterHashReportLog() noexcept -> bool;
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
+    void RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time);
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
     auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
@@ -181,6 +183,7 @@ private:
     struct ActivityState
     {
         bool HandshakeComplete {};
+        nanotime ConnectionStartTime {};
         nanotime NextPingTime {};
         bool PingAnswerReceived {true};
         nanotime PingRequestTime {};
@@ -197,6 +200,9 @@ private:
     {
         optional<size_t> PendingFileIndex {};
         size_t PortionIndex {};
+        // Disjoint served byte ranges per update file, keyed by begin offset with the end as value
+        map<uint32_t, map<uint64_t, uint64_t>> ServedRanges {};
+        int32_t ServedRangeCount {};
     };
 
     void StartAsyncSend();

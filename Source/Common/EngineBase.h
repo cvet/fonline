@@ -10,6 +10,7 @@
 #include "Geometry.h"
 #include "Properties.h"
 #include "ProtoManager.h"
+#include "RemoteCall.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
 #include "SpriteGeometry.h"
@@ -196,6 +197,7 @@ public:
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace = false);
     void VerifyBindedRemoteCalls() const noexcept(false);
+    void VerifyInboundRemoteCallLimits() const;
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
     virtual void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept;
 

@@ -288,7 +288,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
         throw ScriptException("Critter/Item not on map");
     }
 
-    auto contacts {MeasureCritterToFootprint(hex_cr.as_ptr(), hex_item->GetFootprintHexes())};
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
 
     crHex = contacts.First;
     itemHex = contacts.Second;
@@ -312,7 +312,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
         throw ScriptException("Item/Critter not on map");
     }
 
-    auto contacts {MeasureCritterToFootprint(hex_cr.as_ptr(), hex_item->GetFootprintHexes())};
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
 
     crHex = contacts.First;
     itemHex = contacts.Second;
@@ -333,7 +333,7 @@ FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<
 
     ValidateContactHex(hex_cr->GetMap(), hex);
 
-    auto contacts {MeasureCritterToHex(hex_cr.as_ptr(), hex)};
+    auto contacts {MeasureCritterToHex(hex_cr, hex)};
 
     crHex = contacts.First;
     targetHex = contacts.Second;
@@ -423,7 +423,7 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
         throw ScriptException("Critter not on map");
     }
 
-    return MeasureCritterToHex(hex_cr.as_ptr(), hex).Distance;
+    return MeasureCritterToHex(hex_cr, hex).Distance;
 }
 
 // Returns center-to-edge hex distance from a hex to an on-map critter after subtracting its multihex radius; throws when the critter is off map
@@ -1453,6 +1453,24 @@ FO_SCRIPT_API bool Client_Game_SetParticleScale(ptr<ClientEngine> client, uint32
 
     particle_sprite->GetParticle()->SetScale(scale);
     return true;
+}
+
+// Sets the wind that drifts particles already left in the world by effects listed in Render.ParticleWindResponses, in map world units per second: +X screen right, +Y up, +Z toward the camera; throws for a non-finite component
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetParticleWind(ptr<ClientEngine> client, float32_t x, float32_t y, float32_t z)
+{
+    vec3 wind {x, y, z};
+    auto particle_factory {client->ResMngr.GetSpriteFactory(typeid(ParticleSpriteFactory)).dyn_cast<ParticleSpriteFactory>()};
+    FO_VERIFY_AND_THROW(particle_factory, "Missing particle sprite factory");
+
+    particle_factory->GetParticleMngr()->SetWind(wind);
+
+#if FO_ENABLE_3D
+    auto model_factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    FO_VERIFY_AND_THROW(model_factory, "Missing model sprite factory");
+
+    model_factory->GetModelMngr()->GetParticleMngr()->SetWind(wind);
+#endif
 }
 
 // Starts the named animation on a client-local sprite with the requested looping and reverse flags; unknown handles are ignored

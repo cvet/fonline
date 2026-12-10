@@ -137,9 +137,29 @@ struct SparkParticleRuntimeSystem::Impl
     mat44 ViewProjectionMatrix {};
     mat44 ViewMatrix {};
     mat44 BoundsMatrix {};
+    vec3 ExternalVelocity {};
     random_generator RandomGenerator {};
     bool BaseSystemDetached {};
 };
+
+// SPARK particles live in placement space, so a rebase and an external drift move them alike
+static void ShiftSparkParticles(const SPK::Ref<SPK::System>& system, vec3 delta) noexcept
+{
+    if (delta == vec3 {}) {
+        return;
+    }
+
+    SPK::Vector3D spark_delta {delta.x, delta.y, delta.z};
+
+    for (size_t group_index {0}; group_index < system->getNbGroups(); group_index++) {
+        auto&& group {system->getGroup(group_index)};
+
+        for (SPK::GroupIterator particle_it {*group}; !particle_it.end(); ++particle_it) {
+            particle_it->position() += spark_delta;
+            particle_it->oldPosition() += spark_delta;
+        }
+    }
+}
 
 static auto SetupSparkSystemRenderers(string_view path, const SPK::Ref<SPK::System>& system, ptr<SparkParticleRuntimeBackend> runtime) -> bool
 {
@@ -275,20 +295,14 @@ void SparkParticleRuntimeSystem::RebaseWorldParticles(vec3 delta) noexcept
 {
     FO_STRONG_ASSERT(std::isfinite(delta.x) && std::isfinite(delta.y) && std::isfinite(delta.z), "Particle world rebase delta must be finite", delta.x, delta.y, delta.z);
 
-    if (delta == vec3 {}) {
-        return;
-    }
+    ShiftSparkParticles(_impl->RuntimeSystem, delta);
+}
 
-    SPK::Vector3D spark_delta {delta.x, delta.y, delta.z};
+void SparkParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(velocity.x) && std::isfinite(velocity.y) && std::isfinite(velocity.z), "Particle external velocity must be finite", velocity.x, velocity.y, velocity.z);
 
-    for (size_t group_index {0}; group_index < _impl->RuntimeSystem->getNbGroups(); group_index++) {
-        auto&& group {_impl->RuntimeSystem->getGroup(group_index)};
-
-        for (SPK::GroupIterator particle_it {*group}; !particle_it.end(); ++particle_it) {
-            particle_it->position() += spark_delta;
-            particle_it->oldPosition() += spark_delta;
-        }
-    }
+    _impl->ExternalVelocity = velocity;
 }
 
 void SparkParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
@@ -380,6 +394,9 @@ void SparkParticleRuntimeSystem::Update(float32_t delta_seconds)
     }
 
     if (delta_seconds > 0.0f) {
+        // Particles alive before this step drift for its whole duration; newborns start at their emitter
+        ShiftSparkParticles(_impl->RuntimeSystem, _impl->ExternalVelocity * delta_seconds);
+
         _impl->RuntimeSystem->updateParticles(delta_seconds);
     }
 }

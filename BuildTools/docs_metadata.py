@@ -13,14 +13,25 @@ from pathlib import Path
 from typing import Any
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DEFAULT_JSON_OUTPUT = "Docs/generated/project-remote-calls.json"
 DEFAULT_MARKDOWN_OUTPUT = "Docs/generated/project-remote-calls.md"
 SOURCE_PARSER = "Source/Tools/MetadataBaker.cpp"
 METADATA_FILE_MAGIC = 0x46444D46
-METADATA_FILE_VERSION = 6
+METADATA_FILE_VERSION = 7
 VALID_TARGETS = {"Server": "server", "Client": "client"}
 OPPOSITE_SIDE = {"server": "client", "client": "server"}
+# Mirrors REMOTE_CALL_LIMIT_SELECTORS in Source/Common/Common.h: the selectors and their canonical order
+ARGUMENT_LIMIT_SELECTORS = (
+    "MaxBytes",
+    "MaxCount",
+    "Key.MaxBytes",
+    "Value.MaxBytes",
+    "Value.MaxCount",
+    "Item.MaxBytes",
+    "Value.Item.MaxBytes",
+)
+SETTING_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+")
 
 
 class MetadataDecodeError(ValueError):
@@ -78,8 +89,6 @@ class _RemoteCallRecord:
     name: str
     subsystem_hint: str
     arguments: list[dict[str, object]]
-    max_bytes: int
-    max_collection_size: int
     evidence: list[_RemoteCallEvidence]
 
 
@@ -140,13 +149,21 @@ def _metadata_target(sections: dict[str, list[list[str]]], path: Path) -> str:
     return VALID_TARGETS[target]
 
 
+def _parse_argument_limit(text: str, path: Path) -> int | str:
+    if text.isdigit() and text.isascii() and int(text) > 0:
+        return int(text)
+    if SETTING_NAME_PATTERN.fullmatch(text):
+        return text
+    raise MetadataDecodeError(
+        f"Malformed RemoteCall argument limit in {path}: expected a positive integer or a Group.Name setting"
+    )
+
+
 def _parse_remote_call_entry(
     entry: list[str], metadata_side: str, input_id: str, path: Path
 ) -> _RemoteCallRecord:
-    if len(entry) < 6 or entry[-3] != "Limits" or (len(entry) - 6) % 3 != 0:
-        raise MetadataDecodeError(
-            f"Malformed RemoteCall entry in {path}: expected header, argument triples, and Limits trailer"
-        )
+    if len(entry) < 3:
+        raise MetadataDecodeError(f"Malformed RemoteCall entry in {path}: expected name, subsystem hint and direction")
 
     name, subsystem_hint, direction = entry[:3]
     if not name or not subsystem_hint:
@@ -156,17 +173,15 @@ def _parse_remote_call_entry(
     if direction not in {"In", "Out"}:
         raise MetadataDecodeError(f"Malformed RemoteCall direction in {path}: {direction}")
 
-    max_bytes_text, max_collection_size_text = entry[-2:]
-    if not max_bytes_text.isdigit() or not max_collection_size_text.isdigit():
-        raise MetadataDecodeError(f"Malformed RemoteCall limits in {path}: expected non-negative integers")
-    max_bytes = int(max_bytes_text)
-    max_collection_size = int(max_collection_size_text)
-
     target = metadata_side if direction == "In" else OPPOSITE_SIDE[metadata_side]
     arguments: list[dict[str, object]] = []
     argument_names: set[str] = set()
-    for index in range(3, len(entry) - 3, 3):
-        type_name, nullable_marker, argument_name = entry[index : index + 3]
+    index = 3
+    # Each argument is type, nullability, name, the count of its limits and a selector/value pair per limit
+    while index < len(entry):
+        if len(entry) - index < 4:
+            raise MetadataDecodeError(f"Malformed RemoteCall argument in {path}: the argument record is truncated")
+        type_name, nullable_marker, argument_name, limit_count_text = entry[index : index + 4]
         if not type_name or not argument_name:
             raise MetadataDecodeError(f"Malformed RemoteCall argument in {path}: type and name are required")
         if nullable_marker not in {"", "?"}:
@@ -175,22 +190,35 @@ def _parse_remote_call_entry(
             )
         if argument_name in argument_names:
             raise MetadataDecodeError(f"Duplicate RemoteCall argument name in {path}: {argument_name}")
+        if not (limit_count_text.isdigit() and limit_count_text.isascii()):
+            raise MetadataDecodeError(f"Malformed RemoteCall argument limit count in {path}: {limit_count_text}")
+        limits_end = index + 4 + int(limit_count_text) * 2
+        if limits_end > len(entry):
+            raise MetadataDecodeError(f"Malformed RemoteCall argument in {path}: the limits of {argument_name} are truncated")
+        limits: dict[str, int | str] = {}
+        for limit_index in range(index + 4, limits_end, 2):
+            selector, value_text = entry[limit_index : limit_index + 2]
+            if selector not in ARGUMENT_LIMIT_SELECTORS:
+                raise MetadataDecodeError(f"Unknown RemoteCall argument limit in {path}: {selector}")
+            if selector in limits:
+                raise MetadataDecodeError(f"Duplicate RemoteCall argument limit in {path}: {selector}")
+            limits[selector] = _parse_argument_limit(value_text, path)
         argument_names.add(argument_name)
         arguments.append(
             {
                 "name": argument_name,
                 "type": type_name + nullable_marker,
                 "nullable": nullable_marker == "?",
+                "limits": {selector: limits[selector] for selector in ARGUMENT_LIMIT_SELECTORS if selector in limits},
             }
         )
+        index = limits_end
 
     return _RemoteCallRecord(
         target=target,
         name=name,
         subsystem_hint=subsystem_hint,
         arguments=arguments,
-        max_bytes=max_bytes,
-        max_collection_size=max_collection_size,
         evidence=[
             _RemoteCallEvidence(
                 metadata_side=metadata_side,
@@ -212,11 +240,25 @@ def _argument_signature(argument: dict[str, object]) -> str:
     return f"{argument['type']} {argument['name']}"
 
 
+def _argument_limits(argument: dict[str, object]) -> dict[str, int | str]:
+    limits = argument["limits"]
+    if not isinstance(limits, dict):
+        raise ValueError("RemoteCall argument limits must be an object")
+    return limits
+
+
+def _argument_declaration(argument: dict[str, object]) -> str:
+    limits = _argument_limits(argument)
+    decorators = [f"{selector} {value}" for selector, value in limits.items()]
+    prefix = f"[{', '.join(decorators)}] " if decorators else ""
+    return prefix + _argument_signature(argument)
+
+
 def _handler_signature(record: _RemoteCallRecord) -> str:
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         arguments = "Player player" + (f", {arguments}" if arguments else "")
-    if Path(record.subsystem_hint).suffix.lower() == ".cs":
+    if _script_backend(record.subsystem_hint) == "managed-csharp":
         # Metadata preserves neither the declaring C# type nor the actual void/Task return, so keep this an
         # unqualified lookup signature instead of fabricating either from the source file name
         return f"{record.name}({arguments})"
@@ -225,10 +267,11 @@ def _handler_signature(record: _RemoteCallRecord) -> str:
 
 
 def _script_backend(subsystem_hint: str) -> str:
-    extension = Path(subsystem_hint).suffix.lower()
-    if extension == ".cs":
+    # A Managed handler is found by name, so its declaration bakes only the backend `cs`; an AngelScript one keeps
+    # the file name whose stem is its namespace
+    if subsystem_hint == "cs":
         return "managed-csharp"
-    if extension == ".fos":
+    if Path(subsystem_hint).suffix.lower() == ".fos":
         return "angelscript"
     raise MetadataDecodeError(f"RemoteCall subsystem hint has an unsupported script extension: {subsystem_hint}")
 
@@ -252,9 +295,15 @@ def _record_identity(record: _RemoteCallRecord) -> tuple[object, ...]:
         record.target,
         record.name,
         record.subsystem_hint,
-        tuple((argument["name"], argument["type"], argument["nullable"]) for argument in record.arguments),
-        record.max_bytes,
-        record.max_collection_size,
+        tuple(
+            (
+                argument["name"],
+                argument["type"],
+                argument["nullable"],
+                tuple(sorted(_argument_limits(argument).items())),
+            )
+            for argument in record.arguments
+        ),
     )
 
 
@@ -329,13 +378,9 @@ def generate_remote_call_model(
                 + " "
                 + record.name
                 + "("
-                + ", ".join(_argument_signature(argument) for argument in record.arguments)
+                + ", ".join(_argument_declaration(argument) for argument in record.arguments)
                 + ")",
                 "arguments": record.arguments,
-                "limits": {
-                    "max_bytes": record.max_bytes,
-                    "max_collection_size": record.max_collection_size,
-                },
                 "subsystem_hint": record.subsystem_hint,
                 "script_backend": script_backend,
                 "handler_attribute": handler_attribute,
@@ -453,8 +498,8 @@ def render_remote_call_markdown(model: dict[str, Any]) -> str:
             [
                 f"## {target.title()} target",
                 "",
-                "| Declaration | Limits | Symbol ID | Caller surfaces | Handler | Backend | Source hint | Evidence |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| Declaration | Symbol ID | Caller surfaces | Handler | Backend | Source hint | Evidence |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
             ]
         )
         for symbol in target_symbols:
@@ -463,17 +508,13 @@ def render_remote_call_markdown(model: dict[str, Any]) -> str:
             )
             callers = "<br>".join(_code(caller) for caller in symbol["caller_surfaces"])
             handler = f"{_code(symbol['handler_attribute_syntax'])}<br>{_code(symbol['handler_signature'])}"
-            limits = symbol["limits"]
-            limit_text = _code(
-                f"MaxBytes {limits['max_bytes']}; MaxCollectionSize {limits['max_collection_size']}"
-            )
             lines.append(
-                f"| {_code(symbol['signature'])} | {limit_text} | "
+                f"| {_code(symbol['signature'])} | "
                 f"<a id=\"{_anchor(str(symbol['id']))}\"></a>{_code(symbol['id'])} | {callers} | {handler} | {_code(symbol['script_backend'])} | {_code(symbol['source_hint'])} | "
                 f"{_text(evidence)} |"
             )
         if not target_symbols:
-            lines.append("| - | - | - | - | - | - | - | - |")
+            lines.append("| - | - | - | - | - | - | - |")
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"

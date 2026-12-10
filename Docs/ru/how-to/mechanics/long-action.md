@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Прерываемое длительное действие
-<!-- docs-translation: {"document_id":"recipe-long-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/long-action.md","source_sha256":"730c2993d2848c70bda0a104e20b6c86d4ab465cf6bf25c50f03712f594f8737"} -->
+<!-- docs-translation: {"document_id":"recipe-long-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/long-action.md","source_sha256":"ac8896848615dd5fe24f629989dd46dfb786d99804143a7b18d0ba7d0a0f19ce"} -->
 Этот рецепт строит добычу, которая занимает время: игрок просит добыть ресурс из месторождения, сервер запускает одну задачу для существа, и когда время выходит, месторождение выдаёт один результат и теряет один заряд — если только что-то не прервало задачу раньше. Уход с места, перенос, нокаут, смерть и отключение игрока отменяют задачу через одну функцию `Cancel`. Токен отличает живое завершение от устаревшего, потому что остановка таймера не останавливает завершение, которое уже выполняется; песочница хранит вариант только с таймером как отрицательный контроль и показывает, что он выдаёт результат после остановки.
 
 | Backend | Статус |
@@ -71,8 +71,8 @@ recipe_kind: primitive
 ///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync
 ///@ Property Item Common int32 NodeWorkMs
 
-///@ RemoteCall Server BeginGather(ident nodeId) MaxBytes 8
-///@ RemoteCall Client GatherResult(ident nodeId, bool accepted) MaxBytes 9
+///@ RemoteCall Server BeginGather(ident nodeId)
+///@ RemoteCall Client GatherResult(ident nodeId, bool accepted)
 ```
 
 `BeginGather` — обработчик запроса, построенный как в рецепте [Проверяемый запрос действия](validated-action.md): он определяет действующее существо по игроку, покрывает игрока и карту через `Game.Sync`, определяет действующего заново, вызывает `Start` и отвечает через `GatherResult`. `Start` допускает одну задачу на существа. Второй запрос, пока идёт первая, отклоняется как `busy`, а отказ ничего не запускает. В данных таймера передаётся только токен; карта и месторождение заново находятся при завершении:

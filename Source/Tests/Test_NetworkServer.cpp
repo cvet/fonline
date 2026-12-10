@@ -317,6 +317,87 @@ TEST_CASE("ServerConnectionRecordsWhyItWasDisconnected")
     }
 }
 
+TEST_CASE("ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime first_progress {timespan {std::chrono::milliseconds {1050}}};
+    nanotime replay_time {timespan {std::chrono::milliseconds {1075}}};
+    nanotime overlap_progress {timespan {std::chrono::milliseconds {1100}}};
+    nanotime late_replay_time {timespan {std::chrono::milliseconds {1125}}};
+    nanotime disjoint_progress {timespan {std::chrono::milliseconds {1150}}};
+    nanotime next_file_progress {timespan {std::chrono::milliseconds {1200}}};
+    nanotime timeout_time {timespan {std::chrono::milliseconds {1300}}};
+
+    // The progress clock starts when the transport is created
+    nanotime initial_time {connection->GetDiagnostics().LastLoginProgressTime};
+
+    connection->RegisterUpdateFileProgress(1, 10, 0, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == initial_time);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, first_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, replay_time);
+    connection->RegisterUpdateFileProgress(1, 12, 3, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 15, 10, overlap_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 15, late_replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 30, 5, disjoint_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == disjoint_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, next_file_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, timeout_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+    CHECK(connection->IsLoginTimedOut(timeout_time));
+}
+
+TEST_CASE("ServerConnectionBoundsServedUpdateRanges")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime base_time {timespan {std::chrono::seconds {10}}};
+
+    // Disjoint one-byte ranges at even offsets fill the tracked set
+    for (int32_t i {0}; i < 1024; i++) {
+        nanotime time {base_time + std::chrono::milliseconds {i}};
+        connection->RegisterUpdateFileProgress(1, numeric_cast<uint64_t>(i) * 2, 1, time);
+        REQUIRE(connection->GetDiagnostics().LastLoginProgressTime == time);
+    }
+
+    nanotime capped_progress {base_time + std::chrono::seconds {2}};
+    nanotime gap_replay {base_time + std::chrono::seconds {3}};
+    nanotime old_gap_replay {base_time + std::chrono::seconds {4}};
+
+    // Past the limit a new byte still counts, but absorbs the gap to its neighbour instead of adding a range
+    connection->RegisterUpdateFileProgress(1, 2048, 1, capped_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == capped_progress);
+
+    connection->RegisterUpdateFileProgress(1, 2047, 1, gap_replay);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == capped_progress);
+
+    // Gaps below the absorbed one stay unserved
+    connection->RegisterUpdateFileProgress(1, 1, 1, old_gap_replay);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == old_gap_replay);
+}
+
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -566,6 +647,31 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
         CHECK_FALSE(connection->HasPendingPing());
         CHECK(connection->GetRoundTrip() == timespan {std::chrono::milliseconds {40}});
     }
+}
+
+TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 100);
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    nanotime transport_time {net_connection->GetConnectionTime()};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime after_deadline {transport_time + std::chrono::seconds {1}};
+
+    connection->RegisterLoginProgress(after_deadline);
+
+    CHECK(connection->IsHandshakeTimedOut(after_deadline));
+
+    connection->MarkHandshakeComplete();
+
+    CHECK_FALSE(connection->IsHandshakeTimedOut(after_deadline));
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 0);
+    auto unlimited_net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
+
+    CHECK_FALSE(unlimited_connection->IsHandshakeTimedOut(after_deadline));
 }
 
 TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
