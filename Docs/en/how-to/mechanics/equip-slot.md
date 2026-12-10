@@ -63,7 +63,7 @@ Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/EquipSlot.fos` holds the de
 
 ### 1. Declare the slot, the item data and the calls
 
-The engine enum has only `Inventory = 0` and `Outside = 255`; equipment slots are script-declared values. `Main = 1` names the slot that the default slot settings already enable, and `Armor = 2` is the third slot. `EquipSlot` is an authored `Common` property, so both sides read the slot an item fits. The remote calls carry the item id and the wanted slot, nothing else, and `MaxBytes 9` is one `ident` plus one enum byte:
+The engine enum has only `Inventory = 0` and `Outside = 255`; equipment slots are script-declared values. `Main = 1` names the slot that the default slot settings already enable, and `Armor = 2` is the third slot. `EquipSlot` is an authored `Common` property, so both sides read the slot an item fits. The remote calls carry the item id and the wanted slot, nothing else, so every body is exactly nine bytes, one `ident` plus one enum byte, and the server derives that bound without a declared limit:
 
 ```angelscript
 ///@ Enum CritterItemSlot Main = 1
@@ -71,8 +71,8 @@ The engine enum has only `Inventory = 0` and `Outside = 255`; equipment slots ar
 
 ///@ Property Item Common CritterItemSlot EquipSlot
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9
-///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9
+///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 ```
 
 ### 2. Enable the slot in configuration

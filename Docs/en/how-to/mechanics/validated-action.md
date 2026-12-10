@@ -50,7 +50,7 @@ A device on the map belongs to one character, who may activate it from at most t
 | `script.method.common.Game.Log` | both | Refusal reasons on the server, the reply on the client |
 | `script.method.server.Map.AddItem#93da72a5ec69c371` | server | The test places the devices |
 | `script.method.server.Game.LoginPlayerToNewRecord`, `script.method.server.Player.SwitchCritter` | server | The sandbox login gives the headless client a controlled critter |
-| `setting.server.ServerNetwork.MaxRemoteCallPayloadSize` | server | Server-wide payload ceiling under every per-call `MaxBytes` |
+| `setting.server.ServerNetwork.MaxRemoteCallPayloadSize` | server | Server-wide payload ceiling; the bound a call's argument limits add up to can only be narrower |
 
 The `///@ Property` and `///@ RemoteCall` declarations, `[[ServerRemoteCall]]`, `[[ClientRemoteCall]]`, `[[Async]]`, `Player.ServerCall`, `Player.ClientCall`, `Entity.Id` and `Entity.ProtoId` are project metadata or backend built-ins, outside the generated API model; their grammar is in [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar). The Engine has no "use" event or action pipeline: the remote call and its handler are that pipeline.
 
@@ -73,11 +73,11 @@ The `///@ Property` and `///@ RemoteCall` declarations, `[[ServerRemoteCall]]`, 
 ///@ Property Item Server ident DeviceOwnerId Mutable Persistent
 ///@ Property Item Common int32 DeviceActivations Mutable Persistent PublicSync
 
-///@ RemoteCall Server ActivateDevice(ident deviceId) MaxBytes 8
-///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted) MaxBytes 9
+///@ RemoteCall Server ActivateDevice(ident deviceId)
+///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted)
 ```
 
-The request carries one `ident`, and `MaxBytes 8` is exactly its size; the reply is an `ident` and a `bool`. Ownership is a `Server` property, so no client ever receives it. Energy is `OwnerSync` so the owner's client can grey out a button, but the server reads it again before acting.
+The request carries one `ident`, so its body is exactly eight bytes and the server derives that bound without a declared limit; the reply is an `ident` and a `bool`. Ownership is a `Server` property, so no client ever receives it. Energy is `OwnerSync` so the owner's client can grey out a button, but the server reads it again before acting.
 
 ### 2. Derive the actor from the calling player
 
@@ -195,7 +195,7 @@ The client handler only presents. A real interface would update a widget; it nev
 | Owner, reach, energy | Server properties and `Game.GetDistance`, read under the new cover |
 | Result | The server's reply; the client only displays it |
 
-Transport checks run before the handler. `ServerEngine::Process_RemoteCall` in `Source/Server/Server.cpp` resolves the call by name and throws when the payload is larger than the call's `MaxBytes` or `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, default 1 MiB), before the body is copied. `ValidateInboundRemoteCallData` in `Source/Server/ClientDataValidation.cpp` then checks the declared shape and collection counts, and only after that is the player covered and the handler invoked; the AngelScript decoder repeats the size check for every inbound call (`AngelScriptRemoteCalls.cpp`). A call that fails these checks never reaches the handler. A well-formed request with a forged id is a domain question, and the handler answers it with a refusal ([authority and failure handling](../../reference/scripting/remote-calls.md#authority-and-failure-handling)).
+Transport checks run before the handler. `ServerEngine::Process_RemoteCall` in `Source/Server/Server.cpp` resolves the call by name and throws when the payload is larger than the bound the call's arguments add up to, eight bytes here, or `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, default 1 MiB), before the body is copied. `ValidateInboundRemoteCallData` in `Source/Server/ClientDataValidation.cpp` then checks the declared shape and collection counts, and only after that is the player covered and the handler invoked; the AngelScript decoder repeats each argument's limits for every inbound call (`AngelScriptRemoteCalls.cpp`). A call that fails these checks never reaches the handler. A well-formed request with a forged id is a domain question, and the handler answers it with a refusal ([authority and failure handling](../../reference/scripting/remote-calls.md#authority-and-failure-handling)).
 
 The player job of one connection processes its messages in order (`ServerEngine::ProcessPlayer`), so its handlers start in arrival order. A handler that suspends with `Yield` returns to that loop, and the next request of the same client can run before it resumes. If an action needs a delay, keep ids across it and repeat steps 2 to 5 afterwards, as in [Lock several entities for one action](cover-transactions.md#widening-and-revalidation-after-suspension); never charge before a suspension and check after it.
 
@@ -209,7 +209,7 @@ The player job of one connection processes its messages in order (`ServerEngine:
 - Resolving the target with a global lookup. `Game.GetItem` finds a device anywhere in the world; `Map.GetItem` on the actor's own map makes "reachable" part of the lookup.
 - Charging the cost before a check that can still refuse. The player then pays for a refusal, or the code grows a refund path that a forged request can exploit; charge after the last refusing check, as in step 5.
 - Keeping a decision across an acquisition or a `Yield`. `Game.Sync` can release and reacquire the thread's cover, and no cover survives a suspension ([the suspension rule](../scripting/lifecycle-and-concurrency.md#the-suspension-rule)); derive and check again under the new cover.
-- Omitting `MaxBytes` and `MaxCollectionSize`. An omitted limit is recorded as `0`, an unlimited structural value; only the 1 MiB server-wide ceiling remains ([arguments and serialization](../../reference/scripting/remote-calls.md#arguments-and-serialization)).
+- Declaring a `Server` call argument without a limit on each of its levels. The bake rejects it: a collection needs `MaxCount`, and each string or ref-type value its own `MaxBytes`, such as `[MaxCount 16, Item.MaxBytes 256] string[] names` ([declaration grammar](../../reference/scripting/remote-calls.md#declaration-grammar)).
 - Building display text on the server. The server has no `Game.GetText`; send a code or a text key and let the client resolve it in its language ([runtime script API](../content/text-and-localization.md#runtime-script-api)).
 - Testing the handler with a direct call. AngelScript rejects a direct call to a `[[ServerRemoteCall]]` function when it compiles or loads the module (`DIRECT_CALL_BLOCKING_ATTRIBUTES` in `AngelScriptAttributes.cpp`; only namespaces listed in `AngelScript.AttributedFunctionDirectCallAllowedNamespaces` are exempt, and the sandbox lists none), and Managed C# reports it as `FOENTRY001`. A direct call would also skip the payload limits, the engine-supplied `Player` and the entry cover, which are what this recipe is about.
 
@@ -238,7 +238,7 @@ Server.DbStorage = Memory
     Game.Log("validated_action_drill_sent");
 ```
 
-The client sends the five requests through the generated caller and then `DeviceDrillSent`; when that last call arrives, the test checks that the energy is `0` and that only the valid device has one activation. The drill call itself is declared with `MaxBytes 64 MaxCollectionSize 8`. The runner requires these server markers, in addition to `[Testing] PASS validated_action.client_requests_are_validated_on_the_server` and `[Testing] COMPLETE status=passed`:
+The client sends the five requests through the generated caller and then `DeviceDrillSent`; when that last call arrives, the test checks that the energy is `0` and that only the valid device has one activation. The drill call itself bounds its id array with `[MaxCount 8]`. The runner requires these server markers, in addition to `[Testing] PASS validated_action.client_requests_are_validated_on_the_server` and `[Testing] COMPLETE status=passed`:
 
 ```text
 validated_action_refused reason=unknown_target

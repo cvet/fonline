@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2595 InventorySha256=91401a6017e56a4ab0e72342029db6f428b92906844d53ba64e0e9ffb97e060e
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2597 InventorySha256=1455bdc81ce42272f1e90b71ec02f008d4c9eac6dfa1c3d4de660188160e774e
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 98
@@ -665,23 +665,12 @@ struct RefTypeDesc
     bool IsDynamicLayout {};
 };
 
-struct RemoteCallDesc
-{
-    hstring Name {};
-    vector<ArgDesc> Args {};
-    string SubsystemHint {}; // File extension: fos, cs
-    size_t MaxPayloadSize {}; // Structural wire limit generated from the RemoteCall declaration; 0 means unspecified
-    size_t MaxCollectionSize {}; // Structural limit for every declared collection in this call; 0 means unspecified
-};
-
 // Who receives an outbound remote call: the caller's own peer, or the players observing a server critter
 enum class RemoteCallAudience : uint8_t
 {
     Owner,
     Observers,
 };
-
-auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t;
 
 template<typename Fn>
 void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)

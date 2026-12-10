@@ -69,8 +69,8 @@ The registry of the running job lives on the critter and is runtime-only: no `Pe
 ///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync
 ///@ Property Item Common int32 NodeWorkMs
 
-///@ RemoteCall Server BeginGather(ident nodeId) MaxBytes 8
-///@ RemoteCall Client GatherResult(ident nodeId, bool accepted) MaxBytes 9
+///@ RemoteCall Server BeginGather(ident nodeId)
+///@ RemoteCall Client GatherResult(ident nodeId, bool accepted)
 ```
 
 `BeginGather` is the request handler, built as in [Validated action request](validated-action.md): it derives the actor from the player, covers player and map with `Game.Sync`, derives the actor again, calls `Start` and answers with `GatherResult`. `Start` allows one job per critter. A second request while one runs is refused as `busy`, and a refusal starts nothing. Only the token travels in the timer data; the map and the node are resolved again at the completion:

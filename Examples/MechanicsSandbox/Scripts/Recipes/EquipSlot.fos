@@ -8,8 +8,8 @@ namespace EquipSlot
 
 ///@ Property Item Common CritterItemSlot EquipSlot
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9
-///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9
+///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 
 // The one rule, compiled for both sides: the UI predicts exactly what the server will decide
 bool CanEquip(Critter cr, Item item, CritterItemSlot slot)

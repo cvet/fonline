@@ -1374,6 +1374,18 @@ void BaseEngine::VerifyBindedRemoteCalls() const noexcept(false)
     FO_VERIFY_AND_THROW(_inboundRemoteCallHandlers.size() == GetInboundRemoteCalls()->size(), "Inbound remote call handler table does not cover every registered remote call", _inboundRemoteCallHandlers.size(), GetInboundRemoteCalls()->size());
 }
 
+void BaseEngine::VerifyInboundRemoteCallLimits() const
+{
+    FO_TRACE_ZONE(Engine);
+
+    // Configuration that cannot bound a call fails the engine here rather than every peer that sends it
+    for (const auto& remote_call : *GetInboundRemoteCalls() | std::views::values) {
+        for (const auto& arg_limits : remote_call.ArgLimits) {
+            (void)RemoteCall::ResolveArgLimits(arg_limits, *Settings);
+        }
+    }
+}
+
 void BaseEngine::HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion)
 {
     FO_TRACE_ZONE(Script);

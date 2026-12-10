@@ -12,8 +12,8 @@ using FOnline;
 ///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync
 ///@ Property Item Common int32 NodeWorkMs
 
-///@ RemoteCall Server BeginGather(ident nodeId) MaxBytes 8
-///@ RemoteCall Client GatherResult(ident nodeId, bool accepted) MaxBytes 9
+///@ RemoteCall Server BeginGather(ident nodeId)
+///@ RemoteCall Client GatherResult(ident nodeId, bool accepted)
 
 public static class LongAction
 {

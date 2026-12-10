@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Экипировка в слот по одному общему правилу
-<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"92a134193b14f8ef35a8a36cd5605bed6f1a1c8c3c6ffbfe9be27a77c9808f44"} -->
+<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"27a0356217396b43e6b02b8c51d29fb946c999cd3e21f2e32d85e0890f405952"} -->
 Игрок перетаскивает броню на слот брони. Интерфейс должен сразу знать, разрешено ли это, а сервер должен решить по-настоящему. Этот рецепт пишет правило один раз, компилирует его для обеих сторон, применяет в единственном серверном обработчике запроса и исправляет любое перемещение, обошедшее этот обработчик. Он же показывает факт движка, определяющий весь замысел: события, которое могло бы наложить вето на перемещение предмета до того, как оно произойдёт, нет.
 
 | Backend | Статус |
@@ -63,7 +63,7 @@ recipe_kind: primitive
 
 ### 1. Объявите слот, данные предмета и вызовы
 
-В enum движка есть только `Inventory = 0` и `Outside = 255`; слоты экипировки — значения, объявленные в скрипте. `Main = 1` называет слот, который уже включают настройки слотов по умолчанию, а `Armor = 2` — третий слот. `EquipSlot` — задаваемое авторами свойство `Common`, поэтому обе стороны читают слот, к которому подходит предмет. Удалённые вызовы несут только идентификатор предмета и желаемый слот, а `MaxBytes 9` — это один `ident` плюс один байт enum:
+В enum движка есть только `Inventory = 0` и `Outside = 255`; слоты экипировки — значения, объявленные в скрипте. `Main = 1` называет слот, который уже включают настройки слотов по умолчанию, а `Armor = 2` — третий слот. `EquipSlot` — задаваемое авторами свойство `Common`, поэтому обе стороны читают слот, к которому подходит предмет. Удалённые вызовы несут только идентификатор предмета и желаемый слот, поэтому каждое тело занимает ровно девять байт, один `ident` плюс один байт enum, и сервер выводит этот предел без объявленных ограничений:
 
 ```angelscript
 ///@ Enum CritterItemSlot Main = 1
@@ -71,8 +71,8 @@ recipe_kind: primitive
 
 ///@ Property Item Common CritterItemSlot EquipSlot
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot) MaxBytes 9
-///@ RemoteCall Client EquipResult(ident itemId, bool accepted) MaxBytes 9
+///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 ```
 
 ### 2. Включите слот в конфигурации

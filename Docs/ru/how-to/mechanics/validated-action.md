@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Проверяемый запрос действия
-<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"b169c945711c2c331eb61a1de19b5512408606096c3a78930a761dff648d9c17"} -->
+<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"fe897819a8f1924c2dc4e8b3b664964a68795e18f44e92cbbda231a44510f5a7"} -->
 Игрок щёлкает по устройству, и клиент просит сервер его активировать. Рецепт рассматривает этот удалённый вызов как намерение, а не как команду: сервер определяет действующего персонажа по соединению, разрешает названную цель только там, где персонаж может до неё дотянуться, выполняет все проверки в фиксированном порядке и лишь затем списывает стоимость и применяет эффект. Поддельные и устаревшие запросы отклоняются с записанной в журнал причиной и ничего не меняют.
 
 | Backend | Статус |
@@ -50,7 +50,7 @@ recipe_kind: primitive
 | `script.method.common.Game.Log` | обе | Причины отказа на сервере, ответ на клиенте |
 | `script.method.server.Map.AddItem#93da72a5ec69c371` | сервер | Тест размещает устройства |
 | `script.method.server.Game.LoginPlayerToNewRecord`, `script.method.server.Player.SwitchCritter` | сервер | Вход в песочницу даёт клиенту без графического интерфейса управляемого существа |
-| `setting.server.ServerNetwork.MaxRemoteCallPayloadSize` | сервер | Общий для сервера предел payload поверх `MaxBytes` каждого вызова |
+| `setting.server.ServerNetwork.MaxRemoteCallPayloadSize` | сервер | Общий для сервера предел payload; предел, который складывается из пределов аргументов вызова, может быть только уже |
 
 Объявления `///@ Property` и `///@ RemoteCall`, `[[ServerRemoteCall]]`, `[[ClientRemoteCall]]`, `[[Async]]`, `Player.ServerCall`, `Player.ClientCall`, `Entity.Id` и `Entity.ProtoId` — метаданные проекта или встроенные средства backend, они не входят в сгенерированную модель API; их грамматика описана в [удалённых вызовах](../../reference/scripting/remote-calls.md#грамматика-объявления). В движке нет события «использовать» или конвейера действий: этим конвейером служат удалённый вызов и его обработчик.
 
@@ -73,11 +73,11 @@ recipe_kind: primitive
 ///@ Property Item Server ident DeviceOwnerId Mutable Persistent
 ///@ Property Item Common int32 DeviceActivations Mutable Persistent PublicSync
 
-///@ RemoteCall Server ActivateDevice(ident deviceId) MaxBytes 8
-///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted) MaxBytes 9
+///@ RemoteCall Server ActivateDevice(ident deviceId)
+///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted)
 ```
 
-Запрос несёт один `ident`, и `MaxBytes 8` — ровно его размер; ответ состоит из `ident` и `bool`. Владелец хранится в свойстве `Server`, поэтому ни один клиент его не получает. Энергия объявлена `OwnerSync`, чтобы клиент владельца мог сделать кнопку неактивной, но сервер перед действием читает её заново.
+Запрос несёт один `ident`, поэтому его тело занимает ровно восемь байт, и сервер выводит этот предел без объявленных ограничений; ответ состоит из `ident` и `bool`. Владелец хранится в свойстве `Server`, поэтому ни один клиент его не получает. Энергия объявлена `OwnerSync`, чтобы клиент владельца мог сделать кнопку неактивной, но сервер перед действием читает её заново.
 
 ### 2. Определите действующего персонажа по вызывающему игроку
 
@@ -195,7 +195,7 @@ void DeviceActivationResult(ident deviceId, bool accepted)
 | Владелец, дальность, энергия | Серверные свойства и `Game.GetDistance`, прочитанные под новым cover |
 | Результат | Ответ сервера; клиент только отображает его |
 
-Транспортные проверки выполняются до обработчика. `ServerEngine::Process_RemoteCall` в `Source/Server/Server.cpp` находит вызов по имени и выбрасывает исключение, если payload больше `MaxBytes` вызова или `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, по умолчанию 1 МиБ), ещё до копирования тела. Затем `ValidateInboundRemoteCallData` в `Source/Server/ClientDataValidation.cpp` проверяет объявленную форму и число элементов коллекций, и только после этого захватывается игрок и вызывается обработчик; декодер AngelScript повторяет проверку размера для каждого входящего вызова (`AngelScriptRemoteCalls.cpp`). Вызов, не прошедший эти проверки, до обработчика не доходит. Корректно сформированный запрос с поддельным идентификатором — вопрос предметной области, и обработчик отвечает на него отказом ([авторитет и обработка ошибок](../../reference/scripting/remote-calls.md#авторитет-и-обработка-ошибок)).
+Транспортные проверки выполняются до обработчика. `ServerEngine::Process_RemoteCall` в `Source/Server/Server.cpp` находит вызов по имени и выбрасывает исключение, если payload больше предела, который складывается из аргументов вызова (здесь восемь байт), или `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, по умолчанию 1 МиБ), ещё до копирования тела. Затем `ValidateInboundRemoteCallData` в `Source/Server/ClientDataValidation.cpp` проверяет объявленную форму и число элементов коллекций, и только после этого захватывается игрок и вызывается обработчик; декодер AngelScript повторяет пределы каждого аргумента для каждого входящего вызова (`AngelScriptRemoteCalls.cpp`). Вызов, не прошедший эти проверки, до обработчика не доходит. Корректно сформированный запрос с поддельным идентификатором — вопрос предметной области, и обработчик отвечает на него отказом ([авторитет и обработка ошибок](../../reference/scripting/remote-calls.md#авторитет-и-обработка-ошибок)).
 
 Задание игрока обрабатывает сообщения одного соединения по порядку (`ServerEngine::ProcessPlayer`), поэтому его обработчики начинаются в порядке поступления. Обработчик, приостановившийся через `Yield`, возвращает управление в этот цикл, и следующий запрос того же клиента может выполниться раньше, чем он продолжится. Если действию нужна задержка, переносите через неё идентификаторы и после неё повторите шаги 2–5, как на странице [захват нескольких сущностей для одного действия](cover-transactions.md#расширение-cover-и-повторная-проверка-после-приостановки); никогда не списывайте стоимость до приостановки, чтобы проверить после неё.
 
@@ -209,7 +209,7 @@ void DeviceActivationResult(ident deviceId, bool accepted)
 - Разрешать цель глобальным поиском. `Game.GetItem` найдёт устройство где угодно в мире; `Map.GetItem` на карте самого персонажа делает «досягаемость» частью поиска.
 - Списывать стоимость до проверки, которая ещё может отказать. Тогда игрок платит за отказ, либо в коде появляется путь возврата, которым может воспользоваться поддельный запрос; списывайте после последней отказывающей проверки, как на шаге 5.
 - Переносить решение через захват или `Yield`. `Game.Sync` может отпустить и заново захватить cover потока, а приостановку не переживает ни один cover ([правило приостановки](../scripting/lifecycle-and-concurrency.md#правило-приостановки)); определяйте и проверяйте заново под новым cover.
-- Не указывать `MaxBytes` и `MaxCollectionSize`. Пропущенный предел записывается как `0`, неограниченное структурное значение; остаётся только общий для сервера потолок 1 МиБ ([аргументы и сериализация](../../reference/scripting/remote-calls.md#аргументы-и-сериализация)).
+- Объявлять аргумент вызова `Server` без предела на каждом его уровне. Запекание такой вызов отклоняет: коллекции нужен `MaxCount`, а каждому значению-строке или ref type — собственный `MaxBytes`, например `[MaxCount 16, Item.MaxBytes 256] string[] names` ([грамматика объявления](../../reference/scripting/remote-calls.md#грамматика-объявления)).
 - Собирать отображаемый текст на сервере. На сервере нет `Game.GetText`; отправляйте код или ключ текста, и пусть клиент разрешит его на своём языке ([script API времени выполнения](../content/text-and-localization.md#script-api-времени-выполнения)).
 - Проверять обработчик прямым вызовом. AngelScript отклоняет прямой вызов функции `[[ServerRemoteCall]]` при компиляции или загрузке модуля (`DIRECT_CALL_BLOCKING_ATTRIBUTES` в `AngelScriptAttributes.cpp`; исключение составляют только пространства имён из `AngelScript.AttributedFunctionDirectCallAllowedNamespaces`, а песочница их не перечисляет), а Managed C# сообщает о нём как о `FOENTRY001`. Прямой вызов к тому же обошёл бы пределы payload, предоставленный движком `Player` и cover входа — то, чему посвящён рецепт.
 
@@ -238,7 +238,7 @@ Server.DbStorage = Memory
     Game.Log("validated_action_drill_sent");
 ```
 
-Клиент отправляет пять запросов через сгенерированный вызывающий интерфейс, а затем `DeviceDrillSent`; когда приходит этот последний вызов, тест проверяет, что энергия равна `0` и только у правильного устройства одна активация. Сам вызов с серией объявлен с `MaxBytes 64 MaxCollectionSize 8`. Кроме `[Testing] PASS validated_action.client_requests_are_validated_on_the_server` и `[Testing] COMPLETE status=passed`, runner требует следующие серверные маркеры:
+Клиент отправляет пять запросов через сгенерированный вызывающий интерфейс, а затем `DeviceDrillSent`; когда приходит этот последний вызов, тест проверяет, что энергия равна `0` и только у правильного устройства одна активация. Сам вызов с серией ограничивает свой массив идентификаторов через `[MaxCount 8]`. Кроме `[Testing] PASS validated_action.client_requests_are_validated_on_the_server` и `[Testing] COMPLETE status=passed`, runner требует следующие серверные маркеры:
 
 ```text
 validated_action_refused reason=unknown_target

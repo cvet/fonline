@@ -1448,6 +1448,24 @@ FO_SCRIPT_API bool Client_Game_SetParticleScale(ptr<ClientEngine> client, uint32
     return true;
 }
 
+// Sets the wind that drifts particles already left in the world by effects listed in Render.ParticleWindResponses, in map world units per second: +X screen right, +Y up, +Z toward the camera; throws for a non-finite component
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetParticleWind(ptr<ClientEngine> client, float32_t x, float32_t y, float32_t z)
+{
+    vec3 wind {x, y, z};
+    auto particle_factory {client->ResMngr.GetSpriteFactory(typeid(ParticleSpriteFactory)).dyn_cast<ParticleSpriteFactory>()};
+    FO_VERIFY_AND_THROW(particle_factory, "Missing particle sprite factory");
+
+    particle_factory->GetParticleMngr()->SetWind(wind);
+
+#if FO_ENABLE_3D
+    auto model_factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    FO_VERIFY_AND_THROW(model_factory, "Missing model sprite factory");
+
+    model_factory->GetModelMngr()->GetParticleMngr()->SetWind(wind);
+#endif
+}
+
 // Starts the named animation on a client-local sprite with the requested looping and reverse flags; unknown handles are ignored
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_PlaySprite(ptr<ClientEngine> client, uint32_t sprId, hstring animName, bool looped, bool reversed)

@@ -5066,6 +5066,10 @@
           "source_sha256": "4ee74bce3d66361d3a3e3db26a66c169b4ada2d07116b85aa9961a870fdcce4f",
           "translation": "Изменяет масштаб загруженного спрайта частиц и возвращает false для неизвестного дескриптора или спрайта другого типа."
         },
+        "/symbols/@id=script.method.client.Game.SetParticleWind/description": {
+          "source_sha256": "fee1a7c4f9a40d9d3d3832be1bd1290422ce35d4eed37ca9ea433e6d39afbe9b",
+          "translation": "Задаёт ветер, который сносит уже выпущенные в мир частицы эффектов из Render.ParticleWindResponses, в мировых единицах карты в секунду: +X — вправо по экрану, +Y — вверх, +Z — к камере; неконечная компонента вызывает исключение"
+        },
         "/symbols/@id=script.method.client.Game.SetResolution/description": {
           "source_sha256": "df262ecc00279a5c5681d422f3970701c8473bd74596620828f58aea8f4ebca6",
           "translation": "Изменяет логический размер экрана и, для невиртуального окна, размер нативного окна клиента на заданные значения."
@@ -10614,6 +10618,10 @@
           "source_sha256": "5fa4323150c42ed136c2e451204ff83952651661633de8674dc03b16e5fbb922",
           "translation": "Если true, используется null renderer"
         },
+        "/symbols/@id=setting.common.Render.ParticleWindResponses/description": {
+          "source_sha256": "51d445ab0f2b5b0e313bf9a0eed125d0f4b0421f2029c6be8d09a9bc02b7f914",
+          "translation": "Эффекты частиц, которые сносит ветер частиц, записями 'path,response'; response — конечная неотрицательная доля скорости ветра, неперечисленные эффекты ветер игнорируют"
+        },
         "/symbols/@id=setting.common.Render.RecreateClientOnError/description": {
           "source_sha256": "02d8054ba9a130f1208a5badcc456ccaa57db6d0943ab56127c8ef2436f2aafb",
           "translation": "Если true, при ошибке клиент создается заново"
@@ -10883,8 +10891,8 @@
           "translation": "Время в миллисекундах, в течение которого повторяются попытки для слушателя, чей порт всё ещё держит предыдущий процесс (0 — не повторять)"
         },
         "/symbols/@id=setting.server.ServerNetwork.LoginTimeout/description": {
-          "source_sha256": "c8d412b042c6dac764bda0a88b6bca5739ebdce6f79ddb13880b4520f5bc0c81",
-          "translation": "Максимальное время жизни соединения до входа без прогресса handshake, аутентификации или обновления, в миллисекундах (0 = без ограничения)"
+          "source_sha256": "fc4b8709337b6d6c02eb205df0baed3a1d11a6996381cd02192ad132e1dadcbd",
+          "translation": "Максимальное время жизни соединения до входа без handshake или новых переданных байтов update-файлов, в миллисекундах (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.MaxBufferedInputSize/description": {
           "source_sha256": "a4acd521d44db235f411db199f70381bad1adbd374231eaed8d191f66085d2fc",

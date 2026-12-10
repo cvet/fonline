@@ -663,6 +663,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-setparticlescale-40a599ce60"></a>
 - [`symbol-script-method-client-game-setparticlescale-40a599ce60`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setparticlescale-40a599ce60)
 
+<a id="symbol-script-method-client-game-setparticlewind-13e9a4bb95"></a>
+- [`symbol-script-method-client-game-setparticlewind-13e9a4bb95`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setparticlewind-13e9a4bb95)
+
 <a id="symbol-script-method-client-game-setresolution-ec49cc757a"></a>
 - [`symbol-script-method-client-game-setresolution-ec49cc757a`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setresolution-ec49cc757a)
 

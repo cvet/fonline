@@ -3,8 +3,8 @@
 namespace Test_LongAction
 {
 
-///@ RemoteCall Client RunGatherDrill(int32 testId, ident[] ids) MaxBytes 64 MaxCollectionSize 8
-///@ RemoteCall Server GatherDrillSent(int32 testId) MaxBytes 4
+///@ RemoteCall Client RunGatherDrill(int32 testId, [MaxCount 8] ident[] ids)
+///@ RemoteCall Server GatherDrillSent(int32 testId)
 
 #if SERVER
 

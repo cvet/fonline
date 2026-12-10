@@ -98,7 +98,7 @@ SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater fi
 SETTING(int32_t, ServerNetwork, ClientPingTime, 10000); // Client ping time in milliseconds
 SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 60000); // Inactivity disconnect time in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, HandshakeTimeout, 15000); // Absolute time from transport creation through secure/application handshake in milliseconds (0 = unlimited)
-SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without a handshake or newly served update-file bytes in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxMessageSize, 1048576); // Max single inbound message size in bytes (0 = unlimited); rejected at the header
 SETTING(int32_t, ServerNetwork, MaxBufferedInputSize, 4194304); // Max total unread input bytes retained per connection (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxRemoteCallPayloadSize, 1048576); // Runtime cap for a decoded remote-call payload (0 = structural per-call cap only)
@@ -235,6 +235,7 @@ SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction o
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
+SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind
 SETTING(bool, Render, RecreateClientOnError, false); // If true, client is recreated on error
 SETTING(string, Render, ImGuiColorStyle); // ImGui theme: Light, Classic, Dark
 SETTING(string, Render, ImGuiDefaultEffect, "Effects/ImGui_Default.fofx"); // Shader effect for ImGui
