@@ -201,6 +201,7 @@ Render.EggTransparencyTransitionFactor = 0.9f
 Render.AtlasLinearFiltration = False
 Render.DefaultParticleDrawWidth = 128
 Render.DefaultParticleDrawHeight = 128
+Render.ParticleWindResponses =
 Render.RecreateClientOnError = False
 Render.ImGuiColorStyle =
 Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx

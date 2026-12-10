@@ -1309,7 +1309,7 @@ FO_SCRIPT_API bool Server_Map_IsOutsideArea(ptr<Map> self, mpos hex)
     return self->IsOutsideArea(hex);
 }
 
-///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.214-dev
+///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.215-dev
 // Return whether a critter of the find type other than ignoreCr is moving to a valid map hex or has reserved it as its move destination
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Map_IsMoveDestination(ptr<Map> self, mpos hex, CritterFindType findType, nptr<Critter> ignoreCr)

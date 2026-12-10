@@ -75947,7 +75947,7 @@
       "description": "Clear this critter's move destination reservation",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.214-dev",
+      "since": "2026.1.215-dev",
       "deprecated": null,
       "examples": [],
       "source": {
@@ -77734,7 +77734,7 @@
       "description": "Reserve a hex as this critter's move destination until cleared; Map.IsMoveDestination reports it on whichever map the critter is on",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.214-dev",
+      "since": "2026.1.215-dev",
       "deprecated": null,
       "examples": [],
       "source": {
@@ -93289,7 +93289,7 @@
       "description": "Return whether a critter of the find type other than ignoreCr is moving to a valid map hex or has reserved it as its move destination",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.214-dev",
+      "since": "2026.1.215-dev",
       "deprecated": null,
       "examples": [],
       "source": {

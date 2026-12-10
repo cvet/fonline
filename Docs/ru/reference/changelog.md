@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256": "c4789de9e8ead2b386305fb516e5b302edea7bfde7631a3db1510e56aa7258cb"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e18567cd81552039ac78b6394ff9a2e202f52c7633a439a30430f6b90d4ea26e"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -31,13 +31,21 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Индекс назначений движения на серверной карте. `Map.IsMoveDestination(hex, findType, ignoreCr)` отвечает, не идёт ли к гексу другое существо карты, не обходя её существ: существо занимает конечный гекс активного движения, который регистрирует `Critter::SetMoving` и освобождает `Critter::StopMoving`, и один необязательный скриптовый резерв, который ставит `Critter.ReserveMoveDestination(hex)` и снимает `Critter.ClearMoveDestinationReservation()`. `Map::AddCritter` и `Map::RemoveCritter` держат индекс точным при переходах, телепортах и уничтожении; у индекса своя блокировка, потому что назначения меняются под покрытием одного только занимающего существа. См. [индекс назначений движения](../explanation/maps-and-movement.md#индекс-назначений-движения).
 
-### Исправлено
-
-- `test_docs_api.py` и `test_docs_description_translations.py` всё ещё фиксировали 2692 символа с явным контрактом и 5478 записей сгенерированных описаний (из них 2695 API), хотя master уже порождал 2694 символа и 5480 записей (2697 API). Вместе с тремя методами индекса назначений движения они теперь фиксируют 2697 символов из 13 явных объявлений контракта и 5483 записи (2700 API), а методы несут `Since=2026.1.214-dev`.
-
 ### Миграция
 
 - Проектам миграция не нужна: методы новые, существующие движение, сохранение и сетевые форматы не меняются, а резерв — состояние времени выполнения, которое не сохраняется. Скрипты, которые обходили `Map.GetCritters` ради конечных гексов чужого движения, могут перейти на `Map.IsMoveDestination`; планировщик, учитывавший ещё и свои поставленные в очередь назначения, резервирует их через `Critter.ReserveMoveDestination`. Новые экспорты входят в `FO_COMPATIBILITY_VERSION`, поэтому сервер и клиент пересобираются из этой ревизии Engine вместе; существующие имена в скриптах, идентификаторы и сохранённые данные сохраняют смысл.
+
+## 2026.1.214-dev - 2026-12-10
+
+### Исправлено
+
+- Проверка push для `2026.1.212-dev` остановилась на двух проверках, которые всё ещё ждали прежние формы `RemoteCall`. Дымовая проверка учебного примера `MinimalMultiplayer` и стартовая проверка `MinimalProject` считали некорректной каждую запечённую запись метаданных `RemoteCall`, потому что ожидали аргументы из трёх полей; теперь они принимают записи `type, nullable, name, limit count` с парами селектора и значения. `BuildTools/tests/test_docs_scripting_foundations.py` ждал отдельные сообщения `Negative array size` и `Negative dict size`, теперь ждёт проверку `Negative collection size` из `ClientDataValidation.cpp`.
+- В baseline безопасности исключений не было строк для двух вспомогательных функций ветра частиц из `2026.1.213-dev`, поэтому `exception-safety --require-classified` падал с двумя ошибками markerless. `ApplyEffekseerExternalVelocity` классифицирована как `NoThrow` (простой установщик на живом дескрипторе), `ParticleSystem::ApplyWind` — как `Strong` (бэкенд проверяет скорость до сохранения).
+- В сгенерированных конфигурациях примеров `MinimalMultiplayer`, `ContentShowcase`, `PackagingMatrix` и `MechanicsSandbox` не хватало настройки `Render.ParticleWindResponses`, добавленной в `2026.1.213-dev`; они перегенерированы, а закреплённые числа в `test_docs_api.py` (2694 явных контрактных символа) и `test_docs_description_translations.py` (5480 записей) обновлены под новую настройку.
+
+### Миграция
+
+- Меняются только дымовые скрипты примеров, сгенерированные конфигурации примеров, тесты build-tools и baseline безопасности исключений; API, форматы и ресурсы Engine остаются прежними, миграция проектов не нужна.
 
 ## 2026.1.213-dev - 2026-12-09
 

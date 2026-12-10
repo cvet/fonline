@@ -482,7 +482,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
-            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.214-dev"},
+            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.215-dev"},
             move_destination_ids,
         )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
