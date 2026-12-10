@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256": "8244f840de2e61aa469128b0fde292e59713658c29a7833915f9c823b7b914a2"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9545e94f41a76be247a067887cb038e8181ea845e64ec16ae2e16ff34dd921e7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -25,7 +25,19 @@ permalink: /Docs/ru/reference/changelog.html
 - `Critter.GetBonePos` у модели, нарисованной внутри другой модели, проецирует через рисующий корень; смысл существующих вызовов не меняется, потому что так вложены только посаженные модели.
 - При значении по умолчанию `ON` миграция не требуется: хранение не меняется. Проект, выключивший опцию, не должен полагаться на позицию восстановленных существ карты; они загружаются в позиции по умолчанию, и проект размещает их явно.
 
-## Current - 2026-12-09
+## Current - 2026-12-10
+
+### Исправлено
+
+- Проверка push для `2026.1.212-dev` остановилась на двух проверках, которые всё ещё ждали прежние формы `RemoteCall`. Дымовая проверка учебного примера `MinimalMultiplayer` и стартовая проверка `MinimalProject` считали некорректной каждую запечённую запись метаданных `RemoteCall`, потому что ожидали аргументы из трёх полей; теперь они принимают записи `type, nullable, name, limit count` с парами селектора и значения. `BuildTools/tests/test_docs_scripting_foundations.py` ждал отдельные сообщения `Negative array size` и `Negative dict size`, теперь ждёт проверку `Negative collection size` из `ClientDataValidation.cpp`.
+- В baseline безопасности исключений не было строк для двух вспомогательных функций ветра частиц из `2026.1.213-dev`, поэтому `exception-safety --require-classified` падал с двумя ошибками markerless. `ApplyEffekseerExternalVelocity` классифицирована как `NoThrow` (простой установщик на живом дескрипторе), `ParticleSystem::ApplyWind` — как `Strong` (бэкенд проверяет скорость до сохранения).
+- В сгенерированных конфигурациях примеров `MinimalMultiplayer`, `ContentShowcase`, `PackagingMatrix` и `MechanicsSandbox` не хватало настройки `Render.ParticleWindResponses`, добавленной в `2026.1.213-dev`; они перегенерированы, а закреплённые числа в `test_docs_api.py` (2694 явных контрактных символа) и `test_docs_description_translations.py` (5480 записей) обновлены под новую настройку.
+
+### Миграция
+
+- Меняются только дымовые скрипты примеров, сгенерированные конфигурации примеров, тесты build-tools и baseline безопасности исключений; API, форматы и ресурсы Engine остаются прежними, миграция проектов не нужна.
+
+## 2026.1.213-dev - 2026-12-09
 
 ### Добавлено
 

@@ -25,7 +25,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `Critter.GetBonePos` on a model drawn inside another model now projects through the drawing root; no existing caller changes meaning because only mounted models are nested this way.
 - No migration is required with the default `ON`: storage behaviour is unchanged. A project that turns the option `OFF` must not rely on restored map critters keeping their position; such critters load at the default position and the project places them explicitly.
 
-## Current - 2026-12-09
+## Current - 2026-12-10
+
+### Fixed
+
+- The push validation of `2026.1.212-dev` stopped on two checks that still expected the old `RemoteCall` shapes. The `MinimalMultiplayer` tutorial smoke and the `MinimalProject` starter smoke rejected every baked `RemoteCall` metadata entry as malformed because they expected arguments of three fields; they now accept the `type, nullable, name, limit count` records with their selector and value pairs. `BuildTools/tests/test_docs_scripting_foundations.py` expected the separate `Negative array size` and `Negative dict size` messages and now expects the `Negative collection size` check of `ClientDataValidation.cpp`.
+- The exception-safety baseline lacked rows for two particle-wind helpers added with `2026.1.213-dev`, so `exception-safety --require-classified` failed with two markerless errors. `ApplyEffekseerExternalVelocity` is classified `NoThrow` (a plain setter on the live handle) and `ParticleSystem::ApplyWind` `Strong` (the runtime backend checks the velocity before it stores anything).
+- The generated example configs of `MinimalMultiplayer`, `ContentShowcase`, `PackagingMatrix` and `MechanicsSandbox` lacked the `Render.ParticleWindResponses` setting added with `2026.1.213-dev`; they are regenerated, and the pinned symbol counts of `test_docs_api.py` (2694 explicit contract symbols) and `test_docs_description_translations.py` (5480 entries) follow the new setting.
+
+### Migration
+
+- Only example smoke scripts, generated example configs, build-tool tests and the exception-safety baseline change; Engine APIs, formats and resources stay the same, so projects need no migration.
+
+## 2026.1.213-dev - 2026-12-09
 
 ### Added
 
