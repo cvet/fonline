@@ -66,6 +66,8 @@ public:
     [[nodiscard]] auto GetMovingContext() const noexcept -> nptr<const MovingContext>;
     [[nodiscard]] auto GetMovingContext() noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetMovingState() const noexcept -> MovingState;
+    [[nodiscard]] auto GetReservedMoveDestination() const noexcept -> optional<mpos>;
+    [[nodiscard]] auto GetMoveDestinations() const -> small_vector<mpos, 2>;
     [[nodiscard]] auto GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanMoving(uint32_t plan_seq) noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanDistanceShift() const noexcept -> float32_t { return _playerPlanDistanceShift; }
@@ -97,6 +99,7 @@ public:
     void SetMoving(refcount_ptr<MovingContext> moving);
     void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
     void StopMoving(MovingState reason = MovingState::Stopped);
+    void SetReservedMoveDestination(optional<mpos> hex);
     void AttachPlayer(ptr<Player> player);
     void DetachPlayer();
     void AttachToCritter(ptr<Critter> cr);
@@ -187,6 +190,7 @@ public:
 private:
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
     auto GetBroadcastRecipients(nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
+    void RefreshMapMoveDestinations();
 
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
     uint64_t _movingRevision {};
@@ -203,6 +207,8 @@ private:
     float32_t _playerPlanDistanceShift {};
     refcount_nptr<MovingContext> _moving {};
     refcount_nptr<MovingContext> _lastMoving {};
+    // A script-owned move destination that the map index reports beside the end hex of the active movement
+    optional<mpos> _reservedMoveDestination {};
     mutable atomic_mutex _playerLinkLocker {};
     std::atomic<Player*> _player {};
     nanotime _playerDetachTime {};

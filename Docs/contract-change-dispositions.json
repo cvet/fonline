@@ -19226,30 +19226,6 @@
       "owner": "Engine client particle runtime maintainers"
     },
     {
-      "domain": "api",
-      "change_id": "api-change.model-scope.a6fc96144d96ce37",
-      "baseline_contract_sha256": "e89db04dba6cfdac3cbd4acf78bc7d707173a5ac2c0c7c7e8aeded7a76f6d0ad",
-      "current_contract_sha256": "f621531563e38d7f0181ad882f6a581bc38ffcaf5716dc3528a0683e33aba9c2",
-      "classification": "breaking",
-      "rationale": "The reviewed API inventory expands by the read-only settings Baking.ProtoTextPacks and Baking.ClientTextCollections and drops Baking.ServerTextCollections. Every other symbol retains its signature and meaning.",
-      "migration": "Replace Baking.ServerTextCollections = A B in the main config and every profile with Baking.ClientTextCollections listing the collections whose entries a client reads from its packs; a collection that is not listed is baked for the server alone and reaches a client only through the typed TextPackKey delivery. The empty default ships no collection to clients, so list every collection that scripts or GUI look up on the client. Replace the managed Settings.Baking.ServerTextCollections read with Baking.ClientTextCollections and invert its test (a collection is server-only when the list does not contain it). The config baker rejects the removed key, so an unmigrated config fails the bake. Steps: Docs/en/reference/changelog.md Current - 2026-12-11, Migration.",
-      "release_note": "Docs/en/reference/changelog.md Current - 2026-12-11 and the matching Russian entry document Baking.ProtoTextPacks and its removed Protos fallback, the inverted Baking.ClientTextCollections with its empty default and the server-side discovery of server-only collections, and the migration of Baking.ServerTextCollections.",
-      "compatibility": "The strict native-codegen inventory gains Baking.ProtoTextPacks and Baking.ClientTextCollections and loses Baking.ServerTextCollections. Bake-time and server start only: a collection that the old list named stays server-only by not appearing in the new list, and the baked fotxt-bin and fotxt-bin-server formats, the NetMessage::TextList protocol, network compatibility marker and persisted data retain their meaning. Unlisted collections that were client collections before are now server-only, so a project that does not list them loses them in client packs.",
-      "owner": "localization"
-    },
-    {
-      "domain": "api",
-      "change_id": "api-change.removed.4bb4e6b584798843",
-      "baseline_contract_sha256": "e89db04dba6cfdac3cbd4acf78bc7d707173a5ac2c0c7c7e8aeded7a76f6d0ad",
-      "current_contract_sha256": "f621531563e38d7f0181ad882f6a581bc38ffcaf5716dc3528a0683e33aba9c2",
-      "classification": "breaking",
-      "rationale": "setting.common.Baking.ServerTextCollections is removed. Baking.ClientTextCollections replaces it with the inverted meaning: the list names the collections written to client packs and every other collection is baked for the server alone.",
-      "migration": "Replace Baking.ServerTextCollections = A B in the main config and every profile with Baking.ClientTextCollections listing the collections whose entries a client reads from its packs; a collection that is not listed is baked for the server alone and reaches a client only through the typed TextPackKey delivery. The empty default ships no collection to clients, so list every collection that scripts or GUI look up on the client. Replace the managed Settings.Baking.ServerTextCollections read with Baking.ClientTextCollections and invert its test (a collection is server-only when the list does not contain it). The config baker rejects the removed key, so an unmigrated config fails the bake. Steps: Docs/en/reference/changelog.md Current - 2026-12-11, Migration.",
-      "release_note": "Docs/en/reference/changelog.md Current - 2026-12-11 and the matching Russian entry document Baking.ProtoTextPacks and its removed Protos fallback, the inverted Baking.ClientTextCollections with its empty default and the server-side discovery of server-only collections, and the migration of Baking.ServerTextCollections.",
-      "compatibility": "The strict native-codegen inventory gains Baking.ProtoTextPacks and Baking.ClientTextCollections and loses Baking.ServerTextCollections. Bake-time and server start only: a collection that the old list named stays server-only by not appearing in the new list, and the baked fotxt-bin and fotxt-bin-server formats, the NetMessage::TextList protocol, network compatibility marker and persisted data retain their meaning. Unlisted collections that were client collections before are now server-only, so a project that does not list them loses them in client packs.",
-      "owner": "localization"
-    },
-    {
       "domain": "text-format",
       "change_id": "text-format-change.model-contract.7f29ae0979cacef1",
       "baseline_contract_sha256": "d5b5011314a7ffaa9c9e38d81d0639a3fa4d0c89a4f4499b36320311acd23b3f",
@@ -19439,6 +19415,42 @@
       "migration": "Follow the Docs/en/reference/changelog.md Current - 2026-12-11 migration record, Docs/en/how-to/content/text-and-localization.md#raw-fotxt-syntax, Docs/en/how-to/content/text-and-localization.md#prototype-texts-in-raw-files and Docs/en/how-to/content/text-and-localization.md#excluded-content-and-text-filters: run BuildTools/convert_fotxt_syntax.py --check and then without --check on every raw .fotxt directory (it emits single-line entries with \\n line breaks), write line breaks in hand-written texts as \\n, wrap long entries with a trailing ' \\', remove [Section] headers and += lines, replace TextPack::LoadFromString with LoadFromFotxt or ParseFotxt, add Baking.ProtoTextPacks entries such as Gizmo:Protos for every prototype type with texts that relied on the removed Protos fallback, register a raw text binder through BakingContext::GetTextRules in SetupBakersHook to keep prototype texts in raw files and text filters to leave the texts of excluded owners out of their packs, resolve TEXT_COLLISION, UNMAPPED_TEXT_TYPE, UNKNOWN_TEXT_PROTO, MISSING_TEXT_PACK and RAW_TEXT_INTERSECTION findings, migrate check_text_packs.py baseline keys from {Key1}{Key2} to Key1 Key2, replace Baking.ServerTextCollections with Baking.ClientTextCollections, which lists the collections client packs need (every collection it leaves out is baked for the server alone, and the empty default ships no collection to clients), write project text packs through BakingContext::WriteTextPack, rebuild the Baker and rebake. No persisted-data conversion.",
       "release_note": "Docs/en/reference/changelog.md Current - 2026-12-11 and its Russian mirror record the ConfigFile-based syntax replacement with \\n line breaks and ' \\' continuation, ConfigFileOption::CollectEntries, ParseFotxt/LoadFromFotxt with the optional fourth key part (FotxtEntry.Key4, LoadFromFotxtEntries), Baking.ProtoTextPacks, the TextBakingRules raw text binder and text filters, the ProtoTextBaker merge of bound raw entries, TextBaker delegation, the dropped bound entries of excluded prototypes, BakingContext::WriteTextPack, the converter, the fo_formats/check_text_packs changes, the inversion of Baking.ServerTextCollections into Baking.ClientTextCollections and the FixedType documentation correction.",
       "compatibility": "Bake-time only. Brace-syntax files fail the bake with the removed-brace diagnostic, and a literal line break inside quotes, a section header or a += line fails with its own diagnostic, instead of being reinterpreted; converted files keep their keys, variant order and baked text except carriage returns inside multiline values of CRLF files. A prototype type with texts but no Baking.ProtoTextPacks entry fails the bake instead of falling back to Protos. Without a project binder every raw entry stays in its pack; an entry the binder binds to an unknown prototype, to a type without a pack, or in a resource pack without the ProtoText baker fails the bake, except that an entry bound to a prototype Baking.ExcludeContent leaves out is left out of every pack and is no error. Without text filters every pack is written whole. Runtime keys {Pack}{Proto}{Key2}{Key3}, the baked .fotxt-bin format, runtime lookup, network compatibility marker, Managed ABI identity, updater and persisted data are unchanged. A collection outside Baking.ClientTextCollections is baked server-only, so a project that lists nothing ships no collection to clients; the server keeps loading and delivering every text.",
+      "owner": "localization"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.2c39eeaa990ed5d5",
+      "baseline_contract_sha256": "e89db04dba6cfdac3cbd4acf78bc7d707173a5ac2c0c7c7e8aeded7a76f6d0ad",
+      "current_contract_sha256": "4b5843e2326d49bab0b1b2eafb9c443a0d1ffce74a18fb87c7ad7c7cf16fbb1c",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2694 to 2697 symbols with the server move destination index: Map.IsMoveDestination, Critter.ReserveMoveDestination and Critter.ClearMoveDestinationReservation. The pinned inventory changes intentionally.",
+      "migration": "No script migration is required. Regenerate script bindings and API artifacts and rebuild every role from the same Engine revision; scripts adopt the methods where they need them.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-10 (version 2026.1.215-dev), sections Added and Migration.",
+      "compatibility": "All three methods are additive and server-only; existing calls, movement, saved data and the wire protocol keep their behavior. The new exports enter the compatibility digest, so server and client come from the same build.",
+      "owner": "Engine server map and movement maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.49aa06a5bddb4c37",
+      "baseline_contract_sha256": "4b5843e2326d49bab0b1b2eafb9c443a0d1ffce74a18fb87c7ad7c7cf16fbb1c",
+      "current_contract_sha256": "82df30066c65467e0d31637aff034af91856e7eb9403193e97085e95d826ee67",
+      "classification": "breaking",
+      "rationale": "The reviewed API inventory expands by the read-only settings Baking.ProtoTextPacks and Baking.ClientTextCollections and drops Baking.ServerTextCollections. Every other symbol retains its signature and meaning.",
+      "migration": "Replace Baking.ServerTextCollections = A B in the main config and every profile with Baking.ClientTextCollections listing the collections whose entries a client reads from its packs; a collection that is not listed is baked for the server alone and reaches a client only through the typed TextPackKey delivery. The empty default ships no collection to clients, so list every collection that scripts or GUI look up on the client. Replace the managed Settings.Baking.ServerTextCollections read with Baking.ClientTextCollections and invert its test (a collection is server-only when the list does not contain it). The config baker rejects the removed key, so an unmigrated config fails the bake. Steps: Docs/en/reference/changelog.md Current - 2026-12-11, Migration.",
+      "release_note": "Docs/en/reference/changelog.md Current - 2026-12-11 and the matching Russian entry document Baking.ProtoTextPacks and its removed Protos fallback, the inverted Baking.ClientTextCollections with its empty default and the server-side discovery of server-only collections, and the migration of Baking.ServerTextCollections.",
+      "compatibility": "The strict native-codegen inventory gains Baking.ProtoTextPacks and Baking.ClientTextCollections and loses Baking.ServerTextCollections. Bake-time and server start only: a collection that the old list named stays server-only by not appearing in the new list, and the baked fotxt-bin and fotxt-bin-server formats, the NetMessage::TextList protocol, network compatibility marker and persisted data retain their meaning. Unlisted collections that were client collections before are now server-only, so a project that does not list them loses them in client packs.",
+      "owner": "localization"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.4bb4e6b584798843",
+      "baseline_contract_sha256": "4b5843e2326d49bab0b1b2eafb9c443a0d1ffce74a18fb87c7ad7c7cf16fbb1c",
+      "current_contract_sha256": "82df30066c65467e0d31637aff034af91856e7eb9403193e97085e95d826ee67",
+      "classification": "breaking",
+      "rationale": "setting.common.Baking.ServerTextCollections is removed. Baking.ClientTextCollections replaces it with the inverted meaning: the list names the collections written to client packs and every other collection is baked for the server alone.",
+      "migration": "Replace Baking.ServerTextCollections = A B in the main config and every profile with Baking.ClientTextCollections listing the collections whose entries a client reads from its packs; a collection that is not listed is baked for the server alone and reaches a client only through the typed TextPackKey delivery. The empty default ships no collection to clients, so list every collection that scripts or GUI look up on the client. Replace the managed Settings.Baking.ServerTextCollections read with Baking.ClientTextCollections and invert its test (a collection is server-only when the list does not contain it). The config baker rejects the removed key, so an unmigrated config fails the bake. Steps: Docs/en/reference/changelog.md Current - 2026-12-11, Migration.",
+      "release_note": "Docs/en/reference/changelog.md Current - 2026-12-11 and the matching Russian entry document Baking.ProtoTextPacks and its removed Protos fallback, the inverted Baking.ClientTextCollections with its empty default and the server-side discovery of server-only collections, and the migration of Baking.ServerTextCollections.",
+      "compatibility": "The strict native-codegen inventory gains Baking.ProtoTextPacks and Baking.ClientTextCollections and loses Baking.ServerTextCollections. Bake-time and server start only: a collection that the old list named stays server-only by not appearing in the new list, and the baked fotxt-bin and fotxt-bin-server formats, the NetMessage::TextList protocol, network compatibility marker and persisted data retain their meaning. Unlisted collections that were client collections before are now server-only, so a project that does not list them loses them in client packs.",
       "owner": "localization"
     }
   ]
