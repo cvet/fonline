@@ -262,6 +262,7 @@ Baking.Direct3DLevel9Shaders = False
 Baking.ProtoFileExtensions = fopro fomap
 Baking.AllowRepeatedProtoParents = True
 Baking.BakeLanguages = engl
+Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
 Baking.ClientTextCollections =
 Baking.BakeOutput = Baking
 Baking.ResourcePackCompressLevel = 1

@@ -53,8 +53,7 @@ using RawTextBinder = function<RawTextBinding(const FotxtEntry& entry, const Raw
 using TextFilter = function<bool(const TextPackOutput& output, TextPackKey key, string_view text)>;
 
 // Project rules of text baking shared by every baker of a resource pack: which raw entries are prototype texts and
-// which written entries are left out. Without a binder a raw entry is an entry of its pack, without filters nothing is
-// left out
+// which written entries are left out; without them a raw entry stays in its pack and nothing is left out
 class TextBakingRules final
 {
 public:
