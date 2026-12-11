@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2597,
-      "inventory_sha256": "1455bdc81ce42272f1e90b71ec02f008d4c9eac6dfa1c3d4de660188160e774e",
+      "symbol_count": 2600,
+      "inventory_sha256": "fb6dcdb53ba164bd771425ba3016689b27c9c85bc5120b5f7fe68dcbddbd7d64",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2597,
+    "symbol_count": 2600,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 59,
       "enum-value": 707,
       "event": 113,
-      "method": 1077,
+      "method": 1080,
       "migration-rule": 26,
       "property": 126,
       "ref-field": 43,
@@ -89,21 +89,21 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2596,
+      "experimental": 2599,
       "internal": 1
     },
-    "explicit_contract_declaration_count": 10,
-    "explicit_contract_symbol_count": 2597,
+    "explicit_contract_declaration_count": 13,
+    "explicit_contract_symbol_count": 2600,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2596,
+      "experimental": 2599,
       "internal": 1
     },
-    "described_symbol_count": 2597,
+    "described_symbol_count": 2600,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
-    "contract_source_file_count": 7
+    "contract_source_file_count": 9
   },
   "metadata_source_files": [
     "Source/Client/Client.h",
@@ -31787,7 +31787,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 141
+        "line": 144
       },
       "contract": {
         "explicit": true,
@@ -31827,7 +31827,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 144
+        "line": 147
       },
       "contract": {
         "explicit": true,
@@ -31867,7 +31867,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 147
+        "line": 150
       },
       "contract": {
         "explicit": true,
@@ -31914,7 +31914,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 138
+        "line": 141
       },
       "contract": {
         "explicit": true,
@@ -31946,7 +31946,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 150
+        "line": 153
       },
       "contract": {
         "explicit": true,
@@ -31993,7 +31993,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 156
+        "line": 159
       },
       "contract": {
         "explicit": true,
@@ -32033,7 +32033,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 153
+        "line": 156
       },
       "contract": {
         "explicit": true,
@@ -33687,7 +33687,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Map.h",
-        "line": 126
+        "line": 128
       },
       "contract": {
         "explicit": true,
@@ -72778,7 +72778,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 813
+        "line": 829
       },
       "contract": {
         "explicit": true,
@@ -72879,7 +72879,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 802
+        "line": 818
       },
       "contract": {
         "explicit": true,
@@ -72909,6 +72909,45 @@
       ]
     },
     {
+      "id": "script.method.server.Critter.ClearMoveDestinationReservation",
+      "family_id": "script.method.server.Critter.ClearMoveDestinationReservation",
+      "kind": "method",
+      "name": "ClearMoveDestinationReservation",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Critter",
+      "signature": "void Critter.ClearMoveDestinationReservation()",
+      "description": "Clear this critter's move destination reservation",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.215-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "line": 811
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.server.Critter.ClearMoveDestinationReservation",
+        "source": {
+          "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+          "line": 809
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": []
+    },
+    {
       "id": "script.method.server.Critter.DetachAllCritters",
       "family_id": "script.method.server.Critter.DetachAllCritters",
       "kind": "method",
@@ -72926,7 +72965,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 865
+        "line": 881
       },
       "contract": {
         "explicit": true,
@@ -72965,7 +73004,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 853
+        "line": 869
       },
       "contract": {
         "explicit": true,
@@ -73043,7 +73082,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 876
+        "line": 892
       },
       "contract": {
         "explicit": true,
@@ -73855,7 +73894,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 884
+        "line": 900
       },
       "contract": {
         "explicit": true,
@@ -74518,7 +74557,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 891
+        "line": 907
       },
       "contract": {
         "explicit": true,
@@ -74538,6 +74577,53 @@
         "nullable": false
       },
       "arguments": []
+    },
+    {
+      "id": "script.method.server.Critter.ReserveMoveDestination",
+      "family_id": "script.method.server.Critter.ReserveMoveDestination",
+      "kind": "method",
+      "name": "ReserveMoveDestination",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Critter",
+      "signature": "void Critter.ReserveMoveDestination(mpos hex)",
+      "description": "Reserve a hex as this critter's move destination until cleared; Map.IsMoveDestination reports it on whichever map the critter is on",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.215-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "line": 803
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.server.Critter.ReserveMoveDestination",
+        "source": {
+          "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+          "line": 801
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
     },
     {
       "id": "script.method.server.Critter.SendItems",
@@ -86567,7 +86653,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1329
+        "line": 1341
       },
       "contract": {
         "explicit": true,
@@ -87834,7 +87920,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1307
+        "line": 1319
       },
       "contract": {
         "explicit": true,
@@ -89147,7 +89233,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1318
+        "line": 1330
       },
       "contract": {
         "explicit": true,
@@ -90033,6 +90119,67 @@
       ]
     },
     {
+      "id": "script.method.server.Map.IsMoveDestination",
+      "family_id": "script.method.server.Map.IsMoveDestination",
+      "kind": "method",
+      "name": "IsMoveDestination",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Map",
+      "signature": "bool Map.IsMoveDestination(mpos hex, CritterFindType findType, Critter? ignoreCr)",
+      "description": "Return whether a critter of the find type other than ignoreCr is moving to a valid map hex or has reserved it as its move destination",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.215-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerMapScriptMethods.cpp",
+        "line": 1308
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.server.Map.IsMoveDestination",
+        "source": {
+          "path": "Source/Scripting/ServerMapScriptMethods.cpp",
+          "line": 1306
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Map"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "findType",
+          "type": "CritterFindType",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "ignoreCr",
+          "type": "Critter?",
+          "nullable": true,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Map.IsOutsideArea",
       "family_id": "script.method.server.Map.IsOutsideArea",
       "kind": "method",
@@ -90233,7 +90380,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1364
+        "line": 1376
       },
       "contract": {
         "explicit": true,
@@ -90287,7 +90434,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1376
+        "line": 1388
       },
       "contract": {
         "explicit": true,
@@ -90348,7 +90495,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1357
+        "line": 1369
       },
       "contract": {
         "explicit": true,
@@ -90575,7 +90722,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1343
+        "line": 1355
       },
       "contract": {
         "explicit": true,
@@ -90669,7 +90816,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerMapScriptMethods.cpp",
-        "line": 1394
+        "line": 1406
       },
       "contract": {
         "explicit": true,

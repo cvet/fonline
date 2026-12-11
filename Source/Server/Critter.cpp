@@ -167,6 +167,28 @@ auto Critter::GetMovingState() const noexcept -> MovingState
     return _moving ? MovingState::InProgress : (_lastMoving ? _lastMoving->GetCompleteReason() : MovingState::Success);
 }
 
+auto Critter::GetReservedMoveDestination() const noexcept -> optional<mpos>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return _reservedMoveDestination;
+}
+
+auto Critter::GetMoveDestinations() const -> small_vector<mpos, 2>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    small_vector<mpos, 2> hexes {};
+
+    if (_moving) {
+        hexes.emplace_back(_moving->GetEndHex());
+    }
+    if (_reservedMoveDestination) {
+        hexes.emplace_back(*_reservedMoveDestination);
+    }
+
+    return hexes;
+}
+
 // The plan the controlling player started, when the last thing that happened to the critter's movement is that plan
 // running out on its own: no plan since, no stop, no script plan in between
 auto Critter::GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>
@@ -402,6 +424,7 @@ void Critter::SetMoving(refcount_ptr<MovingContext> moving)
 
     _moving = std::move(moving);
     _movingRevision = _engine->NextRevision();
+    RefreshMapMoveDestinations();
     SetMovingSpeed(numeric_cast<int32_t>(_moving->GetSpeed()));
 }
 
@@ -443,7 +466,31 @@ void Critter::StopMoving(MovingState reason)
     _lastMovingRevision = _movingRevision;
     _moving.reset();
     _movingRevision = _engine->NextRevision();
+    RefreshMapMoveDestinations();
     SetMovingSpeed(0);
+}
+
+void Critter::SetReservedMoveDestination(optional<mpos> hex)
+{
+    // NOT NOT_DESTROYING: finish handlers clear the reservation while the critter is being destroyed
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (_reservedMoveDestination == hex) {
+        return;
+    }
+
+    _reservedMoveDestination = hex;
+    RefreshMapMoveDestinations();
+}
+
+void Critter::RefreshMapMoveDestinations()
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    // Only critter cover may be held here, so the map is reached through its own index lock and not its entity lock
+    if (auto map {GetParent<Map>()}) {
+        map->SetCritterMoveDestinations(GetId(), GetMoveDestinations());
+    }
 }
 
 void Critter::AddAttachedCritter(ptr<Critter> cr)

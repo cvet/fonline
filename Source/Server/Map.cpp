@@ -636,6 +636,7 @@ void Map::AddCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!_crittersMap.count(cr->GetId()), "Server map already contains a critter with the same id", GetId(), cr->GetId());
 
     _crittersMap.emplace(cr->GetId(), cr);
+    SetCritterMoveDestinations(cr->GetId(), cr->GetMoveDestinations());
     vec_add_unique_value(_critters, cr);
 
     if (cr->GetControlledByPlayer()) {
@@ -660,6 +661,7 @@ void Map::RemoveCritter(ptr<Critter> cr)
     auto it {_crittersMap.find(cr->GetId())};
     FO_VERIFY_AND_THROW(it != _crittersMap.end(), "Lookup failed in critters map");
     _crittersMap.erase(it);
+    SetCritterMoveDestinations(cr->GetId(), {});
 
     vec_remove_unique_value(_critters, cr);
 
@@ -677,6 +679,44 @@ void Map::RemoveCritter(ptr<Critter> cr)
     if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(cr, false);
     }
+}
+
+void Map::SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes)
+{
+    // Callers hold the critter's cover, not necessarily the map's; the index lock guards these containers alone
+    FO_VALIDATE_ENTITY(NONE);
+
+    scoped_lock locker {_moveDestinationsLock};
+
+    auto prev_it {_critterMoveDestinations.find(cr_id)};
+
+    if (prev_it != _critterMoveDestinations.end()) {
+        for (mpos hex : prev_it->second) {
+            auto hex_it {_moveDestinationCritters.find(hex)};
+            FO_STRONG_ASSERT(hex_it != _moveDestinationCritters.end(), "Move destination index lost a critter hex", cr_id, hex);
+
+            auto& hex_critters {hex_it->second};
+            auto cr_it {std::ranges::find(hex_critters, cr_id)};
+            FO_STRONG_ASSERT(cr_it != hex_critters.end(), "Move destination index lost a critter entry", cr_id, hex);
+            hex_critters.erase(cr_it);
+
+            if (hex_critters.empty()) {
+                _moveDestinationCritters.erase(hex_it);
+            }
+        }
+
+        _critterMoveDestinations.erase(prev_it);
+    }
+
+    if (hexes.empty()) {
+        return;
+    }
+
+    for (mpos hex : hexes) {
+        _moveDestinationCritters[hex].emplace_back(cr_id);
+    }
+
+    _critterMoveDestinations.emplace(cr_id, std::move(hexes));
 }
 
 void Map::RefreshCritterPlayerState(ptr<Critter> cr)
@@ -2020,6 +2060,39 @@ auto Map::IsOutsideArea(mpos hex) const noexcept -> bool
 
         if (axial_hex.x < scroll_area.x || axial_hex.x > scroll_area.x + scroll_area.width || //
             axial_hex.y < scroll_area.y || axial_hex.y > scroll_area.y + scroll_area.height) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+auto Map::IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    small_vector<ident_t, 2> claimants {};
+
+    {
+        shared_lock locker {_moveDestinationsLock};
+
+        auto it {_moveDestinationCritters.find(hex)};
+
+        if (it == _moveDestinationCritters.end()) {
+            return false;
+        }
+
+        claimants = it->second;
+    }
+
+    for (ident_t cr_id : claimants) {
+        if (ignore_cr && cr_id == ignore_cr->GetId()) {
+            continue;
+        }
+
+        auto it {_crittersMap.find(cr_id)};
+
+        if (it != _crittersMap.end() && it->second->CheckFind(find_type)) {
             return true;
         }
     }

@@ -2257,6 +2257,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-critter-changemovingspeed-70a6123348"></a>
 - [`symbol-script-method-server-critter-changemovingspeed-70a6123348`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-changemovingspeed-70a6123348)
 
+<a id="symbol-script-method-server-critter-clearmovedestinationreservation-5cb1c9eff6"></a>
+- [`symbol-script-method-server-critter-clearmovedestinationreservation-5cb1c9eff6`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-clearmovedestinationreservation-5cb1c9eff6)
+
 <a id="symbol-script-method-server-critter-detachallcritters-501bcdc666"></a>
 - [`symbol-script-method-server-critter-detachallcritters-501bcdc666`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-detachallcritters-501bcdc666)
 
@@ -2361,6 +2364,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-critter-refreshvisibility-3110360f2c"></a>
 - [`symbol-script-method-server-critter-refreshvisibility-3110360f2c`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-refreshvisibility-3110360f2c)
+
+<a id="symbol-script-method-server-critter-reservemovedestination-9c981d5cd6"></a>
+- [`symbol-script-method-server-critter-reservemovedestination-9c981d5cd6`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-reservemovedestination-9c981d5cd6)
 
 <a id="symbol-script-method-server-critter-senditems-2edf5bbea6"></a>
 - [`symbol-script-method-server-critter-senditems-2edf5bbea6`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-senditems-2edf5bbea6)
@@ -3254,6 +3260,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-map-ishexesmovable-33c6000ea6"></a>
 - [`symbol-script-method-server-map-ishexesmovable-33c6000ea6`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-ishexesmovable-33c6000ea6)
+
+<a id="symbol-script-method-server-map-ismovedestination-bb9bb3faa6"></a>
+- [`symbol-script-method-server-map-ismovedestination-bb9bb3faa6`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-ismovedestination-bb9bb3faa6)
 
 <a id="symbol-script-method-server-map-isoutsidearea-a52ec2438d"></a>
 - [`symbol-script-method-server-map-isoutsidearea-a52ec2438d`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-isoutsidearea-a52ec2438d)

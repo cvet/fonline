@@ -10965,6 +10965,18 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
+        },
+        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
+          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
+          "translation": "Снимает резерв назначения движения этого существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
+          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
+          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
+        },
+        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
+          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
+          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
         }
       }
     },
