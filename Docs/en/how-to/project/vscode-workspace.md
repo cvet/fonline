@@ -401,14 +401,15 @@ Do not list `fodev.fonline-tools` or `fodev.fo-angelscript` there: they are not 
 
 ### Workspace `settings.json`
 
-Suggested settings. The first block maps FOnline text formats that use the shared configuration syntax (`.fomain`, prototype `.fopro`, map `.fomap`, with `#` comments) to VS Code's INI mode. Do not map `.fotxt`, which is a brace-delimited format with no comment syntax. Do not remap `.fos`, which the AngelScript extension claims. The exclude lists mirror the generated trees that the minimal project ignores in Git. `cmake.useCMakePresets` is a CMake Tools setting; this guide did not verify the extension's behavior.
+Suggested settings. The first block maps FOnline text formats that use the shared configuration syntax (`.fomain`, prototype `.fopro`, map `.fomap`, and `.fotxt` text packs, which are config files without sections, all with `#` comments) to VS Code's INI mode. Do not remap `.fos`, which the AngelScript extension claims. The exclude lists mirror the generated trees that the minimal project ignores in Git. `cmake.useCMakePresets` is a CMake Tools setting; this guide did not verify the extension's behavior.
 
 ```json
 {
   "files.associations": {
     "*.fomain": "ini",
     "*.fopro": "ini",
-    "*.fomap": "ini"
+    "*.fomap": "ini",
+    "*.fotxt": "ini"
   },
   "files.watcherExclude": {
     "**/Build/**": true,

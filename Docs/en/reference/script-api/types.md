@@ -1690,13 +1690,13 @@ Symbol ID: <code>script.value-type.LanguageName</code><br>
 Runtime: server, client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: <code>Layout</code>, <code>=</code>, <code>hstring</code>, <code>-</code>, <code>Name</code><br>
-Source: [Source/Common/TextPack.h:29](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L29)
+Source: [Source/Common/TextPack.h:45](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L45)
 
 Hashed name that identifies a language in localized text resources
 
 | Field | Symbol ID | Value contract | API contract | Source | Description |
 | --- | --- | --- | --- | --- | --- |
-| <code>hstring LanguageName.Name</code> | <a id="symbol-script-value-field-languagename-name-6a57de92a1"></a><code>script.value-field.LanguageName.Name</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:28](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L28) | Hashed language identifier used to select localized text resources |
+| <code>hstring LanguageName.Name</code> | <a id="symbol-script-value-field-languagename-name-6a57de92a1"></a><code>script.value-field.LanguageName.Name</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:44](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L44) | Hashed language identifier used to select localized text resources |
 
 <a id="symbol-script-value-type-textformat-fdc38b051d"></a>
 ### <code>TextFormat</code>
@@ -1724,16 +1724,16 @@ Symbol ID: <code>script.value-type.TextPackKey</code><br>
 Runtime: server, client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: <code>Layout</code>, <code>=</code>, <code>TextPackName</code>, <code>-</code>, <code>Collection</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key1</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key2</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key3</code><br>
-Source: [Source/Common/TextPack.h:37](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L37)
+Source: [Source/Common/TextPack.h:53](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L53)
 
 Text lookup key composed of a collection name and up to three hashed key components
 
 | Field | Symbol ID | Value contract | API contract | Source | Description |
 | --- | --- | --- | --- | --- | --- |
-| <code>TextPackName TextPackKey.Collection</code> | <a id="symbol-script-value-field-textpackkey-collection-27cebad592"></a><code>script.value-field.TextPackKey.Collection</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:33](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L33) | Text-pack collection in which the key is resolved |
-| <code>hstring TextPackKey.Key1</code> | <a id="symbol-script-value-field-textpackkey-key1-3895b9dca9"></a><code>script.value-field.TextPackKey.Key1</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:34](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L34) | Primary hashed lookup-key component |
-| <code>hstring TextPackKey.Key2</code> | <a id="symbol-script-value-field-textpackkey-key2-c17315d9a1"></a><code>script.value-field.TextPackKey.Key2</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:35](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L35) | Optional second hashed lookup-key component |
-| <code>hstring TextPackKey.Key3</code> | <a id="symbol-script-value-field-textpackkey-key3-3c6dd0de52"></a><code>script.value-field.TextPackKey.Key3</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:36](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L36) | Optional third hashed lookup-key component |
+| <code>TextPackName TextPackKey.Collection</code> | <a id="symbol-script-value-field-textpackkey-collection-27cebad592"></a><code>script.value-field.TextPackKey.Collection</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:49](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L49) | Text-pack collection in which the key is resolved |
+| <code>hstring TextPackKey.Key1</code> | <a id="symbol-script-value-field-textpackkey-key1-3895b9dca9"></a><code>script.value-field.TextPackKey.Key1</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:50](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L50) | Primary hashed lookup-key component |
+| <code>hstring TextPackKey.Key2</code> | <a id="symbol-script-value-field-textpackkey-key2-c17315d9a1"></a><code>script.value-field.TextPackKey.Key2</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:51](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L51) | Optional second hashed lookup-key component |
+| <code>hstring TextPackKey.Key3</code> | <a id="symbol-script-value-field-textpackkey-key3-3c6dd0de52"></a><code>script.value-field.TextPackKey.Key3</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:52](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L52) | Optional third hashed lookup-key component |
 
 <a id="symbol-script-value-type-textpackname-1ef38e6f7d"></a>
 ### <code>TextPackName</code>
@@ -1743,13 +1743,13 @@ Symbol ID: <code>script.value-type.TextPackName</code><br>
 Runtime: server, client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: <code>Layout</code>, <code>=</code>, <code>hstring</code>, <code>-</code>, <code>Name</code><br>
-Source: [Source/Common/TextPack.h:24](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L24)
+Source: [Source/Common/TextPack.h:40](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L40)
 
 Hashed name that identifies a text-pack collection
 
 | Field | Symbol ID | Value contract | API contract | Source | Description |
 | --- | --- | --- | --- | --- | --- |
-| <code>hstring TextPackName.Name</code> | <a id="symbol-script-value-field-textpackname-name-863a288988"></a><code>script.value-field.TextPackName.Name</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:23](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L23) | Hashed text-pack collection name |
+| <code>hstring TextPackName.Name</code> | <a id="symbol-script-value-field-textpackname-name-863a288988"></a><code>script.value-field.TextPackName.Name</code> | value | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:39](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L39) | Hashed text-pack collection name |
 
 <a id="symbol-script-value-type-fpos-2cfdca1ade"></a>
 ### <code>fpos</code>

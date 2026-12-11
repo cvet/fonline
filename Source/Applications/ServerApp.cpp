@@ -126,8 +126,7 @@ int main(int argc, char** argv) // Handled by SDL
 
                 ClientStartupSettingsHook(*settings, client_index, true);
 
-                ptr<GlobalSettings> settings_ptr {settings.get()};
-                auto client {safe_alloc::make_refcounted<ClientEngine>(settings_ptr, GetClientResources(*settings), window)};
+                auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), window)};
                 client_settings.emplace_back(std::move(settings));
                 clients.emplace_back(std::move(client));
                 client_windows.emplace_back(window);

@@ -27,8 +27,7 @@ ParticleManager::Impl::Impl(const ParticleRuntimeServices& services) :
 {
     unordered_set<string> registered_exts {};
 
-    for (const auto& backend_owner : _backends) {
-        auto backend {backend_owner.as_ptr()};
+    for (const auto& backend : _backends) {
         vector<string> exts {backend->GetExtensions()};
 
         FO_VERIFY_AND_THROW(!exts.empty(), "Particle runtime backend does not declare any resource extensions");

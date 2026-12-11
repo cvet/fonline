@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"acd28a1887c7296cf2171cc0bc0c05b7f6b28e65d3624273a428ee5c063de019"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"06d8750f64c5612c7be5f651d3bb206a2d2e4060c7a3125c51399aee8bcc76d7"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0</code> |
+| Digest контракта | <code>e8eacfe0ec72dd1e84242f4e3c0d00578164f81eb39ca28451459e1e0f359620</code> |
 
 ## Инвентарь
 
@@ -53,11 +53,12 @@ generated: true
 | <a id="entry-helper-cli-createmsi-18899fd2a5"></a><code>helper-cli.createmsi</code> | [Создание MSI](commands.md#entry-helper-cli-createmsi-18899fd2a5) | <code>build-release</code> | пакет Wix в BuildTools/package.py | [BuildTools/msicreator/createmsi.py](https://github.com/cvet/fonline/blob/master/BuildTools/msicreator/createmsi.py) | 0 / 2 |
 | <a id="entry-helper-cli-move-sync-analysis-d49c9c73db"></a><code>helper-cli.move-sync-analysis</code> | [Анализ трейса синхронизации движения](commands.md#entry-helper-cli-move-sync-analysis-d49c9c73db) | <code>networking</code> | плейтесты движения встраивающего игрового проекта и прямая диагностика разработчиком | [BuildTools/move_sync_analysis.py](https://github.com/cvet/fonline/blob/master/BuildTools/move_sync_analysis.py) | 0 / 10 |
 | <a id="entry-helper-cli-check-text-packs-fedc98c863"></a><code>helper-cli.check-text-packs</code> | [Проверка текстовых пакетов](commands.md#entry-helper-cli-check-text-packs-fedc98c863) | <code>localization</code> | задачи локализации встраивающего игрового проекта и контентные гейты CI | [BuildTools/check_text_packs.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_text_packs.py) | 0 / 11 |
+| <a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a><code>helper-cli.convert-fotxt-syntax</code> | [Конвертер синтаксиса текстовых пакетов](commands.md#entry-helper-cli-convert-fotxt-syntax-f8bfff479c) | <code>localization</code> | миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок | [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py) | 0 / 2 |
 | <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a><code>helper-cli.mechanics-recipes</code> | [Проверка рецептов механик](commands.md#entry-helper-cli-mechanics-recipes-82e7696870) | <code>documentation</code> | тесты документации движка, авторы рецептов и проверки документации в CI | [BuildTools/mechanics_recipes.py](https://github.com/cvet/fonline/blob/master/BuildTools/mechanics_recipes.py) | 0 / 5 |
 
 ## Покрытие
 
-Модель содержит 25 helpers, 26 подкоманд, 153 глобальных аргументов и 176 аргументов подкоманд.
+Модель содержит 26 helpers, 26 подкоманд, 155 глобальных аргументов и 177 аргументов подкоманд.
 
 Включено:
 

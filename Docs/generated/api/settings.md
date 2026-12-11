@@ -357,6 +357,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-bundlecompresslevel-246df5b01a"></a>
 - [`symbol-setting-common-baking-bundlecompresslevel-246df5b01a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-bundlecompresslevel-246df5b01a)
 
+<a id="symbol-setting-common-baking-clienttextcollections-486f1e44d7"></a>
+- [`symbol-setting-common-baking-clienttextcollections-486f1e44d7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-clienttextcollections-486f1e44d7)
+
 <a id="symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7"></a>
 - [`symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7)
 
@@ -393,6 +396,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-protofileextensions-b675130712"></a>
 - [`symbol-setting-common-baking-protofileextensions-b675130712`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-protofileextensions-b675130712)
 
+<a id="symbol-setting-common-baking-prototextpacks-591bd72a57"></a>
+- [`symbol-setting-common-baking-prototextpacks-591bd72a57`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prototextpacks-591bd72a57)
+
 <a id="symbol-setting-common-baking-rawcopyfileextensions-d940fab20a"></a>
 - [`symbol-setting-common-baking-rawcopyfileextensions-d940fab20a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-rawcopyfileextensions-d940fab20a)
 
@@ -401,9 +407,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2"></a>
 - [`symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2)
-
-<a id="symbol-setting-common-baking-servertextcollections-7e1dc7a406"></a>
-- [`symbol-setting-common-baking-servertextcollections-7e1dc7a406`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-servertextcollections-7e1dc7a406)
 
 <a id="symbol-setting-common-baking-singlethreadbaking-0fb1cfc498"></a>
 - [`symbol-setting-common-baking-singlethreadbaking-0fb1cfc498`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-singlethreadbaking-0fb1cfc498)

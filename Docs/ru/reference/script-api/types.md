@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"a088cec25abead63facff9b17ffed6f861d84ba99e6c32819f266bb9c0527713"} -->
+<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"754265266ed647ad6d3241648367366aff7552bda5890424c964593ad89b7f52"} -->
 
 # Типы скриптов
 
@@ -1692,13 +1692,13 @@ ID символа: <code>script.value-type.LanguageName</code><br>
 Runtime: server, client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: <code>Layout</code>, <code>=</code>, <code>hstring</code>, <code>-</code>, <code>Name</code><br>
-Исходник: [Source/Common/TextPack.h:29](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L29)
+Исходник: [Source/Common/TextPack.h:45](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L45)
 
 Хешированное имя, идентифицирующее язык в локализованных текстовых ресурсах.
 
 | Поле | ID символа | Контракт значения | API-контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- |
-| <code>hstring LanguageName.Name</code> | <a id="symbol-script-value-field-languagename-name-6a57de92a1"></a><code>script.value-field.LanguageName.Name</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:28](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L28) | Хешированный идентификатор языка для выбора локализованных текстовых ресурсов. |
+| <code>hstring LanguageName.Name</code> | <a id="symbol-script-value-field-languagename-name-6a57de92a1"></a><code>script.value-field.LanguageName.Name</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:44](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L44) | Хешированный идентификатор языка для выбора локализованных текстовых ресурсов. |
 
 <a id="symbol-script-value-type-textformat-fdc38b051d"></a>
 ### <code>TextFormat</code>
@@ -1726,16 +1726,16 @@ ID символа: <code>script.value-type.TextPackKey</code><br>
 Runtime: server, client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: <code>Layout</code>, <code>=</code>, <code>TextPackName</code>, <code>-</code>, <code>Collection</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key1</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key2</code>, <code>+</code>, <code>hstring</code>, <code>-</code>, <code>Key3</code><br>
-Исходник: [Source/Common/TextPack.h:37](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L37)
+Исходник: [Source/Common/TextPack.h:53](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L53)
 
 Ключ поиска текста, состоящий из имени коллекции и не более трёх хешированных компонентов ключа.
 
 | Поле | ID символа | Контракт значения | API-контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- |
-| <code>TextPackName TextPackKey.Collection</code> | <a id="symbol-script-value-field-textpackkey-collection-27cebad592"></a><code>script.value-field.TextPackKey.Collection</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:33](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L33) | Коллекция текстового пакета, в которой разрешается ключ. |
-| <code>hstring TextPackKey.Key1</code> | <a id="symbol-script-value-field-textpackkey-key1-3895b9dca9"></a><code>script.value-field.TextPackKey.Key1</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:34](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L34) | Основной хешированный компонент ключа поиска. |
-| <code>hstring TextPackKey.Key2</code> | <a id="symbol-script-value-field-textpackkey-key2-c17315d9a1"></a><code>script.value-field.TextPackKey.Key2</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:35](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L35) | Необязательный второй хешированный компонент ключа поиска. |
-| <code>hstring TextPackKey.Key3</code> | <a id="symbol-script-value-field-textpackkey-key3-3c6dd0de52"></a><code>script.value-field.TextPackKey.Key3</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:36](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L36) | Необязательный третий хешированный компонент ключа поиска. |
+| <code>TextPackName TextPackKey.Collection</code> | <a id="symbol-script-value-field-textpackkey-collection-27cebad592"></a><code>script.value-field.TextPackKey.Collection</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:49](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L49) | Коллекция текстового пакета, в которой разрешается ключ. |
+| <code>hstring TextPackKey.Key1</code> | <a id="symbol-script-value-field-textpackkey-key1-3895b9dca9"></a><code>script.value-field.TextPackKey.Key1</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:50](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L50) | Основной хешированный компонент ключа поиска. |
+| <code>hstring TextPackKey.Key2</code> | <a id="symbol-script-value-field-textpackkey-key2-c17315d9a1"></a><code>script.value-field.TextPackKey.Key2</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:51](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L51) | Необязательный второй хешированный компонент ключа поиска. |
+| <code>hstring TextPackKey.Key3</code> | <a id="symbol-script-value-field-textpackkey-key3-3c6dd0de52"></a><code>script.value-field.TextPackKey.Key3</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:52](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L52) | Необязательный третий хешированный компонент ключа поиска. |
 
 <a id="symbol-script-value-type-textpackname-1ef38e6f7d"></a>
 ### <code>TextPackName</code>
@@ -1745,13 +1745,13 @@ ID символа: <code>script.value-type.TextPackName</code><br>
 Runtime: server, client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: <code>Layout</code>, <code>=</code>, <code>hstring</code>, <code>-</code>, <code>Name</code><br>
-Исходник: [Source/Common/TextPack.h:24](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L24)
+Исходник: [Source/Common/TextPack.h:40](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L40)
 
 Хешированное имя, идентифицирующее коллекцию текстового пакета.
 
 | Поле | ID символа | Контракт значения | API-контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- |
-| <code>hstring TextPackName.Name</code> | <a id="symbol-script-value-field-textpackname-name-863a288988"></a><code>script.value-field.TextPackName.Name</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:23](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L23) | Хешированное имя коллекции текстового пакета. |
+| <code>hstring TextPackName.Name</code> | <a id="symbol-script-value-field-textpackname-name-863a288988"></a><code>script.value-field.TextPackName.Name</code> | value | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/TextPack.h:39](https://github.com/cvet/fonline/blob/master/Source/Common/TextPack.h#L39) | Хешированное имя коллекции текстового пакета. |
 
 <a id="symbol-script-value-type-fpos-2cfdca1ade"></a>
 ### <code>fpos</code>
