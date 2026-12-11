@@ -57,21 +57,7 @@ void MapSprite::Reset() noexcept
 
 // Ground band k holds the map rows [k * L + H / 2 - L, k * L + H / 2) from the hex center, ending at the lower edge of
 // its hexes, so the feet of a standing sprite inside its own hex never fall into the band of the next row
-static auto GetGroundBandTop(int32_t row_shift) noexcept -> int32_t
-{
-    return row_shift * GameSettings::MAP_HEX_LINE_HEIGHT + GameSettings::MAP_HEX_HEIGHT / 2 - GameSettings::MAP_HEX_LINE_HEIGHT;
-}
-
-static auto GetGroundBandShiftAt(int32_t y) noexcept -> int32_t
-{
-    int32_t from_first_top {y - GetGroundBandTop(0)};
-
-    if (from_first_top >= 0) {
-        return from_first_top / GameSettings::MAP_HEX_LINE_HEIGHT;
-    }
-
-    return -((-from_first_top + GameSettings::MAP_HEX_LINE_HEIGHT - 1) / GameSettings::MAP_HEX_LINE_HEIGHT);
-}
+static constexpr auto get_ground_band_top {[](int32_t row_shift) noexcept -> int32_t { return row_shift * GameSettings::MAP_HEX_LINE_HEIGHT + GameSettings::MAP_HEX_HEIGHT / 2 - GameSettings::MAP_HEX_LINE_HEIGHT; }};
 
 auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
 {
@@ -123,10 +109,20 @@ auto MapSprite::GetGroundBandShifts(msize map_size) const -> pair<int32_t, int32
         return {0, 0};
     }
 
+    auto shift_at {[](int32_t y) noexcept -> int32_t {
+        int32_t from_first_top {y - get_ground_band_top(0)};
+
+        if (from_first_top >= 0) {
+            return from_first_top / GameSettings::MAP_HEX_LINE_HEIGHT;
+        }
+
+        return -((-from_first_top + GameSettings::MAP_HEX_LINE_HEIGHT - 1) / GameSettings::MAP_HEX_LINE_HEIGHT);
+    }};
+
     irect32 rect {GetDrawRect()};
     int32_t center_y {GetGroundCenterY()};
-    int32_t first_shift {std::min(GetGroundBandShiftAt(rect.y - center_y), 0)};
-    int32_t last_shift {std::max(GetGroundBandShiftAt(rect.y + rect.height - 1 - center_y), 0)};
+    int32_t first_shift {std::min(shift_at(rect.y - center_y), 0)};
+    int32_t last_shift {std::max(shift_at(rect.y + rect.height - 1 - center_y), 0)};
 
     // Rows beyond the map hold no hex, so the outermost band inside it takes the rest through its open side
     int32_t row {GeometryHelper::GetHexScreenRow(_hex)};
@@ -324,8 +320,8 @@ void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t la
     FO_VERIFY_AND_THROW(row >= 0, "Ground band row lies above the map", _hex, row_shift);
 
     // The outermost bands stay open, so a later frame of another size is still drawn whole
-    int32_t top {row_shift == first_shift ? std::numeric_limits<int32_t>::min() : GetGroundBandTop(row_shift)};
-    int32_t bottom {row_shift == last_shift ? std::numeric_limits<int32_t>::max() : GetGroundBandTop(row_shift + 1)};
+    int32_t top {row_shift == first_shift ? std::numeric_limits<int32_t>::min() : get_ground_band_top(row_shift)};
+    int32_t bottom {row_shift == last_shift ? std::numeric_limits<int32_t>::max() : get_ground_band_top(row_shift + 1)};
 
     _clipY = pair<int32_t, int32_t> {top, bottom};
     _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row, _hex, _subLayer);

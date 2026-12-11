@@ -4179,34 +4179,33 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
     return {};
 }
 
-static auto FindGroundBandAt(ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite>
-{
-    auto origin {view->GetMapSprite()};
-    auto extra_sprites {view->GetExtraMapSprites()};
-
-    if (!origin->GetClipY() || !extra_sprites) {
-        return origin;
-    }
-
-    for (const auto& [mspr, valid] : *extra_sprites) {
-        if (!valid || !mspr) {
-            continue;
-        }
-
-        if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
-            return mspr.as_ptr();
-        }
-    }
-
-    // A point beside the picture, such as one inside the click tolerance, keeps the origin band
-    return origin;
-}
-
 auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
 {
     FO_TRACE_ZONE(Map);
 
     ipos32 pos {ScreenToMapPos(screen_pos)};
+
+    auto find_ground_band_at {[](ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite> {
+        auto origin {view->GetMapSprite()};
+        auto extra_sprites {view->GetExtraMapSprites()};
+
+        if (!origin->GetClipY() || !extra_sprites) {
+            return origin;
+        }
+
+        for (const auto& [mspr, valid] : *extra_sprites) {
+            if (!valid || !mspr) {
+                continue;
+            }
+
+            if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
+                return mspr.as_ptr();
+            }
+        }
+
+        // A point beside the picture, such as one inside the click tolerance, keeps the origin band
+        return origin;
+    }};
 
     nptr<CritterHexView> best {nullptr};
     nptr<const MapSprite> best_mspr {nullptr};
@@ -4223,7 +4222,7 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
         }
 
         // A flattened critter competes through the ground band under the point, which is the one drawn there
-        auto mspr {FindGroundBandAt(cr, pos.y)};
+        auto mspr {find_ground_band_at(cr, pos.y)};
         int64_t sort_value {safe_numeric_cast<int64_t>(mspr->GetSortValue())};
 
         if (sort_value <= best_sort) {
