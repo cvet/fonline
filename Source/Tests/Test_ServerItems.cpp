@@ -9,6 +9,8 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerItemsTests;
 
+auto Server_Item_IsPublic(ptr<Item> self) -> bool;
+
 TEST_CASE("ServerItemDetachedMoves")
 {
     auto settings {ServerItemsTests::MakeSettings()};
@@ -99,6 +101,54 @@ TEST_CASE("ServerItemDetachedMoves")
     }
 
     server->CrMngr.DestroyCritter(receiver);
+    server->CrMngr.DestroyCritter(owner);
+}
+
+TEST_CASE("ServerItemPublicVisibilityFollowsSlotHiddenAndContainer")
+{
+    auto settings {ServerItemsTests::MakeSettings()};
+    auto server {ServerItemsTests::MakeServerEngine(settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerItemsTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
+
+    // Default slot settings send slot 1 to observers and keep the inventory slot private
+    constexpr CritterItemSlot public_slot {static_cast<CritterItemSlot>(1)};
+    REQUIRE(settings.Critter.CritterSlotSendData.size() > 1);
+    REQUIRE_FALSE(settings.Critter.CritterSlotSendData[0]);
+    REQUIRE(settings.Critter.CritterSlotSendData[1]);
+
+    auto owner {server->CreateCritter(critter_pid, false)};
+    auto item {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    CHECK_FALSE(Server_Item_IsPublic(item));
+
+    item->SetCritterSlot(public_slot);
+    CHECK(Server_Item_IsPublic(item));
+
+    item->SetHidden(true);
+    CHECK_FALSE(Server_Item_IsPublic(item));
+
+    item->SetHidden(false);
+    auto inner {item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+    CHECK(Server_Item_IsPublic(item));
+    CHECK_FALSE(Server_Item_IsPublic(inner));
+
     server->CrMngr.DestroyCritter(owner);
 }
 

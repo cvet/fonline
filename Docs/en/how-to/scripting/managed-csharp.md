@@ -167,7 +167,7 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
-Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required.
+Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required. The sync-cover analyzer applies the cover attributes of the declaration, including those on its `this` parameter and return value, to the `receiver.Method()` form as well ([the two attributes](https://github.com/cvet/fonline/blob/master/Docs/SyncCoverAnalysis.md#the-two-attributes)).
 
 Generated event wrappers reject a handler without `[Event]` before creating the native subscription. Named calls are likewise deny-by-default: `Game.Invoke` and administrative dispatch accept only explicitly marked functions and the applicable allowlist.
 

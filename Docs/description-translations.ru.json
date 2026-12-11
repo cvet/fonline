@@ -570,13 +570,21 @@
           "source_sha256": "0a5837615db1ac52964f25bff754d87473c2533c0ae678b8914e21b1f7c5e5b3",
           "translation": "Поверхность native-codegen предлагается только для оценки и остаётся привязанной к ревизии до появления поддерживаемых веток выпусков.\nSymbolCount и InventorySha256 требуют проверки владельцем каждого добавления, удаления или изменения стабильного ID."
         },
-        "/symbols/@id=migration.Property.Critter.Cond/description": {
-          "source_sha256": "a0725b1491c3936ba71164cc44987e1c4469b72a522b8b77afdcb2d6190b1890",
-          "translation": "Сопоставляет устаревшее имя свойства Critter Cond с Condition при поиске миграции Engine."
-        },
         "/symbols/@id=migration.Property.Critter.IsControlledByPlayer/description": {
           "source_sha256": "9d90725abb538f2b9625a7d62ad75882261ebb986df8fafb5cca7a8ef823ad7b",
           "translation": "Сопоставляет устаревшее имя свойства Critter IsControlledByPlayer с ControlledByPlayer при поиске миграции Engine."
+        },
+        "/symbols/@id=migration.Property.Critter.Remove.ShowCritterDist1/description": {
+          "source_sha256": "ada5cd4790c5db80cb7d116b8162051e8e7ef301f1f1c54a420992027140d5bc",
+          "translation": "Отбрасывает сохранённую настройку видимости первого уровня дистанции, у которой нет читателя"
+        },
+        "/symbols/@id=migration.Property.Critter.Remove.ShowCritterDist2/description": {
+          "source_sha256": "6bc673e3c816f1af7fc67241c8e009332bc7736bfc2c33d9ff49d4d02c2e717f",
+          "translation": "Отбрасывает сохранённую настройку видимости второго уровня дистанции, у которой нет читателя"
+        },
+        "/symbols/@id=migration.Property.Critter.Remove.ShowCritterDist3/description": {
+          "source_sha256": "139484975a645e0148a56a3c8fdff4c1f52174f9fae9cb9a822f49cd7d22eeac",
+          "translation": "Отбрасывает сохранённую настройку видимости третьего уровня дистанции, у которой нет читателя"
         },
         "/symbols/@id=migration.Property.Critter.ScriptId/description": {
           "source_sha256": "2b6dd1daa3cd0c7072a4ee3dcfcdae6ad7d36c5a693b2248e4d95f75a79ac706",
@@ -626,10 +634,6 @@
           "source_sha256": "c89763d9f8d9e9f2bfc5ebf59e39ea5e595b44d1b83f28f5caca9321d2b36889",
           "translation": "Сопоставляет устаревшее имя свойства Item IsNoBlock с NoBlock при поиске миграции Engine."
         },
-        "/symbols/@id=migration.Property.Item.IsNoHighlight/description": {
-          "source_sha256": "f3ed116a4f831fb724de36b31ecd662c101bd70e931a312e1b63534a1c29509f",
-          "translation": "Сопоставляет устаревшее имя свойства Item IsNoHighlight с NoHighlight при поиске миграции Engine."
-        },
         "/symbols/@id=migration.Property.Item.IsNoLightInfluence/description": {
           "source_sha256": "703fa572dc9e657718226671dc2ee59780348a854f5a9c711239938071400fb5",
           "translation": "Сопоставляет устаревшее имя свойства Item IsNoLightInfluence с NoLightInfluence при поиске миграции Engine."
@@ -662,14 +666,6 @@
           "source_sha256": "6b9e6cf546397a87af5172f020045b42012d39080781065f4cd6782c01411f3d",
           "translation": "Сопоставляет устаревшее имя свойства Location ScriptId с InitScript при поиске миграции Engine."
         },
-        "/symbols/@id=migration.Property.Map.CurDayTime/description": {
-          "source_sha256": "79124b4f9966b56331182be3b0a34f3c2564f62fe6949cf09edc867bb2fade1c",
-          "translation": "Сопоставляет устаревшее имя свойства Map CurDayTime с FixedDayTime при поиске миграции Engine."
-        },
-        "/symbols/@id=migration.Property.Map.DayTime/description": {
-          "source_sha256": "733f571ddb488285bff84b8f8f3731d1cf4c30f9d0841e3a4f4d675e435a8463",
-          "translation": "Сопоставляет устаревшее имя свойства Map DayTime с DayColorTime при поиске миграции Engine."
-        },
         "/symbols/@id=migration.Property.Map.ScriptId/description": {
           "source_sha256": "6f0831e110215f5aed547f193cb1c311a9fe75609feaa5e193c68f9f4e3c2ec6",
           "translation": "Сопоставляет устаревшее имя свойства Map ScriptId с InitScript при поиске миграции Engine."
@@ -679,8 +675,8 @@
           "translation": "Принудительно изменяет версию совместимости"
         },
         "/symbols/@id=script.entity.Critter/description": {
-          "source_sha256": "bc1913ee2b18446e0f110a199ca81f96a741eb4d0ca009732c06667550c1d49a",
-          "translation": "Сущность персонажа на основе прототипа, используемая для тел игроков и NPC и содержащая инвентарь, движение и состояние на карте или глобальной карте."
+          "source_sha256": "bb126e68ec98c9a69dd81e66a3db330d67537d8cf27b7ffb98cd9ff6c825ec65",
+          "translation": "Сущность персонажа на основе прототипа, используемая для тел игроков и NPC и содержащая инвентарь, движение и состояние на карте или в группе вне карты."
         },
         "/symbols/@id=script.entity.Game/description": {
           "source_sha256": "ba07b198cca626ec7269b10131c282a03878d14b85048c76d7137b0f90ea7040",
@@ -730,50 +726,6 @@
           "source_sha256": "ca252e97fc89f734be9fe650ec2e8886668d806e14d64a0c27b4f832de6779ae",
           "translation": "Выбирает западную ориентацию угла стены."
         },
-        "/symbols/@id=script.enum-value.CritterAction.Connect/description": {
-          "source_sha256": "eca72e6cbae65ce22416fd6ffdb18595c1eddaa91915685be56d9c2457829532",
-          "translation": "Уведомляет наблюдателей о подключении существа, управляемого игроком."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.Dead/description": {
-          "source_sha256": "927e079fa644a0f280a40eac6282d1956ea74414456896b4a3a851ed6f356c96",
-          "translation": "Уведомляет наблюдателей о переходе существа в состояние смерти."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.Disconnect/description": {
-          "source_sha256": "20edd4bafa66cd2b41b40c6d854be0490560f1e820f4ebe48ad6b7de670acbd9",
-          "translation": "Уведомляет наблюдателей об отключении существа, управляемого игроком."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.DropItem/description": {
-          "source_sha256": "980f7aaf7388d7ec4b0c0f63718e22737a405773d6cfe68d3a1e6e9c55587fbe",
-          "translation": "Уведомляет наблюдателей о том, что существо выбросило предмет из слота."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.Knockout/description": {
-          "source_sha256": "ab521e7578c280ac2aee93ae755d9cd72ee9a0003a68239c6c78f8bfc9668e86",
-          "translation": "Уведомляет наблюдателей о переходе существа в состояние нокаута."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.MoveItem/description": {
-          "source_sha256": "6b5e02fb6855f06fba07d241833d13a7d0433e1e3e9df4b0e6adfb5d70ee72b6",
-          "translation": "Уведомляет наблюдателей о перемещении предмета между слотами существа."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.None/description": {
-          "source_sha256": "5803e754fa72d055e84e8be0b3696afd051cace355393112a5c762c91a3aa3af",
-          "translation": "Не выбирает уведомление о действии существа."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.Refresh/description": {
-          "source_sha256": "d9a644333b5d8cef29c869d033584cdcba89cf69cfe49ea17fd29aba6c4cb2fe",
-          "translation": "Запрашивает у наблюдателей обновление визуального состояния действия существа."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.Respawn/description": {
-          "source_sha256": "b8d498bccebea033df7372788cedc16ff55426934175ba4d75eb1ce7b05616b8",
-          "translation": "Уведомляет наблюдателей о возвращении существа в живое состояние не после восстановления из нокаута."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.StandUp/description": {
-          "source_sha256": "bb8a0efb2afdca82d9be3507828c3b3392760b173f56ec097f802feb7c6f1de7",
-          "translation": "Уведомляет наблюдателей о восстановлении существа из нокаута и подъёме."
-        },
-        "/symbols/@id=script.enum-value.CritterAction.SwapItems/description": {
-          "source_sha256": "0c735c0a88d93f7f94e5085227cb52390023e457f830efb01411c390f8a90369",
-          "translation": "Уведомляет наблюдателей о втором предмете, участвующем в обмене слотов."
-        },
         "/symbols/@id=script.enum-value.CritterActionAnim.None/description": {
           "source_sha256": "91910a5c2dc605816747da99ce6acba6f2be1cf496a656fe39cea714686f1c64",
           "translation": "Не запрашивает анимацию действия."
@@ -818,61 +770,21 @@
           "source_sha256": "2dd2d899e23925c45409627507a5fe1bc45cdab1b7c2541af8382426ac191fce",
           "translation": "Продвигать анимацию по прошедшему времени"
         },
-        "/symbols/@id=script.enum-value.CritterCondition.Alive/description": {
-          "source_sha256": "2c1a32828e06a34f43e0a500f03f06d6d7930b07f1211e7f1f579c37e4754407",
-          "translation": "Существо живо и может выполнять обычные игровые действия."
-        },
-        "/symbols/@id=script.enum-value.CritterCondition.Dead/description": {
-          "source_sha256": "2171a4dd2100b66616945412b1cc3ce49ff96e57d1e806ad9cb6afb5e76add43",
-          "translation": "Существо мёртво и использует обработку и анимацию состояния смерти."
-        },
-        "/symbols/@id=script.enum-value.CritterCondition.Knockout/description": {
-          "source_sha256": "2c6aea1aa29dbbf5bde42d8da6dcd332d6cae9fb4556180715e45c965bce69de",
-          "translation": "Существо живо, но недееспособно, пока не встанет или не изменит состояние."
-        },
         "/symbols/@id=script.enum-value.CritterFindType.Any/description": {
-          "source_sha256": "dec829a0dde3de257214c13ed05f53b56fced5a87b05f2b8909f2cc9aeaaa382",
-          "translation": "Выбирает существ без фильтрации по состоянию жизни или принадлежности игроку."
+          "source_sha256": "671faf9cb7f18ae61b4d6fa3f3d65fed0895a91eacf8596c7114a4dc1a62f624",
+          "translation": "Выбирает существ без фильтрации по принадлежности игроку."
         },
-        "/symbols/@id=script.enum-value.CritterFindType.Dead/description": {
-          "source_sha256": "542ff0b2b04948bd38b9bda51d5277525fa40da7510c6aaafa91afbbc4f1f667",
-          "translation": "Выбирает мёртвых существ независимо от принадлежности игроку."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.DeadNpc/description": {
-          "source_sha256": "c76f9e15f5788bb1fb841803579d4f8b4f177972f533a4c1fc7769a35f61a1f0",
-          "translation": "Выбирает мёртвых существ, не принадлежащих игрокам."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.DeadPlayers/description": {
-          "source_sha256": "bd94649c8adc574d35893cb10b9e6303b5c2b25a5efaa1180f24ed3217071484",
-          "translation": "Выбирает мёртвых существ, управляемых игроками."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.NonDead/description": {
-          "source_sha256": "a708420d02ec50c6eff0738a43ce7dc59f9db468bd97bb07a723bf442a8857ec",
-          "translation": "Выбирает живых и находящихся в нокауте существ, исключая мёртвых."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.NonDeadNpc/description": {
-          "source_sha256": "42cbf3d6468dbd157a8f88d39263bb6086c1612e72224043e49cbfaad1ff90b4",
-          "translation": "Выбирает не принадлежащих игрокам существ, которые не мертвы."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.NonDeadPlayers/description": {
-          "source_sha256": "f22fa2131e8d4a96ec4dace3e1b23866a6e6582929324b0f27a3beffb82edb34",
-          "translation": "Выбирает управляемых игроками существ, которые не мертвы."
-        },
-        "/symbols/@id=script.enum-value.CritterFindType.Npc/description": {
-          "source_sha256": "1c2ac0b4039d23ca32b6e68125606a51e2da8051f8d4a5f93f23c9391726cc1e",
-          "translation": "Выбирает не принадлежащих игрокам существ независимо от состояния жизни."
+        "/symbols/@id=script.enum-value.CritterFindType.NonPlayers/description": {
+          "source_sha256": "b94bdbd3c297727bea4070b87dbd5be47523caa343a80c0ee7e73691bb11f0ef",
+          "translation": "Выбирает существ, не управляемых игроками."
         },
         "/symbols/@id=script.enum-value.CritterFindType.Players/description": {
-          "source_sha256": "10cb5eb930b375f7def9ba121813c75865530696580dd0aa9cb548af1651551f",
-          "translation": "Выбирает управляемых игроками существ независимо от состояния жизни."
+          "source_sha256": "56b77796fc12d8b8a4e249a076de60a7a8f5a4935bf0e22ec23ca89f3acdace1",
+          "translation": "Выбирает существ, управляемых игроками."
         },
         "/symbols/@id=script.enum-value.CritterItemSlot.Inventory/description": {
           "source_sha256": "fbeaac27c1961ccb925aa9d64e78556633a908856d18012d16daa3644901d79f",
           "translation": "Помещает предмет в неэкипированный инвентарь существа."
-        },
-        "/symbols/@id=script.enum-value.CritterItemSlot.Main/description": {
-          "source_sha256": "7e4f3008f63f5f20ba7d8efb4aa46022225a679e81f292e85f41f8fc8e9c35ad",
-          "translation": "Помещает предмет в основной экипированный слот существа."
         },
         "/symbols/@id=script.enum-value.CritterItemSlot.Outside/description": {
           "source_sha256": "1522c8b5e577b92d1ee8fbd3426521a0973ac8ccd5851442d04a663058533987",
@@ -881,10 +793,6 @@
         "/symbols/@id=script.enum-value.CritterProperty.AttachMaster/description": {
           "source_sha256": "7322c3094e8eed388df1fba240578d7855801138f86b0c715e6941ef08babbe4",
           "translation": "Идентификатор ведущего прикрепления; равен нулю, если существо не прикреплено."
-        },
-        "/symbols/@id=script.enum-value.CritterProperty.Condition/description": {
-          "source_sha256": "0c76e058d9ee2f78551b3c7d5d7e3855af35bd1f9edd0fe0967fb64c4e2e04e4",
-          "translation": "Текущее состояние жизни для фильтров и игровых запросов проекта"
         },
         "/symbols/@id=script.enum-value.CritterProperty.ControlledByPlayer/description": {
           "source_sha256": "6fe4912752db582cec69d3de354ada545935ac26ed477846853ab955c2b5c3c0",
@@ -903,8 +811,8 @@
           "translation": "Текущее направление взгляда на сетке карты."
         },
         "/symbols/@id=script.enum-value.CritterProperty.DrawFlatten/description": {
-          "source_sha256": "f8b72625b6a7eaaa7edd97f77b5160dddf9630186508fe15399a3634127958fd",
-          "translation": "Выбирает плоскую отрисовку персонажа независимо от состояния жизни"
+          "source_sha256": "517961300b3ffac3f9bc6c8d9654f767eb8d806e5ed528733cda2facdb4f8c67",
+          "translation": "Выбирает плоскую отрисовку персонажа"
         },
         "/symbols/@id=script.enum-value.CritterProperty.Elevation/description": {
           "source_sha256": "0d356e2b8b3c58596328c573c25bb438a96615db22c714bd5c0e23932af67cba",
@@ -913,10 +821,6 @@
         "/symbols/@id=script.enum-value.CritterProperty.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/symbols/@id=script.enum-value.CritterProperty.GlobalMapTripId/description": {
-          "source_sha256": "150133a813a0a180910efe456a696c997b1e7e0f9e443affb685091d90f2b678",
-          "translation": "Назначенный сервером идентификатор, общий для участников одной текущей поездки по глобальной карте."
         },
         "/symbols/@id=script.enum-value.CritterProperty.Hex/description": {
           "source_sha256": "4673dc90632e2343fafd7d22411b309cb8670c1153963561fbbbf3bf76c08227",
@@ -943,8 +847,8 @@
           "translation": "Показывает, что это существо является локально выбранным на текущем клиенте."
         },
         "/symbols/@id=script.enum-value.CritterProperty.IsPlayerOffline/description": {
-          "source_sha256": "f153b3cf89aebef940af174bddc8a7f977265dfc401cd362959b2fc3a9246e71",
-          "translation": "Клиентское состояние соединения, сообщённое для управляемого игроком существа."
+          "source_sha256": "8d662404c735959fb0fce8f617e98ca2bd4a39c42fd87cbc2d0566efe99be296",
+          "translation": "Устанавливается сервером, пока к управляемому игроком существу не подключён игрок."
         },
         "/symbols/@id=script.enum-value.CritterProperty.ItemIds/description": {
           "source_sha256": "b36a3cf283ea2690381cf7a72659b34381f660c9436d905a97d00694169ed90d",
@@ -975,8 +879,8 @@
           "translation": "Максимальная дистанция обзора карты в гексах для серверной обработки видимости."
         },
         "/symbols/@id=script.enum-value.CritterProperty.MapId/description": {
-          "source_sha256": "59c6b611b4325b1c6c16dc0993104036c13ddaf388c8b2c22a948c745f285633",
-          "translation": "Идентификатор карты, содержащей существа; равен нулю, пока существо находится на глобальной карте."
+          "source_sha256": "a99141bd4f3383883fdf8625bef8706d17ef5ece82534f1299b077f569ae776c",
+          "translation": "Идентификатор карты, на которой сейчас находится существо; равен нулю, пока существо вне карты, в группе вне карты."
         },
         "/symbols/@id=script.enum-value.CritterProperty.ModelLayers/description": {
           "source_sha256": "1d2a56becb527cfd62f862977b11e16a1c119a556c7eec6702746d191b605974",
@@ -1003,24 +907,12 @@
           "translation": "Признак того, что идентификатор свойства Critter не выбран."
         },
         "/symbols/@id=script.enum-value.CritterProperty.PathfindingObstacle/description": {
-          "source_sha256": "655cd31f9cb92c521af08cb86fa25268eec72aca4d0e0fdd0158382a9ce8d250",
-          "translation": "Задаёт штраф обхода персонажа при поиске пути независимо от состояния жизни"
+          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути"
         },
         "/symbols/@id=script.enum-value.CritterProperty.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
           "translation": "Масштаб 3D-модели в тысячных долях; ноль выбирает стандартный масштаб 1000."
-        },
-        "/symbols/@id=script.enum-value.CritterProperty.ShowCritterDist1/description": {
-          "source_sha256": "f0fa76d680d51b3ca727d663ae6456c87525ae6da02daf967bce05532f3388b4",
-          "translation": "Необязательная первая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/symbols/@id=script.enum-value.CritterProperty.ShowCritterDist2/description": {
-          "source_sha256": "b12e13e50471425a135e4e9f12be606edc4fcf3ae917ba5a6ff5d8d2573b7548",
-          "translation": "Необязательная вторая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/symbols/@id=script.enum-value.CritterProperty.ShowCritterDist3/description": {
-          "source_sha256": "3c063f897d07ccd7dc2d66e41a791e0e37c5d6793fa356076deaaade0b0adcfe",
-          "translation": "Необязательная третья дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
         },
         "/symbols/@id=script.enum-value.CritterProperty.VisibilityMode/description": {
           "source_sha256": "ba9e8d77f08fbaee8cd10f84866c21c5d60edd7a4f0c31ff9af07d0fe57c77fa",
@@ -1298,157 +1190,13 @@
           "source_sha256": "09f0b5d515ec98285f34972915333c1c0a4c0d6b5b94112022ea52a8cc2cae6e",
           "translation": "Никогда не применяет к этому спрайту маску прозрачности вокруг игрока."
         },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.KickedFromGame/description": {
-          "source_sha256": "406317fa3b3e8785386eca5e748039f7cb66ea2ab42d45b72a6f6cdf074552a2",
-          "translation": "Обозначает принудительное удаление игрока из активного игрового сеанса."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBan/description": {
-          "source_sha256": "cdbf0e5bc6fd1ad66ebc67f0ccd439c363dd072b1f30624d89da446a6d10377d",
-          "translation": "Обозначает основное уведомление о блокировке игрока или аккаунта."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBanReason/description": {
-          "source_sha256": "ce44c7b4c6c20da34b545afe0ff3238797245b6c1b4e9d68e19da6f5e43066d1",
-          "translation": "Обозначает подробные данные блокировки, передаваемые проектом, например инициатора, длительность и причину."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBanned/description": {
-          "source_sha256": "c379508c75e189132b3a048b4c0d8cb4ab3e67f92a120487f24d512ed95305e5",
-          "translation": "Обозначает аккаунт, которому запрещен вход."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBannedIp/description": {
-          "source_sha256": "8c1542ac66f62043ece60cc21170c6cb1a47f2b7905ee2126b3f3bef64e6edbd",
-          "translation": "Обозначает соединение, отклоненное из-за блокировки исходного IP-адреса."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBdError/description": {
-          "source_sha256": "bb3aba5856526335746a49ff79e07dc70afd6ac7ffd603270b99ce6854753164",
-          "translation": "Обозначает ошибку базы данных backend при обработке запрошенной операции с аккаунтом или игрой."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetBeginEndSpaces/description": {
-          "source_sha256": "0eee5840299bc045b003b1606f76a6bc78ee5454097c0b1d3e00bd7320d1d329",
-          "translation": "Обозначает имя, отклоненное из-за пробела в начале или конце."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetConnError/description": {
-          "source_sha256": "91b72819cfc46d098870cd01da698c38861bbf4ea34100dd26a6b7b252b30c4a",
-          "translation": "Обозначает общую ошибку соединения после попытки подключения или сбоя активного сеанса."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetConnFail/description": {
-          "source_sha256": "a51b16eccc1b67dfec8826315482a179fe3fcace76fc4299041859458254cded",
-          "translation": "Обозначает невозможность установить соединение с игровым сервером."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetConnSuccess/description": {
-          "source_sha256": "f6d0c65cdd56a42fdc7e45e0ad2a2a99a8adcebff11f8065f5f91c4d9807c3ad",
-          "translation": "Обозначает успешное транспортное соединение перед аутентификацией или во время нее."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetConnection/description": {
-          "source_sha256": "265deb91504a587b902920044ec9f8233d4f09be04650a50d4e06a6e2a559540",
-          "translation": "Обозначает состояние клиента во время начала соединения с сервером."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetDataTransErr/description": {
-          "source_sha256": "12859a3e45215aba0967c1de9c1f43c6a5ce78bffce6254930eab174041b930e",
-          "translation": "Обозначает ошибку при передаче или декодировании данных соединения."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetDifferentLang/description": {
-          "source_sha256": "29d20422c296574c15f038d3e8215442b878a3d634529b479184992fca24382f",
-          "translation": "Обозначает имя, отклоненное за смешение символов из разных языковых алфавитов."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetDisconnByDemand/description": {
-          "source_sha256": "375b010d69ad80753f8d7f216280772b4ac8bb0dffe7230f6df867b1c750f834",
-          "translation": "Обозначает отключение, явно запрошенное игроком или клиентом."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetFailRunStartScript/description": {
-          "source_sha256": "8d5dac1827bc31bfe743e0c68143c57e23c94e09708aa6f066761f9dd6cb7089",
-          "translation": "Обозначает ошибку запуска клиента при выполнении стартового скрипта проекта."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetFailToLoadIface/description": {
-          "source_sha256": "60b585dd1f1b5bbad81aad0b615bd0996eb88e1c23b8abfb879dc4e03b820c34",
-          "translation": "Обозначает ошибку запуска клиента при загрузке пользовательского интерфейса."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetHexesBusy/description": {
-          "source_sha256": "1963bc2568864668033ea71c9f4439f633aee883d5051ad7a4b9a5c749defa4b",
-          "translation": "Обозначает отказ во входе или появлении, потому что необходимые гексы назначения заняты."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetKnockKnock/description": {
-          "source_sha256": "45bf8646045ee94f5c9124ba856ba07afec2f5c2a583fc2140131c99a8a27a7d",
-          "translation": "Резервирует прежний информационный слот knock-knock; встраивающие скрипты определяют его конкретное применение для проверки доступности или состояния."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetLanguageNotSupported/description": {
-          "source_sha256": "facf027e3a6576b2a19791727e2a55895af78ff6314ad6453466d6b3bc44e1b8",
-          "translation": "Обозначает неподдерживаемый выбранный язык и необходимость использовать fallback, определенный проектом."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetLoginOk/description": {
-          "source_sha256": "f75c83e3147bc17541cedf11e3e66f2e026f12e8d88bcdb778684e42aab95506",
-          "translation": "Обозначает успешную аутентификацию и переход к загрузке игрового состояния или карты."
-        },
         "/symbols/@id=script.enum-value.EngineInfoMessage.NetLoginScriptFail/description": {
           "source_sha256": "f927d6606f11a61d1cc682ba43169cae8d4d19646a3dd4ac73dd3fb5a9da62af",
           "translation": "Обозначает отказ в аутентификации из-за ошибки проектного скрипта входа."
         },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetManySymbols/description": {
-          "source_sha256": "2e61d26e79e1670bdd5c67eaf03e006efc733b76bf1b995831066b598da8b66c",
-          "translation": "Обозначает имя, отклоненное из-за слишком большой доли символов, не являющихся буквами."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetNameWrongChars/description": {
-          "source_sha256": "eaf37ab3774f46129f9615dffeecd1490a4974275082fd77fd37624148c4c1fb",
-          "translation": "Обозначает имя с символами, запрещенными проектной политикой аккаунтов."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetNetMsgErr/description": {
-          "source_sha256": "4effe640ee91ba23770af5aa9c531a1172f5d20215c5ba4b2aeca1fee639f814",
-          "translation": "Обозначает malformed, недопустимое или иначе неприемлемое сетевое сообщение."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetPassWrongChars/description": {
-          "source_sha256": "e9e9ed3b33d82adb6770650d821957d12a3f6b5a2a9244d8bbf5b6a0703b8763",
-          "translation": "Обозначает пароль с символами, запрещенными проектной политикой аккаунтов."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetPlayerAlready/description": {
-          "source_sha256": "23c7c421e3b472daf2a54a883eed7cb8888c52a6eb89ea21568b964ddc380876",
-          "translation": "Обозначает отказ в создании аккаунта, потому что запрошенный логин уже существует."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetPlayerInGame/description": {
-          "source_sha256": "17e47a0bb055c499a0887c3771c7c1a84bdf9b9d9010486b13902b4fb3d156af",
-          "translation": "Обозначает отказ во входе, потому что у аккаунта уже есть активный игровой сеанс."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetSetProtoErr/description": {
-          "source_sha256": "144e6d86eac5db865417020e84007d18ba6a33aa2efd04dd502c0a714023fc38",
-          "translation": "Обозначает внутреннюю ошибку сервера при назначении или инициализации требуемого состояния прототипа."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetStartCoordFail/description": {
-          "source_sha256": "9160718c42a92570408097286a66bccf6d9352a1427e1d3f91f216d13136b730",
-          "translation": "Обозначает невозможность определить стартовые координаты карты при входе или создании игрока."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetStartLocFail/description": {
-          "source_sha256": "c8bdd3f8abef88d8f563dc78275d814d247ad37478acf89ed383aa9150303efd",
-          "translation": "Обозначает невозможность определить стартовую локацию при входе или создании игрока."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetStartMapFail/description": {
-          "source_sha256": "cccbf7165681d73dca8aa147b37ffa340aa346ea9040027f04189f57202d27a6",
-          "translation": "Обозначает невозможность определить стартовую карту при входе или создании игрока."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetTimeLeft/description": {
-          "source_sha256": "ec06ea5fee438b9893c9231ef59a92a0c2e9a04b14943cee564d7539e49bd887",
-          "translation": "Обозначает временное ограничение или таймер сеанса, оставшаяся длительность которого передается проектным текстом или дополнительными данными."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetTwoSpace/description": {
-          "source_sha256": "9921992775c2e2fa54d02c5b16edb4a4ff462a3f32f9a24f52da007e28a1592d",
-          "translation": "Обозначает имя, отклоненное из-за последовательных пробелов."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetWrongLogin/description": {
-          "source_sha256": "9accd009c64135fab0bd362f5010ab8262af89fbdb5d63886544deb55856ca5a",
-          "translation": "Обозначает отказ во входе из-за недопустимого идентификатора аккаунта или логина."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetWrongNetProto/description": {
-          "source_sha256": "3ac085e5a374aa308192997dcc7705b9859d426f9c35fe8aa9c34856920612de",
-          "translation": "Обозначает несовпадение версий сетевого протокола клиента и сервера."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.NetWrongPass/description": {
-          "source_sha256": "b212b5d0189060924c3c03931ab78095de7e0024b05c0d4250f5b7bb031d0fb5",
-          "translation": "Обозначает отказ во входе из-за неверного пароля или другого секрета аутентификации."
-        },
         "/symbols/@id=script.enum-value.EngineInfoMessage.None/description": {
-          "source_sha256": "217bcd08c3da2b86cf409d83064dad576d81a9ccb04971dfa3197b746fcd8166",
-          "translation": "Не выбирает стандартный слот информационного сообщения движка."
-        },
-        "/symbols/@id=script.enum-value.EngineInfoMessage.ServerLog/description": {
-          "source_sha256": "c6a51cb9c6d8a67cf3d3a8250ad6ca69e5a1259a19cc0ede9bcc04d0d9a17f61",
-          "translation": "Обозначает сообщение серверного журнала, текст для читателя которого передается в extraText."
+          "source_sha256": "4963131fd5d6f9262d9a2bc98deab17631b154f4749e9f3ab0c340ed2d7f23b6",
+          "translation": "Не выбирает никакого информационного сообщения."
         },
         "/symbols/@id=script.enum-value.EventPriority.High/description": {
           "source_sha256": "e2a58642b258c377d35f95123c0000afb4cf2e2503fabb4a253bacaa3a361ff2",
@@ -1562,10 +1310,6 @@
           "source_sha256": "af7bcd808b483f6ba7ba99c5cb433354ca787d0805e517296552e9d66a7b18f1",
           "translation": "Число кадров, измеренное за последний завершённый секундный интервал."
         },
-        "/symbols/@id=script.enum-value.GameProperty.GlobalDayTime/description": {
-          "source_sha256": "48b727c407fd07178ba3edb0eb1b8cb786cd993ac01eacc11393f49db28fbb7a",
-          "translation": "Текущая позиция глобального цикла освещения суток в минутах, управляемая игровыми скриптами."
-        },
         "/symbols/@id=script.enum-value.GameProperty.HistoryRecordsId/description": {
           "source_sha256": "04fcda552bf4bc32e4565732e5d7f56670f4592df70a4d7217559518c448d04e",
           "translation": "Сохраняемая верхняя граница, используемая при выделении идентификаторов серверных записей истории."
@@ -1573,10 +1317,6 @@
         "/symbols/@id=script.enum-value.GameProperty.LastEntityId/description": {
           "source_sha256": "33c99a5565bd0372c65279444d594e7009d4d7c0b5c56975b92e55d9ef098157",
           "translation": "Сохраняемая верхняя граница, используемая при выделении постоянных идентификаторов сущностей."
-        },
-        "/symbols/@id=script.enum-value.GameProperty.LastGlobalMapTripId/description": {
-          "source_sha256": "f4713b13d34c539e17b09f7c87720671fa595feb006f13739d920c4bfed419e2",
-          "translation": "Последний назначенный сервером идентификатор путешествия по глобальной карте."
         },
         "/symbols/@id=script.enum-value.GameProperty.None/description": {
           "source_sha256": "364b5adb2e1b04cb54a8d5b8ad9b38a20b18129bdd01a1c5f972564ea434db31",
@@ -2990,10 +2730,6 @@
           "source_sha256": "47c83de8812ede09ff101593fe047c00fe7fe8ad0df398ad0825d74c6e938d8c",
           "translation": "Разрешает перемещение через все гексы, занятые предметом."
         },
-        "/symbols/@id=script.enum-value.ItemProperty.NoHighlight/description": {
-          "source_sha256": "3913f9b16e667e72c3057841165a1c035be5191e2d72d60203a709d27322eb80",
-          "translation": "Запрещает клиенту применять обычное визуальное выделение предмета."
-        },
         "/symbols/@id=script.enum-value.ItemProperty.NoLightInfluence/description": {
           "source_sha256": "a0eac1c042bcb0ffd45a7ce06e9181e22ccf36207156193ed9c52f5ce387d08b",
           "translation": "Не позволяет окружающему освещению карты тонировать спрайт предмета."
@@ -3009,10 +2745,6 @@
         "/symbols/@id=script.enum-value.ItemProperty.Ownership/description": {
           "source_sha256": "7f18b6727e88f6a9f2dd9e4ac8fa9f2954debee9351d8c1d9cda9660afc20d7f",
           "translation": "Текущая категория размещения: гекс карты, инвентарь существа, контейнер-предмет или отсутствие размещения."
-        },
-        "/symbols/@id=script.enum-value.ItemProperty.PicInv/description": {
-          "source_sha256": "a14861a79d378dd986d0c5a1f31cb43d745b23dcd5502f66ca74fa8e5a4f15ee",
-          "translation": "Ресурс спрайта для представления предмета в интерфейсах инвентаря."
         },
         "/symbols/@id=script.enum-value.ItemProperty.PicMap/description": {
           "source_sha256": "ab14f55b75cc41008483bf44e6eb5d60046db1eb89c820cc29227f941f262567",
@@ -3534,21 +3266,9 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
-        "/symbols/@id=script.enum-value.MapProperty.DayColor/description": {
-          "source_sha256": "8c28d7782ce766bae7a87f21602faf98ccc756e3917e876a0278936521dae885",
-          "translation": "Поканальные значения RGB для соответствующих ключевых цветов освещения карты."
-        },
-        "/symbols/@id=script.enum-value.MapProperty.DayColorTime/description": {
-          "source_sha256": "063442b339f136a862ee76aca06b2b9f76af23eef2bdcef6d597bacafc297b48",
-          "translation": "Локальные для карты моменты ключевых цветов освещения в минутах суточного цикла."
-        },
         "/symbols/@id=script.enum-value.MapProperty.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/symbols/@id=script.enum-value.MapProperty.FixedDayTime/description": {
-          "source_sha256": "733a7356ce97118638d8a96d452edf88bb2b23c6af70c8ca437978b1124fee05",
-          "translation": "Локальное для карты значение переопределения времени суток, обычно выраженное в минутах и интерпретируемое игровыми скриптами."
         },
         "/symbols/@id=script.enum-value.MapProperty.GlobalDayColor/description": {
           "source_sha256": "5062b0632e9dfa916cb4a1452f07becc6317345af600ffa19e3857a4faf8a19d",
@@ -3698,10 +3418,6 @@
           "source_sha256": "cf399d10eaaaebb03d8dae127d75f450938757e594fa82fed24628b3df26c21d",
           "translation": "Движение выполняется и ещё не получило конечного результата."
         },
-        "/symbols/@id=script.enum-value.MovingState.NotAlive/description": {
-          "source_sha256": "84efd32bed15e951ba70d916e50295818f9df6900f9b35d5a9641d0e4d869610",
-          "translation": "Движение отклонено, поскольку существо не живо."
-        },
         "/symbols/@id=script.enum-value.MovingState.Stopped/description": {
           "source_sha256": "346115640b4ba416c97b205895ae03a337b23bfd6603624f4899b6c03f85e7c0",
           "translation": "Движение отменено или остановлено до достижения точки назначения."
@@ -3818,10 +3534,6 @@
           "source_sha256": "b0ec3314f249c7bb40c4ff120e1f4a544ce71423f6304f21f83ba606c2078dd9",
           "translation": "Ориентация угла стены, используемая геометрией карты и отрисовкой с учётом углов."
         },
-        "/symbols/@id=script.enum.CritterAction/description": {
-          "source_sha256": "5ec46a9ec656031f82cd07b5375e2e839130bb2b412b4ad6823eedc0db4c4cd0",
-          "translation": "Создаваемые движком уведомления о действиях существа: перемещении предметов, нокауте, смерти, подключении и возрождении. Для некоторых действий действуют встроенные правила локальной или серверной диспетчеризации; проектному коду следует использовать символическое действие."
-        },
         "/symbols/@id=script.enum.CritterActionAnim/description": {
           "source_sha256": "8cfde5e244b2696b7086a404a3620a63d5cdc30eaac3bb80db7f513871d7acf9",
           "translation": "Запрошенная анимация движения или позы существа, передаваемая разрешению анимации модели."
@@ -3834,17 +3546,13 @@
           "source_sha256": "81a12179ba2488b1894c9085ed12434167671e74b7e3b5cb961dd2e81e374e2f",
           "translation": "Независимые параметры воспроизведения, возвращаемые выбором анимации проекта"
         },
-        "/symbols/@id=script.enum.CritterCondition/description": {
-          "source_sha256": "1ec7394f5cd58baffe14798a1d4921ebaf86ec96b100663878d807d3073d410f",
-          "translation": "Высокоуровневое состояние жизни существа."
-        },
         "/symbols/@id=script.enum.CritterFindType/description": {
-          "source_sha256": "a1492db4c1a6e870b93bca5e8e85eaf9038d63f01c08598cfade03ca2d2eb6cd",
-          "translation": "Комбинируемые фильтры выбора существ по состоянию жизни и принадлежности к игрокам или NPC."
+          "source_sha256": "43171435ec6acb007f3429d4aebd7540af70770c57ab08b810b070d0a4c63284",
+          "translation": "Взаимоисключающий фильтр выбора существ по принадлежности игроку или NPC."
         },
         "/symbols/@id=script.enum.CritterItemSlot/description": {
-          "source_sha256": "192428a1f72a7f099d13b56b5adc746988f3f0a49f4d89a42eee7d6edb69aef0",
-          "translation": "Логические назначения предмета существа для переносов в инвентарь, основной экипированный слот и наружу."
+          "source_sha256": "f29f77538670ad1f59d7562d6a188c9a9cf2626f55927041e682710ff4364666",
+          "translation": "Слоты предметов существа: движок называет обычный инвентарь и маркер «снаружи», остальные слоты проекты добавляют через `///@ Enum CritterItemSlot Name = Value` и настраивают параметрами Critter.CritterSlot*."
         },
         "/symbols/@id=script.enum.CritterProperty/description": {
           "source_sha256": "a72cc1c977c93feab51092dee8eecc4399a7f371188f6168437b753e2db16cc2",
@@ -3879,8 +3587,8 @@
           "translation": "Условия участия спрайта карты в вырезе прозрачности вокруг игрока."
         },
         "/symbols/@id=script.enum.EngineInfoMessage/description": {
-          "source_sha256": "65dc6a7b6072f871e20cfdeef69b7525b3ad09805ef868625c1c345a47f28ff4",
-          "translation": "Стабильные идентификаторы текстовых сообщений о соединении, аутентификации, загрузке и состоянии выполнения. Универсальный транспорт информационных сообщений рассматривает их как непрозрачные значения; встраивающие проекты владеют текстом и политикой отправки."
+          "source_sha256": "59bc33807efbb5f12c27b4ca7487581d69d865d0027a347a69338e99eeaba9ba",
+          "translation": "Непрозрачные идентификаторы информационных сообщений: сам движок отправляет только NetLoginScriptFail, проекты добавляют свои значения через `///@ Enum EngineInfoMessage Name = Value` и владеют их текстом."
         },
         "/symbols/@id=script.enum.EventPriority/description": {
           "source_sha256": "0ea8b1deff184f17d65f230d9661e248dc584a076c40d1132e7110e1ca421528",
@@ -4070,10 +3778,6 @@
           "source_sha256": "eb206e10459e5b4ce193d055d4f3566a9b6b778cf3496ce3828759a5e763e6d5",
           "translation": "Выполняется при неудаче попытки сетевого соединения."
         },
-        "/symbols/@id=script.event.client.Game.OnCritterAction/description": {
-          "source_sha256": "d667ed9c51ad1942a691b1356fe696c9fba888a4e9f4a36865c5fbbc067289a4",
-          "translation": "Выполняется до применения клиентом действия существа; `localCall` отличает локальную инициацию от доставки сервером."
-        },
         "/symbols/@id=script.event.client.Game.OnCritterAnimationEvent/description": {
           "source_sha256": "d3a5bdc198d2a42e08d4c104d60478b8075ddd4826784f3999f93cfd642160f2",
           "translation": "Выполняется, когда проигрываемый 3D-клип доходит до авторского события; `boneName` — точка события, пустая у события без точки."
@@ -4097,6 +3801,10 @@
         "/symbols/@id=script.event.client.Game.OnCritterIn/description": {
           "source_sha256": "f122fd2875924c2229f32b9cf43b6474694c92c3c46f5e643364781b2215d239",
           "translation": "Выполняется при входе существа в текущий набор видимых сущностей клиента."
+        },
+        "/symbols/@id=script.event.client.Game.OnCritterItemMoved/description": {
+          "source_sha256": "4b73e1c7c0b92440b48d7af00a877ee0218be31a512e1de166eb39a90e421610",
+          "translation": "Выполняется после перемещения предмета существа между слотами, где `Outside` означает локальное выбрасывание; предмет равен null, если этот клиент его не видит, а `localCall` отмечает локальное предсказание."
         },
         "/symbols/@id=script.event.client.Game.OnCritterOut/description": {
           "source_sha256": "6550f576318684ad05051af4e6711916659ebf34047fbef1ad0283f561171d2b",
@@ -4163,8 +3871,8 @@
           "translation": "Выполняется один раз за клиентский кадр после сети, ввода, запланированных callback и временных событий, но до обработки карты."
         },
         "/symbols/@id=script.event.client.Game.OnMapLoad/description": {
-          "source_sha256": "7eedc37af2f59661147b7a5b2156cd753cdafb17d43a1552ab3e290d01c27f86",
-          "translation": "Выполняется после того, как сообщение загрузки локальной или глобальной карты установило новый клиентский контекст карты."
+          "source_sha256": "3489cf10b3ea638e92d3a75ebe1c19f5e0e16ddd535faf41ee808d039fee2f18",
+          "translation": "Выполняется после того, как сообщение загрузки карты или состояния вне карты установило новый клиентский контекст карты."
         },
         "/symbols/@id=script.event.client.Game.OnMapLoaded/description": {
           "source_sha256": "1a0ea810c31c2333d9274a79f0d304717c852a9f0abce1117b894ae928689ab8",
@@ -4326,33 +4034,9 @@
           "source_sha256": "539188d358b2bb0a023031c0546025d463630a27f2ac7eb3a7d727d8bcee620b",
           "translation": "Выполняется при входе другого существа в текущий набор видимости этого существа."
         },
-        "/symbols/@id=script.event.server.Critter.OnCritterAppearedDist1/description": {
-          "source_sha256": "1285b9f37b0bbfa7f16d73218bddb1f7a70ef74e8c70b9fd97d8339fb8795146",
-          "translation": "Срабатывает, когда другой видимое существо входит в дистанционную группу ShowCritterDist1."
-        },
-        "/symbols/@id=script.event.server.Critter.OnCritterAppearedDist2/description": {
-          "source_sha256": "f0d8a6c254ce798a43cea978ef0c2adb28a5e2fac203674bef03b6087744c0da",
-          "translation": "Срабатывает, когда другой видимое существо входит в дистанционную группу ShowCritterDist2."
-        },
-        "/symbols/@id=script.event.server.Critter.OnCritterAppearedDist3/description": {
-          "source_sha256": "9c5290866212f9fe1c67fdd93a36e9666b8e4fa9f1ba9f476acba0eb71104b8e",
-          "translation": "Срабатывает, когда другой видимое существо входит в дистанционную группу ShowCritterDist3."
-        },
         "/symbols/@id=script.event.server.Critter.OnCritterDisappeared/description": {
           "source_sha256": "c0cfd2a4228e072dd685e18384efe9b3d39567943f65d246c751052a210a549b",
           "translation": "Выполняется при выходе другого существа из текущего набора видимости этого существа."
-        },
-        "/symbols/@id=script.event.server.Critter.OnCritterDisappearedDist1/description": {
-          "source_sha256": "442b13c4e9ce0aca9feb6e1cf44476846b71a09f2ec31fddde5b3b8eaf06182c",
-          "translation": "Срабатывает, когда другое существо выходит из дистанционной группы ShowCritterDist1 или перестаёт быть видимым."
-        },
-        "/symbols/@id=script.event.server.Critter.OnCritterDisappearedDist2/description": {
-          "source_sha256": "d1d34a69d56220260ac9d24fae5c52dc516ac7392d8dc7c8fababcf7a8cf1711",
-          "translation": "Срабатывает, когда другое существо выходит из дистанционной группы ShowCritterDist2 или перестаёт быть видимым."
-        },
-        "/symbols/@id=script.event.server.Critter.OnCritterDisappearedDist3/description": {
-          "source_sha256": "15f588137d57ac2c103a2188fea63a95170e26103b5b83fe716a80eb87a679a6",
-          "translation": "Срабатывает, когда другое существо выходит из дистанционной группы ShowCritterDist3 или перестаёт быть видимым."
         },
         "/symbols/@id=script.event.server.Critter.OnCritterVisibilityModeChanged/description": {
           "source_sha256": "0f850a0d2ced9859ab1ea95bfde117f2350064235e74ce93fcf95afd43e5694f",
@@ -4426,14 +4110,6 @@
           "source_sha256": "f10732d1d29ffe37ec6312db11a66417ce54faa025692d23b357d12b447a3336",
           "translation": "Выполняется только для пустой базы данных при создании исходного мира; `StopChain` прерывает инициализацию сервера."
         },
-        "/symbols/@id=script.event.server.Game.OnGlobalMapCritterIn/description": {
-          "source_sha256": "26895edbeffa1853a1b9a270d86eac632b4fb199e32ace7295d5e5e3d75e8cc5",
-          "translation": "Выполняется, когда существо входит в контейнер глобальной карты."
-        },
-        "/symbols/@id=script.event.server.Game.OnGlobalMapCritterOut/description": {
-          "source_sha256": "dd72b95b6b2f28f87f24c0f8a94a268a11628285db4f1bba12517db6ec59b7ec",
-          "translation": "Выполняется, когда существо покидает контейнер глобальной карты."
-        },
         "/symbols/@id=script.event.server.Game.OnInit/description": {
           "source_sha256": "a9acd9fe67981bb699edad3a75f6cfb463351f14a59d02bca282e95e4edcf779",
           "translation": "Выполняется после инициализации модулей скриптов и до создания или восстановления мира; `StopChain` прерывает инициализацию сервера."
@@ -4469,6 +4145,14 @@
         "/symbols/@id=script.event.server.Game.OnMapInit/description": {
           "source_sha256": "a5e2c04bd891cae4571f9cf76060e66769bc0790c14f4f6c4adbb05055b82468",
           "translation": "Однократно выполняется перед собственным скриптом инициализации карты; `firstTime` отличает создание от восстановления."
+        },
+        "/symbols/@id=script.event.server.Game.OnOffMapCritterIn/description": {
+          "source_sha256": "23cb740b82573881f9c74393dba68906d78c63ad0a77b496fd8daa5a1ebfb8e0",
+          "translation": "Выполняется после того, как существо вошло в группу вне карты: при переносе, создании или восстановлении в ней."
+        },
+        "/symbols/@id=script.event.server.Game.OnOffMapCritterOut/description": {
+          "source_sha256": "8ee3fbb4da996bc616a29bfff19187b69bb947185983be577dd481d5fd6404a3",
+          "translation": "Выполняется перед тем, как существо покинет свою группу вне карты."
         },
         "/symbols/@id=script.event.server.Game.OnPlayerCritterSwitched/description": {
           "source_sha256": "cfcca92a5b48d6d5ed72a43f3b4756dca360650711f0ad27ffbdde64429e78a2",
@@ -4542,6 +4226,10 @@
           "source_sha256": "570398191867870fc4792c34b57c2a541395db31a1f969b9a8c4d7ce17108812",
           "translation": "Изменяет локальное направление взгляда существа на карте через обычный клиентский путь представления; выбрасывает исключение для существа вне карты."
         },
+        "/symbols/@id=script.method.client.Critter.FadeUp/description": {
+          "source_sha256": "98bf3918e446c22c6dc8a1956c3bcf82285e8f3c0d3ec8e56d4fccc808df7a47",
+          "translation": "Перезапускает проявление существа на карте от полной прозрачности к его целевому значению альфы; ничего не делает, если существо вне области отображения карты."
+        },
         "/symbols/@id=script.method.client.Critter.GetAlpha/description": {
           "source_sha256": "ef55c9e73e54d8594c4421718374db056587caf7a0cf959da1aa6c1afa39cd71",
           "translation": "Возвращает текущую отображаемую прозрачность спрайта на карте или 255, если существо находится вне представления карты."
@@ -4614,10 +4302,6 @@
           "source_sha256": "748a568786ea2931caf8cca21c4a6387d309ee96456df44cdcf0e514b627cda5",
           "translation": "Записывает экранную позицию текста имени над корректным спрайтом карты и возвращает true либо false при отсутствии корректного спрайта; выбрасывает исключение для существа вне карты."
         },
-        "/symbols/@id=script.method.client.Critter.IsAlive/description": {
-          "source_sha256": "08910a96a6ae93badb46cebe988e61043560d0b5ccd1e74edcc40e5bc8f0c87b",
-          "translation": "Сообщает, является ли реплицированное состояние существа живым."
-        },
         "/symbols/@id=script.method.client.Critter.IsAnimAvailable/description": {
           "source_sha256": "ba539768a4463f5a6e4529d0f5f53a57c80b176589b416dfc57c6031e5694503",
           "translation": "Сообщает, может ли текущее представление на карте разрешить заданную пару анимаций состояния и действия; выбрасывает исключение, если существо не находится на загруженной карте."
@@ -4625,14 +4309,6 @@
         "/symbols/@id=script.method.client.Critter.IsAnimPlaying/description": {
           "source_sha256": "d6bdf6c588afe70dde6594193f6dea360bf3a16eb64979ff1f84b80c837cc1d4",
           "translation": "Сообщает, есть ли у существа на карте активная визуальная анимация; выбрасывает исключение, если существо не находится на загруженной карте."
-        },
-        "/symbols/@id=script.method.client.Critter.IsDead/description": {
-          "source_sha256": "bba717816c28e5febe0eecb1f8eea9026aae5f17166669d47ce874ddfb52c412",
-          "translation": "Сообщает, является ли реплицированное состояние существа мертвым."
-        },
-        "/symbols/@id=script.method.client.Critter.IsKnockout/description": {
-          "source_sha256": "2d5bf6991c59ddc34a20be2a7251ef410c044a0688fb66572634072ecdfc3ea1",
-          "translation": "Сообщает, является ли реплицированное состояние существа нокаутом."
         },
         "/symbols/@id=script.method.client.Critter.IsModel/description": {
           "source_sha256": "1e94dc506edca8e2d1c8763e7853b28637e1f8072686f8c8e84718d7327d2499",
@@ -4663,8 +4339,8 @@
           "translation": "Рисует собственную модель прикреплённого криттера на объявленной кости места модели этого криттера, пока длится прикрепление.\nБросает исключение для криттера вне карты, без 3D-модели, не прикреплённого к этому криттеру, или для необъявленного места"
         },
         "/symbols/@id=script.method.client.Critter.MoveItemLocally/description": {
-          "source_sha256": "ae8f6a405608e2df8ed2d437b3b03c2e77bfb972cfc8bf34671d0f9622bd72ee",
-          "translation": "Применяет локально предсказанные выбрасывание, перемещение между слотами или необязательный обмен слотами и обновляет визуальные эффекты действия и освещения карты; выброшенный предмет сразу покидает инвентарь, получает принадлежность Nowhere и уничтожается на границе следующего кадра, вне скриптовых вызовов; не отправляет авторитетный запрос серверу."
+          "source_sha256": "0d72aee08246a382860b705ed6cf9c3edb343382f9522ed2c40445f57a80163b",
+          "translation": "Применяет локально предсказанные выбрасывание, перемещение между слотами или необязательный обмен слотами, вызывает OnCritterItemMoved для перемещённого предмета и обновляет визуальное представление карты и освещения; выброшенный предмет сразу покидает инвентарь, получает принадлежность Nowhere и уничтожается на границе следующего кадра, вне скриптовых вызовов; не отправляет авторитетный запрос серверу."
         },
         "/symbols/@id=script.method.client.Critter.MoveToDir/description": {
           "source_sha256": "c33b73b10c3265719c046871a30f5c867d7c784903da68697fa9bcd2c667326a",
@@ -4946,10 +4622,6 @@
           "source_sha256": "a2b2ab184fdc44647dd58154cf2b0994a8cee2a6aae4fc5b0d41648ff669dd72",
           "translation": "Рисует кешированный экземпляр 3D-существа, используя слои и необязательные значения позиции x, y, вращений, масштаба, скорости, нормализованного времени и границ отсечения; без поддержки 3D выбрасывает исключение."
         },
-        "/symbols/@id=script.method.client.Game.DrawMiniMap/description": {
-          "source_sha256": "bae9a4450cc43ec228d31d2dbc6ce6034fb5a656e1db752c4b0e2ff2ab25ee0d",
-          "translation": "Подготавливает или обновляет мини-карту текущей локальной карты для заданных масштаба и прямоугольника, затем рисует её линейные примитивы."
-        },
         "/symbols/@id=script.method.client.Game.DrawPrimitive/description": {
           "source_sha256": "22c504aa02e04180717d503825f6e337b165544ffab105660d7ad23f1c657d70",
           "translation": "Во время RenderIface рисует точки примитива, декодированные из полных троек x, y и упакованного цвета; пустые данные игнорируются, а неполные значения в конце отбрасываются."
@@ -5039,20 +4711,20 @@
           "translation": "Возвращает гексовое расстояние от гекса карты до ближайшего гекса следа предмета на карте и записывает гексы контакта; бросает исключение, если предмет вне карты или гекс вне карты."
         },
         "/symbols/@id=script.method.client.Game.GetCritter/description": {
-          "source_sha256": "1a6aa287063455aeca748d0b3d271017216625c0db70dcc0ea3d1eae98d8518e",
-          "translation": "Ищет существо по идентификатору на текущей локальной карте либо среди существ глобальной карты, когда локальная карта не загружена; для нуля, отсутствующей или уничтожаемой записи локальной карты возвращает null."
+          "source_sha256": "d4c55217e4cfb1b65adfdcd1dbb8ed3b0be9959a22afca0fd1a6adbf086c7534",
+          "translation": "Ищет существо по идентификатору на текущей локальной карте либо среди существ группы вне карты, когда локальная карта не загружена; для нуля, отсутствующей или уничтожаемой записи локальной карты возвращает null."
         },
         "/symbols/@id=script.method.client.Game.GetCritters%2381d4328569cd9426/description": {
-          "source_sha256": "c4c9bc59731d7fd62995e0dce4bb6dec78d9201ce0e7194f6cf2a370f195cd6c",
-          "translation": "Возвращает существ текущей локальной или глобальной карты, удовлетворяющих заданному фильтру CritterFindType."
+          "source_sha256": "b4f55431c4a3cd8fad183cb32cf604ee3ae82a54efd5759e907ed88acaeeb2e5",
+          "translation": "Возвращает существ текущей локальной карты или группы вне карты, удовлетворяющих заданному фильтру CritterFindType."
         },
         "/symbols/@id=script.method.client.Game.GetCritters%23addc705539406d44/description": {
-          "source_sha256": "f422e60079c7243b2c5c08d4a4d44a56a656b6819edadb59c13cb6598bd36eef",
-          "translation": "Возвращает существ текущей локальной или глобальной карты, совпадающих с необязательным идентификатором прототипа и заданным фильтром CritterFindType; пустой идентификатор соответствует любому прототипу."
+          "source_sha256": "b86695fcdf311d4140292a0dae9ca625135ca2b37d2c08e0c297051257735631",
+          "translation": "Возвращает существ текущей локальной карты или группы вне карты, совпадающих с необязательным идентификатором прототипа и заданным фильтром CritterFindType; пустой идентификатор соответствует любому прототипу."
         },
         "/symbols/@id=script.method.client.Game.GetCritters%23e79de6b56cb9f3b3/description": {
-          "source_sha256": "6f4de0bf62d76e7b3677582af21a01a1f3afdfdee7b8d2cc485ebc9a6f0c9cba",
-          "translation": "Возвращает существ текущей локальной или глобальной карты, чей идентификатор прототипа совпадает с переданным прототипом и которые удовлетворяют заданному фильтру CritterFindType."
+          "source_sha256": "ce78a0f5bed371cc23d50966a370bbab0c08b007419fc2dd678e2c531b23fa8a",
+          "translation": "Возвращает существ текущей локальной карты или группы вне карты, чей идентификатор прототипа совпадает с переданным прототипом и которые удовлетворяют заданному фильтру CritterFindType."
         },
         "/symbols/@id=script.method.client.Game.GetDisplayModes/description": {
           "source_sha256": "cb53c66a9189868ed1a767ff537ab67bc8b356805b516172e2938c78f4d95239",
@@ -5103,8 +4775,8 @@
           "translation": "Возвращает снимок состояния геймпада из активного backend ввода."
         },
         "/symbols/@id=script.method.client.Game.GetItem/description": {
-          "source_sha256": "c4521c5c0daa05fe655b7a73638e7c84548af7e95ae0befa714076dbd516dc21",
-          "translation": "Находит живой предмет по ненулевому id: сначала в выбранном инвентаре, затем среди видимых предметов карты или глобальной карты и в инвентарях существ; возвращает null, если предмет отсутствует или уничтожен."
+          "source_sha256": "18eac90181bab6d1137f893c038747b3d473f1d219fd88da2c8f23f39e0fec59",
+          "translation": "Находит живой предмет по ненулевому id: сначала в выбранном инвентаре, затем среди видимых предметов на карте или вне карты и в инвентарях существ; возвращает null, если предмет отсутствует или уничтожен."
         },
         "/symbols/@id=script.method.client.Game.GetMusicVolume/description": {
           "source_sha256": "d063922abfe23cf36236c1079f8c15956a85bc5b5b45d3d7bd5cbb9e4fd166e3",
@@ -5623,8 +5295,8 @@
           "translation": "Возвращает существо с заданным идентификатором времени выполнения или null для нулевого либо неизвестного идентификатора."
         },
         "/symbols/@id=script.method.client.Map.GetCritterAtScreenPos/description": {
-          "source_sha256": "5092034c833efceb6de610a3f2191da75684db88da36f0363346181d8b724ed1",
-          "translation": "Возвращает существо, точно попавшее под экранную позицию по пикселям, и при необходимости повторяет поиск с расширенным диапазоном, если точный поиск ничего не нашел."
+          "source_sha256": "59d9998292e4c869c70b0f42f43b1ef255e0bf246ed5a770bff1f03589d63e2c",
+          "translation": "Возвращает существо, точно попавшее под экранную позицию по пикселям, и, если точный поиск ничего не нашёл, при необходимости повторяет поиск с расширенным диапазоном, пропуская выбранное существо."
         },
         "/symbols/@id=script.method.client.Map.GetCritterInRadius/description": {
           "source_sha256": "7ea2c8b7731fe1210e2933cc739692e1621f71346c703e27dec1e939a7d5c93e",
@@ -5645,6 +5317,10 @@
         "/symbols/@id=script.method.client.Map.GetCritters%23e79de6b56cb9f3b3/description": {
           "source_sha256": "387d0e89ca4e661239b4b22380848e68bad3ae30668337f38abaf791a85e7948",
           "translation": "Возвращает всех существ карты, у которых прототип и состояние типа поиска соответствуют заданным фильтрам."
+        },
+        "/symbols/@id=script.method.client.Map.GetCrittersAtScreenPos/description": {
+          "source_sha256": "ca6e6b108b550fbcc406f1bc0b02413d940564087918d62b2a9505f3dcd04836",
+          "translation": "Возвращает всех видимых существ, чей прямоугольник отображения, расширенный на extraRange, содержит экранную позицию, начиная с верхнего и включая выбранное существо."
         },
         "/symbols/@id=script.method.client.Map.GetCrittersInPath/description": {
           "source_sha256": "c445b0750c579a57f3e24d5e1afc31c9e046fc109deceb9238db9fc53e0d3ad2",
@@ -7438,10 +7114,6 @@
           "source_sha256": "074b7247d3dcc9f471c83f025ec21ce0cb83043ff884297f8b3a7841c0bbcc8e",
           "translation": "Выгружает заданное представление карты из Mapper."
         },
-        "/symbols/@id=script.method.server.Critter.Action/description": {
-          "source_sha256": "28c2119b497e198b52f9d186d79d233e4271229846fda19533e1b659f2855399",
-          "translation": "Отправляет и рассылает действие существа с необязательным контекстным предметом"
-        },
         "/symbols/@id=script.method.server.Critter.AddItem%236029176d1f44719d/description": {
           "source_sha256": "537ff28809d0a802ab188a5e400b4cd2f0add58827549392cddc97170602cac0",
           "translation": "Создаёт предмет инвентаря по дескриптору прототипа и присоединяет его к существу"
@@ -7461,10 +7133,6 @@
         "/symbols/@id=script.method.server.Critter.ChangeMovingSpeed/description": {
           "source_sha256": "4f7cac090c0b27fd39d4e99b5dfccadd3223b7102f280d04b99a0462ed4a562a",
           "translation": "Меняет скорость движения существа в пределах диапазона uint16_t"
-        },
-        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
-          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
-          "translation": "Снимает резерв назначения движения этого существа"
         },
         "/symbols/@id=script.method.server.Critter.DetachAllCritters/description": {
           "source_sha256": "33b48e5c4ba65ca590bea5fd743acfab23f009284e1ef3b8a647990de1fd5145",
@@ -7489,10 +7157,6 @@
         "/symbols/@id=script.method.server.Critter.GetCritters/description": {
           "source_sha256": "565910c5596658a86c90339dce5149fc3f96463054e570f093a3fed25a281f97",
           "translation": "Возвращает видимых существу существ, сортируя их по расстоянию, когда он на карте"
-        },
-        "/symbols/@id=script.method.server.Critter.GetGlobalMapCritterIds/description": {
-          "source_sha256": "333c5cd22e33c0e4dd26218217db5eb31f735c2caff6938c94e19d881b20c5ff",
-          "translation": "Возвращает идентификаторы группы существа на глобальной карте и записывает ревизию её состава"
         },
         "/symbols/@id=script.method.server.Critter.GetItem%2320907df3571a66a9/description": {
           "source_sha256": "ae3ba13312e5168b6b8ddcc328a7378c39286c89fc6ec6f8de7bdb4d78deef9d",
@@ -7546,6 +7210,10 @@
           "source_sha256": "c990fc45c7f73f77f67bad76195420dadaf1ba8fbc490fffc24bb724572068de",
           "translation": "Возвращает текущее состояние движения существа"
         },
+        "/symbols/@id=script.method.server.Critter.GetOffMapGroupIds/description": {
+          "source_sha256": "d8ea26a84c7328c559dd3ab9f680ad441be1fb041fcc851492c5a24425d16949",
+          "translation": "Возвращает идентификаторы группы вне карты этого существа и записывает ревизию её состава"
+        },
         "/symbols/@id=script.method.server.Critter.GetPlayer/description": {
           "source_sha256": "5df7e4196b2cc74b07cd25ec88b2a952d5d13145aca758e16771f03d89fb7dfd",
           "translation": "Возвращает игрока, управляющего существом, если он привязан"
@@ -7557,18 +7225,6 @@
         "/symbols/@id=script.method.server.Critter.GetVisibilityMode/description": {
           "source_sha256": "7646d9e6af32169a5bc00fb8654280a6306b574ffab76fc36db4b86a90daf746",
           "translation": "Возвращает режим видимости существа для существа; для себя — Full"
-        },
-        "/symbols/@id=script.method.server.Critter.IsAlive/description": {
-          "source_sha256": "e50a2e124028948320c28883b1682eb54a1952a669203fa0082a5097271165b6",
-          "translation": "Возвращает, живо ли существо"
-        },
-        "/symbols/@id=script.method.server.Critter.IsDead/description": {
-          "source_sha256": "7e290748810a68f49977b1fb5f3effcdbded84b457b5eec2fa06b01a8af4118f",
-          "translation": "Возвращает, мёртво ли существо"
-        },
-        "/symbols/@id=script.method.server.Critter.IsKnockout/description": {
-          "source_sha256": "d90507fe77afb7be0190c7f2af1506cd630c6cb5ec5b1b12d980fc0b0790991f",
-          "translation": "Возвращает, находится ли существо в нокауте"
         },
         "/symbols/@id=script.method.server.Critter.IsMoving/description": {
           "source_sha256": "f60e793e811afa5fb223bad48d7376b9cd7cab5c6378474eed994d16c7eecb0f",
@@ -7618,21 +7274,13 @@
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
         },
-        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
-          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
-          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
-        },
-        "/symbols/@id=script.method.server.Critter.SendGlobalMapGroupInfo/description": {
-          "source_sha256": "913390fd72efc06a17cb70f90576fe907f6c7a5dfe18bcb00865d27e1a7d8689",
-          "translation": "Отправляет игроку остальных членов глобальной группы существа после проверки каждого члена"
-        },
         "/symbols/@id=script.method.server.Critter.SendItems/description": {
           "source_sha256": "df300c604ca97542f08b8709f4a9fc03c7783250a8c90affb13b38541fa51fed",
           "translation": "Отправляет перечисленные ненулевые предметы игроку существа с флагами владения и внутренних сущностей"
         },
-        "/symbols/@id=script.method.server.Critter.SetCondition/description": {
-          "source_sha256": "d1188956195fa413c3f68490b530fc4163fcf558af75023d230c0e243de6cc38",
-          "translation": "Меняет состояние существа, обновляет его поле на карте и рассылает соответствующее действие"
+        "/symbols/@id=script.method.server.Critter.SendOffMapGroupInfo/description": {
+          "source_sha256": "441b7525ef6785a3b955b730cb3ac8dd536ca712e829a5d50d17bcd99152bf75",
+          "translation": "Отправляет игроку этого существа остальных участников его группы вне карты, предварительно проверив каждого участника"
         },
         "/symbols/@id=script.method.server.Critter.SetDir/description": {
           "source_sha256": "2655fbfd7e80e23ac99106698447817e987a64ff75fecd8bda26c555b37b1080",
@@ -7650,17 +7298,13 @@
           "source_sha256": "31d22df885506e6861aa874c89689c3fd455cf032614d4e4de00657f6b65dc6d",
           "translation": "Останавливает текущее движение существа"
         },
-        "/symbols/@id=script.method.server.Critter.TransferToGlobal/description": {
-          "source_sha256": "06dc2a2da73247eb6f1b9abadd2ffb835c9393ead4d5cf718e969c9698805679",
-          "translation": "Переносит существо с текущей карты на глобальную карту"
+        "/symbols/@id=script.method.server.Critter.TransferOffMap/description": {
+          "source_sha256": "f5b650183c9d16344a4abafb55c71aba79311ac384f4fb0ce06f3b88a4f2c76e",
+          "translation": "Переносит это существо с текущей карты в новую группу вне карты"
         },
-        "/symbols/@id=script.method.server.Critter.TransferToGlobalGroup/description": {
-          "source_sha256": "9c54f486bf8591596a382829eec0d6fb4ceff3be5b290444cd646a3f0dec90b1",
-          "translation": "Присоединяет существо к группе глобального существа, снимая его с карты при необходимости"
-        },
-        "/symbols/@id=script.method.server.Critter.TransferToGlobalWithGroup/description": {
-          "source_sha256": "fa8632f34de9c7d5bcdef0370285bd7e42b23443fadadefe3a799075d90ed774",
-          "translation": "Переносит существо на глобальную карту, затем переносит каждого живого ненулевого члена группы"
+        "/symbols/@id=script.method.server.Critter.TransferOffMapWithGroup/description": {
+          "source_sha256": "3951c3a63f6f9cce3332d82c995905fb0c4e271307ad285bcaf6c4e9df62c9cb",
+          "translation": "Переносит это существо за пределы карты в новую группу, затем переносит в неё каждого не уничтоженного и не равного null участника группы"
         },
         "/symbols/@id=script.method.server.Critter.TransferToHex%238438d509ef6a8651/description": {
           "source_sha256": "a3190997175aca821ab198f77fe18d63523d322ee018fbe7bbd4b72e7a0aacdf",
@@ -7677,6 +7321,10 @@
         "/symbols/@id=script.method.server.Critter.TransferToMap%23dc3840f5d203dd4b/description": {
           "source_sha256": "de72385516e35cf6449c3401e8b030bd069d0d876777f59f239a836650000565",
           "translation": "Переносит существо с заданным направлением точно на указанный гекс или с поиском места в радиусе двух; для другой карты нужна покрытая location этой карты"
+        },
+        "/symbols/@id=script.method.server.Critter.TransferToOffMapGroup/description": {
+          "source_sha256": "70da1da22db5b307d78298360316166f2732633fc50e97c9d7ba12d32b37516b",
+          "translation": "Присоединяет это существо к группе существа вне карты, перенося его за пределы карты, если оно на карте"
         },
         "/symbols/@id=script.method.server.Entity.CountTimeEvent%233032339c32e34b9d/description": {
           "source_sha256": "36910d9839d87fcdaa10e9623987703ddf9a3c52ac46548574025a51e8e6edb3",
@@ -8418,6 +8066,10 @@
           "source_sha256": "f1365f4713d1a9e3aad716c1f36e75e8aa70dbe18c046097e91ebc1b388543aa",
           "translation": "Определяет содержащую карту и записывает гекс предмета на карте через выходной аргумент"
         },
+        "/symbols/@id=script.method.server.Item.IsPublic/description": {
+          "source_sha256": "33252b37c0cb3f363af0dbfe4483ecf5b5331e6c2a36ebdf42a25ecdf0bbe8d2",
+          "translation": "Сообщает, получают ли этот предмет игроки, которые видят его владельца или гекс: предмет не скрыт и находится на гексе карты или в слоте существа, передающем публичные данные"
+        },
         "/symbols/@id=script.method.server.Item.RefreshVisibility/description": {
           "source_sha256": "31928ee11627a43d43b59f6506d7c4909829ceee71de9cac1f6e371aa5220f01",
           "translation": "Обновляет кэши видимости и блокировки карты для предмета, принадлежащего гексу карты"
@@ -8547,8 +8199,8 @@
           "translation": "Возвращает первого существа, соответствующего целочисленному свойству и типу поиска"
         },
         "/symbols/@id=script.method.server.Map.GetCritterOnHex/description": {
-          "source_sha256": "c110cdde7259d83e178ec1afd6329df1eb7aaf5077e105dd3627337735b16c1a",
-          "translation": "Возвращает живого существа на допустимом гексе или мёртвого, если живого нет"
+          "source_sha256": "f968b58934aafef16f8b76620d9ea2f33620df1d5d22ae7efb395c1edcc4b1f5",
+          "translation": "Возвращает первое существо на допустимом гексе, подходящее под тип поиска, или null, если такого на гексе нет"
         },
         "/symbols/@id=script.method.server.Map.GetCritters%2381d4328569cd9426/description": {
           "source_sha256": "3bc1c02ad8f16e5aada7991f26fcca446346e6fcb50fd4efe82bfb3c0edbefbf",
@@ -8766,10 +8418,6 @@
           "source_sha256": "c598dbd887792fe3ee2bd0b4579b087e78048c26ea59e55bdfb7f07a4d5217e2",
           "translation": "Проверяет, свободны ли для перемещения гекс и область заданного радиуса вокруг него"
         },
-        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
-          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
-          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
-        },
         "/symbols/@id=script.method.server.Map.IsOutsideArea/description": {
           "source_sha256": "f4921eec8d478d08784c2d2e5f09c0505877f063dc64a42d9d2267496422625e",
           "translation": "Возвращает, находится ли допустимый гекс карты вне крытой области"
@@ -8890,10 +8538,6 @@
           "source_sha256": "7322c3094e8eed388df1fba240578d7855801138f86b0c715e6941ef08babbe4",
           "translation": "Идентификатор ведущего прикрепления; равен нулю, если существо не прикреплено."
         },
-        "/symbols/@id=script.property.Critter.Condition/description": {
-          "source_sha256": "0c76e058d9ee2f78551b3c7d5d7e3855af35bd1f9edd0fe0967fb64c4e2e04e4",
-          "translation": "Текущее состояние жизни для фильтров и игровых запросов проекта"
-        },
         "/symbols/@id=script.property.Critter.ControlledByPlayer/description": {
           "source_sha256": "6fe4912752db582cec69d3de354ada545935ac26ed477846853ab955c2b5c3c0",
           "translation": "Классифицирует существо как управляемое игроком независимо от его текущего сетевого состояния."
@@ -8911,8 +8555,8 @@
           "translation": "Текущее направление взгляда на сетке карты."
         },
         "/symbols/@id=script.property.Critter.DrawFlatten/description": {
-          "source_sha256": "f8b72625b6a7eaaa7edd97f77b5160dddf9630186508fe15399a3634127958fd",
-          "translation": "Выбирает плоскую отрисовку персонажа независимо от состояния жизни"
+          "source_sha256": "517961300b3ffac3f9bc6c8d9654f767eb8d806e5ed528733cda2facdb4f8c67",
+          "translation": "Выбирает плоскую отрисовку персонажа"
         },
         "/symbols/@id=script.property.Critter.Elevation/description": {
           "source_sha256": "0d356e2b8b3c58596328c573c25bb438a96615db22c714bd5c0e23932af67cba",
@@ -8921,10 +8565,6 @@
         "/symbols/@id=script.property.Critter.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/symbols/@id=script.property.Critter.GlobalMapTripId/description": {
-          "source_sha256": "150133a813a0a180910efe456a696c997b1e7e0f9e443affb685091d90f2b678",
-          "translation": "Назначенный сервером идентификатор, общий для участников одной текущей поездки по глобальной карте."
         },
         "/symbols/@id=script.property.Critter.Hex/description": {
           "source_sha256": "4673dc90632e2343fafd7d22411b309cb8670c1153963561fbbbf3bf76c08227",
@@ -8951,8 +8591,8 @@
           "translation": "Показывает, что это существо является локально выбранным на текущем клиенте."
         },
         "/symbols/@id=script.property.Critter.IsPlayerOffline/description": {
-          "source_sha256": "f153b3cf89aebef940af174bddc8a7f977265dfc401cd362959b2fc3a9246e71",
-          "translation": "Клиентское состояние соединения, сообщённое для управляемого игроком существа."
+          "source_sha256": "8d662404c735959fb0fce8f617e98ca2bd4a39c42fd87cbc2d0566efe99be296",
+          "translation": "Устанавливается сервером, пока к управляемому игроком существу не подключён игрок."
         },
         "/symbols/@id=script.property.Critter.ItemIds/description": {
           "source_sha256": "b36a3cf283ea2690381cf7a72659b34381f660c9436d905a97d00694169ed90d",
@@ -8983,8 +8623,8 @@
           "translation": "Максимальная дистанция обзора карты в гексах для серверной обработки видимости."
         },
         "/symbols/@id=script.property.Critter.MapId/description": {
-          "source_sha256": "59c6b611b4325b1c6c16dc0993104036c13ddaf388c8b2c22a948c745f285633",
-          "translation": "Идентификатор карты, содержащей существа; равен нулю, пока существо находится на глобальной карте."
+          "source_sha256": "a99141bd4f3383883fdf8625bef8706d17ef5ece82534f1299b077f569ae776c",
+          "translation": "Идентификатор карты, на которой сейчас находится существо; равен нулю, пока существо вне карты, в группе вне карты."
         },
         "/symbols/@id=script.property.Critter.ModelLayers/description": {
           "source_sha256": "1d2a56becb527cfd62f862977b11e16a1c119a556c7eec6702746d191b605974",
@@ -9007,24 +8647,12 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/symbols/@id=script.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "655cd31f9cb92c521af08cb86fa25268eec72aca4d0e0fdd0158382a9ce8d250",
-          "translation": "Задаёт штраф обхода персонажа при поиске пути независимо от состояния жизни"
+          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути"
         },
         "/symbols/@id=script.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
           "translation": "Масштаб 3D-модели в тысячных долях; ноль выбирает стандартный масштаб 1000."
-        },
-        "/symbols/@id=script.property.Critter.ShowCritterDist1/description": {
-          "source_sha256": "f0fa76d680d51b3ca727d663ae6456c87525ae6da02daf967bce05532f3388b4",
-          "translation": "Необязательная первая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/symbols/@id=script.property.Critter.ShowCritterDist2/description": {
-          "source_sha256": "b12e13e50471425a135e4e9f12be606edc4fcf3ae917ba5a6ff5d8d2573b7548",
-          "translation": "Необязательная вторая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/symbols/@id=script.property.Critter.ShowCritterDist3/description": {
-          "source_sha256": "3c063f897d07ccd7dc2d66e41a791e0e37c5d6793fa356076deaaade0b0adcfe",
-          "translation": "Необязательная третья дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
         },
         "/symbols/@id=script.property.Critter.VisibilityMode/description": {
           "source_sha256": "ba9e8d77f08fbaee8cd10f84866c21c5d60edd7a4f0c31ff9af07d0fe57c77fa",
@@ -9058,10 +8686,6 @@
           "source_sha256": "af7bcd808b483f6ba7ba99c5cb433354ca787d0805e517296552e9d66a7b18f1",
           "translation": "Число кадров, измеренное за последний завершённый секундный интервал."
         },
-        "/symbols/@id=script.property.Game.GlobalDayTime/description": {
-          "source_sha256": "48b727c407fd07178ba3edb0eb1b8cb786cd993ac01eacc11393f49db28fbb7a",
-          "translation": "Текущая позиция глобального цикла освещения суток в минутах, управляемая игровыми скриптами."
-        },
         "/symbols/@id=script.property.Game.HistoryRecordsId/description": {
           "source_sha256": "04fcda552bf4bc32e4565732e5d7f56670f4592df70a4d7217559518c448d04e",
           "translation": "Сохраняемая верхняя граница, используемая при выделении идентификаторов серверных записей истории."
@@ -9069,10 +8693,6 @@
         "/symbols/@id=script.property.Game.LastEntityId/description": {
           "source_sha256": "33c99a5565bd0372c65279444d594e7009d4d7c0b5c56975b92e55d9ef098157",
           "translation": "Сохраняемая верхняя граница, используемая при выделении постоянных идентификаторов сущностей."
-        },
-        "/symbols/@id=script.property.Game.LastGlobalMapTripId/description": {
-          "source_sha256": "f4713b13d34c539e17b09f7c87720671fa595feb006f13739d920c4bfed419e2",
-          "translation": "Последний назначенный сервером идентификатор путешествия по глобальной карте."
         },
         "/symbols/@id=script.property.Game.SynchronizedTime/description": {
           "source_sha256": "b3b19825ecbf47932380edbc656ddb32ec464f78f78095ebbce4d777410e3dd9",
@@ -9250,10 +8870,6 @@
           "source_sha256": "47c83de8812ede09ff101593fe047c00fe7fe8ad0df398ad0825d74c6e938d8c",
           "translation": "Разрешает перемещение через все гексы, занятые предметом."
         },
-        "/symbols/@id=script.property.Item.NoHighlight/description": {
-          "source_sha256": "3913f9b16e667e72c3057841165a1c035be5191e2d72d60203a709d27322eb80",
-          "translation": "Запрещает клиенту применять обычное визуальное выделение предмета."
-        },
         "/symbols/@id=script.property.Item.NoLightInfluence/description": {
           "source_sha256": "a0eac1c042bcb0ffd45a7ce06e9181e22ccf36207156193ed9c52f5ce387d08b",
           "translation": "Не позволяет окружающему освещению карты тонировать спрайт предмета."
@@ -9265,10 +8881,6 @@
         "/symbols/@id=script.property.Item.Ownership/description": {
           "source_sha256": "7f18b6727e88f6a9f2dd9e4ac8fa9f2954debee9351d8c1d9cda9660afc20d7f",
           "translation": "Текущая категория размещения: гекс карты, инвентарь существа, контейнер-предмет или отсутствие размещения."
-        },
-        "/symbols/@id=script.property.Item.PicInv/description": {
-          "source_sha256": "a14861a79d378dd986d0c5a1f31cb43d745b23dcd5502f66ca74fa8e5a4f15ee",
-          "translation": "Ресурс спрайта для представления предмета в интерфейсах инвентаря."
         },
         "/symbols/@id=script.property.Item.PicMap/description": {
           "source_sha256": "ab14f55b75cc41008483bf44e6eb5d60046db1eb89c820cc29227f941f262567",
@@ -9330,21 +8942,9 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
-        "/symbols/@id=script.property.Map.DayColor/description": {
-          "source_sha256": "8c28d7782ce766bae7a87f21602faf98ccc756e3917e876a0278936521dae885",
-          "translation": "Поканальные значения RGB для соответствующих ключевых цветов освещения карты."
-        },
-        "/symbols/@id=script.property.Map.DayColorTime/description": {
-          "source_sha256": "063442b339f136a862ee76aca06b2b9f76af23eef2bdcef6d597bacafc297b48",
-          "translation": "Локальные для карты моменты ключевых цветов освещения в минутах суточного цикла."
-        },
         "/symbols/@id=script.property.Map.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/symbols/@id=script.property.Map.FixedDayTime/description": {
-          "source_sha256": "733a7356ce97118638d8a96d452edf88bb2b23c6af70c8ca437978b1124fee05",
-          "translation": "Локальное для карты значение переопределения времени суток, обычно выраженное в минутах и интерпретируемое игровыми скриптами."
         },
         "/symbols/@id=script.property.Map.GlobalDayColor/description": {
           "source_sha256": "5062b0632e9dfa916cb4a1452f07becc6317345af600ffa19e3857a4faf8a19d",
@@ -11369,6 +10969,18 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
+        },
+        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
+          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
+          "translation": "Снимает резерв назначения движения этого существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
+          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
+          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
+        },
+        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
+          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
+          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
         }
       }
     },
@@ -16689,10 +16301,6 @@
           "source_sha256": "ea8b82a5c42a33f042e3f6c8d0f750226bf9e0ac8268e8e8ac9ab02cc1d99dff",
           "translation": "temporary"
         },
-        "/properties/@id=map-format.property.Critter.Condition/description": {
-          "source_sha256": "0c76e058d9ee2f78551b3c7d5d7e3855af35bd1f9edd0fe0967fb64c4e2e04e4",
-          "translation": "Текущее состояние жизни для фильтров и игровых запросов проекта"
-        },
         "/properties/@id=map-format.property.Critter.ControlledByPlayer/description": {
           "source_sha256": "6fe4912752db582cec69d3de354ada545935ac26ed477846853ab955c2b5c3c0",
           "translation": "Классифицирует существо как управляемое игроком независимо от его текущего сетевого состояния."
@@ -16715,8 +16323,8 @@
           "translation": "Текущее направление взгляда на сетке карты."
         },
         "/properties/@id=map-format.property.Critter.DrawFlatten/description": {
-          "source_sha256": "f8b72625b6a7eaaa7edd97f77b5160dddf9630186508fe15399a3634127958fd",
-          "translation": "Выбирает плоскую отрисовку персонажа независимо от состояния жизни"
+          "source_sha256": "517961300b3ffac3f9bc6c8d9654f767eb8d806e5ed528733cda2facdb4f8c67",
+          "translation": "Выбирает плоскую отрисовку персонажа"
         },
         "/properties/@id=map-format.property.Critter.Elevation/description": {
           "source_sha256": "0d356e2b8b3c58596328c573c25bb438a96615db22c714bd5c0e23932af67cba",
@@ -16725,15 +16333,6 @@
         "/properties/@id=map-format.property.Critter.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/properties/@id=map-format.property.Critter.GlobalMapTripId/description": {
-          "source_sha256": "150133a813a0a180910efe456a696c997b1e7e0f9e443affb685091d90f2b678",
-          "translation": "Назначенный сервером идентификатор, общий для участников одной текущей поездки по глобальной карте."
-        },
-        "/properties/@id=map-format.property.Critter.GlobalMapTripId/excluded_reason": {
-          "preserve_source": true,
-          "source_sha256": "ea8b82a5c42a33f042e3f6c8d0f750226bf9e0ac8268e8e8ac9ab02cc1d99dff",
-          "translation": "temporary"
         },
         "/properties/@id=map-format.property.Critter.Hex/description": {
           "source_sha256": "4673dc90632e2343fafd7d22411b309cb8670c1153963561fbbbf3bf76c08227",
@@ -16770,8 +16369,8 @@
           "translation": "temporary"
         },
         "/properties/@id=map-format.property.Critter.IsPlayerOffline/description": {
-          "source_sha256": "f153b3cf89aebef940af174bddc8a7f977265dfc401cd362959b2fc3a9246e71",
-          "translation": "Клиентское состояние соединения, сообщённое для управляемого игроком существа."
+          "source_sha256": "8d662404c735959fb0fce8f617e98ca2bd4a39c42fd87cbc2d0566efe99be296",
+          "translation": "Устанавливается сервером, пока к управляемому игроком существу не подключён игрок."
         },
         "/properties/@id=map-format.property.Critter.IsPlayerOffline/excluded_reason": {
           "preserve_source": true,
@@ -16832,8 +16431,8 @@
           "translation": "Максимальная дистанция обзора карты в гексах для серверной обработки видимости."
         },
         "/properties/@id=map-format.property.Critter.MapId/description": {
-          "source_sha256": "59c6b611b4325b1c6c16dc0993104036c13ddaf388c8b2c22a948c745f285633",
-          "translation": "Идентификатор карты, содержащей существа; равен нулю, пока существо находится на глобальной карте."
+          "source_sha256": "a99141bd4f3383883fdf8625bef8706d17ef5ece82534f1299b077f569ae776c",
+          "translation": "Идентификатор карты, на которой сейчас находится существо; равен нулю, пока существо вне карты, в группе вне карты."
         },
         "/properties/@id=map-format.property.Critter.ModelLayers/description": {
           "source_sha256": "1d2a56becb527cfd62f862977b11e16a1c119a556c7eec6702746d191b605974",
@@ -16866,24 +16465,12 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/properties/@id=map-format.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "655cd31f9cb92c521af08cb86fa25268eec72aca4d0e0fdd0158382a9ce8d250",
-          "translation": "Задаёт штраф обхода персонажа при поиске пути независимо от состояния жизни"
+          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути"
         },
         "/properties/@id=map-format.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
           "translation": "Масштаб 3D-модели в тысячных долях; ноль выбирает стандартный масштаб 1000."
-        },
-        "/properties/@id=map-format.property.Critter.ShowCritterDist1/description": {
-          "source_sha256": "f0fa76d680d51b3ca727d663ae6456c87525ae6da02daf967bce05532f3388b4",
-          "translation": "Необязательная первая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/properties/@id=map-format.property.Critter.ShowCritterDist2/description": {
-          "source_sha256": "b12e13e50471425a135e4e9f12be606edc4fcf3ae917ba5a6ff5d8d2573b7548",
-          "translation": "Необязательная вторая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/properties/@id=map-format.property.Critter.ShowCritterDist3/description": {
-          "source_sha256": "3c063f897d07ccd7dc2d66e41a791e0e37c5d6793fa356076deaaade0b0adcfe",
-          "translation": "Необязательная третья дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
         },
         "/properties/@id=map-format.property.Critter.VisibilityMode/description": {
           "source_sha256": "ba9e8d77f08fbaee8cd10f84866c21c5d60edd7a4f0c31ff9af07d0fe57c77fa",
@@ -17058,10 +16645,6 @@
           "source_sha256": "47c83de8812ede09ff101593fe047c00fe7fe8ad0df398ad0825d74c6e938d8c",
           "translation": "Разрешает перемещение через все гексы, занятые предметом."
         },
-        "/properties/@id=map-format.property.Item.NoHighlight/description": {
-          "source_sha256": "3913f9b16e667e72c3057841165a1c035be5191e2d72d60203a709d27322eb80",
-          "translation": "Запрещает клиенту применять обычное визуальное выделение предмета."
-        },
         "/properties/@id=map-format.property.Item.NoLightInfluence/description": {
           "source_sha256": "a0eac1c042bcb0ffd45a7ce06e9181e22ccf36207156193ed9c52f5ce387d08b",
           "translation": "Не позволяет окружающему освещению карты тонировать спрайт предмета."
@@ -17073,10 +16656,6 @@
         "/properties/@id=map-format.property.Item.Ownership/description": {
           "source_sha256": "7f18b6727e88f6a9f2dd9e4ac8fa9f2954debee9351d8c1d9cda9660afc20d7f",
           "translation": "Текущая категория размещения: гекс карты, инвентарь существа, контейнер-предмет или отсутствие размещения."
-        },
-        "/properties/@id=map-format.property.Item.PicInv/description": {
-          "source_sha256": "a14861a79d378dd986d0c5a1f31cb43d745b23dcd5502f66ca74fa8e5a4f15ee",
-          "translation": "Ресурс спрайта для представления предмета в интерфейсах инвентаря."
         },
         "/properties/@id=map-format.property.Item.PicMap/description": {
           "source_sha256": "ab14f55b75cc41008483bf44e6eb5d60046db1eb89c820cc29227f941f262567",
@@ -17118,21 +16697,9 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
-        "/properties/@id=map-format.property.Map.DayColor/description": {
-          "source_sha256": "8c28d7782ce766bae7a87f21602faf98ccc756e3917e876a0278936521dae885",
-          "translation": "Поканальные значения RGB для соответствующих ключевых цветов освещения карты."
-        },
-        "/properties/@id=map-format.property.Map.DayColorTime/description": {
-          "source_sha256": "063442b339f136a862ee76aca06b2b9f76af23eef2bdcef6d597bacafc297b48",
-          "translation": "Локальные для карты моменты ключевых цветов освещения в минутах суточного цикла."
-        },
         "/properties/@id=map-format.property.Map.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/properties/@id=map-format.property.Map.FixedDayTime/description": {
-          "source_sha256": "733a7356ce97118638d8a96d452edf88bb2b23c6af70c8ca437978b1124fee05",
-          "translation": "Локальное для карты значение переопределения времени суток, обычно выраженное в минутах и интерпретируемое игровыми скриптами."
         },
         "/properties/@id=map-format.property.Map.GlobalDayColor/description": {
           "source_sha256": "5062b0632e9dfa916cb4a1452f07becc6317345af600ffa19e3857a4faf8a19d",
@@ -20225,10 +19792,6 @@
           "source_sha256": "ea8b82a5c42a33f042e3f6c8d0f750226bf9e0ac8268e8e8ac9ab02cc1d99dff",
           "translation": "temporary"
         },
-        "/properties/@id=prototype-format.property.Critter.Condition/description": {
-          "source_sha256": "0c76e058d9ee2f78551b3c7d5d7e3855af35bd1f9edd0fe0967fb64c4e2e04e4",
-          "translation": "Текущее состояние жизни для фильтров и игровых запросов проекта"
-        },
         "/properties/@id=prototype-format.property.Critter.ControlledByPlayer/description": {
           "source_sha256": "6fe4912752db582cec69d3de354ada545935ac26ed477846853ab955c2b5c3c0",
           "translation": "Классифицирует существо как управляемое игроком независимо от его текущего сетевого состояния."
@@ -20251,8 +19814,8 @@
           "translation": "Текущее направление взгляда на сетке карты."
         },
         "/properties/@id=prototype-format.property.Critter.DrawFlatten/description": {
-          "source_sha256": "f8b72625b6a7eaaa7edd97f77b5160dddf9630186508fe15399a3634127958fd",
-          "translation": "Выбирает плоскую отрисовку персонажа независимо от состояния жизни"
+          "source_sha256": "517961300b3ffac3f9bc6c8d9654f767eb8d806e5ed528733cda2facdb4f8c67",
+          "translation": "Выбирает плоскую отрисовку персонажа"
         },
         "/properties/@id=prototype-format.property.Critter.Elevation/description": {
           "source_sha256": "0d356e2b8b3c58596328c573c25bb438a96615db22c714bd5c0e23932af67cba",
@@ -20261,15 +19824,6 @@
         "/properties/@id=prototype-format.property.Critter.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/properties/@id=prototype-format.property.Critter.GlobalMapTripId/description": {
-          "source_sha256": "150133a813a0a180910efe456a696c997b1e7e0f9e443affb685091d90f2b678",
-          "translation": "Назначенный сервером идентификатор, общий для участников одной текущей поездки по глобальной карте."
-        },
-        "/properties/@id=prototype-format.property.Critter.GlobalMapTripId/excluded_reason": {
-          "preserve_source": true,
-          "source_sha256": "ea8b82a5c42a33f042e3f6c8d0f750226bf9e0ac8268e8e8ac9ab02cc1d99dff",
-          "translation": "temporary"
         },
         "/properties/@id=prototype-format.property.Critter.Hex/description": {
           "source_sha256": "4673dc90632e2343fafd7d22411b309cb8670c1153963561fbbbf3bf76c08227",
@@ -20306,8 +19860,8 @@
           "translation": "temporary"
         },
         "/properties/@id=prototype-format.property.Critter.IsPlayerOffline/description": {
-          "source_sha256": "f153b3cf89aebef940af174bddc8a7f977265dfc401cd362959b2fc3a9246e71",
-          "translation": "Клиентское состояние соединения, сообщённое для управляемого игроком существа."
+          "source_sha256": "8d662404c735959fb0fce8f617e98ca2bd4a39c42fd87cbc2d0566efe99be296",
+          "translation": "Устанавливается сервером, пока к управляемому игроком существу не подключён игрок."
         },
         "/properties/@id=prototype-format.property.Critter.IsPlayerOffline/excluded_reason": {
           "preserve_source": true,
@@ -20368,8 +19922,8 @@
           "translation": "Максимальная дистанция обзора карты в гексах для серверной обработки видимости."
         },
         "/properties/@id=prototype-format.property.Critter.MapId/description": {
-          "source_sha256": "59c6b611b4325b1c6c16dc0993104036c13ddaf388c8b2c22a948c745f285633",
-          "translation": "Идентификатор карты, содержащей существа; равен нулю, пока существо находится на глобальной карте."
+          "source_sha256": "a99141bd4f3383883fdf8625bef8706d17ef5ece82534f1299b077f569ae776c",
+          "translation": "Идентификатор карты, на которой сейчас находится существо; равен нулю, пока существо вне карты, в группе вне карты."
         },
         "/properties/@id=prototype-format.property.Critter.ModelLayers/description": {
           "source_sha256": "1d2a56becb527cfd62f862977b11e16a1c119a556c7eec6702746d191b605974",
@@ -20402,24 +19956,12 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/properties/@id=prototype-format.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "655cd31f9cb92c521af08cb86fa25268eec72aca4d0e0fdd0158382a9ce8d250",
-          "translation": "Задаёт штраф обхода персонажа при поиске пути независимо от состояния жизни"
+          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути"
         },
         "/properties/@id=prototype-format.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
           "translation": "Масштаб 3D-модели в тысячных долях; ноль выбирает стандартный масштаб 1000."
-        },
-        "/properties/@id=prototype-format.property.Critter.ShowCritterDist1/description": {
-          "source_sha256": "f0fa76d680d51b3ca727d663ae6456c87525ae6da02daf967bce05532f3388b4",
-          "translation": "Необязательная первая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/properties/@id=prototype-format.property.Critter.ShowCritterDist2/description": {
-          "source_sha256": "b12e13e50471425a135e4e9f12be606edc4fcf3ae917ba5a6ff5d8d2573b7548",
-          "translation": "Необязательная вторая дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
-        },
-        "/properties/@id=prototype-format.property.Critter.ShowCritterDist3/description": {
-          "source_sha256": "3c063f897d07ccd7dc2d66e41a791e0e37c5d6793fa356076deaaade0b0adcfe",
-          "translation": "Необязательная третья дистанция событий видимости в гексах; ноль отключает эту группу расстояния."
         },
         "/properties/@id=prototype-format.property.Critter.VisibilityMode/description": {
           "source_sha256": "ba9e8d77f08fbaee8cd10f84866c21c5d60edd7a4f0c31ff9af07d0fe57c77fa",
@@ -20594,10 +20136,6 @@
           "source_sha256": "47c83de8812ede09ff101593fe047c00fe7fe8ad0df398ad0825d74c6e938d8c",
           "translation": "Разрешает перемещение через все гексы, занятые предметом."
         },
-        "/properties/@id=prototype-format.property.Item.NoHighlight/description": {
-          "source_sha256": "3913f9b16e667e72c3057841165a1c035be5191e2d72d60203a709d27322eb80",
-          "translation": "Запрещает клиенту применять обычное визуальное выделение предмета."
-        },
         "/properties/@id=prototype-format.property.Item.NoLightInfluence/description": {
           "source_sha256": "a0eac1c042bcb0ffd45a7ce06e9181e22ccf36207156193ed9c52f5ce387d08b",
           "translation": "Не позволяет окружающему освещению карты тонировать спрайт предмета."
@@ -20609,10 +20147,6 @@
         "/properties/@id=prototype-format.property.Item.Ownership/description": {
           "source_sha256": "7f18b6727e88f6a9f2dd9e4ac8fa9f2954debee9351d8c1d9cda9660afc20d7f",
           "translation": "Текущая категория размещения: гекс карты, инвентарь существа, контейнер-предмет или отсутствие размещения."
-        },
-        "/properties/@id=prototype-format.property.Item.PicInv/description": {
-          "source_sha256": "a14861a79d378dd986d0c5a1f31cb43d745b23dcd5502f66ca74fa8e5a4f15ee",
-          "translation": "Ресурс спрайта для представления предмета в интерфейсах инвентаря."
         },
         "/properties/@id=prototype-format.property.Item.PicMap/description": {
           "source_sha256": "ab14f55b75cc41008483bf44e6eb5d60046db1eb89c820cc29227f941f262567",
@@ -20674,21 +20208,9 @@
           "source_sha256": "f84e0928a758c5e497d28a042fd88d98879212b1ac2f6931f329526772f507b3",
           "translation": "Для пользовательской сущности хранит постоянный идентификатор владеющего держателя; равен нулю, если у держателя нет постоянного идентификатора."
         },
-        "/properties/@id=prototype-format.property.Map.DayColor/description": {
-          "source_sha256": "8c28d7782ce766bae7a87f21602faf98ccc756e3917e876a0278936521dae885",
-          "translation": "Поканальные значения RGB для соответствующих ключевых цветов освещения карты."
-        },
-        "/properties/@id=prototype-format.property.Map.DayColorTime/description": {
-          "source_sha256": "063442b339f136a862ee76aca06b2b9f76af23eef2bdcef6d597bacafc297b48",
-          "translation": "Локальные для карты моменты ключевых цветов освещения в минутах суточного цикла."
-        },
         "/properties/@id=prototype-format.property.Map.ExplicitlyPersistent/description": {
           "source_sha256": "909a82b41efa2f84a7e1fd273e8267c3b69fc21f3390ff505defbb973cf11e51",
           "translation": "Помечает сущность как самостоятельно сохраняемую, а не сохраняемую только из-за вложения в другую сущность."
-        },
-        "/properties/@id=prototype-format.property.Map.FixedDayTime/description": {
-          "source_sha256": "733a7356ce97118638d8a96d452edf88bb2b23c6af70c8ca437978b1124fee05",
-          "translation": "Локальное для карты значение переопределения времени суток, обычно выраженное в минутах и интерпретируемое игровыми скриптами."
         },
         "/properties/@id=prototype-format.property.Map.GlobalDayColor/description": {
           "source_sha256": "5062b0632e9dfa916cb4a1452f07becc6317345af600ffa19e3857a4faf8a19d",

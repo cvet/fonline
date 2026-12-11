@@ -417,12 +417,12 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         self.assertEqual(model["summary"]["missing_description_count"], 0)
         critter_property = next(
-            symbol for symbol in model["symbols"] if symbol["id"] == "script.property.Critter.Condition"
+            symbol for symbol in model["symbols"] if symbol["id"] == "script.property.Critter.MapId"
         )
         critter_property_id = next(
             symbol
             for symbol in model["symbols"]
-            if symbol["id"] == "script.enum-value.CritterProperty.Condition"
+            if symbol["id"] == "script.enum-value.CritterProperty.MapId"
         )
         self.assertEqual(critter_property_id["description"], critter_property["description"])
         self.assertEqual(critter_property_id["source"], critter_property["source"])
@@ -434,11 +434,11 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 13)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2698)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2601)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2697, "internal": 1},
+            {"experimental": 2600, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

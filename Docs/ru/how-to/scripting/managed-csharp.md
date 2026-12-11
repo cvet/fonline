@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"38310dd3e249e6f7d81468fdba0be94960e67e06080764eb63f3dbb3c2286775"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"5ce8faf97dcf20bbc14e41cad2433d07ff70592deeb86ecf2f41046fce4db8cc"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -169,7 +169,7 @@ Managed marker attributes соответствуют ролям Engine dispatche
 - зарегистрированные проектом markers;
 - `[CallableByName]` для functions, намеренно доступных named invocation.
 
-Чтобы вызывать статические вспомогательные методы через экземпляр, используйте обычные extension methods языка C#; отдельный маркер движка не требуется.
+Чтобы вызывать статические вспомогательные методы через экземпляр, используйте обычные extension methods языка C#; отдельный маркер движка не требуется. Анализатор sync-cover применяет атрибуты покрытия объявления, включая атрибуты параметра `this` и возвращаемого значения, и к форме `receiver.Method()` ([два атрибута](https://github.com/cvet/fonline/blob/master/Docs/SyncCoverAnalysis.md#the-two-attributes)).
 
 Generated event wrappers отвергают handler без `[Event]` до создания native subscription. Named calls также закрыты по умолчанию: `Game.Invoke` и administrative dispatch принимают только явно отмеченные functions и подходящий allowlist.
 

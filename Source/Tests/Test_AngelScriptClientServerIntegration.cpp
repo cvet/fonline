@@ -60,7 +60,7 @@ TEST_CASE("AngelScriptClientAndServerHandshakeOverInterthreadTransport")
     CHECK(disconnected_calls == 0);
 
     auto login_call {client->Hashes.to_hashed_string("UnitTestLogin")};
-    CHECK_THROWS_AS(client->SendRemoteCall(login_call, client, {}), VerificationException);
+    CHECK_THROWS_AS(client->SendRemoteCall(login_call, client, {}, RemoteCallAudience::Owner), VerificationException);
     CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
     client->Connect();
@@ -96,7 +96,7 @@ TEST_CASE("AngelScriptClientAndServerHandshakeOverInterthreadTransport")
     REQUIRE(client->CallFunc(get_client_func_name("ClientServerIntegrationClient::UnitTestGetDisconnectedCalls"), disconnected_calls));
     CHECK(disconnected_calls >= 1);
 
-    CHECK_THROWS_AS(client->SendRemoteCall(login_call, client, {}), VerificationException);
+    CHECK_THROWS_AS(client->SendRemoteCall(login_call, client, {}, RemoteCallAudience::Owner), VerificationException);
     CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
     client->Connect();
@@ -249,12 +249,14 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     CHECK(received_items > 0);
     CHECK(received_map_owned_items == 0);
 
-    int32_t action_context_items {0};
-    int32_t action_map_owned_context_items {-1};
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetActionContextItemCount"), action_context_items));
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetActionMapOwnedContextItemCount"), action_map_owned_context_items));
-    CHECK(action_context_items > 0);
-    CHECK(action_map_owned_context_items == 0);
+    // The login moves an item of the watched NPC into its equipped slot, and the client finds that item in the
+    // NPC's public inventory rather than presenting it as an item lying on a map hex
+    int32_t observed_move_items {0};
+    int32_t observed_move_map_owned_items {-1};
+    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetObservedMoveItemCount"), observed_move_items));
+    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetObservedMoveMapOwnedItemCount"), observed_move_map_owned_items));
+    CHECK(observed_move_items > 0);
+    CHECK(observed_move_map_owned_items == 0);
 
     // Movement and property writes from the client side enter the server through their own message
     // handlers, which nothing else in the suite reaches
@@ -328,7 +330,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
             for (auto& item : chosen->GetInvItems()) {
                 const auto mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
                 if (mark == 71 || mark == 72) {
-                    item->SetCritterSlot(mark == 72 ? CritterItemSlot::Main : CritterItemSlot::Inventory);
+                    item->SetCritterSlot(mark == 72 ? TEST_MAIN_SLOT : CritterItemSlot::Inventory);
                 }
             }
         }
@@ -344,7 +346,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
 
             for (auto& item : chosen->GetInvItems()) {
                 const auto mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
-                if (item->GetCritterSlot() == CritterItemSlot::Main) {
+                if (item->GetCritterSlot() == TEST_MAIN_SLOT) {
                     main_count++;
                     main_mark = mark;
                 }
@@ -730,6 +732,200 @@ TEST_CASE("AngelScriptTwoClientsShareOneMapSession")
 
     second->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("AngelScriptObserversClientCallReachesObserversInsteadOfTheOwnPlayer")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+
+    auto shutdown {scope_exit([&server, &observed, &observer]() noexcept {
+        safe_call([&observer] { observer->Shutdown(); });
+        safe_call([&observed] { observed->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+
+    // Seeing the observed critter is what puts the observer's player among that critter's observers
+    ident_t observed_id {observed->GetChosen()->GetId()};
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return static_cast<bool>(FindMapCritter(observer, observed_id)); }));
+
+    auto read_pings {[](ptr<ClientEngine> client) {
+        int32_t pings {-1};
+        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), pings));
+        return pings;
+    }};
+
+    REQUIRE(observed->CallFunc<void, int32_t>(observed->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), 10));
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return read_pings(observed) >= 1 && read_pings(observer) >= 100; }));
+
+    // A misrouted observers copy would precede the owner's own call on its connection, so the count is final
+    CHECK(read_pings(observed) == 1);
+    CHECK(read_pings(observer) == 100);
+}
+
+// One client item-move notification, read while the moved item view is live
+struct ClientServerItemMoveRecord
+{
+    ident_t CritterId {};
+    ident_t ItemId {};
+    int32_t ItemMark {};
+    CritterItemSlot FromSlot {};
+    CritterItemSlot ToSlot {};
+    bool LocalCall {};
+    bool ItemInToSlot {};
+};
+
+TEST_CASE("AngelScriptClientReportsServerAndLocalItemSlotMoves")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    vector<ClientServerItemMoveRecord> moves {};
+
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    auto item_mark {client->GetPropertyRegistrar(client->Hashes.to_hashed_string("Item"))->FindProperty("UnitTestItemMark")};
+    REQUIRE(item_mark);
+
+    // Arguments are entity handles and plain values; the item view is inspected here, while it is still live
+    Entity::EventCallbackData move_observer {};
+    move_observer.Callback = [&moves, item_mark](FuncCallData& call) {
+        nptr<Entity> cr_entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+        nptr<Entity> item_entity {*cast_from_void<Entity**>(call.ArgsData[1])};
+        auto cr {cr_entity.dyn_cast<CritterView>()};
+        auto item {item_entity.dyn_cast<ItemView>()};
+
+        ClientServerItemMoveRecord move {};
+        move.FromSlot = *cast_from_void<CritterItemSlot*>(call.ArgsData[2]);
+        move.ToSlot = *cast_from_void<CritterItemSlot*>(call.ArgsData[3]);
+        move.LocalCall = *cast_from_void<bool*>(call.ArgsData[4]);
+
+        if (cr) {
+            move.CritterId = cr->GetId();
+        }
+
+        if (cr && item) {
+            move.ItemId = item->GetId();
+            move.ItemMark = item->GetProperties()->GetValue<int32_t>(item_mark);
+            move.ItemInToSlot = cr->GetInvItem(item->GetId()) == item && item->GetCritterSlot() == move.ToSlot;
+        }
+
+        moves.emplace_back(move);
+        return Entity::EventResult::ContinueChain;
+    };
+
+    move_observer.SubscriptionPtr = reinterpret_cast<uintptr_t>(&moves);
+    client->OnCritterItemMoved.Subscribe(std::move(move_observer));
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+    REQUIRE(client->CallFunc<void>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendLogin")));
+
+    bool has_chosen {false};
+
+    for (int32_t i {0}; i < 2000 && !has_chosen; i++) {
+        client->MainLoop();
+        has_chosen = static_cast<bool>(client->GetChosen());
+
+        if (!has_chosen) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+    }
+
+    REQUIRE(has_chosen);
+
+    // The login also moves an item of a watched NPC, which is not the chosen critter's notification
+    ident_t chosen_id {client->GetChosen()->GetId()};
+
+    auto read_chosen_moves {[&moves, chosen_id]() {
+        vector<ClientServerItemMoveRecord> chosen_moves {};
+
+        for (const ClientServerItemMoveRecord& move : moves) {
+            if (move.CritterId == chosen_id) {
+                chosen_moves.emplace_back(move);
+            }
+        }
+
+        return chosen_moves;
+    }};
+
+    REQUIRE(client->CallFunc<void, int32_t>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), 11));
+    int32_t client_pings {0};
+
+    for (int32_t i {0}; i < 2000 && client_pings == 0; i++) {
+        client->MainLoop();
+        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), client_pings));
+
+        if (client_pings == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+    }
+
+    REQUIRE(client_pings == 1);
+
+    // Only the slot move notifies; the public-inventory refreshes behind it keep every slot
+    vector<ClientServerItemMoveRecord> server_moves {read_chosen_moves()};
+    REQUIRE(server_moves.size() == 1);
+    CHECK_FALSE(server_moves[0].LocalCall);
+    CHECK(server_moves[0].FromSlot == CritterItemSlot::Inventory);
+    CHECK(server_moves[0].ToSlot == TEST_MAIN_SLOT);
+    CHECK(server_moves[0].ItemMark == 111);
+    CHECK(server_moves[0].ItemInToSlot);
+
+    // A local prediction notifies at once and says so
+    int32_t local_move_result {-1};
+    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestMoveMarkedItemLocally"), local_move_result));
+    REQUIRE(local_move_result == 0);
+
+    vector<ClientServerItemMoveRecord> all_moves {read_chosen_moves()};
+    REQUIRE(all_moves.size() == 2);
+    CHECK(all_moves[1].LocalCall);
+    CHECK(all_moves[1].FromSlot == TEST_MAIN_SLOT);
+    CHECK(all_moves[1].ToSlot == CritterItemSlot::Inventory);
+    CHECK(all_moves[1].ItemId == server_moves[0].ItemId);
+    CHECK(all_moves[1].ItemInToSlot);
 }
 
 TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentStrings")

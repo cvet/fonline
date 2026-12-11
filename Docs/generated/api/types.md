@@ -60,46 +60,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-cornertype-west-671337b680"></a>
 - [`symbol-script-enum-value-cornertype-west-671337b680`](../../en/reference/script-api/types.md#symbol-script-enum-value-cornertype-west-671337b680)
 
-<a id="symbol-script-enum-critteraction-3750345c21"></a>
-- [`symbol-script-enum-critteraction-3750345c21`](../../en/reference/script-api/types.md#symbol-script-enum-critteraction-3750345c21)
-
-### <code>CritterAction</code>
-
-Continue with the [canonical reference](../../en/reference/script-api/types.md).
-
-<a id="symbol-script-enum-value-critteraction-connect-91d9599a8f"></a>
-- [`symbol-script-enum-value-critteraction-connect-91d9599a8f`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-connect-91d9599a8f)
-
-<a id="symbol-script-enum-value-critteraction-dead-909a9304bb"></a>
-- [`symbol-script-enum-value-critteraction-dead-909a9304bb`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-dead-909a9304bb)
-
-<a id="symbol-script-enum-value-critteraction-disconnect-b1cff448ec"></a>
-- [`symbol-script-enum-value-critteraction-disconnect-b1cff448ec`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-disconnect-b1cff448ec)
-
-<a id="symbol-script-enum-value-critteraction-dropitem-0b5aabf11c"></a>
-- [`symbol-script-enum-value-critteraction-dropitem-0b5aabf11c`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-dropitem-0b5aabf11c)
-
-<a id="symbol-script-enum-value-critteraction-knockout-e94bb8c977"></a>
-- [`symbol-script-enum-value-critteraction-knockout-e94bb8c977`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-knockout-e94bb8c977)
-
-<a id="symbol-script-enum-value-critteraction-moveitem-961b3ff13d"></a>
-- [`symbol-script-enum-value-critteraction-moveitem-961b3ff13d`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-moveitem-961b3ff13d)
-
-<a id="symbol-script-enum-value-critteraction-none-dbe33f7e48"></a>
-- [`symbol-script-enum-value-critteraction-none-dbe33f7e48`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-none-dbe33f7e48)
-
-<a id="symbol-script-enum-value-critteraction-refresh-a920e75eba"></a>
-- [`symbol-script-enum-value-critteraction-refresh-a920e75eba`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-refresh-a920e75eba)
-
-<a id="symbol-script-enum-value-critteraction-respawn-f3d97e6b1b"></a>
-- [`symbol-script-enum-value-critteraction-respawn-f3d97e6b1b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-respawn-f3d97e6b1b)
-
-<a id="symbol-script-enum-value-critteraction-standup-de42a8038f"></a>
-- [`symbol-script-enum-value-critteraction-standup-de42a8038f`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-standup-de42a8038f)
-
-<a id="symbol-script-enum-value-critteraction-swapitems-9097b30148"></a>
-- [`symbol-script-enum-value-critteraction-swapitems-9097b30148`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteraction-swapitems-9097b30148)
-
 <a id="symbol-script-enum-critteractionanim-d1b9326b0f"></a>
 - [`symbol-script-enum-critteractionanim-d1b9326b0f`](../../en/reference/script-api/types.md#symbol-script-enum-critteractionanim-d1b9326b0f)
 
@@ -154,22 +114,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critteranimationflags-none-542d09221e"></a>
 - [`symbol-script-enum-value-critteranimationflags-none-542d09221e`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteranimationflags-none-542d09221e)
 
-<a id="symbol-script-enum-crittercondition-f3dff81aea"></a>
-- [`symbol-script-enum-crittercondition-f3dff81aea`](../../en/reference/script-api/types.md#symbol-script-enum-crittercondition-f3dff81aea)
-
-### <code>CritterCondition</code>
-
-Continue with the [canonical reference](../../en/reference/script-api/types.md).
-
-<a id="symbol-script-enum-value-crittercondition-alive-57871d8f60"></a>
-- [`symbol-script-enum-value-crittercondition-alive-57871d8f60`](../../en/reference/script-api/types.md#symbol-script-enum-value-crittercondition-alive-57871d8f60)
-
-<a id="symbol-script-enum-value-crittercondition-dead-9dc3cf59e8"></a>
-- [`symbol-script-enum-value-crittercondition-dead-9dc3cf59e8`](../../en/reference/script-api/types.md#symbol-script-enum-value-crittercondition-dead-9dc3cf59e8)
-
-<a id="symbol-script-enum-value-crittercondition-knockout-7e736780bf"></a>
-- [`symbol-script-enum-value-crittercondition-knockout-7e736780bf`](../../en/reference/script-api/types.md#symbol-script-enum-value-crittercondition-knockout-7e736780bf)
-
 <a id="symbol-script-enum-critterfindtype-f173bdcbf4"></a>
 - [`symbol-script-enum-critterfindtype-f173bdcbf4`](../../en/reference/script-api/types.md#symbol-script-enum-critterfindtype-f173bdcbf4)
 
@@ -180,26 +124,8 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critterfindtype-any-758b9aeb5e"></a>
 - [`symbol-script-enum-value-critterfindtype-any-758b9aeb5e`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-any-758b9aeb5e)
 
-<a id="symbol-script-enum-value-critterfindtype-dead-806a096c2c"></a>
-- [`symbol-script-enum-value-critterfindtype-dead-806a096c2c`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-dead-806a096c2c)
-
-<a id="symbol-script-enum-value-critterfindtype-deadnpc-6c59ca1d9f"></a>
-- [`symbol-script-enum-value-critterfindtype-deadnpc-6c59ca1d9f`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-deadnpc-6c59ca1d9f)
-
-<a id="symbol-script-enum-value-critterfindtype-deadplayers-3a99704def"></a>
-- [`symbol-script-enum-value-critterfindtype-deadplayers-3a99704def`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-deadplayers-3a99704def)
-
-<a id="symbol-script-enum-value-critterfindtype-nondead-ddf4ff5f8a"></a>
-- [`symbol-script-enum-value-critterfindtype-nondead-ddf4ff5f8a`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-nondead-ddf4ff5f8a)
-
-<a id="symbol-script-enum-value-critterfindtype-nondeadnpc-ee3d30eb67"></a>
-- [`symbol-script-enum-value-critterfindtype-nondeadnpc-ee3d30eb67`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-nondeadnpc-ee3d30eb67)
-
-<a id="symbol-script-enum-value-critterfindtype-nondeadplayers-11b2d40ccc"></a>
-- [`symbol-script-enum-value-critterfindtype-nondeadplayers-11b2d40ccc`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-nondeadplayers-11b2d40ccc)
-
-<a id="symbol-script-enum-value-critterfindtype-npc-42e615cf6b"></a>
-- [`symbol-script-enum-value-critterfindtype-npc-42e615cf6b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-npc-42e615cf6b)
+<a id="symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b"></a>
+- [`symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-nonplayers-32e88d133b)
 
 <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a>
 - [`symbol-script-enum-value-critterfindtype-players-44460b3235`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-players-44460b3235)
@@ -214,9 +140,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critteritemslot-inventory-4408d91752"></a>
 - [`symbol-script-enum-value-critteritemslot-inventory-4408d91752`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteritemslot-inventory-4408d91752)
 
-<a id="symbol-script-enum-value-critteritemslot-main-03f296c567"></a>
-- [`symbol-script-enum-value-critteritemslot-main-03f296c567`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteritemslot-main-03f296c567)
-
 <a id="symbol-script-enum-value-critteritemslot-outside-298d4a4413"></a>
 - [`symbol-script-enum-value-critteritemslot-outside-298d4a4413`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteritemslot-outside-298d4a4413)
 
@@ -229,9 +152,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-critterproperty-attachmaster-6f8020da2b"></a>
 - [`symbol-script-enum-value-critterproperty-attachmaster-6f8020da2b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-attachmaster-6f8020da2b)
-
-<a id="symbol-script-enum-value-critterproperty-condition-51775a8d44"></a>
-- [`symbol-script-enum-value-critterproperty-condition-51775a8d44`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-condition-51775a8d44)
 
 <a id="symbol-script-enum-value-critterproperty-controlledbyplayer-37a46f7a22"></a>
 - [`symbol-script-enum-value-critterproperty-controlledbyplayer-37a46f7a22`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-controlledbyplayer-37a46f7a22)
@@ -253,9 +173,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-critterproperty-explicitlypersistent-f8e07450eb"></a>
 - [`symbol-script-enum-value-critterproperty-explicitlypersistent-f8e07450eb`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-explicitlypersistent-f8e07450eb)
-
-<a id="symbol-script-enum-value-critterproperty-globalmaptripid-d0a375c6b4"></a>
-- [`symbol-script-enum-value-critterproperty-globalmaptripid-d0a375c6b4`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-globalmaptripid-d0a375c6b4)
 
 <a id="symbol-script-enum-value-critterproperty-hex-17e7de1aa8"></a>
 - [`symbol-script-enum-value-critterproperty-hex-17e7de1aa8`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-hex-17e7de1aa8)
@@ -325,15 +242,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-critterproperty-scalefactor-b13568fd54"></a>
 - [`symbol-script-enum-value-critterproperty-scalefactor-b13568fd54`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-scalefactor-b13568fd54)
-
-<a id="symbol-script-enum-value-critterproperty-showcritterdist1-940a8bdd6e"></a>
-- [`symbol-script-enum-value-critterproperty-showcritterdist1-940a8bdd6e`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-showcritterdist1-940a8bdd6e)
-
-<a id="symbol-script-enum-value-critterproperty-showcritterdist2-5888c4c88a"></a>
-- [`symbol-script-enum-value-critterproperty-showcritterdist2-5888c4c88a`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-showcritterdist2-5888c4c88a)
-
-<a id="symbol-script-enum-value-critterproperty-showcritterdist3-b2e0634556"></a>
-- [`symbol-script-enum-value-critterproperty-showcritterdist3-b2e0634556`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-showcritterdist3-b2e0634556)
 
 <a id="symbol-script-enum-value-critterproperty-visibilitymode-f92e88b4c6"></a>
 - [`symbol-script-enum-value-critterproperty-visibilitymode-f92e88b4c6`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-visibilitymode-f92e88b4c6)
@@ -598,119 +506,11 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
-<a id="symbol-script-enum-value-engineinfomessage-kickedfromgame-097acf4b41"></a>
-- [`symbol-script-enum-value-engineinfomessage-kickedfromgame-097acf4b41`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-kickedfromgame-097acf4b41)
-
-<a id="symbol-script-enum-value-engineinfomessage-netban-d4540fc4b1"></a>
-- [`symbol-script-enum-value-engineinfomessage-netban-d4540fc4b1`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netban-d4540fc4b1)
-
-<a id="symbol-script-enum-value-engineinfomessage-netbanreason-bb6fe5b413"></a>
-- [`symbol-script-enum-value-engineinfomessage-netbanreason-bb6fe5b413`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netbanreason-bb6fe5b413)
-
-<a id="symbol-script-enum-value-engineinfomessage-netbanned-32ed789f19"></a>
-- [`symbol-script-enum-value-engineinfomessage-netbanned-32ed789f19`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netbanned-32ed789f19)
-
-<a id="symbol-script-enum-value-engineinfomessage-netbannedip-7af6c55008"></a>
-- [`symbol-script-enum-value-engineinfomessage-netbannedip-7af6c55008`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netbannedip-7af6c55008)
-
-<a id="symbol-script-enum-value-engineinfomessage-netbderror-5064befe7d"></a>
-- [`symbol-script-enum-value-engineinfomessage-netbderror-5064befe7d`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netbderror-5064befe7d)
-
-<a id="symbol-script-enum-value-engineinfomessage-netbeginendspaces-e2f5ccf473"></a>
-- [`symbol-script-enum-value-engineinfomessage-netbeginendspaces-e2f5ccf473`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netbeginendspaces-e2f5ccf473)
-
-<a id="symbol-script-enum-value-engineinfomessage-netconnerror-2356e96db0"></a>
-- [`symbol-script-enum-value-engineinfomessage-netconnerror-2356e96db0`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netconnerror-2356e96db0)
-
-<a id="symbol-script-enum-value-engineinfomessage-netconnfail-0d95e499a0"></a>
-- [`symbol-script-enum-value-engineinfomessage-netconnfail-0d95e499a0`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netconnfail-0d95e499a0)
-
-<a id="symbol-script-enum-value-engineinfomessage-netconnsuccess-aa67573ca6"></a>
-- [`symbol-script-enum-value-engineinfomessage-netconnsuccess-aa67573ca6`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netconnsuccess-aa67573ca6)
-
-<a id="symbol-script-enum-value-engineinfomessage-netconnection-e2ad51dc5d"></a>
-- [`symbol-script-enum-value-engineinfomessage-netconnection-e2ad51dc5d`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netconnection-e2ad51dc5d)
-
-<a id="symbol-script-enum-value-engineinfomessage-netdatatranserr-cdd6fd26d1"></a>
-- [`symbol-script-enum-value-engineinfomessage-netdatatranserr-cdd6fd26d1`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netdatatranserr-cdd6fd26d1)
-
-<a id="symbol-script-enum-value-engineinfomessage-netdifferentlang-52d7db7f45"></a>
-- [`symbol-script-enum-value-engineinfomessage-netdifferentlang-52d7db7f45`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netdifferentlang-52d7db7f45)
-
-<a id="symbol-script-enum-value-engineinfomessage-netdisconnbydemand-8790c6f93a"></a>
-- [`symbol-script-enum-value-engineinfomessage-netdisconnbydemand-8790c6f93a`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netdisconnbydemand-8790c6f93a)
-
-<a id="symbol-script-enum-value-engineinfomessage-netfailrunstartscript-6a18533bba"></a>
-- [`symbol-script-enum-value-engineinfomessage-netfailrunstartscript-6a18533bba`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netfailrunstartscript-6a18533bba)
-
-<a id="symbol-script-enum-value-engineinfomessage-netfailtoloadiface-3c6d0e49f2"></a>
-- [`symbol-script-enum-value-engineinfomessage-netfailtoloadiface-3c6d0e49f2`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netfailtoloadiface-3c6d0e49f2)
-
-<a id="symbol-script-enum-value-engineinfomessage-nethexesbusy-58c9ad500c"></a>
-- [`symbol-script-enum-value-engineinfomessage-nethexesbusy-58c9ad500c`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-nethexesbusy-58c9ad500c)
-
-<a id="symbol-script-enum-value-engineinfomessage-netknockknock-39d7b473fb"></a>
-- [`symbol-script-enum-value-engineinfomessage-netknockknock-39d7b473fb`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netknockknock-39d7b473fb)
-
-<a id="symbol-script-enum-value-engineinfomessage-netlanguagenotsupported-a15ebfd2ba"></a>
-- [`symbol-script-enum-value-engineinfomessage-netlanguagenotsupported-a15ebfd2ba`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netlanguagenotsupported-a15ebfd2ba)
-
-<a id="symbol-script-enum-value-engineinfomessage-netloginok-8f66788736"></a>
-- [`symbol-script-enum-value-engineinfomessage-netloginok-8f66788736`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netloginok-8f66788736)
-
 <a id="symbol-script-enum-value-engineinfomessage-netloginscriptfail-b4f3577626"></a>
 - [`symbol-script-enum-value-engineinfomessage-netloginscriptfail-b4f3577626`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netloginscriptfail-b4f3577626)
 
-<a id="symbol-script-enum-value-engineinfomessage-netmanysymbols-f0896dd106"></a>
-- [`symbol-script-enum-value-engineinfomessage-netmanysymbols-f0896dd106`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netmanysymbols-f0896dd106)
-
-<a id="symbol-script-enum-value-engineinfomessage-netnamewrongchars-aecf8e19c4"></a>
-- [`symbol-script-enum-value-engineinfomessage-netnamewrongchars-aecf8e19c4`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netnamewrongchars-aecf8e19c4)
-
-<a id="symbol-script-enum-value-engineinfomessage-netnetmsgerr-744fd68628"></a>
-- [`symbol-script-enum-value-engineinfomessage-netnetmsgerr-744fd68628`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netnetmsgerr-744fd68628)
-
-<a id="symbol-script-enum-value-engineinfomessage-netpasswrongchars-6f8a83a8f3"></a>
-- [`symbol-script-enum-value-engineinfomessage-netpasswrongchars-6f8a83a8f3`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netpasswrongchars-6f8a83a8f3)
-
-<a id="symbol-script-enum-value-engineinfomessage-netplayeralready-cece50913b"></a>
-- [`symbol-script-enum-value-engineinfomessage-netplayeralready-cece50913b`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netplayeralready-cece50913b)
-
-<a id="symbol-script-enum-value-engineinfomessage-netplayeringame-aaaf630586"></a>
-- [`symbol-script-enum-value-engineinfomessage-netplayeringame-aaaf630586`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netplayeringame-aaaf630586)
-
-<a id="symbol-script-enum-value-engineinfomessage-netsetprotoerr-2d97805d8a"></a>
-- [`symbol-script-enum-value-engineinfomessage-netsetprotoerr-2d97805d8a`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netsetprotoerr-2d97805d8a)
-
-<a id="symbol-script-enum-value-engineinfomessage-netstartcoordfail-baa9ad86f2"></a>
-- [`symbol-script-enum-value-engineinfomessage-netstartcoordfail-baa9ad86f2`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netstartcoordfail-baa9ad86f2)
-
-<a id="symbol-script-enum-value-engineinfomessage-netstartlocfail-8c02af9fb8"></a>
-- [`symbol-script-enum-value-engineinfomessage-netstartlocfail-8c02af9fb8`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netstartlocfail-8c02af9fb8)
-
-<a id="symbol-script-enum-value-engineinfomessage-netstartmapfail-6cfc227443"></a>
-- [`symbol-script-enum-value-engineinfomessage-netstartmapfail-6cfc227443`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netstartmapfail-6cfc227443)
-
-<a id="symbol-script-enum-value-engineinfomessage-nettimeleft-7885fbf05a"></a>
-- [`symbol-script-enum-value-engineinfomessage-nettimeleft-7885fbf05a`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-nettimeleft-7885fbf05a)
-
-<a id="symbol-script-enum-value-engineinfomessage-nettwospace-d447304a66"></a>
-- [`symbol-script-enum-value-engineinfomessage-nettwospace-d447304a66`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-nettwospace-d447304a66)
-
-<a id="symbol-script-enum-value-engineinfomessage-netwronglogin-2e412e22b9"></a>
-- [`symbol-script-enum-value-engineinfomessage-netwronglogin-2e412e22b9`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netwronglogin-2e412e22b9)
-
-<a id="symbol-script-enum-value-engineinfomessage-netwrongnetproto-1278e9d4b3"></a>
-- [`symbol-script-enum-value-engineinfomessage-netwrongnetproto-1278e9d4b3`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netwrongnetproto-1278e9d4b3)
-
-<a id="symbol-script-enum-value-engineinfomessage-netwrongpass-71a3a7cba8"></a>
-- [`symbol-script-enum-value-engineinfomessage-netwrongpass-71a3a7cba8`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-netwrongpass-71a3a7cba8)
-
 <a id="symbol-script-enum-value-engineinfomessage-none-e3a03105e2"></a>
 - [`symbol-script-enum-value-engineinfomessage-none-e3a03105e2`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-none-e3a03105e2)
-
-<a id="symbol-script-enum-value-engineinfomessage-serverlog-bb9788eff7"></a>
-- [`symbol-script-enum-value-engineinfomessage-serverlog-bb9788eff7`](../../en/reference/script-api/types.md#symbol-script-enum-value-engineinfomessage-serverlog-bb9788eff7)
 
 <a id="symbol-script-enum-eventpriority-bf3411f780"></a>
 - [`symbol-script-enum-eventpriority-bf3411f780`](../../en/reference/script-api/types.md#symbol-script-enum-eventpriority-bf3411f780)
@@ -838,17 +638,11 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904"></a>
 - [`symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904)
 
-<a id="symbol-script-enum-value-gameproperty-globaldaytime-a15e90c5c0"></a>
-- [`symbol-script-enum-value-gameproperty-globaldaytime-a15e90c5c0`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-globaldaytime-a15e90c5c0)
-
 <a id="symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7"></a>
 - [`symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7)
 
 <a id="symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02"></a>
 - [`symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02)
-
-<a id="symbol-script-enum-value-gameproperty-lastglobalmaptripid-993eaf78c1"></a>
-- [`symbol-script-enum-value-gameproperty-lastglobalmaptripid-993eaf78c1`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-lastglobalmaptripid-993eaf78c1)
 
 <a id="symbol-script-enum-value-gameproperty-none-586efde487"></a>
 - [`symbol-script-enum-value-gameproperty-none-586efde487`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-none-586efde487)
@@ -2091,9 +1885,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-noblock-09536c7fc1"></a>
 - [`symbol-script-enum-value-itemproperty-noblock-09536c7fc1`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-noblock-09536c7fc1)
 
-<a id="symbol-script-enum-value-itemproperty-nohighlight-b772953ec7"></a>
-- [`symbol-script-enum-value-itemproperty-nohighlight-b772953ec7`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-nohighlight-b772953ec7)
-
 <a id="symbol-script-enum-value-itemproperty-nolightinfluence-d179e4c896"></a>
 - [`symbol-script-enum-value-itemproperty-nolightinfluence-d179e4c896`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-nolightinfluence-d179e4c896)
 
@@ -2105,9 +1896,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-itemproperty-ownership-3225786d21"></a>
 - [`symbol-script-enum-value-itemproperty-ownership-3225786d21`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-ownership-3225786d21)
-
-<a id="symbol-script-enum-value-itemproperty-picinv-e854e1012b"></a>
-- [`symbol-script-enum-value-itemproperty-picinv-e854e1012b`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-picinv-e854e1012b)
 
 <a id="symbol-script-enum-value-itemproperty-picmap-24a2edeacd"></a>
 - [`symbol-script-enum-value-itemproperty-picmap-24a2edeacd`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-picmap-24a2edeacd)
@@ -2527,17 +2315,8 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-mapproperty-customholderid-cd03a81354"></a>
 - [`symbol-script-enum-value-mapproperty-customholderid-cd03a81354`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-customholderid-cd03a81354)
 
-<a id="symbol-script-enum-value-mapproperty-daycolor-e6d869ec84"></a>
-- [`symbol-script-enum-value-mapproperty-daycolor-e6d869ec84`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-daycolor-e6d869ec84)
-
-<a id="symbol-script-enum-value-mapproperty-daycolortime-a646a284ea"></a>
-- [`symbol-script-enum-value-mapproperty-daycolortime-a646a284ea`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-daycolortime-a646a284ea)
-
 <a id="symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b"></a>
 - [`symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b)
-
-<a id="symbol-script-enum-value-mapproperty-fixeddaytime-c8724a88f3"></a>
-- [`symbol-script-enum-value-mapproperty-fixeddaytime-c8724a88f3`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-fixeddaytime-c8724a88f3)
 
 <a id="symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5"></a>
 - [`symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5)
@@ -2663,9 +2442,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-movingstate-inprogress-6b411de6ba"></a>
 - [`symbol-script-enum-value-movingstate-inprogress-6b411de6ba`](../../en/reference/script-api/types.md#symbol-script-enum-value-movingstate-inprogress-6b411de6ba)
-
-<a id="symbol-script-enum-value-movingstate-notalive-50a0500bf2"></a>
-- [`symbol-script-enum-value-movingstate-notalive-50a0500bf2`](../../en/reference/script-api/types.md#symbol-script-enum-value-movingstate-notalive-50a0500bf2)
 
 <a id="symbol-script-enum-value-movingstate-stopped-508dcff1b3"></a>
 - [`symbol-script-enum-value-movingstate-stopped-508dcff1b3`](../../en/reference/script-api/types.md#symbol-script-enum-value-movingstate-stopped-508dcff1b3)

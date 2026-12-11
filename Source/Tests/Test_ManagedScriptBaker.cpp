@@ -1032,7 +1032,7 @@ TEST_CASE("ManagedScriptBaker")
             {"EntityHolder", {{"Server", "Critter", "ManagedInner", "ManagedEntry"}, {"Server", "Game", "ManagedGlobal", "ManagedGlobal"}}},
             {"Event", {{"Game", "OnManagedTest", "int32", "", "value"}, {"Critter", "OnManagedTouched", "Critter", "", "other", "int32", "", "power"}, {"Game", "OnManagedArray", "int32 []", "", "values"}, {"Game", "OnManagedDict", "string = > string", "", "values"}, {"Game", "OnManagedMutablePosition", "int32", "", "first", "int32", "", "second", "int32 &", "", "third"}}},
             {"Property",
-                {{"Game", "Server", "string", "ManagedTitle", "Mutable"}, {"Game", "Server", "ManagedRoute", "ManagedRouteValue", "Mutable"}, {"Game", "Server", "int32 []", "ManagedSteps", "Mutable"}, {"Game", "Server", "uint16", "ManagedNarrowLimit", "Mutable"}, {"Critter", "Server", "int16", "ManagedSkill", "Mutable"}, {"Critter", "Server", "int8", "ManagedInt8", "Mutable"}, {"Critter", "Server", "uint8", "ManagedUInt8", "Mutable"}, {"Critter", "Server", "int32", "ManagedInt32", "Mutable"}, {"Critter", "Server", "uint32", "ManagedUInt32", "Mutable"}, {"Critter", "Server", "int64", "ManagedInt64", "Mutable"}, {"Critter", "Server", "uint64", "ManagedUInt64", "Mutable"}, {"Critter", "Server", "float32", "ManagedFloat32", "Mutable"}, {"Critter", "Server", "float64", "ManagedFloat64", "Mutable"}, {"Critter", "Server", "bool", "ManagedBool", "Mutable"}, {"Critter", "Server", "CritterCondition", "ManagedEnum", "Mutable"}, {"Critter", "Server", "bool", "ManagedProbe", "Component"},
+                {{"Game", "Server", "string", "ManagedTitle", "Mutable"}, {"Game", "Server", "ManagedRoute", "ManagedRouteValue", "Mutable"}, {"Game", "Server", "int32 []", "ManagedSteps", "Mutable"}, {"Game", "Server", "uint16", "ManagedNarrowLimit", "Mutable"}, {"Critter", "Server", "int16", "ManagedSkill", "Mutable"}, {"Critter", "Server", "int8", "ManagedInt8", "Mutable"}, {"Critter", "Server", "uint8", "ManagedUInt8", "Mutable"}, {"Critter", "Server", "int32", "ManagedInt32", "Mutable"}, {"Critter", "Server", "uint32", "ManagedUInt32", "Mutable"}, {"Critter", "Server", "int64", "ManagedInt64", "Mutable"}, {"Critter", "Server", "uint64", "ManagedUInt64", "Mutable"}, {"Critter", "Server", "float32", "ManagedFloat32", "Mutable"}, {"Critter", "Server", "float64", "ManagedFloat64", "Mutable"}, {"Critter", "Server", "bool", "ManagedBool", "Mutable"}, {"Critter", "Server", "CritterVisibilityMode", "ManagedEnum", "Mutable"}, {"Critter", "Server", "bool", "ManagedProbe", "Component"},
                     {"Critter", "Server", "int32", "ManagedProbe.Value"}, {"Critter", "Server", "int32", "Managed_Underscore", "Mutable"}, {"Critter", "Server", "mpos", "ManagedHex", "Mutable"}, {"Critter", "Server", "ucolor", "ManagedTint", "Mutable"}, {"Critter", "Server", "hstring=>hstring[]", "ManagedCheckpointEntries", "Mutable"}, {"Critter", "Server", "int32=>string[]", "ManagedTextGroups", "Mutable"}, {"Critter", "Server", "any", "ManagedAnyValue", "Mutable"}, {"Critter", "Server", "any[]", "ManagedAnyList", "Mutable"}}},
             {"RefType", {{"ManagedRoute", "Step", "int32", "0", "Note", "string", "0", "Values", "int32[]", "0", "Checkpoint", "bool", "1", "Component", "Checkpoint.Index", "int32", "0", "Checkpoint.Label", "string", "0"}}},
             {"RemoteCall", {{"ManagedMoveProbe", "UnitManaged.cs", "In", "int32", "", "step", "0", "mpos", "", "hex", "0"}, {"ManagedMoveProbeTwin", "UnitManaged.cs", "In", "int32", "", "step", "0", "mpos", "", "hex", "0"}, {"ManagedTextProbe", "UnitManaged.cs", "In", "string", "", "text", "0"}}},
@@ -1210,12 +1210,12 @@ TEST_CASE("ManagedScriptBaker")
         CHECK(server_entities.find(strex("{} result = ({})global::FOnline.Native.GetEntityValueAsInt(_entityPtr, ", scalar_type, scalar_type).str()) != string::npos);
     }
 
-    for (string_view scalar_type : {"int", "uint", "long", "ulong", "float", "double", "bool", "CritterCondition"}) {
+    for (string_view scalar_type : {"int", "uint", "long", "ulong", "float", "double", "bool", "CritterVisibilityMode"}) {
         CHECK(server_entities.find(strex("global::FOnline.Native.GetPropertyValue<{}>(_entityPtr, ", scalar_type).str()) != string::npos);
     }
 
     CHECK(server_entities.find("bool HasManagedProbe\n    {\n        get\n        {\n            bool result = global::FOnline.Native.GetPropertyValue<bool>(_entityPtr, ") != string::npos);
-    CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<CritterCondition>(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<CritterVisibilityMode>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<ucolor>(_entityPtr, ") != string::npos);
@@ -1789,6 +1789,52 @@ TEST_CASE("ManagedScriptBaker preserves duplicate canonical settings from metada
     REQUIRE(property != string::npos);
     CHECK(settings.find("public static string GameName\n", property + 1) == string::npos);
     CHECK(settings.find("\"Common.GameName\"") != string::npos);
+}
+
+TEST_CASE("ManagedScriptBaker emits the remote caller surface with the server critter observer audience")
+{
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path core_dir {temp_dir.Path() / "CoreScripts"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts"};
+    WriteTextFile(core_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(temp_dir.Path() / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitRemoteCalls");
+    rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"RemoteCall", {{"ManagedObserverProbe", "UnitManaged.cs", "Out", "int32", "", "power", "0"}}}}));
+    rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"RemoteCall", {{"ManagedServerProbe", "UnitManaged.cs", "Out", "int32", "", "step", "0"}}}}));
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+    ManagedScriptBaker baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+    // Every generated call forwards the caller's audience, so one struct serves the own player and the observers
+    string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
+    CHECK(server_entities.find("public readonly struct RemoteCaller\n") != string::npos);
+    CHECK(server_entities.find("private readonly bool _toObservers;") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller(Entity caller, bool toObservers = false)") != string::npos);
+    CHECK(server_entities.find("public void ManagedObserverProbe(int power)") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.SendRemoteCall(_caller, \"ManagedObserverProbe\", new object?[] { power }, _toObservers);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller ClientCall => new RemoteCaller(this);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller PlayerClientCall => new RemoteCaller(this);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller ObserversClientCall => new RemoteCaller(this, true);") != string::npos);
+
+    // A client caller only reaches its server peer, so the observer audience is server-only
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("global::FOnline.Native.SendRemoteCall(_caller, \"ManagedServerProbe\", new object?[] { step }, _toObservers);") != string::npos);
+    CHECK(client_entities.find("public RemoteCaller ServerCall => new RemoteCaller(this);") != string::npos);
+    CHECK(client_entities.find("ObserversClientCall") == string::npos);
+    CHECK(client_entities.find("PlayerClientCall") == string::npos);
 }
 
 TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources changes")

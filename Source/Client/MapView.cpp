@@ -3762,25 +3762,6 @@ auto MapView::GetCritter(ident_t id) -> nptr<CritterHexView>
     return it->second;
 }
 
-auto MapView::GetNonDeadCritter(mpos hex) -> nptr<CritterHexView>
-{
-    const auto& field {_hexField->GetCellForReading(hex)};
-
-    if (field.Critters.empty()) {
-        return nullptr;
-    }
-
-    auto field2 {_hexField->GetCellForWriting(hex)};
-
-    for (ptr<CritterHexView> cr : field2->Critters) {
-        if (!cr->IsDead()) {
-            return cr;
-        }
-    }
-
-    return nullptr;
-}
-
 auto MapView::AddReceivedCritter(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<CritterHexView>
 {
     FO_VERIFY_AND_THROW(id, "Received client map critter has an empty entity id", GetId(), pid, hex);
@@ -4135,7 +4116,7 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
     return {};
 }
 
-auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
+auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
 {
     FO_TRACE_ZONE(Map);
 
@@ -4148,10 +4129,10 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
     for (size_t i {0}; i < _critters.size(); i++) {
         auto cr {_critters[i].as_ptr()};
 
-        if (!cr->IsMapSpriteVisible() || cr->IsFinishing()) {
+        if (ignore_chosen && cr->GetIsChosen()) {
             continue;
         }
-        if (ignore_dead_and_chosen && (cr->IsDead() || cr->GetIsChosen())) {
+        if (!IsCritterHit(cr, pos, extra_range, check_transparent)) {
             continue;
         }
 
@@ -4160,28 +4141,6 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
 
         if (sort_value <= best_sort) {
             continue;
-        }
-
-        irect32 bound_rect {check_transparent ? mspr->GetDrawRect() : mspr->GetViewRect()};
-        int32_t l {bound_rect.x - extra_range};
-        int32_t t {bound_rect.y - extra_range};
-        int32_t r {bound_rect.x + bound_rect.width + extra_range};
-        int32_t b {bound_rect.y + bound_rect.height + extra_range};
-
-        if (pos.x < l || pos.x > r || pos.y < t || pos.y > b) {
-            continue;
-        }
-
-        if (check_transparent) {
-            auto spr {cr->GetSprite()};
-
-            if (!spr) {
-                continue;
-            }
-
-            if (!_engine->SprMngr.SpriteHitTest(spr, {pos.x - bound_rect.x, pos.y - bound_rect.y})) {
-                continue;
-            }
         }
 
         best_sort = sort_value;
@@ -4194,6 +4153,56 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
     }
 
     return {best, best_mspr};
+}
+
+auto MapView::GetCrittersAtScreen(ipos32 screen_pos, int32_t extra_range) -> vector<ptr<CritterHexView>>
+{
+    FO_TRACE_ZONE(Map);
+
+    ipos32 pos {ScreenToMapPos(screen_pos)};
+
+    vector<ptr<CritterHexView>> hits {};
+
+    for (size_t i {0}; i < _critters.size(); i++) {
+        auto cr {_critters[i].as_ptr()};
+
+        if (IsCritterHit(cr, pos, extra_range, false)) {
+            hits.emplace_back(cr);
+        }
+    }
+
+    std::ranges::stable_sort(hits, std::ranges::greater {}, [](ptr<CritterHexView> cr) { return cr->GetMapSprite()->GetSortValue(); });
+    return hits;
+}
+
+auto MapView::IsCritterHit(ptr<CritterHexView> cr, ipos32 pos, int32_t extra_range, bool check_transparent) -> bool
+{
+    if (!cr->IsMapSpriteVisible() || cr->IsFinishing()) {
+        return false;
+    }
+
+    auto mspr {cr->GetMapSprite()};
+    irect32 bound_rect {check_transparent ? mspr->GetDrawRect() : mspr->GetViewRect()};
+    int32_t l {bound_rect.x - extra_range};
+    int32_t t {bound_rect.y - extra_range};
+    int32_t r {bound_rect.x + bound_rect.width + extra_range};
+    int32_t b {bound_rect.y + bound_rect.height + extra_range};
+
+    if (pos.x < l || pos.x > r || pos.y < t || pos.y > b) {
+        return false;
+    }
+
+    if (check_transparent) {
+        auto spr {cr->GetSprite()};
+
+        if (!spr) {
+            return false;
+        }
+
+        return _engine->SprMngr.SpriteHitTest(spr, {pos.x - bound_rect.x, pos.y - bound_rect.y});
+    }
+
+    return true;
 }
 
 auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool check_transparent, bool ignore_transparent_egg) -> pair<nptr<ClientEntity>, nptr<const MapSprite>>

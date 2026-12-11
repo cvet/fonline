@@ -59,11 +59,13 @@ The declaration target names the receiving side.
 | Target | Sending side | Outbound surface | Receiving handler |
 | --- | --- | --- | --- |
 | `Server` | client | `player.ServerCall.Name(args...)` | `[[ServerRemoteCall]] void Namespace::Name(Player player, args...)` |
-| `Client` | server | `player.ClientCall.Name(args...)` or `cr.PlayerClientCall.Name(args...)` | `[[ClientRemoteCall]] void Namespace::Name(args...)` |
+| `Client` | server | `player.ClientCall.Name(args...)`, `cr.PlayerClientCall.Name(args...)` or `cr.ObserversClientCall.Name(args...)` | `[[ClientRemoteCall]] void Namespace::Name(args...)` |
 
 For a `Server` target, the receiving handler gets the calling `Player` as its first argument. That argument is supplied by the engine and is not written in the `///@ RemoteCall` declaration. A `Client` target handler receives only the declared arguments.
 
-`Player.ClientCall` targets that player's client. `Critter.PlayerClientCall` routes through the player associated with the critter. The caller object is part of routing; it is not serialized as a declared argument.
+`Player.ClientCall` targets that player's client. `Critter.PlayerClientCall` routes through the player associated with the critter. `Critter.ObserversClientCall` sends one call to every observer of the critter: the players whose critters currently see it, plus the spectators of its map. The critter's own player is never an observer, members of the critter's off-map group are not observers, and a critter without observers sends nothing. The caller object is part of routing; it is not serialized as a declared argument.
+
+The server routes `PlayerClientCall` and `ClientCall` with the owner audience and `ObserversClientCall` with the observer audience; the observer audience requires a critter caller and otherwise throws `Observer remote call requires a critter caller`. The Engine does not filter an observer payload: a call that names an item or other state must send only what every observer may learn, for example an item for which `Item.IsPublic()` is true.
 
 The mapper side does not support remote calls. `[[AdminRemoteCall]]` belongs to the separate admin-command path and is not declared as `///@ RemoteCall Admin` or emitted in project remote-call catalogs.
 
@@ -72,7 +74,7 @@ The transport contract is shared, while authoring syntax and current type covera
 | Concern | AngelScript | Managed C# |
 | --- | --- | --- |
 | Inbound marker | `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` | `[ServerRemoteCall]` / `[ClientRemoteCall]` |
-| Outbound call | generated `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)`, or `cr.PlayerClientCall.Name(...)` | the same generated property and typed method names |
+| Outbound call | generated `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)`, `cr.PlayerClientCall.Name(...)`, or `cr.ObserversClientCall.Name(...)` | the same generated property and typed method names |
 | Handler lookup | declaration file stem selects the matching namespace | assembly discovery selects an attributed static method by call name; no file-stem namespace rule |
 | Handler return | `void`; `[[Async]]` uses AngelScript suspension | `void`, `Task`, or `Task<T>`; task completion/fault is observed and a `Task<T>` value is ignored because the wire call has no result |
 | Current collection coverage | arrays, dictionaries, and dictionaries of arrays supported by the AngelScript serializer | scalars and arrays only; dictionaries are rejected until the Managed bridge adds them |
@@ -179,7 +181,7 @@ player.ClientCall.RenameResult(true, "");
 
 ## Managed C# binding contract
 
-Place the same declaration tag in a `.cs` source included by the Managed resource pack. The Managed baker emits a typed `RemoteCaller` method for every outbound metadata record and adds the appropriate `ServerCall`, `ClientCall`, or `PlayerClientCall` property to generated entity types. Inbound methods are discovered across the project assembly; they must be static, carry the receiving-side attribute, have the exact call name and arguments, and add the engine-supplied `Player` first on the server:
+Place the same declaration tag in a `.cs` source included by the Managed resource pack. The Managed baker emits a typed `RemoteCaller` method for every outbound metadata record and adds the appropriate `ServerCall`, `ClientCall`, `PlayerClientCall`, or `ObserversClientCall` property to generated entity types. `ObserversClientCall` constructs its `RemoteCaller` with the observer audience; the other properties use the owner audience. Inbound methods are discovered across the project assembly; they must be static, carry the receiving-side attribute, have the exact call name and arguments, and add the engine-supplied `Player` first on the server:
 
 ```csharp
 namespace Game.Scripts;

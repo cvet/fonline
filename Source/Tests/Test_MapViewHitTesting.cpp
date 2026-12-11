@@ -20,6 +20,8 @@ auto Client_Map_GetItems(ptr<MapView> self) -> vector<ptr<ItemView>>;
 auto Client_Map_GetItem(ptr<MapView> self, ident_t item_id) -> nptr<ItemView>;
 auto Client_Map_GetVisibleItemOnHex(ptr<MapView> self, ident_t item_id, mpos hex) -> nptr<ItemView>;
 auto Client_Map_GetItemsOnHex(ptr<MapView> self, mpos hex) -> vector<ptr<ItemView>>;
+auto Client_Map_GetCritterAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange) -> nptr<CritterView>;
+auto Client_Map_GetCrittersAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange) -> vector<ptr<CritterView>>;
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
 
 namespace
@@ -990,10 +992,8 @@ TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
     map->InstantScrollTo(mpos {8, 8});
     map->RebuildMap();
     REQUIRE(cr->IsMapSpriteValid());
-    cr->SetCondition(CritterCondition::Alive);
     cr->SetDrawFlatten(true);
     CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatCritter);
-    cr->SetCondition(CritterCondition::Dead);
     cr->SetDrawFlatten(false);
     CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::Critter);
 }
@@ -1036,16 +1036,114 @@ TEST_CASE("MapViewPathfindingUsesProjectObstacleProperty")
         CHECK(crossed == should_cross);
     }};
 
-    cr->SetCondition(CritterCondition::Alive);
     cr->SetPathfindingObstacle(false);
     check_path(true);
 
-    cr->SetCondition(CritterCondition::Dead);
     cr->SetPathfindingObstacle(true);
     check_path(false);
 
     cr->SetPathfindingObstacle(false);
     check_path(true);
+}
+
+TEST_CASE("MapViewCritterScreenPicking")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    // Model-less critters draw the stub sprite, so an opaque sized stub gives each of them a rectangle to aim at
+    BakerTests::OverrideSetting(settings.Render.CritterStubSpriteName, string {"HitTest.png"});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    hstring critter_pid {client->Hashes.to_hashed_string("HitTestCritter")};
+    mpos stack_hex {8, 8};
+    mpos distant_hex {stack_hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(distant_hex, mdir(hdir::East), map->GetSize()));
+    REQUIRE(GeometryHelper::MoveHexByDir(distant_hex, mdir(hdir::East), map->GetSize()));
+
+    ptr<CritterHexView> first {map->AddMapperCritter(critter_pid, stack_hex, mdir {0}, nullptr)};
+    ptr<CritterHexView> second {map->AddMapperCritter(critter_pid, stack_hex, mdir {0}, nullptr)};
+    ptr<CritterHexView> distant {map->AddMapperCritter(critter_pid, distant_hex, mdir {0}, nullptr)};
+    map->InstantScrollTo(stack_hex);
+    map->RebuildMap();
+    REQUIRE(first->IsMapSpriteVisible());
+    REQUIRE(second->IsMapSpriteVisible());
+    REQUIRE(distant->IsMapSpriteVisible());
+
+    // The stacked critter with the higher sort value is the topmost one, and it is made the chosen critter
+    bool first_on_top {first->GetMapSprite()->GetSortValue() > second->GetMapSprite()->GetSortValue()};
+    ptr<CritterHexView> top {first_on_top ? first : second};
+    ptr<CritterHexView> bottom {first_on_top ? second : first};
+    top->SetIsChosen(true);
+
+    // One probe lies inside the shared stack rectangle, the other just right of it and within the extra range
+    constexpr int32_t extra_range {8};
+    irect32 draw_rect {top->GetMapSprite()->GetDrawRect()};
+    irect32 view_rect {top->GetMapSprite()->GetViewRect()};
+    REQUIRE(bottom->GetMapSprite()->GetViewRect() == view_rect);
+    ipos32 inside {map->MapToScreenPos({draw_rect.x + draw_rect.width / 2, draw_rect.y + draw_rect.height / 2})};
+    int32_t beside_x {std::max(draw_rect.x + draw_rect.width, view_rect.x + view_rect.width) + extra_range / 2};
+    ipos32 beside {map->MapToScreenPos({beside_x, view_rect.y + view_rect.height / 2})};
+    irect32 distant_rect {distant->GetMapSprite()->GetViewRect()};
+    REQUIRE(distant_rect.x > beside_x + extra_range);
+
+    SECTION("TheExpandedRetrySkipsOnlyTheChosenCritter")
+    {
+        // The exact pixel pass returns the topmost critter even when it is the chosen one
+        CHECK(Client_Map_GetCritterAtScreenPos(map, inside, 0) == top);
+        CHECK(Client_Map_GetCritterAtScreenPos(map, inside, extra_range) == top);
+
+        // Beside the stack only the retry can hit, and it passes over the chosen critter to the one below
+        CHECK_FALSE(Client_Map_GetCritterAtScreenPos(map, beside, 0));
+        CHECK(Client_Map_GetCritterAtScreenPos(map, beside, extra_range) == bottom);
+        CHECK(map->GetCritterAtScreen(beside, false, extra_range, false).first == top);
+        CHECK(map->GetCritterAtScreen(beside, true, extra_range, false).first == bottom);
+
+        top->SetIsChosen(false);
+        CHECK(Client_Map_GetCritterAtScreenPos(map, beside, extra_range) == top);
+
+        // With the chosen critter the only one left in range, the retry finds nothing
+        top->SetIsChosen(true);
+        bottom->SetSpriteVisiblity(false);
+        REQUIRE_FALSE(bottom->IsMapSpriteVisible());
+        CHECK_FALSE(Client_Map_GetCritterAtScreenPos(map, beside, extra_range));
+    }
+
+    SECTION("EveryVisibleHitIsListedTopmostFirst")
+    {
+        auto exact_hits {map->GetCrittersAtScreen(inside, 0)};
+        REQUIRE(exact_hits.size() == 2);
+        CHECK(exact_hits[0] == top);
+        CHECK(exact_hits[1] == bottom);
+
+        // The extra range widens every rectangle, while the distant critter stays out of reach
+        CHECK(map->GetCrittersAtScreen(beside, 0).empty());
+
+        auto widened_hits {Client_Map_GetCrittersAtScreenPos(map, beside, extra_range)};
+        REQUIRE(widened_hits.size() == 2);
+        CHECK(widened_hits[0] == top);
+        CHECK(widened_hits[1] == bottom);
+        CHECK_THROWS_AS(Client_Map_GetCrittersAtScreenPos(map, beside, -1), ScriptException);
+
+        ipos32 distant_pixel {map->MapToScreenPos({distant_rect.x + distant_rect.width / 2, distant_rect.y + distant_rect.height / 2})};
+        auto distant_hits {map->GetCrittersAtScreen(distant_pixel, 0)};
+        REQUIRE(distant_hits.size() == 1);
+        CHECK(distant_hits[0] == distant);
+
+        bottom->SetSpriteVisiblity(false);
+        REQUIRE_FALSE(bottom->IsMapSpriteVisible());
+
+        auto visible_hits {map->GetCrittersAtScreen(beside, extra_range)};
+        REQUIRE(visible_hits.size() == 1);
+        CHECK(visible_hits[0] == top);
+    }
 }
 
 TEST_CASE("MapViewDynamicRoofGroupsFollowCoverageChanges")

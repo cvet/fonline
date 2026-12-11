@@ -86,8 +86,7 @@ public:
     void Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version);
     void Send_InitData(const_span<uint8_t> update_desc);
     auto Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
-    void Send_Action(ptr<const Critter> from_cr, CritterAction action, int32_t action_data, nptr<const Item> context_item);
-    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterAction action, CritterItemSlot prev_slot);
+    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterItemSlot prev_slot);
     void Send_ViewMap();
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);

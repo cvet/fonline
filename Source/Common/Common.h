@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2698 InventorySha256=ce55c613284c3b0517fb6595dc8e9a6d6a4d0a56ac93d365eec1afbc4c7050da
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2601 InventorySha256=270025ae1fa50f4b3561d11bce2dc22707b838642b8e621edef8d543c3eecd91
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 97
+///@ MigrationRule Version 0 0 98
 
 extern bool IsTestingInProgress;
 
@@ -424,50 +424,12 @@ static_assert(GameSettings::MAX_MAP_SIZE >= GameSettings::DEFAULT_MAP_SIZE, "FO_
 static_assert(GameSettings::MAX_MAP_SIZE <= std::numeric_limits<mcoord_t>::max(), "FO_MAP_MAX_SIZE exceeds the map coordinate type; maps above 32767 need FO_MAP_WIDE_COORDS");
 static_assert(GameSettings::MAX_MAP_SIZE <= GameSettings::MAP_SIZE_LIMIT, "FO_MAP_MAX_SIZE exceeds 4194304, the widest map side the sprite draw-order key orders");
 
-// Stable text-message identifiers for connection, authentication, loading, and runtime status feedback. The generic info-message transport treats them as opaque values; embedding projects own their text and dispatch policy
+// Opaque info-message identifiers: the engine itself sends only NetLoginScriptFail, projects add their own values with `///@ Enum EngineInfoMessage Name = Value` and own their text
 ///@ ExportEnum
 enum class EngineInfoMessage : uint16_t
 {
-    None = 0, // Selects no conventional engine information-message slot
-
-    NetWrongLogin = 1001, // Identifies a login rejection caused by an invalid account or login identifier
-    NetWrongPass = 1002, // Identifies a login rejection caused by an invalid password or equivalent authentication secret
-    NetPlayerAlready = 1003, // Identifies account creation rejected because the requested login already exists
-    NetPlayerInGame = 1004, // Identifies login rejected because the account already has an active game session
-    NetConnection = 1007, // Identifies the client status while it is initiating a server connection
-    NetConnError = 1008, // Identifies a generic connection error after a connection attempt or active session failure
-    NetConnSuccess = 1010, // Identifies successful transport connection before or during authentication
-    NetHexesBusy = 1012, // Identifies entry or spawning rejected because the required destination hexes are occupied
-    NetDisconnByDemand = 1013, // Identifies a disconnect requested explicitly by the player or client
-    NetConnFail = 1018, // Identifies failure to establish a connection to the game server
-    NetStartLocFail = 1020, // Identifies failure to resolve the starting location during player entry or creation
-    NetStartMapFail = 1021, // Identifies failure to resolve the starting map during player entry or creation
-    NetStartCoordFail = 1022, // Identifies failure to resolve starting map coordinates during player entry or creation
-    NetBdError = 1023, // Identifies a backend database failure while processing the requested account or game operation
-    NetWrongNetProto = 1024, // Identifies a client/server network-protocol version mismatch
-    NetDataTransErr = 1025, // Identifies an error while transferring or decoding connection data
-    NetNetMsgErr = 1026, // Identifies a malformed, invalid, or otherwise unacceptable network message
-    NetSetProtoErr = 1027, // Identifies an internal server failure while assigning or initializing required prototype state
-    NetLoginOk = 1028, // Identifies successful authentication and transition to game-state or map loading
-    NetDifferentLang = 1030, // Identifies a name rejected for mixing characters from different language alphabets
-    NetManySymbols = 1031, // Identifies a name rejected because too much of it consists of non-letter symbols
-    NetBeginEndSpaces = 1032, // Identifies a name rejected because it begins or ends with whitespace
-    NetTwoSpace = 1033, // Identifies a name rejected because it contains consecutive spaces
-    NetBanned = 1034, // Identifies an account that is blocked from logging in
-    NetNameWrongChars = 1035, // Identifies a name containing characters forbidden by the project's account policy
-    NetPassWrongChars = 1036, // Identifies a password containing characters forbidden by the project's account policy
-    NetFailToLoadIface = 1037, // Identifies client startup failure while loading the user interface
-    NetFailRunStartScript = 1038, // Identifies client startup failure while executing the project's start script
-    NetLanguageNotSupported = 1039, // Identifies an unsupported selected language and the need to use a project-defined fallback
-    NetKnockKnock = 1041, // Reserves the legacy knock-knock informational slot; embedding scripts define its concrete liveness or status use
-    NetBannedIp = 1043, // Identifies a connection rejected because its source IP address is blocked
-    NetTimeLeft = 1045, // Identifies a temporary restriction or session timer whose remaining duration is supplied by project text or extra data
-    NetBan = 1046, // Identifies the primary notification that the player or account has been banned
-    NetBanReason = 1047, // Identifies detailed ban metadata such as issuer, duration, and reason supplied by the project
+    None = 0, // Selects no information message
     NetLoginScriptFail = 1048, // Identifies authentication rejected because a project login script failed
-
-    KickedFromGame = 5000, // Identifies forced removal of the player from the active game session
-    ServerLog = 5001, // Identifies a server-log message whose reader-facing payload is carried in extraText
 };
 
 static constexpr uint32_t FO_UPDATER_VERSION {5};
@@ -522,7 +484,6 @@ enum class NetMessage : uint8_t
     AddItemOnMap = 71,
     RemoveItemFromMap = 74,
     SomeItems = 83,
-    CritterAction = 91,
     CritterMoveItem = 93,
     TimeSync = 107,
     LoadMap = 109,
@@ -702,6 +663,13 @@ struct RefTypeDesc
     vector<MethodDesc> Methods {};
     nptr<const PropertyRegistrar> FieldsRegistrar {};
     bool IsDynamicLayout {};
+};
+
+// Who receives an outbound remote call: the caller's own peer, or the players observing a server critter
+enum class RemoteCallAudience : uint8_t
+{
+    Owner,
+    Observers,
 };
 
 template<typename Fn>
@@ -981,40 +949,13 @@ auto RemoveInterthreadListener(uint16_t port) -> bool;
 auto FindInterthreadListener(uint16_t port) -> optional<InterthreadListener>;
 auto HasInterthreadListener(uint16_t port) -> bool;
 
-// Logical critter item destinations used for inventory, equipped-main-slot, and outside-item transfers
+// Critter item slots: the engine names the plain inventory and the outside marker, projects add the rest with
+// `///@ Enum CritterItemSlot Name = Value` and configure them through the Critter.CritterSlot* settings
 ///@ ExportEnum
 enum class CritterItemSlot : uint8_t
 {
     Inventory = 0, // Places the item in the critter's unequipped inventory
-    Main = 1, // Places the item in the critter's main equipped slot
     Outside = 255, // Marks the item as outside the critter's owned inventory slots
-};
-
-// High-level life condition of a critter
-///@ ExportEnum
-enum class CritterCondition : uint8_t
-{
-    Alive = 0, // Critter is alive and may perform normal gameplay actions
-    Knockout = 1, // Critter is alive but incapacitated until it stands up or changes condition
-    Dead = 2, // Critter is dead and uses death-state handling and animation
-};
-
-// Engine-originated critter action notifications such as item movement, knockout, death, connection, and respawn.
-// Some actions have hardcoded local or server dispatch rules; project code should consume the symbolic action
-///@ ExportEnum
-enum class CritterAction : uint16_t
-{
-    None = 0, // No critter action notification is selected
-    MoveItem = 2, // Notifies observers that an item moved between critter slots
-    SwapItems = 3, // Notifies observers about the second item participating in a slot swap
-    DropItem = 5, // Notifies observers that the critter dropped an item from a slot
-    Knockout = 16, // Notifies observers that the critter entered the knockout condition
-    StandUp = 17, // Notifies observers that the critter recovered from knockout and stood up
-    Dead = 19, // Notifies observers that the critter entered the dead condition
-    Connect = 20, // Notifies observers that the player-controlled critter connected
-    Disconnect = 21, // Notifies observers that the player-controlled critter disconnected
-    Respawn = 22, // Notifies observers that the critter returned to the alive condition outside knockout recovery
-    Refresh = 23, // Requests observers to refresh the critter's visual action state
 };
 
 // Persistent critter animation posture passed to model animation resolution
@@ -1070,19 +1011,13 @@ enum class CritterVisibilityMode : uint8_t
     Full = 1, // Forces the target into full visibility for the selected relation
 };
 
-// Composable filters for selecting critters by life state and player-or-NPC ownership
+// Exclusive filter for selecting critters by player-or-NPC ownership
 ///@ ExportEnum
 enum class CritterFindType : uint8_t
 {
-    Any = 0, // Selects critters without filtering life state or player ownership
-    NonDead = 0x01, // Selects alive and knocked-out critters while excluding dead critters
-    Dead = 0x02, // Selects dead critters regardless of player ownership
-    Players = 0x10, // Selects player-controlled critters regardless of life state
-    Npc = 0x20, // Selects non-player critters regardless of life state
-    NonDeadPlayers = 0x11, // Selects player-controlled critters that are not dead
-    DeadPlayers = 0x12, // Selects dead player-controlled critters
-    NonDeadNpc = 0x21, // Selects non-player critters that are not dead
-    DeadNpc = 0x22, // Selects dead non-player critters
+    Any = 0, // Selects critters without filtering player ownership
+    Players = 1, // Selects player-controlled critters
+    NonPlayers = 2, // Selects critters not controlled by a player
 };
 
 // Current ownership location of an item: map hex, critter inventory, item container, or no owner

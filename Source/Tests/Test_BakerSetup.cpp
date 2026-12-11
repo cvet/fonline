@@ -1924,16 +1924,21 @@ ClientFile = Client.png
 TEST_CASE("ResourceUsageCollectsInheritedPrototypesAndPlacedMapOverrides")
 {
     BakerTests::TestRig rig {};
-    rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-mapper", BakerTests::MakeEmptyMetadataBlob());
+
+    // A second resource property lets the derived prototype carry an own reference beside the inherited one
+    auto metadata {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "hstring", "InventoryPicture", "Mutable", "PublicSync", "Persistent", "Resource"}}}})};
+
+    for (string_view role : {"server", "client", "mapper"}) {
+        rig.AddBakedFile(strex("Metadata.fometa-{}", role), metadata);
+    }
+
     rig.AddSourceFile("Items.fopro", R"([ProtoItem]
 $Name = Base
 PicMap = Inherited.png
 [ProtoItem]
 $Name = Derived
 $Parent = Base
-PicInv = Inventory.png
+InventoryPicture = Inventory.png
 )");
     rig.AddSourceFile("Example.fomap", R"([ProtoMap]
 $Name = Example

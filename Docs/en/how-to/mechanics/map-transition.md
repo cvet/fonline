@@ -16,7 +16,7 @@ This recipe builds an exit pad: a static item on the floor of one map that sends
 | AngelScript | `runtime-verified` |
 | Managed C# | `shape` |
 
-Runtime-verified means that the in-process scenario `map-transition`, the real-client scenario `map-transition-client` and the two-phase restart scenarios `map-transition-restart-write` and `map-transition-restart-verify` passed on a built and baked sandbox on a Windows host. Not verified: a Managed C# compile or run, dynamic (non-static) trigger items, global-map transfers and a destination chosen among several instances of one map prototype.
+Runtime-verified means that the in-process scenario `map-transition`, the real-client scenario `map-transition-client` and the two-phase restart scenarios `map-transition-restart-write` and `map-transition-restart-verify` passed on a built and baked sandbox on a Windows host. Not verified: a Managed C# compile or run, dynamic (non-static) trigger items, off-map transfers and a destination chosen among several instances of one map prototype.
 
 ## Source paths inspected
 
@@ -58,7 +58,7 @@ Walking onto a hex must start a map change, and the Engine's hook for "a critter
 | `script.event.server.Game.OnCritterTransfer` | server | Fires once after a completed transfer with the previous map |
 | `script.method.server.Entity.MakePersistent` | server | Gives a test critter or location its own record |
 | `script.method.server.Entity.IsPersistent` | server | The test reads whether a critter kept its record |
-| `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | server | `LoadCritter(ident crId, bool forPlayer)` restores a record onto the global map |
+| `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | server | `LoadCritter(ident crId, bool forPlayer)` restores a record off the map, into a new off-map group |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | server | `LoadCritter(ident crId, bool forPlayer, Map map)` restores it onto a map |
 
 `[[ItemTrigger]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` and `ZERO_TIMESPAN` are backend built-ins, and the `///@ Property` lines are project metadata.
@@ -209,7 +209,7 @@ A critter's record follows its destination map. `Map::AddCritter` makes a critte
 | --- | --- | --- |
 | Entered the persistent hall | `IsPersistent()` is true | Restored with the hall |
 | Entered the temporary cellar | `IsPersistent()` is false | No record: `Game.LoadCritter(id, false)` throws `Critter data base loading error` |
-| Made persistent explicitly, then entered the cellar | `IsPersistent()` is true | Not placed by the world restore, because its map was not saved; loading it onto another map is refused as `Cannot restore critter on stored map`, and `Game.LoadCritter(id, false)` loads it onto the global map |
+| Made persistent explicitly, then entered the cellar | `IsPersistent()` is true | Not placed by the world restore, because its map was not saved; loading it onto another map is refused as `Cannot restore critter on stored map`, and `Game.LoadCritter(id, false)` loads it off the map, into a new off-map group |
 
 The assertions behind the first two rows:
 

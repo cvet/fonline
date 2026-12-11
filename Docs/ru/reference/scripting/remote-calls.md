@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"2dd4397340ee162d9de53377f487a342bfb156d8eccc7c0adcbdd3d3bf800f73"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"2acfa52543a4573c3ed1ca76a11f79a8dd698ac8d154fa635f9273b93f69f11a"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -59,11 +59,13 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 | Цель | Отправляющая сторона | Исходящий интерфейс | Принимающий обработчик |
 | --- | --- | --- | --- |
 | `Server` | клиент | `player.ServerCall.Name(args...)` | `[[ServerRemoteCall]] void Namespace::Name(Player player, args...)` |
-| `Client` | сервер | `player.ClientCall.Name(args...)` или `cr.PlayerClientCall.Name(args...)` | `[[ClientRemoteCall]] void Namespace::Name(args...)` |
+| `Client` | сервер | `player.ClientCall.Name(args...)`, `cr.PlayerClientCall.Name(args...)` или `cr.ObserversClientCall.Name(args...)` | `[[ClientRemoteCall]] void Namespace::Name(args...)` |
 
 Для цели `Server` принимающий обработчик получает вызывающего `Player` первым аргументом. Этот аргумент предоставляет движок; в объявлении `///@ RemoteCall` его не пишут. Обработчик цели `Client` получает только объявленные аргументы.
 
-`Player.ClientCall` адресует вызов клиенту этого игрока. `Critter.PlayerClientCall` маршрутизирует его через игрока, связанного с существом. Объект вызывающей стороны участвует в маршрутизации и не сериализуется как объявленный аргумент.
+`Player.ClientCall` адресует вызов клиенту этого игрока. `Critter.PlayerClientCall` маршрутизирует его через игрока, связанного с существом. `Critter.ObserversClientCall` отправляет по одному вызову каждому наблюдателю существа: игрокам, чьи существа сейчас его видят, и зрителям его карты. Собственный игрок существа никогда не считается наблюдателем, участники группы вне карты, в которой находится существо, наблюдателями не являются, а существо без наблюдателей ничего не отправляет. Объект вызывающей стороны участвует в маршрутизации и не сериализуется как объявленный аргумент.
+
+Сервер маршрутизирует `PlayerClientCall` и `ClientCall` с аудиторией владельца, а `ObserversClientCall` — с аудиторией наблюдателей; аудитория наблюдателей требует существа в роли вызывающей стороны и иначе выбрасывает `Observer remote call requires a critter caller`. Движок не фильтрует payload для наблюдателей: вызов, называющий предмет или другое состояние, должен передавать только то, что может узнать каждый наблюдатель, например предмет, для которого `Item.IsPublic()` истинно.
 
 Mapper не поддерживает удалённые вызовы. `[[AdminRemoteCall]]` относится к отдельному пути административных команд: его не объявляют как `///@ RemoteCall Admin` и не включают в проектные каталоги удалённых вызовов.
 
@@ -72,7 +74,7 @@ Transport contract общий, а authoring syntax и текущее покры�
 | Аспект | AngelScript | Managed C# |
 | --- | --- | --- |
 | Inbound marker | `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` | `[ServerRemoteCall]` / `[ClientRemoteCall]` |
-| Outbound call | generated `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)` или `cr.PlayerClientCall.Name(...)` | те же generated property и typed method names |
+| Outbound call | generated `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)`, `cr.PlayerClientCall.Name(...)` или `cr.ObserversClientCall.Name(...)` | те же generated property и typed method names |
 | Поиск handler | stem файла объявления выбирает совпадающий namespace | assembly discovery выбирает attributed static method по имени call; file-stem namespace rule отсутствует |
 | Возврат handler | `void`; `[[Async]]` использует AngelScript suspension | `void`, `Task` или `Task<T>`; completion/fault наблюдается, значение `Task<T>` игнорируется, потому что wire result отсутствует |
 | Текущее покрытие collections | arrays, dictionaries и dictionaries of arrays поддерживаются AngelScript serializer | только scalars и arrays; dictionaries отклоняются до расширения Managed bridge |
@@ -179,7 +181,7 @@ player.ClientCall.RenameResult(true, "");
 
 ## Контракт binding Managed C#
 
-Разместите тот же declaration tag в `.cs` source, входящем в Managed resource pack. Managed baker создаёт typed method `RemoteCaller` для каждой outbound metadata record и добавляет соответствующее property `ServerCall`, `ClientCall` или `PlayerClientCall` generated entity types. Inbound methods обнаруживаются по всей project assembly; они должны быть static, иметь attribute принимающей стороны, точное имя и arguments call, а на server первым принимать предоставленный движком `Player`:
+Разместите тот же declaration tag в `.cs` source, входящем в Managed resource pack. Managed baker создаёт typed method `RemoteCaller` для каждой outbound metadata record и добавляет соответствующее property `ServerCall`, `ClientCall`, `PlayerClientCall` или `ObserversClientCall` generated entity types. `ObserversClientCall` создаёт свой `RemoteCaller` с аудиторией наблюдателей, остальные properties используют аудиторию владельца. Inbound methods обнаруживаются по всей project assembly; они должны быть static, иметь attribute принимающей стороны, точное имя и arguments call, а на server первым принимать предоставленный движком `Player`:
 
 ```csharp
 namespace Game.Scripts;

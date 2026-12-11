@@ -296,7 +296,6 @@
       "symbols": [
         "script.enum.CritterItemSlot",
         "script.enum-value.CritterItemSlot.Inventory",
-        "script.enum-value.CritterItemSlot.Main",
         "script.property.Item.CritterSlot",
         "script.property.Item.CritterId",
         "script.method.server.Critter.ChangeItemSlot",
@@ -307,6 +306,7 @@
         "setting.common.Critter.CritterSlotEnabled"
       ],
       "metadata": [
+        "///@ Enum CritterItemSlot Main = 1",
         "///@ Enum CritterItemSlot Armor = 2",
         "///@ Property Item Common CritterItemSlot EquipSlot",
         "///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)",
@@ -656,9 +656,6 @@
         "script.event.server.Game.OnCritterStartMoving",
         "script.event.server.Game.OnCritterTransfer",
         "script.event.server.Game.OnPlayerLogout",
-        "script.property.Critter.Condition",
-        "script.enum.CritterCondition",
-        "script.method.server.Critter.SetCondition",
         "script.method.server.Player.Disconnect",
         "script.method.server.Map.GetItem",
         "script.method.server.Game.Sync#b42b6f6d6b684d2a",
@@ -669,6 +666,7 @@
         "///@ Property Critter Server bool ActionActive Mutable",
         "///@ Property Critter Server int32 ActionToken Mutable",
         "///@ Property Critter Server ident ActionTarget Mutable",
+        "///@ Property Critter Server bool Incapacitated Mutable",
         "///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync",
         "///@ Property Item Common int32 NodeWorkMs",
         "///@ RemoteCall Server BeginGather(ident nodeId)",

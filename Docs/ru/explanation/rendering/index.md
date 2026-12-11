@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"93255a50dfe72e49c8aa5fa875098b73f8c7e9a7eddb6995969788450f2a7032"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"4b513d049c2632f3dda9993da70a5a35c64ce904884c11ae954d8557c04b066c"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты

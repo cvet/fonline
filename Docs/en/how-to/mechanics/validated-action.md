@@ -96,7 +96,7 @@ The request carries one `ident`, so its body is exactly eight bytes and the serv
     }
 ```
 
-The Engine passes the `Player` of the connection that sent the call as the first handler argument; the declaration has no actor argument at all. A player without a controlled critter, or with a critter on the global map, is refused before any payload id is looked at.
+The Engine passes the `Player` of the connection that sent the call as the first handler argument; the declaration has no actor argument at all. A player without a controlled critter, or with a critter off the map, is refused before any payload id is looked at.
 
 ### 3. Cover the map, then derive again
 

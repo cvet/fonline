@@ -890,19 +890,19 @@ public static partial class Sync
 
     // Lifecycle: strict — a mapped root, stable unavailable member, or exhausted retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
-    public static Task<bool> WidenCritterWithGlobalMapGroup(Critter cr, [CallerFilePath] string callerFile = "",
-                                                            [CallerMemberName] string callerMember = "",
-                                                            [CallerLineNumber] int callerLine = 0) =>
-        WidenCritterWithGlobalMapGroup(new List<Entity>(), cr, callerFile, callerMember, callerLine);
+    public static Task<bool> WidenCritterWithOffMapGroup(Critter cr, [CallerFilePath] string callerFile = "",
+                                                         [CallerMemberName] string callerMember = "",
+                                                         [CallerLineNumber] int callerLine = 0) =>
+        WidenCritterWithOffMapGroup(new List<Entity>(), cr, callerFile, callerMember, callerLine);
 
     // Retries keep the caller's cover; every acquisition re-proves strictRoots + cr,
-    // and success also covers every member from the stable native global-group snapshot.
+    // and success also covers every member from the stable native off-map group snapshot.
     // Lifecycle: strict - a stale explicit root/member, mapped cr, or exhausted retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
-    public static async Task<bool> WidenCritterWithGlobalMapGroup(List<Entity> strictRoots, Critter cr,
-                                                                  [CallerFilePath] string callerFile = "",
-                                                                  [CallerMemberName] string callerMember = "",
-                                                                  [CallerLineNumber] int callerLine = 0)
+    public static async Task<bool> WidenCritterWithOffMapGroup(List<Entity> strictRoots, Critter cr,
+                                                               [CallerFilePath] string callerFile = "",
+                                                               [CallerMemberName] string callerMember = "",
+                                                               [CallerLineNumber] int callerLine = 0)
     {
         FailureDiagnostic failure = new FailureDiagnostic(callerFile, callerMember, callerLine);
 
@@ -911,7 +911,7 @@ public static partial class Sync
             roots.Add(cr);
         }
 
-        for (int attempt = 0; attempt < GlobalMapGroupCoverAttempts; attempt++) {
+        for (int attempt = 0; attempt < OffMapGroupCoverAttempts; attempt++) {
             if (!await Widen(roots)) {
                 return failure.Report("dependency_unavailable", roots);
             }
@@ -919,9 +919,8 @@ public static partial class Sync
                 return failure.Report("mapped_critter", strictRoots, cr);
             }
 
-            uint tripId = cr.GlobalMapTripId;
             ulong revision = 0;
-            List<ident> memberIds = cr.GetGlobalMapCritterIds(ref revision);
+            List<ident> memberIds = cr.GetOffMapGroupIds(ref revision);
             if (!memberIds.Contains(cr.Id)) {
                 return failure.Report("group_member_missing", strictRoots, cr);
             }
@@ -943,14 +942,14 @@ public static partial class Sync
                 if (!await Widen(roots)) {
                     return failure.Report("dependency_unavailable", roots);
                 }
-                if (cr.MapId.value != 0 || cr.GlobalMapTripId != tripId) {
+                if (cr.MapId.value != 0) {
                     failure.Retry("placement_changed");
                     Yield();
                     continue;
                 }
 
                 ulong currentRevision = 0;
-                List<ident> currentMemberIds = cr.GetGlobalMapCritterIds(ref currentRevision);
+                List<ident> currentMemberIds = cr.GetOffMapGroupIds(ref currentRevision);
                 if (currentRevision != revision || !HasSameIdentMembership(memberIds, currentMemberIds)) {
                     failure.Retry("group_changed");
                     Yield();
@@ -959,14 +958,14 @@ public static partial class Sync
                 return failure.Report("dependency_unavailable", scope, memberIds);
             }
 
-            if (cr.MapId.value != 0 || cr.GlobalMapTripId != tripId) {
+            if (cr.MapId.value != 0) {
                 failure.Retry("placement_changed");
                 Yield();
                 continue;
             }
 
             ulong stableRevision = 0;
-            List<ident> stableMemberIds = cr.GetGlobalMapCritterIds(ref stableRevision);
+            List<ident> stableMemberIds = cr.GetOffMapGroupIds(ref stableRevision);
             if (stableRevision == revision && HasSameIdentMembership(memberIds, stableMemberIds)) {
                 return true;
             }
@@ -1007,7 +1006,7 @@ public static partial class Sync
             roots.Add(destMap);
         }
 
-        for (int attempt = 0; attempt < GlobalMapGroupCoverAttempts; attempt++) {
+        for (int attempt = 0; attempt < OffMapGroupCoverAttempts; attempt++) {
             if (!await Widen(roots)) {
                 return failure.Report("dependency_unavailable", roots);
             }
@@ -1021,7 +1020,6 @@ public static partial class Sync
             if (!scope.Contains(destLoc)) {
                 scope.Add(destLoc);
             }
-            uint srcTripId = 0;
             ulong srcRevision = 0;
             List<ident> srcMemberIds = new List<ident>();
 
@@ -1035,8 +1033,7 @@ public static partial class Sync
                     continue;
                 }
 
-                srcTripId = cr.GlobalMapTripId;
-                srcMemberIds = cr.GetGlobalMapCritterIds(ref srcRevision);
+                srcMemberIds = cr.GetOffMapGroupIds(ref srcRevision);
                 if (!srcMemberIds.Contains(cr.Id)) {
                     return failure.Report("group_member_missing", strictRoots, cr, destMap);
                 }
@@ -1056,7 +1053,7 @@ public static partial class Sync
                     if (!await Widen(roots)) {
                         return failure.Report("dependency_unavailable", roots);
                     }
-                    if (!IsGlobalMapGroupSnapshotCurrent(cr, srcTripId, srcRevision, srcMemberIds)) {
+                    if (!IsOffMapGroupSnapshotCurrent(cr, srcRevision, srcMemberIds)) {
                         failure.Retry("group_changed");
                         Yield();
                         continue;
@@ -1074,7 +1071,7 @@ public static partial class Sync
                     Yield();
                     continue;
                 }
-                if (srcMap == null && !IsGlobalMapGroupSnapshotCurrent(cr, srcTripId, srcRevision, srcMemberIds)) {
+                if (srcMap == null && !IsOffMapGroupSnapshotCurrent(cr, srcRevision, srcMemberIds)) {
                     failure.Retry("group_changed");
                     Yield();
                     continue;
@@ -1087,7 +1084,7 @@ public static partial class Sync
                 Yield();
                 continue;
             }
-            if (srcMap == null && (!IsGlobalMapGroupSnapshotCurrent(cr, srcTripId, srcRevision, srcMemberIds) ||
+            if (srcMap == null && (!IsOffMapGroupSnapshotCurrent(cr, srcRevision, srcMemberIds) ||
                                    !IsIdentMembershipCovered(srcMemberIds))) {
                 failure.Retry("group_changed");
                 Yield();
@@ -1228,7 +1225,7 @@ public static partial class Sync
         }
     }
 
-    // Replaces cover with player + cr and the stable initial-info dependency graph: map/location when mapped, or every current global-map group member.
+    // Replaces cover with player + cr and the stable initial-info dependency graph: map/location when mapped, or every current off-map group member.
     // Lifecycle: strict - any stale dependency returns false; parent/group changes during acquisition are retried before returning success
     [CoverEffect(CoverEffectKind.Replace)]
     public static async Task<bool> LockPlayerCritterInitialInfoGraph(Player player, Critter cr,
@@ -1243,8 +1240,8 @@ public static partial class Sync
                                                    callerLine);
     }
 
-    // Replaces cover with player + every critter and the union of all stable mapped or global initial-info graphs.
-    // Lifecycle: strict - every root, map/location, and global-group member is requested by the final exact acquisition; graph changes are retried
+    // Replaces cover with player + every critter and the union of all stable mapped or off-map initial-info graphs.
+    // Lifecycle: strict - every root, map/location, and off-map group member is requested by the final exact acquisition; graph changes are retried
     [CoverEffect(CoverEffectKind.Replace)]
     public static async Task<bool> LockPlayerCrittersInitialInfoGraphs(Player player, List<Critter> critters,
                                                                        [CallerFilePath] string callerFile = "",
@@ -1326,9 +1323,8 @@ public static partial class Sync
             return failure.Report("graph_changed", roots);
         }
 
-        uint tripId = cr.GlobalMapTripId;
         ulong revision = 0;
-        List<ident> memberIds = cr.GetGlobalMapCritterIds(ref revision);
+        List<ident> memberIds = cr.GetOffMapGroupIds(ref revision);
         if (!memberIds.Contains(cr.Id)) {
             return failure.Report("group_member_missing", roots, memberIds);
         }
@@ -1347,7 +1343,7 @@ public static partial class Sync
             return failure.Report("dependency_unavailable", groupScope);
         }
         if (player.GetControlledCritter() != cr || player.GetViewMapTarget() != viewMap ||
-            !IsGlobalMapGroupSnapshotCurrent(cr, tripId, revision, memberIds) || !IsIdentMembershipCovered(memberIds)) {
+            !IsOffMapGroupSnapshotCurrent(cr, revision, memberIds) || !IsIdentMembershipCovered(memberIds)) {
             return failure.Report("graph_changed", groupScope, memberIds);
         }
 
@@ -1358,8 +1354,8 @@ public static partial class Sync
         return true;
     }
 
-    // Replaces cover with strictRoots plus every critter and the union of all stable mapped or global initial-info graphs.
-    // Lifecycle: strict - every explicit root, critter, map/location, and global-group member must be live in the final exact acquisition
+    // Replaces cover with strictRoots plus every critter and the union of all stable mapped or off-map initial-info graphs.
+    // Lifecycle: strict - every explicit root, critter, map/location, and off-map group member must be live in the final exact acquisition
     [CoverEffect(CoverEffectKind.Replace)]
     public static async Task<bool> LockCrittersInitialInfoGraphs(List<Entity> strictRoots, List<Critter> critters,
                                                                  [CallerFilePath] string callerFile = "",
@@ -1376,7 +1372,7 @@ public static partial class Sync
             }
         }
 
-        for (int attempt = 0; attempt < GlobalMapGroupCoverAttempts; attempt++) {
+        for (int attempt = 0; attempt < OffMapGroupCoverAttempts; attempt++) {
             if (!await Lock(roots)) {
                 return failure.Report("dependency_unavailable", roots);
             }
@@ -1439,7 +1435,6 @@ public static partial class Sync
             }
 
             List<Entity> scope = new List<Entity>(mapScope);
-            List<uint> tripIds = new List<uint>();
             List<ulong> revisions = new List<ulong>();
             List<List<ident>> groupMemberIds = new List<List<ident>>();
 
@@ -1458,16 +1453,13 @@ public static partial class Sync
 
             for (int i = 0; i < critters.Count; i++) {
                 if (mapSlots[i] >= 0) {
-                    tripIds.Add(0);
                     revisions.Add(0);
                     groupMemberIds.Add(new List<ident>());
                     continue;
                 }
 
-                uint tripId = critters[i].GlobalMapTripId;
                 ulong revision = 0;
-                List<ident> memberIds = critters[i].GetGlobalMapCritterIds(ref revision);
-                tripIds.Add(tripId);
+                List<ident> memberIds = critters[i].GetOffMapGroupIds(ref revision);
                 revisions.Add(revision);
                 groupMemberIds.Add(memberIds);
 
@@ -1514,7 +1506,7 @@ public static partial class Sync
             }
 
             // Per-map revalidation first (canonical index over the proven maps subset), then the
-            // per-critter map-link and global-group snapshot checks
+            // per-critter map-link and off-map group snapshot checks
             for (int i = 0; i < maps.Count; i++) {
                 if (maps[i].GetLocation().Id != mapLocations[i].Id) {
                     graphResolved = false;
@@ -1532,10 +1524,7 @@ public static partial class Sync
                             break;
                         }
                     }
-                    else if (!IsGlobalMapGroupSnapshotCurrent(critters[i],
-                                                              tripIds[i],
-                                                              revisions[i],
-                                                              groupMemberIds[i]) ||
+                    else if (!IsOffMapGroupSnapshotCurrent(critters[i], revisions[i], groupMemberIds[i]) ||
                              !IsIdentMembershipCovered(groupMemberIds[i])) {
                         graphResolved = false;
                         break;
@@ -1613,13 +1602,13 @@ public static partial class Sync
 
     // An attached critter (a rider, a towed vehicle, a carried body) is only meaningful together with the
     // rest of its attachment component, and every node of that component is placed either on a map or in a
-    // global-map group. These helpers acquire the whole transitive component plus each node's placement,
+    // off-map group. These helpers acquire the whole transitive component plus each node's placement,
     // then re-prove that neither the attachment links nor the placements moved while the cover was being
     // taken — the retry loop exists because widening yields, and a yield is exactly when a rider can
     // dismount or a group can split
-    private const int GlobalMapGroupCoverAttempts = 128;
+    private const int OffMapGroupCoverAttempts = 128;
 
-    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success covers cr's complete stable transitive attachment component and every component node's map or global-map group.
+    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success covers cr's complete stable transitive attachment component and every component node's map or off-map group.
     // Lifecycle: strict — a stale component node/placement dependency or exhausted retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterAttachmentGraph(Critter cr, [CallerFilePath] string callerFile = "",
@@ -1634,7 +1623,7 @@ public static partial class Sync
     }
 
     // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success re-proves strictRoots plus cr's complete stable transitive attachment component and all placements.
-    // Lifecycle: strict — every explicit root, component node, map, and global-group member must be live in the final acquisition
+    // Lifecycle: strict — every explicit root, component node, map, and off-map group member must be live in the final acquisition
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterAttachmentGraphWithRoots(List<Entity> strictRoots, Critter cr,
                                                                         [CallerFilePath] string callerFile = "",
@@ -1664,7 +1653,7 @@ public static partial class Sync
     }
 
     // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success re-proves strictRoots plus both complete stable transitive attachment components and all placements.
-    // Lifecycle: strict — every explicit root, component node, map, and global-group member must be live in the final acquisition
+    // Lifecycle: strict — every explicit root, component node, map, and off-map group member must be live in the final acquisition
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterAttachmentGraphsWithRoots(List<Entity> strictRoots, Critter first,
                                                                          Critter second,
@@ -1682,27 +1671,27 @@ public static partial class Sync
     // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success covers the leader plus every group member's complete stable transitive attachment component and all placements.
     // Lifecycle: strict — a stale component node/placement dependency or exhausted retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
-    public static async Task<bool> WidenForTransferToGlobalBatch(Critter leader, List<Critter> group,
-                                                                 [CallerFilePath] string callerFile = "",
-                                                                 [CallerMemberName] string callerMember = "",
-                                                                 [CallerLineNumber] int callerLine = 0)
+    public static async Task<bool> WidenForTransferOffMapBatch(Critter leader, List<Critter> group,
+                                                               [CallerFilePath] string callerFile = "",
+                                                               [CallerMemberName] string callerMember = "",
+                                                               [CallerLineNumber] int callerLine = 0)
     {
-        return await WidenForTransferToGlobalBatch(new List<Entity>(),
-                                                   leader,
-                                                   group,
-                                                   callerFile,
-                                                   callerMember,
-                                                   callerLine);
+        return await WidenForTransferOffMapBatch(new List<Entity>(),
+                                                 leader,
+                                                 group,
+                                                 callerFile,
+                                                 callerMember,
+                                                 callerLine);
     }
 
     // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success re-proves strictRoots plus the leader and every group member's complete stable transitive attachment component and all placements.
-    // Lifecycle: strict — every explicit root, component node, map, and global-group member must be live in the final acquisition
+    // Lifecycle: strict — every explicit root, component node, map, and off-map group member must be live in the final acquisition
     [CoverEffect(CoverEffectKind.Extend)]
-    public static async Task<bool> WidenForTransferToGlobalBatch(List<Entity> strictRoots, Critter leader,
-                                                                 List<Critter> group,
-                                                                 [CallerFilePath] string callerFile = "",
-                                                                 [CallerMemberName] string callerMember = "",
-                                                                 [CallerLineNumber] int callerLine = 0)
+    public static async Task<bool> WidenForTransferOffMapBatch(List<Entity> strictRoots, Critter leader,
+                                                               List<Critter> group,
+                                                               [CallerFilePath] string callerFile = "",
+                                                               [CallerMemberName] string callerMember = "",
+                                                               [CallerLineNumber] int callerLine = 0)
     {
         List<Critter> attachmentRoots = new List<Critter> { leader };
 
@@ -1717,7 +1706,7 @@ public static partial class Sync
                                                       callerLine);
     }
 
-    // Internal union builder for stable transitive attachment components and each node's current map or complete global-map group.
+    // Internal union builder for stable transitive attachment components and each node's current map or complete off-map group.
     // Lifecycle: strict — all explicit roots, discovered component nodes, and placement members must remain live through the final snapshot check
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterAttachmentGraphsImpl(List<Entity> strictRoots,
@@ -1736,7 +1725,7 @@ public static partial class Sync
             }
         }
 
-        for (int attempt = 0; attempt < GlobalMapGroupCoverAttempts; attempt++) {
+        for (int attempt = 0; attempt < OffMapGroupCoverAttempts; attempt++) {
             if (!await Widen(roots)) {
                 return failure.Report("dependency_unavailable", roots);
             }
@@ -1805,7 +1794,6 @@ public static partial class Sync
             List<List<ident>> childIds = new List<List<ident>>();
             List<Map> placementMaps = new List<Map>();
             List<int> mapSlots = new List<int>();
-            List<uint> tripIds = new List<uint>();
             List<ulong> revisions = new List<ulong>();
             List<List<ident>> groupMemberIds = new List<List<ident>>();
             List<Entity> scope = new List<Entity>(roots);
@@ -1832,7 +1820,6 @@ public static partial class Sync
                 if (map != null) {
                     mapSlots.Add(placementMaps.Count);
                     placementMaps.Add(map);
-                    tripIds.Add(0);
                     revisions.Add(0);
                     groupMemberIds.Add(new List<ident>());
 
@@ -1849,13 +1836,10 @@ public static partial class Sync
                 }
 
                 mapSlots.Add(-1);
-                uint tripId = node.GlobalMapTripId;
                 ulong revision = 0;
-                List<ident> memberIds = new List<ident>();
+                List<ident> memberIds = node.GetOffMapGroupIds(ref revision);
 
-                if (tripId != 0) {
-                    memberIds = node.GetGlobalMapCritterIds(ref revision);
-
+                if (revision != 0) {
                     if (!memberIds.Contains(node.Id)) {
                         return failure.Report("group_member_missing", node, memberIds);
                     }
@@ -1876,7 +1860,6 @@ public static partial class Sync
                     }
                 }
 
-                tripIds.Add(tripId);
                 revisions.Add(revision);
                 groupMemberIds.Add(memberIds);
             }
@@ -1919,13 +1902,7 @@ public static partial class Sync
                         break;
                     }
                 }
-                else if (tripIds[i] == 0) {
-                    if (node.MapId != new ident(0) || node.GlobalMapTripId != 0) {
-                        retry = true;
-                        break;
-                    }
-                }
-                else if (!IsGlobalMapGroupSnapshotCurrent(node, tripIds[i], revisions[i], groupMemberIds[i]) ||
+                else if (!IsOffMapGroupSnapshotCurrent(node, revisions[i], groupMemberIds[i]) ||
                          !IsIdentMembershipCovered(groupMemberIds[i])) {
                     retry = true;
                     break;
@@ -1975,17 +1952,17 @@ public static partial class Sync
         return true;
     }
 
-    // Compares a covered global-map critter with a previously captured native membership snapshot.
+    // Compares a covered off-map critter with a previously captured native membership snapshot; group revisions are
+    // unique within the engine, so a critter that switched groups never matches its old snapshot.
     // Lifecycle: inspection-only — it reads cr's group state and acquires nothing of its own
-    public static bool IsGlobalMapGroupSnapshotCurrent([RequiresCover] Critter cr, uint tripId, ulong revision,
-                                                       List<ident> memberIds)
+    public static bool IsOffMapGroupSnapshotCurrent([RequiresCover] Critter cr, ulong revision, List<ident> memberIds)
     {
-        if (cr.MapId != new ident(0) || cr.GlobalMapTripId != tripId) {
+        if (cr.MapId != new ident(0)) {
             return false;
         }
 
         ulong currentRevision = 0;
-        List<ident> currentMemberIds = cr.GetGlobalMapCritterIds(ref currentRevision);
+        List<ident> currentMemberIds = cr.GetOffMapGroupIds(ref currentRevision);
         return currentRevision == revision && HasSameIdentMembership(memberIds, currentMemberIds);
     }
 
@@ -2000,8 +1977,8 @@ public static partial class Sync
     public const int ItemDestroyGraphCoverAttempts = 128;
     public const int MapDestroyGraphCoverAttempts = 128;
 
-    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success covers cr plus its source map, complete stable global group, or only cr while still parentless.
-    // Lifecycle: strict — a stale critter/placement dependency or exhausted global-group retry budget returns false
+    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success covers cr plus its source map, complete stable off-map group, or only cr while still parentless.
+    // Lifecycle: strict — a stale critter/placement dependency or exhausted off-map group retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterForDestroy(Critter cr, [CallerFilePath] string callerFile = "",
                                                           [CallerMemberName] string callerMember = "",
@@ -2010,8 +1987,8 @@ public static partial class Sync
         return await WidenCritterAttachmentGraphWithRoots(new List<Entity>(), cr, callerFile, callerMember, callerLine);
     }
 
-    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success re-proves strictRoots + cr and its source map, complete stable global group, or parentless own lock.
-    // Lifecycle: strict — a stale explicit root/cr/placement dependency or exhausted global-group retry budget returns false
+    // A retry on an unavailable entity defers to a later frame and may drop incidental caller cover; success re-proves strictRoots + cr and its source map, complete stable off-map group, or parentless own lock.
+    // Lifecycle: strict — a stale explicit root/cr/placement dependency or exhausted off-map group retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
     public static async Task<bool> WidenCritterForDestroy(List<Entity> strictRoots, Critter cr,
                                                           [CallerFilePath] string callerFile = "",
@@ -2021,18 +1998,18 @@ public static partial class Sync
         return await WidenCritterAttachmentGraphWithRoots(strictRoots, cr, callerFile, callerMember, callerLine);
     }
 
-    // Retries keep the caller's cover; success covers cr + its stable source map or global group and globalCr + every stable target-group member.
+    // Retries keep the caller's cover; success covers cr + its stable source map or off-map group and groupCr + every stable target-group member.
     // Lifecycle: strict — a stale dependency or exhausted retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]
     public static Task<bool>
-    WidenForTransferToGlobalGroup(Critter cr, Critter globalCr, [CallerFilePath] string callerFile = "",
+    WidenForTransferToOffMapGroup(Critter cr, Critter groupCr, [CallerFilePath] string callerFile = "",
                                   [CallerMemberName] string callerMember = "", [CallerLineNumber] int callerLine = 0) =>
-        WidenForTransferToGlobalGroup(new List<Entity>(), cr, globalCr, callerFile, callerMember, callerLine);
+        WidenForTransferToOffMapGroup(new List<Entity>(), cr, groupCr, callerFile, callerMember, callerLine);
 
-    // Retries keep the caller's cover; snapshots both graphs under strictRoots + cr + globalCr and returns only after one final union acquisition still matches them.
+    // Retries keep the caller's cover; snapshots both graphs under strictRoots + cr + groupCr and returns only after one final union acquisition still matches them.
     // Lifecycle: strict — every explicit root, source dependency, target-group member, and final union member must be live
     [CoverEffect(CoverEffectKind.Extend)]
-    public static async Task<bool> WidenForTransferToGlobalGroup(List<Entity> strictRoots, Critter cr, Critter globalCr,
+    public static async Task<bool> WidenForTransferToOffMapGroup(List<Entity> strictRoots, Critter cr, Critter groupCr,
                                                                  [CallerFilePath] string callerFile = "",
                                                                  [CallerMemberName] string callerMember = "",
                                                                  [CallerLineNumber] int callerLine = 0)
@@ -2043,23 +2020,22 @@ public static partial class Sync
         if (!roots.Contains(cr)) {
             roots.Add(cr);
         }
-        if (!roots.Contains(globalCr)) {
-            roots.Add(globalCr);
+        if (!roots.Contains(groupCr)) {
+            roots.Add(groupCr);
         }
 
-        for (int attempt = 0; attempt < GlobalMapGroupCoverAttempts; attempt++) {
+        for (int attempt = 0; attempt < OffMapGroupCoverAttempts; attempt++) {
             if (!await Widen(roots)) {
                 return failure.Report("dependency_unavailable", roots);
             }
-            if (globalCr.MapId.value != 0) {
-                return failure.Report("mapped_critter", strictRoots, cr, globalCr);
+            if (groupCr.MapId.value != 0) {
+                return failure.Report("mapped_critter", strictRoots, cr, groupCr);
             }
 
-            uint targetTripId = globalCr.GlobalMapTripId;
             ulong targetRevision = 0;
-            List<ident> targetMemberIds = globalCr.GetGlobalMapCritterIds(ref targetRevision);
-            if (!targetMemberIds.Contains(globalCr.Id)) {
-                return failure.Report("group_member_missing", strictRoots, cr, globalCr);
+            List<ident> targetMemberIds = groupCr.GetOffMapGroupIds(ref targetRevision);
+            if (!targetMemberIds.Contains(groupCr.Id)) {
+                return failure.Report("group_member_missing", strictRoots, cr, groupCr);
             }
 
             List<Critter> targetMembers = new List<Critter>();
@@ -2075,15 +2051,14 @@ public static partial class Sync
 
             Map? sourceMap = cr.GetMap();
             ident sourceMapId = sourceMap != null ? sourceMap.Id : new ident(0);
-            uint sourceTripId = sourceMap == null ? cr.GlobalMapTripId : 0;
             ulong sourceRevision = 0;
             List<ident> sourceMemberIds = new List<ident>();
             List<Critter> sourceMembers = new List<Critter>();
 
             if (sourceMap == null) {
-                sourceMemberIds = cr.GetGlobalMapCritterIds(ref sourceRevision);
+                sourceMemberIds = cr.GetOffMapGroupIds(ref sourceRevision);
                 if (!sourceMemberIds.Contains(cr.Id)) {
-                    return failure.Report("group_member_missing", strictRoots, cr, globalCr);
+                    return failure.Report("group_member_missing", strictRoots, cr, groupCr);
                 }
                 for (int i = 0; i < sourceMemberIds.Count; i++) {
                     Critter? member = Game.GetCritter(sourceMemberIds[i]);
@@ -2095,11 +2070,9 @@ public static partial class Sync
                 }
             }
 
-            bool targetChanged =
-                !IsGlobalMapGroupSnapshotCurrent(globalCr, targetTripId, targetRevision, targetMemberIds);
-            bool sourceChanged =
-                sourceMap != null ? cr.MapId != sourceMapId
-                                  : !IsGlobalMapGroupSnapshotCurrent(cr, sourceTripId, sourceRevision, sourceMemberIds);
+            bool targetChanged = !IsOffMapGroupSnapshotCurrent(groupCr, targetRevision, targetMemberIds);
+            bool sourceChanged = sourceMap != null ? cr.MapId != sourceMapId
+                                                   : !IsOffMapGroupSnapshotCurrent(cr, sourceRevision, sourceMemberIds);
 
             if (!allMembersResolved) {
                 if (targetChanged || sourceChanged) {
@@ -2133,11 +2106,9 @@ public static partial class Sync
                 if (!await Widen(roots)) {
                     return failure.Report("dependency_unavailable", roots);
                 }
-                targetChanged =
-                    !IsGlobalMapGroupSnapshotCurrent(globalCr, targetTripId, targetRevision, targetMemberIds);
-                sourceChanged = sourceMap != null
-                                  ? cr.MapId != sourceMapId
-                                  : !IsGlobalMapGroupSnapshotCurrent(cr, sourceTripId, sourceRevision, sourceMemberIds);
+                targetChanged = !IsOffMapGroupSnapshotCurrent(groupCr, targetRevision, targetMemberIds);
+                sourceChanged = sourceMap != null ? cr.MapId != sourceMapId
+                                                  : !IsOffMapGroupSnapshotCurrent(cr, sourceRevision, sourceMemberIds);
                 if (targetChanged || sourceChanged) {
                     failure.Retry("placement_changed");
                     Yield();
@@ -2146,10 +2117,9 @@ public static partial class Sync
                 return failure.Report("dependency_unavailable", scope);
             }
 
-            targetChanged = !IsGlobalMapGroupSnapshotCurrent(globalCr, targetTripId, targetRevision, targetMemberIds);
-            sourceChanged = sourceMap != null
-                              ? cr.MapId != sourceMapId
-                              : !IsGlobalMapGroupSnapshotCurrent(cr, sourceTripId, sourceRevision, sourceMemberIds);
+            targetChanged = !IsOffMapGroupSnapshotCurrent(groupCr, targetRevision, targetMemberIds);
+            sourceChanged = sourceMap != null ? cr.MapId != sourceMapId
+                                              : !IsOffMapGroupSnapshotCurrent(cr, sourceRevision, sourceMemberIds);
             if (targetChanged || sourceChanged) {
                 failure.Retry("placement_changed");
                 Yield();
@@ -2163,7 +2133,7 @@ public static partial class Sync
             return true;
         }
 
-        return failure.Report("retry_exhausted", strictRoots, cr, globalCr);
+        return failure.Report("retry_exhausted", strictRoots, cr, groupCr);
     }
 
     // Replaces the caller cover with map's complete stable destroy graph: map + parent location + every independent spectator Player.

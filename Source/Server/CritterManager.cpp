@@ -54,7 +54,7 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
         cr->Send_ChosenAddItem(item);
 
         if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-            cr->SendAndBroadcast_MoveItem(item, CritterAction::Refresh, CritterItemSlot::Inventory);
+            cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
         }
     }
 
@@ -91,7 +91,7 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
         cr->Send_ChosenRemoveItem(item);
     }
     if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-        cr->SendAndBroadcast_MoveItem(item, CritterAction::Refresh, CritterItemSlot::Inventory);
+        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
     }
 
     auto prev_slot {item->GetCritterSlot()};
@@ -226,7 +226,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
             ValidateEntityAccess(map);
         }
 
-        for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->GetMapId() || cr->GetRawGlobalMapGroup() || cr->HasItems() || cr->HasInnerEntities() || cr->GetIsAttached() || cr->HasAttachedCritters();) {
+        for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->GetMapId() || cr->GetRawOffMapGroup() || cr->HasItems() || cr->HasInnerEntities() || cr->GetIsAttached() || cr->HasAttachedCritters();) {
             try {
                 DestroyInventory(cr);
 
@@ -250,7 +250,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
                     ValidateEntityAccess(map);
                     _engine->MapMngr.RemoveCritterFromMap(cr, map);
                 }
-                else if (cr->GetRawGlobalMapGroup()) {
+                else if (cr->GetRawOffMapGroup()) {
                     _engine->MapMngr.RemoveCritterFromMap(cr, nullptr);
                 }
             }
@@ -260,7 +260,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
 
             // A pass that does not strictly reduce the remaining dependencies can never converge, so this exits
             // deterministically rather than leaving an undead critter in the registry
-            size_t remaining_deps {(cr->GetMapId() ? 1 : 0) + (cr->GetRawGlobalMapGroup() ? 1 : 0) + cr->GetInvItems().size() + cr->GetInnerEntitiesCount() + (cr->GetIsAttached() ? 1 : 0) + cr->GetAttachedCritters().size()};
+            size_t remaining_deps {(cr->GetMapId() ? 1 : 0) + (cr->GetRawOffMapGroup() ? 1 : 0) + cr->GetInvItems().size() + cr->GetInnerEntitiesCount() + (cr->GetIsAttached() ? 1 : 0) + cr->GetAttachedCritters().size()};
             FO_STRONG_ASSERT(remaining_deps < prev_deps, "Critter destruction made no progress", cr->GetId(), remaining_deps, prev_deps);
             prev_deps = remaining_deps;
         }

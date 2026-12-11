@@ -167,17 +167,8 @@ namespace LocEntity
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
-        bool alive = cr.IsAlive();
-        if (!alive) return -2;
-
-        bool knockout = cr.IsKnockout();
-        if (knockout) return -3;
-
-        bool dead = cr.IsDead();
-        if (dead) return -4;
-
         bool moving = cr.IsMoving();
-        if (moving) return -5;
+        if (moving) return -2;
 
         Game.DestroyCritter(cr);
         return 0;
@@ -221,28 +212,6 @@ namespace LocEntity
 
         cr.AddItem("TestItem".hstr());
         if (cr.GetItems("TestItem".hstr()).length() != 1) return -7;
-
-        Game.DestroyCritter(cr);
-        return 0;
-    }
-
-    int TestCritterConditions()
-    {
-        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr is null) return -1;
-
-        if (!cr.IsAlive()) return -2;
-
-        cr.SetCondition(CritterCondition::Knockout, CritterActionAnim::None, null);
-        if (!cr.IsKnockout()) return -3;
-        if (cr.IsAlive()) return -4;
-
-        cr.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
-        if (!cr.IsDead()) return -5;
-        if (cr.IsAlive()) return -6;
-
-        cr.SetCondition(CritterCondition::Alive, CritterActionAnim::None, null);
-        if (!cr.IsAlive()) return -7;
 
         Game.DestroyCritter(cr);
         return 0;
