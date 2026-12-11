@@ -314,6 +314,13 @@ The binder receives each parsed entry with its `RawTextSource` (`Pack`, `Languag
 Without a binder every raw entry is a pack entry. A second binder throws
 `TextBakingRulesException` (`Raw text binder is already set`).
 
+The binder may decide by `RawTextSource.Pack` instead of the first key part. When
+`Baking.ProtoTextPacks` gives a pack to exactly one type, a binder can bind every entry
+of that pack's files to the type with `ProtoName = entry.Key1`, `Key2 = entry.Key2` and
+`Key3 = entry.Key3`; the key written in the file is then the key baked into the pack.
+Such a binder must refuse a pack that two types share, because the file would no longer
+name the type.
+
 With the binder above, a project writes:
 
 ```text

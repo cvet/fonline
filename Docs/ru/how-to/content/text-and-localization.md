@@ -5,7 +5,7 @@ locale: ru
 document_id: text-and-localization-guide
 permalink: /Docs/ru/how-to/content/text-and-localization.html
 ---
-<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"103d74b31dbfff66ec00b4efbce2b8749b77d2fad547c5062c0acbaf7c8cc066"} -->
+<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"929a5243e4130d174331bd383db27f761525ba0c8d5df7f1631a10f04488ae9c"} -->
 # Текст и локализация
 
 Engine определяет формат исходных `.fotxt`, поля `$Text` прототипов, правила
@@ -335,6 +335,13 @@ void SetupBakersHook(const_span<string> request_bakers, vector<unique_ptr<BaseBa
 
 Без привязчика каждая исходная запись — запись своего пакета. Второй привязчик
 выбрасывает `TextBakingRulesException` (`Raw text binder is already set`).
+
+Привязчик может решать по `RawTextSource.Pack`, а не по первой части ключа. Когда
+`Baking.ProtoTextPacks` отдаёт пакет ровно одному типу, привязчик может привязать к
+этому типу каждую запись файлов пакета: `ProtoName = entry.Key1`, `Key2 = entry.Key2`,
+`Key3 = entry.Key3`. Ключ, написанный в файле, тогда равен ключу, запечённому в пакет.
+Такой привязчик обязан отказать пакету, который делят два типа: файл уже не назвал бы
+тип.
 
 С привязчиком из примера проект пишет:
 
