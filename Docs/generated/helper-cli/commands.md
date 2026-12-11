@@ -395,6 +395,9 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a>
 - [`entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2)
 
+<a id="entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1"></a>
+- [`entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1)
+
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 - [`entry-helper-cli-fo-formats-command-text-0daf766e0e`](../../en/reference/helper-cli/commands.md#entry-helper-cli-fo-formats-command-text-0daf766e0e)
 
@@ -1515,6 +1518,27 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 <a id="entry-helper-cli-check-text-packs-argument-json-48e08e1073"></a>
 - [`entry-helper-cli-check-text-packs-argument-json-48e08e1073`](../../en/reference/helper-cli/commands.md#entry-helper-cli-check-text-packs-argument-json-48e08e1073)
+
+### Exact top-level `--help` output
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
+- [`entry-helper-cli-convert-fotxt-syntax-f8bfff479c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-convert-fotxt-syntax-f8bfff479c)
+
+## Text pack syntax converter
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+### Top-level arguments
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a>
+- [`entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151`](../../en/reference/helper-cli/commands.md#entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151)
+
+<a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a>
+- [`entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8)
 
 ### Exact top-level `--help` output
 

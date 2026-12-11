@@ -15,7 +15,7 @@ class Properties;
 class Property;
 
 // What an outbound message carries that a client may lack: hashed strings, and keys of the text collections the
-// server keeps to itself (Baking.ServerTextCollections)
+// server keeps to itself (the collections outside Baking.ClientTextCollections)
 struct OutboundRefs
 {
     vector<hstring> Hashes {};

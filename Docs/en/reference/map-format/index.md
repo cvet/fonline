@@ -20,7 +20,7 @@ This reference describes the reusable engine contract for authored `.fomap` file
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned engine revision. Project map catalogs, custom metadata, gameplay semantics, and composition policy remain project-owned. |
 | Source manifest | [BuildTools/MapFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/MapFormatInterface.json) |
-| Contract digest | <code>52c3d9f73c851bc931bcf73eca3e2b6ad5fac9541e5d45a7761efaa098e12efe</code> |
+| Contract digest | <code>c7729dfb02f1c66ab608ff74a0b1f6bdd5d7233e835e0fc246c96d8a85bc64de</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |

@@ -93,8 +93,7 @@ static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<Gl
 
             ClientStartupSettingsHook(*settings, client_index, true);
 
-            ptr<GlobalSettings> settings_ptr {settings.get()};
-            auto client {safe_alloc::make_refcounted<ClientEngine>(settings_ptr, GetClientResources(*settings), &GetApp()->MainWindow)};
+            auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), &GetApp()->MainWindow)};
             client->Connect();
             client_settings.emplace_back(std::move(settings));
             clients.emplace_back(std::move(client));

@@ -16,6 +16,7 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
 
     auto cur_section_it {_sectionKeyValues.emplace(string_view {}, map<string_view, string_view> {})};
     ptr<map<string_view, string_view>> cur_section {&cur_section_it->second};
+    string_view cur_section_name {};
     bool skip_cur_section {false};
 
     _orderedSections.emplace_back(string_view {}, cur_section);
@@ -26,8 +27,11 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
         section_content.reserve(input.length());
     }
 
+    bool collect_entries {is_enum_set(_options, ConfigFileOption::CollectEntries)};
     string accum_line {};
     size_t line_begin {0};
+    int32_t line_number {0};
+    int32_t logical_line_number {0};
 
     while (line_begin <= input.length() || !accum_line.empty()) {
         size_t line_end {input.find('\n', line_begin)};
@@ -48,8 +52,12 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
 
         line_begin = line_end != string::npos ? line_end + 1 : input.length() + 1;
         line = strvex(line).trim();
+        line_number++;
 
-        if (!accum_line.empty()) {
+        if (accum_line.empty()) {
+            logical_line_number = line_number;
+        }
+        else {
             accum_line.append(line);
             merged_line = accum_line;
             line = merged_line;
@@ -73,13 +81,13 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
             // Parse name
             size_t end {line.find(']')};
 
-            if (end == string_view::npos) {
-                continue;
-            }
-
-            string_view raw_section_name {static_cast<string_view>(strvex(line.substr(1, end - 1)).trim())};
+            string_view raw_section_name {end != string_view::npos ? static_cast<string_view>(strvex(line.substr(1, end - 1)).trim()) : string_view {}};
 
             if (raw_section_name.empty()) {
+                if (collect_entries && !skip_cur_section) {
+                    _entries.emplace_back(ConfigFileEntry {.Section = cur_section_name, .Value = line_stable ? line : StoreOwnedString(line), .Line = logical_line_number, .Kind = ConfigFileEntryKind::Malformed});
+                }
+
                 continue;
             }
 
@@ -105,6 +113,7 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
             // Add new section
             cur_section_it = _sectionKeyValues.emplace(stored_section_name, map<string_view, string_view> {});
             cur_section = &cur_section_it->second;
+            cur_section_name = stored_section_name;
             _orderedSections.emplace_back(stored_section_name, cur_section);
         }
         // Section content
@@ -123,11 +132,20 @@ ConfigFile::ConfigFile(string str, ConfigFileOption options) :
             bool append_value {false};
 
             if (!ParseConfigKeyValueLine(line, raw_key, raw_value, append_value)) {
+                // A comment-only line is not malformed: its '#' cannot be quoted or escaped at the line start
+                if (collect_entries && line.front() != '#') {
+                    _entries.emplace_back(ConfigFileEntry {.Section = cur_section_name, .Value = line_stable ? line : StoreOwnedString(line), .Line = logical_line_number, .Kind = ConfigFileEntryKind::Malformed});
+                }
+
                 continue;
             }
 
             string_view stored_key {line_stable ? raw_key : StoreOwnedString(raw_key)};
             string_view stored_value {line_stable ? raw_value : StoreOwnedString(raw_value)};
+
+            if (collect_entries) {
+                _entries.emplace_back(ConfigFileEntry {.Section = cur_section_name, .Key = stored_key, .Value = stored_value, .Line = logical_line_number, .Kind = append_value ? ConfigFileEntryKind::AppendValue : ConfigFileEntryKind::KeyValue});
+            }
 
             if (append_value) {
                 auto existing_it {cur_section->find(stored_key)};
@@ -374,6 +392,13 @@ auto ConfigFile::GetSectionKeyValues(string_view section_name) noexcept -> nptr<
     }
 
     return &it_section->second;
+}
+
+auto ConfigFile::GetEntries() const -> const vector<ConfigFileEntry>&
+{
+    FO_VERIFY_AND_THROW(is_enum_set(_options, ConfigFileOption::CollectEntries), "Config file entry collection was not enabled");
+
+    return _entries;
 }
 
 auto ConfigFile::GetSectionContent(string_view section_name) const -> string_view

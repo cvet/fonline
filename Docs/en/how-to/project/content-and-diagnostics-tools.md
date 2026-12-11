@@ -57,13 +57,13 @@ The commands below run from the project root of a repository that embeds the Eng
 
 ## Lint text packs before baking
 
-The lint parses every `<TextPack>.<Language>.fotxt` file under each root exactly as `TextPack::LoadFromString` does and simulates the language normalization of `TextPack::FixPacks` for the ordered `Baking.BakeLanguages` list (see [language normalization](../content/text-and-localization.md#language-normalization)). Each root is one resource-pack input; packs in different roots are not compared.
+The lint parses every `<TextPack>.<Language>.fotxt` file under each root exactly as `ParseFotxt` does (see [raw syntax](../content/text-and-localization.md#raw-fotxt-syntax)) and simulates the language normalization of `TextPack::FixPacks` for the ordered `Baking.BakeLanguages` list (see [language normalization](../content/text-and-localization.md#language-normalization)). Each root is one resource-pack input; packs in different roots are not compared.
 
 | Rule | Meaning | What baking would do |
 | --- | --- | --- |
 | `invalid-file-name` | The name is not `<TextPack>.<Language>.fotxt` | Fail |
 | `invalid-utf8` | The file is not UTF-8 | Store undecodable bytes |
-| `parse-error` | No second field, no closed third field, or an empty Key1 | Fail with `Invalid text file` |
+| `parse-error` | An entry `ParseFotxt` rejects, with its diagnostic; every malformed entry is listed | Fail at the first one with `TextPackException` |
 | `unknown-language` | The language is not declared | Warn and skip the file |
 | `duplicate-pack-file` | A second file for one pack and language in one root | Keep one, ignore the other |
 | `duplicate-variant` | The same text twice under one complete key | Keep both; one is never told apart |
@@ -94,7 +94,7 @@ python3 Engine/BuildTools/check_text_packs.py Texts --config MyGame.fomain \
     --baseline Tools/TextPacks/text-pack-baseline.json
 ```
 
-`--config` reads `Baking.BakeLanguages` from the main section and, with `--sub-config`, from that sub-config and its parents; `--languages 'engl russ'` passes the declarations directly instead. Each finding is one line, `path:line: rule: key detail`, where line `0` marks a finding that belongs to a file or a missing key rather than to a line. `--json <file>` also writes the remaining findings for a report or for drafting a first baseline.
+`--config` reads `Baking.BakeLanguages` from the main section and, with `--sub-config`, from that sub-config and its parents; `--languages 'engl russ'` passes the declarations directly instead. Each finding is one line, `path:line: rule: key detail`, where the key is written as authored, `Key1 [Key2 [Key3]]`, and line `0` marks a finding that belongs to a file or a missing key rather than to a line. `--json <file>` also writes the remaining findings for a report or for drafting a first baseline.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -104,7 +104,7 @@ python3 Engine/BuildTools/check_text_packs.py Texts --config MyGame.fomain \
 
 ### Baseline format
 
-A baseline accepts known findings while a backlog is worked off. Every exemption names the rule, the path relative to `--base-dir` (the current directory by default), the complete key (`{Key1}{Key2}`, empty for file-level findings) and a reason. An exemption that matches nothing is reported as `stale-exemption`, so the file can only shrink. Several `--baseline` files may be passed.
+A baseline accepts known findings while a backlog is worked off. Every exemption names the rule, the path relative to `--base-dir` (the current directory by default), the complete key as authored (`Key1 [Key2 [Key3]]` separated by single spaces, empty for file-level findings) and a reason. An exemption that matches nothing is reported as `stale-exemption`, so the file can only shrink. Several `--baseline` files may be passed.
 
 ```json
 {
@@ -113,7 +113,7 @@ A baseline accepts known findings while a backlog is worked off. Every exemption
     {
       "rule": "missing-key",
       "path": "Texts/Game.russ.fotxt",
-      "key": "{Intro}{}",
+      "key": "Intro",
       "reason": "Intro text is translated together with the rest of the opening chapter."
     }
   ]
@@ -271,7 +271,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-- **Text packs.** Put language-specific policy (variant parity for selected packs, keys that must not share a text, edition overlays) in `check_project_rules`, reading `.fotxt` with the project's own reader or the Engine module's `parse_text_pack`. Keep the baseline next to the wrapper, one reason per exemption, and remove an exemption in the same change that fixes it; the stale-exemption rule enforces this.
+- **Text packs.** Put language-specific policy (variant parity for selected packs, keys that must not share a text, edition overlays) in `check_project_rules`, reading `.fotxt` with the Engine module `fo_formats` (`parse_text_pack`, `read_text_pack`) rather than a copy of the grammar. Keep the baseline next to the wrapper, one reason per exemption, and remove an exemption in the same change that fixes it; the stale-exemption rule enforces this.
 - **Movement traces.** Import the module and pass `extensions` to `analyze`: each extension receives the scenario window and its report and returns extra data under `extensions.<name>`. The window's events start two minutes before the begin mark, so positions known earlier carry into the scenario; filter by `window.scenario.begin` and `end` when a metric must cover the scenario alone. Lines of a project-written side, such as a network-impairment relay, are read with `--extra-side` or by passing the side to `parse_logs`. Pass/fail thresholds (minimum frame rate, maximum lag per network profile) belong in the wrapper.
 
 ```python

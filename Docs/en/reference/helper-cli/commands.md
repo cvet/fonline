@@ -570,8 +570,8 @@ Print Engine content formats as the Engine reads them, as JSON.
 positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
-    protos              Effective prototype values of every Proto baker pack.
-    text                Entries of one .fotxt text pack file.
+    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
+    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 options:
   -h, --help            show this help message and exit
@@ -612,12 +612,12 @@ options:
 <a id="entry-helper-cli-fo-formats-command-protos-b4ecbf6062"></a>
 ### `protos`
 
-Effective prototype values of every Proto baker pack.
+Effective prototype values and texts of every Proto and ProtoText baker pack.
 
 Stable ID: `helper-cli.fo-formats.command.protos`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 ```
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
@@ -626,11 +626,12 @@ usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [-
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-sub-config-717ae55730"></a><code>helper-cli.fo-formats.command.protos.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | no | <code>1</code> | - | - | Apply this [SubConfig] section after the main settings. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-type-name-f7ba8ff641"></a><code>helper-cli.fo-formats.command.protos.argument.type_name</code> | <code>--type</code> | <code>option</code> | no | <code>1</code> | - | - | Print only prototypes of this type. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a><code>helper-cli.fo-formats.command.protos.argument.name</code> | <code>--name</code> | <code>option</code> | no | <code>1</code> | - | - | Print only the prototype with this migrated name. |
+| <a id="entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1"></a><code>helper-cli.fo-formats.command.protos.argument.text_rules</code> | <code>--text-rules</code> | <code>option</code> | no | <code>1</code> | - | - | Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it. |
 
 #### Exact `--help` output
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 
 positional arguments:
   main_config           Main configuration file (.fomain).
@@ -641,12 +642,14 @@ options:
                         Apply this [SubConfig] section after the main settings.
   --type TYPE_NAME      Print only prototypes of this type.
   --name NAME           Print only the prototype with this migrated name.
+  --text-rules MODULE.py
+                        Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.
 ```
 
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Entries of one .fotxt text pack file.
+Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -2167,6 +2170,40 @@ options:
   --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)
   --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)
   --json JSON           also write the remaining findings as JSON
+```
+
+<a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
+## Text pack syntax converter
+
+Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = "Text" entries with \n line breaks, or report unconverted files with --check.
+
+- Stable ID: `helper-cli.convert-fotxt-syntax`
+- Program: `convert_fotxt_syntax.py`
+- Owner: `localization`
+- Audience: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
+- Invocation owner: embedding-project text migrations and CI checks for the removed brace syntax
+- Parser source: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
+
+### Top-level arguments
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Only report files that still use the brace syntax. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | yes | <code>+</code> | - | - | Files or directories with .fotxt files. |
+
+### Exact top-level `--help` output
+
+```text
+usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
+
+Convert brace-syntax .fotxt files to the config-file syntax.
+
+positional arguments:
+  paths       Files or directories with .fotxt files.
+
+options:
+  -h, --help  show this help message and exit
+  --check     Only report files that still use the brace syntax.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

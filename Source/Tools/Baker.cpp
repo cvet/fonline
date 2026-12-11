@@ -79,7 +79,7 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
 
     vector<unique_ptr<BaseBaker>> bakers {};
 
-    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage)})};
+    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage), .RequestedBakers = vector<string>(request_bakers.begin(), request_bakers.end())})};
 
     if (vec_exists(request_bakers, MetadataBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<MetadataBaker>(ctx));
@@ -474,7 +474,7 @@ auto MasterBaker::MakeContentSelection() const -> string
     }
 
     selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
-    selection += strex("ServerTextCollections={}\n", strex(" ").join(_settings->Baking.ServerTextCollections)).str();
+    selection += strex("ClientTextCollections={}\n", strex(" ").join(_settings->Baking.ClientTextCollections)).str();
     return selection;
 }
 
@@ -624,6 +624,21 @@ auto MasterBaker::PreparePackContexts(unordered_map<string, unique_ptr<DataSourc
         context->ImageDependencies = image_dependencies;
     }
 
+    // Texts may name content of another pack, so every baker sees what the whole bake leaves out
+    auto excluded_content {safe_alloc::make_shared<ExcludedContent>()};
+
+    for (const auto& context : pack_bake_contexts) {
+        CollectExcludedContent(*excluded_content, context->PackName, context->ExcludedFiles, _settings->Baking.ProtoFileExtensions);
+    }
+
+    _excludedContent = excluded_content;
+
+    for (auto& context : pack_bake_contexts) {
+        for (auto& baker : context->Bakers) {
+            baker->SetExcludedContent(_excludedContent);
+        }
+    }
+
     return pack_bake_contexts;
 }
 
@@ -632,7 +647,6 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     FO_TRACE_ZONE(Baking);
 
     auto pack_bake_context {safe_alloc::make_unique<PackBakeContext>()};
-    auto pack_bake_context_ptr {pack_bake_context.as_ptr()};
     shared_ptr<BakingReport> pack_report {_report};
 
     pack_bake_context->PackName = res_pack.Name;
@@ -647,12 +661,12 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     for (const auto& input_dir : res_pack.InputDirs) {
         auto it {input_dirs.find(input_dir)};
         FO_VERIFY_AND_THROW(it != input_dirs.end(), "Resource pack input dir was not mounted before the prepare pass", res_pack.Name, input_dir);
-        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
+        pack_bake_context->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
     }
     for (const auto& input_file : res_pack.InputFiles) {
         string dir {strex(input_file).extract_dir().str()};
         string pack {strex(input_file).extract_file_name().erase_file_extension().str()};
-        pack_bake_context_ptr->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
+        pack_bake_context->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
     }
 
     // Excluded content reaches no baker, so no side receives any output of it
@@ -665,7 +679,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         pack_bake_context->InputBytes += numeric_cast<uint64_t>(file.GetSize());
     }
 
-    auto bake_checker {[context = pack_bake_context_ptr, &force_baking](string_view path, uint64_t write_time) mutable -> bool {
+    auto bake_checker {[context = pack_bake_context.as_ptr(), &force_baking](string_view path, uint64_t write_time) mutable -> bool {
         // ModelInfoBaker fans BakeChecker calls across PPL tasks, so the path set has
         // to be guarded; without it concurrent emplace() races on the bucket array
         {
@@ -683,7 +697,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         }
     }};
 
-    auto write_data {[context = pack_bake_context_ptr](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
+    auto write_data {[context = pack_bake_context.as_ptr()](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
         {
             scoped_lock lock {context->BakedFilePathsLocker};
 
@@ -735,32 +749,15 @@ void MasterBaker::VerifyExcludedContentClosure(vector<unique_ptr<PackBakeContext
 {
     FO_TRACE_ZONE(Baking);
 
+    FO_VERIFY_AND_THROW(_excludedContent, "Excluded content is not collected before the closure check");
+
     unordered_map<string, string> excluded_names {};
 
-    for (const auto& context : pack_bake_contexts) {
-        for (const FileHeader& header : context->ExcludedFiles) {
-            string source_path {strex(context->PackName).combine_path(header.GetPath()).str()};
-            excluded_names.emplace(string(header.GetNameNoExt()), source_path);
-
-            string extension {strex(header.GetPath()).get_file_extension().str()};
-
-            if (std::ranges::find(_settings->Baking.ProtoFileExtensions, extension) == _settings->Baking.ProtoFileExtensions.end()) {
-                continue;
-            }
-
-            File file {File::Load(header)};
-            ConfigFile protos {file.GetStr(), ConfigFileOption::SkipNestedSections};
-
-            for (const auto& [section_name, section_kv] : *protos.GetSections()) {
-                if (section_name.empty()) {
-                    continue;
-                }
-
-                auto name_it {section_kv.find("$Name")};
-                string proto_name {name_it != section_kv.end() ? string(name_it->second) : string(file.GetNameNoExt())};
-                excluded_names.emplace(std::move(proto_name), source_path);
-            }
-        }
+    for (const auto& [name, source_path] : _excludedContent->Files) {
+        excluded_names.emplace(name, source_path);
+    }
+    for (const auto& [proto, source_path] : _excludedContent->Protos) {
+        excluded_names.emplace(proto.second, source_path);
     }
 
     if (excluded_names.empty()) {
@@ -1419,6 +1416,7 @@ auto BakerDataSource::Reindex() -> bool
     auto res_packs {_settings->GetResourcePacks()};
     vector<ResourcesInputEntry> input_resources {};
     unordered_map<string, pair<size_t, uint64_t>> input_file_index {};
+    auto excluded_content {safe_alloc::make_shared<ExcludedContent>()};
     input_resources.reserve(res_packs.size());
 
     for (const auto& res_pack : res_packs) {
@@ -1448,6 +1446,7 @@ auto BakerDataSource::Reindex() -> bool
         FileCollection pack_files {res_entry.InputDir.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns)};
         res_entry.InputFiles = ExcludeProfileContent(pack_files, res_pack, _settings->Baking.ExcludeContent, excluded_files, matched_patterns);
         res_entry.AllInputFiles = res_entry.InputDir.GetAllFiles();
+        CollectExcludedContent(*excluded_content, res_pack.Name, excluded_files, _settings->Baking.ProtoFileExtensions);
 
         for (const auto& input_file : res_entry.InputFiles) {
             string index_key {strex("{}\n{}", res_entry.Name, input_file.GetPath()).str()};
@@ -1466,6 +1465,10 @@ auto BakerDataSource::Reindex() -> bool
 
     for (auto& input : input_resources) {
         input.ImageDependencies = image_dependencies;
+
+        for (auto& baker : input.Bakers) {
+            baker->SetExcludedContent(excluded_content);
+        }
 
         for (const auto& output : GetRootOutputs(image_dependencies->Outputs, input.Name)) {
             string key {strex("Image\n{}\n{}\n{}", input.Name, output.ResourcePath, GetOutputFingerprint(*image_dependencies, output)).str()};
@@ -1521,6 +1524,7 @@ auto BakerDataSource::Reindex() -> bool
 
         for (size_t j {0}; j != bakers.size(); ++j) {
             bakers[j]->SetImageDependencies(image_dependencies);
+            bakers[j]->SetExcludedContent(excluded_content);
             bakers[j]->BakeFiles(res_entry.InputFiles);
         }
     }

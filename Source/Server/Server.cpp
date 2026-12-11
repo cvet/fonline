@@ -581,6 +581,24 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
     return std::nullopt;
 }
 
+static auto FindServerTextCollections(FileSystem& resources) -> vector<string>
+{
+    FO_TRACE_ZONE(Engine);
+
+    vector<string> collections {};
+
+    for (const auto& text_file_header : resources.FilterFiles(ResourceExtensions::FotxtBinServer)) {
+        auto name_triplet {strvex(text_file_header.GetNameNoExt()).split('.')};
+        FO_VERIFY_AND_THROW(name_triplet.size() == 3, "Baked text filename must contain pack prefix, text pack name and language suffix", text_file_header.GetPath(), name_triplet.size());
+
+        if (std::ranges::find(collections, name_triplet[1]) == collections.end()) {
+            collections.emplace_back(name_triplet[1]);
+        }
+    }
+
+    return collections;
+}
+
 auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
 {
     FO_TRACE_ZONE(Engine);
@@ -591,9 +609,11 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _defaultLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
-    // Collections the server keeps to itself, in every bake language: a connection is delivered entries in its own,
-    // and the default language pack holds them too, so scripts on the server see every key
-    if (!Settings->Baking.ServerTextCollections.empty()) {
+    // Server-only collections exist in every bake language and in the default pack, so scripts see every key;
+    // the baked server packs name them, so the server needs no list
+    _serverTextCollections = FindServerTextCollections(Resources);
+
+    if (!_serverTextCollections.empty()) {
         BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Baking.BakeLanguages)};
 
         for (const string& lang_name : bake_languages.Languages) {
@@ -718,7 +738,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         }
 
         // Prototypes and metadata are final here and no connection is accepted before the server starts
-        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this, Settings->Baking.ServerTextCollections);
+        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this, _serverTextCollections);
 
         // Init world
         if (globals_doc.Empty()) {
