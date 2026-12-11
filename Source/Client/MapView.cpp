@@ -1004,19 +1004,13 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
         return;
     }
 
-    // A flattened dynamic item lies on the ground among corpses and critters, so its picture is cut into ground-row bands
-    bool ground_bands {draw_order == DrawOrderType::FlatItemAfterLight};
-
-    if (ground_bands) {
-        draw_order = DrawOrderType::GroundItem;
-    }
-
     auto mspr {!extra_draw ? item->AddSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, hex, sub_layer, &field->Offset)};
     mspr->SetItemOwner(item, extra_draw);
 
     AddSpriteToChain(field, mspr);
 
-    if (ground_bands) {
+    // A flattened dynamic item lies on the ground among corpses and critters, so its picture is cut into ground-row bands
+    if (draw_order == DrawOrderType::GroundItem) {
         AddGroundBands(target_sprites, item, item, mspr, field, hex, sub_layer, extra_draw);
     }
 
@@ -4025,16 +4019,16 @@ void MapView::DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex)
         return;
     }
 
-    if (!cr->GetDrawFlatten()) {
+    if (cr->GetDrawFlatten()) {
+        // A flattened critter lies on the ground, so a part of the body in front of a wall stays in front of it
+        auto origin {cr->AddSprite(_mapSprites, DrawOrderType::GroundCritter, hex, 0, &field->Offset)};
+        AddSpriteToChain(field, origin);
+        AddGroundBands(_mapSprites, cr, nullptr, origin, field, hex, 0, false);
+    }
+    else {
         auto mspr {cr->AddSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
         AddSpriteToChain(field, mspr);
-        return;
     }
-
-    // A flattened critter lies on the ground, so a part of the body in front of a wall stays in front of it
-    auto origin {cr->AddSprite(_mapSprites, DrawOrderType::GroundCritter, hex, 0, &field->Offset)};
-    AddSpriteToChain(field, origin);
-    AddGroundBands(_mapSprites, cr, nullptr, origin, field, hex, 0, false);
 }
 
 auto MapView::GetHexAtScreen(ipos32 screen_pos, mpos& hex, nptr<ipos32> hex_offset) const -> bool

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"d6095f1f57d8b8ed4d9c8b6014bdba27436aefcc9c4e9ed7fb9ebcf42f90a9b3"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"5c01ffbb593a2191c0705a8ac40f98d84b57c8ce63298292f63a298ae62bfbd5"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1098,7 +1098,7 @@ depth attachment (UI, light, final screen flush) state является no-op.
 
 - Только standing `Item`/`Critter` работают с depth. Floor tiles, roofs и flat overlays painter-only/depth-inert. `MapSprite` учитывает `Elevation`; `HexOffset` и runtime/tweak offsets проецируются по ground plane и меняют screen/depth непрерывно. Viewport-only `field.Offset` в world depth не входит; intrinsic `Sprite::Offset` определяет logical ground root.
 - Floor/flat layers сохраняют atlas XY/UV и используют no-depth effects. Tiles/roofs выбирают `Effects.Tile`/`Effects.Roof`, flat items — `Effects.Flat` по `GetDrawFlatten()`. Для script `MapSpriteHolder` default effect назначает `MapView` по draw-order segment: tile/pre-light, flat/after-light, roof или generic.
-- Item draw order определяется `GetDrawFlatten()`, не `IsScenery`/`IsWall`: upright → `Item`, static flat → `FlatItemPreLight`, dynamic flat → `FlatItemAfterLight`, который `MapView::DrawHexItem` рисует полосами `GroundItem`. Старые Scenery/Item пары слоёв объединены; одинаковый hex tie-break-ится add order (`_globalPos`). Critters с заданным проектом `DrawFlatten` сохраняют `Effects.Critter` и depth write, но standing sprites их не test-ят, а каждая полоса трупа упорядочивается по draw order. Полоса земли (`GroundCritter`, `GroundItem`) сортируется в группе стоящих спрайтов по экранной строке, которую она покрывает: после всех спрайтов дальних строк и перед стоящими предметами и персонажами своей строки, а полоса `GroundItem` — после полосы `GroundCritter` той же строки, поэтому добыча лежит поверх трупа. Подробно — [полосы земли плоских спрайтов](#полосы-земли-плоских-спрайтов). Створка двери и рама в одном слое и ряду упорядочиваются сначала по sub-layer, затем по X; эти случаи закреплены в `Test_MapSprite.cpp` и всё ещё требуют визуальной проверки сцены.
+- Item draw order определяется `GetDrawFlatten()`, не `IsScenery`/`IsWall`: upright → `Item`, static flat → `FlatItemPreLight`, dynamic flat → `GroundItem`, который `MapView::DrawHexItem` рисует полосами земли. Старые Scenery/Item пары слоёв объединены; одинаковый hex tie-break-ится add order (`_globalPos`). Critters с заданным проектом `DrawFlatten` сохраняют `Effects.Critter` и depth write, но standing sprites их не test-ят, а каждая полоса трупа упорядочивается по draw order. Полоса земли (`GroundCritter`, `GroundItem`) сортируется в группе стоящих спрайтов по экранной строке, которую она покрывает: после всех спрайтов дальних строк и перед стоящими предметами и персонажами своей строки, а полоса `GroundItem` — после полосы `GroundCritter` той же строки, поэтому добыча лежит поверх трупа. Подробно — [полосы земли плоских спрайтов](#полосы-земли-плоских-спрайтов). Створка двери и рама в одном слое и ряду упорядочиваются сначала по sub-layer, затем по X; эти случаи закреплены в `Test_MapSprite.cpp` и всё ещё требуют визуальной проверки сцены.
 - Flat/background layers рисуются до standing sprites с `DepthWrite=False`, `DepthFunc=Always`; им не нужны ground projection или layer bias. Standing sprites получают per-vertex `PosZ` из относительного depth опорной точки и смещения экранной строки, без draw-order bias.
 - Единственный оставшийся layer-bias применяется direct-draw particles/models в конце sprite pass: малое смещение `MAP_LAYER_DEPTH_BIAS` относительно view-relative depth.
 - `Core` и `Embedded` `2D_Default.fofx` обязаны проецировать `InPosition.xyz`; flatten Z уничтожит scene depth. `2D_Default` и `2D_WithoutEgg` discard final alpha `<= 1/255`, чтобы transparent texels не писали invisible depth.
@@ -1477,9 +1477,9 @@ false), direct-draw спрайты и любые другие спрайты, н
 полоса сортируется вместе со стоящими спрайтами строки, которую покрывает.
 
 `MapView::DrawHexCritter` добавляет спрайт плоского существа как
-`DrawOrderType::GroundCritter`; `MapView::DrawHexItem` заменяет порядок
-`FlatItemAfterLight` динамического плоского предмета, включая его копии
-`DrawMultihexLines` и `DrawMultihexMesh`, на `GroundItem`.
+`DrawOrderType::GroundCritter`; `MapView::DrawHexItem` рисует динамический
+плоский предмет, чей порядок уже называет `GetItemDrawOrder` как `GroundItem`,
+включая его копии `DrawMultihexLines` и `DrawMultihexMesh`, полосами `GroundItem`.
 Затем `MapView::AddGroundBands` спрашивает у исходного спрайта
 `GetGroundBandShifts(mapSize)`: диапазон сдвигов строки от строки исходного
 гекса, который покрывает текущий кадр, всегда включающий `0` и ограниченный

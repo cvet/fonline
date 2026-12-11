@@ -396,12 +396,12 @@ auto MapSpriteList::GetItemDrawOrder(const ItemProperties& item) -> DrawOrderTyp
 {
     if (item.GetIsTile()) {
         DrawOrderType first_layer {item.GetIsRoofTile() ? DrawOrderType::Roof : DrawOrderType::Tile};
-
         return static_cast<DrawOrderType>(static_cast<int32_t>(first_layer) + item.GetTileLayer());
     }
 
     if (item.GetDrawFlatten()) {
-        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
+        // A dynamic flat item lies among corpses and critters, so it is drawn as ground bands of the standing group
+        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::GroundItem;
     }
 
     return DrawOrderType::Item;
