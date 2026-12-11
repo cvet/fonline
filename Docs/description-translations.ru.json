@@ -7462,6 +7462,10 @@
           "source_sha256": "4f7cac090c0b27fd39d4e99b5dfccadd3223b7102f280d04b99a0462ed4a562a",
           "translation": "Меняет скорость движения существа в пределах диапазона uint16_t"
         },
+        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
+          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
+          "translation": "Снимает резерв назначения движения этого существа"
+        },
         "/symbols/@id=script.method.server.Critter.DetachAllCritters/description": {
           "source_sha256": "33b48e5c4ba65ca590bea5fd743acfab23f009284e1ef3b8a647990de1fd5145",
           "translation": "Отвязывает всех привязанных к существу существ и обновляет видимость"
@@ -7613,6 +7617,10 @@
         "/symbols/@id=script.method.server.Critter.RefreshVisibility/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
+          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
+          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
         },
         "/symbols/@id=script.method.server.Critter.SendGlobalMapGroupInfo/description": {
           "source_sha256": "913390fd72efc06a17cb70f90576fe907f6c7a5dfe18bcb00865d27e1a7d8689",
@@ -8757,6 +8765,10 @@
         "/symbols/@id=script.method.server.Map.IsHexesMovable/description": {
           "source_sha256": "c598dbd887792fe3ee2bd0b4579b087e78048c26ea59e55bdfb7f07a4d5217e2",
           "translation": "Проверяет, свободны ли для перемещения гекс и область заданного радиуса вокруг него"
+        },
+        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
+          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
+          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
         },
         "/symbols/@id=script.method.server.Map.IsOutsideArea/description": {
           "source_sha256": "f4921eec8d478d08784c2d2e5f09c0505877f063dc64a42d9d2267496422625e",

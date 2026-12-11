@@ -874,6 +874,22 @@ FO_SCRIPT_API void Server_Critter_StopMoving(ptr<Critter> self)
     self->GetEngine()->StopCritterMoving(self, MovingState::Stopped);
 }
 
+///@ ApiContract script.method.server.Critter.ReserveMoveDestination experimental Since=2026.1.215-dev
+// Reserve a hex as this critter's move destination until cleared; Map.IsMoveDestination reports it on whichever map the critter is on
+///@ ExportMethod
+FO_SCRIPT_API void Server_Critter_ReserveMoveDestination(ptr<Critter> self, mpos hex)
+{
+    self->SetReservedMoveDestination(hex);
+}
+
+///@ ApiContract script.method.server.Critter.ClearMoveDestinationReservation experimental Since=2026.1.215-dev
+// Clear this critter's move destination reservation
+///@ ExportMethod
+FO_SCRIPT_API void Server_Critter_ClearMoveDestinationReservation(ptr<Critter> self)
+{
+    self->SetReservedMoveDestination(std::nullopt);
+}
+
 // Change this critter's movement speed within the uint16_t range
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_ChangeMovingSpeed(ptr<Critter> self, int32_t speed)

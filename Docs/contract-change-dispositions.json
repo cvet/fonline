@@ -19224,6 +19224,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-09 (version 2026.1.213-dev), sections Added and Migration.",
       "compatibility": "Both symbols are additive and client-only; existing calls and effects keep their behavior. Build the client and bake scripts together.",
       "owner": "Engine client particle runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.2c39eeaa990ed5d5",
+      "baseline_contract_sha256": "e89db04dba6cfdac3cbd4acf78bc7d707173a5ac2c0c7c7e8aeded7a76f6d0ad",
+      "current_contract_sha256": "4b5843e2326d49bab0b1b2eafb9c443a0d1ffce74a18fb87c7ad7c7cf16fbb1c",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2694 to 2697 symbols with the server move destination index: Map.IsMoveDestination, Critter.ReserveMoveDestination and Critter.ClearMoveDestinationReservation. The pinned inventory changes intentionally.",
+      "migration": "No script migration is required. Regenerate script bindings and API artifacts and rebuild every role from the same Engine revision; scripts adopt the methods where they need them.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-10 (version 2026.1.215-dev), sections Added and Migration.",
+      "compatibility": "All three methods are additive and server-only; existing calls, movement, saved data and the wire protocol keep their behavior. The new exports enter the compatibility digest, so server and client come from the same build.",
+      "owner": "Engine server map and movement maintainers"
     }
   ]
 }
