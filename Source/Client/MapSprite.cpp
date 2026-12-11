@@ -51,8 +51,13 @@ void MapSprite::Reset() noexcept
     _itemHitTestWhenHidden = false;
     _pSprOffsetOverride = nullptr;
     _clipX.reset();
+    _clipY.reset();
     _drawEffectOverride = nullptr;
 }
+
+// Ground band k holds the map rows [k * L + H / 2 - L, k * L + H / 2) from the hex center, ending at the lower edge of
+// its hexes, so the feet of a standing sprite inside its own hex never fall into the band of the next row
+static constexpr auto get_ground_band_top {[](int32_t row_shift) noexcept -> int32_t { return row_shift * GameSettings::MAP_HEX_LINE_HEIGHT + GameSettings::MAP_HEX_HEIGHT / 2 - GameSettings::MAP_HEX_LINE_HEIGHT; }};
 
 auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
 {
@@ -71,6 +76,74 @@ auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
     }};
 
     return pair<int32_t, int32_t> {to_map_x(_clipX->first), to_map_x(_clipX->second)};
+}
+
+auto MapSprite::GetClipMapY() const noexcept -> optional<pair<int32_t, int32_t>>
+{
+    if (!_clipY) {
+        return std::nullopt;
+    }
+
+    int64_t center_y {numeric_cast<int64_t>(GetGroundCenterY())};
+    auto to_map_y {[center_y](int32_t value) -> int32_t {
+        // An open side stays open whatever the hex position
+        if (value == std::numeric_limits<int32_t>::min() || value == std::numeric_limits<int32_t>::max()) {
+            return value;
+        }
+
+        return numeric_cast<int32_t>(std::clamp<int64_t>(center_y + numeric_cast<int64_t>(value), numeric_cast<int64_t>(std::numeric_limits<int32_t>::min()), numeric_cast<int64_t>(std::numeric_limits<int32_t>::max())));
+    }};
+
+    return pair<int32_t, int32_t> {to_map_y(_clipY->first), to_map_y(_clipY->second)};
+}
+
+auto MapSprite::IsClipYOrigin() const noexcept -> bool
+{
+    return !_clipY || (_clipY->first <= 0 && 0 < _clipY->second);
+}
+
+auto MapSprite::GetGroundBandShifts(msize map_size) const -> pair<int32_t, int32_t>
+{
+    // Without a picture there are no rows to cut, so the one band draws the whole picture it gets later
+    if (!GetSprite()) {
+        return {0, 0};
+    }
+
+    auto shift_at {[](int32_t y) noexcept -> int32_t {
+        int32_t from_first_top {y - get_ground_band_top(0)};
+
+        if (from_first_top >= 0) {
+            return from_first_top / GameSettings::MAP_HEX_LINE_HEIGHT;
+        }
+
+        return -((-from_first_top + GameSettings::MAP_HEX_LINE_HEIGHT - 1) / GameSettings::MAP_HEX_LINE_HEIGHT);
+    }};
+
+    irect32 rect {GetDrawRect()};
+    int32_t center_y {GetGroundCenterY()};
+    int32_t first_shift {std::min(shift_at(rect.y - center_y), 0)};
+    int32_t last_shift {std::max(shift_at(rect.y + rect.height - 1 - center_y), 0)};
+
+    // Rows beyond the map hold no hex, so the outermost band inside it takes the rest through its open side
+    int32_t row {GeometryHelper::GetHexScreenRow(_hex)};
+    int32_t last_row {GeometryHelper::GetHexScreenRow(mpos {numeric_cast<mcoord_t>(map_size.width - 1), numeric_cast<mcoord_t>(map_size.height - 1)})};
+    first_shift = std::max(first_shift, -row);
+    last_shift = std::min(last_shift, std::max(last_row - row, 0));
+
+    return {first_shift, last_shift};
+}
+
+auto MapSprite::GetGroundCenterY() const noexcept -> int32_t
+{
+    int32_t center_y {_hexOffset.y + _pHexOffset->y};
+
+    if (_elevation != 0) {
+        float32_t elevation {numeric_cast<float32_t>(_elevation)};
+        float32_t map_elevation_y {std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT) * elevation};
+        center_y -= iround<int32_t>(map_elevation_y);
+    }
+
+    return center_y;
 }
 
 auto MapSprite::GetDrawRect() const noexcept -> irect32
@@ -237,6 +310,25 @@ void MapSprite::ResetClipX() noexcept
     _clipX.reset();
 }
 
+void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift)
+{
+    FO_VERIFY_AND_THROW(_owner, "Ground band needs a sprite of a sprite list", _hex);
+    FO_VERIFY_AND_THROW(MapSpriteList::IsGroundBandDrawOrder(_drawOrder), "Ground band needs a ground draw order", _hex, _drawOrder);
+    FO_VERIFY_AND_THROW(first_shift <= row_shift && row_shift <= last_shift, "Ground band lies outside its shift range", _hex, row_shift, first_shift, last_shift);
+
+    int32_t row {checked_add(GeometryHelper::GetHexScreenRow(_hex), row_shift)};
+    FO_VERIFY_AND_THROW(row >= 0, "Ground band row lies above the map", _hex, row_shift);
+
+    // The outermost bands stay open, so a later frame of another size is still drawn whole
+    int32_t top {row_shift == first_shift ? std::numeric_limits<int32_t>::min() : get_ground_band_top(row_shift)};
+    int32_t bottom {row_shift == last_shift ? std::numeric_limits<int32_t>::max() : get_ground_band_top(row_shift + 1)};
+
+    _clipY = pair<int32_t, int32_t> {top, bottom};
+    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row, _hex, _subLayer);
+    _owner->_needSort = true;
+    _owner->_orderBroken = true;
+}
+
 void MapSprite::SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept
 {
     _drawEffectOverride = effect_override;
@@ -272,30 +364,44 @@ auto MapSpriteList::MakeDrawOrderPos(DrawOrderType draw_order, mpos hex, int8_t 
     // Standing: [group 6][screen row 24][layer 4][sub-layer 8][hex X 22], a row is one ground depth, so its critters stand in front of its items and walls go first.
     // Flat: [group 6][sub-layer 8][gap 4][hex Y 24][hex X 22], a flat sprite has no depth, so its sub-layer is a paint layer that outranks the row
     uint64_t group {static_cast<uint64_t>(draw_order < DrawOrderType::NormalBegin || draw_order > DrawOrderType::NormalEnd ? draw_order : DrawOrderType::NormalBegin)};
-    bool standing {group == static_cast<uint64_t>(DrawOrderType::NormalBegin)};
-    uint64_t primary {std::bit_cast<uint64_t>(safe_numeric_cast<int64_t>(standing ? GeometryHelper::GetHexScreenRow(hex) : hex.y))};
+
+    if (group == static_cast<uint64_t>(DrawOrderType::NormalBegin)) {
+        return MakeStandingDrawOrderPos(draw_order, GeometryHelper::GetHexScreenRow(hex), hex, sub_layer);
+    }
+
+    uint64_t primary {std::bit_cast<uint64_t>(safe_numeric_cast<int64_t>(hex.y))};
     uint64_t secondary {std::bit_cast<uint64_t>(safe_numeric_cast<int64_t>(hex.x))};
     uint64_t sub {numeric_cast<uint64_t>(sub_layer - std::numeric_limits<int8_t>::min())};
 
-    if (!standing) {
-        return (group << 58) | (sub << 50) | (primary << 22) | secondary;
-    }
+    return (group << 58) | (sub << 50) | (primary << 22) | secondary;
+}
 
+auto MapSpriteList::MakeStandingDrawOrderPos(DrawOrderType draw_order, int32_t screen_row, mpos hex, int8_t sub_layer) noexcept -> uint64_t
+{
+    uint64_t group {static_cast<uint64_t>(DrawOrderType::NormalBegin)};
+    uint64_t primary {std::bit_cast<uint64_t>(safe_numeric_cast<int64_t>(screen_row))};
     uint64_t layer {static_cast<uint64_t>(draw_order) - static_cast<uint64_t>(DrawOrderType::NormalBegin)};
+    uint64_t sub {numeric_cast<uint64_t>(sub_layer - std::numeric_limits<int8_t>::min())};
+    uint64_t secondary {std::bit_cast<uint64_t>(safe_numeric_cast<int64_t>(hex.x))};
 
     return (group << 58) | (primary << 34) | (layer << 30) | (sub << 22) | secondary;
+}
+
+auto MapSpriteList::IsGroundBandDrawOrder(DrawOrderType draw_order) noexcept -> bool
+{
+    return draw_order == DrawOrderType::GroundCritter || draw_order == DrawOrderType::GroundItem;
 }
 
 auto MapSpriteList::GetItemDrawOrder(const ItemProperties& item) -> DrawOrderType
 {
     if (item.GetIsTile()) {
         DrawOrderType first_layer {item.GetIsRoofTile() ? DrawOrderType::Roof : DrawOrderType::Tile};
-
         return static_cast<DrawOrderType>(static_cast<int32_t>(first_layer) + item.GetTileLayer());
     }
 
     if (item.GetDrawFlatten()) {
-        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::FlatItemAfterLight;
+        // A dynamic flat item lies among corpses and critters, so it is drawn as ground bands of the standing group
+        return item.GetStatic() ? DrawOrderType::FlatItemPreLight : DrawOrderType::GroundItem;
     }
 
     return DrawOrderType::Item;
@@ -335,6 +441,8 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_pRootOffset = root_offset;
     mspr->_pSprOffsetOverride = nullptr;
     mspr->_clipX.reset();
+    mspr->_clipY.reset();
+    mspr->_subLayer = sub_layer;
     mspr->_alpha = alpha;
     mspr->_light = nullptr;
     mspr->_lightRight = nullptr;

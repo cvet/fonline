@@ -21624,6 +21624,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2026-12-11 (version 2026.1.216-dev), sections Removed and Migration.",
       "compatibility": "Scripts and authored keys fail until the project declares the properties; declared properties read stored values unchanged because properties are stored by name. MapDayColor and GlobalDayColor remain.",
       "owner": "Engine presentation, metadata and content-format contracts"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1382e6df3f5d4f9d",
+      "baseline_contract_sha256": "5b8f481723544cd68ba64c4cbce270a7446a14272a8750538be18b40433f6545",
+      "current_contract_sha256": "ad033c1f9ff057b916ad51f3e11c0ac69e423e4efba1fb3e6e22baa64861b60b",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2601 to 2603 symbols: DrawOrderType gains GroundCritter (20) and GroundItem (21), the ground-row band layers that flattened critters and flattened dynamic items are cut into. The pinned inventory changes intentionally; existing enum values keep their numbers and meanings.",
+      "migration": "No script or content conversion is required. Regenerate script bindings and API artifacts, rebuild every role and rebake. Review the visible order and fog layers at FlatCritter or FlatItemAfterLight as the Migration section of the Unreleased changelog entry describes.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Changed and Migration.",
+      "compatibility": "Client-only draw order; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
+      "owner": "Engine client map rendering maintainers"
     }
   ]
 }

@@ -1009,6 +1009,11 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
 
     AddSpriteToChain(field, mspr);
 
+    // A flattened dynamic item lies on the ground among corpses and critters, so its picture is cut into ground-row bands
+    if (draw_order == DrawOrderType::GroundItem) {
+        AddGroundBands(target_sprites, item, item, mspr, field, hex, sub_layer, extra_draw);
+    }
+
     if (is_roof) {
         mspr->SetEggAppearence(EggAppearenceType::Always);
     }
@@ -2705,6 +2710,29 @@ void MapView::AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr)
     }
 }
 
+// Every ground row of the picture becomes a band that sorts with the standing sprites of that row; all bands keep the
+// origin hex, so light, depth and the entity hex queries stay those of the whole picture
+void MapView::AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden)
+{
+    auto [first_shift, last_shift] {origin->GetGroundBandShifts(_mapSize)};
+    origin->SetGroundBand(0, first_shift, last_shift);
+
+    for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
+        if (row_shift == 0) {
+            continue;
+        }
+
+        auto band {view->AddExtraSprite(list, origin->GetDrawOrder(), hex, sub_layer, &field->Offset)};
+        band->SetGroundBand(row_shift, first_shift, last_shift);
+
+        if (item_owner) {
+            band->SetItemOwner(item_owner, hit_test_when_hidden);
+        }
+
+        AddSpriteToChain(field, band);
+    }
+}
+
 void MapView::InvalidateSpriteChain(ptr<Field> field)
 {
     if (field->SpriteChain) {
@@ -3991,9 +4019,16 @@ void MapView::DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex)
         return;
     }
 
-    auto draw_order {cr->GetDrawFlatten() ? DrawOrderType::FlatCritter : DrawOrderType::Critter};
-    auto mspr {cr->AddSprite(_mapSprites, draw_order, hex, 0, &field->Offset)};
-    AddSpriteToChain(field, mspr);
+    if (cr->GetDrawFlatten()) {
+        // A flattened critter lies on the ground, so a part of the body in front of a wall stays in front of it
+        auto origin {cr->AddSprite(_mapSprites, DrawOrderType::GroundCritter, hex, 0, &field->Offset)};
+        AddSpriteToChain(field, origin);
+        AddGroundBands(_mapSprites, cr, nullptr, origin, field, hex, 0, false);
+    }
+    else {
+        auto mspr {cr->AddSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
+        AddSpriteToChain(field, mspr);
+    }
 }
 
 auto MapView::GetHexAtScreen(ipos32 screen_pos, mpos& hex, nptr<ipos32> hex_offset) const -> bool
@@ -4054,6 +4089,9 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
         }
 
         if (auto clip_x {mspr->GetClipMapX()}; clip_x && (pos.x < clip_x->first || pos.x >= clip_x->second)) {
+            return;
+        }
+        if (auto clip_y {mspr->GetClipMapY()}; clip_y && (pos.y < clip_y->first || pos.y >= clip_y->second)) {
             return;
         }
 
@@ -4122,6 +4160,28 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t 
 
     ipos32 pos {ScreenToMapPos(screen_pos)};
 
+    auto find_ground_band_at {[](ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite> {
+        auto origin {view->GetMapSprite()};
+        auto extra_sprites {view->GetExtraMapSprites()};
+
+        if (!origin->GetClipY() || !extra_sprites) {
+            return origin;
+        }
+
+        for (const auto& [mspr, valid] : *extra_sprites) {
+            if (!valid || !mspr) {
+                continue;
+            }
+
+            if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
+                return mspr.as_ptr();
+            }
+        }
+
+        // A point beside the picture, such as one inside the click tolerance, keeps the origin band
+        return origin;
+    }};
+
     nptr<CritterHexView> best {nullptr};
     nptr<const MapSprite> best_mspr {nullptr};
     int64_t best_sort {std::numeric_limits<int64_t>::min()};
@@ -4136,7 +4196,8 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t 
             continue;
         }
 
-        auto mspr {cr->GetMapSprite()};
+        // A flattened critter competes through the ground band under the point, which is the one drawn there
+        auto mspr {find_ground_band_at(cr, pos.y)};
         int64_t sort_value {safe_numeric_cast<int64_t>(mspr->GetSortValue())};
 
         if (sort_value <= best_sort) {

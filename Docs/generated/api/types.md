@@ -356,6 +356,12 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-drawordertype-flatitemprelight-a7a417c418"></a>
 - [`symbol-script-enum-value-drawordertype-flatitemprelight-a7a417c418`](../../en/reference/script-api/types.md#symbol-script-enum-value-drawordertype-flatitemprelight-a7a417c418)
 
+<a id="symbol-script-enum-value-drawordertype-groundcritter-8a8f1b9900"></a>
+- [`symbol-script-enum-value-drawordertype-groundcritter-8a8f1b9900`](../../en/reference/script-api/types.md#symbol-script-enum-value-drawordertype-groundcritter-8a8f1b9900)
+
+<a id="symbol-script-enum-value-drawordertype-grounditem-8d1815278d"></a>
+- [`symbol-script-enum-value-drawordertype-grounditem-8d1815278d`](../../en/reference/script-api/types.md#symbol-script-enum-value-drawordertype-grounditem-8d1815278d)
+
 <a id="symbol-script-enum-value-drawordertype-hexgrid-f9701cea71"></a>
 - [`symbol-script-enum-value-drawordertype-hexgrid-f9701cea71`](../../en/reference/script-api/types.md#symbol-script-enum-value-drawordertype-hexgrid-f9701cea71)
 

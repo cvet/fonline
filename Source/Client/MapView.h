@@ -357,6 +357,7 @@ private:
     void InitView();
 
     void AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr);
+    void AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden);
     void InvalidateSpriteChain(ptr<Field> field);
 
     auto HasFogLayers() const noexcept -> bool;

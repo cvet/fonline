@@ -12,6 +12,15 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Changed
+
+- Flattened critters and flattened dynamic items are drawn as ground bands. `MapView` cuts such a picture into one horizontal band per ground row of its current frame and sorts each band with the standing sprites of the row it covers, so the part of a corpse or of loot lying in front of a wall, a statue or an arch is no longer covered by the parts of that picture hanging over the rows in front of its hex, while a corpse that fell away from the camera still does not paint over the critters standing on the rows it covers. The new `DrawOrderType::GroundCritter` (`20`) and `GroundItem` (`21`) sort in the standing group before the upright items of their row, and loot lies over the corpse of its row. `MapView::DrawHexCritter` draws a flattened critter as `GroundCritter` bands instead of one `FlatCritter` sprite, and `MapSpriteList::GetItemDrawOrder` names `GroundItem` for a dynamic flat item, and `MapView::DrawHexItem` draws it, including its `DrawMultihexLines` and `DrawMultihexMesh` copies, as `GroundItem` bands. Every band keeps the origin hex, so the light, depth anchor, hiding and entity hex queries stay those of the whole picture. `MapSprite::SetGroundBand`, `GetClipY`, `GetClipMapY`, `IsClipYOrigin` and `GetGroundBandShifts` and `MapSpriteList::IsGroundBandDrawOrder` hold the band rule. `SpriteManager::DrawSprites` intersects the vertical clip with the horizontal one, writes a constant depth for a band, and draws a picture that cannot be cut once, through the band at the hex center. `MapView::GetItemAtScreen` honours the vertical clip, and `MapView::GetCritterAtScreen` compares a flattened critter through the band under the pointer. Static flat items, script `MapSpriteHolder` sprites and the values of the existing `DrawOrderType` entries are unchanged. The compatibility marker is unchanged: the order is client-only presentation.
+- Documentation: the rendering guide describes [ground bands of flattened sprites](../explanation/rendering/index.md#ground-bands-of-flattened-sprites), and the item presentation and prototype format guides describe a dynamic `DrawFlatten` item as ground bands.
+
+### Migration
+
+- No content, script or saved data change is required. Review the visible order: a part of a corpse or of a dynamic flat item on a nearer screen row now paints over a standing sprite of a farther row whose picture hangs over it, as a standing sprite of that nearer row does. A fog layer added at `FlatCritter` or `FlatItemAfterLight` is drawn before the ground bands, so corpses and loot now paint over it; add it at a later order if it must cover them. Native code that compared the draw order of a critter or item map sprite with `FlatCritter` or `FlatItemAfterLight` now sees `GroundCritter` or `GroundItem`, and code that walks the map sprites of such an entity finds one sprite per band through `HexView::GetExtraMapSprites`.
+
 ## Current - 2026-12-11
 
 ### Added
