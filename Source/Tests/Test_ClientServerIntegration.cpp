@@ -1725,7 +1725,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
         client->Connect();
         REQUIRE(WaitForConnected(client, server, expected_connections));
-        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {});
+        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
         nanotime deadline {nanotime::now() + std::chrono::seconds {10}};
 
         while (nanotime::now() < deadline) {
@@ -1754,8 +1754,8 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     writer.write<int32_t>(7);
 
     for (int32_t i {0}; i < 32; i++) {
-        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload);
-        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload);
+        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload, RemoteCallAudience::Owner);
         first->MainLoop();
         second->MainLoop();
     }
@@ -1800,6 +1800,63 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     }
     first->Disconnect();
     second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { observed->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+
+    ident_t observed_id {observed->GetChosen()->GetId()};
+
+    auto observer_sees_offline {[&](bool offline) {
+        auto view {FindMapCritter(observer, observed_id)};
+        return view && view->GetControlledByPlayer() && view->GetIsPlayerOffline() == offline;
+    }};
+
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    // Only the observers learn of the departure: the leaving player is already unlinked from its critter
+    observed->Disconnect();
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return !observed->IsConnected() && !observed->GetChosen() && observer_sees_offline(true); }));
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+
+    // A new session takes the same critter back, and the observers see its player online again
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 2));
+    REQUIRE(observed->GetChosen()->GetId() == observed_id);
+    CHECK_FALSE(observed->GetChosen()->GetIsPlayerOffline());
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    observed->Disconnect();
+    observer->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 

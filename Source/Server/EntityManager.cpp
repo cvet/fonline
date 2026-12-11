@@ -1509,7 +1509,7 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
     }
 }
 
-// The holder whose stored ID list restores the entity; locations, global-map and player-controlled critters have none
+// The holder whose stored ID list restores the entity; locations, off-map and player-controlled critters have none
 auto EntityManager::GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>
 {
     if (auto custom_entity {entity.dyn_cast<CustomEntity>()}) {

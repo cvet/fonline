@@ -8,6 +8,7 @@ using FOnline;
 ///@ Property Critter Server bool ActionActive Mutable
 ///@ Property Critter Server int32 ActionToken Mutable
 ///@ Property Critter Server ident ActionTarget Mutable
+///@ Property Critter Server bool Incapacitated Mutable
 ///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync
 ///@ Property Item Common int32 NodeWorkMs
 
@@ -28,8 +29,8 @@ public static class LongAction
         Game.OnCritterTransfer.Subscribe(OnCritterTransfer);
         Game.OnPlayerLogout.Subscribe(OnPlayerLogout);
 
-        // The engine has no death event; the condition property is the signal
-        Game.AddPropertyDeferredSetter(CritterProperty.Condition, OnConditionChanged);
+        // The engine has no life state; the project's own knockout and death flag is the signal
+        Game.AddPropertyDeferredSetter(CritterProperty.Incapacitated, OnIncapacitatedChanged);
     }
 
     [ServerRemoteCall]
@@ -71,7 +72,7 @@ public static class LongAction
     // Starts the one action a critter may have; returns the refusal reason or an empty string. The caller covers the critter and its map
     public static string Start([RequiresCover] Critter cr, [RequiresCover] Map map, ident nodeId)
     {
-        if (cr.Condition != CritterCondition.Alive) {
+        if (cr.Incapacitated) {
             return "not_alive";
         }
 
@@ -182,9 +183,9 @@ public static class LongAction
     }
 
     [PropertySetter]
-    internal static void OnConditionChanged([RequiresCover] Critter cr)
+    internal static void OnIncapacitatedChanged([RequiresCover] Critter cr)
     {
-        if (cr.Condition != CritterCondition.Alive) {
+        if (cr.Incapacitated) {
             Cancel(cr, "incapacitated");
         }
     }

@@ -473,13 +473,6 @@ FO_SCRIPT_API void Client_Game_SetResolution(ptr<ClientEngine> client, int32_t w
     }
 }
 
-// Prepares or refreshes the current local-map minimap for the supplied zoom and rectangle, then draws its line primitives
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_DrawMiniMap(ptr<ClientEngine> client, int32_t zoom, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    client->DrawMiniMap(zoom, x, y, w, h);
-}
-
 // Reports whether the client window currently stays above other windows
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Game_IsAlwaysOnTop(ptr<ClientEngine> client)
@@ -543,7 +536,7 @@ FO_SCRIPT_API int32_t Client_Game_GetPing(ptr<ClientEngine> client)
     return client->GetConnection()->GetPing();
 }
 
-// Finds a live item by nonzero id, searching the chosen inventory first and then visible map/global-map items and critter inventories; returns null when absent or destroyed
+// Finds a live item by nonzero id, searching the chosen inventory first and then visible map/off-map items and critter inventories; returns null when absent or destroyed
 ///@ ExportMethod
 FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident_t itemId)
 {
@@ -586,10 +579,10 @@ FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident
     }
     else {
         if (!item) {
-            span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+            span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (!cr->GetIsChosen()) {
                     item = cr->GetInvItem(itemId);
@@ -613,7 +606,7 @@ FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident
     return item;
 }
 
-// Finds a critter by id on the current local map, or among global-map critters when no local map is loaded; returns null for zero, absent, or destroying local-map entries
+// Finds a critter by id on the current local map, or among off-map group critters when no local map is loaded; returns null for zero, absent, or destroying local-map entries
 ///@ ExportMethod
 FO_SCRIPT_API nptr<CritterView> Client_Game_GetCritter(ptr<ClientEngine> client, ident_t crId)
 {
@@ -635,12 +628,12 @@ FO_SCRIPT_API nptr<CritterView> Client_Game_GetCritter(ptr<ClientEngine> client,
         return cr;
     }
     else {
-        auto cr {client->GetGlobalMapCritter(crId)};
+        auto cr {client->GetOffMapCritter(crId)};
         return cr;
     }
 }
 
-// Returns current local-map or global-map critters that satisfy the requested CritterFindType filter
+// Returns current local-map or off-map group critters that satisfy the requested CritterFindType filter
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, CritterFindType findType)
 {
@@ -659,11 +652,11 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
-        critters.reserve(gmap_critters.size());
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
+        critters.reserve(off_map_critters.size());
 
-        for (size_t i {0}; i < gmap_critters.size(); i++) {
-            auto cr {gmap_critters[i].as_ptr()};
+        for (size_t i {0}; i < off_map_critters.size(); i++) {
+            auto cr {off_map_critters[i].as_ptr()};
 
             if (cr->CheckFind(findType)) {
                 critters.emplace_back(cr);
@@ -674,7 +667,7 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
     return critters;
 }
 
-// Returns current local-map or global-map critters that match the optional prototype id and requested CritterFindType filter; an empty id matches every prototype
+// Returns current local-map or off-map group critters that match the optional prototype id and requested CritterFindType filter; an empty id matches every prototype
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, hstring pid, CritterFindType findType)
 {
@@ -703,11 +696,11 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
         if (!pid) {
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (cr->CheckFind(findType)) {
                     critters.emplace_back(cr);
@@ -715,8 +708,8 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
             }
         }
         else {
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (cr->GetProtoId() == pid && cr->CheckFind(findType)) {
                     critters.emplace_back(cr);
@@ -728,7 +721,7 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
     return critters;
 }
 
-// Returns current local-map or global-map critters whose prototype id matches the supplied prototype and that satisfy the requested CritterFindType filter
+// Returns current local-map or off-map group critters whose prototype id matches the supplied prototype and that satisfy the requested CritterFindType filter
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, ptr<ProtoCritter> proto, CritterFindType findType)
 {
@@ -746,10 +739,10 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
-        for (size_t i {0}; i < gmap_critters.size(); i++) {
-            auto cr {gmap_critters[i].as_ptr()};
+        for (size_t i {0}; i < off_map_critters.size(); i++) {
+            auto cr {off_map_critters[i].as_ptr()};
 
             if (cr->GetProtoId() == proto->GetProtoId() && cr->CheckFind(findType)) {
                 critters.emplace_back(cr);

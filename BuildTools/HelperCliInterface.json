@@ -297,6 +297,17 @@
       "description": "Check raw .fotxt packs for parse errors, duplicate variants, wrong-script text and language key parity before baking."
     },
     {
+      "id": "helper-cli.convert-fotxt-syntax",
+      "name": "Text pack syntax converter",
+      "source": "BuildTools/convert_fotxt_syntax.py",
+      "factory": "create_parser",
+      "program": "convert_fotxt_syntax.py",
+      "owner": "localization",
+      "audiences": ["game-developer", "embedding-project-build-system", "ci-maintainer"],
+      "invocation_owner": "embedding-project text migrations and CI checks for the removed brace syntax",
+      "description": "Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = \"Text\" entries with \\n line breaks, or report unconverted files with --check."
+    },
+    {
       "id": "helper-cli.mechanics-recipes",
       "name": "Mechanics recipe gate",
       "source": "BuildTools/mechanics_recipes.py",

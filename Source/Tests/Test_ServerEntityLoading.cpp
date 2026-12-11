@@ -100,7 +100,7 @@ static void DiscardLoadedCritter(ptr<ServerEngine> server, ptr<Critter> cr)
 {
     cr->MarkAsDestroying();
 
-    if (cr->GetRawGlobalMapGroup()) {
+    if (cr->GetRawOffMapGroup()) {
         server->MapMngr.RemoveCritterFromMap(cr, nullptr);
     }
 

@@ -77,14 +77,9 @@ namespace ServerItemsTest
         return items.length();
     }
 
-    bool TestCritterIsAlive(Critter cr)
+    bool TestCritterIsControlledByPlayer(Critter cr)
     {
-        return cr.IsAlive();
-    }
-
-    bool TestCritterIsDead(Critter cr)
-    {
-        return cr.IsDead();
+        return cr.ControlledByPlayer;
     }
 
     string GetCritterName(Critter cr)

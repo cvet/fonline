@@ -75,6 +75,14 @@ Read this together with:
 - `CollectContent` preserves section content for consumers that need raw block text.
 - `SkipNestedSections` parses only anchor sections and skips nested (`/`-addressed) section bodies —
   cheap header enumeration on files with large nested payloads (map files).
+- `CollectEntries` also records every logical line of a kept section in file order;
+  `GetEntries()` returns these `ConfigFileEntry` records (`Section`, `Key`, `Value`, `Line`,
+  `Kind`) and throws unless the option is set. Unlike the key maps, entries keep every repeated
+  key and mark `key += value` as `AppendValue`. A line without a key and `=`, or a header without
+  `]` or with an empty name, is `Malformed`: its key is empty and its value is the whole trimmed
+  line. `Line` is the first physical line of a continued line; comment-only lines are not entries
+  and lines of skipped nested sections are dropped. Raw `.fotxt` text packs read their entries
+  this way, so a repeated key stays a variant.
 - Nested sections: a section name containing `/` is nested. `ConfigFile` recognizes only the
   syntax - names are stored **verbatim** and no prefix is ever resolved, so what a prefix means
   belongs to the consuming format. `GetOrderedSections()` exposes sections in file order, which is
@@ -203,7 +211,10 @@ Do not document one embedding project's `.fomain` contents as universal engine b
 
 `Baking.BakeLanguages` is an ordered content contract, not an unordered locale
 allowlist: text baking uses the first value as the normalization base.
-`Client.Language` selects the initial client text pack. Exact `.fotxt`, `$Text`,
+`Client.Language` selects the initial client text pack. `Baking.ProtoTextPacks`
+maps each prototype type to its text pack as `Type:Pack`. Which raw entries are
+prototype texts and which written entries a pack leaves out is decided by the
+project's text baking rules in code, not by settings. Exact `.fotxt`, `$Text`,
 fallback, and runtime lookup behavior belongs to
 [Text and Localization](../../how-to/content/text-and-localization.md).
 

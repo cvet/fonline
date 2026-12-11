@@ -110,7 +110,7 @@ Important `FindPathInput` fields:
 - `MaxLength` — longest permitted route in steps, normally derived from engine
   settings. A route of exactly this length is allowed; search state is allocated
   in 16×16 blocks only for touched hexes, not in proportion to the limit.
-- `CritterDetour` — extra route cost for entering a hex occupied by a living critter.
+- `CritterDetour` — extra route cost for entering a hex occupied by a critter with `PathfindingObstacle`.
   `MapManager` and `MapView` use `Geometry.PathFindCritterDetour` (default `12`).
 - `Cut` — stop when route is within this distance of target; `0` requires exact target.
 - `Multihex` — radius for multihex actors.
@@ -508,13 +508,13 @@ Movement is therefore a reusable time-based plan, not just a list of positions. 
 
 `_offsetTime` tells an observer how far a plan has already progressed: server-to-client movement includes it, while a client's initial move request does not. The server therefore starts the player's plan one uplink transit later than the client. On ordinary completion, the client reports its arrival and the server reconciles along that same plan before processing the next ordered request; see [Networking](authority-and-networking/#the-client-reports-a-movement-it-finished-predicting).
 
-Server and client runtime processing keep `MovingContext` active regardless of `CritterCondition`. Game scripts own condition-based movement permissions, so a game can represent knockout falls, dead-body slides, or custom state movement while still relying on the same path, offset, and completion state machinery. Attached critters are still stopped by runtime processing because attachment is a transport/ownership relationship rather than a critter condition.
+Server and client runtime processing keep `MovingContext` active regardless of game-defined critter state; the Engine has no life state of its own. Game scripts own state-based movement permissions, so a game can represent knockout falls, dead-body slides, or custom state movement while still relying on the same path, offset, and completion state machinery. Attached critters are still stopped by runtime processing because attachment is a transport/ownership relationship rather than a critter state.
 
 ### Move destination index
 
 Each server `Map` indexes the hexes its critters claim as move destinations, so a script can ask whether another critter is already heading to a hex without walking the map's critters. A critter claims the end hex of its active movement: `Critter::SetMoving` registers it and `Critter::StopMoving` releases it, whatever stopped the movement. A script may also claim one hex per critter with `Critter.ReserveMoveDestination(hex)` until `Critter.ClearMoveDestinationReservation()`. An AI planner uses the reservation for a destination that its route does not end on yet: the route has not started, or it ends short of the hex because of `cut`. A reservation belongs to the critter, is not persisted and is reported on whichever map the critter is on. `Map::AddCritter` indexes the critter's current claims and `Map::RemoveCritter` drops them, so a transfer, a teleport (which stops the movement) and destruction keep the index exact.
 
-`Map.IsMoveDestination(hex, findType, ignoreCr)` reports whether a critter of this map that matches `findType`, other than `ignoreCr`, claims the hex. The find type keeps condition policy with the caller: a dead body that still slides along a route claims its end hex only for `CritterFindType::Dead` or `Any`. The query needs the map's cover. Claims change under the claiming critter's own cover while other critters of the map may be covered by other threads, so the index has its own lock (`Map::SetCritterMoveDestinations`). `Test_ServerMapOperations.cpp` covers movement, reservation, death, teleport, map change and destruction.
+`Map.IsMoveDestination(hex, findType, ignoreCr)` reports whether a critter of this map that matches `findType`, other than `ignoreCr`, claims the hex. The find type filters by player ownership only; a critter claims its end hex whatever its game state, so a project that keeps a life state of its own filters the claimants by it. The query needs the map's cover. Claims change under the claiming critter's own cover while other critters of the map may be covered by other threads, so the index has its own lock (`Map::SetCritterMoveDestinations`). `Test_ServerMapOperations.cpp` covers movement, reservation, teleport, map change and destruction.
 
 ## Sparse field storage
 

@@ -19,7 +19,7 @@ class MapManager;
 class Item;
 class Map;
 class Location;
-class GlobalMapGroup;
+class OffMapGroup;
 
 class Critter final : public ServerEntity, public EntityWithProto, public CritterProperties
 {
@@ -40,9 +40,6 @@ public:
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
     [[nodiscard]] auto GetOfflineTime() const -> timespan;
-    [[nodiscard]] auto IsAlive() const noexcept -> bool;
-    [[nodiscard]] auto IsDead() const noexcept -> bool;
-    [[nodiscard]] auto IsKnockout() const noexcept -> bool;
     [[nodiscard]] auto CheckFind(CritterFindType find_type) const noexcept -> bool;
     [[nodiscard]] auto HasItems() const noexcept -> bool;
     [[nodiscard]] auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
@@ -55,9 +52,9 @@ public:
     [[nodiscard]] auto IsSeeCritter(ident_t cr_id) const -> bool;
     [[nodiscard]] auto GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter>;
     [[nodiscard]] auto GetCritters(CritterSeeType see_type, CritterFindType find_type) -> vector<ptr<Critter>>;
-    [[nodiscard]] auto GetGlobalMapGroup() -> vector<ptr<Critter>>;
-    [[nodiscard]] auto GetGlobalMapGroupIds(uint64_t& revision) const -> vector<ident_t>;
-    [[nodiscard]] auto GetRawGlobalMapGroup() -> shared_ptr<GlobalMapGroup>&;
+    [[nodiscard]] auto GetOffMapGroup() -> vector<ptr<Critter>>;
+    [[nodiscard]] auto GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>;
+    [[nodiscard]] auto GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&;
     [[nodiscard]] auto IsMoving() const noexcept -> bool;
     [[nodiscard]] auto GetMovingRevision() const noexcept -> uint64_t;
     [[nodiscard]] auto GetLastMovingRevision() const noexcept -> uint64_t;
@@ -83,12 +80,6 @@ public:
     auto GetVisibleCritterMode(ident_t cr_id) const noexcept -> CritterVisibilityMode;
     void SetVisibleCritterMode(ident_t cr_id, CritterVisibilityMode mode) noexcept;
     auto RemoveVisibleCritter(ptr<Critter> cr) -> bool;
-    auto AddCrIntoVisGroup1(ident_t cr_id) noexcept -> bool;
-    auto AddCrIntoVisGroup2(ident_t cr_id) noexcept -> bool;
-    auto AddCrIntoVisGroup3(ident_t cr_id) noexcept -> bool;
-    auto RemoveCrFromVisGroup1(ident_t cr_id) noexcept -> bool;
-    auto RemoveCrFromVisGroup2(ident_t cr_id) noexcept -> bool;
-    auto RemoveCrFromVisGroup3(ident_t cr_id) noexcept -> bool;
     auto AddVisibleItem(ident_t item_id) noexcept -> bool;
     auto RemoveVisibleItem(ident_t item_id) noexcept -> bool;
     auto CheckVisibleItem(ident_t item_id) const noexcept -> bool;
@@ -116,14 +107,14 @@ public:
     void ClearAllAssociations() noexcept;
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
-    void Broadcast_Action(CritterAction action, int32_t action_data, nptr<const Item> item);
+    void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
 
     void SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
-    void SendAndBroadcast_Action(CritterAction action, int32_t action_data, nptr<const Item> context_item);
-    void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterAction action, CritterItemSlot prev_slot);
+    // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
+    void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);
     void SendAndBroadcast_Attachments();
 
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
@@ -141,8 +132,7 @@ public:
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
     void Send_TimeSync();
     void Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text = "");
-    void Send_Action(ptr<const Critter> from_cr, CritterAction action, int32_t action_data, nptr<const Item> context_item);
-    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterAction action, CritterItemSlot prev_slot);
+    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot);
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
     void Send_Attachments(ptr<const Critter> from_cr);
@@ -153,27 +143,9 @@ public:
     // Runs when another critter enters this critter's current visibility set
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAppeared, ptr<Critter> /*appearedCr*/);
-    // Runs when another visible critter enters the ShowCritterDist1 distance tier
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterAppearedDist1, ptr<Critter> /*appearedCr*/);
-    // Runs when another visible critter enters the ShowCritterDist2 distance tier
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterAppearedDist2, ptr<Critter> /*appearedCr*/);
-    // Runs when another visible critter enters the ShowCritterDist3 distance tier
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterAppearedDist3, ptr<Critter> /*appearedCr*/);
     // Runs when another critter leaves this critter's current visibility set
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterDisappeared, ptr<Critter> /*disappearedCr*/);
-    // Runs when another critter leaves the ShowCritterDist1 distance tier or is no longer visible
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterDisappearedDist1, ptr<Critter> /*disappearedCr*/);
-    // Runs when another critter leaves the ShowCritterDist2 distance tier or is no longer visible
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterDisappearedDist2, ptr<Critter> /*disappearedCr*/);
-    // Runs when another critter leaves the ShowCritterDist3 distance tier or is no longer visible
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterDisappearedDist3, ptr<Critter> /*disappearedCr*/);
     // Runs when `targetCr` remains visible but changes visibility mode for this critter
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterVisibilityModeChanged, ptr<Critter> /*targetCr*/, CritterVisibilityMode /*mode*/);
@@ -219,32 +191,29 @@ private:
     unordered_map<ident_t, ptr<Critter>> _visibleCrWhoSeeMeMap {};
     unordered_map<ident_t, ptr<Critter>> _visibleCrMap {};
     unordered_map<ident_t, CritterVisibilityMode> _visibleCrModes {};
-    unordered_set<ident_t> _visibleCrGroup1 {};
-    unordered_set<ident_t> _visibleCrGroup2 {};
-    unordered_set<ident_t> _visibleCrGroup3 {};
     unordered_set<ident_t> _visibleItems {};
-    shared_ptr<GlobalMapGroup> _globalMapGroup {};
+    shared_ptr<OffMapGroup> _offMapGroup {};
     int32_t _lockMapTransfers {};
     EntityLock _ownedLock {};
 };
 
 // Members are separate entity-lock roots, so a join under one member's cover races a read under another's and
-// the internal lock is what makes both safe; `Revision` lets a caller prove what it covered is current
-class GlobalMapGroup final
+// the internal lock is what makes both safe; the engine-unique revision lets a caller prove what it covered is current
+class OffMapGroup final
 {
 public:
-    GlobalMapGroup() = default;
-    GlobalMapGroup(const GlobalMapGroup&) = delete;
-    GlobalMapGroup(GlobalMapGroup&&) noexcept = delete;
-    auto operator=(const GlobalMapGroup&) = delete;
-    auto operator=(GlobalMapGroup&&) noexcept = delete;
-    ~GlobalMapGroup() = default;
+    OffMapGroup() = default;
+    OffMapGroup(const OffMapGroup&) = delete;
+    OffMapGroup(OffMapGroup&&) noexcept = delete;
+    auto operator=(const OffMapGroup&) = delete;
+    auto operator=(OffMapGroup&&) noexcept = delete;
+    ~OffMapGroup() = default;
 
     [[nodiscard]] auto GetMembers() const -> vector<ptr<Critter>>;
     [[nodiscard]] auto GetMemberIds(uint64_t& revision) const -> vector<ident_t>;
 
-    void AddMember(ptr<Critter> cr);
-    void RemoveMember(ptr<Critter> cr);
+    void AddMember(ptr<Critter> cr, uint64_t revision);
+    void RemoveMember(ptr<Critter> cr, uint64_t revision);
     void BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Player> ignore_player) const;
 
 private:

@@ -61,7 +61,6 @@ public:
     void AppendAnim(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<Entity> context_item = nullptr);
     void StopAnim();
     void RefreshView(bool no_smooth = false);
-    void Action(CritterAction action, int32_t action_data, nptr<Entity> context_item, bool local_call);
     void Process();
     void SynchronizeMoving();
     void NormalizeHexOffset();
@@ -123,9 +122,6 @@ private:
     float32_t _movingServerDistanceShift {};
     // A plan waiting at its lease is drawn standing, not walking in place
     bool _movingHeld {};
-
-    bool _needReset {};
-    nanotime _resetTime {};
 
     nanotime _animStartTime {};
     CritterAnim _idle2dAnim {};

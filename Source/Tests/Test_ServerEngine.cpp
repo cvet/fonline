@@ -10,7 +10,7 @@ FO_BEGIN_NAMESPACE
 using namespace ServerEngineTests;
 
 auto Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, any_t> props) -> ptr<Item>;
-void Server_Critter_TransferToGlobalGroup(ptr<Critter> self, ptr<Critter> globalCr);
+void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr);
 
 class BoundaryArgAccessor final : public DataAccessor
 {
@@ -1999,56 +1999,6 @@ TEST_CASE("ServerEngineProcessesOverdueMovementByHex")
         CHECK(finished_moving->GetCompleteReason() == MovingState::Success);
     }
 
-    SECTION("CompletesWholeRouteForDeadCritter")
-    {
-        vector<hstring> map_pids {map_pid};
-        auto loc {server->MapMngr.CreateLocation(location_pid, map_pids)};
-
-        auto destroy_loc {scope_exit([&server, &loc]() noexcept {
-            safe_call([&server, &loc] {
-                if (!loc->IsDestroyed()) {
-                    // The wait loop unlocked/relocked the server, so this context starts empty — the caller
-                    // establishes the destroy cover itself
-                    server->RequireCurrentSyncContext()->SyncEntity(loc);
-                    server->MapMngr.DestroyLocation(loc);
-                }
-            });
-        })};
-
-        auto map {loc->GetMapByIndex(0)};
-        REQUIRE(static_cast<bool>(map));
-
-        auto cr {server->CreateCritter(critter_pid, false)};
-
-        server->MapMngr.TransferToMap(cr, map, SERVER_TEST_MOVE_START_HEX, mdir {}, std::nullopt);
-        cr->SetCondition(CritterCondition::Dead);
-
-        auto template_moving {MakeServerMovementContext(map->GetSize(), cr->GetHex(), server->GameTime.GetFrameTime())};
-        auto path_hexes {template_moving->EvaluatePathHexes(cr->GetHex())};
-        REQUIRE(path_hexes.size() == SERVER_TEST_MOVE_STEPS.size() + 1);
-
-        timespan overdue_time {timespan {std::chrono::milliseconds {iround<int32_t>(template_moving->GetWholeTime().to_ms<float64_t>()) + 100}}};
-        auto moving {MakeServerMovementContext(map->GetSize(), cr->GetHex(), server->GameTime.GetFrameTime() - overdue_time)};
-
-        server->StartCritterMoving(cr.get(), moving, nullptr);
-        REQUIRE(cr->GetMovingContext());
-
-        REQUIRE(ServerEngineTests::WaitForUnlockedServerCondition(server, locked, [&server, &cr] {
-            auto ctx {server->RequireCurrentSyncContext()};
-            ctx->SyncEntity(cr);
-            return !cr->IsMoving();
-        }));
-
-        CHECK_FALSE(cr->IsMoving());
-        CHECK(cr->GetMovingState() == MovingState::Success);
-        CHECK(cr->GetHex() == path_hexes.back());
-        CHECK(cr->IsDead());
-
-        auto finished_moving {cr->GetMovingContext()};
-        REQUIRE(static_cast<bool>(finished_moving));
-        CHECK(finished_moving->GetCompleteReason() == MovingState::Success);
-    }
-
     SECTION("StopsAtFirstBlockedHexWithoutTeleport")
     {
         vector<hstring> map_pids {map_pid};
@@ -3980,26 +3930,6 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
     server->MapMngr.TransferToMap(cr, source_map, source_hex, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(cr, true, true);
     ident_t cr_id {cr->GetId()};
-    auto cover {server->RequireCurrentSyncContext()};
-    vector<ptr<ServerEntity>> source_entities {source_location, source_map, cr};
-
-    SECTION("CancelledGameLockWait")
-    {
-        cover->Release();
-
-        auto transfer {RunAbortedGameLockWait(server, cover, [&] {
-            ScopedSyncContext context {};
-            context.GetContext().SyncEntities(source_entities);
-            server->MapMngr.TransferToGlobal(cr, {});
-        })};
-
-        cover->SyncEntities(source_entities);
-
-        INFO(transfer.Error);
-        REQUIRE(transfer.Waited);
-        REQUIRE(transfer.Cancelled);
-        CHECK(server->GetEntityLock()->WaiterCount() == 0);
-    }
 
     SECTION("DestinationDestroyedByMapExit")
     {
@@ -4028,9 +3958,9 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
     CHECK(cr->GetHex() == source_hex);
     CHECK_FALSE(cr->IsMapTransfersLocked());
 
-    REQUIRE_NOTHROW(server->MapMngr.TransferToGlobal(cr, {}));
+    REQUIRE_NOTHROW(server->MapMngr.TransferOffMap(cr, {}));
     CHECK(cr->GetMapId() == ident_t {});
-    CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+    CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
 }
 
 TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
@@ -4068,8 +3998,11 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         JoinedCritterGroup,
     };
 
-    auto source_group {cr->GetRawGlobalMapGroup()};
-    uint32_t source_trip {cr->GetGlobalMapTripId()};
+    auto source_group {cr->GetRawOffMapGroup()};
+    uint64_t source_revision {};
+    vector<ident_t> source_ids {cr->GetOffMapGroupIds(source_revision)};
+    REQUIRE(source_ids == vector<ident_t> {cr->GetId()});
+    REQUIRE(source_revision != 0);
     LeaderExit leader_exit {LeaderExit::Destroyed};
     bool exit_pending {true};
     bool exit_saw_source {false};
@@ -4078,7 +4011,10 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
     callback.Callback = [&](FuncCallData&) {
         if (exit_pending) {
             exit_pending = false;
-            exit_saw_source = cr->GetRawGlobalMapGroup() == source_group && cr->GetGlobalMapTripId() == source_trip;
+
+            uint64_t exit_revision {};
+            vector<ident_t> exit_ids {cr->GetOffMapGroupIds(exit_revision)};
+            exit_saw_source = cr->GetRawOffMapGroup() == source_group && exit_revision == source_revision && exit_ids == source_ids;
 
             if (leader_exit == LeaderExit::Destroyed) {
                 server->CrMngr.DestroyCritter(leader);
@@ -4087,15 +4023,15 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
                 server->MapMngr.TransferToMap(leader, leader_map, mpos {20, 20}, mdir {}, std::nullopt);
             }
             else {
-                Server_Critter_TransferToGlobalGroup(leader, cr);
+                Server_Critter_TransferToOffMapGroup(leader, cr);
             }
         }
 
         return Entity::EventResult::ContinueChain;
     };
     uintptr_t subscription {callback.SubscriptionPtr};
-    server->OnGlobalMapCritterOut.Subscribe(std::move(callback));
-    auto unsubscribe {scope_exit([&]() noexcept { server->OnGlobalMapCritterOut.Unsubscribe(subscription); })};
+    server->OnOffMapCritterOut.Subscribe(std::move(callback));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnOffMapCritterOut.Unsubscribe(subscription); })};
 
     SECTION("LeaderDestroyed")
     {
@@ -4112,27 +4048,34 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         leader_exit = LeaderExit::JoinedCritterGroup;
     }
 
-    // The request only joins the leader's group, so a vanished leader must not cost the critter its group or a trip
-    uint32_t last_trip {server->GetLastGlobalMapTripId()};
-    REQUIRE_NOTHROW(Server_Critter_TransferToGlobalGroup(cr, leader));
+    // The request only joins the leader's group, so a vanished leader must not cost the critter its group or
+    // move it through a fresh one
+    REQUIRE_NOTHROW(Server_Critter_TransferToOffMapGroup(cr, leader));
 
     CHECK(exit_saw_source);
-    CHECK(server->GetLastGlobalMapTripId() == last_trip);
-    CHECK(cr->GetGlobalMapTripId() == source_trip);
     CHECK_FALSE(cr->IsMapTransfersLocked());
-    REQUIRE(cr->GetRawGlobalMapGroup() == source_group);
+    REQUIRE(cr->GetRawOffMapGroup() == source_group);
+
+    uint64_t kept_revision {};
+    vector<ident_t> kept_ids {cr->GetOffMapGroupIds(kept_revision)};
 
     if (leader_exit == LeaderExit::Destroyed) {
         CHECK(leader->IsDestroyed());
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(kept_ids == source_ids);
+        CHECK(kept_revision == source_revision);
     }
     else if (leader_exit == LeaderExit::MovedOntoMap) {
         CHECK(leader->GetMapId() == leader_map->GetId());
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(kept_ids == source_ids);
+        CHECK(kept_revision == source_revision);
     }
     else {
-        CHECK(leader->GetRawGlobalMapGroup() == source_group);
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr, leader});
+        CHECK(leader->GetRawOffMapGroup() == source_group);
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr, leader});
+        CHECK(kept_ids == vector<ident_t> {cr->GetId(), leader->GetId()});
+        CHECK(kept_revision != source_revision);
     }
 
     // Native regrouping refuses a critter inside its own transfer, as Transfer does
@@ -4140,17 +4083,119 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         cr->LockMapTransfers();
         auto unlock_transfers {scope_exit([&cr]() noexcept { cr->UnlockMapTransfers(); })};
 
-        CHECK_THROWS_AS(server->MapMngr.RegroupOnGlobalMap(cr, retry_leader->GetId()), GenericException);
+        CHECK_THROWS_AS(server->MapMngr.RegroupOffMap(cr, retry_leader->GetId()), GenericException);
     }
 
-    CHECK(cr->GetRawGlobalMapGroup() == source_group);
-    REQUIRE_NOTHROW(Server_Critter_TransferToGlobalGroup(cr, retry_leader));
-    CHECK(cr->GetRawGlobalMapGroup() == retry_leader->GetRawGlobalMapGroup());
-    CHECK(cr->GetGlobalMapTripId() == retry_leader->GetGlobalMapTripId());
-    CHECK(server->GetLastGlobalMapTripId() == last_trip);
+    CHECK(cr->GetRawOffMapGroup() == source_group);
+
+    // Joining an existing group reuses that group and reports its new membership to every member
+    auto retry_group {retry_leader->GetRawOffMapGroup()};
+    REQUIRE_NOTHROW(Server_Critter_TransferToOffMapGroup(cr, retry_leader));
+    CHECK(retry_leader->GetRawOffMapGroup() == retry_group);
+    CHECK(cr->GetRawOffMapGroup() == retry_group);
+
+    uint64_t joined_revision {};
+    vector<ident_t> joined_ids {cr->GetOffMapGroupIds(joined_revision)};
+    uint64_t retry_leader_revision {};
+    vector<ident_t> retry_leader_ids {retry_leader->GetOffMapGroupIds(retry_leader_revision)};
+    CHECK(joined_ids == retry_leader_ids);
+    CHECK(joined_revision == retry_leader_revision);
+    CHECK(joined_revision != source_revision);
+    CHECK(joined_revision != kept_revision);
 
     size_t remaining_members {leader_exit == LeaderExit::JoinedCritterGroup ? size_t {1} : size_t {0}};
     CHECK(source_group->GetMembers().size() == remaining_members);
+}
+
+TEST_CASE("OffMapGroupRevisionsChangeWithMembershipAndNeverRepeat")
+{
+    auto settings {MakeServerTestSettings()};
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    hstring location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
+    auto first_leader {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto second_leader {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto traveller {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid}).hold_ref()};
+    auto map {location->GetMapByIndex(0).try_hold_ref()};
+    REQUIRE(map);
+
+    // A critter outside every off-map group reports no members and revision 0
+    server->MapMngr.TransferToMap(traveller, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+    uint64_t mapped_revision {42};
+    CHECK(traveller->GetOffMapGroupIds(mapped_revision).empty());
+    CHECK(mapped_revision == 0);
+
+    uint64_t first_alone_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_alone_revision) == vector<ident_t> {first_leader->GetId()});
+    uint64_t second_alone_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_alone_revision) == vector<ident_t> {second_leader->GetId()});
+
+    CHECK(first_alone_revision != 0);
+    CHECK(second_alone_revision != 0);
+    CHECK(first_alone_revision != second_alone_revision);
+
+    // Joining changes the revision, and every member of the group reports the same one
+    server->MapMngr.TransferOffMap(traveller, first_leader->GetId());
+    REQUIRE(traveller->GetRawOffMapGroup() == first_leader->GetRawOffMapGroup());
+
+    vector<ident_t> first_joined_ids {first_leader->GetId(), traveller->GetId()};
+    uint64_t first_joined_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_joined_revision) == first_joined_ids);
+    uint64_t traveller_joined_revision {};
+    CHECK(traveller->GetOffMapGroupIds(traveller_joined_revision) == first_joined_ids);
+
+    CHECK(first_joined_revision != first_alone_revision);
+    CHECK(traveller_joined_revision == first_joined_revision);
+
+    // Switching groups leaves one and joins the other; neither reports any revision captured before the switch
+    Server_Critter_TransferToOffMapGroup(traveller, second_leader);
+    REQUIRE(traveller->GetRawOffMapGroup() == second_leader->GetRawOffMapGroup());
+    CHECK_FALSE(first_leader->GetRawOffMapGroup() == second_leader->GetRawOffMapGroup());
+
+    vector<ident_t> second_joined_ids {second_leader->GetId(), traveller->GetId()};
+    uint64_t first_left_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_left_revision) == vector<ident_t> {first_leader->GetId()});
+    uint64_t switched_revision {};
+    CHECK(traveller->GetOffMapGroupIds(switched_revision) == second_joined_ids);
+    uint64_t second_joined_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_joined_revision) == second_joined_ids);
+
+    CHECK(second_joined_revision == switched_revision);
+    CHECK(first_left_revision != switched_revision);
+
+    for (uint64_t captured_revision : {first_alone_revision, second_alone_revision, first_joined_revision}) {
+        CHECK(first_left_revision != captured_revision);
+        CHECK(switched_revision != captured_revision);
+    }
+
+    // Leaving onto a map changes the revision of the group left behind and clears the traveller's report
+    server->MapMngr.TransferToMap(traveller, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+    uint64_t second_left_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_left_revision) == vector<ident_t> {second_leader->GetId()});
+    CHECK(second_left_revision != second_alone_revision);
+    CHECK(second_left_revision != switched_revision);
+
+    uint64_t remapped_revision {42};
+    CHECK(traveller->GetOffMapGroupIds(remapped_revision).empty());
+    CHECK(remapped_revision == 0);
 }
 
 TEST_CASE("ServerEntityIdReserveWaitsForGameLockOutsideRegistry")

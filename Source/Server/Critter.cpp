@@ -31,15 +31,12 @@ Critter::~Critter()
     FO_VERIFY_AND_CONTINUE(!_player.load(std::memory_order_relaxed), "Server critter still has player during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_invItems.empty(), "Server critter has inventory items during destruction", GetId(), _invItems.size());
     FO_VERIFY_AND_CONTINUE(_attachedCritters.empty(), "Server critter has attached critters during destruction", GetId(), _attachedCritters.size());
-    FO_VERIFY_AND_CONTINUE(!_globalMapGroup, "Server critter still has global map group during destruction", GetId());
+    FO_VERIFY_AND_CONTINUE(!_offMapGroup, "Server critter still has an off-map group during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_visibleCrWhoSeeMe.empty(), "Server critter has reverse visible critters during destruction", GetId(), _visibleCrWhoSeeMe.size());
     FO_VERIFY_AND_CONTINUE(_visibleCr.empty(), "Server critter has visible critters during destruction", GetId(), _visibleCr.size());
     FO_VERIFY_AND_CONTINUE(_visibleCrWhoSeeMeMap.empty(), "Server critter has reverse visible critter map entries during destruction", GetId(), _visibleCrWhoSeeMeMap.size());
     FO_VERIFY_AND_CONTINUE(_visibleCrMap.empty(), "Server critter has visible critter map entries during destruction", GetId(), _visibleCrMap.size());
     FO_VERIFY_AND_CONTINUE(_visibleCrModes.empty(), "Server critter has visible critter modes during destruction", GetId(), _visibleCrModes.size());
-    FO_VERIFY_AND_CONTINUE(_visibleCrGroup1.empty(), "Server critter has visible critter group1 entries during destruction", GetId(), _visibleCrGroup1.size());
-    FO_VERIFY_AND_CONTINUE(_visibleCrGroup2.empty(), "Server critter has visible critter group2 entries during destruction", GetId(), _visibleCrGroup2.size());
-    FO_VERIFY_AND_CONTINUE(_visibleCrGroup3.empty(), "Server critter has visible critter group3 entries during destruction", GetId(), _visibleCrGroup3.size());
     FO_VERIFY_AND_CONTINUE(_visibleItems.empty(), "Server critter has visible items during destruction", GetId(), _visibleItems.size());
     FO_VERIFY_AND_CONTINUE(_lockMapTransfers == 0, "Server critter has locked map transfers during destruction", GetId(), _lockMapTransfers);
 }
@@ -63,22 +60,19 @@ void Critter::ClearAllAssociations() noexcept
 
     _invItems.clear();
     _attachedCritters.clear();
-    _globalMapGroup.reset();
+    _offMapGroup.reset();
     _visibleCrWhoSeeMe.clear();
     _visibleCr.clear();
     _visibleCrWhoSeeMeMap.clear();
     _visibleCrMap.clear();
     _visibleCrModes.clear();
-    _visibleCrGroup1.clear();
-    _visibleCrGroup2.clear();
-    _visibleCrGroup3.clear();
     _visibleItems.clear();
 }
 
-auto Critter::GetRawGlobalMapGroup() -> shared_ptr<GlobalMapGroup>&
+auto Critter::GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _globalMapGroup;
+    return _offMapGroup;
 }
 
 void Critter::LockMapTransfers() noexcept
@@ -307,24 +301,6 @@ auto Critter::GetOfflineTime() const -> timespan
     return GetControlledByPlayer() && _player.load(std::memory_order_acquire) == nullptr ? _engine->GameTime.GetFrameTime() - _playerDetachTime : timespan::zero;
 }
 
-auto Critter::IsAlive() const noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return GetCondition() == CritterCondition::Alive;
-}
-
-auto Critter::IsDead() const noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return GetCondition() == CritterCondition::Dead;
-}
-
-auto Critter::IsKnockout() const noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return GetCondition() == CritterCondition::Knockout;
-}
-
 auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -332,20 +308,12 @@ auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
     if (find_type == CritterFindType::Any) {
         return true;
     }
-    if (is_enum_set(find_type, CritterFindType::Players) && !GetControlledByPlayer()) {
-        return false;
-    }
-    if (is_enum_set(find_type, CritterFindType::Npc) && GetControlledByPlayer()) {
-        return false;
-    }
-    if (is_enum_set(find_type, CritterFindType::NonDead) && IsDead()) {
-        return false;
-    }
-    if (is_enum_set(find_type, CritterFindType::Dead) && !IsDead()) {
-        return false;
+    if (find_type == CritterFindType::Players) {
+        return GetControlledByPlayer();
     }
 
-    return true;
+    FO_VERIFY_AND_RETURN_VALUE(find_type == CritterFindType::NonPlayers, false, "Unknown critter find type", static_cast<int32_t>(find_type));
+    return !GetControlledByPlayer();
 }
 
 void Critter::MarkIsForPlayer()
@@ -362,6 +330,7 @@ void Critter::MarkIsForPlayer()
     }
 
     SetControlledByPlayer(true);
+    SetIsPlayerOffline(true);
     _playerDetachTime = _engine->GameTime.GetFrameTime();
 
     if (map) {
@@ -384,6 +353,7 @@ void Critter::UnmarkIsForPlayer()
     }
 
     SetControlledByPlayer(false);
+    SetIsPlayerOffline(false);
 
     if (map) {
         map->RefreshCritterPlayerState(this);
@@ -398,6 +368,9 @@ void Critter::AttachPlayer(ptr<Player> player)
     FO_VERIFY_AND_THROW(!player->GetControlledCritterId(), "Player already controls a critter");
     FO_VERIFY_AND_THROW(!_player.load(std::memory_order_acquire), "Player is already set");
     FO_VERIFY_AND_THROW(!player->GetViewMap(), "Player still has an active view map");
+
+    // Observers learn of the connection before the link, so the attaching player receives it with its critter
+    SetIsPlayerOffline(false);
 
     // Owning publication (mirrors ServerEntity::SetParent): AddRef the new owner, then publish under the link
     // lock so an uncovered GetPlayerForSend can pin it before the detach path drops this link's ref
@@ -434,6 +407,9 @@ void Critter::DetachPlayer()
 
     player->Release();
     _playerDetachTime = _engine->GameTime.GetFrameTime();
+
+    // Only the observers learn of it: the departing player is already unlinked
+    SetIsPlayerOffline(true);
 }
 
 void Critter::SetMoving(refcount_ptr<MovingContext> moving)
@@ -688,10 +664,6 @@ void Critter::ClearVisibleEnitites()
         FO_STRONG_ASSERT(del_ok2, "Failed to remove self from visible critter");
     }
 
-    _visibleCrGroup1.clear();
-    _visibleCrGroup2.clear();
-    _visibleCrGroup3.clear();
-
     _visibleItems.clear();
 
     FO_STRONG_ASSERT(_visibleCrWhoSeeMe.empty(), "Visible cr who see me must be empty before this operation");
@@ -699,9 +671,6 @@ void Critter::ClearVisibleEnitites()
     FO_STRONG_ASSERT(_visibleCr.empty(), "Visible cr must be empty before this operation");
     FO_STRONG_ASSERT(_visibleCrMap.empty(), "Visible cr map must be empty before this operation");
     FO_STRONG_ASSERT(_visibleCrModes.empty(), "Visible cr modes must be empty before this operation");
-    FO_STRONG_ASSERT(_visibleCrGroup1.empty(), "Visible cr group1 must be empty before this operation");
-    FO_STRONG_ASSERT(_visibleCrGroup2.empty(), "Visible cr group2 must be empty before this operation");
-    FO_STRONG_ASSERT(_visibleCrGroup3.empty(), "Visible cr group3 must be empty before this operation");
     FO_STRONG_ASSERT(_visibleItems.empty(), "Visible items must be empty before this operation");
 }
 
@@ -710,8 +679,8 @@ auto Critter::IsSeeCritter(ident_t cr_id) const -> bool
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     if (!GetMapId()) {
-        FO_VERIFY_AND_THROW(_globalMapGroup, "Critter has no global map group");
-        vector<ptr<Critter>> members {_globalMapGroup->GetMembers()};
+        FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
+        vector<ptr<Critter>> members {_offMapGroup->GetMembers()};
         auto it {std::ranges::find_if(members, [&cr_id](ptr<Critter> other) { return other->GetId() == cr_id; })};
         return it != members.end() && cr_id != GetId();
     }
@@ -728,8 +697,8 @@ auto Critter::GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     if (!GetMapId()) {
-        FO_VERIFY_AND_THROW(_globalMapGroup, "Critter has no global map group");
-        vector<ptr<Critter>> members {_globalMapGroup->GetMembers()};
+        FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
+        vector<ptr<Critter>> members {_offMapGroup->GetMembers()};
         auto it {std::ranges::find_if(members, [&cr_id](ptr<Critter> other) { return other->GetId() == cr_id; })};
 
         if (it != members.end() && cr_id != GetId()) {
@@ -763,8 +732,8 @@ auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) ->
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     if (!GetMapId()) {
-        FO_VERIFY_AND_THROW(_globalMapGroup, "Critter has no global map group");
-        vector<ptr<Critter>> critters {_globalMapGroup->GetMembers()};
+        FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
+        vector<ptr<Critter>> critters {_offMapGroup->GetMembers()};
         vec_remove_unique_value(critters, this);
         return critters;
     }
@@ -810,40 +779,40 @@ auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) ->
     return critters;
 }
 
-auto Critter::GetGlobalMapGroup() -> vector<ptr<Critter>>
+auto Critter::GetOffMapGroup() -> vector<ptr<Critter>>
 {
-    // NOT NOT_DESTROYING: the DestroyCritter -> TransferToGlobal cascade unhooks a destroying critter onto the
-    // global map and reads its group here (MapManager::Transfer), so this runs while IsDestroying
+    // NOT NOT_DESTROYING: the DestroyCritter -> TransferOffMap cascade unhooks a destroying critter into a
+    // new off-map group and reads it here (MapManager::Transfer), so this runs while IsDestroying
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(!GetMapId(), "Map id is already set");
-    FO_VERIFY_AND_THROW(_globalMapGroup, "Critter has no global map group");
+    FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
 
-    return _globalMapGroup->GetMembers();
+    return _offMapGroup->GetMembers();
 }
 
-auto Critter::GetGlobalMapGroupIds(uint64_t& revision) const -> vector<ident_t>
+auto Critter::GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>
 {
     // NOT NOT_DESTROYING: a caller preparing the cover for a destroy enumerates the group of a critter that is
-    // already being destroyed, exactly like GetGlobalMapGroup above
+    // already being destroyed, exactly like GetOffMapGroup above
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     revision = 0;
 
-    if (!_globalMapGroup) {
+    if (!_offMapGroup) {
         return {};
     }
 
-    return _globalMapGroup->GetMemberIds(revision);
+    return _offMapGroup->GetMemberIds(revision);
 }
 
-auto GlobalMapGroup::GetMembers() const -> vector<ptr<Critter>>
+auto OffMapGroup::GetMembers() const -> vector<ptr<Critter>>
 {
     shared_lock lock {_lock};
 
     return _members;
 }
 
-auto GlobalMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
+auto OffMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
 {
     shared_lock lock {_lock};
 
@@ -859,23 +828,23 @@ auto GlobalMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
     return ids;
 }
 
-void GlobalMapGroup::AddMember(ptr<Critter> cr)
+void OffMapGroup::AddMember(ptr<Critter> cr, uint64_t revision)
 {
     scoped_lock lock {_lock};
 
     vec_add_unique_value(_members, cr);
-    _revision++;
+    _revision = revision;
 }
 
-void GlobalMapGroup::RemoveMember(ptr<Critter> cr)
+void OffMapGroup::RemoveMember(ptr<Critter> cr, uint64_t revision)
 {
     scoped_lock lock {_lock};
 
     vec_remove_unique_value(_members, cr);
-    _revision++;
+    _revision = revision;
 }
 
-void GlobalMapGroup::BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Player> ignore_player) const
+void OffMapGroup::BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Player> ignore_player) const
 {
     // Keep membership stable until enqueue, before a departing member can send its next map load
     shared_lock lock {_lock};
@@ -975,42 +944,6 @@ auto Critter::RemoveVisibleCritter(ptr<Critter> cr) -> bool
     cr->_visibleCr.erase(it2);
 
     return true;
-}
-
-auto Critter::AddCrIntoVisGroup1(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup1.emplace(cr_id).second;
-}
-
-auto Critter::AddCrIntoVisGroup2(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup2.emplace(cr_id).second;
-}
-
-auto Critter::AddCrIntoVisGroup3(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup3.emplace(cr_id).second;
-}
-
-auto Critter::RemoveCrFromVisGroup1(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup1.erase(cr_id) != 0;
-}
-
-auto Critter::RemoveCrFromVisGroup2(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup2.erase(cr_id) != 0;
-}
-
-auto Critter::RemoveCrFromVisGroup3(ident_t cr_id) noexcept -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _visibleCrGroup3.erase(cr_id) != 0;
 }
 
 auto Critter::AddVisibleItem(ident_t item_id) noexcept -> bool
@@ -1202,14 +1135,14 @@ void Critter::Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr
     }
 }
 
-void Critter::Broadcast_Action(CritterAction action, int32_t action_data, nptr<const Item> item)
+void Critter::Broadcast_RemoteCall(hstring name, const_span<uint8_t> data)
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
-        player->Send_Action(this, action, action_data, item);
+        player->Send_RemoteCall(name, data);
     }
 }
 
@@ -1263,29 +1196,16 @@ void Critter::SendAndBroadcast_Moving()
     }
 }
 
-void Critter::SendAndBroadcast_Action(CritterAction action, int32_t action_data, nptr<const Item> context_item)
-{
-    FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    Send_Action(this, action, action_data, context_item);
-
-    for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
-        player->Send_Action(this, action, action_data, context_item);
-    }
-}
-
-void Critter::SendAndBroadcast_MoveItem(nptr<const Item> item, CritterAction action, CritterItemSlot prev_slot)
+void Critter::SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot)
 {
     FO_TRACE_ZONE(Entity);
 
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
-    Send_MoveItem(this, item, action, prev_slot);
+    Send_MoveItem(this, item, prev_slot);
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
-        player->Send_MoveItem(this, item, action, prev_slot);
+        player->Send_MoveItem(this, item, prev_slot);
     }
 }
 
@@ -1295,14 +1215,14 @@ void Critter::SendAndBroadcast_Attachments()
 
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
-    if (!GetMapId() && _globalMapGroup) {
+    if (!GetMapId() && _offMapGroup) {
         auto own_player {GetPlayerForSend()};
 
         if (own_player) {
             own_player->Send_Attachments(this, this);
         }
 
-        _globalMapGroup->BroadcastAttachments(this, own_player);
+        _offMapGroup->BroadcastAttachments(this, own_player);
         return;
     }
 
@@ -1461,23 +1381,13 @@ void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra
     }
 }
 
-void Critter::Send_Action(ptr<const Critter> from_cr, CritterAction action, int32_t action_data, nptr<const Item> context_item)
+void Critter::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot)
 {
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
 
     if (auto player {_player.load(std::memory_order_acquire)}) {
-        player->Send_Action(from_cr, action, action_data, context_item);
-    }
-}
-
-void Critter::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterAction action, CritterItemSlot prev_slot)
-{
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
-    if (auto player {_player.load(std::memory_order_acquire)}) {
-        player->Send_MoveItem(from_cr, item, action, prev_slot);
+        player->Send_MoveItem(from_cr, item, prev_slot);
     }
 }
 

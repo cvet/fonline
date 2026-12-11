@@ -978,9 +978,6 @@ TEST_CASE("MapperPanelControlsRunTheirActions")
         press("Controls", "Toggle hex", draw_controls);
         CHECK(mapper->MapperHexOverlayVisible != overlay_before);
 
-        press("Controls", "Time +1h", draw_controls);
-        press("Controls", "Time -1h", draw_controls);
-
         mdir dir_before {mapper->CritterDir};
         press("Controls", strex("Rotate preview dir ({})", dir_before).str(), draw_controls);
         CHECK(mapper->CritterDir != dir_before);
@@ -2115,7 +2112,7 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
         REQUIRE_NOTHROW(mapper->HandlePrimaryMapperHotkeys(KeyCode::Escape, false));
         REQUIRE_NOTHROW(mapper->HandlePrimaryMapperHotkeys(KeyCode::Delete, false));
 
-        for (KeyCode function_key : {KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7, KeyCode::F8, KeyCode::F9, KeyCode::F10, KeyCode::F11, KeyCode::F12, KeyCode::Add, KeyCode::Subtract}) {
+        for (KeyCode function_key : {KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7, KeyCode::F8, KeyCode::F9, KeyCode::F10, KeyCode::F11, KeyCode::F12}) {
             REQUIRE_NOTHROW(mapper->HandlePrimaryMapperHotkeys(function_key, false));
         }
 
@@ -2187,6 +2184,48 @@ TEST_CASE("MapViewItemHitTestingUsesActiveItemSprites")
     CHECK_FALSE(removed_hit.first);
 }
 
+TEST_CASE("MapperCritterPlacementRejectsOnlyPathfindingObstacles")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    mapper->InitIface();
+
+    auto map {mapper->LoadMapFromText("PlacementMap", "PlacementMap.fomap", MakeMapText(MakeCritterBlock(20, CRITTER_A, 6, 6)))};
+    REQUIRE(map);
+    mapper->ShowMap(map.as_ptr());
+
+    ptr<MapView> map_ptr {map.as_ptr()};
+    mpos occupied_hex {6, 6};
+    hstring critter_pid {mapper->Hashes.to_hashed_string(CRITTER_A)};
+    REQUIRE(map_ptr->GetCrittersOnHex(occupied_hex, CritterFindType::Any).size() == 1);
+    ptr<CritterHexView> resident {map_ptr->GetCrittersOnHex(occupied_hex, CritterFindType::Any).front()};
+
+    SECTION("AnObstacleOnTheHexRejectsThePlacement")
+    {
+        resident->SetPathfindingObstacle(true);
+
+        CHECK_THROWS_AS(mapper->CreateCritter(critter_pid, occupied_hex), GenericException);
+        CHECK(map_ptr->GetCrittersOnHex(occupied_hex, CritterFindType::Any).size() == 1);
+    }
+
+    SECTION("CrittersThatDoNotBlockPathfindingShareTheHex")
+    {
+        resident->SetPathfindingObstacle(false);
+
+        ptr<CritterView> placed {mapper->CreateCritter(critter_pid, occupied_hex)};
+        CHECK(placed->GetHex() == occupied_hex);
+        CHECK(map_ptr->GetCrittersOnHex(occupied_hex, CritterFindType::Any).size() == 2);
+
+        // Once the newcomer blocks pathfinding, the hex rejects the next placement although the resident still does not
+        placed->SetPathfindingObstacle(true);
+        CHECK_THROWS_AS(mapper->CreateCritter(critter_pid, occupied_hex), GenericException);
+        CHECK(map_ptr->GetCrittersOnHex(occupied_hex, CritterFindType::Any).size() == 2);
+    }
+}
+
 TEST_CASE("MapViewLightingAndViewportOperations")
 {
     auto settings {MakeMapperTestSettings()};
@@ -2239,12 +2278,6 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         REQUIRE_NOTHROW(critter->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr));
         REQUIRE_NOTHROW(critter->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(3), nullptr));
         process_frames(12);
-
-        // The action path picks its own animation for each kind of action
-        for (CritterAction action : {CritterAction::Refresh, CritterAction::MoveItem, CritterAction::Knockout, CritterAction::StandUp, CritterAction::Dead, CritterAction::Respawn}) {
-            REQUIRE_NOTHROW(critter->Action(action, 0, nullptr, true));
-            process_frames(3);
-        }
 
         // Direction changes and the view refresh rebuild the sprite the animation walks over
         for (int32_t dir {0}; dir < 6; dir++) {
@@ -2441,13 +2474,13 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
     {
         auto reference {mapper->LoadMap("ReferenceMap")};
         REQUIRE(reference);
-        reference->SetFixedDayTime(123);
+        reference->SetWorkHex(mpos {3, 4});
 
         REQUIRE_NOTHROW(mapper->SaveMap(reference, "ReferenceMap"));
         auto saved {fs::read_file((maps_dir / "ReferenceMap.fomap").generic_string())};
         REQUIRE(saved);
         check_terminal_newline(*saved);
-        CHECK(saved->find("FixedDayTime = 123\n") != string::npos);
+        CHECK(saved->find("WorkHex = 3 4\n") != string::npos);
         CHECK(saved->find("\n\n[$Name/Item]\n") != string::npos);
 
         REQUIRE_NOTHROW(mapper->SaveMap(reference, "ReferenceMap"));
@@ -2461,7 +2494,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
             {
                 auto selected {mapper->LoadMap(selected_name)};
                 REQUIRE(selected);
-                selected->SetFixedDayTime(123);
+                selected->SetWorkHex(mpos {3, 4});
 
                 string selected_text {selected->SaveToText(selected_name)};
                 check_terminal_newline(selected_text);
@@ -2492,7 +2525,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
                     REQUIRE(reloaded->GetItems().size() == 1);
 
                     if (reloaded_name == selected_name) {
-                        CHECK(reloaded->GetFixedDayTime() == 123);
+                        CHECK(reloaded->GetWorkHex() == mpos {3, 4});
                     }
                 }
             }
@@ -2503,7 +2536,7 @@ TEST_CASE("MapperSavesMapsToADiskMapsRoot")
     {
         auto selected {mapper->LoadMap("TailFirst")};
         REQUIRE(selected);
-        selected->SetFixedDayTime(123);
+        selected->SetWorkHex(mpos {3, 4});
 
         string selected_text {selected->SaveToText("TailFirst")};
         check_terminal_newline(selected_text);
@@ -3145,7 +3178,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
         CHECK(mapper->GameTime.GetFrameTime() == frame_time);
     }
 
-    SECTION("FreezeIsIndependentOfLifeStateAndSurvivesProcessingAndDirectionChanges")
+    SECTION("FreezeSurvivesProcessingAndDirectionChangesUntilCleared")
     {
         critter->StopMoving();
         flags = CritterAnimationFlags::Freeze;
@@ -3160,7 +3193,6 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
         critter->ChangeLookDir(mdir {1});
         critter->Process();
         CHECK(critter->GetMapSprite()->GetSprite() == frames->GetSprite(3));
-        critter->SetCondition(CritterCondition::Dead);
         flags = CritterAnimationFlags::None;
         normalized_position = 0.0f;
         critter->RefreshView();
@@ -3485,10 +3517,10 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
 
     SECTION("MapperPropertyTextEditInvokesPostSetterWithCommittedValue")
     {
-        bool observed_dead {false};
-        critter->GetPropertyCondition()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { observed_dead = critter->GetCondition() == CritterCondition::Dead; });
-        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyCondition(), "Dead"));
-        CHECK(observed_dead);
+        int16_t observed_offset {};
+        critter->GetPropertyNameOffset()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { observed_offset = critter->GetNameOffset(); });
+        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyNameOffset(), "7"));
+        CHECK(observed_offset == 7);
     }
 }
 
@@ -3509,13 +3541,13 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         REQUIRE(other_map);
         auto critter {map->GetCritters().front()};
         bool callback_ran {false};
-        critter->GetPropertyCondition()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        critter->GetPropertyNameOffset()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
             callback_ran = true;
             CHECK(mapper->IsMapDirty(map));
             mapper->ShowMap(other_map);
         });
 
-        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyCondition(), "Dead"));
+        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyNameOffset(), "7"));
         CHECK(callback_ran);
         CHECK(mapper->GetCurMap() == other_map);
         CHECK(mapper->IsMapDirty(map));
@@ -3527,7 +3559,7 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         // Retain the map while checking its terminal state after the callback unloads it
         auto held_map {map.hold_ref()};
         ptr<CritterHexView> critter {map->GetCritters().front()};
-        auto prop {critter->GetPropertyCondition()};
+        auto prop {critter->GetPropertyNameOffset()};
         bool callback_ran {false};
         prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
             callback_ran = true;
@@ -3535,7 +3567,7 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
             mapper->UnloadMap(map);
         });
 
-        CHECK(mapper->ApplyEntityPropertyText(critter, prop, "Dead"));
+        CHECK(mapper->ApplyEntityPropertyText(critter, prop, "7"));
         CHECK(callback_ran);
         CHECK(held_map->IsDestroyed());
         CHECK_FALSE(mapper->IsMapDirty(held_map));
@@ -3599,11 +3631,11 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
     {
         auto held_map {map.hold_ref()};
         ptr<CritterHexView> critter {map->GetCritters().front()};
-        auto prop {critter->GetPropertyCondition()};
+        auto prop {critter->GetPropertyNameOffset()};
         mapper->ShowProps = {prop};
         mapper->InspectorSelectedLine = 3;
-        mapper->InspectorSelectedLineInitialValue = "Alive";
-        mapper->InspectorSelectedLineValue = "Dead";
+        mapper->InspectorSelectedLineInitialValue = "0";
+        mapper->InspectorSelectedLineValue = "7";
         prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { mapper->UnloadMap(map); });
         CHECK_NOTHROW(mapper->ApplyInspectorPropertyEdit(critter));
         CHECK(held_map->IsDestroyed());

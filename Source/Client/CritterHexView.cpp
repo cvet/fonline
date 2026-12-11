@@ -166,53 +166,6 @@ void CritterHexView::MoveAttachedCritters()
     }
 }
 
-void CritterHexView::Action(CritterAction action, int32_t action_data, nptr<Entity> context_item, bool local_call /* = true */)
-{
-    _engine->OnCritterAction.Fire(local_call, this, action, action_data, context_item);
-
-    switch (action) {
-    case CritterAction::Knockout:
-        SetCondition(CritterCondition::Knockout);
-        break;
-    case CritterAction::StandUp:
-        SetCondition(CritterCondition::Alive);
-        break;
-    case CritterAction::Dead: {
-        SetCondition(CritterCondition::Dead);
-
-#if FO_ENABLE_3D
-        if (_model) {
-            _resetTime = _engine->GameTime.GetFrameTime() + _model->GetAnimDuration();
-            _needReset = true;
-        }
-        else
-#endif
-        {
-            _resetTime = _engine->GameTime.GetFrameTime() + (_curAnim.has_value() ? _curAnim->FramesDuration : timespan());
-            _needReset = true;
-        }
-    } break;
-    case CritterAction::Respawn:
-        SetCondition(CritterCondition::Alive);
-        FadeUp();
-        _resetTime = _engine->GameTime.GetFrameTime(); // Fast
-        _needReset = true;
-        break;
-    case CritterAction::Connect:
-        SetIsPlayerOffline(false);
-        break;
-    case CritterAction::Disconnect:
-        SetIsPlayerOffline(true);
-        break;
-    case CritterAction::Refresh:
-        break;
-    default:
-        break;
-    }
-
-    RefreshView();
-}
-
 void CritterHexView::NextAnim()
 {
     _curAnim.reset();
@@ -775,12 +728,6 @@ void CritterHexView::Process()
         }
 
         RefreshView();
-    }
-
-    // Reset critter view
-    if (_needReset && _engine->GameTime.GetFrameTime() >= _resetTime) {
-        _map->ReapplyCritterView(this);
-        _needReset = false;
     }
 }
 

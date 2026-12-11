@@ -551,7 +551,7 @@ static auto NativeBindAbi(void* backend_ptr, uint64_t hash, int32_t method_count
 static auto NativeInvokeScriptFuncStatus(void* backend_ptr, MonoString* func_name, MonoArray* args, MonoString** error) noexcept -> int32_t;
 static auto NativeRegisterGlobalScriptFunc(void* backend_ptr, MonoString* full_name, MonoString* attr_name, MonoArray* param_type_names, MonoString* ret_type_name, MonoObject* handler) noexcept -> MonoString*;
 static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_str, int32_t param_count, MonoObject* handler) noexcept -> MonoString*;
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*;
 static auto NativeLoopbackRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
 
 // Internal-call registration
@@ -5117,7 +5117,7 @@ static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_
     return CaptureNativeError([&] { NativeRegisterRemoteCallHandlerImpl(backend_ptr, name_str, param_count, handler); });
 }
 
-static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)
+static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, bool to_observers)
 {
     FO_TRACE_ZONE(Script);
 
@@ -5156,12 +5156,12 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
     FO_VERIFY_AND_THROW(caller_entity, "Managed remote call send requires a caller", name);
     auto data {SerializeManagedRemoteCallArgs(backend, outbound_call.Args, args_array, name)};
 
-    engine->SendRemoteCall(name_hashed, caller_entity, data);
+    engine->SendRemoteCall(name_hashed, caller_entity, data, to_observers ? RemoteCallAudience::Observers : RemoteCallAudience::Owner);
 }
 
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*
 {
-    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array); });
+    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array, to_observers != 0); });
 }
 
 static void NativeLoopbackRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)

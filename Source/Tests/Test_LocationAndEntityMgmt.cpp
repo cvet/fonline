@@ -742,17 +742,6 @@ TEST_CASE("CritterCppApiAdvanced")
         server->CrMngr.DestroyCritter(cr1);
     }
 
-    SECTION("CritterConditionCpp")
-    {
-        auto cr {server->CreateCritter(get_func("TestCritter"), false)};
-
-        CHECK(cr->IsAlive());
-        CHECK_FALSE(cr->IsDead());
-        CHECK_FALSE(cr->IsKnockout());
-
-        server->CrMngr.DestroyCritter(cr);
-    }
-
     SECTION("CritterItemsCpp")
     {
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};

@@ -194,7 +194,7 @@ public:
     void RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait);
     auto TakeScriptOverruns() -> vector<ScriptOverrunRecord>;
 
-    void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
+    void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace = false);
     void VerifyBindedRemoteCalls() const noexcept(false);
     void VerifyInboundRemoteCallLimits() const;
@@ -211,7 +211,7 @@ protected:
     explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar);
     ~BaseEngine() override = default;
 
-    virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) { ignore_unused(name, caller, data); } // Managed by derived class
+    virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
 
 private:
     refcount_ptr<ScriptImGui> _imgui;

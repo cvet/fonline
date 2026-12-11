@@ -33,7 +33,7 @@ Runtime-verified means that the in-process scenario `long-action`, the real-clie
 
 ## Problem
 
-A job that takes seconds must not complete after the world made it pointless. The player moved on, the critter was knocked out or killed, the player's connection dropped or the node ran out, and a timer that fires anyway would grant a result for work nobody did. The Engine gives time events and the events that signal each interrupt; keeping one job per critter, cancelling it from every signal and telling a live completion from a stale one is the recipe. Which actions are long, how long they take and what they pay are game policy.
+A job that takes seconds must not complete after the world made it pointless. The player moved on, the critter was knocked out or killed, the player's connection dropped or the node ran out, and a timer that fires anyway would grant a result for work nobody did. The Engine gives time events, the events that signal movement, transfer and logout, and property setters that turn the project's own knockout and death flag into a signal; keeping one job per critter, cancelling it from every signal and telling a live completion from a stale one is the recipe. Which actions are long, how long they take and what they pay are game policy.
 
 ## Engine primitives used
 
@@ -45,16 +45,13 @@ A job that takes seconds must not complete after the world made it pointless. Th
 | `script.event.server.Game.OnCritterStartMoving` | server | Interrupt: a walk started |
 | `script.event.server.Game.OnCritterTransfer` | server | Interrupt: the critter was transferred, also inside one map |
 | `script.event.server.Game.OnPlayerLogout` | server | Interrupt: the controlling player's connection ended |
-| `script.property.Critter.Condition` | common | The signal for knockout and death; the Engine has no death event |
-| `script.enum.CritterCondition` | common | `Alive` is the only condition that may work |
-| `script.method.server.Critter.SetCondition` | server | The tests knock out and kill critters with it |
 | `script.method.server.Player.Disconnect` | server | The client drill ends with a graceful disconnect |
 | `script.method.server.Player.GetControlledCritter` | server | The actor of a request and of a logout |
 | `script.method.server.Map.GetItem` | server | Resolves the node by id on the critter's own map |
 | `script.method.server.Game.Sync#b42b6f6d6b684d2a` | server | `Sync(Entity entity1, Entity entity2)` covers player and map at the request |
 | `script.method.server.Game.Sync#a0c5737d3ba111b8` | server | `Sync(Entity[] entities)` covers critter and map at the completion |
 
-`[[TimeEvent]]`, `[[Async]]`, `[[ServerRemoteCall]]`, `[[ClientRemoteCall]]`, `[[PropertySetter]]`, `Game.AddPropertySetter` and `Yield` are backend built-ins, and the `///@ Property` and `///@ RemoteCall` lines are project metadata.
+`[[TimeEvent]]`, `[[Async]]`, `[[ServerRemoteCall]]`, `[[ClientRemoteCall]]`, `[[PropertySetter]]`, `Game.AddPropertySetter` and `Yield` are backend built-ins, and the `///@ Property` and `///@ RemoteCall` lines are project metadata. The Engine has no life state, so the project property `Incapacitated` marks knockout and death; the tests set it directly.
 
 ## Minimal example
 
@@ -62,12 +59,13 @@ Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/LongAction.fos` is the reci
 
 ## Step by step
 
-The registry of the running job lives on the critter and is runtime-only: no `Persistent` flag, so a restart leaves every critter idle. The node's charges are persistent and public; its work time is authored data on the prototype:
+The registry of the running job lives on the critter and is runtime-only: no `Persistent` flag, so a restart leaves every critter idle. `Incapacitated` stands in for the project's own knockout and death state. The node's charges are persistent and public; its work time is authored data on the prototype:
 
 ```angelscript
 ///@ Property Critter Server bool ActionActive Mutable
 ///@ Property Critter Server int32 ActionToken Mutable
 ///@ Property Critter Server ident ActionTarget Mutable
+///@ Property Critter Server bool Incapacitated Mutable
 ///@ Property Item Common int32 NodeCharges Mutable Persistent PublicSync
 ///@ Property Item Common int32 NodeWorkMs
 
@@ -81,7 +79,7 @@ The registry of the running job lives on the critter and is runtime-only: no `Pe
 // Starts the one action a critter may have; returns the refusal reason or an empty string. The caller covers the critter and its map
 string Start(Critter cr, Map map, ident nodeId)
 {
-    if (cr.Condition != CritterCondition::Alive) {
+    if (cr.Incapacitated) {
         return "not_alive";
     }
 
@@ -141,8 +139,8 @@ void InitLongAction()
     Game.OnCritterTransfer.Subscribe(OnCritterTransfer);
     Game.OnPlayerLogout.Subscribe(OnPlayerLogout);
 
-    // The engine has no death event; the condition property is the signal
-    Game.AddPropertySetter(CritterProperty::Condition, OnConditionChanged);
+    // The engine has no life state; the project's own knockout and death flag is the signal
+    Game.AddPropertySetter(CritterProperty::Incapacitated, OnIncapacitatedChanged);
 }
 ```
 
@@ -150,7 +148,7 @@ void InitLongAction()
 | --- | --- | --- |
 | The critter starts walking | `Game.OnCritterStartMoving`, which also fires when the speed of a walk in progress changes | `moved` |
 | The critter is transferred | `Game.OnCritterTransfer`, also for a `TransferToMap` inside one map | `transferred` |
-| Knockout or death | A post-set callback on `Critter.Condition` | `incapacitated` |
+| Knockout or death | A post-set callback on the project property `Critter.Incapacitated` | `incapacitated` |
 | The player disconnects | `Game.OnPlayerLogout`, which `Player.Disconnect()` leads to | `disconnected` |
 
 The completion runs long after the decision to start, so it checks again. The token is tested before the cover, which costs nothing for a stale call, and again after it, because acquiring the cover lets other jobs run. The map and the node are resolved by id under the new cover; the work changes a map item, so the map joins the cover:
@@ -239,10 +237,10 @@ Renaming `NodeCharges` follows [Declare a rule for every rename, removal and mov
 
 - Cancelling with `StopTimeEvent` alone. It removes a waiting timer but not a completion that already started, as the negative control shows. Advance a token in `Cancel` and test it after the last cover acquisition.
 - Counting the job through its own running timer. `CountTimeEvent` counts an executing callback unless `excludeExecuting` is true, so the `busy` check in `Start` passes `true` and counts only a waiting completion; a completion that has finished its decision but still runs does not block the next start.
-- Waiting for a death event. The Engine has none: the condition property is the signal, and `SetCondition` to the condition the critter already has changes nothing and runs no setter. Wire knockout and death to that setter.
+- Waiting for a death event or an engine life state. The Engine has neither: the project's own `Incapacitated` property is the signal, and setting it to the value it already has changes nothing and runs no setter. Wire every knockout and death path of the project to that property.
 - Keeping handles across the wait. Store ids in the timer data and resolve them under the new cover; a destroyed map or node is then a refusal reason, not a crash.
-- Assuming the list of interrupts is complete. Every extra reason, such as taking damage or dropping the tool, needs its own call to `Cancel`; the Engine's events cover only the four above. A player switching its controlled critter is not among them and was not run.
-- Starting the job without checking the alive condition, reach and node state on the server. Those are validation rules, and the client's copy of them is a convenience.
+- Assuming the list of interrupts is complete. Every extra reason, such as taking damage or dropping the tool, needs its own call to `Cancel`; the signals cover only the four above. A player switching its controlled critter is not among them and was not run.
+- Starting the job without checking the incapacitation flag, reach and node state on the server. Those are validation rules, and the client's copy of them is a convenience.
 
 ## Test route
 
@@ -270,7 +268,7 @@ For the restart pair use `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON 
 
 ## Managed C#
 
-Status `shape`: an Engine test parses `Managed/Recipes/LongAction.cs` and compares its `///@` lines with the AngelScript module; no Engine lane compiles or runs it. The flow is the same. The completion is an `async Task` time event, `internal` because the Engine dispatches it, and the cover is an awaited helper that reports a gone entity, so the call is a condition. The shape registers its condition setter through the Managed spelling `Game.AddPropertyDeferredSetter`, which no lane compiled:
+Status `shape`: an Engine test parses `Managed/Recipes/LongAction.cs` and compares its `///@` lines with the AngelScript module; no Engine lane compiles or runs it. The flow is the same. The completion is an `async Task` time event, `internal` because the Engine dispatches it, and the cover is an awaited helper that reports a gone entity, so the call is a condition. The shape registers its incapacitation setter through the Managed spelling `Game.AddPropertyDeferredSetter`, which no lane compiled:
 
 ```csharp
         if (!await Sync.Lock(cr, map)) {
@@ -284,7 +282,7 @@ Status `shape`: an Engine test parses `Managed/Recipes/LongAction.cs` and compar
 - **Data-driven actions.** Durations, yields and requirements are authored rows, for example a [FixedType catalog](../../explanation/entity-and-property-model/choosing-a-representation.md#fixedtype-catalog-row) keyed by action id; the item keeps only what changes, its charges.
 - **A project event with a producer.** Fire one project event where the job completes or cancels, so quest and statistics modules react without polling.
 - **Resumable work.** Store the deadline in a persistent property and re-arm from the restore hook ([timed effect](timed-effect.md)); keep the token, because a cancelled completion can still be running.
-- **What stays in the game project.** Which actions are long, durations, yields, what interrupts them besides the four engine signals, and the client's progress display. The Engine supplies time events and the interrupt events; the registry and the token are the project's code.
+- **What stays in the game project.** Which actions are long, durations, yields, what interrupts them besides the four signals above, the project's knockout and death state, and the client's progress display. The Engine supplies time events, the interrupt events and property setters; the registry and the token are the project's code.
 
 ## See also
 

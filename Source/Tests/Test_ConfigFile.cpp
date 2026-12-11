@@ -412,6 +412,58 @@ TEST_CASE("ConfigFile")
         CHECK_FALSE(config.HasKey("Good", string_view {}));
         CHECK(config.GetAsStr("Good", "Key") == "Value");
     }
+
+    SECTION("CollectsEntriesInFileOrderWithRepeatedKeys")
+    {
+        string source {"# Header\nKey = First\nOther Part = \"Two\" # comment\n\nKey = Second\nKey += Third\nWrapped = one \\\n  two\n[Next]\nNoSeparator\n[Broken\nKey = Last\n"};
+        ConfigFile config {source, ConfigFileOption::CollectEntries};
+        const vector<ConfigFileEntry>& entries {config.GetEntries()};
+
+        REQUIRE(entries.size() == 8);
+        CHECK(entries[0].Section.empty());
+        CHECK(entries[0].Key == "Key");
+        CHECK(entries[0].Value == "First");
+        CHECK(entries[0].Line == 2);
+        CHECK(entries[0].Kind == ConfigFileEntryKind::KeyValue);
+        CHECK(entries[1].Key == "Other Part");
+        CHECK(entries[1].Value == "\"Two\"");
+        CHECK(entries[1].Line == 3);
+        CHECK(entries[2].Value == "Second");
+        CHECK(entries[2].Line == 5);
+        CHECK(entries[3].Value == "Third");
+        CHECK(entries[3].Kind == ConfigFileEntryKind::AppendValue);
+        CHECK(entries[4].Key == "Wrapped");
+        CHECK(entries[4].Value == "one two");
+        CHECK(entries[4].Line == 7);
+        CHECK(entries[5].Section == "Next");
+        CHECK(entries[5].Key.empty());
+        CHECK(entries[5].Value == "NoSeparator");
+        CHECK(entries[5].Line == 10);
+        CHECK(entries[5].Kind == ConfigFileEntryKind::Malformed);
+        CHECK(entries[6].Value == "[Broken");
+        CHECK(entries[6].Kind == ConfigFileEntryKind::Malformed);
+        CHECK(entries[7].Section == "Next");
+        CHECK(entries[7].Line == 12);
+
+        // The key maps keep their ordinary overwrite and append semantics
+        CHECK(config.GetAsStr("", "Key") == "Second Third");
+    }
+
+    SECTION("CollectsEntriesOnlyWhenRequested")
+    {
+        ConfigFile config {"Key = Value\n"};
+
+        CHECK_THROWS(config.GetEntries());
+    }
+
+    SECTION("SkipsEntriesOfSkippedNestedSections")
+    {
+        string source {"[Main]\nKey = Value\n[Main/Nested]\nInner = Value\nBroken\n"};
+        ConfigFile config {source, combine_enum(ConfigFileOption::CollectEntries, ConfigFileOption::SkipNestedSections)};
+
+        REQUIRE(config.GetEntries().size() == 1);
+        CHECK(config.GetEntries()[0].Key == "Key");
+    }
 }
 
 TEST_CASE("ConfigFilePerformance", "[!benchmark][config]")

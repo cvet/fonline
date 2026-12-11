@@ -73,7 +73,7 @@ void RefusalsStartNothing(Testing::TestContext ctx)
     Item ore = map.AddItem(HexAt(map, WorkerHex, 5, 1), OrePid);
     Item near = map.AddItem(HexAt(map, dead.Hex, 0, 1), NodePid);
     exhausted.NodeCharges = 0;
-    dead.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
+    dead.Incapacitated = true;
 
     Testing::ExpectStrEq(ctx, LongAction::Start(worker, map, far.Id), "too_far", "A node out of reach is refused");
     Testing::ExpectStrEq(ctx, LongAction::Start(worker, map, exhausted.Id), "no_node", "A node without charges is refused");
@@ -106,8 +106,8 @@ void MovementTransferAndIncapacityCancelTheWork(Testing::TestContext ctx)
 
     walker.MoveToHex(HexAt(map, walker.Hex, 3, 3), 0, 500, AllowMove);
     moved.TransferToMap(map, HexAt(map, moved.Hex, 3, 2));
-    hurt.SetCondition(CritterCondition::Knockout, CritterActionAnim::None, null);
-    dying.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
+    hurt.Incapacitated = true;
+    dying.Incapacitated = true;
 
     Testing::Expect(ctx, !walker.ActionActive && !moved.ActionActive && !hurt.ActionActive && !dying.ActionActive, "Every interrupt cancelled its work");
     Testing::ExpectEq(ctx, walker.CountTimeEvent(LongAction::FinishAction), 0, "The cancelled work left no timer");

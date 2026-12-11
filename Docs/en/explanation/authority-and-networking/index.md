@@ -177,7 +177,7 @@ rules.
 
 ### Server text delivery
 
-Text collections listed in `Baking.ServerTextCollections` are baked for the server alone and reach a
+Text collections outside `Baking.ClientTextCollections` are baked for the server alone and reach a
 client entry by entry. The same collector finds each `TextPackKey` of such a collection in what a message
 carries, and the connection's `NetTextDelivery` places a `NetMessage::TextList` with the entries the
 client lacks, in its language, between the `HashList` and the message. `TextList` is a replace flag and a
@@ -584,7 +584,9 @@ Relevant tests include:
 
 ## Change routing
 
-`CritterMoveItem` carries the moved item and its previous and current slots.
+`CritterMoveItem` carries the previous and current slots and the moved item's id, which is zero
+when the receiver is not the owner and the item is not public; an observer also
+receives the critter's public inventory snapshot. Equal slots mark a refresh.
 For the chosen inventory, the client also moves the occupant of an exclusive
 destination slot into the previous slot. Inventory and other multi-item slots
 keep their other occupants. Applying the message after a predicted local swap
@@ -611,14 +613,14 @@ exercises server-initiated swaps and predicted echoes over the real connection.
 5. Validate property synchronization when message layout or property-data serialization changes.
 6. Validate platform-specific transport availability when touching ASIO/WebSocket/socket code.
 
-## Global attachment delivery
+## Off-map attachment delivery
 
 `AddCritter` carries an initial attachment snapshot. `CritterAttachments` replaces its attached flag, master ID and full attached-ID list. Map transfer temporarily detaches riders, sends initial world data and restores the links; the restored master's snapshot must then reach the receiving clients.
 
-Local-map recipients follow critter visibility and spectators. On the global map, `Critter.SendAndBroadcast_Attachments` sends to the source's current `GlobalMapGroup`. Its own player receives one copy; the group path pins player handles and excludes that player and duplicates. The membership shared lock stays held through enqueue, ordering these snapshots before a member's removal and next map load.
+Local-map recipients follow critter visibility and spectators. Off the map, `Critter.SendAndBroadcast_Attachments` sends to the source's current `OffMapGroup`. Its own player receives one copy; the group path pins player handles and excludes that player and duplicates. The membership shared lock stays held through enqueue, ordering these snapshots before a member's removal and next map load.
 
-The global path uses `Player.Send_Attachments` with its internal recipient guard. Under the connection lock it requires both the expected controlled critter and a last successfully queued `LoadMap` selecting the global map. A player pinned before a controller switch cannot receive the old group's later snapshot. `Send_LoadMap` invalidates its transient context before writing and publishes the new ID only after its output accessor completes. A failed attempt leaves the context unknown. `SwapConnection` moves that context with its connection, including rollback, so a new connection remains unknown until its first successful map load.
+The off-map path uses `Player.Send_Attachments` with its internal recipient guard. Under the connection lock it requires both the expected controlled critter and a last successfully queued `LoadMap` that selected no map. A player pinned before a controller switch cannot receive the old group's later snapshot. `Send_LoadMap` invalidates its transient context before writing and publishes the new ID only after its output accessor completes. A failed attempt leaves the context unknown. `SwapConnection` moves that context with its connection, including rollback, so a new connection remains unknown until its first successful map load.
 
-A bounded map viewer receives no global attachment updates. `ReturnFromViewMap` restores the controlled critter; the project then covers its group and calls `SendGlobalMapGroupInfo`. That call adds the other members before sending everyone's current attachment state, restoring changes made during the view without another mutation. Generic initial info retains its existing cover and leaves group fan-out to scripts. Managed `Sync.LockPlayerCritterInitialInfoGraph` prepares the complete return graph.
+A bounded map viewer receives no off-map attachment updates. `ReturnFromViewMap` restores the controlled critter; the project then covers its group and calls `SendOffMapGroupInfo`. That call adds the other members before sending everyone's current attachment state, restoring changes made during the view without another mutation. Generic initial info retains its existing cover and leaves group fan-out to scripts. Managed `Sync.LockPlayerCritterInitialInfoGraph` prepares the complete return graph.
 
 Wire and save formats are unchanged. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.
