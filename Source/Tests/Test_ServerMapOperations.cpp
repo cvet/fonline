@@ -42,6 +42,9 @@ auto Server_Map_GetStaticItemFootprintHexes(ptr<Map> self, ptr<StaticItem> stati
 auto Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
 auto Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap) -> vector<int16_t>;
 auto Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir) -> mdir;
+auto Server_Map_IsMoveDestination(ptr<Map> self, mpos hex, CritterFindType findType, nptr<Critter> ignoreCr) -> bool;
+auto Server_Critter_ReserveMoveDestination(ptr<Critter> self, mpos hex) -> void;
+auto Server_Critter_ClearMoveDestinationReservation(ptr<Critter> self) -> void;
 
 TEST_CASE("MapManagerLoadsStaticMapEntities")
 {
@@ -613,6 +616,127 @@ TEST_CASE("MapPathfindingObstaclePolicyIsIndependentOfLifeCondition")
     cr->SetPathfindingObstacle(false);
     CHECK_FALSE(map->HasPathfindingObstacle(cr->GetHex(), nullptr));
     check_paths(true);
+}
+
+// The index answers for the critters of its map alone: the end of an active movement and a reservation count until the
+// movement stops, the reservation clears or the critter leaves the map; the find type filters dead critters out
+TEST_CASE("MapMoveDestinationIndexFollowsMovementsReservationsAndMembership", "[map-movement]")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    const hstring map_pids[] {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), map_pids)};
+    auto other_loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), map_pids)};
+    ptr<Map> map {loc->GetMaps().front()};
+    ptr<Map> other_map {other_loc->GetMaps().front()};
+    auto mover {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {0})};
+    auto observer {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {40, 40}, mdir {0})};
+
+    auto start_moving {[&](mpos to_hex) -> mpos {
+        auto path {server->MapMngr.FindPath(map, mover, mover->GetHex(), to_hex, mover->GetMultihex(), 0)};
+        REQUIRE(path.Result == FindPathOutput::ResultType::Ok);
+        server->StartCritterMoving(mover, 1, path.Steps, path.ControlSteps, ipos16 {}, nullptr);
+
+        auto moving {mover->GetMoving()};
+        REQUIRE(moving);
+
+        return moving->GetEndHex();
+    }};
+
+    SECTION("ActiveMovementClaimsItsEndHexUntilItStops")
+    {
+        mpos end_hex {start_moving(mpos {26, 20})};
+
+        CHECK(map->IsMoveDestination(end_hex, CritterFindType::NonDead, observer));
+        CHECK(map->IsMoveDestination(end_hex, CritterFindType::NonDead, nullptr));
+        CHECK_FALSE(map->IsMoveDestination(end_hex, CritterFindType::NonDead, mover));
+        CHECK_FALSE(map->IsMoveDestination(mpos {27, 20}, CritterFindType::NonDead, observer));
+        CHECK_FALSE(other_map->IsMoveDestination(end_hex, CritterFindType::NonDead, nullptr));
+
+        mpos next_end_hex {start_moving(mpos {20, 26})};
+        REQUIRE(next_end_hex != end_hex);
+        CHECK_FALSE(map->IsMoveDestination(end_hex, CritterFindType::NonDead, observer));
+        CHECK(map->IsMoveDestination(next_end_hex, CritterFindType::NonDead, observer));
+
+        server->StopCritterMoving(mover);
+        CHECK_FALSE(map->IsMoveDestination(next_end_hex, CritterFindType::NonDead, observer));
+    }
+
+    SECTION("ReservationClaimsItsHexUntilCleared")
+    {
+        mpos reserved_hex {30, 30};
+
+        Server_Critter_ReserveMoveDestination(mover, reserved_hex);
+        CHECK(mover->GetReservedMoveDestination() == reserved_hex);
+        CHECK(Server_Map_IsMoveDestination(map, reserved_hex, CritterFindType::NonDead, observer));
+        CHECK_FALSE(Server_Map_IsMoveDestination(map, reserved_hex, CritterFindType::NonDead, mover));
+
+        // The reservation and the movement are separate claims on the same hex
+        mpos end_hex {start_moving(reserved_hex)};
+        REQUIRE(end_hex == reserved_hex);
+        Server_Critter_ClearMoveDestinationReservation(mover);
+        CHECK(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+        server->StopCritterMoving(mover);
+        CHECK_FALSE(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+
+        CHECK_THROWS_WITH(Server_Map_IsMoveDestination(map, mpos {30000, 30000}, CritterFindType::NonDead, nullptr), Catch::Matchers::ContainsSubstring("Invalid hex arg"));
+    }
+
+    SECTION("DeadCritterClaimsNothingAndRevivedOneClaimsAgain")
+    {
+        mpos reserved_hex {30, 30};
+        mpos end_hex {start_moving(mpos {26, 20})};
+        mover->SetReservedMoveDestination(reserved_hex);
+
+        mover->SetCondition(CritterCondition::Dead);
+        CHECK_FALSE(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+        CHECK_FALSE(map->IsMoveDestination(end_hex, CritterFindType::NonDead, observer));
+        CHECK(map->IsMoveDestination(end_hex, CritterFindType::Dead, observer));
+
+        mover->SetCondition(CritterCondition::Alive);
+        CHECK(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+    }
+
+    SECTION("TeleportStopsTheMovementClaimAndKeepsTheReservation")
+    {
+        mpos reserved_hex {30, 30};
+        mpos end_hex {start_moving(mpos {26, 20})};
+        mover->SetReservedMoveDestination(reserved_hex);
+
+        server->MapMngr.TransferToMap(mover, map, mpos {22, 24}, mover->GetDir(), 2);
+        CHECK_FALSE(mover->IsMoving());
+        CHECK_FALSE(map->IsMoveDestination(end_hex, CritterFindType::NonDead, observer));
+        CHECK(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+    }
+
+    SECTION("MapChangeMovesTheReservationToTheNewMap")
+    {
+        mpos reserved_hex {30, 30};
+        mpos end_hex {start_moving(mpos {26, 20})};
+        mover->SetReservedMoveDestination(reserved_hex);
+
+        server->MapMngr.TransferToMap(mover, other_map, mpos {50, 50}, mover->GetDir(), 2);
+        CHECK_FALSE(map->IsMoveDestination(end_hex, CritterFindType::NonDead, observer));
+        CHECK_FALSE(map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, observer));
+        CHECK(other_map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, nullptr));
+
+        server->CrMngr.DestroyCritter(mover);
+        CHECK_FALSE(other_map->IsMoveDestination(reserved_hex, CritterFindType::NonDead, nullptr));
+    }
 }
 
 TEST_CASE("MapMovableHexesInSightMatchesScalarLineTrace", "[map-visibility]")

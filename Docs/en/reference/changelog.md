@@ -33,6 +33,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-10
 
+### Added
+
+- A per-map move destination index on the server. `Map.IsMoveDestination(hex, findType, ignoreCr)` answers whether another critter of the map is heading to a hex without walking the map's critters: a critter claims the end hex of its active movement, registered by `Critter::SetMoving` and released by `Critter::StopMoving`, and one optional script reservation set by `Critter.ReserveMoveDestination(hex)` and cleared by `Critter.ClearMoveDestinationReservation()`. `Map::AddCritter` and `Map::RemoveCritter` keep the index exact across transfers, teleports and destruction; the index has its own lock because claims change under the claiming critter's cover alone. See [Move destination index](../explanation/maps-and-movement.md#move-destination-index).
+
+### Migration
+
+- No project migration is required: the methods are new, existing movement, persistence and wire formats are unchanged, and a reservation is runtime state that is never saved. Scripts that walked `Map.GetCritters` to find the movement end hexes of other critters may switch to `Map.IsMoveDestination`; a planner that also counted its own queued destinations reserves them with `Critter.ReserveMoveDestination`. The new exports enter `FO_COMPATIBILITY_VERSION`, so the server and client are rebuilt from this Engine revision together; existing script names, IDs and stored data keep their meaning.
+
+## 2026.1.214-dev - 2026-12-10
+
 ### Fixed
 
 - The push validation of `2026.1.212-dev` stopped on two checks that still expected the old `RemoteCall` shapes. The `MinimalMultiplayer` tutorial smoke and the `MinimalProject` starter smoke rejected every baked `RemoteCall` metadata entry as malformed because they expected arguments of three fields; they now accept the `type, nullable, name, limit count` records with their selector and value pairs. `BuildTools/tests/test_docs_scripting_foundations.py` expected the separate `Negative array size` and `Negative dict size` messages and now expects the `Negative collection size` check of `ClientDataValidation.cpp`.
