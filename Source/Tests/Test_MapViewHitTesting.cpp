@@ -1013,7 +1013,7 @@ TEST_CASE("MapViewFlatDynamicItemIsDrawnAsGroundBands")
         CHECK(band->GetDrawOrder() == DrawOrderType::GroundItem);
         CHECK(band->GetHex() == mpos {10, 8});
         CHECK(band->GetLight() == origin->GetLight());
-        CHECK(band->GetItemOwner().get() == loot.get());
+        CHECK(band->GetItemOwner() == loot);
         REQUIRE(band->GetClipMapY().has_value());
     }
 
@@ -1031,9 +1031,9 @@ TEST_CASE("MapViewFlatDynamicItemIsDrawnAsGroundBands")
     auto upper_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary - 1}), item_egg, 0, false)};
     auto origin_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary}), item_egg, 0, false)};
     CHECK(upper_hit.first == loot);
-    CHECK(upper_hit.second.get() == upper.get());
+    CHECK(upper_hit.second == upper);
     CHECK(origin_hit.first == loot);
-    CHECK(origin_hit.second.get() == origin.get());
+    CHECK(origin_hit.second == origin);
 
     // Hiding the item hides every band, and the bands are created again with the map
     loot->SetSpriteVisiblity(false);

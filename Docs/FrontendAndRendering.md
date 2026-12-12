@@ -185,3 +185,7 @@ Continue with the [canonical English explanation](en/explanation/rendering/#sing
 ### Strips of items with sprite geometry
 
 Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-items-with-sprite-geometry).
+
+### Ground bands of flattened sprites
+
+Continue with the [canonical English explanation](en/explanation/rendering/#ground-bands-of-flattened-sprites).

@@ -190,7 +190,7 @@ python Engine\BuildTools\convert_fotxt_syntax.py Texts
 
 Конвертер, его тесты и отдельная диагностика синтаксиса фигурных скобок в читателе — временная
 совместимость `FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31")`; после этой даты они удаляются
-по [правилу удаления временной совместимости](../../reference/native/essentials.md#temporary-compatibility).
+по [правилу удаления временной совместимости](../../reference/native/essentials.md#временная-совместимость).
 
 ## Нормализация языков
 
