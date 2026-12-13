@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"dc73f2c7ff46e585c2c0af3406d26bd8c11272e39fa4b5d55246726c76efe422"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"6dd715abb0119b44525fc295985c76501aea2078fa9d668b16d1f81cd2580077"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -402,7 +402,8 @@ public static class ProjectAgentTools
 - Параметр типа `AgentToolCall` получает вызов вместо аргумента: `OperationId`,
   `Reason`, `TokenLabel`, `DryRun`, `ActorJson`, `IsCancelRequested` и
   `ReportProgress`.
-- Возвращаемое значение сериализуется через `System.Text.Json`; `void` даёт `null`.
+- Возвращаемое значение сериализуется через `System.Text.Json` с именами членов в
+  camelCase, как во всём протоколе; `void` даёт `null`.
   `Task` или `Task<T>` держит операцию выполняющейся до своего завершения.
 - `AgentToolException` завершает операцию ошибкой с её сообщением как ожидаемый
   исход. Любое другое исключение тоже завершает её своим сообщением и попадает в отчёт

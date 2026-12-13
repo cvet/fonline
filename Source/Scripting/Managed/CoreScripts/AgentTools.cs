@@ -441,8 +441,11 @@ public static class AgentTools
         return Convert.ChangeType(value.GetInt64(), type, CultureInfo.InvariantCulture);
     }
 
+    // Results follow the protocol's camelCase member names, whatever the C# property names are
+    private static readonly JsonSerializerOptions ResultOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private static string SerializeResult(object? value)
     {
-        return value == null ? "null" : JsonSerializer.Serialize(value, value.GetType());
+        return value == null ? "null" : JsonSerializer.Serialize(value, value.GetType(), ResultOptions);
     }
 }

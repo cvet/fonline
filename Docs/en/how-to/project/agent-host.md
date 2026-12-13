@@ -395,7 +395,8 @@ public static class ProjectAgentTools
 - A parameter of type `AgentToolCall` receives the call instead of an argument:
   `OperationId`, `Reason`, `TokenLabel`, `DryRun`, `ActorJson`,
   `IsCancelRequested` and `ReportProgress`.
-- The return value is serialized with `System.Text.Json`; `void` gives `null`. A
+- The return value is serialized with `System.Text.Json` and camelCase member names,
+  like the rest of the protocol; `void` gives `null`. A
   `Task` or `Task<T>` keeps the operation running until it finishes.
 - `AgentToolException` fails the operation with its message as an expected outcome.
   Any other exception fails it with its message and still reaches the script error

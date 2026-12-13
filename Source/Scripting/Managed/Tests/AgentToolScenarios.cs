@@ -148,9 +148,9 @@ internal static class AgentToolScenarios
         Game.AgentCallInfo = "{\"operationId\":2,\"tool\":\"probe.report\",\"arguments\":{},\"actor\":null,\"reason\":\"check\",\"token\":\"dev\",\"dryRun\":false}";
         Find("probe.report").Run(2, "{\"mode\":\"Thorough\",\"verbose\":true}");
         using (JsonDocument report = JsonDocument.Parse(Game.CompletedAgentOperations[2])) {
-            Expect(report.RootElement.GetProperty("Total").GetInt32() == 1 &&
-                       report.RootElement.GetProperty("Mode").GetString() == "Thorough/check/True",
-                   "object results serialize with the call context");
+            Expect(report.RootElement.GetProperty("total").GetInt32() == 1 &&
+                       report.RootElement.GetProperty("mode").GetString() == "Thorough/check/True",
+                   "object results serialize in camelCase with the call context");
         }
 
         Find("probe.refuse").Run(3, "{\"target\":\"door\"}");
