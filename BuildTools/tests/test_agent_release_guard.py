@@ -69,6 +69,17 @@ def test_marker_split_across_read_chunks_is_found(tmp_path: Path, monkeypatch: p
     assert guard.scan_file(binary).markers == [{"Baker": 3}]
 
 
+def test_paths_without_binaries_fail(tmp_path: Path) -> None:
+    (tmp_path / "package").mkdir()
+    (tmp_path / "package" / "readme.txt").write_text("not a binary", encoding="utf-8")
+
+    result = guard.check_binaries([tmp_path / "package"], {})
+
+    assert not result["passed"]
+    assert result["scanned"] == 0
+    assert "no executables" in result["problems"][0]
+
+
 def test_config_allows_only_listed_roles_and_scopes(tmp_path: Path) -> None:
     cache = tmp_path / "CMakeCache.txt"
     cache.write_text("FO_DEV_NAME:STRING=Game\nFO_AGENT_INTERFACE_ROLES:STRING=Server:observe,operate\n", encoding="utf-8")

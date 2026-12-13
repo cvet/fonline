@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"2ae6f251ff87e2759746e918d2dce5f6d648c99acd782aab9f932e2cecaa596c"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"dc73f2c7ff46e585c2c0af3406d26bd8c11272e39fa4b5d55246726c76efe422"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -474,7 +474,9 @@ python BuildTools/agent_release_guard.py binaries Packages/Server --expect "Serv
 
 `binaries` просматривает исполняемые файлы и разделяемые библиотеки (`.exe`, `.dll`, `.so`,
 `.dylib`, `.wasm` и ELF- или Mach-O-файлы без расширения) под каждым путём. С
-`--expect none` он также падает на тексте протокола `fonline-agent/1` без маркера. Код
+`--expect none` он также падает на тексте протокола `fonline-agent/1` без маркера. Пути,
+под которыми нет ни одного бинарника, тоже не проходят проверку: опечатка в каталоге пакета
+не даёт ложного успеха. Код
 выхода `0` — проверка пройдена, `1` — найдены проблемы, `2` — неверный вызов; `--json`
 печатает результат.
 

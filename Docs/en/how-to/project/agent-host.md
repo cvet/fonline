@@ -466,7 +466,8 @@ python BuildTools/agent_release_guard.py binaries Packages/Server --expect "Serv
 
 `binaries` scans executables and shared libraries (`.exe`, `.dll`, `.so`, `.dylib`,
 `.wasm` and extensionless ELF or Mach-O files) below each path. With `--expect none` it
-also fails on the protocol text `fonline-agent/1` without a marker. Exit code `0` passes,
+also fails on the protocol text `fonline-agent/1` without a marker. Paths that hold no
+binary at all fail too, so a mistyped package directory cannot pass. Exit code `0` passes,
 `1` reports problems, `2` is an invalid invocation; `--json` prints the result.
 
 The bake and the binary stay consistent at start: a host refuses every tool a script

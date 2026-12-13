@@ -147,6 +147,10 @@ def check_binaries(paths: list[Path], expected: dict[str, int]) -> dict[str, obj
     findings = [scan_file(path) for path in files]
     problems: list[str] = []
 
+    # A path that holds no binary proves nothing, so a mistyped package directory must not pass
+    if not files:
+        problems.append("no executables or libraries found under the given paths")
+
     for finding in findings:
         for marker in finding.markers:
             if marker != expected:
