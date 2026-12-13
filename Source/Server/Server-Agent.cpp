@@ -3,6 +3,7 @@
 
 #include "Common.h"
 
+#include "Application.h"
 #include "Server.h"
 
 #if FO_HAVE_AGENT_SERVER
@@ -38,6 +39,9 @@ void ServerEngine::CreateAgentHost()
     }
 
     _agentHost = safe_alloc::make_unique<AgentHost>(static_cast<AgentScope>(FO_AGENT_SERVER_SCOPES));
+
+    // Quitting a server is an operations action: it needs a reason, leaves an audit record and supports a dry run
+    RegisterAgentAppTools(*_agentHost, Settings, AgentScope::Operate, [] { GetApp()->RequestQuit(); });
 
     AgentToolDesc status {};
     status.Name = "server.status";

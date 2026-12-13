@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"d9d472de88c56f50c00f3705af971ba93cd7750edfa398c85a97072f01bb0d97"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"cb57688123c25ec1a30d2290d6b6f57de07421a4eca9cff7d51c0e5c195b1e30"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -72,9 +72,9 @@ operate `8`) для `CLIENT`, `SERVER`, `MAPPER`, `VIEWERS` и `BAKER`. Native-�
 
 Ограничение сборки — гарантия для релиза: роль не регистрирует tool или resource,
 чей scope выходит за её скомпилированную маску, а настройки времени выполнения могут
-её только сузить. Записи `Viewers` и `Baker` принимаются и устанавливают свои определения, а `Baker`
-линкует библиотеку в baker, но код приложений их пока не использует: viewers и baker
-host не запускают.
+её только сузить. `Mapper` и `Viewers` требуют роли `Client`, чья библиотека несёт host.
+Запись `Baker` принимается, устанавливает свои определения и линкует библиотеку в baker,
+но код приложений её пока не использует: baker host не запускает.
 
 ## Настройка через `Agent.*`
 
@@ -124,13 +124,30 @@ Agent.MaxEvents = 2048
 | --- | --- | --- | --- |
 | Клиент (`ClientEngine`) | До инициализации модулей, чтобы `ClientInitHook` и инициализация модулей регистрировали свои tools | После модулей, непосредственно перед тем, как клиент сообщает о запуске | Освобождается в `ClientEngine::Shutdown` после `OnFinish` и прохода отложенного разрушения |
 | Mapper (`MapperEngine`) | В конструкторе `ClientEngine` для mapper, с ролью `Mapper` и её маской scopes | В конце конструктора `MapperEngine` | Вместе с клиентским движком |
-| Viewers анимаций, частиц и геометрии | Никогда: при `Agent.Enabled` они выбрасывают исключение до создания своего `ClientEngine` | - | - |
+| Viewers анимаций, частиц и геометрии | После создания viewer, через `ClientEngine::StartViewerAgentHost`, который также получает цель предпросмотра viewer как источник `frontend.capture`, с ролью `Viewers`; движок создаётся с `ClientAgentRole::Viewer`, поэтому его скрипты не видят host и ничего не регистрируют | Сразу после регистрации tools viewer; host сообщает о готовности с `Viewer is running` | Вместе с клиентским движком; кадр viewer обслуживает вызовы main loop до отрисовки |
 | Сервер (`ServerEngine`), в каждом серверном приложении | В конструкторе | В `InitDoneJob`, после возобновления пула воркеров; host сообщает о готовности с `Server is running` | Останавливается в `Shutdown` вместе с сетевыми слушателями, до `OnFinish`; освобождается после `OnFinish`, до разрушения скриптов |
 | Клиент, встроенный в процесс сервера | Как клиент, с `Agent.EmbeddedIndex`, заданным сервером | Как клиент | Как клиент |
 
-Встроенные tools: `app.info` и `app.status` на каждом host, `client.state` на host
-клиента и mapper и `server.status`, `server.players`, `server.maps` и `server.entity`
-на host сервера. Три tools сущностей выполняются в задаче агента, сами берут покрытие
+Встроенные tools по host:
+
+| Tools | Host | Scope | Назначение |
+| --- | --- | --- | --- |
+| `app.info`, `app.status` | Каждый host | `observe` | Идентичность, готовность, очереди и последний номер события. |
+| `app.log` | Каждый host | `observe` | До 256 последних строк лога с запуска host; `limit` и минимальный `level` (`info`, `warning`, `error`). |
+| `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `Server.DbStorage` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
+| `app.quit` | Клиент, mapper и viewers (`control`, кроме встроенных клиентов); сервер (`operate`) | `control`/`operate` | Запрашивает обычное завершение; деструктивный и поддерживает `dryRun`. Роль, чья маска сборки не содержит scope, не получает tool. |
+| `frontend.capture` | Клиент, mapper и viewers | `observe` | Последний завершённый кадр цели отрисовки сцены в PNG (во viewers — цель предпросмотра; панели ImGui в снимок не входят), усреднённый до `maxSide` (по умолчанию 1024, `0` сохраняет размер); inline как `dataBase64` до 600 KiB или в относительный `.png` `path` под `Common.UserWritablePath`. |
+| `frontend.window`, `frontend.window_set` | Клиент, mapper и viewers | `observe`, `control` | Размер окна и экрана, позиция, фокус и полноэкранный режим; изменение размера, перемещение, полноэкранный режим или сворачивание. |
+| `frontend.input` | Роли клиента, включая встроенные клиенты | `control` | До 64 событий `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (имя `KeyCode`) и `text`, по порядку переданных в `ClientEngine::ProcessInputEvent`, поэтому они работают в окнах без фокуса и во встроенных клиентах. |
+| `client.state` | Клиент и mapper | `observe` | Соединение, текущая карта, выбранный криттер и экран. |
+| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Загруженные карты и выделение (`includeFiles` перечисляет все объявленные карты); показать или загрузить карту по имени; задать, расширить, сузить или снять выделение по id; поставить предмет, криттера или тайл из proto; удалить по id или выделение; сохранить показанную карту, при необходимости под новым именем. |
+| `viewer.state`, `viewer.select` | Viewers анимаций, частиц и геометрии | `observe`, `control` | Выбор и параметры отображения viewer; выбрать криттера и анимацию, ресурс частиц или картинку либо proto с направлением и углом. |
+| `server.status`, `server.players`, `server.maps`, `server.entity` | Сервер | `observe` | См. ниже. |
+
+Mapper и viewers дают редактирование через свои смысловые tools вместо
+`frontend.input`, потому что их панели ImGui читают ввод платформы напрямую.
+
+Три серверных tools сущностей выполняются в задаче агента, сами берут покрытие
 каждой сущности и пропускают сущности, уничтоженные после снимка реестра.
 `server.players` и `server.maps` принимают необязательный `limit` (по умолчанию 200,
 не больше 5000) и сообщают `total` и `truncated`. `server.players` не возвращает
@@ -148,8 +165,8 @@ Agent.MaxEvents = 2048
 никогда не появится. Сервер пишет в лог
 `Agent.Enabled is set, but this build does not compile the agent interface into the server role`
 и продолжает работу, потому что настройка может относиться к host его встроенных клиентов.
-Viewers анимаций, частиц и геометрии выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`),
-если установлен `Agent.Enabled`, потому что их кадры никогда не обслуживают вызовы main loop.
+Viewers анимаций, частиц и геометрии выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`),
+если установлен `Agent.Enabled`, а сборка не содержит роли `Viewers`.
 
 ## Контексты выполнения
 

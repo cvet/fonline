@@ -1162,7 +1162,7 @@ def test_launch_options_lists_roles_recipes_and_sub_configs(tmp_path: Path) -> N
     launch = rpc(unconfigured, "tools/call", {"name": "fo_launch", "arguments": {}})
 
     assert options["subConfigs"] == [{"name": "Smoke", "parent": ""}, {"name": "Qa", "parent": "Smoke"}]
-    assert [role["role"] for role in options["roles"]] == ["server", "server_headless", "client", "client_headless", "mapper"]
+    assert [role["role"] for role in options["roles"]] == ["server", "server_headless", "client", "client_headless", "mapper", "animation_viewer", "particle_viewer", "geometry_viewer"]
     assert tool_ok(unconfigured, "fo_launch_options") == {"configured": False, "roles": [], "recipes": []}
     assert "launch profile" in launch["error"]["message"]
 

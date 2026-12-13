@@ -168,6 +168,9 @@ public:
     auto GetPreviewSprite(hstring fname, mdir dir) -> nptr<Sprite>;
     void SetInputLocked(bool locked) noexcept;
     void MapperMainLoop();
+#if FO_HAVE_AGENT_MAPPER
+    void RegisterAgentTools();
+#endif
     auto BeginMapperFrameInput() -> bool;
     void ProcessMapperInputEvent(const InputEvent& ev);
     void DrawMapperFrame();

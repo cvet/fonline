@@ -58,13 +58,20 @@ public:
 auto GetClientResources(const ClientSettings& settings) -> FileSystem;
 auto GetClientResourceIndexPath(const ClientSettings& settings) -> string;
 
+// Application an engine reports to agents: the standalone viewers run on the client constructor for content services only
+enum class ClientAgentRole : uint8_t
+{
+    Client,
+    Viewer,
+};
+
 class ClientEngine : public BaseEngine, public AnimationResolver
 {
     friend class ClientScriptSystem;
     friend class ClientEntity;
 
 public:
-    explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window); // For client
+    explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, ClientAgentRole agent_role = ClientAgentRole::Client); // For client and viewers
     explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, const MetadataRegistrar& mapper_registrar); // For mapper
     ClientEngine(const ClientEngine&) = delete;
     ClientEngine(ClientEngine&&) noexcept = delete;
@@ -93,6 +100,11 @@ public:
 #if FO_HAVE_AGENT_CLIENT
     [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
 #endif
+#if FO_HAVE_AGENT_VIEWERS
+    // A viewer host appears after the engine scripts initialized, so it carries only engine and viewer tools;
+    // the viewer dispatches main-loop calls in its own frame, and frontend.capture reads its preview target
+    void StartViewerAgentHost(const function<void(AgentHost&)>& register_tools, function<nptr<const RenderTexture>()> capture_source);
+#endif
 
     auto ResolveCritterAnimationSprite(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim) -> shared_ptr<SpriteSheet> override;
     auto ResolveCritterAnimationSubstitute(hstring base_model_name, CritterStateAnim base_state_anim, CritterActionAnim base_action_anim, hstring& model_name, CritterStateAnim& state_anim, CritterActionAnim& action_anim) -> bool override;
@@ -106,6 +118,9 @@ public:
     void MainLoop();
     void ChangeLanguage(string_view lang_name);
     void ProcessInputEvent(const InputEvent& ev);
+    // Last complete frame of the main render target with rows top to bottom, averaged down to max_side when positive
+    auto CaptureScreen(int32_t max_side, isize32& size) -> vector<ucolor>;
+    auto CaptureTexture(ptr<const RenderTexture> texture, int32_t max_side, isize32& size) const -> vector<ucolor>;
     void SetEffect(EffectType effectType, int64_t effectSubtype, string_view effectPath);
     void SetEffectScriptValue(EffectType effectType, int64_t effectSubtype, int32_t valueIndex, float32_t value);
     void SetEffectScriptValues(EffectType effectType, int64_t effectSubtype, int32_t valueStartIndex, const_span<float32_t> values, int32_t valuesOffset = 0, int32_t valuesCount = -1);
@@ -393,6 +408,7 @@ protected:
     void TraceFrameHealth();
 #if FO_HAVE_AGENT_CLIENT
     void CreateAgentHost(string_view app_role, AgentScope build_scope_cap);
+    void RegisterClientAgentTools(bool with_input);
     void StartAgentHost();
 #endif
 
@@ -547,6 +563,7 @@ protected:
     // Exists only when Agent.Enabled; released on shutdown after OnFinish so tool handlers never outlive the state they borrow
     unique_nptr<AgentHost> _agentHost {};
     string _agentRole {};
+    function<nptr<const RenderTexture>()> _agentCaptureSource {};
 #endif
 };
 

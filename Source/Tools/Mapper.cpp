@@ -181,6 +181,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     MapperWindowFocused = SprMngr.IsWindowFocused();
 
 #if FO_HAVE_AGENT_MAPPER
+    RegisterAgentTools();
     StartAgentHost();
 #endif
 

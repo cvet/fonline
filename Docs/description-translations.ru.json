@@ -235,8 +235,8 @@
           "translation": "Общие инструменты работают ещё до того, как проект что-либо зарегистрирует."
         },
         "/integration_rules/@id=agent-protocol.integration.role-tools/requirement": {
-          "source_sha256": "2a2f7be75de0589e4fbbab745cbd1192592c25c4c12e389f7cbb4fd218e221da",
-          "translation": "Каждый host предоставляет app.info и app.status; роль клиента добавляет client.state, а роль сервера — server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
+          "source_sha256": "ca365569f3a3f6aa672100d2c0dbbb55aca92387ab6198cfa56767f3ee021ffe",
+          "translation": "Каждый host предоставляет app.info, app.status и app.log; host каждого приложения добавляет app.settings, который маскирует секретные настройки, и app.quit, если его scope завершения укладывается в маску сборки, — деструктивный, с dryRun; host клиента, mapper и viewers добавляют frontend.capture, frontend.window и frontend.window_set; роли клиента и mapper добавляют client.state, а роль клиента — frontend.input; роль mapper добавляет mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete и mapper.save; роль viewers добавляет viewer.state и viewer.select; роль сервера добавляет server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
         },
         "/integration_rules/@id=agent-protocol.integration.script-api/name": {
           "source_sha256": "5d269b4aaba8fb6250343bf00496ca2197c2fadfc769b35c1bd129de81fed6b2",

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-mcp.html
 ---
 
 # Подключение ИИ-клиентов через MCP gateway агентов
-<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"3db420c2cdf002c2268139642cd1d47d00dc542ae98f8c25a6da8a1feab5b568"} -->
+<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"07e1c5215480b852c052283543e57b8a21e6130d1e22e71e2599b0308c5ee86c"} -->
 `BuildTools/agent_mcp` — gateway движка для Model Context Protocol. Он общается
 с ИИ-клиентом по MCP через stdio, а с hosts работающих приложений — по
 [Agent Protocol](../agent-protocol.md) через TCP. Он превращает каждый tool
@@ -208,7 +208,7 @@ tools, которые профиль или проект скрывает из �
 |---|---|
 | `devName` | `FO_DEV_NAME` проекта; `target` роли превращается в бинарник `<devName>_<target>` |
 | `config`, `defaultSubConfigs` | Файл для `-ApplyConfig` и sub-configs, применяемые до `subConfigs` вызова |
-| `roles` | `binary` или `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, фиксированные `settings`. Если ключ не задан, используются пять стандартных ролей; серверные роли ожидают собственный host и встроенных клиентов |
+| `roles` | `binary` или `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, фиксированные `settings`. Если ключ не задан, используются стандартные роли `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer` и `geometry_viewer`; серверные роли ожидают собственный host и встроенных клиентов |
 | `binarySearchDirs`, `binaryEnvTemplate` | Где ищется самый новый подходящий бинарник и необязательная переменная, явно указывающая его |
 | `nonInteractive` | Устанавливает `Common.NonInteractive` и `Common.FatalOnReportedError`; по умолчанию `true` |
 

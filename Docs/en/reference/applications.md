@@ -134,10 +134,12 @@ Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started wit
   `Agent.EmbeddedIndex * Agent.PortStride`.
 - `MapperApp.cpp`: a host with the `Mapper` role; main-loop calls run once per frame
   before `OnLoop`.
-- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` and `GeometryViewerApp.cpp`: no
-  host. They throw
-  `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`) before
-  creating their `ClientEngine` when `Agent.Enabled` is set.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` and `GeometryViewerApp.cpp`: a host
+  with the `Viewers` role, started through `ClientEngine::StartViewerAgentHost` after the
+  viewer registers `viewer.state` and `viewer.select`; main-loop calls run once per frame
+  before drawing. Without that role they throw
+  `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`)
+  before creating their `ClientEngine` when `Agent.Enabled` is set.
 - `BakerApp.cpp`: no host; the `Baker` role entry is reserved.
 
 ## Which entry point should I inspect?

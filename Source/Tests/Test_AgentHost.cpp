@@ -1033,6 +1033,102 @@ TEST_CASE("AgentHostResourcesAndEvents")
     }
 }
 
+static auto CallMainLoopTool(AgentHost& host, AgentTestClient& client, const nlohmann::json& params) -> nlohmann::json
+{
+    nlohmann::json call_params {params};
+    call_params["waitMs"] = 0;
+
+    nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", call_params))};
+    REQUIRE(queued["status"] == "queued");
+
+    host.DispatchMainLoop();
+
+    return GetAgentTestResult(client.Call("operations/get", {{"operationId", queued["operationId"]}}));
+}
+
+TEST_CASE("AgentHostAppTools")
+{
+    SECTION("LogTailKeepsRecentLines")
+    {
+        AgentHost host {AgentScope::All};
+        host.Start(MakeAgentTestConfig());
+
+        logging::write("AgentTailInfo marker");
+        logging::write(logging::type::warning, "AgentTailWarning marker");
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json all {GetAgentTestResult(client.Call("tools/call", {{"name", "app.log"}}))["result"]};
+        string all_text {all["lines"].dump()};
+        CHECK(all_text.find("AgentTailInfo marker") != string::npos);
+        CHECK(all_text.find("AgentTailWarning marker") != string::npos);
+
+        nlohmann::json warnings {GetAgentTestResult(client.Call("tools/call", {{"name", "app.log"}, {"arguments", {{"level", "warning"}}}}))["result"]};
+        REQUIRE_FALSE(warnings["lines"].empty());
+
+        for (const nlohmann::json& line : warnings["lines"]) {
+            CHECK((line["level"] == "warning" || line["level"] == "error"));
+        }
+
+        nlohmann::json last {GetAgentTestResult(client.Call("tools/call", {{"name", "app.log"}, {"arguments", {{"limit", 1}}}}))["result"]};
+        CHECK(last["lines"].size() == 1);
+        CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "app.log"}, {"arguments", {{"level", "debug"}}}})) == -32602);
+    }
+
+    SECTION("SettingsAreMaskedAndQuitHonoursDryRun")
+    {
+        // Defaults populate Common.SecretSettingTokens, as every application does before agents connect
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+        settings.SetSettingValue(SettingNames::Agent_Tokens, "ops:observe:top-secret-value");
+        settings.SetSettingValue(SettingNames::Agent_Port, "43210");
+
+        AgentHost host {AgentScope::All};
+        int32_t quits {};
+        RegisterAgentAppTools(host, &settings, AgentScope::Control, [&quits] { quits++; });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json named {CallMainLoopTool(host, client, {{"name", "app.settings"}, {"arguments", {{"names", {"Agent.Tokens", "Agent.Port", "No.Such"}}}}})};
+        REQUIRE(named["status"] == "completed");
+        CHECK(named["result"]["settings"]["Agent.Tokens"] == "***");
+        CHECK(named["result"]["settings"]["Agent.Port"] == "43210");
+        CHECK(named["result"]["unknown"] == nlohmann::json::array({"No.Such"}));
+        CHECK(named.dump().find("top-secret-value") == string::npos);
+
+        nlohmann::json prefixed {CallMainLoopTool(host, client, {{"name", "app.settings"}, {"arguments", {{"prefix", "Agent."}}}})};
+        CHECK(prefixed["result"]["settings"].contains("Agent.MaxEvents"));
+        CHECK_FALSE(prefixed["result"]["settings"].contains("Common.GameName"));
+
+        nlohmann::json dry {CallMainLoopTool(host, client, {{"name", "app.quit"}, {"dryRun", true}})};
+        CHECK(dry["result"]["quitRequested"] == false);
+        CHECK(quits == 0);
+
+        nlohmann::json quit {CallMainLoopTool(host, client, {{"name", "app.quit"}})};
+        CHECK(quit["result"]["quitRequested"] == true);
+        CHECK(quits == 1);
+    }
+
+    SECTION("QuitAboveTheBuildCapIsLeftOut")
+    {
+        GlobalSettings settings {false};
+        AgentHost host {combine_enum(AgentScope::Observe, AgentScope::Control)};
+        RegisterAgentAppTools(host, &settings, AgentScope::Operate, [] {});
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        vector<string> names {ListToolNames(GetAgentTestResult(client.Call("tools/list", nlohmann::json::object())))};
+        CHECK(std::ranges::find(names, "app.settings") != names.end());
+        CHECK(std::ranges::find(names, "app.log") != names.end());
+        CHECK(std::ranges::find(names, "app.quit") == names.end());
+    }
+}
+
 FO_END_NAMESPACE
 
 #endif

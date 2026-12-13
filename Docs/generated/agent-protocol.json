@@ -974,20 +974,39 @@
       "id": "agent-protocol.integration.role-tools",
       "name": "Built-in tools",
       "stability": "experimental",
-      "requirement": "Every host offers app.info and app.status; the client role adds client.state and the server role adds server.status, server.players, server.maps, and server.entity, which never return connection addresses and mask properties named like Common.SecretSettingTokens.",
+      "requirement": "Every host offers app.info, app.status, and app.log; every application host adds app.settings, which masks secret settings, and app.quit when its quit scope fits the build cap, destructive with dryRun; client, mapper, and viewer hosts add frontend.capture, frontend.window, and frontend.window_set; the client and mapper roles add client.state and the client role frontend.input; the mapper role adds mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete, and mapper.save; the viewers role adds viewer.state and viewer.select; the server role adds server.status, server.players, server.maps, and server.entity, which never return connection addresses and mask properties named like Common.SecretSettingTokens.",
       "rationale": "Generic tooling works before a project registers anything.",
       "source": [
         {
           "path": "Source/Common/AgentHost.cpp",
           "anchors": [
             "info.Name = \"app.info\";",
-            "status.Name = \"app.status\";"
+            "status.Name = \"app.status\";",
+            "log.Name = \"app.log\";",
+            "settings_desc.Name = \"app.settings\";",
+            "quit_desc.Name = \"app.quit\";"
           ]
         },
         {
           "path": "Source/Client/Client-Agent.cpp",
           "anchors": [
-            "state.Name = \"client.state\";"
+            "state.Name = \"client.state\";",
+            "capture.Name = \"frontend.capture\";",
+            "window_set.Name = \"frontend.window_set\";",
+            "input.Name = \"frontend.input\";"
+          ]
+        },
+        {
+          "path": "Source/Tools/Mapper-Agent.cpp",
+          "anchors": [
+            "MakeToolDesc(\"mapper.maps\"",
+            "MakeToolDesc(\"mapper.save\""
+          ]
+        },
+        {
+          "path": "Source/Tools/AnimationViewer.cpp",
+          "anchors": [
+            "select.Name = \"viewer.select\";"
           ]
         },
         {
@@ -1189,5 +1208,5 @@
       "experimental": 63
     }
   },
-  "contract_digest": "227eae40494f4ffdfa6a71ca65ef0258a75cb5261a0e352d8e3af68c83f12f1f"
+  "contract_digest": "da951837669cac38194adf34b9b861f9cb80be1e2c6ad572df24c1f4792c9150"
 }

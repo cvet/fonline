@@ -29,6 +29,9 @@ static constexpr int32_t AGENT_MAX_TOPIC_FILTERS {32};
 static constexpr int32_t AGENT_MAX_PENDING_AUDIT_RECORDS {1024};
 static constexpr int32_t AGENT_MAX_POLICY_REASON_BYTES {1024};
 static constexpr timespan AGENT_RATE_WINDOW {std::chrono::minutes(1)};
+static constexpr int32_t AGENT_LOG_TAIL_LINES {256};
+static constexpr string_view AGENT_LOG_SCHEMA {R"({"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":256},"level":{"type":"string","enum":["info","warning","error"]}},"additionalProperties":false})"};
+static constexpr string_view AGENT_SETTINGS_SCHEMA {R"({"type":"object","properties":{"prefix":{"type":"string"},"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false})"};
 
 static constexpr int32_t AGENT_ERROR_PARSE {-32700};
 static constexpr int32_t AGENT_ERROR_INVALID_REQUEST {-32600};
@@ -76,6 +79,7 @@ static auto MakeUtcTimestamp() -> string;
 static auto MakeLogEvent(logging::type type, string_view message, bool has_stack_trace) -> optional<string>;
 static auto ClassifyLogMessage(logging::type type, string_view message) -> string_view;
 static auto LogTypeToString(logging::type type) noexcept -> string_view;
+static auto LogLevelRank(string_view level) noexcept -> int32_t;
 static auto TrimText(string_view text) -> string_view;
 static auto LimitText(string_view text, int32_t max_bytes) -> string_view;
 static auto ContainsCaseInsensitive(string_view text, string_view needle) noexcept -> bool;
@@ -222,6 +226,95 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
     }
 
     return config;
+}
+
+void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, AgentScope quit_scope, function<void()> quit)
+{
+    FO_TRACE_ZONE(Core);
+
+    AgentToolDesc settings_desc {};
+    settings_desc.Name = "app.settings";
+    settings_desc.Title = "Application settings";
+    settings_desc.Description = "Current setting values by full name, all or those starting with prefix or listed in names; values of Server.DbStorage and names like Common.SecretSettingTokens read ***";
+    settings_desc.Group = "app";
+    settings_desc.InputSchemaJson = AGENT_SETTINGS_SCHEMA;
+    settings_desc.Scope = AgentScope::Observe;
+    settings_desc.Execution = AgentExecution::MainLoop;
+    settings_desc.ReadOnly = true;
+    settings_desc.Idempotent = true;
+
+    host.RegisterTool(std::move(settings_desc), [settings](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {ParseJsonText(call.ArgumentsJson)};
+        string prefix {};
+        vector<string> names {};
+
+        if (args.is_object()) {
+            if (auto it {args.find("prefix")}; it != args.end() && it->is_string()) {
+                prefix = string {JsonStringView(*it)};
+            }
+
+            if (auto it {args.find("names")}; it != args.end() && it->is_array()) {
+                for (const auto& name : *it) {
+                    names.emplace_back(JsonStringView(name));
+                }
+            }
+        }
+
+        map<string, string> texts {settings->CollectSettingTexts()};
+        nlohmann::json values {nlohmann::json::object()};
+        nlohmann::json unknown {nlohmann::json::array()};
+
+        if (!names.empty()) {
+            for (const string& name : names) {
+                if (auto it {texts.find(name)}; it != texts.end()) {
+                    values[name.c_str()] = it->second;
+                }
+                else {
+                    unknown.push_back(name);
+                }
+            }
+        }
+        else {
+            for (const auto& [name, text] : texts) {
+                if (string_view {name}.starts_with(prefix)) {
+                    values[name.c_str()] = text;
+                }
+            }
+        }
+
+        nlohmann::json result {};
+        result["settings"] = std::move(values);
+        result["unknown"] = std::move(unknown);
+
+        return AgentToolResult {.Success = true, .ResultJson = DumpJson(result), .Error = {}};
+    });
+
+    // A role whose build cap lacks the quit scope keeps running without the tool instead of refusing to start
+    if (!quit || !IsAgentScopeSubset(quit_scope, host.GetBuildScopeCap())) {
+        return;
+    }
+
+    AgentToolDesc quit_desc {};
+    quit_desc.Name = "app.quit";
+    quit_desc.Title = "Quit application";
+    quit_desc.Description = "Requests the ordinary shutdown of this application; the call completes before the application stops";
+    quit_desc.Group = "app";
+    quit_desc.Scope = quit_scope;
+    quit_desc.Execution = AgentExecution::MainLoop;
+    quit_desc.Destructive = true;
+    quit_desc.SupportsDryRun = true;
+
+    host.RegisterTool(std::move(quit_desc), [quit = std::move(quit)](const AgentCall& call) -> optional<AgentToolResult> {
+        if (!call.DryRun) {
+            quit();
+        }
+
+        nlohmann::json result {};
+        result["quitRequested"] = !call.DryRun;
+        result["dryRun"] = call.DryRun;
+
+        return AgentToolResult {.Success = true, .ResultJson = DumpJson(result), .Error = {}};
+    });
 }
 
 auto ParseAgentToolDesc(string_view name, string_view descriptor_json, AgentExecution execution) -> AgentToolDesc
@@ -2065,6 +2158,53 @@ void AgentHost::RegisterBuiltinTools()
     status.Execution = AgentExecution::Immediate;
     status.ReadOnly = true;
     RegisterTool(std::move(status), [this](const AgentCall&) -> optional<AgentToolResult> { return AgentToolResult {.Success = true, .ResultJson = GetStatusJson(), .Error = {}}; });
+
+    AgentToolDesc log {};
+    log.Name = "app.log";
+    log.Title = "Log tail";
+    log.Description = "Latest log lines of this application since the host started, oldest first; level keeps lines at or above it";
+    log.Group = "app";
+    log.InputSchemaJson = AGENT_LOG_SCHEMA;
+    log.Scope = AgentScope::Observe;
+    log.Execution = AgentExecution::Immediate;
+    log.ReadOnly = true;
+    RegisterTool(std::move(log), [this](const AgentCall& call) -> optional<AgentToolResult> { return AgentToolResult {.Success = true, .ResultJson = BuildLogTailJson(call.ArgumentsJson), .Error = {}}; });
+}
+
+auto AgentHost::BuildLogTailJson(string_view arguments_json) const -> string
+{
+    nlohmann::json args {ParseJsonText(arguments_json)};
+    int32_t limit {100};
+    int32_t min_rank {0};
+
+    if (args.is_object()) {
+        if (auto it {args.find("limit")}; it != args.end() && it->is_number_integer()) {
+            limit = std::clamp(it->get<int32_t>(), 1, AGENT_LOG_TAIL_LINES);
+        }
+
+        if (auto it {args.find("level")}; it != args.end() && it->is_string()) {
+            min_rank = LogLevelRank(JsonStringView(*it));
+        }
+    }
+
+    nlohmann::json lines {nlohmann::json::array()};
+
+    {
+        scoped_lock locker {_locker};
+
+        for (auto it {_logTail.rbegin()}; it != _logTail.rend() && numeric_cast<int32_t>(lines.size()) < limit; ++it) {
+            if (LogLevelRank(it->Level) >= min_rank) {
+                lines.push_back({{"time", it->Time}, {"level", it->Level}, {"message", it->Message}});
+            }
+        }
+    }
+
+    std::reverse(lines.begin(), lines.end());
+
+    nlohmann::json result {};
+    result["lines"] = std::move(lines);
+
+    return DumpJson(result);
 }
 
 void AgentHost::RegisterLogCallback()
@@ -2077,12 +2217,27 @@ void AgentHost::RegisterLogCallback()
             return;
         }
 
+        AppendLogLine(type, message);
+
         optional<string> event {MakeLogEvent(type, message, !!st)};
 
         if (event.has_value()) {
             AppendEvent("app.log", *event);
         }
     });
+}
+
+void AgentHost::AppendLogLine(logging::type type, string_view message)
+{
+    LogLine line {.Time = MakeUtcTimestamp(), .Level = string {LogTypeToString(type)}, .Message = string {LimitText(TrimText(message), AGENT_MAX_MESSAGE_BYTES)}};
+
+    scoped_lock locker {_locker};
+
+    _logTail.emplace_back(std::move(line));
+
+    while (numeric_cast<int32_t>(_logTail.size()) > AGENT_LOG_TAIL_LINES) {
+        _logTail.pop_front();
+    }
 }
 
 void AgentHost::UnregisterLogCallback() noexcept
@@ -2589,6 +2744,19 @@ static auto LogTypeToString(logging::type type) noexcept -> string_view
     }
 
     return "unknown";
+}
+
+static auto LogLevelRank(string_view level) noexcept -> int32_t
+{
+    if (level == "error") {
+        return 2;
+    }
+
+    if (level == "warning") {
+        return 1;
+    }
+
+    return 0;
 }
 
 static auto TrimText(string_view text) -> string_view

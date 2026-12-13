@@ -14,6 +14,8 @@
 
 FO_BEGIN_NAMESPACE
 
+static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>;
+
 static constexpr timespan FRAME_HEALTH_REPORT_INTERVAL {std::chrono::seconds {1}};
 
 void ClientInitHook(ptr<ClientEngine>);
@@ -70,7 +72,7 @@ auto GetClientResources(const ClientSettings& settings) -> FileSystem
     return resources;
 }
 
-ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window) :
+ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, ClientAgentRole agent_role) :
     BaseEngine(settings, std::move(resources), [&] { RegisterClientMetadata(this, &resources); }),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
@@ -126,12 +128,15 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _curLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
-    // Project hooks and scripts register their agent tools while the modules initialize
+    // Project hooks and scripts register their agent tools while the modules initialize; a viewer starts its own host later
 #if FO_HAVE_AGENT_CLIENT
-    CreateAgentHost("Client", static_cast<AgentScope>(FO_AGENT_CLIENT_SCOPES));
+    if (agent_role == ClientAgentRole::Client) {
+        CreateAgentHost("Client", static_cast<AgentScope>(FO_AGENT_CLIENT_SCOPES));
+        RegisterClientAgentTools(true);
+    }
 #else
     // A host that is enabled but silently absent would leave agents waiting for an endpoint that never appears
-    if (Settings->Agent.Enabled) {
+    if (agent_role == ClientAgentRole::Client && Settings->Agent.Enabled) {
         throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the client role");
     }
 #endif
@@ -292,6 +297,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     // The mapper body registers its tools while its modules initialize and starts the host when it is running
 #if FO_HAVE_AGENT_MAPPER
     CreateAgentHost("Mapper", static_cast<AgentScope>(FO_AGENT_MAPPER_SCOPES));
+    RegisterClientAgentTools(false);
 #else
     if (Settings->Agent.Enabled) {
         throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the mapper role");
@@ -603,6 +609,65 @@ void ClientEngine::MainLoop()
         SprMngr.EndScene();
         abort_scene_on_fail.release();
     }
+}
+
+auto ClientEngine::CaptureScreen(int32_t max_side, isize32& size) -> vector<ucolor>
+{
+    FO_TRACE_ZONE(Engine);
+
+    auto main_rt {SprMngr.GetMainRenderTarget()};
+
+    if (!main_rt) {
+        throw GenericException("SpriteManager has no main render target (FO_DIRECT_SPRITES_DRAW build?)");
+    }
+
+    return CaptureTexture(main_rt->GetTexture(), max_side, size);
+}
+
+auto ClientEngine::CaptureTexture(ptr<const RenderTexture> texture, int32_t max_side, isize32& size) const -> vector<ucolor>
+{
+    FO_TRACE_ZONE(Engine);
+
+    if (max_side < 0) {
+        throw GenericException("Negative capture side limit", max_side);
+    }
+
+    isize32 texture_size {texture->Size};
+    auto pixels {texture->GetTextureRegion({0, 0}, texture_size)};
+
+    if (texture->FlippedHeight) {
+        auto width {numeric_cast<size_t>(texture_size.width)};
+
+        if (width != 0) {
+            vector<ucolor> row_buf {vector<ucolor>(width)};
+            size_t row_bytes {width * sizeof(ucolor)};
+
+            auto row_buf_data {make_nptr(row_buf.data())};
+            FO_VERIFY_AND_THROW(row_buf_data, "Row buffer data is null");
+            auto pixels_data {make_nptr(pixels.data())};
+            FO_VERIFY_AND_THROW(pixels_data, "Pixel data is null");
+
+            for (int32_t y {0}; y < texture_size.height / 2; y++) {
+                auto top {numeric_cast<size_t>(y) * width};
+                auto bottom {numeric_cast<size_t>(texture_size.height - 1 - y) * width};
+                memory::copy(row_buf_data, pixels_data.get() + top, row_bytes);
+                memory::copy(pixels_data.get() + top, pixels_data.get() + bottom, row_bytes);
+                memory::copy(pixels_data.get() + bottom, row_buf_data, row_bytes);
+            }
+        }
+    }
+
+    int32_t longest_side {std::max(texture_size.width, texture_size.height)};
+
+    if (max_side != 0 && longest_side > max_side) {
+        int32_t factor {(longest_side + max_side - 1) / max_side};
+        isize32 scaled_size {(texture_size.width + factor - 1) / factor, (texture_size.height + factor - 1) / factor};
+        size = scaled_size;
+        return DownscalePixels(pixels, texture_size, factor, scaled_size);
+    }
+
+    size = texture_size;
+    return pixels;
 }
 
 void ClientEngine::ProcessInputEvents()
@@ -3699,6 +3764,37 @@ auto ClientEngine::ResolveRequiredEffectScriptValueTarget(EffectType effectType,
     }
 
     return effect;
+}
+
+// Averages every factor x factor block into one pixel; edge blocks average only the pixels that exist
+static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>
+{
+    vector<ucolor> result {vector<ucolor>(numeric_cast<size_t>(result_size.width) * numeric_cast<size_t>(result_size.height))};
+
+    for (int32_t y {0}; y < result_size.height; y++) {
+        for (int32_t x {0}; x < result_size.width; x++) {
+            uint32_t r {0};
+            uint32_t g {0};
+            uint32_t b {0};
+            uint32_t a {0};
+            uint32_t count {0};
+
+            for (int32_t sy {y * factor}; sy < std::min((y + 1) * factor, size.height); sy++) {
+                for (int32_t sx {x * factor}; sx < std::min((x + 1) * factor, size.width); sx++) {
+                    ucolor pixel {pixels[numeric_cast<size_t>(sy) * numeric_cast<size_t>(size.width) + numeric_cast<size_t>(sx)]};
+                    r += pixel.comp.r;
+                    g += pixel.comp.g;
+                    b += pixel.comp.b;
+                    a += pixel.comp.a;
+                    count++;
+                }
+            }
+
+            result[numeric_cast<size_t>(y) * numeric_cast<size_t>(result_size.width) + numeric_cast<size_t>(x)] = ucolor {numeric_cast<uint8_t>(r / count), numeric_cast<uint8_t>(g / count), numeric_cast<uint8_t>(b / count), numeric_cast<uint8_t>(a / count)};
+        }
+    }
+
+    return result;
 }
 
 FO_END_NAMESPACE

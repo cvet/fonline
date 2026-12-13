@@ -135,6 +135,12 @@ auto IsAgentScopeSubset(AgentScope scopes, AgentScope container) noexcept -> boo
 // Host configuration from the Agent settings group; a fixed port of an embedded client is offset by its index
 auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, string_view app_name) -> AgentHostConfig;
 
+class AgentHost;
+
+// Registers app.settings and, when quit is set and its scope fits the build cap, app.quit; both run in the owner's main loop,
+// and settings must outlive the host
+void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, AgentScope quit_scope, function<void()> quit);
+
 // Descriptor objects of script registrations: tools accept title, description, group, inputSchema, scope, readOnly,
 // destructive, idempotent and supportsDryRun; resources accept name, description and scope. Unknown keys throw
 auto ParseAgentToolDesc(string_view name, string_view descriptor_json, AgentExecution execution) -> AgentToolDesc;
@@ -210,6 +216,13 @@ private:
         nanotime StartTime {};
     };
 
+    struct LogLine
+    {
+        string Time {};
+        string Level {};
+        string Message {};
+    };
+
     struct StoredEvent
     {
         uint64_t Seq {};
@@ -269,6 +282,8 @@ private:
     void SetLastError(string_view error);
     void RegisterBuiltinTools();
     void RegisterLogCallback();
+    void AppendLogLine(logging::type type, string_view message);
+    auto BuildLogTailJson(string_view arguments_json) const -> string;
     void UnregisterLogCallback() noexcept;
 
     const AgentScope _buildScopeCap;
@@ -298,6 +313,7 @@ private:
     deque<uint64_t> _workerQueue FO_TSA_GUARDED_BY(_locker) {};
     deque<uint64_t> _finishedOperations FO_TSA_GUARDED_BY(_locker) {};
     deque<StoredEvent> _events FO_TSA_GUARDED_BY(_locker) {};
+    deque<LogLine> _logTail FO_TSA_GUARDED_BY(_locker) {};
     deque<string> _pendingAuditRecords FO_TSA_GUARDED_BY(_locker) {};
     unordered_map<string, deque<nanotime>> _operateCallTimes FO_TSA_GUARDED_BY(_locker) {}; // Start times within the last minute per token label
     vector<unique_ptr<Connection>> _connections FO_TSA_GUARDED_BY(_locker) {};

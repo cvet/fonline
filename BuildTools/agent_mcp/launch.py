@@ -53,6 +53,9 @@ STANDARD_ROLES: dict[str, dict[str, Any]] = {
     "client": {"target": "Client", "endpoints": "app"},
     "client_headless": {"target": "ClientHeadless", "endpoints": "app"},
     "mapper": {"target": "Mapper", "endpoints": "app"},
+    "animation_viewer": {"target": "AnimationViewer", "endpoints": "app"},
+    "particle_viewer": {"target": "ParticleViewer", "endpoints": "app"},
+    "geometry_viewer": {"target": "GeometryViewer", "endpoints": "app"},
 }
 
 

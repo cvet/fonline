@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/agent-protocol.html
 ---
 
 # Agent Protocol
-<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"6452a27ccf06522dd3c5aa6a628e58a45ce5f89ba2d4b70aec579bab431a348e"} -->
+<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"b8f1001778487f7c6d618ec9af9e7876f09d114966ab5332fc709df01d9fb434"} -->
 FOnline Agent Protocol позволяет инструментам разработки, автоматизированному QA,
 ИИ-агентам и средствам эксплуатации наблюдать за работающим приложением и
 управлять им. Каждая роль приложения, включённая сборкой, несёт принадлежащий
@@ -31,8 +31,13 @@ FOnline Agent Protocol позволяет инструментам разраб�
 - параметр сборки `FO_AGENT_INTERFACE_ROLES`, который компилирует host в выбранные
   роли с ограничением scopes для каждой, и параметры `Agent.*`, которые включают
   и настраивают его во время работы;
-- встроенные tools: `app.info` и `app.status` в каждом host, `client.state` у
-  клиентов и `server.status` у сервера. `server.status` возвращает
+- встроенные tools: `app.info`, `app.status` и `app.log` в каждом host;
+  `app.settings` с замаскированными секретами и, если позволяет маска сборки,
+  деструктивный `app.quit` с `dryRun` в host каждого приложения;
+  `frontend.capture`, `frontend.window` и `frontend.window_set` у клиента,
+  mapper и viewers; `client.state` у клиентов и mapper; `frontend.input` у
+  клиентов; редактирование карт `mapper.*` у mapper; `viewer.state` и
+  `viewer.select` у viewers; `server.status` у сервера. `server.status` возвращает
   `sessionState`, `simulationPaused` и `stats` (текущие и пиковые соединения,
   число сущностей, пропускную способность заданий, нагрузку на базу данных и CPU),
   которые обновляются раз в секунду. `server.players`, `server.maps` и

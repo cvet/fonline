@@ -70,10 +70,10 @@ the role define, never the option. `AgentLib` (`Source/Common/AgentHost.*`) is l
 into the client, server and baker libraries only for their listed roles.
 
 The build cap is the release guarantee: a role registers no tool and no resource whose
-scope exceeds its compiled mask, and the runtime settings can only narrow it. The
-`Viewers` and `Baker` entries are accepted and set their defines, and `Baker` links the
-library into the baker, but no application code uses them yet: the viewers and the
-baker start no host.
+scope exceeds its compiled mask, and the runtime settings can only narrow it. `Mapper`
+and `Viewers` require the `Client` role, whose library carries the host. The `Baker` entry
+is accepted, sets its defines and links the library into the baker, but no application
+code uses it yet: the baker starts no host.
 
 ## Configure it with the `Agent.*` settings
 
@@ -123,13 +123,30 @@ has the generated descriptions.
 | --- | --- | --- | --- |
 | Client (`ClientEngine`) | Before the modules initialize, so `ClientInitHook` and module initialization register their tools | After the modules, right before the client reports itself started | Released in `ClientEngine::Shutdown` after `OnFinish` and the deferred teardown pass |
 | Mapper (`MapperEngine`) | In the mapper constructor of `ClientEngine`, with the `Mapper` role and its scope mask | At the end of the `MapperEngine` constructor | With the client engine |
-| Animation, particle and geometry viewers | Never: with `Agent.Enabled` they throw before creating their `ClientEngine` | - | - |
+| Animation, particle and geometry viewers | After the viewer is created, through `ClientEngine::StartViewerAgentHost`, which also takes the viewer's preview target as the `frontend.capture` source, with the `Viewers` role; the engine is constructed with `ClientAgentRole::Viewer`, so its scripts see no host and register nothing | Right after the viewer registers its tools; the host reports itself ready with `Viewer is running` | With the client engine; the viewer frame dispatches main-loop calls before drawing |
 | Server (`ServerEngine`), in every server application | In the constructor | In `InitDoneJob`, after the worker pool resumes; the host reports itself ready with `Server is running` | Stopped in `Shutdown` with the network listeners, before `OnFinish`; released after `OnFinish`, before the script teardown |
 | Client embedded into a server process | Like a client, with `Agent.EmbeddedIndex` set by the server | Like a client | Like a client |
 
-Built-in tools are `app.info` and `app.status` on every host, `client.state` on
-client and mapper hosts, and `server.status`, `server.players`, `server.maps` and
-`server.entity` on the server host. The three entity tools run in the agent job,
+Built-in tools by host:
+
+| Tools | Hosts | Scope | Meaning |
+| --- | --- | --- | --- |
+| `app.info`, `app.status` | Every host | `observe` | Identity, readiness, queues and the latest event sequence. |
+| `app.log` | Every host | `observe` | Up to 256 latest log lines since the host started; `limit` and a minimum `level` (`info`, `warning`, `error`). |
+| `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `Server.DbStorage` and names containing a `Common.SecretSettingTokens` entry read `***`. |
+| `app.quit` | Client, mapper and viewers (`control`, not embedded clients); server (`operate`) | `control`/`operate` | Requests the ordinary shutdown; destructive and supports `dryRun`. A role whose build cap lacks the scope has no such tool. |
+| `frontend.capture` | Client, mapper and viewers | `observe` | Last complete frame of the scene render target as PNG (the preview target in the viewers; ImGui panels are never included), averaged down to `maxSide` (default 1024, `0` keeps the size); inline as `dataBase64` up to 600 KiB, or written to a relative `.png` `path` under `Common.UserWritablePath`. |
+| `frontend.window`, `frontend.window_set` | Client, mapper and viewers | `observe`, `control` | Window size, screen size, position, focus and fullscreen state; resize, move, fullscreen or minimize. |
+| `frontend.input` | Client roles, embedded clients included | `control` | Up to 64 `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (a `KeyCode` name) and `text` events fed in order to `ClientEngine::ProcessInputEvent`, so they work in unfocused and embedded windows. |
+| `client.state` | Client and mapper | `observe` | Connection, current map, chosen critter and screen. |
+| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Loaded maps and selection (`includeFiles` lists every declared map); show or load a map by name; set, extend, reduce or clear the selection by ids; place an item, critter or tile from a prototype; delete by ids or the selection; save the shown map, optionally under a new name. |
+| `viewer.state`, `viewer.select` | Animation, particle and geometry viewers | `observe`, `control` | The viewer's selection and view options; select a critter and an animation, a particle resource, or a picture or prototype with a direction and angle. |
+| `server.status`, `server.players`, `server.maps`, `server.entity` | Server | `observe` | See below. |
+
+The mapper and the viewers expose editing through their semantic tools instead of
+`frontend.input`, because their ImGui panels read the platform input directly.
+
+The three server entity tools run in the agent job,
 take each entity's cover themselves and skip entities destroyed after the registry
 snapshot. `server.players` and `server.maps` accept an optional `limit` (default 200,
 at most 5000) and report `total` and `truncated`. `server.players` returns no
@@ -147,8 +164,8 @@ or `... into the mapper role`), because an agent would otherwise wait for an end
 that never appears. The server logs
 `Agent.Enabled is set, but this build does not compile the agent interface into the server role`
 and continues, because the setting may target the hosts of its embedded clients. The
-animation, particle and geometry viewers throw `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`)
-whenever `Agent.Enabled` is set, because their frames never dispatch main-loop calls.
+animation, particle and geometry viewers throw `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`)
+when `Agent.Enabled` is set but the build lacks the `Viewers` role.
 
 ## Execution contexts
 

@@ -205,7 +205,7 @@ publishes. It needs a launch profile:
 |---|---|
 | `devName` | The project's `FO_DEV_NAME`; a role `target` becomes the binary `<devName>_<target>` |
 | `config`, `defaultSubConfigs` | `-ApplyConfig` file and sub-configs applied before the call's `subConfigs` |
-| `roles` | `binary` or `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, fixed `settings`. Omitted: the five standard roles; server roles expect their own host plus embedded clients |
+| `roles` | `binary` or `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, fixed `settings`. Omitted: the standard roles `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer` and `geometry_viewer`; server roles expect their own host plus embedded clients |
 | `binarySearchDirs`, `binaryEnvTemplate` | Where the newest matching binary is found, and an optional variable that names one explicitly |
 | `nonInteractive` | Set `Common.NonInteractive` and `Common.FatalOnReportedError`; default `true` |
 

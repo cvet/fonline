@@ -5,7 +5,7 @@ locale: ru
 document_id: applications-entry-points
 permalink: /Docs/ru/reference/applications.html
 ---
-<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"d2fd8d92610f4e28a53b2629a024205ad1bd1f3ea547c2d0ab71b81b8d52b6a4"} -->
+<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"1a7acc1fff424c42ce036b048fb2f68ad2c1c7c0523a7d01b182b60e1eb3e468"} -->
 # Приложения и точки входа
 
 Этот документ сопоставляет точки входа приложений в `Source/Applications/` и их wiring в BuildTools.
@@ -89,7 +89,7 @@ Standalone animation и particle viewers также создают `ClientEngine
 - `ServerApp.cpp`, `ServerHeadlessApp.cpp`, `ServerDaemonApp.cpp` и `ServerServiceApp.cpp`: host сервера, создаётся `ServerEngine` и запускается в его последней задаче запуска; вызовы main loop выполняются в задаче пула воркеров, которая продолжает работать, пока симуляция на паузе.
 - Встроенные клиенты `ServerApp.cpp` и `ServerHeadlessApp.cpp`: по host на клиента. Сервер задаёт `Agent.EmbeddedIndex`, начиная с единицы, до `ClientStartupSettingsHook`, а фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`.
 - `MapperApp.cpp`: host с ролью `Mapper`; вызовы main loop выполняются раз в кадр перед `OnLoop`.
-- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp`: host нет. Если установлен `Agent.Enabled`, они выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but viewers do not host the agent interface`) до создания своего `ClientEngine`.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp`: host с ролью `Viewers`, запускаемый через `ClientEngine::StartViewerAgentHost` после того, как viewer зарегистрировал `viewer.state` и `viewer.select`; вызовы main loop выполняются раз в кадр до отрисовки. Без этой роли они выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`) до создания своего `ClientEngine`, если установлен `Agent.Enabled`.
 - `BakerApp.cpp`: host нет; запись роли `Baker` зарезервирована.
 
 ## Какую точку входа проверять?
