@@ -19,6 +19,9 @@ static constexpr int32_t AGENT_READ_CHUNK {4096};
 static constexpr int32_t AGENT_ENVELOPE_RESERVE {4096};
 static constexpr int32_t AGENT_MAX_EVENT_BYTES {64 * 1024};
 static constexpr int32_t AGENT_MAX_MESSAGE_BYTES {4096};
+
+// BuildTools/agent_release_guard.py finds this text in every binary that links the host; identity reports it too
+static constexpr string_view AGENT_BUILD_MARKER {"FONLINE-AGENT-INTERFACE roles=" FO_AGENT_BUILD_ROLES ";"};
 static constexpr int32_t AGENT_MAX_ACTOR_BYTES {4096};
 static constexpr int32_t AGENT_MAX_REASON_BYTES {1024};
 static constexpr int32_t AGENT_MAX_ID_BYTES {128};
@@ -76,7 +79,6 @@ static auto IsValidName(string_view name) noexcept -> bool;
 static auto IsVisibleTopic(string_view topic, AgentScope scopes) noexcept -> bool;
 static auto TopicMatches(string_view topic, const vector<string>& filters) noexcept -> bool;
 static auto MakeUtcTimestamp() -> string;
-static auto MakeLogEvent(logging::type type, string_view message, bool has_stack_trace) -> optional<string>;
 static auto ClassifyLogMessage(logging::type type, string_view message) -> string_view;
 static auto LogTypeToString(logging::type type) noexcept -> string_view;
 static auto LogLevelRank(string_view level) noexcept -> int32_t;
@@ -1753,6 +1755,7 @@ auto AgentHost::BuildIdentityJson() const -> string
     identity["buildScopeCap"] = ScopesToJson(_buildScopeCap);
     identity["scopeCap"] = ScopesToJson(_scopeCap);
     identity["tokenRequired"] = !_config.Tokens.empty();
+    identity["buildMarker"] = AGENT_BUILD_MARKER;
 
     return DumpJson(identity);
 }
@@ -2219,7 +2222,7 @@ void AgentHost::RegisterLogCallback()
 
         AppendLogLine(type, message);
 
-        optional<string> event {MakeLogEvent(type, message, !!st)};
+        optional<string> event {MakeAgentLogEvent(type, message, !!st)};
 
         if (event.has_value()) {
             AppendEvent("app.log", *event);
@@ -2677,7 +2680,7 @@ static auto MakeUtcTimestamp() -> string
     return strex("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", time.year, time.month, time.day, time.hour, time.minute, time.second, time.millisecond).str();
 }
 
-static auto MakeLogEvent(logging::type type, string_view message, bool has_stack_trace) -> optional<string>
+auto MakeAgentLogEvent(logging::type type, string_view message, bool has_stack_trace) -> optional<string>
 {
     string_view category {ClassifyLogMessage(type, message)};
 
@@ -2692,6 +2695,213 @@ static auto MakeLogEvent(logging::type type, string_view message, bool has_stack
     event["hasStackTrace"] = has_stack_trace;
 
     return DumpJson(event);
+}
+
+auto ParseAgentDiagnostic(string_view message) -> optional<string>
+{
+    string_view text {TrimText(message)};
+
+    // Log tags precede the text when the application keeps them
+    if (text.starts_with('[')) {
+        if (size_t tags_end {text.find("] ")}; tags_end != string_view::npos) {
+            text = TrimText(text.substr(tags_end + 2));
+        }
+    }
+
+    size_t position_end {text.find("): ")};
+
+    if (position_end == string_view::npos) {
+        return std::nullopt;
+    }
+
+    size_t position_begin {text.rfind('(', position_end)};
+
+    if (position_begin == string_view::npos || position_begin == 0) {
+        return std::nullopt;
+    }
+
+    string_view file {TrimText(text.substr(0, position_begin))};
+    string_view position {text.substr(position_begin + 1, position_end - position_begin - 1)};
+    string_view rest {TrimText(text.substr(position_end + 3))};
+    string_view severity {};
+
+    if (rest.starts_with("error")) {
+        severity = "error";
+    }
+    else if (rest.starts_with("warning")) {
+        severity = "warning";
+    }
+    else {
+        return std::nullopt;
+    }
+
+    rest = rest.substr(severity.size());
+    size_t code_end {rest.find(':')};
+
+    if (code_end == string_view::npos) {
+        return std::nullopt;
+    }
+
+    string_view code {TrimText(rest.substr(0, code_end))};
+
+    if (code.find_first_of(" \t") != string_view::npos) {
+        return std::nullopt;
+    }
+
+    string_view body {TrimText(rest.substr(code_end + 1))};
+
+    // The C# compiler names the project after the text
+    if (body.ends_with("proj]")) {
+        if (size_t project_begin {body.rfind(" [")}; project_begin != string_view::npos) {
+            body = TrimText(body.substr(0, project_begin));
+        }
+    }
+
+    size_t comma {position.find(',')};
+    string_view line_text {position.substr(0, comma)};
+    string_view column_text {comma != string_view::npos ? position.substr(comma + 1) : string_view {}};
+    auto is_number {[](string_view value) { return !value.empty() && value.size() <= 9 && std::ranges::all_of(value, [](char ch) { return ch >= '0' && ch <= '9'; }); }};
+
+    if (file.empty() || !is_number(line_text) || (comma != string_view::npos && !is_number(column_text))) {
+        return std::nullopt;
+    }
+
+    nlohmann::json diagnostic {};
+    diagnostic["severity"] = severity;
+    diagnostic["file"] = file;
+    diagnostic["line"] = strex(line_text).to_int32();
+    diagnostic["column"] = comma != string_view::npos ? strex(column_text).to_int32() : 0;
+    diagnostic["code"] = code;
+    diagnostic["message"] = LimitText(body, AGENT_MAX_MESSAGE_BYTES);
+
+    return DumpJson(diagnostic);
+}
+
+AgentReport::AgentReport(string_view path, string_view app_role, string_view app_name, string_view project_version) :
+    _path {path},
+    _startTime {nanotime::now()}
+{
+    FO_TRACE_ZONE(Core);
+
+    if (_path.empty()) {
+        throw AgentInterfaceException("Agent report path is empty", app_role);
+    }
+
+    string dir {strex(_path).extract_dir().str()};
+
+    if (!dir.empty() && !fs::create_directories(dir)) {
+        throw AgentInterfaceException("Unable to create the agent report directory", dir);
+    }
+
+    nlohmann::json app {};
+    app["role"] = app_role;
+    app["name"] = app_name;
+    app["engineVersion"] = FO_ENGINE_VERSION;
+    app["projectVersion"] = project_version;
+    app["processId"] = platform::get_current_process_id_str();
+
+    nlohmann::json header {};
+    header["type"] = "report";
+    header["protocolVersion"] = AgentHost::PROTOCOL_VERSION;
+    header["app"] = std::move(app);
+    header["startedAt"] = MakeUtcTimestamp();
+
+    string line {DumpJson(header)};
+    line += '\n';
+
+    fs::disk_write_file file {_path, fs::disk_write_mode::create};
+
+    if (!file || !file.write(make_const_span(line.data(), line.size())) || !file.flush()) {
+        throw AgentInterfaceException("Unable to write the agent report", _path);
+    }
+}
+
+auto AgentReport::IsFinished() const -> bool
+{
+    scoped_lock locker {_locker};
+
+    return _finished;
+}
+
+void AgentReport::PushEvent(string_view topic, string_view data_json)
+{
+    scoped_lock locker {_locker};
+
+    if (_finished) {
+        return;
+    }
+
+    if (topic == "diagnostic") {
+        if (data_json.find(R"("severity":"error")") != string_view::npos) {
+            _errors++;
+        }
+        else if (data_json.find(R"("severity":"warning")") != string_view::npos) {
+            _warnings++;
+        }
+    }
+
+    _nextSeq++;
+    int64_t uptime_ms {(nanotime::now() - _startTime).milliseconds()};
+    string data {data_json.empty() ? string {"null"} : string {data_json}};
+    WriteLineLocked(strex(R"({{"type":"event","seq":{},"topic":"{}","uptimeMs":{},"data":{}}})", _nextSeq, topic, uptime_ms, data).str());
+}
+
+void AgentReport::Finish(bool success, string_view status, string_view summary_json)
+{
+    bool write_failed {};
+
+    {
+        scoped_lock locker {_locker};
+
+        if (_finished) {
+            return;
+        }
+
+        _finished = true;
+        WriteResultLocked(success, status, summary_json);
+        write_failed = _writeFailed;
+    }
+
+    // Logged outside the lock: a log callback of the owner may push events into this report
+    if (write_failed) {
+        logging::write(logging::type::error, "Agent report write failed: {}", _path);
+    }
+}
+
+void AgentReport::WriteResultLocked(bool success, string_view status, string_view summary_json)
+{
+    nlohmann::json diagnostics {};
+    diagnostics["errors"] = _errors;
+    diagnostics["warnings"] = _warnings;
+
+    nlohmann::json result {};
+    result["type"] = "result";
+    result["success"] = success;
+    result["status"] = status;
+    result["finishedAt"] = MakeUtcTimestamp();
+    result["uptimeMs"] = (nanotime::now() - _startTime).milliseconds();
+    result["events"] = _nextSeq;
+    result["diagnostics"] = std::move(diagnostics);
+    result["summary"] = summary_json.empty() ? nlohmann::json::object() : ParseJsonText(summary_json);
+
+    WriteLineLocked(DumpJson(result));
+}
+
+void AgentReport::WriteLineLocked(string_view line)
+{
+    // Runs inside log callbacks too, so a failure is reported once and never logged from here
+    if (_writeFailed) {
+        return;
+    }
+
+    string text {line};
+    text += '\n';
+
+    fs::disk_write_file file {_path, fs::disk_write_mode::append};
+
+    if (!file || !file.write(make_const_span(text.data(), text.size())) || !file.flush()) {
+        _writeFailed = true;
+    }
 }
 
 static auto ClassifyLogMessage(logging::type type, string_view message) -> string_view

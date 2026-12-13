@@ -25,9 +25,9 @@ This reference defines the FOnline Agent Protocol that the Engine agent host ser
 | Maximum line | <code>1048576</code> |
 | Call wait | <code>10000 / 60000 ms</code> |
 | Event page | <code>100 / 500</code> |
-| Entries | 63 |
+| Entries | 68 |
 | Source manifest | [BuildTools/AgentProtocol.json](https://github.com/cvet/fonline/blob/master/BuildTools/AgentProtocol.json) |
-| Contract digest | <code>da951837669cac38194adf34b9b861f9cb80be1e2c6ad572df24c1f4792c9150</code> |
+| Contract digest | <code>24ff784d96cce749a1b51990fd4a19cdad86525c543e590cf4f934c8cb4b3093</code> |
 
 | Reference | Purpose |
 | --- | --- |

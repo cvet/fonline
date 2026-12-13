@@ -57,7 +57,7 @@ CORE_TOOLS = [
     "endpoints", "connect", "discover", "info", "ping", "status", "tools", "wait_ready",
     "call", "operation", "wait_operation", "cancel_operation",
     "events", "next_events", "resources", "read_resource",
-    "launch_options", "launch", "processes", "stop_process", "logs",
+    "launch_options", "launch", "processes", "stop_process", "logs", "report",
 ]
 SAMPLE_APP_TOOLS = ["fo_app_info", "fo_app_status", "fo_sample_count", "fo_sample_echo", "fo_sample_fail", "fo_sample_move", "fo_sample_reset"]
 
@@ -1162,7 +1162,7 @@ def test_launch_options_lists_roles_recipes_and_sub_configs(tmp_path: Path) -> N
     launch = rpc(unconfigured, "tools/call", {"name": "fo_launch", "arguments": {}})
 
     assert options["subConfigs"] == [{"name": "Smoke", "parent": ""}, {"name": "Qa", "parent": "Smoke"}]
-    assert [role["role"] for role in options["roles"]] == ["server", "server_headless", "client", "client_headless", "mapper", "animation_viewer", "particle_viewer", "geometry_viewer"]
+    assert [role["role"] for role in options["roles"]] == ["server", "server_headless", "client", "client_headless", "mapper", "animation_viewer", "particle_viewer", "geometry_viewer", "baker"]
     assert tool_ok(unconfigured, "fo_launch_options") == {"configured": False, "roles": [], "recipes": []}
     assert "launch profile" in launch["error"]["message"]
 
@@ -1180,6 +1180,39 @@ def test_logs_read_a_bounded_tail_and_reject_paths(tmp_path: Path) -> None:
     assert window["truncatedBytes"] is True and window["text"].splitlines()[0].startswith("line ")
     assert missing["exists"] is False and missing["text"] == ""
     assert "file name" in escaped["error"]["message"]
+
+
+def test_report_summarizes_a_run_report_inside_the_root(tmp_path: Path) -> None:
+    lines = [
+        {"type": "report", "protocolVersion": "fonline-agent/1", "app": {"role": "Baker", "name": "ManagedScriptBaker"}, "startedAt": "t"},
+        {"type": "event", "seq": 1, "topic": "diagnostic", "uptimeMs": 1,
+         "data": {"severity": "error", "file": "A.cs", "line": 3, "column": 1, "code": "CS1002", "message": "; expected"}},
+        {"type": "event", "seq": 2, "topic": "app.log", "uptimeMs": 2, "data": {"level": "error", "message": "failed"}},
+        {"type": "event", "seq": 3, "topic": "baker.progress", "uptimeMs": 3, "data": {"stage": "bake"}},
+    ]
+    report = tmp_path / "Reports" / "run.jsonl"
+    report.parent.mkdir()
+    report.write_text("".join(json.dumps(line) + "\n" for line in lines) + '{"type": "res', encoding="utf-8")
+    (tmp_path / "other.json").write_text('{"type": "event"}\n', encoding="utf-8")
+    server = make_server(tmp_path, profile={"schemaVersion": 1, "devName": "G"})
+
+    running = tool_ok(server, "fo_report", {"path": "Reports/run.jsonl", "topics": ["app.log", "baker.progress"], "limit": 1})
+    report.write_text("".join(json.dumps(line) + "\n" for line in lines) + json.dumps(
+        {"type": "result", "success": False, "status": "failed", "diagnostics": {"errors": 1, "warnings": 0}}) + "\n", encoding="utf-8")
+    finished = tool_ok(server, "fo_report", {"path": str(report)})
+    missing = tool_ok(server, "fo_report", {"path": "Reports/absent.jsonl"})
+    foreign = rpc(server, "tools/call", {"name": "fo_report", "arguments": {"path": "other.json"}})
+    escaped = rpc(server, "tools/call", {"name": "fo_report", "arguments": {"path": "../outside.jsonl"}})
+
+    assert running["app"]["name"] == "ManagedScriptBaker" and running["complete"] is False
+    assert running["malformedLines"] == 1 and running["eventsOmitted"] == 1
+    assert [event["topic"] for event in running["events"]] == ["baker.progress"]
+    assert running["topicCounts"] == {"diagnostic": 1, "app.log": 1, "baker.progress": 1}
+    assert finished["complete"] is True and finished["result"]["status"] == "failed"
+    assert finished["diagnostics"] == [lines[1]["data"]] and len(finished["events"]) == 3
+    assert missing == {"path": str((tmp_path / "Reports" / "absent.jsonl").resolve()), "exists": False}
+    assert "not an agent run report" in foreign["error"]["message"]
+    assert "project root" in escaped["error"]["message"]
 
 
 FAKE_GAME = textwrap.dedent(

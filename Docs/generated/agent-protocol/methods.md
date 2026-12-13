@@ -54,3 +54,6 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/method
 
 <a id="entry-agent-protocol-shape-event-d7f61b31c7"></a>
 - [`entry-agent-protocol-shape-event-d7f61b31c7`](../../en/reference/agent-protocol/methods.md#entry-agent-protocol-shape-event-d7f61b31c7)
+
+<a id="entry-agent-protocol-shape-run-report-f1e698f7f1"></a>
+- [`entry-agent-protocol-shape-run-report-f1e698f7f1`](../../en/reference/agent-protocol/methods.md#entry-agent-protocol-shape-run-report-f1e698f7f1)

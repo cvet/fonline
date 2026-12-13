@@ -1012,6 +1012,63 @@ Bakers = {}
     CHECK(fs::remove_dir_tree(temp_dir));
 }
 
+TEST_CASE("BakerMasterReportsProgressAndCancels")
+{
+    string temp_dir {MakeTempBakerSetupDir("progress_cancel")};
+    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Data/a.json").str(), string_view {"a"}));
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    auto config {ConfigFile(strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = false
+[ResourcePack]
+Name = First
+InputDirs = input
+Bakers = {}
+[ResourcePack]
+Name = Second
+InputDirs = input
+Bakers = {}
+)",
+        output_dir, RawCopyBaker::NAME, RawCopyBaker::NAME)
+            .str())};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    SECTION("StagesArriveInOrder")
+    {
+        MasterBaker baker {&settings};
+        vector<MasterBakerProgress> stages {};
+        baker.SetProgressCallback([&stages](const MasterBakerProgress& progress) { stages.emplace_back(progress); }, [] {});
+        REQUIRE(baker.BakeAll());
+        CHECK(baker.GetFailureMessage().empty());
+
+        REQUIRE(stages.size() >= 4);
+        CHECK(stages.front().Stage == "prepare");
+        CHECK(stages.front().PacksTotal == 2);
+        CHECK(stages[stages.size() - 2].Stage == "validate");
+        CHECK(stages.back().Stage == "finalize");
+        CHECK(stages.back().PacksDone == 2);
+        CHECK(std::ranges::any_of(stages, [](const MasterBakerProgress& progress) { return progress.Stage == "bake"; }));
+    }
+
+    SECTION("CancelStopsAtTheNextBoundary")
+    {
+        MasterBaker baker {&settings};
+        baker.SetProgressCallback(
+            [&baker](const MasterBakerProgress& progress) {
+                if (progress.Stage == "bake") {
+                    baker.RequestCancel();
+                }
+            },
+            {});
+        CHECK_FALSE(baker.BakeAll());
+        CHECK(baker.GetFailureMessage().find("Baking cancelled on request") != string::npos);
+        CHECK_FALSE(fs::exists(strex(output_dir).combine_path("Resources.build-hash").str()));
+    }
+}
+
 #if FO_ANGELSCRIPT_SCRIPTING
 TEST_CASE("BakerMasterAngelScriptMultiplePacks")
 {

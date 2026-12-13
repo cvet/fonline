@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-agent-protocol-security","locale":"ru","source_path":"Docs/en/reference/agent-protocol/security.md","source_sha256":"a16cf773817ef078ce7107d34ebb347a9217b6f8dc9da4a4d16a0d70272a35ee"} -->
+<!-- docs-translation: {"document_id":"generated-agent-protocol-security","locale":"ru","source_path":"Docs/en/reference/agent-protocol/security.md","source_sha256":"89e1ce35071360537cd6954d98e798f066e230f398ba5f0e4a80444e94d41837"} -->
 
 # Граница безопасности Agent Protocol
 
@@ -17,7 +17,7 @@ generated: true
 
 | Стабильный ID | Правило | Требование | Обоснование | Источник |
 | --- | --- | --- | --- | --- |
-| <a id="entry-agent-protocol-security-build-opt-in-2c1356ccec"></a><code>agent-protocol.security.build-opt-in</code> | Включение в сборку по ролям | Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client. | Поверхность, которая не скомпилирована, нельзя включить конфигурацией. | [Source/Common/AgentHost.h](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.h) |
+| <a id="entry-agent-protocol-security-build-opt-in-2c1356ccec"></a><code>agent-protocol.security.build-opt-in</code> | Включение в сборку по ролям | Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client. Каждый бинарник, который линкует host, несёт маркер сборки FONLINE-AGENT-INTERFACE roles=&lt;Role&gt;=&lt;mask&gt;+...; с настроенными ролями, который BuildTools/agent_release_guard.py проверяет в конфигурациях и упакованных бинарниках. | Поверхность, которая не скомпилирована, нельзя включить конфигурацией, а релизное задание доказывает, что именно оно скомпилировало. | [Source/Common/AgentHost.h](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.h), [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp), [BuildTools/agent_release_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_release_guard.py) |
 | <a id="entry-agent-protocol-security-disabled-by-default-2bee8e0ea1"></a><code>agent-protocol.security.disabled-by-default</code> | Выключен по умолчанию | Скомпилированный host запускается, только если Agent.Enabled равен true. | Включение канала — явное решение того, кто настраивает экземпляр. | [Source/Common/Settings.inc](https://github.com/cvet/fonline/blob/master/Source/Common/Settings.inc) |
 | <a id="entry-agent-protocol-security-loopback-981296cfe0"></a><code>agent-protocol.security.loopback</code> | Loopback без tokens | Без Agent.Tokens host привязывается только к loopback-адресу и выдаёт каждому клиенту всё runtime-ограничение; адрес вне loopback требует tokens. | Неаутентифицированный канал никогда не покидает машину. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-security-tokens-52b5a59518"></a><code>agent-protocol.security.tokens</code> | Tokens с метками | Записи Agent.Tokens имеют вид label:scopes:secret; секрет берётся из $TARGET_ENV или $TARGET_FILE, каждый token сравнивается за постоянное время, а записи аудита называют только метку. | Секреты не попадают в конфигурации, журналы, endpoint files и записи аудита. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-mcp.html
 ---
 
 # Подключение ИИ-клиентов через MCP gateway агентов
-<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"07e1c5215480b852c052283543e57b8a21e6130d1e22e71e2599b0308c5ee86c"} -->
+<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"a760edd6c445bd43c70376a603b9bd56384243bf4610f80d56d5cc14dc6e37d6"} -->
 `BuildTools/agent_mcp` — gateway движка для Model Context Protocol. Он общается
 с ИИ-клиентом по MCP через stdio, а с hosts работающих приложений — по
 [Agent Protocol](../agent-protocol.md) через TCP. Он превращает каждый tool
@@ -157,7 +157,7 @@ tools, которые профиль или проект скрывает из �
 | `operations` | `call`, `operation`, `wait_operation`, `cancel_operation` |
 | `events` | `events` с явным `afterSeq`; `next_events` с курсором endpoint, `reset` и `seekLatest` |
 | `resources` | `resources`, `read_resource` |
-| `launch` | `launch_options`, `launch`, `processes`, `stop_process`, `logs` |
+| `launch` | `launch_options`, `launch`, `processes`, `stop_process`, `logs`, `report` |
 
 - `wait_operation` ждёт до `timeoutMs` и сообщает `timedOut`.
 - `next_events` ждёт через long polling с `waitMs`, сообщает `historyReset`, если
@@ -166,6 +166,10 @@ tools, которые профиль или проект скрывает из �
 - `wait_ready` опрашивает, пока проверка готовности не пройдёт для каждого
   запрошенного endpoint, запущенный процесс не завершится или не истечёт
   `timeoutMs`; каждый endpoint сообщает свои невыполненные условия в `missing`.
+- `report {path}` читает отчёт о запуске, который пакетное приложение записало в
+  `Agent.ReportFile` внутри корня проекта: идентичность приложения, `complete` (записана
+  ли строка `result`), `result`, `diagnostics`, число событий по темам и `limit` новейших
+  событий (по умолчанию 200), при необходимости только из `topics`.
 - MCP `resources/list` также перечисляет каждый resource приложения как
   `fonline-agent://<endpointId>/<uri>`, доступный для чтения через `resources/read`.
 
@@ -208,7 +212,7 @@ tools, которые профиль или проект скрывает из �
 |---|---|
 | `devName` | `FO_DEV_NAME` проекта; `target` роли превращается в бинарник `<devName>_<target>` |
 | `config`, `defaultSubConfigs` | Файл для `-ApplyConfig` и sub-configs, применяемые до `subConfigs` вызова |
-| `roles` | `binary` или `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, фиксированные `settings`. Если ключ не задан, используются стандартные роли `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer` и `geometry_viewer`; серверные роли ожидают собственный host и встроенных клиентов |
+| `roles` | `binary` или `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, фиксированные `settings`. Если ключ не задан, используются стандартные роли `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer`, `geometry_viewer` и `baker`; серверные роли ожидают собственный host и встроенных клиентов |
 | `binarySearchDirs`, `binaryEnvTemplate` | Где ищется самый новый подходящий бинарник и необязательная переменная, явно указывающая его |
 | `nonInteractive` | Устанавливает `Common.NonInteractive` и `Common.FatalOnReportedError`; по умолчанию `true` |
 

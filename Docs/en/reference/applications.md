@@ -140,7 +140,10 @@ Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started wit
   before drawing. Without that role they throw
   `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`)
   before creating their `ClientEngine` when `Agent.Enabled` is set.
-- `BakerApp.cpp`: no host; the `Baker` role entry is reserved.
+- `BakerApp.cpp`: a host with the `Baker` role when `Agent.Enabled` is set, with
+  `baker.status`, `baker.cancel` and `baker.progress` events; it and the script
+  compilers `ASCompilerApp.cpp` and `ManagedScriptBakerApp.cpp` write a run report to
+  `Agent.ReportFile`. See [batch applications](../how-to/project/agent-host.md#batch-applications).
 
 ## Which entry point should I inspect?
 

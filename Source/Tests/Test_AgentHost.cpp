@@ -6,6 +6,7 @@
 #include "catch_amalgamated.hpp"
 
 #include "AgentHost.h"
+#include "BatchAppAgent.h"
 
 #if FO_HAVE_AGENT_INTERFACE
 
@@ -1128,6 +1129,171 @@ TEST_CASE("AgentHostAppTools")
         CHECK(std::ranges::find(names, "app.quit") == names.end());
     }
 }
+
+static auto ReadAgentTestJsonLines(string_view path) -> vector<nlohmann::json>
+{
+    vector<nlohmann::json> lines {};
+
+    for (const string& line : strex(ReadAgentTestFile(path)).split('\n')) {
+        if (!line.empty()) {
+            lines.emplace_back(nlohmann::json::parse(line));
+        }
+    }
+
+    return lines;
+}
+
+TEST_CASE("AgentReport")
+{
+    SECTION("DiagnosticsUseTheMsBuildForm")
+    {
+        optional<string> csharp {ParseAgentDiagnostic("  Scripts/Foo.cs(12,5): error CS0103: The name 'x' does not exist [C:\\Proj\\Scripts.csproj]")};
+        REQUIRE(csharp.has_value());
+        nlohmann::json csharp_json {nlohmann::json::parse(*csharp)};
+        CHECK(csharp_json["severity"] == "error");
+        CHECK(csharp_json["file"] == "Scripts/Foo.cs");
+        CHECK(csharp_json["line"] == 12);
+        CHECK(csharp_json["column"] == 5);
+        CHECK(csharp_json["code"] == "CS0103");
+        CHECK(csharp_json["message"] == "The name 'x' does not exist");
+
+        optional<string> engine {ParseAgentDiagnostic("Scripts/Main.fos(7,0): error : Unknown type")};
+        REQUIRE(engine.has_value());
+        nlohmann::json engine_json {nlohmann::json::parse(*engine)};
+        CHECK(engine_json["code"] == "");
+        CHECK(engine_json["line"] == 7);
+        CHECK(engine_json["message"] == "Unknown type");
+
+        optional<string> warning {ParseAgentDiagnostic("[Baker] Data/a.cs(3): warning W1: careful")};
+        REQUIRE(warning.has_value());
+        nlohmann::json warning_json {nlohmann::json::parse(*warning)};
+        CHECK(warning_json["severity"] == "warning");
+        CHECK(warning_json["file"] == "Data/a.cs");
+        CHECK(warning_json["column"] == 0);
+
+        CHECK_FALSE(ParseAgentDiagnostic("Baking complete!").has_value());
+        CHECK_FALSE(ParseAgentDiagnostic("Bake order (pack): started").has_value());
+        CHECK_FALSE(ParseAgentDiagnostic("a.cs(x,1): error : bad position").has_value());
+        CHECK_FALSE(ParseAgentDiagnostic("a.cs(1,1): note : not a severity").has_value());
+    }
+
+    SECTION("LinesEndWithOneResult")
+    {
+        string dir {MakeAgentTestDir("report")};
+        string path {strex(dir).combine_path("nested/run.jsonl").str()};
+
+        {
+            AgentReport report {path, "Baker", "ASCompiler", "1.2.3"};
+            CHECK(report.GetPath() == path);
+            report.PushEvent("diagnostic", R"({"severity":"error","file":"a.fos","line":1,"column":0,"code":"","message":"bad"})");
+            report.PushEvent("diagnostic", R"({"severity":"warning","file":"a.fos","line":2,"column":0,"code":"","message":"odd"})");
+            report.PushEvent("app.log", R"({"level":"error","category":"error","message":"m","hasStackTrace":false})");
+            CHECK_FALSE(report.IsFinished());
+            report.Finish(false, "failed", R"({"failure":"bad"})");
+            CHECK(report.IsFinished());
+            report.PushEvent("app.log", R"({"level":"error"})");
+            report.Finish(true, "succeeded", {});
+        }
+
+        vector<nlohmann::json> lines {ReadAgentTestJsonLines(path)};
+        REQUIRE(lines.size() == 5);
+        CHECK(lines[0]["type"] == "report");
+        CHECK(lines[0]["protocolVersion"] == string {AgentHost::PROTOCOL_VERSION});
+        CHECK(lines[0]["app"]["role"] == "Baker");
+        CHECK(lines[0]["app"]["name"] == "ASCompiler");
+        CHECK(lines[0]["app"]["projectVersion"] == "1.2.3");
+        CHECK(lines[1]["type"] == "event");
+        CHECK(lines[1]["seq"] == 1);
+        CHECK(lines[1]["topic"] == "diagnostic");
+        CHECK(lines[3]["seq"] == 3);
+        CHECK(lines[4]["type"] == "result");
+        CHECK(lines[4]["success"] == false);
+        CHECK(lines[4]["status"] == "failed");
+        CHECK(lines[4]["events"] == 3);
+        CHECK(lines[4]["diagnostics"]["errors"] == 1);
+        CHECK(lines[4]["diagnostics"]["warnings"] == 1);
+        CHECK(lines[4]["summary"]["failure"] == "bad");
+
+        CHECK(fs::remove_dir_tree(dir));
+    }
+}
+
+#if FO_HAVE_AGENT_BAKER
+TEST_CASE("BatchAppAgent")
+{
+    string dir {MakeAgentTestDir("batch")};
+    string report_path {strex(dir).combine_path("baker.jsonl").str()};
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.SetSettingValue(SettingNames::Agent_Enabled, "True");
+    settings.SetSettingValue(SettingNames::Agent_Port, "0");
+    settings.SetSettingValue(SettingNames::Agent_ReportFile, report_path);
+    settings.SetSettingValue(SettingNames::Baking_BakeOutput, strex(dir).combine_path("output").str());
+
+    MasterBaker baker {&settings};
+    BatchAppAgent agent {&settings, "Baker", true};
+    agent.AttachBaker(&baker);
+    REQUIRE(agent.GetHostPort() != 0);
+
+    logging::write("Scripts/Broken.cs(4,2): error CS1002: ; expected");
+    logging::write("Scripts/Broken.cs(4,2): error CS1002: ; expected");
+
+    {
+        AgentTestClient client {agent.GetHostPort()};
+        GetAgentTestResult(client.Initialize());
+
+        vector<string> names {ListToolNames(GetAgentTestResult(client.Call("tools/list", nlohmann::json::object())))};
+        CHECK(std::ranges::find(names, "baker.status") != names.end());
+        CHECK(std::ranges::find(names, "baker.cancel") != names.end());
+        CHECK(std::ranges::find(names, "app.quit") == names.end());
+
+        nlohmann::json status {GetAgentTestResult(client.Call("tools/call", {{"name", "baker.status"}}))["result"]};
+        CHECK(status["state"] == "running");
+        CHECK(status["reportFile"] == report_path);
+
+        nlohmann::json dry {GetAgentTestResult(client.Call("tools/call", {{"name", "baker.cancel"}, {"dryRun", true}}))["result"]};
+        CHECK(dry["cancelRequested"] == false);
+
+        nlohmann::json cancel {GetAgentTestResult(client.Call("tools/call", {{"name", "baker.cancel"}}))};
+        CHECK(cancel["status"] == "completed");
+        CHECK(cancel["result"]["cancelRequested"] == true);
+    }
+
+    // The cancel lands at the first stage boundary, before any pack bakes
+    CHECK_FALSE(baker.BakeAll());
+    CHECK(baker.GetFailureMessage().find("cancelled") != string::npos);
+    agent.Finish(false, baker.GetFailureMessage());
+
+    vector<nlohmann::json> lines {ReadAgentTestJsonLines(report_path)};
+    REQUIRE(lines.size() >= 3);
+    CHECK(lines.front()["app"]["name"] == "Baker");
+
+    int32_t diagnostics {};
+    bool finished_event {};
+
+    for (const nlohmann::json& line : lines) {
+        if (line["type"] == "event" && line["topic"] == "diagnostic") {
+            diagnostics++;
+            CHECK(line["data"]["code"] == "CS1002");
+        }
+
+        if (line["type"] == "event" && line["topic"] == "baker.finished") {
+            finished_event = true;
+            CHECK(line["data"]["status"] == "cancelled");
+        }
+    }
+
+    CHECK(diagnostics == 1);
+    CHECK(finished_event);
+    CHECK(lines.back()["type"] == "result");
+    CHECK(lines.back()["status"] == "cancelled");
+    CHECK(lines.back()["diagnostics"]["errors"] == 1);
+    CHECK(lines.back()["summary"]["bakingReport"].is_string());
+
+    CHECK(fs::remove_dir_tree(dir));
+}
+#endif
 
 FO_END_NAMESPACE
 

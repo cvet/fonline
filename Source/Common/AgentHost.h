@@ -141,6 +141,12 @@ class AgentHost;
 // and settings must outlive the host
 void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, AgentScope quit_scope, function<void()> quit);
 
+// app.log event data of a log line the host forwards (warnings, errors and failure markers); empty for other lines
+auto MakeAgentLogEvent(logging::type type, string_view message, bool has_stack_trace) -> optional<string>;
+// Compiler and baker diagnostic in the MSBuild form "file(line[,column]): error|warning [code]: text" as JSON
+// {severity, file, line, column, code, message}; empty for any other line
+auto ParseAgentDiagnostic(string_view message) -> optional<string>;
+
 // Descriptor objects of script registrations: tools accept title, description, group, inputSchema, scope, readOnly,
 // destructive, idempotent and supportsDryRun; resources accept name, description and scope. Unknown keys throw
 auto ParseAgentToolDesc(string_view name, string_view descriptor_json, AgentExecution execution) -> AgentToolDesc;
@@ -324,6 +330,41 @@ private:
     string _readyDetail FO_TSA_GUARDED_BY(_locker) {};
     string _lastError FO_TSA_GUARDED_BY(_locker) {};
     mutex _auditLocker {};
+};
+
+// Run report of a batch application in JSON lines: a report header, events shaped like host events and one final
+// result. Each line is flushed when written, so a report without a result line belongs to a process that died
+class AgentReport final
+{
+public:
+    // Truncates path, creating its directories, and writes the header; throws AgentInterfaceException on failure
+    AgentReport(string_view path, string_view app_role, string_view app_name, string_view project_version);
+    AgentReport(const AgentReport&) = delete;
+    AgentReport(AgentReport&&) noexcept = delete;
+    auto operator=(const AgentReport&) = delete;
+    auto operator=(AgentReport&&) noexcept = delete;
+    ~AgentReport() = default;
+
+    [[nodiscard]] auto GetPath() const noexcept -> const string& { return _path; }
+    [[nodiscard]] auto IsFinished() const -> bool;
+
+    // Thread-safe; events after the result are dropped, and diagnostic events are counted by severity
+    void PushEvent(string_view topic, string_view data_json);
+    // Writes the result line once; summary_json is any JSON object or empty
+    void Finish(bool success, string_view status, string_view summary_json);
+
+private:
+    void WriteResultLocked(bool success, string_view status, string_view summary_json) FO_TSA_REQUIRES(_locker);
+    void WriteLineLocked(string_view line) FO_TSA_REQUIRES(_locker);
+
+    const string _path;
+    const nanotime _startTime;
+    mutable mutex _locker {};
+    uint64_t _nextSeq FO_TSA_GUARDED_BY(_locker) {};
+    int32_t _errors FO_TSA_GUARDED_BY(_locker) {};
+    int32_t _warnings FO_TSA_GUARDED_BY(_locker) {};
+    bool _finished FO_TSA_GUARDED_BY(_locker) {};
+    bool _writeFailed FO_TSA_GUARDED_BY(_locker) {};
 };
 
 FO_END_NAMESPACE

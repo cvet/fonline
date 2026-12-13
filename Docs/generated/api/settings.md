@@ -337,6 +337,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-agent-portstride-7c6cbfa891"></a>
 - [`symbol-setting-common-agent-portstride-7c6cbfa891`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-portstride-7c6cbfa891)
 
+<a id="symbol-setting-common-agent-reportfile-11ab16a96f"></a>
+- [`symbol-setting-common-agent-reportfile-11ab16a96f`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-reportfile-11ab16a96f)
+
 <a id="symbol-setting-common-agent-scopes-163d572bd7"></a>
 - [`symbol-setting-common-agent-scopes-163d572bd7`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-scopes-163d572bd7)
 

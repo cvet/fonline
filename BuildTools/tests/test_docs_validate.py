@@ -917,7 +917,11 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    return parser\n",
             encoding="utf-8",
         )
-        for agent_tool in ("BuildTools/agent_client.py", "BuildTools/agent_mcp/cli.py"):
+        for agent_tool in (
+            "BuildTools/agent_client.py",
+            "BuildTools/agent_mcp/cli.py",
+            "BuildTools/agent_release_guard.py",
+        ):
             agent_tool_path = root / agent_tool
             agent_tool_path.parent.mkdir(parents=True, exist_ok=True)
             agent_tool_path.write_text(
@@ -949,6 +953,10 @@ class DocumentationValidatorTests(unittest.TestCase):
                     {
                         "source": "BuildTools/agent_mcp/cli.py",
                         "reason": "Dedicated agent MCP gateway.",
+                    },
+                    {
+                        "source": "BuildTools/agent_release_guard.py",
+                        "reason": "Agent protocol source copied for anchors.",
                     },
                 ],
             },

@@ -431,6 +431,8 @@ AppendList(FO_BAKER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/AngelScriptBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/Baker.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Baker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/BatchAppAgent.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/BatchAppAgent.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ResourceUsage.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ResourceUsage.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingContext.h"

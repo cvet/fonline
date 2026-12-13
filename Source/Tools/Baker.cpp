@@ -34,6 +34,8 @@
 
 FO_BEGIN_NAMESPACE
 
+static constexpr std::chrono::milliseconds BAKE_POLL_INTERVAL {100};
+
 namespace BakerStub
 {
     class Item
@@ -174,6 +176,33 @@ MasterBaker::MasterBaker(ptr<BakingSettings> settings) noexcept :
 {
 }
 
+void MasterBaker::SetProgressCallback(MasterBakerProgressCallback progress, function<void()> poll)
+{
+    _progressCallback = std::move(progress);
+    _pollCallback = std::move(poll);
+}
+
+void MasterBaker::RequestCancel() noexcept
+{
+    _cancelRequested.store(true, std::memory_order_release);
+}
+
+void MasterBaker::ReportProgress(string_view stage, int32_t order, size_t packs_done, size_t packs_total)
+{
+    VerifyNotCancelled();
+
+    if (_progressCallback) {
+        _progressCallback(MasterBakerProgress {.Stage = string {stage}, .Order = order, .PacksDone = packs_done, .PacksTotal = packs_total});
+    }
+}
+
+void MasterBaker::VerifyNotCancelled() const
+{
+    if (_cancelRequested.load(std::memory_order_acquire)) {
+        throw ResourceBakingException("Baking cancelled on request");
+    }
+}
+
 auto MasterBaker::BakeAll() noexcept -> bool
 {
     FO_TRACE_ZONE(Baking);
@@ -186,6 +215,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
     fs::exclusive_file_lock diagnostics_lock;
 #endif
     _report.reset();
+    _failureMessage.clear();
 
     try {
         FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot lock an empty output path");
@@ -228,6 +258,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
     catch (const std::exception& ex) {
         logging::write("Baking error: {}", ex.what());
         failure_message = ex.what();
+        _failureMessage = failure_message;
     }
     catch (...) {
         FO_UNKNOWN_EXCEPTION();
@@ -258,6 +289,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
             }
             catch (const std::exception& ex) {
                 logging::write("Baking report error: {}", ex.what());
+                _failureMessage = ex.what();
                 success = false;
             }
         }
@@ -409,8 +441,12 @@ void MasterBaker::BakeAllInternal()
     time_meter backing_time {};
 
     logging::write("Start baking");
+    VerifyNotCancelled();
 
     FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because BakeOutput is empty", _settings->GetResourcePacks().size());
+
+    size_t packs_total {_settings->GetResourcePacks().size()};
+    ReportProgress("prepare", 0, 0, packs_total);
 
     _resourceUsage = safe_alloc::make_shared<ResourceUsage>();
 
@@ -433,9 +469,12 @@ void MasterBaker::BakeAllInternal()
     auto pack_bake_contexts {PreparePackContexts(input_dirs, baking_output, force_baking)};
     VerifyExcludedContentPatterns(pack_bake_contexts);
     RunPackBakers(pack_bake_contexts, baking_output, force_baking);
+
+    ReportProgress("validate", 0, packs_total, packs_total);
     VerifyExcludedContentClosure(pack_bake_contexts);
     ValidateImageEffects(pack_bake_contexts, baking_output);
 
+    ReportProgress("finalize", 0, packs_total, packs_total);
     string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
     ExpectedOutputs expected {CollectExpectedOutputs(pack_bake_contexts)};
     ReconcileStaleCasedOutputDirs(expected);
@@ -843,6 +882,9 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
     int32_t bake_order {-10};
 
     while (true) {
+        size_t packs_done {numeric_cast<size_t>(std::ranges::count_if(pack_bake_contexts, [](auto&& context) { return context->Done; }))};
+        ReportProgress("bake", bake_order, packs_done, pack_bake_contexts.size());
+
         vector<std::future<void>> res_bakings {};
         string first_bake_error {};
         size_t errors {0};
@@ -858,6 +900,15 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
                 }
 #endif
                 res_bakings.emplace_back(run_async(pack_async_mode, strex("BakePack-{}-order{}", bake_context->PackName, bake_order), [bake_context, bake_order]() FO_DEFERRED { BakePackOrder(bake_context, bake_order); }));
+            }
+        }
+
+        // The owner keeps serving its agent calls while asynchronous packs bake; deferred ones run on get
+        if (_pollCallback) {
+            for (auto& res_baking : res_bakings) {
+                while (res_baking.wait_for(BAKE_POLL_INTERVAL) == std::future_status::timeout) {
+                    _pollCallback();
+                }
             }
         }
 

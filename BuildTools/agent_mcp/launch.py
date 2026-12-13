@@ -56,6 +56,7 @@ STANDARD_ROLES: dict[str, dict[str, Any]] = {
     "animation_viewer": {"target": "AnimationViewer", "endpoints": "app"},
     "particle_viewer": {"target": "ParticleViewer", "endpoints": "app"},
     "geometry_viewer": {"target": "GeometryViewer", "endpoints": "app"},
+    "baker": {"target": "Baker", "endpoints": "app"},
 }
 
 

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"696855e7fcf43360591e44aedc11c69d7771c2eb216f45865f36d40be8ee917e"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"2c2ce688819ecef1eeef431416b410bccc968bb13458c7c9334e9a8831dac4e0"} -->
 
 # Команды вспомогательных CLI
 
@@ -1004,6 +1004,99 @@ project:
                         Directory for per-launch Agent.EndpointDir folders; default is a temporary one.
   --keep-processes-on-exit
                         Leave launched processes running after the gateway exits; their trees must then be stopped manually.
+```
+
+<a id="entry-helper-cli-agent-release-guard-17473ceb7c"></a>
+## Защита релиза интерфейса агентов
+
+Отвергает конфигурацию, чей FO_AGENT_INTERFACE_ROLES превышает разрешённые роли, и упакованные бинарники, чей маркер сборки агентов отличается от ожидаемых ролей, включая любой agent host в поставляемом клиенте.
+
+- Стабильный ID: `helper-cli.agent-release-guard`
+- Программа: `agent_release_guard.py`
+- Владелец: `build-release`
+- Аудитория: `release-operator`, `ci-maintainer`
+- Владелец вызова: релизные задания и задания упаковки встраивающего проекта до сборки и после упаковки
+- Исходный парсер: [BuildTools/agent_release_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_release_guard.py)
+
+### Аргументы верхнего уровня
+
+На этом уровне аргументов нет.
+
+### Точный вывод `--help` верхнего уровня
+
+```text
+usage: agent_release_guard.py [-h] {config,binaries} ...
+
+Release guard of the agent interface: which roles a configuration or a set of binaries carries.
+
+positional arguments:
+  {config,binaries}
+    config           check FO_AGENT_INTERFACE_ROLES of a CMake cache against the allowed roles
+    binaries         compare the agent build marker of binaries with the expected roles
+
+options:
+  -h, --help         show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-release-guard-command-config-4f49a96758"></a>
+### `config`
+
+проверить FO_AGENT_INTERFACE_ROLES в кэше CMake по разрешённым ролям
+
+Stable ID: `helper-cli.agent-release-guard.command.config`
+
+```text
+usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-cmake-cache-93ab934e93"></a><code>helper-cli.agent-release-guard.command.config.argument.cmake_cache</code> | <code>--cmake-cache</code> | <code>option</code> | да | <code>1</code> | - | - | CMakeCache.txt настроенной сборки |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-allow-3aced55719"></a><code>helper-cli.agent-release-guard.command.config.argument.allow</code> | <code>--allow</code> | <code>option</code> | да | <code>1</code> | - | - | Записи Role[:scopes], которые может нести релиз, или none |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-json-3f403cdfaa"></a><code>helper-cli.agent-release-guard.command.config.argument.json</code> | <code>--json</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | вывести результат в формате JSON |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --cmake-cache CMAKE_CACHE
+                        CMakeCache.txt of the configured build
+  --allow ALLOW         Role[:scopes] entries a release may carry, or none
+  --json                print the result as JSON
+```
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-5a99fa675c"></a>
+### `binaries`
+
+сравнить маркер сборки агентов в бинарниках с ожидаемыми ролями
+
+Stable ID: `helper-cli.agent-release-guard.command.binaries`
+
+```text
+usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-paths-31de2e873d"></a><code>helper-cli.agent-release-guard.command.binaries.argument.paths</code> | <code>paths</code> | <code>positional</code> | да | <code>+</code> | - | - | бинарники или каталоги, в которых ищутся исполняемые файлы и библиотеки |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-expect-f289ecfaaa"></a><code>helper-cli.agent-release-guard.command.binaries.argument.expect</code> | <code>--expect</code> | <code>option</code> | да | <code>1</code> | - | - | Записи Role[:scopes], которые каждый бинарник с host несёт в точности, или none |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-json-4727ce7b6f"></a><code>helper-cli.agent-release-guard.command.binaries.argument.json</code> | <code>--json</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | вывести результат в формате JSON |
+
+#### Точный вывод `--help`
+
+```text
+usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]
+
+positional arguments:
+  paths            binaries or directories scanned for executables and libraries
+
+options:
+  -h, --help       show this help message and exit
+  --expect EXPECT  Role[:scopes] entries every host binary carries exactly, or none
+  --json           print the result as JSON
 ```
 
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>

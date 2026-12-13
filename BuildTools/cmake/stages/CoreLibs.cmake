@@ -54,6 +54,9 @@ if(FO_BUILD_COMMON_LIB)
         AddCoreStaticLibrary(AgentLib FO_AGENT_SOURCE
             APPEND_TO_GROUP FO_CORE_LIBS_GROUP
             LINK_LIBS CommonLib)
+
+        # Only the agent host carries the marker, so a change of roles rebuilds one source file
+        TargetCompileDefinitions(AgentLib PRIVATE "FO_AGENT_BUILD_ROLES=\"${FO_AGENT_BUILD_ROLES}\"")
     endif()
 endif()
 

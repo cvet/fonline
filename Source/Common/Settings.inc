@@ -365,6 +365,7 @@ SETTING(int32_t, Agent, OperateCallsPerMinute, 30); // Operate tool calls each t
 SETTING(int32_t, Agent, MaxConnections, 4); // Simultaneous agent connections the host serves
 SETTING(int32_t, Agent, MaxQueuedOperations, 64); // Tool calls waiting for the main loop or the worker before new ones are rejected
 SETTING(int32_t, Agent, MaxEvents, 2048); // Events the host retains for events/read cursors
+SETTING(string, Agent, ReportFile); // Batch applications (Baker, script compilers) write their JSON lines run report here; empty writes none
 SETTING_GROUP_END(Agent);
 
 ///@ ExportSettings Client

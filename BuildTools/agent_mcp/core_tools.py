@@ -9,6 +9,7 @@ from agent_client import read_endpoint_file, EndpointFileError
 from agent_mcp.app_tools import FAILED_STATUSES, resource_uri
 from agent_mcp.context import ToolContext
 from agent_mcp.registry import InvalidArguments, ToolRegistry, ToolResult, object_schema
+from agent_mcp.reports import MAX_EVENT_LIMIT, ReportError, read_run_report
 from agent_mcp.schemas import call_properties, endpoint_property, event_properties, readiness_properties
 from agent_mcp.session import MAX_POLL_INTERVAL_MS, MAX_WAIT_MS
 
@@ -93,6 +94,11 @@ def register_core_tools(registry: ToolRegistry) -> None:
         {"processId": {"type": "integer", "minimum": 1}, "logName": {"type": "string", "minLength": 1},
          "lines": {"type": "integer", "minimum": 1, "maximum": 2000}, "maxBytes": {"type": "integer", "minimum": 1024, "maximum": 1048576}},
         annotations=READ_ONLY)
+    add("launch", "report", tool_report,
+        "Read the run report a batch application wrote to Agent.ReportFile inside the project root: identity, result, diagnostics and newest events.",
+        {"path": {"type": "string", "minLength": 1}, "topics": {"type": "array", "items": {"type": "string", "minLength": 1}},
+         "limit": {"type": "integer", "minimum": 0, "maximum": MAX_EVENT_LIMIT, "description": "Newest events and first diagnostics to return; default 200."}},
+        ["path"], annotations=READ_ONLY)
 
 
 # Gateway
@@ -308,3 +314,12 @@ def tool_stop_process(context: ToolContext, arguments: dict[str, Any]) -> dict[s
 
 def tool_logs(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
     return context.orchestrator.log_tail(arguments)
+
+
+def tool_report(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
+    path = context.orchestrator.resolve_inside_root(arguments.get("path"), "path")
+
+    try:
+        return read_run_report(path, arguments.get("topics"), int(arguments.get("limit", 200)))
+    except ReportError as error:
+        raise InvalidArguments(str(error)) from error

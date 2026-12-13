@@ -615,6 +615,53 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
+<a id="entry-helper-cli-agent-release-guard-17473ceb7c"></a>
+- [`entry-helper-cli-agent-release-guard-17473ceb7c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-17473ceb7c)
+
+## Agent interface release guard
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+### Top-level arguments
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+### Exact top-level `--help` output
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-release-guard-command-config-4f49a96758"></a>
+- [`entry-helper-cli-agent-release-guard-command-config-4f49a96758`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-config-4f49a96758)
+
+### `config`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-release-guard-command-config-argument-cmake-cache-93ab934e93"></a>
+- [`entry-helper-cli-agent-release-guard-command-config-argument-cmake-cache-93ab934e93`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-config-argument-cmake-cache-93ab934e93)
+
+<a id="entry-helper-cli-agent-release-guard-command-config-argument-allow-3aced55719"></a>
+- [`entry-helper-cli-agent-release-guard-command-config-argument-allow-3aced55719`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-config-argument-allow-3aced55719)
+
+<a id="entry-helper-cli-agent-release-guard-command-config-argument-json-3f403cdfaa"></a>
+- [`entry-helper-cli-agent-release-guard-command-config-argument-json-3f403cdfaa`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-config-argument-json-3f403cdfaa)
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-5a99fa675c"></a>
+- [`entry-helper-cli-agent-release-guard-command-binaries-5a99fa675c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-binaries-5a99fa675c)
+
+### `binaries`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-argument-paths-31de2e873d"></a>
+- [`entry-helper-cli-agent-release-guard-command-binaries-argument-paths-31de2e873d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-binaries-argument-paths-31de2e873d)
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-argument-expect-f289ecfaaa"></a>
+- [`entry-helper-cli-agent-release-guard-command-binaries-argument-expect-f289ecfaaa`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-binaries-argument-expect-f289ecfaaa)
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-argument-json-4727ce7b6f"></a>
+- [`entry-helper-cli-agent-release-guard-command-binaries-argument-json-4727ce7b6f`](../../en/reference/helper-cli/commands.md#entry-helper-cli-agent-release-guard-command-binaries-argument-json-4727ce7b6f)
+
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>
 - [`entry-helper-cli-windows7-import-check-a0c7e4cb59`](../../en/reference/helper-cli/commands.md#entry-helper-cli-windows7-import-check-a0c7e4cb59)
 

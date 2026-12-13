@@ -761,6 +761,7 @@ foreach(agentRole CLIENT SERVER MAPPER VIEWERS BAKER)
 endforeach()
 
 SetValue(FO_HAVE_AGENT_INTERFACE 0)
+SetValue(FO_AGENT_BUILD_ROLES "")
 
 if(FO_AGENT_INTERFACE_ROLES AND (FO_WINDOWS OR FO_LINUX OR FO_MAC))
 	# Spaces separate entries as well as semicolons, so projects can pass the list through SetOptionValues
@@ -808,6 +809,13 @@ if(FO_AGENT_INTERFACE_ROLES AND (FO_WINDOWS OR FO_LINUX OR FO_MAC))
 		SetValue(FO_HAVE_AGENT_${agentRoleUpper} 1)
 		SetValue(FO_AGENT_${agentRoleUpper}_SCOPES ${agentScopeMask})
 		SetValue(FO_HAVE_AGENT_INTERFACE 1)
+
+		# Role=mask pairs of the build marker that BuildTools/agent_release_guard.py reads from binaries
+		if(FO_AGENT_BUILD_ROLES)
+			SetValue(FO_AGENT_BUILD_ROLES "${FO_AGENT_BUILD_ROLES}+${agentRoleName}=${agentScopeMask}")
+		else()
+			SetValue(FO_AGENT_BUILD_ROLES "${agentRoleName}=${agentScopeMask}")
+		endif()
 		StatusMessage("Agent interface: ${agentRoleName} with scope mask ${agentScopeMask}")
 	endforeach()
 

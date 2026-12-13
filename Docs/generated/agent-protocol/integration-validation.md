@@ -28,6 +28,9 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/integr
 <a id="entry-agent-protocol-integration-input-schemas-48f3bcfa36"></a>
 - [`entry-agent-protocol-integration-input-schemas-48f3bcfa36`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-input-schemas-48f3bcfa36)
 
+<a id="entry-agent-protocol-integration-batch-reports-295412a92a"></a>
+- [`entry-agent-protocol-integration-batch-reports-295412a92a`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-batch-reports-295412a92a)
+
 <a id="entry-agent-protocol-integration-gateway-c4c1b198c9"></a>
 - [`entry-agent-protocol-integration-gateway-c4c1b198c9`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-gateway-c4c1b198c9)
 

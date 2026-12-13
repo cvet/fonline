@@ -5,7 +5,7 @@ locale: ru
 document_id: applications-entry-points
 permalink: /Docs/ru/reference/applications.html
 ---
-<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"1a7acc1fff424c42ce036b048fb2f68ad2c1c7c0523a7d01b182b60e1eb3e468"} -->
+<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"587eb3f1c8a5f9f4bde59aedec97944cae31f4bf783face15b54b989ade0b2b3"} -->
 # Приложения и точки входа
 
 Этот документ сопоставляет точки входа приложений в `Source/Applications/` и их wiring в BuildTools.
@@ -90,7 +90,7 @@ Standalone animation и particle viewers также создают `ClientEngine
 - Встроенные клиенты `ServerApp.cpp` и `ServerHeadlessApp.cpp`: по host на клиента. Сервер задаёт `Agent.EmbeddedIndex`, начиная с единицы, до `ClientStartupSettingsHook`, а фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`.
 - `MapperApp.cpp`: host с ролью `Mapper`; вызовы main loop выполняются раз в кадр перед `OnLoop`.
 - `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp`: host с ролью `Viewers`, запускаемый через `ClientEngine::StartViewerAgentHost` после того, как viewer зарегистрировал `viewer.state` и `viewer.select`; вызовы main loop выполняются раз в кадр до отрисовки. Без этой роли они выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`) до создания своего `ClientEngine`, если установлен `Agent.Enabled`.
-- `BakerApp.cpp`: host нет; запись роли `Baker` зарезервирована.
+- `BakerApp.cpp`: host с ролью `Baker` при установленном `Agent.Enabled`, с `baker.status`, `baker.cancel` и событиями `baker.progress`; он и компиляторы скриптов `ASCompilerApp.cpp` и `ManagedScriptBakerApp.cpp` пишут отчёт о запуске в `Agent.ReportFile`. См. [пакетные приложения](../how-to/project/agent-host.md#пакетные-приложения).
 
 ## Какую точку входа проверять?
 

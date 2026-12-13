@@ -121,6 +121,17 @@
       "description": "Serve agent hosts to an MCP client over stdio with one generated tool per application tool, operation, event, resource, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped."
     },
     {
+      "id": "helper-cli.agent-release-guard",
+      "name": "Agent interface release guard",
+      "source": "BuildTools/agent_release_guard.py",
+      "factory": "create_parser",
+      "program": "agent_release_guard.py",
+      "owner": "build-release",
+      "audiences": ["release-operator", "ci-maintainer"],
+      "invocation_owner": "embedding-project release and package jobs before the build and after packaging",
+      "description": "Refuse a configuration whose FO_AGENT_INTERFACE_ROLES exceeds the allowed roles and packaged binaries whose agent build marker differs from the expected roles, including any agent host in a shipping client."
+    },
+    {
       "id": "helper-cli.windows7-import-check",
       "name": "Windows 7 import validation",
       "source": "BuildTools/check_windows7_imports.py",

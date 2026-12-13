@@ -150,6 +150,30 @@
           "source_sha256": "0e921291c461dc64b2e4f20eb9bdb7763e469b53a943bb7dc40693f03bae4574",
           "translation": "Несёт предупреждения и ошибки приложения из журнала движка вместе с их классификацией."
         },
+        "/event_topics/@id=agent-protocol.event.baker-finished/rationale": {
+          "source_sha256": "9a7fd9f67d3fd3109364ed490f93367bb0b6d1d8bd67bcdafaf16f58ece21aaf",
+          "translation": "Наблюдатели узнают итог до выхода процесса."
+        },
+        "/event_topics/@id=agent-protocol.event.baker-finished/requirement": {
+          "source_sha256": "b160d471c5a2bd4e59c0e419b71a0b2f6dd63e23198b84588bf1138156c3a763",
+          "translation": "Публикуется один раз по окончании пакетного запуска с success, status и summary из строки result отчёта о запуске."
+        },
+        "/event_topics/@id=agent-protocol.event.baker-progress/rationale": {
+          "source_sha256": "5e28612754e7f5fbba30d76c47abb47a5d28291f779d40ba1d2c14a9040c50a3",
+          "translation": "За долгим запеканием следят, не опрашивая его состояние."
+        },
+        "/event_topics/@id=agent-protocol.event.baker-progress/requirement": {
+          "source_sha256": "3ee2ae0fd60a7c0107a7f7e8d7d5efd89a0f830fd327ede2812c03df7a55d326",
+          "translation": "Публикуется Baker при каждой смене этапа и порядка запекания со stage, order, packsDone, packsTotal и elapsedMs."
+        },
+        "/event_topics/@id=agent-protocol.event.diagnostic/rationale": {
+          "source_sha256": "f843e307eb85da3a1fc9faa3ee895e8a3b0858cfd35cc00643290e15c3663c16",
+          "translation": "Агенты переходят к строке исходника с ошибкой, не разбирая вывод компилятора."
+        },
+        "/event_topics/@id=agent-protocol.event.diagnostic/requirement": {
+          "source_sha256": "a85421a03f14f6dfe569a0fb4aa1f91490af21aeba6f7b3f737c7db4c77cf7d3",
+          "translation": "Несёт каждую отдельную диагностику компилятора или запекателя вида file(line[,column]): error|warning [code]: text один раз, в виде severity, file, line, column, code и message."
+        },
         "/event_topics/@id=agent-protocol.event.operation-completed/rationale": {
           "source_sha256": "278de2638222f65aa93dcbc5749493f49e0946bf1e30a77a17145c4c83d89266",
           "translation": "Ожидающий клиент узнаёт результат из потока событий."
@@ -165,6 +189,18 @@
         "/event_topics/@id=agent-protocol.event.operation-progress/requirement": {
           "source_sha256": "5c1fd857a6b92ab5152726bcf4714610d46efddc378af73781585923e2170817",
           "translation": "Публикуется, когда выполняющаяся операция сообщает прогресс."
+        },
+        "/integration_rules/@id=agent-protocol.integration.batch-reports/name": {
+          "source_sha256": "44ff6607859fd10b9ee5ca813ac9e0192da71e63f9210255a3a8ef525bbbaf68",
+          "translation": "Пакетные приложения"
+        },
+        "/integration_rules/@id=agent-protocol.integration.batch-reports/rationale": {
+          "source_sha256": "7d4fd7630fabc487d6175c5de2db3a0e2bd2dc27b8b70900ba1000b5cda3710e",
+          "translation": "Пакетные запуски наблюдаются через те же формы, что и интерактивные приложения, а запрошенный отчёт никогда не пропадает молча."
+        },
+        "/integration_rules/@id=agent-protocol.integration.batch-reports/requirement": {
+          "source_sha256": "66f390111aaf182665bace663a33b19b08655419314850792fed3c33d586a8ec",
+          "translation": "Baker, ASCompiler и ManagedScriptBaker пишут отчёт о запуске, если задан Agent.ReportFile; Baker с Agent.Enabled также поднимает живой host, который исполняет вызовы главного цикла, пока пакеты запекаются; сборка без роли Baker отвергает обе настройки исключением AgentInterfaceException."
         },
         "/integration_rules/@id=agent-protocol.integration.embedded-clients/name": {
           "source_sha256": "db50eeb3e5b3e5165af1e412f9853140d9fa5c45baa097b618b9f86221bd14ae",
@@ -199,8 +235,8 @@
           "translation": "ИИ-клиенты используют протокол без проектных адаптеров."
         },
         "/integration_rules/@id=agent-protocol.integration.gateway/requirement": {
-          "source_sha256": "2c60e4369a66bfb76c1e3d320c07227f83beaf558c18d87b9f63cb00ef5febd9",
-          "translation": "BuildTools/agent_mcp предоставляет hosts MCP-клиентам: tools, сгенерированные из tools/list, tools операций, событий и resources, обнаружение endpoints и запуски, настроенные через параметры Agent."
+          "source_sha256": "384f214d69491be9268a983d4936f807d1d0d8c3684bd77378afbc64ad9bfde5",
+          "translation": "BuildTools/agent_mcp предоставляет hosts MCP-клиентам: tools, сгенерированные из tools/list, tools операций, событий и resources, обнаружение endpoints, запуски, настроенные через параметры Agent, и чтение отчётов о запуске внутри корня проекта."
         },
         "/integration_rules/@id=agent-protocol.integration.input-schemas/name": {
           "source_sha256": "5462e93f075ae4fb3d3bcf87eca3e6e20e0a39cbfbf352622ebdcd93d3a96cbe",
@@ -235,8 +271,8 @@
           "translation": "Общие инструменты работают ещё до того, как проект что-либо зарегистрирует."
         },
         "/integration_rules/@id=agent-protocol.integration.role-tools/requirement": {
-          "source_sha256": "ca365569f3a3f6aa672100d2c0dbbb55aca92387ab6198cfa56767f3ee021ffe",
-          "translation": "Каждый host предоставляет app.info, app.status и app.log; host каждого приложения добавляет app.settings, который маскирует секретные настройки, и app.quit, если его scope завершения укладывается в маску сборки, — деструктивный, с dryRun; host клиента, mapper и viewers добавляют frontend.capture, frontend.window и frontend.window_set; роли клиента и mapper добавляют client.state, а роль клиента — frontend.input; роль mapper добавляет mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete и mapper.save; роль viewers добавляет viewer.state и viewer.select; роль сервера добавляет server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
+          "source_sha256": "374d9592500d6eb038d592dc3c080d8edaaeacb96cb70fe3e891be9a771946bf",
+          "translation": "Каждый host предоставляет app.info, app.status и app.log; host каждого приложения добавляет app.settings, который маскирует секретные настройки, и app.quit, если его scope завершения укладывается в маску сборки, — деструктивный, с dryRun; host клиента, mapper и viewers добавляют frontend.capture, frontend.window и frontend.window_set; роли клиента и mapper добавляют client.state, а роль клиента — frontend.input; роль mapper добавляет mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete и mapper.save; роль viewers добавляет viewer.state и viewer.select; роль baker добавляет baker.status и baker.cancel, который останавливает запекание на ближайшей границе этапа и поддерживает dryRun; роль сервера добавляет server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
         },
         "/integration_rules/@id=agent-protocol.integration.script-api/name": {
           "source_sha256": "5d269b4aaba8fb6250343bf00496ca2197c2fadfc769b35c1bd129de81fed6b2",
@@ -403,12 +439,12 @@
           "translation": "Включение в сборку по ролям"
         },
         "/security_rules/@id=agent-protocol.security.build-opt-in/rationale": {
-          "source_sha256": "3588cf15d02ba0f11aed6d355395aa19c254d2eb8e649023ec8e057b152878bf",
-          "translation": "Поверхность, которая не скомпилирована, нельзя включить конфигурацией."
+          "source_sha256": "c81f818c3f3b10b0fc9d8c7f39aee4c1c4c5c359161e8a2a39ce5a6c5239c207",
+          "translation": "Поверхность, которая не скомпилирована, нельзя включить конфигурацией, а релизное задание доказывает, что именно оно скомпилировало."
         },
         "/security_rules/@id=agent-protocol.security.build-opt-in/requirement": {
-          "source_sha256": "d8a05b3afe4393eddd5b092c00015d8294359da5543918079cd1338f20b948a3",
-          "translation": "Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client."
+          "source_sha256": "9141abe8c178fb5df09563cca8e7646fae3f06bc7f6de0c7f866ad69a26fd83f",
+          "translation": "Host компилируется только в роли, перечисленные в FO_AGENT_INTERFACE_ROLES, каждая с ограничением указанными scopes; выпускаемые клиенты не включают Client. Каждый бинарник, который линкует host, несёт маркер сборки FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...; с настроенными ролями, который BuildTools/agent_release_guard.py проверяет в конфигурациях и упакованных бинарниках."
         },
         "/security_rules/@id=agent-protocol.security.call-policy/name": {
           "source_sha256": "94fbda35d6234580482c06953407350456db70cb883def1aedaaf3bdb246d106",
@@ -525,6 +561,14 @@
         "/shapes/@id=agent-protocol.shape.operation/requirement": {
           "source_sha256": "583af2d9b5ca85157efa582c5d8ed1ae6795b5c042124fce978ff2fd8ab76409",
           "translation": "Описывает один вызов: running добавляет progress, message и cancelRequested; failed и cancelled добавляют error; completed добавляет result."
+        },
+        "/shapes/@id=agent-protocol.shape.run-report/rationale": {
+          "source_sha256": "7445df0c39c24118514641a85507d23d25509f31c910b2a59a2198c700930fe9",
+          "translation": "Агенты читают итог и диагностику пакетного запуска, не разбирая его журнал."
+        },
+        "/shapes/@id=agent-protocol.shape.run-report/requirement": {
+          "source_sha256": "0391b25dcbbbd9a58a8912b5fc90324a53f0c18717b90848bf5e26c334b67581",
+          "translation": "Пакетные приложения роли Baker пишут его в Agent.ReportFile и сбрасывают на диск каждую строку; status равен succeeded, failed или cancelled, а отчёт без строки result принадлежит запуску, который ещё идёт, или процессу, завершившемуся аварийно."
         },
         "/shapes/@id=agent-protocol.shape.tool-descriptor/rationale": {
           "source_sha256": "7fa47878fd14586a11b31523e0d6be9e7d37326a2778690184e3aa18d405f90e",
@@ -7282,6 +7326,10 @@
           "source_sha256": "4f7cac090c0b27fd39d4e99b5dfccadd3223b7102f280d04b99a0462ed4a562a",
           "translation": "Меняет скорость движения существа в пределах диапазона uint16_t"
         },
+        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
+          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
+          "translation": "Снимает резерв назначения движения этого существа"
+        },
         "/symbols/@id=script.method.server.Critter.DetachAllCritters/description": {
           "source_sha256": "33b48e5c4ba65ca590bea5fd743acfab23f009284e1ef3b8a647990de1fd5145",
           "translation": "Отвязывает всех привязанных к существу существ и обновляет видимость"
@@ -7421,6 +7469,10 @@
         "/symbols/@id=script.method.server.Critter.RefreshVisibility/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
+          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
+          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
         },
         "/symbols/@id=script.method.server.Critter.SendItems/description": {
           "source_sha256": "df300c604ca97542f08b8709f4a9fc03c7783250a8c90affb13b38541fa51fed",
@@ -8613,6 +8665,10 @@
         "/symbols/@id=script.method.server.Map.IsHexesMovable/description": {
           "source_sha256": "c598dbd887792fe3ee2bd0b4579b087e78048c26ea59e55bdfb7f07a4d5217e2",
           "translation": "Проверяет, свободны ли для перемещения гекс и область заданного радиуса вокруг него"
+        },
+        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
+          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
+          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
         },
         "/symbols/@id=script.method.server.Map.IsOutsideArea/description": {
           "source_sha256": "f4921eec8d478d08784c2d2e5f09c0505877f063dc64a42d9d2267496422625e",
@@ -10270,6 +10326,10 @@
           "source_sha256": "edd8413e2bbf086b2408a0a7728dafc6668cb1e9f944fa6f370898d708a2e55c",
           "translation": "При фиксированном Agent.Port встроенный клиент N сервера слушает Port + N * PortStride"
         },
+        "/symbols/@id=setting.common.Agent.ReportFile/description": {
+          "source_sha256": "2a8186a36642aa1b57a93b768c71d2f973a7dac95530cfe727a8c3f23d43bc13",
+          "translation": "Пакетные приложения (Baker, компиляторы скриптов) пишут сюда отчёт о запуске в формате JSON lines; пустое значение ничего не пишет"
+        },
         "/symbols/@id=setting.common.Agent.Scopes/description": {
           "source_sha256": "6ebea8befa325df3d27c83ed41e6daa44d2ff41bae0cbbff949520d0bec8211a",
           "translation": "Ограничение scopes host во время выполнения, которое только сужает scopes, скомпилированные сборкой в роль"
@@ -11221,18 +11281,6 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
-        },
-        "/symbols/@id=script.method.server.Critter.ClearMoveDestinationReservation/description": {
-          "source_sha256": "363760fefb70c61ed44fe950f3459f841053a0f1328bca7612bebad9d9d4c3d0",
-          "translation": "Снимает резерв назначения движения этого существа"
-        },
-        "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
-          "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
-          "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
-        },
-        "/symbols/@id=script.method.server.Map.IsMoveDestination/description": {
-          "source_sha256": "4d36ac71357f96f4cd124d2ccc5911c87b401177466f7ed655acefde641ba8ae",
-          "translation": "Возвращает, движется ли существо заданного типа поиска, кроме ignoreCr, к допустимому гексу карты или зарезервировало его как назначение движения"
         }
       }
     },
@@ -13881,6 +13929,50 @@
         "/helpers/@id=helper-cli.agent-mcp/name": {
           "source_sha256": "e3b09bb66b9df1f7df9e414da980a97474e4dba6c059cc3edd56cffa5cfa5e7b",
           "translation": "MCP gateway агентов"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.binaries/arguments/@id=helper-cli.agent-release-guard.command.binaries.argument.expect/description": {
+          "source_sha256": "9316bf1ca6ab84524745cb2f8bd77fb0942ce9ecb0b24569f12ea85cdc418a5a",
+          "translation": "Записи Role[:scopes], которые каждый бинарник с host несёт в точности, или none"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.binaries/arguments/@id=helper-cli.agent-release-guard.command.binaries.argument.json/description": {
+          "source_sha256": "32d843dd7d5b020860edaab7f4416c34a7ec8a277a6c3806669146c13212e5e8",
+          "translation": "вывести результат в формате JSON"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.binaries/arguments/@id=helper-cli.agent-release-guard.command.binaries.argument.paths/description": {
+          "source_sha256": "562d1aef4e1f3f292edbb151ddd554472a175d110f0910ead8f79163ee22d458",
+          "translation": "бинарники или каталоги, в которых ищутся исполняемые файлы и библиотеки"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.binaries/summary": {
+          "source_sha256": "b435510d42baf44c35007ebe0afbc93746d7e8df0abd3b8ade96ebff3b905266",
+          "translation": "сравнить маркер сборки агентов в бинарниках с ожидаемыми ролями"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.config/arguments/@id=helper-cli.agent-release-guard.command.config.argument.allow/description": {
+          "source_sha256": "db03e20502785e016ae4f6a23b35bc8e5874a05523e5d21dd83f7a9b1eef62e9",
+          "translation": "Записи Role[:scopes], которые может нести релиз, или none"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.config/arguments/@id=helper-cli.agent-release-guard.command.config.argument.cmake_cache/description": {
+          "source_sha256": "c6ed6beaf942a3e58a7bf7c4d0b6956206164d3cfa0c0f79d85b17dcb3991206",
+          "translation": "CMakeCache.txt настроенной сборки"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.config/arguments/@id=helper-cli.agent-release-guard.command.config.argument.json/description": {
+          "source_sha256": "32d843dd7d5b020860edaab7f4416c34a7ec8a277a6c3806669146c13212e5e8",
+          "translation": "вывести результат в формате JSON"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/commands/@id=helper-cli.agent-release-guard.command.config/summary": {
+          "source_sha256": "c8b6bb05a03763b39edc3d5dd1860e65d3ece118a1648ada310ecc008ec437ed",
+          "translation": "проверить FO_AGENT_INTERFACE_ROLES в кэше CMake по разрешённым ролям"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/description": {
+          "source_sha256": "7239d89728c2a3505073de863bdf44e29cc001ac0fa2a47ad9b8a0cfd52302c0",
+          "translation": "Отвергает конфигурацию, чей FO_AGENT_INTERFACE_ROLES превышает разрешённые роли, и упакованные бинарники, чей маркер сборки агентов отличается от ожидаемых ролей, включая любой agent host в поставляемом клиенте."
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/invocation_owner": {
+          "source_sha256": "a06433eb82c61af29d59f3adfb9ee3d0fb9832e34d17b588eaa8d7b1dd750354",
+          "translation": "релизные задания и задания упаковки встраивающего проекта до сборки и после упаковки"
+        },
+        "/helpers/@id=helper-cli.agent-release-guard/name": {
+          "source_sha256": "733876ff61d00ebfa81215374eca1e2742f1a6f08d69035b1678839689b51f58",
+          "translation": "Защита релиза интерфейса агентов"
         },
         "/helpers/@id=helper-cli.android-device/commands/@id=helper-cli.android-device.command.connect/arguments/@id=helper-cli.android-device.command.connect.argument.device/description": {
           "source_sha256": "9f42ce387e09e93930a254405d53481bd9a716ec813c0372cfc549fa459f1469",

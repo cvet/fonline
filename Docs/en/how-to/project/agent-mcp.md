@@ -155,7 +155,7 @@ Names omit the prefix. Every endpoint-targeting tool accepts `endpointId`.
 | `operations` | `call`, `operation`, `wait_operation`, `cancel_operation` |
 | `events` | `events` with an explicit `afterSeq`; `next_events` with the endpoint cursor, `reset`, and `seekLatest` |
 | `resources` | `resources`, `read_resource` |
-| `launch` | `launch_options`, `launch`, `processes`, `stop_process`, `logs` |
+| `launch` | `launch_options`, `launch`, `processes`, `stop_process`, `logs`, `report` |
 
 - `wait_operation` waits up to `timeoutMs` and reports `timedOut`.
 - `next_events` long-polls with `waitMs`, reports `historyReset` when the host
@@ -164,6 +164,10 @@ Names omit the prefix. Every endpoint-targeting tool accepts `endpointId`.
 - `wait_ready` polls until the readiness gate passes for every requested endpoint,
   a launched process exits, or `timeoutMs` ends; each endpoint reports its
   `missing` conditions.
+- `report {path}` reads a run report that a batch application wrote to
+  `Agent.ReportFile` inside the project root: the application identity, `complete`
+  (whether the `result` line was written), the `result`, the `diagnostics`, event counts
+  per topic and the newest `limit` events (default 200), optionally of some `topics`.
 - MCP `resources/list` also lists every application resource as
   `fonline-agent://<endpointId>/<uri>`, readable through `resources/read`.
 
@@ -205,7 +209,7 @@ publishes. It needs a launch profile:
 |---|---|
 | `devName` | The project's `FO_DEV_NAME`; a role `target` becomes the binary `<devName>_<target>` |
 | `config`, `defaultSubConfigs` | `-ApplyConfig` file and sub-configs applied before the call's `subConfigs` |
-| `roles` | `binary` or `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, fixed `settings`. Omitted: the standard roles `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer` and `geometry_viewer`; server roles expect their own host plus embedded clients |
+| `roles` | `binary` or `target`, `endpoints` (`none`, `app`, `embedded-clients`, `app-and-embedded-clients`), `defaultClientCount`, fixed `settings`. Omitted: the standard roles `server`, `server_headless`, `client`, `client_headless`, `mapper`, `animation_viewer`, `particle_viewer`, `geometry_viewer` and `baker`; server roles expect their own host plus embedded clients |
 | `binarySearchDirs`, `binaryEnvTemplate` | Where the newest matching binary is found, and an optional variable that names one explicitly |
 | `nonInteractive` | Set `Common.NonInteractive` and `Common.FatalOnReportedError`; default `true` |
 

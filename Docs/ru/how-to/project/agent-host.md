@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"cb57688123c25ec1a30d2290d6b6f57de07421a4eca9cff7d51c0e5c195b1e30"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"2ae6f251ff87e2759746e918d2dce5f6d648c99acd782aab9f932e2cecaa596c"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -32,6 +32,12 @@ host в поставляемые клиенты. Сам wire-контракт о
 - `Source/Server/Server-Agent.cpp`
 - `Source/Server/WorkerPool.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Tools/Baker.h`
+- `Source/Tools/BatchAppAgent.h`
+- `Source/Tools/BatchAppAgent.cpp`
+- `Source/Applications/BakerApp.cpp`
+- `Source/Applications/ASCompilerApp.cpp`
+- `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/ServerApp.cpp`
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Scripting/ClientGlobalScriptMethods.cpp`
@@ -98,6 +104,7 @@ Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
 Agent.MaxEvents = 2048
+Agent.ReportFile =
 ```
 
 | Настройка | Значение |
@@ -113,8 +120,9 @@ Agent.MaxEvents = 2048
 | `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
 | `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
+| `Agent.ReportFile` | Отчёт о запуске пакетных приложений роли `Baker`; пустое значение ничего не пишет. См. [Пакетные приложения](#пакетные-приложения). |
 
-Относительные пути `Agent.EndpointDir` и `Agent.AuditFile` разрешаются от
+Относительные пути `Agent.EndpointDir`, `Agent.AuditFile` и `Agent.ReportFile` разрешаются от
 `Common.UserWritablePath`. Сгенерированные описания находятся в
 [справочнике настроек](../../reference/script-api/settings.md).
 
@@ -127,6 +135,7 @@ Agent.MaxEvents = 2048
 | Viewers анимаций, частиц и геометрии | После создания viewer, через `ClientEngine::StartViewerAgentHost`, который также получает цель предпросмотра viewer как источник `frontend.capture`, с ролью `Viewers`; движок создаётся с `ClientAgentRole::Viewer`, поэтому его скрипты не видят host и ничего не регистрируют | Сразу после регистрации tools viewer; host сообщает о готовности с `Viewer is running` | Вместе с клиентским движком; кадр viewer обслуживает вызовы main loop до отрисовки |
 | Сервер (`ServerEngine`), в каждом серверном приложении | В конструкторе | В `InitDoneJob`, после возобновления пула воркеров; host сообщает о готовности с `Server is running` | Останавливается в `Shutdown` вместе с сетевыми слушателями, до `OnFinish`; освобождается после `OnFinish`, до разрушения скриптов |
 | Клиент, встроенный в процесс сервера | Как клиент, с `Agent.EmbeddedIndex`, заданным сервером | Как клиент | Как клиент |
+| Baker | `BatchAppAgent` после загрузки настроек, с ролью `Baker`, только при установленном `Agent.Enabled` | Сразу после регистрации своих tools, до запекания; готовность — `Baking` | В `BatchAppAgent::Finish` после события `baker.finished`, до `exit_app` |
 
 Встроенные tools по host:
 
@@ -143,6 +152,7 @@ Agent.MaxEvents = 2048
 | `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Загруженные карты и выделение (`includeFiles` перечисляет все объявленные карты); показать или загрузить карту по имени; задать, расширить, сузить или снять выделение по id; поставить предмет, криттера или тайл из proto; удалить по id или выделение; сохранить показанную карту, при необходимости под новым именем. |
 | `viewer.state`, `viewer.select` | Viewers анимаций, частиц и геометрии | `observe`, `control` | Выбор и параметры отображения viewer; выбрать криттера и анимацию, ресурс частиц или картинку либо proto с направлением и углом. |
 | `server.status`, `server.players`, `server.maps`, `server.entity` | Сервер | `observe` | См. ниже. |
+| `baker.status`, `baker.cancel` | Baker | `observe`, `control` | Состояние запуска (`running`, `succeeded`, `failed`, `cancelled`), этап, порядок запекания, готовые пакеты и файл отчёта; отмена останавливает запекание с ошибкой на ближайшей границе этапа или порядка запекания, разрушительна и поддерживает `dryRun`. |
 
 Mapper и viewers дают редактирование через свои смысловые tools вместо
 `frontend.input`, потому что их панели ImGui читают ввод платформы напрямую.
@@ -167,6 +177,39 @@ Mapper и viewers дают редактирование через свои см
 и продолжает работу, потому что настройка может относиться к host его встроенных клиентов.
 Viewers анимаций, частиц и геометрии выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`),
 если установлен `Agent.Enabled`, а сборка не содержит роли `Viewers`.
+
+## Пакетные приложения
+
+Baker, ASCompiler и ManagedScriptBaker относятся к роли `Baker`. Каждое создаёт
+`BatchAppAgent` после `InitApp` и вызывает `BatchAppAgent::Finish` перед каждым
+`exit_app`, потому что `exit_app` не запускает деструкторы:
+
+- При заданном `Agent.ReportFile` приложение пишет отчёт о запуске в формате JSON lines:
+  заголовок `report` с идентичностью приложения, строки `event` в форме событий host и
+  одну строку `result` с `success`, `status` (`succeeded`, `failed` или `cancelled`),
+  счётчиками диагностик и `summary` (`application`, `failure`, `bakeOutput`, а у Baker —
+  путь `bakingReport` его подробного отчёта о запекании). Каждая строка сбрасывается на
+  диск при записи; отчёт без строки `result` принадлежит запуску, который ещё идёт, или
+  процессу, завершившемуся аварийно.
+- Строки лога вида `file(line[,column]): error|warning [code]: text`, которые печатают
+  компиляторы скриптов и компилятор C#, становятся событиями `diagnostic`, каждая
+  отдельная диагностика — один раз; остальные предупреждения и ошибки становятся
+  событиями `app.log`.
+- Baker с `Agent.Enabled` также поднимает живой host с `baker.status`, `baker.cancel`,
+  `app.log` и `app.settings`, публикует `baker.progress` на каждом этапе (`prepare`,
+  `bake` для каждого порядка, `validate`, `finalize`) и `baker.finished` в конце.
+  `MasterBaker::SetProgressCallback` сообщает этапы и примерно каждые 100 мс опрашивает
+  владельца, пока асинхронные пакеты запекаются, поэтому вызовы главного цикла продолжают
+  исполняться; отменённое запекание падает до записи `Resources.build-hash`, поэтому
+  следующее запекание повторяет работу.
+  Компиляторы скриптов завершаются за секунды и только пишут отчёт.
+- Сборка без роли `Baker` выбрасывает `AgentInterfaceException`, если задан
+  `Agent.ReportFile`, а в Baker — и если установлен `Agent.Enabled`.
+
+Шлюз читает отчёт инструментом `fo_report`, а его роль запуска `baker` запускает Baker
+с включённым host; см. [MCP-шлюз агентов](agent-mcp.md). Тестовые прогоны
+`<ProjectDevName>_UnitTests` пишут машиночитаемый отчёт JSON-репортёром Catch2
+(`--reporter JSON::out=<file>`) вместо отчёта о запуске.
 
 ## Контексты выполнения
 
@@ -412,6 +455,34 @@ endpoint-файл. Это назначение принадлежит движк
 без `Client` или пустым значением. Одного `Agent.Enabled` недостаточно: транспорт
 останется в бинарнике. Сервер может сохранить свою роль с узким ограничением вроде
 `Server:observe,operate`, токенами и `Agent.AuditEveryCall = True`.
+
+Каждый бинарник, который линкует host, несёт маркер сборки
+`FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...;` с настроенными ролями и их масками
+scope (observe `1`, control `2`, develop `4`, operate `8`); host также сообщает его как
+`buildMarker` в своей идентичности. `BuildTools/agent_release_guard.py` проверяет оба
+конца релизного задания:
+
+```bash
+# Before the build: the configuration may carry at most these roles
+python BuildTools/agent_release_guard.py config --cmake-cache Build/Release/CMakeCache.txt --allow none
+python BuildTools/agent_release_guard.py config --cmake-cache Build/Server/CMakeCache.txt --allow "Server:observe,operate"
+
+# After packaging: no host in a shipping client, exactly the declared roles on the server
+python BuildTools/agent_release_guard.py binaries Packages/Client --expect none
+python BuildTools/agent_release_guard.py binaries Packages/Server --expect "Server:observe,operate"
+```
+
+`binaries` просматривает исполняемые файлы и разделяемые библиотеки (`.exe`, `.dll`, `.so`,
+`.dylib`, `.wasm` и ELF- или Mach-O-файлы без расширения) под каждым путём. С
+`--expect none` он также падает на тексте протокола `fonline-agent/1` без маркера. Код
+выхода `0` — проверка пройдена, `1` — найдены проблемы, `2` — неверный вызов; `--json`
+печатает результат.
+
+Бейк и бинарник согласуются при запуске: host отвергает каждый tool, который скрипт
+объявляет выше маски сборки, поэтому бейк с tools `develop` срывает запуск сервера,
+собранного с `Server:observe,operate`. Бинарник без host принимает любой бейк, потому что
+без host объявления никому не видны; держите исходники tools вне поставочных бейков
+профилем запекания проекта.
 
 ## Контрольный список проверки
 

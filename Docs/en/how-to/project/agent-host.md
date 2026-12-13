@@ -32,6 +32,12 @@ clients connect through the [agent MCP gateway](agent-mcp.md).
 - `Source/Server/Server-Agent.cpp`
 - `Source/Server/WorkerPool.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Tools/Baker.h`
+- `Source/Tools/BatchAppAgent.h`
+- `Source/Tools/BatchAppAgent.cpp`
+- `Source/Applications/BakerApp.cpp`
+- `Source/Applications/ASCompilerApp.cpp`
+- `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/ServerApp.cpp`
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Scripting/ClientGlobalScriptMethods.cpp`
@@ -97,6 +103,7 @@ Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
 Agent.MaxEvents = 2048
+Agent.ReportFile =
 ```
 
 | Setting | Meaning |
@@ -112,8 +119,9 @@ Agent.MaxEvents = 2048
 | `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
 | `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
+| `Agent.ReportFile` | Run report of the batch applications of the `Baker` role; empty writes none. See [Batch applications](#batch-applications). |
 
-Relative `Agent.EndpointDir` and `Agent.AuditFile` paths resolve against
+Relative `Agent.EndpointDir`, `Agent.AuditFile` and `Agent.ReportFile` paths resolve against
 `Common.UserWritablePath`. The [settings reference](../../reference/script-api/settings.md)
 has the generated descriptions.
 
@@ -126,6 +134,7 @@ has the generated descriptions.
 | Animation, particle and geometry viewers | After the viewer is created, through `ClientEngine::StartViewerAgentHost`, which also takes the viewer's preview target as the `frontend.capture` source, with the `Viewers` role; the engine is constructed with `ClientAgentRole::Viewer`, so its scripts see no host and register nothing | Right after the viewer registers its tools; the host reports itself ready with `Viewer is running` | With the client engine; the viewer frame dispatches main-loop calls before drawing |
 | Server (`ServerEngine`), in every server application | In the constructor | In `InitDoneJob`, after the worker pool resumes; the host reports itself ready with `Server is running` | Stopped in `Shutdown` with the network listeners, before `OnFinish`; released after `OnFinish`, before the script teardown |
 | Client embedded into a server process | Like a client, with `Agent.EmbeddedIndex` set by the server | Like a client | Like a client |
+| Baker | By `BatchAppAgent` after the settings load, with the `Baker` role, only when `Agent.Enabled` is set | Right after its tools, before the bake; ready with `Baking` | In `BatchAppAgent::Finish` after the `baker.finished` event, before `exit_app` |
 
 Built-in tools by host:
 
@@ -142,6 +151,7 @@ Built-in tools by host:
 | `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Loaded maps and selection (`includeFiles` lists every declared map); show or load a map by name; set, extend, reduce or clear the selection by ids; place an item, critter or tile from a prototype; delete by ids or the selection; save the shown map, optionally under a new name. |
 | `viewer.state`, `viewer.select` | Animation, particle and geometry viewers | `observe`, `control` | The viewer's selection and view options; select a critter and an animation, a particle resource, or a picture or prototype with a direction and angle. |
 | `server.status`, `server.players`, `server.maps`, `server.entity` | Server | `observe` | See below. |
+| `baker.status`, `baker.cancel` | Baker | `observe`, `control` | State of the run (`running`, `succeeded`, `failed`, `cancelled`), stage, bake order, finished packs and report file; cancel stops the bake with a failure at the next stage or bake order boundary, is destructive and supports `dryRun`. |
 
 The mapper and the viewers expose editing through their semantic tools instead of
 `frontend.input`, because their ImGui panels read the platform input directly.
@@ -166,6 +176,37 @@ that never appears. The server logs
 and continues, because the setting may target the hosts of its embedded clients. The
 animation, particle and geometry viewers throw `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`)
 when `Agent.Enabled` is set but the build lacks the `Viewers` role.
+
+## Batch applications
+
+The Baker, ASCompiler and ManagedScriptBaker belong to the `Baker` role. Each creates a
+`BatchAppAgent` after `InitApp` and calls `BatchAppAgent::Finish` before every
+`exit_app`, because `exit_app` runs no destructors:
+
+- With `Agent.ReportFile` set, the application writes a run report in JSON lines: a
+  `report` header with the application identity, `event` lines shaped like host events,
+  and one `result` line with `success`, `status` (`succeeded`, `failed` or `cancelled`),
+  the diagnostic counts and a `summary` (`application`, `failure`, `bakeOutput` and, for
+  the Baker, the `bakingReport` path of its detailed baking report). Every line is flushed
+  when written; a report without a `result` line belongs to a run that is still going or
+  a process that ended abnormally.
+- Log lines of the form `file(line[,column]): error|warning [code]: text`, which the
+  script compilers and the C# compiler print, become `diagnostic` events, each distinct
+  diagnostic once; other warnings and errors become `app.log` events.
+- The Baker with `Agent.Enabled` also serves a live host with `baker.status`,
+  `baker.cancel`, `app.log` and `app.settings`, and publishes `baker.progress` at every
+  stage (`prepare`, `bake` per order, `validate`, `finalize`) and `baker.finished` at the
+  end. `MasterBaker::SetProgressCallback` reports the stages and polls about every
+  100 ms while asynchronous packs bake, so main-loop calls keep running; a cancelled
+  bake fails before it writes `Resources.build-hash`, so the next bake redoes the work.
+  The script compilers finish in seconds and only write the report.
+- A build without the `Baker` role throws `AgentInterfaceException` when `Agent.ReportFile`
+  is set, and in the Baker also when `Agent.Enabled` is set.
+
+The gateway reads a report with `fo_report`, and its `baker` launch role starts the Baker
+with the host enabled; see [Agent MCP gateway](agent-mcp.md). Test runs of
+`<ProjectDevName>_UnitTests` write their machine-readable report with the Catch2 JSON
+reporter (`--reporter JSON::out=<file>`) instead of a run report.
 
 ## Execution contexts
 
@@ -406,6 +447,33 @@ Configure release, store and package builds with a `FO_AGENT_INTERFACE_ROLES` va
 that omits `Client`, or with an empty value. `Agent.Enabled` alone is not enough: it
 leaves the transport in the binary. A server may keep its role with a narrow cap
 such as `Server:observe,operate`, tokens and `Agent.AuditEveryCall = True`.
+
+Every binary that links the host carries the build marker
+`FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...;` with the configured roles and their
+scope masks (observe `1`, control `2`, develop `4`, operate `8`); the host also reports
+it as `buildMarker` in its identity. `BuildTools/agent_release_guard.py` checks both
+ends of a release job:
+
+```bash
+# Before the build: the configuration may carry at most these roles
+python BuildTools/agent_release_guard.py config --cmake-cache Build/Release/CMakeCache.txt --allow none
+python BuildTools/agent_release_guard.py config --cmake-cache Build/Server/CMakeCache.txt --allow "Server:observe,operate"
+
+# After packaging: no host in a shipping client, exactly the declared roles on the server
+python BuildTools/agent_release_guard.py binaries Packages/Client --expect none
+python BuildTools/agent_release_guard.py binaries Packages/Server --expect "Server:observe,operate"
+```
+
+`binaries` scans executables and shared libraries (`.exe`, `.dll`, `.so`, `.dylib`,
+`.wasm` and extensionless ELF or Mach-O files) below each path. With `--expect none` it
+also fails on the protocol text `fonline-agent/1` without a marker. Exit code `0` passes,
+`1` reports problems, `2` is an invalid invocation; `--json` prints the result.
+
+The bake and the binary stay consistent at start: a host refuses every tool a script
+declares above its build cap, so a bake with `develop` tools fails the start of a server
+built with `Server:observe,operate`. A binary without a host accepts any bake, because
+without a host the declarations reach nobody; keep tool sources out of shipping bakes
+with the project baking profile.
 
 ## Validation checklist
 

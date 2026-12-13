@@ -1004,6 +1004,99 @@ project:
                         Leave launched processes running after the gateway exits; their trees must then be stopped manually.
 ```
 
+<a id="entry-helper-cli-agent-release-guard-17473ceb7c"></a>
+## Agent interface release guard
+
+Refuse a configuration whose FO_AGENT_INTERFACE_ROLES exceeds the allowed roles and packaged binaries whose agent build marker differs from the expected roles, including any agent host in a shipping client.
+
+- Stable ID: `helper-cli.agent-release-guard`
+- Program: `agent_release_guard.py`
+- Owner: `build-release`
+- Audience: `release-operator`, `ci-maintainer`
+- Invocation owner: embedding-project release and package jobs before the build and after packaging
+- Parser source: [BuildTools/agent_release_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_release_guard.py)
+
+### Top-level arguments
+
+No arguments at this level.
+
+### Exact top-level `--help` output
+
+```text
+usage: agent_release_guard.py [-h] {config,binaries} ...
+
+Release guard of the agent interface: which roles a configuration or a set of binaries carries.
+
+positional arguments:
+  {config,binaries}
+    config           check FO_AGENT_INTERFACE_ROLES of a CMake cache against the allowed roles
+    binaries         compare the agent build marker of binaries with the expected roles
+
+options:
+  -h, --help         show this help message and exit
+```
+
+<a id="entry-helper-cli-agent-release-guard-command-config-4f49a96758"></a>
+### `config`
+
+check FO_AGENT_INTERFACE_ROLES of a CMake cache against the allowed roles
+
+Stable ID: `helper-cli.agent-release-guard.command.config`
+
+```text
+usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-cmake-cache-93ab934e93"></a><code>helper-cli.agent-release-guard.command.config.argument.cmake_cache</code> | <code>--cmake-cache</code> | <code>option</code> | yes | <code>1</code> | - | - | CMakeCache.txt of the configured build |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-allow-3aced55719"></a><code>helper-cli.agent-release-guard.command.config.argument.allow</code> | <code>--allow</code> | <code>option</code> | yes | <code>1</code> | - | - | Role[:scopes] entries a release may carry, or none |
+| <a id="entry-helper-cli-agent-release-guard-command-config-argument-json-3f403cdfaa"></a><code>helper-cli.agent-release-guard.command.config.argument.json</code> | <code>--json</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | print the result as JSON |
+
+#### Exact `--help` output
+
+```text
+usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --cmake-cache CMAKE_CACHE
+                        CMakeCache.txt of the configured build
+  --allow ALLOW         Role[:scopes] entries a release may carry, or none
+  --json                print the result as JSON
+```
+
+<a id="entry-helper-cli-agent-release-guard-command-binaries-5a99fa675c"></a>
+### `binaries`
+
+compare the agent build marker of binaries with the expected roles
+
+Stable ID: `helper-cli.agent-release-guard.command.binaries`
+
+```text
+usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-paths-31de2e873d"></a><code>helper-cli.agent-release-guard.command.binaries.argument.paths</code> | <code>paths</code> | <code>positional</code> | yes | <code>+</code> | - | - | binaries or directories scanned for executables and libraries |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-expect-f289ecfaaa"></a><code>helper-cli.agent-release-guard.command.binaries.argument.expect</code> | <code>--expect</code> | <code>option</code> | yes | <code>1</code> | - | - | Role[:scopes] entries every host binary carries exactly, or none |
+| <a id="entry-helper-cli-agent-release-guard-command-binaries-argument-json-4727ce7b6f"></a><code>helper-cli.agent-release-guard.command.binaries.argument.json</code> | <code>--json</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | print the result as JSON |
+
+#### Exact `--help` output
+
+```text
+usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]
+
+positional arguments:
+  paths            binaries or directories scanned for executables and libraries
+
+options:
+  -h, --help       show this help message and exit
+  --expect EXPECT  Role[:scopes] entries every host binary carries exactly, or none
+  --json           print the result as JSON
+```
+
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>
 ## Windows 7 import validation
 

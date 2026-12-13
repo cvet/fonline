@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-agent-protocol-scopes-events","locale":"ru","source_path":"Docs/en/reference/agent-protocol/scopes-events.md","source_sha256":"bd11b8b17e5d816a6e8c43dba097a1f09648089013ee4b3ea137a02957f62907"} -->
+<!-- docs-translation: {"document_id":"generated-agent-protocol-scopes-events","locale":"ru","source_path":"Docs/en/reference/agent-protocol/scopes-events.md","source_sha256":"65414048aecd5e8f2d9c37464dd89539f5f63ad3de73f1a1d538f20c3bc60173"} -->
 
 # Scopes, операции и события Agent Protocol
 
@@ -35,3 +35,6 @@ generated: true
 | <a id="entry-agent-protocol-event-app-audit-9831330705"></a><code>agent-protocol.event.app-audit</code> | <code>app.audit</code> | Несёт записи аудита вызовов и их результатов; видят её только сессии с develop или operate. | Содержимое аудита остаётся у тех, кто отвечает за аудируемые действия. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-event-operation-progress-4c04f1e5e6"></a><code>agent-protocol.event.operation-progress</code> | <code>operation.progress</code> | Публикуется, когда выполняющаяся операция сообщает прогресс. | Клиенты следят за долгими вызовами, не опрашивая каждую операцию. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-event-operation-completed-f57d5cbd3a"></a><code>agent-protocol.event.operation-completed</code> | <code>operation.completed</code> | Публикуется один раз, когда операция достигает completed, failed или cancelled. | Ожидающий клиент узнаёт результат из потока событий. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
+| <a id="entry-agent-protocol-event-baker-progress-d5af9bbc1b"></a><code>agent-protocol.event.baker-progress</code> | <code>baker.progress</code> | Публикуется Baker при каждой смене этапа и порядка запекания со stage, order, packsDone, packsTotal и elapsedMs. | За долгим запеканием следят, не опрашивая его состояние. | [Source/Tools/BatchAppAgent.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/BatchAppAgent.cpp) |
+| <a id="entry-agent-protocol-event-baker-finished-386734d513"></a><code>agent-protocol.event.baker-finished</code> | <code>baker.finished</code> | Публикуется один раз по окончании пакетного запуска с success, status и summary из строки result отчёта о запуске. | Наблюдатели узнают итог до выхода процесса. | [Source/Tools/BatchAppAgent.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/BatchAppAgent.cpp) |
+| <a id="entry-agent-protocol-event-diagnostic-7e3a1bd1c9"></a><code>agent-protocol.event.diagnostic</code> | <code>diagnostic</code> | Несёт каждую отдельную диагностику компилятора или запекателя вида file(line[,column]): error&#124;warning [code]: text один раз, в виде severity, file, line, column, code и message. | Агенты переходят к строке исходника с ошибкой, не разбирая вывод компилятора. | [Source/Common/AgentHost.h](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.h) |

@@ -2315,6 +2315,140 @@
       "commands": []
     },
     {
+      "id": "helper-cli.agent-release-guard",
+      "name": "Agent interface release guard",
+      "source": "BuildTools/agent_release_guard.py",
+      "factory": "create_parser",
+      "program": "agent_release_guard.py",
+      "owner": "build-release",
+      "audiences": [
+        "release-operator",
+        "ci-maintainer"
+      ],
+      "invocation_owner": "embedding-project release and package jobs before the build and after packaging",
+      "description": "Refuse a configuration whose FO_AGENT_INTERFACE_ROLES exceeds the allowed roles and packaged binaries whose agent build marker differs from the expected roles, including any agent host in a shipping client.",
+      "parser_description": "Release guard of the agent interface: which roles a configuration or a set of binaries carries.",
+      "usage": "usage: agent_release_guard.py [-h] {config,binaries} ...",
+      "help_output": "usage: agent_release_guard.py [-h] {config,binaries} ...\n\nRelease guard of the agent interface: which roles a configuration or a set of binaries carries.\n\npositional arguments:\n  {config,binaries}\n    config           check FO_AGENT_INTERFACE_ROLES of a CMake cache against the allowed roles\n    binaries         compare the agent build marker of binaries with the expected roles\n\noptions:\n  -h, --help         show this help message and exit\n",
+      "global_arguments": [],
+      "commands": [
+        {
+          "id": "helper-cli.agent-release-guard.command.config",
+          "name": "config",
+          "summary": "check FO_AGENT_INTERFACE_ROLES of a CMake cache against the allowed roles",
+          "description": null,
+          "usage": "usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]",
+          "help_output": "usage: agent_release_guard.py config [-h] --cmake-cache CMAKE_CACHE --allow ALLOW [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --cmake-cache CMAKE_CACHE\n                        CMakeCache.txt of the configured build\n  --allow ALLOW         Role[:scopes] entries a release may carry, or none\n  --json                print the result as JSON\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-release-guard.command.config.argument.cmake_cache",
+              "destination": "cmake_cache",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--cmake-cache"
+              ],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "CMakeCache.txt of the configured build"
+            },
+            {
+              "id": "helper-cli.agent-release-guard.command.config.argument.allow",
+              "destination": "allow",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--allow"
+              ],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Role[:scopes] entries a release may carry, or none"
+            },
+            {
+              "id": "helper-cli.agent-release-guard.command.config.argument.json",
+              "destination": "json",
+              "kind": "option",
+              "action": "store_true",
+              "option_strings": [
+                "--json"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 0,
+              "choices": null,
+              "default": false,
+              "type": null,
+              "description": "print the result as JSON"
+            }
+          ]
+        },
+        {
+          "id": "helper-cli.agent-release-guard.command.binaries",
+          "name": "binaries",
+          "summary": "compare the agent build marker of binaries with the expected roles",
+          "description": null,
+          "usage": "usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]",
+          "help_output": "usage: agent_release_guard.py binaries [-h] --expect EXPECT [--json] paths [paths ...]\n\npositional arguments:\n  paths            binaries or directories scanned for executables and libraries\n\noptions:\n  -h, --help       show this help message and exit\n  --expect EXPECT  Role[:scopes] entries every host binary carries exactly, or none\n  --json           print the result as JSON\n",
+          "arguments": [
+            {
+              "id": "helper-cli.agent-release-guard.command.binaries.argument.paths",
+              "destination": "paths",
+              "kind": "positional",
+              "action": "store",
+              "option_strings": [],
+              "metavar": null,
+              "required": true,
+              "nargs": "+",
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "binaries or directories scanned for executables and libraries"
+            },
+            {
+              "id": "helper-cli.agent-release-guard.command.binaries.argument.expect",
+              "destination": "expect",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--expect"
+              ],
+              "metavar": null,
+              "required": true,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": null,
+              "description": "Role[:scopes] entries every host binary carries exactly, or none"
+            },
+            {
+              "id": "helper-cli.agent-release-guard.command.binaries.argument.json",
+              "destination": "json",
+              "kind": "option",
+              "action": "store_true",
+              "option_strings": [
+                "--json"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 0,
+              "choices": null,
+              "default": false,
+              "type": null,
+              "description": "print the result as JSON"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "helper-cli.windows7-import-check",
       "name": "Windows 7 import validation",
       "source": "BuildTools/check_windows7_imports.py",
@@ -6550,10 +6684,10 @@
     }
   ],
   "summary": {
-    "helper_count": 26,
-    "command_count": 32,
+    "helper_count": 27,
+    "command_count": 34,
     "global_argument_count": 171,
-    "command_argument_count": 181
+    "command_argument_count": 187
   },
-  "contract_digest": "8288e5a065e3960efbabfa49037465fb77cf7302ee109cf80814c12e29366273"
+  "contract_digest": "0cd7a36c5ec3a91df081c87b22b80cd9d04976f51cdfac115f378aac46c3fef5"
 }

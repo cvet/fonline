@@ -38,6 +38,9 @@ Continue with the [canonical reference](../../en/reference/helper-cli/index.md).
 <a id="entry-helper-cli-agent-mcp-179f0b7e52"></a>
 - [`entry-helper-cli-agent-mcp-179f0b7e52`](../../en/reference/helper-cli/index.md#entry-helper-cli-agent-mcp-179f0b7e52)
 
+<a id="entry-helper-cli-agent-release-guard-17473ceb7c"></a>
+- [`entry-helper-cli-agent-release-guard-17473ceb7c`](../../en/reference/helper-cli/index.md#entry-helper-cli-agent-release-guard-17473ceb7c)
+
 <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a>
 - [`entry-helper-cli-windows7-import-check-a0c7e4cb59`](../../en/reference/helper-cli/index.md#entry-helper-cli-windows7-import-check-a0c7e4cb59)
 
