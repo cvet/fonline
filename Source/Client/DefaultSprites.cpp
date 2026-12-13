@@ -608,6 +608,17 @@ void SpriteSheet::SetDirection(mdir dir)
     RefreshParameters();
 }
 
+void SpriteSheet::SetSpeed(float32_t speed)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(speed) && speed >= 0.0f, "Sprite speed must be finite and nonnegative", speed);
+
+    if (_playing) {
+        (void)Update();
+    }
+
+    _speed = numeric_cast<float64_t>(speed);
+}
+
 void SpriteSheet::Play(hstring anim_name, bool looped, bool reversed)
 {
     ignore_unused(anim_name);
@@ -659,7 +670,7 @@ auto SpriteSheet::AdvanceTime(timespan elapsed_time) -> bool
         return true;
     }
 
-    float64_t next {_phase + (_reversed ? -1.0 : 1.0) * elapsed_time.div<float64_t>(duration)};
+    float64_t next {_phase + (_reversed ? -1.0 : 1.0) * _speed * elapsed_time.div<float64_t>(duration)};
 
     if (_looped) {
         _phase = std::fmod(next, 1.0);

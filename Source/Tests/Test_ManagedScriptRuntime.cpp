@@ -27,10 +27,10 @@ public:
                                             }},
                                         {"RemoteCall",
                                             {
-                                                {"UnitTestRuntimeRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeGenericRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeImmediateCanceledRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeImmediateSuccessRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
+                                                {"UnitTestRuntimeRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeGenericRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeImmediateCanceledRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeImmediateSuccessRpc", "ManagedRuntimeProbe.cs", "In"},
                                             }},
                                     }) :
                                     BakerTests::MakeEmptyMetadataBlob();

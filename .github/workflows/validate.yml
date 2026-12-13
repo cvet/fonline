@@ -90,6 +90,7 @@ jobs:
         BuildTools/tests/test_format_content.py
         BuildTools/tests/test_migration_guard.py
         BuildTools/tests/test_check_text_packs.py
+        BuildTools/tests/test_convert_fotxt_syntax.py
         BuildTools/tests/test_move_sync_analysis.py
         BuildTools/tests/test_buildtools_managed_project.py
         BuildTools/tests/test_managed_shutdown.py

@@ -819,6 +819,33 @@ TEST_CASE("SpriteSheetVariableTimelines", "[sprite]")
         CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(0));
     }
 
+    SECTION("ScalesElapsedTimeBySpeedWithoutMovingThePhase")
+    {
+        SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};
+        auto sheet {fixture.GetAssets().LoadSprite("Sheet.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
+        REQUIRE(sheet);
+        sheet->Play({}, true, false);
+        sheet->SetSpeed(2.0f);
+        CHECK(sheet->GetPhase() == 0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {50}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(1));
+
+        sheet->SetSpeed(0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {400}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->IsPlaying());
+
+        sheet->SetSpeed(0.5f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {500}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
+
+        CHECK_THROWS(sheet->SetSpeed(-1.0f));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::quiet_NaN()));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::infinity()));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
+    }
+
     SECTION("QueriesTimelineWithoutMutatingPlayback")
     {
         SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};

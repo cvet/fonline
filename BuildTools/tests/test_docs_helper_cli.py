@@ -113,10 +113,10 @@ class DocumentationHelperCliTests(unittest.TestCase):
         self.assertEqual(model["schema_version"], 1)
         self.assertEqual(model["generated_by"], "BuildTools/docs_helper_cli.py")
         self.assertEqual(model["summary"], {
-            "helper_count": 25,
+            "helper_count": 26,
             "command_count": 32,
-            "global_argument_count": 169,
-            "command_argument_count": 180,
+            "global_argument_count": 171,
+            "command_argument_count": 181,
         })
         self.assertEqual(model["helpers"][0]["id"], "helper-cli.codegen")
         self.assertEqual(model["helpers"][-1]["id"], "helper-cli.mechanics-recipes")

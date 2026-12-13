@@ -2785,8 +2785,8 @@ static void AppendGeneratedHeader(ostringstream& out)
     out << "#nullable enable\n\n";
 }
 
-// Emits Game.SetPropertyGetter / Game.AddPropertySetter overloads, one group per non-global entity type, so scripts
-// can register managed virtual-property callbacks the same way AngelScript does
+// Emits the typed outbound remote-call surface: a server critter reaches either its own player or the players
+// observing it, any other caller reaches its peer
 static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& meta, string_view target_name)
 {
     FO_TRACE_ZONE(Baking);
@@ -2806,10 +2806,12 @@ static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& 
     out << "public readonly struct RemoteCaller\n";
     out << "{\n";
     out << CS_INDENT << "private readonly Entity _caller;\n";
+    out << CS_INDENT << "private readonly bool _toObservers;\n";
     out << "\n";
-    out << CS_INDENT << "public RemoteCaller(Entity caller)\n";
+    out << CS_INDENT << "public RemoteCaller(Entity caller, bool toObservers = false)\n";
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    _caller = caller;\n";
+    out << CS_INDENT << "    _toObservers = toObservers;\n";
     out << CS_INDENT << "}\n";
 
     for (ptr<const RemoteCallDesc> call : cs_calls) {
@@ -2821,7 +2823,7 @@ static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& 
         out << "\n";
         out << CS_INDENT << "public void " << EscapeCsIdentifier(name) << "(" << JoinCsCommaList(arg_decls) << ")\n";
         out << CS_INDENT << "{\n";
-        out << CS_INDENT << "    global::FOnline.Native.SendRemoteCall(_caller, \"" << name << "\", " << args_array << ");\n";
+        out << CS_INDENT << "    global::FOnline.Native.SendRemoteCall(_caller, \"" << name << "\", " << args_array << ", _toObservers);\n";
         out << CS_INDENT << "}\n";
     }
 
@@ -2835,6 +2837,7 @@ static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& 
         out << "public partial class Critter\n";
         out << "{\n";
         out << CS_INDENT << "public RemoteCaller PlayerClientCall => new RemoteCaller(this);\n";
+        out << CS_INDENT << "public RemoteCaller ObserversClientCall => new RemoteCaller(this, true);\n";
         out << "}\n\n";
     }
     else {

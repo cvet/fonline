@@ -469,8 +469,8 @@ projection of raw `.fotxt` syntax, ordered language normalization, prototype
 `$Text`, runtime lookup, renderer color tags, and validation.
 `BuildTools/TextFormatInterface.json` owns stable rule and method records;
 `BuildTools/docs_text_format.py` validates their live source anchors, derives
-the Engine defaults for `Baking.BakeLanguages` and `Client.Language`, verifies
-the five prototype output packs against `ProtoTextBaker`, and emits
+the Engine defaults for `Baking.BakeLanguages`, `Baking.ProtoTextPacks` and
+`Client.Language`, and emits
 [generated/text-format.json](../../../generated/text-format.json) plus six Markdown
 pages.
 
@@ -855,7 +855,7 @@ The aggregate diff writes `Workspace/contract-diff.json` and `.md`; CI uploads t
 
 ## Project remote-call supplement
 
-Remote calls are declared in project script sources (`.fos` for AngelScript or `.cs` for Managed C#) and parsed by `Source/Tools/MetadataBaker.cpp`, so they must not be added to `api.json` by a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes the authoritative `Metadata.fometa-server` and `Metadata.fometa-client` outputs, verifies that both sides agree on signatures and structural limits, and emits a project-owned JSON/Markdown catalog. Backend-specific binding and current type coverage are documented in [Remote Calls](../scripting/remote-calls.md).
+Remote calls are declared in project script sources (`.fos` for AngelScript or `.cs` for Managed C#) and parsed by `Source/Tools/MetadataBaker.cpp`, so they must not be added to `api.json` by a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes the authoritative `Metadata.fometa-server` and `Metadata.fometa-client` outputs, verifies that both sides agree on signatures and argument limits, and emits a project-owned JSON/Markdown catalog. Backend-specific binding and current type coverage are documented in [Remote Calls](../scripting/remote-calls.md).
 
 From an embedding project root:
 
@@ -867,7 +867,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-call `MaxBytes` / `MaxCollectionSize` values, input hashes, and paired direction evidence. Every baked record must contain the `Limits` trailer, including explicit zeroes for declarations without structural limits. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
+Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-argument limits keyed by selector such as `MaxCount` or `Item.MaxBytes`, input hashes, and paired direction evidence. Every baked argument record must end with the count of its declared limits and a selector/value pair for each. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
 
 The complete declaration, runtime, authority, compatibility, and troubleshooting contract is [Remote Calls](../../reference/scripting/remote-calls.md). The engine-owned minimal project validates the decoder against real baker output without making this repository depend on an external game.
 

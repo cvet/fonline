@@ -8,8 +8,8 @@ namespace Test_DerivedStats
 ///@ Property Critter Server int32 TestPostSaw Mutable
 ///@ Property Critter Server int32 TestPostCount Mutable
 
-///@ RemoteCall Client RunStatsDrill(int32 testId, ident npcId) MaxBytes 16
-///@ RemoteCall Server StatsDrillReport(int32 testId, int32 ownCarry, int32 ownMax, int32 npcCarry, int32 npcMax, int32 npcShown, int32 npcEndurance, bool bonusThrew) MaxBytes 64
+///@ RemoteCall Client RunStatsDrill(int32 testId, ident npcId)
+///@ RemoteCall Server StatsDrillReport(int32 testId, int32 ownCarry, int32 ownMax, int32 npcCarry, int32 npcMax, int32 npcShown, int32 npcEndurance, bool bonusThrew)
 
 #if SERVER
 

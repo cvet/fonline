@@ -190,6 +190,8 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
         _actionAnimEquals.emplace(static_cast<CritterActionAnim>(from), static_cast<CritterActionAnim>(to));
     }
 
+    BakedModelDescriptionMounting mounting {ReadBakedModelDescriptionMounting(reader, name)};
+
     uint64_t animation_rig_data_size {reader.read<uint64_t>()};
     FO_VERIFY_AND_THROW(animation_rig_data_size != 0 && animation_rig_data_size <= std::numeric_limits<size_t>::max(), "Baked model description contains invalid animation rig-data size", name, animation_rig_data_size);
     VerifyModelBakedCountFitsData(reader, static_cast<size_t>(animation_rig_data_size), sizeof(uint8_t), "animation rig data", name);
@@ -206,6 +208,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     _fileName = name;
     _hierarchy = hierarchy;
     IndexAnimationPoseJoints(*animation_runtime_rig);
+    ResolveMounting(mounting, *animation_runtime_rig);
 
     auto anim_info {_modelMngr->_engineMetadata->GetAnimationInfo(_modelMngr->_engineMetadata->Hashes.to_hashed_string(name))};
     FO_VERIFY_AND_THROW(anim_info && anim_info->Model, "Baked model animation information was not found", name);
@@ -223,7 +226,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     auto append_cuts {[this](ModelAnimationData& data, BakedModelDescriptionLink& link) {
         for (ModelCutVolumeData& volume : link.CutVolumes) {
             auto volume_holder {safe_alloc::make_unique<ModelCutVolumeData>(std::move(volume))};
-            data.CutVolumes.emplace_back(volume_holder.as_ptr());
+            data.CutVolumes.emplace_back(volume_holder);
             _cutVolumes.emplace_back(std::move(volume_holder));
         }
 
@@ -235,8 +238,8 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
             auto sever_holder {safe_alloc::make_unique<ModelSeverData>()};
             sever_holder->Layers = raw_sever.Layers;
             sever_holder->Bone = bone_name;
-            CollectModelSubtreeBoneNames(bone.as_ptr(), sever_holder->SubtreeBones);
-            data.Severs.emplace_back(sever_holder.as_ptr());
+            CollectModelSubtreeBoneNames(bone, sever_holder->SubtreeBones);
+            data.Severs.emplace_back(sever_holder);
             _severs.emplace_back(std::move(sever_holder));
         }
     }};
@@ -454,7 +457,7 @@ void ModelInformation::IndexPoseJointLookups()
         }
 
         FO_VERIFY_AND_THROW(source_bone->Name == _poseJointRuntimeNames[joint_index], "Physical model bone runtime name differs from canonical pose lookup metadata", _fileName, joint_index, source_bone->Name, _poseJointRuntimeNames[joint_index]);
-        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone.as_ptr(), numeric_cast<uint32_t>(joint_index))};
+        auto [it, inserted] {pose_bone_joint_indexes.emplace(source_bone, numeric_cast<uint32_t>(joint_index))};
         ignore_unused(it);
         FO_VERIFY_AND_THROW(inserted, "Model pose contains the same physical bone more than once", _fileName, source_bone->Name, joint_index);
     }
@@ -474,6 +477,117 @@ void ModelInformation::IndexPoseJointLookups()
             _headRotationJointIndex = head_it->second;
         }
     }
+}
+
+auto ModelInformation::ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionMounting
+{
+    BakedModelDescriptionMounting mounting {};
+
+    uint32_t ik_chains_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, ik_chains_count, 4 * BAKED_STRING_MIN_SIZE, "IK chains", context);
+
+    for (uint32_t i {0}; i < ik_chains_count; i++) {
+        string chain_name {reader.read_string()};
+        string start_bone {reader.read_string()};
+        string mid_bone {reader.read_string()};
+        string end_bone {reader.read_string()};
+        mounting.IkChains.emplace_back(array<string, 4> {std::move(chain_name), std::move(start_bone), std::move(mid_bone), std::move(end_bone)});
+    }
+
+    uint32_t seats_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, seats_count, BAKED_STRING_MIN_SIZE, "seats", context);
+
+    for (uint32_t i {0}; i < seats_count; i++) {
+        mounting.Seats.emplace_back(reader.read_string());
+    }
+
+    uint32_t seat_iks_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, seat_iks_count, 3 * BAKED_STRING_MIN_SIZE, "seat IK targets", context);
+
+    for (uint32_t i {0}; i < seat_iks_count; i++) {
+        string seat_bone {reader.read_string()};
+        string chain_name {reader.read_string()};
+        string target_bone {reader.read_string()};
+        mounting.SeatIks.emplace_back(array<string, 3> {std::move(seat_bone), std::move(chain_name), std::move(target_bone)});
+    }
+
+    uint32_t steer_bones_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, steer_bones_count, BAKED_STRING_MIN_SIZE + 4 * sizeof(float32_t), "steer bones", context);
+    FO_VERIFY_AND_THROW(steer_bones_count <= MODEL_MAX_STEER_BONES, "Baked model description declares too many steer bones", context, steer_bones_count, MODEL_MAX_STEER_BONES);
+
+    for (uint32_t i {0}; i < steer_bones_count; i++) {
+        string bone_name {reader.read_string()};
+        float32_t axis_x {reader.read<float32_t>()};
+        float32_t axis_y {reader.read<float32_t>()};
+        float32_t axis_z {reader.read<float32_t>()};
+        float32_t max_angle {reader.read<float32_t>()};
+        vec3 axis {axis_x, axis_y, axis_z};
+        FO_VERIFY_AND_THROW(std::isfinite(max_angle) && max_angle > 0.0f && max_angle <= 90.0f, "Baked model steer bone has an invalid maximum angle", context, bone_name, max_angle);
+        FO_VERIFY_AND_THROW(float_abs(glm::length(axis) - 1.0f) < 1.0e-4f, "Baked model steer bone axis is not normalized", context, bone_name);
+        mounting.SteerBones.emplace_back(std::move(bone_name), axis, max_angle);
+    }
+
+    return mounting;
+}
+
+void ModelInformation::ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig)
+{
+    auto resolve_joint {[this](string_view bone_name, string_view token) -> uint32_t {
+        hstring bone {_modelMngr->GetBoneHashedString(bone_name)};
+        auto it {_poseJointIndexes.find(bone)};
+        FO_VERIFY_AND_THROW(it != _poseJointIndexes.end(), "Model description bone was not found in the pose", _fileName, token, bone_name);
+        return it->second;
+    }};
+
+    auto is_ancestor {[&rig](uint32_t ancestor, uint32_t joint) -> bool {
+        for (int32_t current {rig.GetJointParentIndex(joint)}; current >= 0; current = rig.GetJointParentIndex(numeric_cast<size_t>(current))) {
+            if (numeric_cast<uint32_t>(current) == ancestor) {
+                return true;
+            }
+        }
+
+        return false;
+    }};
+
+    for (const auto& [chain_name, start_bone, mid_bone, end_bone] : mounting.IkChains) {
+        ModelIkChainInfo chain {
+            .StartJoint = resolve_joint(start_bone, "IkChain"),
+            .MidJoint = resolve_joint(mid_bone, "IkChain"),
+            .EndJoint = resolve_joint(end_bone, "IkChain"),
+        };
+
+        FO_VERIFY_AND_THROW(is_ancestor(chain.StartJoint, chain.MidJoint) && is_ancestor(chain.MidJoint, chain.EndJoint), "IK chain bones must descend from start to mid to end", _fileName, chain_name, start_bone, mid_bone, end_bone);
+        _ikChains.emplace(_modelMngr->GetBoneHashedString(chain_name), chain);
+    }
+
+    for (const string& seat_bone : mounting.Seats) {
+        _seats.emplace(_modelMngr->GetBoneHashedString(seat_bone), ModelSeatInfo {.SeatJoint = resolve_joint(seat_bone, "Seat")});
+    }
+
+    for (const auto& [seat_bone, chain_name, target_bone] : mounting.SeatIks) {
+        auto seat_it {_seats.find(_modelMngr->GetBoneHashedString(seat_bone))};
+        FO_VERIFY_AND_THROW(seat_it != _seats.end(), "Seat IK target refers to an undeclared seat", _fileName, seat_bone, chain_name);
+        seat_it->second.IkTargets.emplace_back(ModelSeatIkTarget {.ChainName = _modelMngr->GetBoneHashedString(chain_name), .TargetJoint = resolve_joint(target_bone, "SeatIk")});
+    }
+
+    for (const auto& [bone_name, axis, max_angle] : mounting.SteerBones) {
+        uint32_t joint_index {resolve_joint(bone_name, "SteerBone")};
+        bool rotation_joint {(_bodyRotationJointIndex && *_bodyRotationJointIndex == joint_index) || (_headRotationJointIndex && *_headRotationJointIndex == joint_index)};
+        FO_VERIFY_AND_THROW(!rotation_joint, "Steer bone cannot also be a body or head rotation joint", _fileName, bone_name);
+        _steerJoints.emplace_back(ModelSteerJoint {.JointIndex = joint_index, .Axis = axis, .MaxAngle = max_angle});
+    }
+}
+
+auto ModelInformation::FindSeat(hstring seat_bone) const noexcept -> nptr<const ModelSeatInfo>
+{
+    auto it {_seats.find(seat_bone)};
+    return it != _seats.end() ? make_nptr(&it->second) : nullptr;
+}
+
+auto ModelInformation::FindIkChain(hstring chain_name) const noexcept -> nptr<const ModelIkChainInfo>
+{
+    auto it {_ikChains.find(chain_name)};
+    return it != _ikChains.end() ? make_nptr(&it->second) : nullptr;
 }
 
 auto ModelInformation::ReadBakedModelDescriptionLink(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionLink

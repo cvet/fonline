@@ -877,7 +877,7 @@ FO_SCRIPT_API nptr<ItemView> Client_Map_GetItemAtScreenPos(ptr<MapView> self, ip
     return item;
 }
 
-// Returns the pixel-precise critter hit at a screen position, optionally retrying with an expanded range when the exact lookup finds none
+// Returns the pixel-precise critter hit at a screen position, optionally retrying with an expanded range that skips the chosen critter when the exact lookup finds none
 ///@ ExportMethod
 FO_SCRIPT_API nptr<CritterView> Client_Map_GetCritterAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange = 0)
 {
@@ -888,6 +888,23 @@ FO_SCRIPT_API nptr<CritterView> Client_Map_GetCritterAtScreenPos(ptr<MapView> se
     }
 
     return cr;
+}
+
+// Returns every visible critter whose view rectangle expanded by extraRange contains a screen position, topmost first and including the chosen critter
+///@ ExportMethod
+FO_SCRIPT_API vector<ptr<CritterView>> Client_Map_GetCrittersAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange)
+{
+    if (extraRange < 0) {
+        throw ScriptException("Extra range arg is negative", extraRange);
+    }
+
+    vector<ptr<CritterView>> critters {};
+
+    for (ptr<CritterHexView> cr : self->GetCrittersAtScreen(pos, extraRange)) {
+        critters.emplace_back(cr);
+    }
+
+    return critters;
 }
 
 // Returns the top selectable client entity at a screen position using pixel-precise hit testing, or null when none is hit

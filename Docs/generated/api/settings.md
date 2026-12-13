@@ -406,6 +406,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-bundlecompresslevel-246df5b01a"></a>
 - [`symbol-setting-common-baking-bundlecompresslevel-246df5b01a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-bundlecompresslevel-246df5b01a)
 
+<a id="symbol-setting-common-baking-clienttextcollections-486f1e44d7"></a>
+- [`symbol-setting-common-baking-clienttextcollections-486f1e44d7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-clienttextcollections-486f1e44d7)
+
 <a id="symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7"></a>
 - [`symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7)
 
@@ -442,6 +445,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-protofileextensions-b675130712"></a>
 - [`symbol-setting-common-baking-protofileextensions-b675130712`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-protofileextensions-b675130712)
 
+<a id="symbol-setting-common-baking-prototextpacks-591bd72a57"></a>
+- [`symbol-setting-common-baking-prototextpacks-591bd72a57`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prototextpacks-591bd72a57)
+
 <a id="symbol-setting-common-baking-rawcopyfileextensions-d940fab20a"></a>
 - [`symbol-setting-common-baking-rawcopyfileextensions-d940fab20a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-rawcopyfileextensions-d940fab20a)
 
@@ -450,9 +456,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2"></a>
 - [`symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-resourcepackmincompressgain-7488f5f8f2)
-
-<a id="symbol-setting-common-baking-servertextcollections-7e1dc7a406"></a>
-- [`symbol-setting-common-baking-servertextcollections-7e1dc7a406`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-servertextcollections-7e1dc7a406)
 
 <a id="symbol-setting-common-baking-singlethreadbaking-0fb1cfc498"></a>
 - [`symbol-setting-common-baking-singlethreadbaking-0fb1cfc498`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-singlethreadbaking-0fb1cfc498)
@@ -850,6 +853,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)
 
+<a id="symbol-setting-common-render-particlewindresponses-66872ecf60"></a>
+- [`symbol-setting-common-render-particlewindresponses-66872ecf60`](../../en/reference/script-api/settings.md#symbol-setting-common-render-particlewindresponses-66872ecf60)
+
 <a id="symbol-setting-common-render-recreateclientonerror-2b0f01ba11"></a>
 - [`symbol-setting-common-render-recreateclientonerror-2b0f01ba11`](../../en/reference/script-api/settings.md#symbol-setting-common-render-recreateclientonerror-2b0f01ba11)
 
@@ -1088,6 +1094,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-servernetwork-enableudp-4e3a7b0529"></a>
 - [`symbol-setting-server-servernetwork-enableudp-4e3a7b0529`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-enableudp-4e3a7b0529)
 
+<a id="symbol-setting-server-servernetwork-handshaketimeout-4307073628"></a>
+- [`symbol-setting-server-servernetwork-handshaketimeout-4307073628`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-handshaketimeout-4307073628)
+
 <a id="symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b"></a>
 - [`symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b)
 
@@ -1117,6 +1126,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-servernetwork-maxplayers-0880fd7288"></a>
 - [`symbol-setting-server-servernetwork-maxplayers-0880fd7288`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxplayers-0880fd7288)
+
+<a id="symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae"></a>
+- [`symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae)
 
 <a id="symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb"></a>
 - [`symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb)

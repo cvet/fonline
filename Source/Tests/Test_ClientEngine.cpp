@@ -474,6 +474,121 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
     }
 }
 
+TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
+{
+    class RecordingSceneSprite final : public Sprite
+    {
+    public:
+        explicit RecordingSceneSprite(ptr<SpriteManager> manager) :
+            Sprite(manager, isize32 {8, 8}, ipos32 {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
+
+        auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& position, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(buffer, position, colors);
+            return 0;
+        }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(position, depth);
+            Calls++;
+        }
+
+        mutable int32_t Calls {};
+    };
+
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("GroundBody.png", BakerTests::MakeMinimalBakedSprite(64, 32));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    constexpr irect32 draw_area {0, 0, 320, 200};
+    constexpr ipos32 hex_offset {12, -17};
+    constexpr mpos hex {3, 3};
+    constexpr msize map_size {20, 20};
+    ipos32 field_offset {100, 100};
+    constexpr int32_t center_y {83};
+    constexpr float32_t margin {1.0e-4f};
+
+    auto draw {[&](MapSpriteList& list) {
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, draw_area, 0, false, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, ucolor {10, 10, 10}, &effect);
+    }};
+    auto add_bands {[&](MapSpriteList& list, nptr<const Sprite> sprite) {
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto [first_shift, last_shift] {origin->GetGroundBandShifts(map_size)};
+        origin->SetGroundBand(0, first_shift, last_shift);
+
+        for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
+            if (row_shift != 0) {
+                auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                band->SetGroundBand(row_shift, first_shift, last_shift);
+            }
+        }
+
+        return pair<int32_t, int32_t> {first_shift, last_shift};
+    }};
+
+    SECTION("BandsJoinIntoTheWholeSpriteWithoutADepthSlope")
+    {
+        auto sprite {client->ResMngr.LoadSpriteAsQuad(client->Hashes.to_hashed_string("GroundBody.png"), AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        MapSpriteList list {};
+        auto [first_shift, last_shift] {add_bands(list, sprite.get())};
+
+        // The picture stands on the hex center and is 32 pixels tall, so it reaches three rows up
+        CHECK(first_shift == -3);
+        CHECK(last_shift == 0);
+
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        const auto& vertices {effect.Draws.front().Vertices};
+        REQUIRE(vertices.size() == 16);
+
+        float32_t depth {vertices.front().PosZ};
+        float32_t expected_top {numeric_cast<float32_t>(center_y - 32)};
+
+        // Bands come farthest first and each starts where the previous one ended
+        for (size_t band {0}; band < 4; band++) {
+            CAPTURE(band);
+            float32_t top {std::numeric_limits<float32_t>::max()};
+            float32_t bottom {std::numeric_limits<float32_t>::lowest()};
+
+            for (size_t index {band * 4}; index < band * 4 + 4; index++) {
+                top = std::min(top, vertices[index].PosY);
+                bottom = std::max(bottom, vertices[index].PosY);
+                CHECK(vertices[index].PosZ == Catch::Approx(depth).margin(margin));
+            }
+
+            CHECK(top == Catch::Approx(expected_top).margin(margin));
+            expected_top = bottom;
+        }
+
+        CHECK(expected_top == Catch::Approx(numeric_cast<float32_t>(center_y)).margin(margin));
+    }
+
+    SECTION("UncuttableSpriteIsDrawnOnceByTheBandAtTheHexCenter")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetGroundBand(0, -1, 1);
+
+        for (int32_t row_shift : {-1, 1}) {
+            auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            band->SetGroundBand(row_shift, -1, 1);
+        }
+
+        draw(list);
+        CHECK(visual.Calls == 1);
+    }
+}
+
 TEST_CASE("AtlasSpriteRegionColorsFollowTheRequestedRectangle")
 {
     auto settings {MakeClientTestSettings()};
@@ -1291,7 +1406,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         vector<uint8_t> data {};
         data_writer writer {data};
         writer.write_bytes({MODEL_DESCRIPTION_MAGIC.data(), MODEL_DESCRIPTION_MAGIC.size()});
-        writer.write<uint16_t>(uint16_t {4});
+        writer.write<uint16_t>(uint16_t {5});
         writer.write<uint16_t>(MODEL_DESCRIPTION_SUPPORTED_FLAGS);
         malformed_resources.emplace_back("Models/DescriptionOldSchema.fo3d", std::move(data));
     }
@@ -1457,12 +1572,12 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     for (size_t step_index {0}; step_index < steps.size(); step_index++) {
         INFO("step " << step_index << " (" << steps[step_index].Name << ")");
 
-        steps[step_index].Apply(warm_model.as_ptr());
+        steps[step_index].Apply(warm_model);
         optional<ModelSpriteBounds> warm_bounds {measure(warm_model.as_ptr())};
         auto cold_model {make_model()};
 
         for (size_t applied_index {0}; applied_index <= step_index; applied_index++) {
-            steps[applied_index].Apply(cold_model.as_ptr());
+            steps[applied_index].Apply(cold_model);
         }
 
         optional<ModelSpriteBounds> cold_bounds {measure(cold_model.as_ptr())};
@@ -1602,9 +1717,9 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     unique_ptr<RenderDrawBuffer> draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
     model_effect->DisableShadow = true;
     model_effect->ShadowPassesOnly = true;
-    REQUIRE_THROWS(model_effect->DrawBuffer(draw_buf.as_ptr()));
+    REQUIRE_THROWS(model_effect->DrawBuffer(draw_buf));
     model_effect->ShadowPassesOnly = false;
-    REQUIRE_NOTHROW(model_effect->DrawBuffer(draw_buf.as_ptr()));
+    REQUIRE_NOTHROW(model_effect->DrawBuffer(draw_buf));
 }
 #endif
 
@@ -3613,9 +3728,9 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
 
     SECTION("MapItemUsesItsDirectionAndScreenShift")
     {
-        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleSpriteMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleSpriteMap"), client->GetPropertyRegistrar("Map"))};
         map_proto->SetSize(msize {32, 32});
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -3624,12 +3739,12 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
             });
         })};
 
-        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleSpriteItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleSpriteItem"), client->GetPropertyRegistrar("Item"))};
         item_proto->SetPicMap(path);
         item_proto->SetDir(mdir {150});
         item_proto->SetOffset(ipos16 {10, 20});
 
-        auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
         item->Init();
 
         REQUIRE(item->GetSprite());
@@ -3717,9 +3832,9 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
 
     SECTION("DrawnDirectedSpriteLinesUpWithAPlacedItem")
     {
-        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleGhostMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleGhostMap"), client->GetPropertyRegistrar("Map"))};
         map_proto->SetSize(msize {32, 32});
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9002}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9002}, map_proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -3732,12 +3847,12 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
         map->RebuildMap();
         REQUIRE(map->IsHexToDraw(mpos {16, 16}));
 
-        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleGhostItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleGhostItem"), client->GetPropertyRegistrar("Item"))};
         item_proto->SetPicMap(path);
         item_proto->SetDir(mdir {150});
         item_proto->SetOffset(ipos16 {10, 20});
 
-        auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
         item->Init();
         REQUIRE(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
 
@@ -3748,7 +3863,7 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
         ghost.Offset = ipos32 {10, 20};
         REQUIRE(ghost.SprId != 0);
 
-        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map.as_ptr(), &ghost));
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map, &ghost));
         REQUIRE(ghost.MSpr);
 
         ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
@@ -3761,7 +3876,7 @@ TEST_CASE("ClientLoadsOneSpriteAngle")
         plain_ghost.Offset = ipos32 {10, 20};
         REQUIRE(plain_ghost.SprId != 0);
 
-        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map.as_ptr(), &plain_ghost));
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map, &plain_ghost));
         REQUIRE(plain_ghost.MSpr);
         CHECK(plain_ghost.MSpr->GetHexOffset() == hex_center + ipos32 {10, 20});
 
@@ -4585,7 +4700,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
     SECTION("ActionContextIsRetainedAndDeliveredToBothAnimationEvents")
     {
-        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AnimationContextItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AnimationContextItem"), client->GetPropertyRegistrar("Item"))};
         int32_t initial_refs {context_proto->GetRefCount()};
         nptr<Entity> playback_context {};
         nptr<Entity> process_context {};

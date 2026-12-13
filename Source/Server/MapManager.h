@@ -61,13 +61,13 @@ public:
     auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
     void DestroyMap(ptr<Map> map);
     void RegenerateMap(ptr<Map> map);
-    void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t global_cr_id);
-    void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, hdir dir, ident_t global_cr_id) { AddCritterToMap(cr, map, hex, mdir(dir), global_cr_id); }
+    void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t group_cr_id);
+    void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, hdir dir, ident_t group_cr_id) { AddCritterToMap(cr, map, hex, mdir(dir), group_cr_id); }
     void RemoveCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius);
     void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, hdir dir, optional<int32_t> safe_radius) { TransferToMap(cr, map, hex, mdir(dir), safe_radius); }
-    void TransferToGlobal(ptr<Critter> cr, ident_t global_cr_id);
-    void RegroupOnGlobalMap(ptr<Critter> cr, ident_t global_cr_id);
+    void TransferOffMap(ptr<Critter> cr, ident_t group_cr_id);
+    void RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id);
     void ProcessVisibleCritters(ptr<Critter> cr);
     void ProcessVisibleItems(ptr<Critter> cr);
     void ViewMap(ptr<Player> view_player, ptr<Map> map);
@@ -91,18 +91,13 @@ private:
         shared_ptr<StaticMapRead> Read {};
     };
 
-    struct GlobalMapEntry
-    {
-        shared_ptr<GlobalMapGroup> Group {};
-        uint32_t TripId {};
-    };
-
     auto IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode;
     void ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> target);
-    void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t global_cr_id);
-    auto PrepareGlobalMapEntry(ptr<Critter> cr, ident_t global_cr_id) -> GlobalMapEntry;
-    auto FindGlobalMapGroupEntry(ptr<Critter> cr, ident_t global_cr_id) -> optional<GlobalMapEntry>;
-    void AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, GlobalMapEntry global_entry);
+    void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id);
+    auto PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
+    auto FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
+    auto NextOffMapGroupRevision() noexcept -> uint64_t;
+    void AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, shared_ptr<OffMapGroup> off_map_group);
     auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     void GenerateMapContent(ptr<Map> map);
@@ -116,6 +111,8 @@ private:
     void DestroyMapInternal(ptr<Map> map);
 
     ptr<ServerEngine> _engine;
+    // Off-map group revisions never repeat within the engine, so a revision snapshot also identifies the group
+    std::atomic<uint64_t> _offMapGroupRevision {};
     mutable mutex _staticMapsLock {};
     unordered_map<ptr<const ProtoMap>, StaticMapEntry> _staticMaps FO_TSA_GUARDED_BY(_staticMapsLock) {};
 };

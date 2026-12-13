@@ -5,7 +5,7 @@ document_id: map-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/map-format.html
 ---
-<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"3d33ccef197882a6da265c590b98dde0cc972678c039905d7035ea3edb4eb3a0"} -->
+<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"ff6e093d90b2eb797372e33dbb8e847694653cc5d218af1ed513e65f7e23345b"} -->
 # Формат карт FOnline
 
 Это руководство определяет переиспользуемый контракт движка для авторских файлов `.fomap`. Оно описывает исходный синтаксис, идентичность карт и размещений, переопределения свойств, владение предметами, цикл загрузки и сохранения в Mapper, раздельное запекание для сторон и начальное создание runtime-сущностей.
@@ -101,8 +101,8 @@ Hex = 45 42
 
 | Секция | Получатель | Типичные свойства движка |
 | --- | --- | --- |
-| `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `DayTime`, `DayColor` |
-| `[$Name/Critter]` или `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `Condition`, `InitScript` |
+| `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `ScrollAxialArea` |
+| `[$Name/Critter]` или `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `PathfindingObstacle`, `InitScript` |
 | `[$Name/Item]` или `[MapId/Item]` | `Item` | `Hex`, `Dir`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
 
 Сгенерированный [каталог свойств](../../reference/map-format/properties.md) является авторитетным источником встроенных метаданных для закреплённой ревизии. В нём указаны тип, runtime-стороны, флаги, источник и допустимость текстового авторинга. Метаданные проекта могут добавлять свойства; документируйте их в репозитории проекта, не расширяя это руководство движка декларациями одной игры.

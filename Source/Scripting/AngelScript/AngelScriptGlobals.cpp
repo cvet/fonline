@@ -272,7 +272,7 @@ static void Global_InvokeByNameWithResult(AngelScript::asIScriptGeneric* gen)
         throw ScriptException("Script function not found", func_name);
     }
 
-    ptr<const ScriptFuncDesc> func_desc {nullable_func_desc.as_ptr()};
+    ptr<const ScriptFuncDesc> func_desc {nullable_func_desc};
 
     // ?&out starts with a null collection handle; accessors require a live destination
     if (result_type.Kind == ComplexTypeKind::Array || result_type.Kind == ComplexTypeKind::Dict || result_type.Kind == ComplexTypeKind::DictOfArray) {
@@ -283,10 +283,10 @@ static void Global_InvokeByNameWithResult(AngelScript::asIScriptGeneric* gen)
             FO_VERIFY_AND_THROW(collection_type, "InvokeResult collection result type is unavailable", func_name);
 
             if (result_type.Kind == ComplexTypeKind::Array) {
-                NativeDataProvider::WriteHandleSlot(result_addr, ScriptArray::Create(collection_type.as_ptr()).release_ownership());
+                NativeDataProvider::WriteHandleSlot(result_addr, ScriptArray::Create(collection_type).release_ownership());
             }
             else {
-                NativeDataProvider::WriteHandleSlot(result_addr, ScriptDict::Create(collection_type.as_ptr()).release_ownership());
+                NativeDataProvider::WriteHandleSlot(result_addr, ScriptDict::Create(collection_type).release_ownership());
             }
         }
     }

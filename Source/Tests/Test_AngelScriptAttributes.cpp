@@ -435,6 +435,7 @@ namespace
         call.Name = meta.Hashes.to_hashed_string(name);
         call.SubsystemHint = string(subsystem_hint);
         call.Args.assign(args.begin(), args.end());
+        call.ArgLimits.resize(call.Args.size());
         return call;
     }
 

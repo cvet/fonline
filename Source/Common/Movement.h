@@ -24,7 +24,6 @@ enum class MovingState : uint8_t
     HexBusy = 8, // The requested destination hex is occupied or otherwise unavailable
     Deadlock = 10, // Path construction encountered a movement deadlock
     TraceFailed = 11, // Path tracing could not produce a valid route
-    NotAlive = 12, // Movement was rejected because the critter is not alive
     Attached = 13, // Independent movement was rejected because the critter is attached to another critter
     Stopped = 14, // Movement was cancelled or stopped before reaching the destination
 };

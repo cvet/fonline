@@ -23,7 +23,7 @@ TEST_CASE("AngelScriptMapperScriptApiCoverage")
     string body {MakeItemBlock(10, TILE_A, 5, 5) + MakeItemBlock(11, TILE_B, 7, 7)};
     auto map {mapper->LoadMapFromText("ScriptApiMap", "ScriptApiMap.fomap", MakeMapText(body))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
 
     auto run_script {[&mapper](string_view name) {
         int32_t result {-1};

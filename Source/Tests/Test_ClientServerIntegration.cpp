@@ -1201,6 +1201,67 @@ TEST_CASE("ServerAnswersUnresolvedHashOnlyForHashesItSent")
     CHECK(GetServerConnectionCount(server) == 1);
 }
 
+TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    std::atomic<int32_t> report_warnings {};
+    logging::set_callback("unresolvable-hash-budget", [&report_warnings](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("that the server never sent to it") != string_view::npos) {
+            report_warnings.fetch_add(1);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("unresolvable-hash-budget", {}); })};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    constexpr int32_t UNRESOLVABLE_REPORT_COUNT {16};
+
+    for (int32_t i {0}; i < UNRESOLVABLE_REPORT_COUNT; i++) {
+        hstring::hash_t hash {std::numeric_limits<hstring::hash_t>::max() - numeric_cast<hstring::hash_t>(i)};
+        bool failed {false};
+        (void)server->Hashes.resolve_hash(hash, &failed);
+        REQUIRE(failed);
+
+        client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
+        client->GetConnection()->OutBuf->Write(hash);
+        client->GetConnection()->OutBuf->EndMsg();
+    }
+
+    for (int32_t i {0}; i < 500 && report_warnings.load() < UNRESOLVABLE_REPORT_COUNT; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    // Distinct values past the budget would each have logged, so the count stays at the connection budget
+    CHECK(report_warnings.load() == 4);
+    CHECK(client->IsConnected());
+    CHECK(GetServerConnectionCount(server) == 1);
+}
+
 TEST_CASE("ClientUpdaterResourcePatchLifecycle")
 {
     using namespace TestClientServerIntegration;
@@ -1664,7 +1725,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
         client->Connect();
         REQUIRE(WaitForConnected(client, server, expected_connections));
-        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {});
+        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
         nanotime deadline {nanotime::now() + std::chrono::seconds {10}};
 
         while (nanotime::now() < deadline) {
@@ -1693,8 +1754,8 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     writer.write<int32_t>(7);
 
     for (int32_t i {0}; i < 32; i++) {
-        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload);
-        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload);
+        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload, RemoteCallAudience::Owner);
         first->MainLoop();
         second->MainLoop();
     }
@@ -1739,6 +1800,63 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     }
     first->Disconnect();
     second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { observed->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+
+    ident_t observed_id {observed->GetChosen()->GetId()};
+
+    auto observer_sees_offline {[&](bool offline) {
+        auto view {FindMapCritter(observer, observed_id)};
+        return view && view->GetControlledByPlayer() && view->GetIsPlayerOffline() == offline;
+    }};
+
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    // Only the observers learn of the departure: the leaving player is already unlinked from its critter
+    observed->Disconnect();
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return !observed->IsConnected() && !observed->GetChosen() && observer_sees_offline(true); }));
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+
+    // A new session takes the same critter back, and the observers see its player online again
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 2));
+    REQUIRE(observed->GetChosen()->GetId() == observed_id);
+    CHECK_FALSE(observed->GetChosen()->GetIsPlayerOffline());
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    observed->Disconnect();
+    observer->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 

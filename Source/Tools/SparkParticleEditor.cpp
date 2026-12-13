@@ -229,7 +229,7 @@ static auto GetSparkParticleRuntimeSystem(ptr<ParticleSystem> particle) -> ptr<S
 {
     auto runtime_system {particle->GetRuntimeSystem().dyn_cast<SparkParticleRuntimeSystem>()};
     FO_VERIFY_AND_THROW(runtime_system, "SPARK particle editor received a non-SPARK runtime system");
-    return runtime_system.as_ptr();
+    return runtime_system;
 }
 
 class SparkParticleEditor::Impl

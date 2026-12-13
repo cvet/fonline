@@ -1715,7 +1715,7 @@
           "anchor": "pitfalls-and-anti-patterns",
           "required_terms": [
             "Map.GetItem",
-            "MaxCollectionSize",
+            "MaxCount",
             "FOENTRY001"
           ]
         }

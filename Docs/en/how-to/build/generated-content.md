@@ -147,7 +147,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-Both sides must agree on every paired remote call, including its `MaxBytes` and `MaxCollectionSize` structural limits. Every record carries a mandatory `Limits` trailer, with zeroes when limits are omitted. Do not reconstruct that catalog by parsing `.fos` or `.cs` with a second grammar; the baked metadata is authoritative.
+Both sides must agree on every paired remote call, including each argument's `MaxBytes` and `MaxCount` limits. Every argument record ends with the count of its declared limits and a selector/value pair for each, such as `Item.MaxBytes 4096`; a value is a literal or a setting name. Do not reconstruct that catalog by parsing `.fos` or `.cs` with a second grammar; the baked metadata is authoritative.
 
 Metadata changes can affect persistence, network synchronization, script bindings, content validation, and save compatibility even when native C++ compiles. Review the generated model and run a real bake plus the narrow runtime/test route.
 

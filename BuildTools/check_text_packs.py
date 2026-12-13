@@ -1,8 +1,9 @@
 """Lint raw ``.fotxt`` text packs before baking.
 
-The checks follow the Engine text-pack grammar (``TextPack::LoadFromString``), file naming
-(``TextBaker``) and language normalization (``TextPack::FixPacks``) for an ordered
-``Baking.BakeLanguages`` declaration:
+The checks follow the Engine text-pack grammar (``ParseFotxt``, read through ``fo_formats``), file
+naming (``TextBaker``) and language normalization (``TextPack::FixPacks``) for an ordered
+``Baking.BakeLanguages`` declaration. A key is reported as its authored ``Key1 [Key2 [Key3 [Key4]]]``
+text; the fourth part is left for a project text binder that reads the entry as a prototype text:
 
   invalid-file-name        the name is not ``<TextPack>.<Language>.fotxt``; baking fails
   invalid-utf8             the file is not UTF-8 text
@@ -32,6 +33,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import fo_formats
 import foconfig
 
 
@@ -68,12 +70,14 @@ class UsageError(Exception):
 class Entry:
     key1: str
     key2: str
+    key3: str
+    key4: str
     text: str
     line: int
 
     @property
     def key(self) -> str:
-        return f"{{{self.key1}}}{{{self.key2}}}"
+        return " ".join(part for part in (self.key1, self.key2, self.key3, self.key4) if part)
 
 
 @dataclass(frozen=True)
@@ -140,70 +144,12 @@ class PackFile:
     parsed: ParsedPack
 
 
-def _extract_brace_token(lines: list[str], index: int, line: str, offset: int, multiline: bool) -> tuple[str, int, str, int] | None:
-    """Port of ExtractBraceToken: the token, the next offset, the possibly extended line and the next line index."""
-    first = line.find("{", offset)
-
-    if first < 0:
-        return None
-
-    last = line.find("}", first)
-
-    while last < 0 and multiline and index < len(lines):
-        line = f"{line}\n{lines[index]}"
-        index += 1
-        last = line.find("}", first)
-
-    if last < 0:
-        return None
-
-    return line[first + 1:last], last + 1, line, index
-
-
 def parse_text_pack(text: str) -> ParsedPack:
-    """Read raw .fotxt text as TextPack::LoadFromString does, recording the lines that fail baking."""
-    lines = text.split("\n")
-
-    # getline yields no final empty line after a trailing newline
-    if lines and lines[-1] == "":
-        lines.pop()
-
+    """Read raw .fotxt text as ParseFotxt does; every malformed entry is recorded, while baking stops at the first."""
+    pack = fo_formats.parse_fotxt(text, "Lint")
     result = ParsedPack()
-    index = 0
-
-    while index < len(lines):
-        line_no = index + 1
-        line = lines[index]
-        index += 1
-
-        token1 = _extract_brace_token(lines, index, line, 0, False)
-
-        if token1 is None:
-            continue
-
-        key1, offset, line, index = token1
-        token2 = _extract_brace_token(lines, index, line, offset, False)
-
-        if token2 is None:
-            result.errors.append(ParseError(line_no, "entry has no second {Key2} field"))
-            continue
-
-        key2, offset, line, index = token2
-        token3 = _extract_brace_token(lines, index, line, offset, True)
-
-        if token3 is None:
-            # The unterminated value has consumed every remaining line, as the Engine stream read does
-            result.errors.append(ParseError(line_no, "entry has no closed third {Text} field"))
-            break
-
-        value, _, _, index = token3
-
-        if not key1:
-            result.errors.append(ParseError(line_no, "entry has an empty Key1"))
-            continue
-
-        result.entries.append(Entry(key1, key2, value, line_no))
-
+    result.entries = [Entry(entry.key1, entry.key2, entry.key3, entry.key4, entry.text, entry.line) for entry in pack.entries]
+    result.errors = [ParseError(issue.line, issue.message) for issue in pack.issues]
     return result
 
 

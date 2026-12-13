@@ -21,8 +21,6 @@ FO_BEGIN_NAMESPACE
 
 static constexpr ipos32 MAPPER_CONSOLE_WINDOW_OFFSET {0, 6};
 static constexpr string_view MAPPER_IMGUI_SETTINGS_KEY {"ImGuiLayout"};
-static constexpr int32_t DAY_TIME_WRAP_MINUTES {1440};
-static constexpr int32_t DAY_TIME_VISIBLE_UPPER_BOUND {DAY_TIME_WRAP_MINUTES * 2};
 static constexpr int32_t GEOMETRY_EXPLODED_STRIP_STEP {8};
 static constexpr ucolor GEOMETRY_LABEL_COLOR {255, 255, 255};
 static constexpr ucolor GEOMETRY_LABEL_SHADOW_COLOR {0, 0, 0};
@@ -534,14 +532,14 @@ void MapperEngine::DrawGeometryLayers()
     if (!SelectedEntities.empty()) {
         for (auto& entity : SelectedEntities) {
             if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
-                items.emplace_back(item.as_ptr());
+                items.emplace_back(item);
             }
         }
     }
     else {
         for (auto& item : cur_map->GetItems()) {
             if (cur_map->IsHexToDraw(item->GetHex()) && item->IsMapSpriteVisible() && GetSpriteGeometry(item->GetPicMap())) {
-                items.emplace_back(item.as_ptr());
+                items.emplace_back(item);
             }
         }
     }
@@ -559,7 +557,7 @@ void MapperEngine::DrawGeometryLayers()
     if (SpriteGeometryOverlay::IsLayerEnabled(GeometryLayers, SpriteGeometryLayer::ExplodedStrips)) {
         for (auto& entity : SelectedEntities) {
             if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetSpriteGeometry(item->GetPicMap())) {
-                DrawExplodedStrips(cur_map, item.as_ptr());
+                DrawExplodedStrips(cur_map, item);
             }
         }
     }
@@ -612,7 +610,7 @@ void MapperEngine::DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item)
         fpos32 pos {numeric_cast<float32_t>(screen_pos.x + numeric_cast<int32_t>(i) * GEOMETRY_EXPLODED_STRIP_STEP), numeric_cast<float32_t>(screen_pos.y)};
         fsize32 size {numeric_cast<float32_t>(right - left) * zoom, numeric_cast<float32_t>(rect.height) * zoom};
 
-        SprMngr.DrawSpriteRegion(spr.as_ptr(), fpos32 {u0, 0.0f}, fpos32 {u1, 1.0f}, pos, size, Color::Neutral);
+        SprMngr.DrawSpriteRegion(spr, fpos32 {u0, 0.0f}, fpos32 {u1, 1.0f}, pos, size, Color::Neutral);
     }
 }
 
@@ -731,7 +729,7 @@ void MapperEngine::DrawGeometryAnglePreview(ptr<const ProtoItem> proto)
             ipos32 spr_offset {spr->GetOffset()};
             float32_t image_x {anchor.x + numeric_cast<float32_t>(proto->GetOffset().x + angle.ScreenShift.x + spr_offset.x - spr_size.width / 2)};
             float32_t image_y {anchor.y + numeric_cast<float32_t>(proto->GetOffset().y + angle.ScreenShift.y + spr_offset.y - spr_size.height)};
-            DrawAtlasSpriteImage(draw_list, atlas_sprite.as_ptr(), {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
+            DrawAtlasSpriteImage(draw_list, atlas_sprite, {image_x, image_y}, {numeric_cast<float32_t>(spr_size.width), numeric_cast<float32_t>(spr_size.height)});
         }
 
         SpriteGeometryOverlayData overlay {SpriteGeometryOverlay::BuildAngle(*this, *proto, angle_dir, GeometryLayers)};
@@ -983,18 +981,6 @@ void MapperEngine::HandlePrimaryMapperHotkeys(KeyCode dikdw, bool block_hotkeys)
         else if (CurMode == CUR_MODE_PLACE_OBJECT) {
             MouseHoldMode = INT_NONE;
             SetCurMode(CUR_MODE_DEFAULT);
-        }
-
-        break;
-    case KeyCode::Add:
-        if (_curMap && !ConsoleEdit && SelectedEntities.empty()) {
-            SetGlobalDayTime(ShiftDayTimeWithWrap(GetGlobalDayTime(), 60));
-        }
-
-        break;
-    case KeyCode::Subtract:
-        if (_curMap && !ConsoleEdit && SelectedEntities.empty()) {
-            SetGlobalDayTime(ShiftDayTimeWithWrap(GetGlobalDayTime(), -60));
         }
 
         break;
@@ -2089,7 +2075,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
             ImGui::Separator();
 
             if (auto active_proto {GetActiveItemProto()}) {
-                DrawGeometryAnglePreview(active_proto.as_ptr());
+                DrawGeometryAnglePreview(active_proto);
             }
 
             if (ImGui::BeginChild("##WorkspaceProtoList", {0.0f, 0.0f}, false)) {
@@ -2717,7 +2703,6 @@ void MapperEngine::DrawMapWindowImGui()
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
     mpos hex {};
     cur_map->GetHexAtScreen(MousePos, hex, nullptr);
-    int32_t day_time {GetGlobalDayTime()};
     string map_name {string(cur_map->GetName())};
     auto rotate_selected_critters {[&] {
         for (size_t i {0}; i < SelectedEntities.size(); i++) {
@@ -2741,7 +2726,6 @@ void MapperEngine::DrawMapWindowImGui()
 
         draw_summary_row("Map", [&] { ImGui::TextUnformatted(map_name.c_str()); });
         draw_summary_row("Mouse hex", [&] { ImGui::Text("%d, %d", hex.x, hex.y); });
-        draw_summary_row("Time", [&] { ImGui::Text("%02d:%02d", day_time / 60 % 24, day_time % 60); });
         draw_summary_row("FPS", [&] { ImGui::Text("%d", GameTime.GetFramesPerSecond()); });
         draw_summary_row("Tile layer", [&] { ImGui::Text("%d", TileLayer); });
 
@@ -2749,18 +2733,6 @@ void MapperEngine::DrawMapWindowImGui()
     }
 
     ImGui::SeparatorText("Map");
-
-    if (ImGui::Button("Time +1h")) {
-        SetGlobalDayTime(ShiftDayTimeWithWrap(day_time, 60));
-    }
-
-    ImGui::SameLine();
-
-    if (ImGui::Button("Time -1h")) {
-        SetGlobalDayTime(ShiftDayTimeWithWrap(day_time, -60));
-    }
-
-    ImGui::SameLine();
 
     if (ImGui::Button("Toggle hex")) {
         ToggleMapperHexOverlay();
@@ -3131,7 +3103,7 @@ void MapperEngine::DrawInspectorImGui()
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, readonly_value_bg);
 
                     if (ImGui::SmallButton("Open in Geometry Viewer")) {
-                        OpenInGeometryViewer(hex_item.as_ptr());
+                        OpenInGeometryViewer(hex_item);
                     }
                 }
             }
@@ -4331,7 +4303,7 @@ void MapperEngine::SelectAdd(ptr<ClientEntity> entity, optional<mpos> hex, bool 
     InspectorVisible = true;
 
     if (auto hex_item {corrected_entity.dyn_cast<ItemHexView>()}) {
-        ReportGeometryWarnings(hex_item.as_ptr());
+        ReportGeometryWarnings(hex_item);
     }
 
     // Make transparent + outline the selection (contour via the script pipeline)
@@ -4883,7 +4855,7 @@ auto MapperEngine::CanRotateItems() const -> bool
     }
 
     for (const auto& entity : SelectedEntities) {
-        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableItemGeometry(*this, item.as_ptr())) {
+        if (auto item {entity.dyn_cast<ItemHexView>()}; item && GetRotatableItemGeometry(*this, item)) {
             return true;
         }
     }
@@ -4944,7 +4916,7 @@ void MapperEngine::RotateSelectedItems(int32_t step)
             continue;
         }
 
-        auto geometry {GetRotatableItemGeometry(*this, item.as_ptr())};
+        auto geometry {GetRotatableItemGeometry(*this, item)};
 
         if (!geometry) {
             continue;
@@ -4979,8 +4951,10 @@ auto MapperEngine::CreateCritter(hstring pid, mpos hex) -> ptr<CritterView>
         throw GenericException("Invalid hex for critter spawn", pid, hex.x, hex.y);
     }
 
-    if (cur_map->GetNonDeadCritter(hex)) {
-        throw GenericException("Hex is already occupied by a non-dead critter", pid, hex.x, hex.y);
+    auto hex_critters {cur_map->GetCrittersOnHex(hex, CritterFindType::Any)};
+
+    if (std::ranges::any_of(hex_critters, [](ptr<CritterHexView> cr) { return cr->GetPathfindingObstacle(); })) {
+        throw GenericException("Hex is already occupied by a critter that blocks pathfinding", pid, hex.x, hex.y);
     }
 
     SelectClear();
@@ -7370,21 +7344,6 @@ auto MapperEngine::GetEntityInnerItems(ptr<ClientEntity> entity) const -> vector
 auto MapperEngine::MakeRectFromEdges(int32_t left, int32_t top, int32_t right, int32_t bottom) const -> irect32
 {
     return {left, top, right - left, bottom - top};
-}
-
-auto MapperEngine::ShiftDayTimeWithWrap(int32_t day_time, int32_t delta_minutes) const -> int32_t
-{
-    day_time += delta_minutes;
-
-    while (day_time > DAY_TIME_VISIBLE_UPPER_BOUND) {
-        day_time -= DAY_TIME_WRAP_MINUTES;
-    }
-
-    while (day_time < 0) {
-        day_time += DAY_TIME_WRAP_MINUTES;
-    }
-
-    return day_time;
 }
 
 auto MapperEngine::ScaleZoomValue(float32_t current_zoom, float32_t factor) const -> float32_t

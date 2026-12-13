@@ -297,15 +297,11 @@ namespace ScriptMethodsTest
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
-        if (!cr.IsAlive()) return -2;
-        if (cr.IsDead()) return -3;
-        if (cr.IsKnockout()) return -4;
-
         // Not on map, so not moving
-        if (cr.IsMoving()) return -5;
+        if (cr.IsMoving()) return -2;
 
         // Id should be valid
-        if (cr.Id.value == 0) return -6;
+        if (cr.Id.value == 0) return -3;
 
         Game.DestroyCritter(cr);
         return 0;
@@ -523,22 +519,22 @@ namespace ScriptMethodsTest
         catch {
         }
 
-        mover.TransferToGlobal();
+        mover.TransferOffMap();
         if (mover.GetMap() !is null) return -7;
-        mover.TransferToGlobal();
+        mover.TransferOffMap();
 
         array<Critter> group = {groupMember};
-        groupLeader.TransferToGlobalWithGroup(group);
+        groupLeader.TransferOffMapWithGroup(group);
         if (groupLeader.GetMap() !is null) return -8;
         if (groupMember.GetMap() !is null) return -9;
 
-        groupMember.TransferToGlobalGroup(groupLeader);
+        groupMember.TransferToOffMapGroup(groupLeader);
 
         Critter loneGlobal = Game.CreateCritter("TestCritter".hstr(), false);
         if (loneGlobal is null) return -10;
 
         try {
-            loneGlobal.TransferToGlobalGroup(loneGlobal);
+            loneGlobal.TransferToOffMapGroup(loneGlobal);
             Game.DestroyLocation(loc);
             Game.DestroyCritter(mover);
             Game.DestroyCritter(groupLeader);
@@ -550,7 +546,7 @@ namespace ScriptMethodsTest
         }
 
         try {
-            loneGlobal.TransferToGlobalGroup(mapJoiner);
+            loneGlobal.TransferToOffMapGroup(mapJoiner);
             Game.DestroyLocation(loc);
             Game.DestroyCritter(mover);
             Game.DestroyCritter(groupLeader);
@@ -561,7 +557,7 @@ namespace ScriptMethodsTest
         catch {
         }
 
-        mapJoiner.TransferToGlobalGroup(groupLeader);
+        mapJoiner.TransferToOffMapGroup(groupLeader);
         if (mapJoiner.GetMap() !is null) return -13;
 
         Game.DestroyLocation(loc);
@@ -573,7 +569,7 @@ namespace ScriptMethodsTest
         return 0;
     }
 
-    int TestCritterControlAndActionMethods()
+    int TestCritterControlMethods()
     {
         array<hstring> mapPids = {"TestMap".hstr()};
         Location loc = Game.CreateLocation("TestLocation".hstr(), mapPids);
@@ -593,8 +589,6 @@ namespace ScriptMethodsTest
 
         Item item = cr.AddItem("TestItem".hstr());
         if (item is null) return -4;
-
-        cr.Action(CritterAction::DropItem, 0, item);
 
         array<Item> items = {item};
         cr.SendItems(items);
@@ -618,78 +612,17 @@ namespace ScriptMethodsTest
         }
 
         cr.MakeControllable(false);
+        if (cr.IsPlayerOffline) return -7;
+
         cr.MakeControllable(true);
         cr.MakeControllable(true);
-        if (cr.IsOnline()) return -7;
+        if (cr.IsOnline()) return -8;
+        if (!cr.IsPlayerOffline) return -9;
+
         cr.Disconnect();
         cr.MakeControllable(false);
         cr.MakeControllable(false);
-
-        Game.DestroyLocation(loc);
-        return 0;
-    }
-
-    int TestCritterConditionChange()
-    {
-        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr is null) return -1;
-
-        if (!cr.IsAlive()) return -2;
-
-        // Set to dead condition
-        cr.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
-
-        if (cr.IsAlive()) return -3;
-        if (!cr.IsDead()) return -4;
-
-        // Set to knockout
-        cr.SetCondition(CritterCondition::Knockout, CritterActionAnim::None, null);
-
-        if (cr.IsAlive()) return -5;
-        if (!cr.IsKnockout()) return -6;
-
-        // Back to alive
-        cr.SetCondition(CritterCondition::Alive, CritterActionAnim::None, null);
-
-        if (!cr.IsAlive()) return -7;
-
-        Game.DestroyCritter(cr);
-        return 0;
-    }
-
-    int TestCritterMapConditionChange()
-    {
-        array<hstring> mapPids = {"TestMap".hstr()};
-        Location loc = Game.CreateLocation("TestLocation".hstr(), mapPids);
-        if (loc is null) return -1;
-
-        Map? map = loc.GetMap("TestMap".hstr());
-        if (map is null) {
-            Game.DestroyLocation(loc);
-            return -2;
-        }
-
-        Critter cr = map.AddCritter("TestCritter".hstr(), mpos(42, 20), mdir(0));
-        if (cr is null) {
-            Game.DestroyLocation(loc);
-            return -3;
-        }
-
-        Item item = cr.AddItem("TestItem".hstr());
-        if (item is null) return -4;
-
-        cr.SetCondition(CritterCondition::Alive, CritterActionAnim::None, item);
-        cr.SetCondition(CritterCondition::Knockout, CritterActionAnim::None, item);
-        if (!cr.IsKnockout()) return -5;
-
-        cr.SetCondition(CritterCondition::Alive, CritterActionAnim::None, item);
-        if (!cr.IsAlive()) return -6;
-
-        cr.SetCondition(CritterCondition::Dead, CritterActionAnim::None, item);
-        if (!cr.IsDead()) return -7;
-
-        cr.SetCondition(CritterCondition::Alive, CritterActionAnim::None, item);
-        if (!cr.IsAlive()) return -8;
+        if (cr.IsPlayerOffline) return -10;
 
         Game.DestroyLocation(loc);
         return 0;
@@ -752,33 +685,68 @@ namespace ScriptMethodsTest
         return 0;
     }
 
+    bool ContainsCritterId(array<Critter> critters, ident critterId)
+    {
+        for (uint i = 0; i < critters.length(); i++) {
+            if (critters[i].Id == critterId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     int TestGameGetCrittersByFindType()
     {
-        Critter cr1 = Game.CreateCritter("TestCritter".hstr(), false);
-        Critter cr2 = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr1 is null || cr2 is null) return -1;
+        array<hstring> mapPids = {"TestMap".hstr()};
+        Location loc = Game.CreateLocation("TestLocation".hstr(), mapPids);
+        if (loc is null) return -1;
 
-        // All critters
-        array<Critter> any_cr = Game.GetCritters(CritterFindType::Any);
-        if (any_cr.length() < 2) return -2;
+        Map? map = loc.GetMap("TestMap".hstr());
+        if (map is null) {
+            Game.DestroyLocation(loc);
+            return -2;
+        }
 
-        // Non-dead
-        array<Critter> non_dead = Game.GetCritters(CritterFindType::NonDead);
-        if (non_dead.length() < 2) return -3;
+        Critter npc = map.AddCritter("TestCritter".hstr(), mpos(44, 20), mdir(0));
+        Critter playerCr = map.AddCritter("TestCritter".hstr(), mpos(46, 20), mdir(0));
+        if (npc is null || playerCr is null) {
+            Game.DestroyLocation(loc);
+            return -3;
+        }
 
-        // NPC only
-        array<Critter> npcs = Game.GetCritters(CritterFindType::Npc);
-        if (npcs.length() < 2) return -4;
+        playerCr.MakeControllable(true);
 
-        // Kill one
-        cr1.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
+        // Map queries split the map population by player ownership
+        array<Critter> mapAny = map.GetCritters(CritterFindType::Any);
+        if (mapAny.length() != 2 || !ContainsCritterId(mapAny, npc.Id) || !ContainsCritterId(mapAny, playerCr.Id)) return -4;
 
-        // Dead critters
-        array<Critter> dead = Game.GetCritters(CritterFindType::Dead);
-        if (dead.isEmpty()) return -5;
+        array<Critter> mapPlayers = map.GetCritters(CritterFindType::Players);
+        if (mapPlayers.length() != 1 || mapPlayers[0].Id != playerCr.Id) return -5;
 
-        Game.DestroyCritter(cr1);
-        Game.DestroyCritter(cr2);
+        array<Critter> mapNpc = map.GetCritters(CritterFindType::NonPlayers);
+        if (mapNpc.length() != 1 || mapNpc[0].Id != npc.Id) return -6;
+
+        Critter? playerOnHex = map.GetCritterOnHex(mpos(46, 20), CritterFindType::Players);
+        if (playerOnHex is null || playerOnHex.Id != playerCr.Id) return -7;
+        if (map.GetCritterOnHex(mpos(46, 20), CritterFindType::NonPlayers) !is null) return -8;
+
+        array<Critter> gameAny = Game.GetCritters(CritterFindType::Any);
+        if (!ContainsCritterId(gameAny, npc.Id) || !ContainsCritterId(gameAny, playerCr.Id)) return -9;
+
+        array<Critter> gamePlayers = Game.GetCritters(CritterFindType::Players);
+        if (ContainsCritterId(gamePlayers, npc.Id) || !ContainsCritterId(gamePlayers, playerCr.Id)) return -10;
+
+        array<Critter> gameNpc = Game.GetCritters(CritterFindType::NonPlayers);
+        if (!ContainsCritterId(gameNpc, npc.Id) || ContainsCritterId(gameNpc, playerCr.Id)) return -11;
+
+        // Releasing player control returns the critter to the NPC population
+        playerCr.MakeControllable(false);
+
+        if (!map.GetCritters(CritterFindType::Players).isEmpty()) return -12;
+        if (map.GetCritters(CritterFindType::NonPlayers).length() != 2) return -13;
+
+        Game.DestroyLocation(loc);
         return 0;
     }
 )"
@@ -1520,8 +1488,9 @@ namespace ScriptMethodsTest
         Critter cr = Game.CreateCritter("TestCritter".hstr(), true);
         if (cr is null) return -1;
 
-        // Player critter should still be alive
-        if (!cr.IsAlive()) return -2;
+        // A player critter without an attached player starts offline
+        if (!cr.ControlledByPlayer) return -2;
+        if (!cr.IsPlayerOffline) return -3;
 
         // Unload (not destroy) player critter
         Game.UnloadCritter(cr);
@@ -2590,10 +2559,10 @@ namespace ScriptMethodsTest
         if (baseSize <= 0) return -12;
         if (!isSynced) return -13;
 
-        Game.GetPropertyInfo(CritterProperty::Condition, isDisabled, isVirtual, isDict, isArray, isStringLike, enumName, isInt, isFloat, isBool, baseSize, isSynced);
+        Game.GetPropertyInfo(ItemProperty::Ownership, isDisabled, isVirtual, isDict, isArray, isStringLike, enumName, isInt, isFloat, isBool, baseSize, isSynced);
         if (isDisabled || isVirtual || isDict || isArray || isStringLike) return -14;
         if (isInt || isFloat || isBool) return -15;
-        if (enumName != "CritterCondition") return -16;
+        if (enumName != "ItemOwnership") return -16;
         if (baseSize != 1) return -17;
 
         Game.GetPropertyInfo(ItemProperty::MultihexLines, isDisabled, isVirtual, isDict, isArray, isStringLike, enumName, isInt, isFloat, isBool, baseSize, isSynced);
@@ -2660,14 +2629,14 @@ namespace ScriptMethodsTest
     void TestEntitySetAsIntImmutablePropertyThrows()
     {
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
-        cr.SetAsInt(CritterProperty::Condition, 0);
+        cr.SetAsInt(CritterProperty::Multihex, 0);
     }
 
     void TestEntitySetAsAnyImmutablePropertyThrows()
     {
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         any value = 0;
-        cr.SetAsAny(CritterProperty::Condition, value);
+        cr.SetAsAny(CritterProperty::Multihex, value);
     }
 
     [[PropertyGetter]]
@@ -2966,7 +2935,8 @@ namespace ScriptMethodsTest
 
     static auto AngelScriptServerScriptMethodsMakeResources() -> FileSystem
     {
-        auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
+        // The engine names only the inventory and outside slots, so the scripts get an equip slot as a project would
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Enum", {{"CritterItemSlot", "", "Main", "1"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ScriptMethodsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
@@ -3144,25 +3114,9 @@ TEST_CASE("ServerCritterStateOperations")
         CHECK(func.GetResult() == 0);
     }
 
-    SECTION("ControlAndActionMethods")
+    SECTION("ControlMethods")
     {
-        auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestCritterControlAndActionMethods"))};
-        REQUIRE(func);
-        REQUIRE(func.Call());
-        CHECK(func.GetResult() == 0);
-    }
-
-    SECTION("ConditionChange")
-    {
-        auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestCritterConditionChange"))};
-        REQUIRE(func);
-        REQUIRE(func.Call());
-        CHECK(func.GetResult() == 0);
-    }
-
-    SECTION("MapConditionChange")
-    {
-        auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestCritterMapConditionChange"))};
+        auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestCritterControlMethods"))};
         REQUIRE(func);
         REQUIRE(func.Call());
         CHECK(func.GetResult() == 0);

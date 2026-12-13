@@ -18,7 +18,7 @@ FO_BEGIN_NAMESPACE
 ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck);
 FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpos hex, int32_t radius, nptr<ServerEntity> context);
 FO_SCRIPT_API void Server_Player_ReturnFromViewMap(ptr<Player> self);
-FO_SCRIPT_API void Server_Critter_SendGlobalMapGroupInfo(ptr<Critter> self);
+FO_SCRIPT_API void Server_Critter_SendOffMapGroupInfo(ptr<Critter> self);
 
 // An arrival report settles the server position before the action behind it is read. The rig runs no script; an
 // AngelScript build still needs one bytecode file to start, so it gets an empty one
@@ -2763,7 +2763,7 @@ TEST_CASE("CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce")
 
     // Outsider leaves for a global group of its own first, so it keeps no map-visibility path into the tested
     // transfer and stays a real third player in a different group
-    server->MapMngr.TransferToGlobal(outsider, ident_t {});
+    server->MapMngr.TransferOffMap(outsider, ident_t {});
 
     auto flush_observations {[&] {
         driver_connection->Dispatch();
@@ -2824,7 +2824,7 @@ TEST_CASE("CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce")
     auto remove_callback {scope_exit([]() noexcept { logging::set_callback("critter-global-attachment-test", {}); })};
 
     clear_observations();
-    server->MapMngr.TransferToGlobal(master, ident_t {});
+    server->MapMngr.TransferOffMap(master, ident_t {});
     flush_observations();
 
     // The master's own snapshot is the riders' whole model of who sits with them, so the transfer window must close
@@ -2916,7 +2916,7 @@ TEST_CASE("CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce")
         driver->DetachFromCritter();
         clear_observations();
         Server_Player_ReturnFromViewMap(passenger_player);
-        Server_Critter_SendGlobalMapGroupInfo(passenger);
+        Server_Critter_SendOffMapGroupInfo(passenger);
         flush_observations();
 
         for (ident_t id : vector<ident_t> {master_id, driver_id, passenger_id}) {

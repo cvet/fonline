@@ -465,7 +465,6 @@ private:
     };
 
     auto MakeRectFromEdges(int32_t left, int32_t top, int32_t right, int32_t bottom) const -> irect32;
-    auto ShiftDayTimeWithWrap(int32_t day_time, int32_t delta_minutes) const -> int32_t;
     auto ScaleZoomValue(float32_t current_zoom, float32_t factor) const -> float32_t;
     auto GetTileLayerFromKey(KeyCode key) const -> optional<int32_t>;
     auto GetNextCritterDir(mdir dir) const -> mdir;

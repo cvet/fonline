@@ -1535,9 +1535,9 @@ Bakers = RawCopy
     CHECK_FALSE(fs::exists(usage_path));
 }
 
-TEST_CASE("BakerMasterServerTextCollections")
+TEST_CASE("BakerMasterClientTextCollections")
 {
-    string temp_dir {MakeTempBakerSetupDir("master_baker_server_text_collections")};
+    string temp_dir {MakeTempBakerSetupDir("master_baker_client_text_collections")};
     string input_dir {strex(temp_dir).combine_path("input").str()};
     string output_dir {strex(temp_dir).combine_path("output").str()};
     string client_output_path {strex(output_dir).combine_path("Core/Core.Dialogs.engl.fotxt-bin").str()};
@@ -1546,23 +1546,23 @@ TEST_CASE("BakerMasterServerTextCollections")
 
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"{Speech 1}{}{Halt}\n"}));
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"{1}{}{Hello wasteland}\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"Speech 1 = \"Halt\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"1 = \"Hello wasteland\"\n"}));
 
-    auto bake {[&](string_view server_text_collections) -> nlohmann::json {
+    auto bake {[&](string_view client_text_collections) -> nlohmann::json {
         GlobalSettings settings {true};
         settings.SetupDefaultSettings();
 
         ConfigFile config {strex(R"(Baking.BakeOutput = {}
 Baking.SingleThreadBaking = True
 Baking.BakeLanguages = engl
-Baking.ServerTextCollections = {}
+Baking.ClientTextCollections = {}
 [ResourcePack]
 Name = Core
 InputDirs = input
 Bakers = {}
 )",
-            output_dir, server_text_collections, TextBaker::NAME)
+            output_dir, client_text_collections, TextBaker::NAME)
                 .str()};
         settings.ApplyConfigFile(config, temp_dir);
 
@@ -1571,13 +1571,13 @@ Bakers = {}
         return ReadBakerSetupReport(output_dir);
     }};
 
-    REQUIRE(bake("").at("status") == "success");
+    REQUIRE(bake("Dialogs Game").at("status") == "success");
     CHECK(fs::exists(client_output_path));
     CHECK_FALSE(fs::exists(server_output_path));
 
     // The texts are unchanged and older than their outputs, so only the recorded selection drops the client copy
     nlohmann::json report {};
-    report = bake("Dialogs");
+    report = bake("Game");
     CHECK(report.at("status") == "success");
     CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
     CHECK_FALSE(fs::exists(client_output_path));
@@ -1924,16 +1924,21 @@ ClientFile = Client.png
 TEST_CASE("ResourceUsageCollectsInheritedPrototypesAndPlacedMapOverrides")
 {
     BakerTests::TestRig rig {};
-    rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-mapper", BakerTests::MakeEmptyMetadataBlob());
+
+    // A second resource property lets the derived prototype carry an own reference beside the inherited one
+    auto metadata {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "hstring", "InventoryPicture", "Mutable", "PublicSync", "Persistent", "Resource"}}}})};
+
+    for (string_view role : {"server", "client", "mapper"}) {
+        rig.AddBakedFile(strex("Metadata.fometa-{}", role), metadata);
+    }
+
     rig.AddSourceFile("Items.fopro", R"([ProtoItem]
 $Name = Base
 PicMap = Inherited.png
 [ProtoItem]
 $Name = Derived
 $Parent = Base
-PicInv = Inventory.png
+InventoryPicture = Inventory.png
 )");
     rig.AddSourceFile("Example.fomap", R"([ProtoMap]
 $Name = Example

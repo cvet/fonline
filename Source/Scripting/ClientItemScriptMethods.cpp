@@ -72,7 +72,7 @@ FO_SCRIPT_API bool Client_Item_GetSpriteMapAnchor(ptr<ItemView> self, mpos hex, 
         nptr<const MapSprite> visible_spr {hex_item->GetVisibleMapSpriteAtHex(hex)};
 
         if (visible_spr) {
-            anchor = map->GetEngine()->SprMngr.GetMapSpritePointAnchor(visible_spr.as_ptr(), localOffset);
+            anchor = map->GetEngine()->SprMngr.GetMapSpritePointAnchor(visible_spr, localOffset);
         }
     }
 
@@ -192,6 +192,34 @@ FO_SCRIPT_API void Client_Item_SetAnimDir(ptr<ItemView> self, mdir dir)
 {
     if (auto hex_item {self.dyn_cast<ItemHexView>()}) {
         hex_item->SetAnimDir(dir);
+    }
+}
+
+///@ ApiContract script.method.client.Item.SetAnimSpeed experimental Since=2026.1.205-dev
+// Sets the playback rate multiplier of a map item's sprite animation, kept across picture changes; 1 is the authored rate, 0 holds the pose; does nothing for items outside the map view
+///@ ExportMethod
+FO_SCRIPT_API void Client_Item_SetAnimSpeed(ptr<ItemView> self, float32_t speed)
+{
+    if (!std::isfinite(speed) || speed < 0.0f) {
+        throw ScriptException("Animation speed must be finite and nonnegative", speed);
+    }
+
+    if (auto hex_item {self.dyn_cast<ItemHexView>()}) {
+        hex_item->SetAnimSpeed(speed);
+    }
+}
+
+///@ ApiContract script.method.client.Item.SetAnimWeight experimental Since=2026.1.205-dev
+// Sets the 0..1 share of a map item's skeletal animation pose over its rest pose, kept across picture changes; sprites without a rest pose ignore it; does nothing for items outside the map view
+///@ ExportMethod
+FO_SCRIPT_API void Client_Item_SetAnimWeight(ptr<ItemView> self, float32_t weight)
+{
+    if (!std::isfinite(weight) || weight < 0.0f || weight > 1.0f) {
+        throw ScriptException("Animation weight must be within 0..1", weight);
+    }
+
+    if (auto hex_item {self.dyn_cast<ItemHexView>()}) {
+        hex_item->SetAnimWeight(weight);
     }
 }
 

@@ -231,7 +231,7 @@ internal static class Program
         Check(!await Sync.LockItemWithHolder(new Item()), "Parentless item accepted");
         ReadSingle("holder_missing");
         Reports.Clear();
-        Check(!await Sync.WidenCritterWithGlobalMapGroup(new Critter { Map = new Map { Id = new ident(1) } }),
+        Check(!await Sync.WidenCritterWithOffMapGroup(new Critter { Map = new Map { Id = new ident(1) } }),
               "Mapped critter accepted as global");
         ReadSingle("mapped_critter");
     }
@@ -441,7 +441,7 @@ internal static class Program
         Check(attachment.EntityIds.Count == 1 && attachment.EntityIds[0] == new ident(93), "Scalar ID lost");
         Reports.Clear();
 
-        Critter grouped = new() { GlobalMapTripId = 1, Members = new List<ident> { new(94), new(95) } };
+        Critter grouped = new() { GroupRevision = 1, Members = new List<ident> { new(94), new(95) } };
         Check(!await Sync.WidenCritterAttachmentGraph(grouped), "Incomplete group accepted");
         Sync.FailureInfo group = ReadSingle("group_member_missing");
         grouped.Members.Clear();

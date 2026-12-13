@@ -75,11 +75,6 @@ TEST_CASE("AngelScriptCritterAdvancedOperations")
         RUN_LEM_FUNC("TestCritterItemManagement");
     }
 
-    SECTION("Conditions")
-    {
-        RUN_LEM_FUNC("TestCritterConditions");
-    }
-
     SECTION("GetPlayer")
     {
         RUN_LEM_FUNC("TestCritterGetPlayer");

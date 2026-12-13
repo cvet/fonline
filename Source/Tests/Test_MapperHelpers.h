@@ -377,6 +377,7 @@ namespace MapperMergeTest
         // Screen picking against an empty spot
         map.GetItemAtScreenPos(ipos(0, 0));
         map.GetCritterAtScreenPos(ipos(0, 0), 0);
+        if (!map.GetCrittersAtScreenPos(ipos(0, 0), 8).isEmpty()) return -15;
         map.GetEntityAtScreenPos(ipos(0, 0));
 
         map.SetTransparentEgg(TransparentEggSlot::Primary, mpos(5, 5), ipos(0, 0), isize(10, 10), TransparentEggTarget::AnyOccluder);
@@ -519,9 +520,6 @@ namespace MapperMergeTest
 
         cr.SetName("coverage critter");
         cr.IsOffline();
-        cr.IsAlive();
-        cr.IsKnockout();
-        cr.IsDead();
         cr.IsOnMap();
         cr.IsMoving();
         cr.GetMovingContext();

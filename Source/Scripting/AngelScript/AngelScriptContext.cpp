@@ -289,7 +289,7 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
                 return;
             }
 
-            auto ctx_ext {GetAngelScriptContextData(ctx)};
+            auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
             FO_VERIFY_AND_THROW(ctx_ext, "Missing extended script execution context");
 
             if (ctx_ext->Generation.load() != expected_generation) {
@@ -575,7 +575,7 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
             return;
         }
 
-        auto ctx_ext {GetAngelScriptContextData(ctx)};
+        auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
         FO_STRONG_ASSERT(ctx_ext, "Missing extended script execution context");
 
         if (ctx_ext->ExecutionActive.exchange(true)) {
@@ -651,7 +651,7 @@ static void CollectScriptStackLayers(const stack_trace::data& st, std::vector<st
         auto ctx {make_nptr(AngelScript::asGetActiveContext())};
 
         while (ctx) {
-            auto ctx_ext {GetAngelScriptContextData(ctx)};
+            auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
 
             stack_trace::script_layer layer {};
             auto callstack_size {ctx->GetCallstackSize()};

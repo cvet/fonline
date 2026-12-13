@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cmake-options","locale":"ru","source_path":"Docs/en/reference/cmake/options.md","source_sha256":"1caf4f31bb991bd226b6e97b5b8e1255c7e329726a6e518267e0b15963819345"} -->
+<!-- docs-translation: {"document_id":"generated-cmake-options","locale":"ru","source_path":"Docs/en/reference/cmake/options.md","source_sha256":"bc4071f0d0cc26a55431d64363d7441505f2277b27e3228f9f309d8ad90fdf5d"} -->
 
 # Параметры проекта CMake
 
@@ -60,6 +60,7 @@ generated: true
 | <a id="entry-cmake-option-fo-database-json-227ffaff64"></a><code>cmake.option.FO_DATABASE_JSON</code> | <code>FO_DATABASE_JSON</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>dependency</code> | Включает файловый провайдер базы данных JSON. |
 | <a id="entry-cmake-option-fo-database-sqlite-68593d3c05"></a><code>cmake.option.FO_DATABASE_SQLITE</code> | <code>FO_DATABASE_SQLITE</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>dependency</code> | Включает провайдер SQLite с документами CBOR. |
 | <a id="entry-cmake-option-fo-database-mongo-14a49240d3"></a><code>cmake.option.FO_DATABASE_MONGO</code> | <code>FO_DATABASE_MONGO</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>dependency</code> | Включает провайдер MongoDB и его зависимости libbson/mongoc. |
+| <a id="entry-cmake-option-fo-persistent-critter-position-0083e0fe2e"></a><code>cmake.option.FO_PERSISTENT_CRITTER_POSITION</code> | <code>FO_PERSISTENT_CRITTER_POSITION</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>ON</code> | - | <code>feature</code> | Сохраняет Hex, HexOffset, Elevation и Dir криттера в серверной базе данных; выключите, если карты пересоздаются, а не восстанавливаются, чтобы движение не писало обновление в базу на каждом шаге. |
 | <a id="entry-cmake-option-fo-image-frm-1dfd9fbf0c"></a><code>cmake.option.FO_IMAGE_FRM</code> | <code>FO_IMAGE_FRM</code> | <code>BOOL</code> / <code>boolean</code> | Нет | Да | <code>OFF</code> | - | <code>dependency</code> | Включает загрузчик изображений FRM. |
 | <a id="entry-cmake-option-fo-image-rix-5a661d533d"></a><code>cmake.option.FO_IMAGE_RIX</code> | <code>FO_IMAGE_RIX</code> | <code>BOOL</code> / <code>boolean</code> | Нет | Да | <code>OFF</code> | - | <code>dependency</code> | Включает загрузчик изображений RIX. |
 | <a id="entry-cmake-option-fo-image-art-d16640554e"></a><code>cmake.option.FO_IMAGE_ART</code> | <code>FO_IMAGE_ART</code> | <code>BOOL</code> / <code>boolean</code> | Нет | Да | <code>OFF</code> | - | <code>dependency</code> | Включает загрузчик изображений ART. |
