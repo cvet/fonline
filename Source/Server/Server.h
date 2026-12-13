@@ -264,12 +264,12 @@ public:
     // Runs after a critter transfer completes; `prevMap` is absent when the critter did not come from a local map
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterTransfer, ptr<Critter> /*cr*/, nptr<Map> /*prevMap*/);
-    // Runs when a critter enters the global-map container
+    // Runs after a critter joins an off-map group, whether transferred, created or restored there
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnGlobalMapCritterIn, ptr<Critter> /*cr*/);
-    // Runs when a critter leaves the global-map container
+    FO_ENTITY_EVENT(OnOffMapCritterIn, ptr<Critter> /*cr*/);
+    // Runs before a critter leaves its off-map group
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnGlobalMapCritterOut, ptr<Critter> /*cr*/);
+    FO_ENTITY_EVENT(OnOffMapCritterOut, ptr<Critter> /*cr*/);
     // Runs once before a location's own initialization script; `firstTime` distinguishes creation from restore
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLocationInit, ptr<Location> /*location*/, bool /*firstTime*/);
@@ -402,7 +402,7 @@ private:
     void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
     void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
     void ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection);
-    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) override;
+    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) override;
     void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept override;
 
     void RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash);
@@ -509,8 +509,9 @@ private:
     ServerStats _stats {};
     optional<UpdaterBackend> _updaterBackend {};
     TextPack _defaultLang {make_ptr(&Hashes)};
-    // Baking.ServerTextCollections in every bake language; loaded before any listener starts and unchanged after
+    // The collections the server keeps to itself, in every bake language; loaded before any listener starts and unchanged after
     vector<pair<string, shared_ptr<const TextPack>>> _serverTexts {};
+    vector<string> _serverTextCollections {};
     vector<unique_ptr<NetworkServer>> _connectionServers {};
     // Loaded before any listener starts and unchanged after, which is what lets their threads read it unlocked
     optional<SecureChannelIdentity> _channelIdentity {};

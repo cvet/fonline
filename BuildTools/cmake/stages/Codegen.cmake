@@ -43,6 +43,12 @@ else()
 	SetValue(foMapWideCoordsValue 0)
 endif()
 
+if(FO_PERSISTENT_CRITTER_POSITION)
+	SetValue(foPersistentCritterPositionValue 1)
+else()
+	SetValue(foPersistentCritterPositionValue 0)
+endif()
+
 if(FO_DISABLE_NAMESPACE)
 	SetValue(foUseNamespaceValue 0)
 else()
@@ -68,6 +74,7 @@ AppendList(FO_CODEGEN_COMMAND_ARGS
 	-enginedefine "FO_MAX_CALL_ARGS=${FO_MAX_CALL_ARGS}"
 	-enginedefine "FO_NO_EXTRA_ASSERTS=0"
 	-enginedefine "FO_USE_NAMESPACE=${foUseNamespaceValue}"
+	-enginedefine "FO_PERSISTENT_CRITTER_POSITION=${foPersistentCritterPositionValue}"
 	-enginedefine "FO_NO_TEXTURE_LOOKUP=0"
 	-enginedefine "FO_DIRECT_SPRITES_DRAW=0"
 	-enginedefine "FO_RENDER_32BIT_INDEX=0")

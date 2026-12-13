@@ -281,7 +281,9 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
         }
 
         List<IParameterSymbol> demanding = callee.Parameters.Where(model.HasRequiresCover).ToList();
-        bool demandsReceiver = model.HasRequiresCoverOnMethod(callee) && !callee.IsStatic;
+        (ExpressionSyntax Receiver, IParameterSymbol Parameter)? extended = ExtensionReceiver(invocation, callee);
+        bool demandsReceiver = (model.HasRequiresCoverOnMethod(callee) && !callee.IsStatic) ||
+                               (extended != null && model.HasRequiresCover(extended.Value.Parameter));
 
         if (demanding.Count == 0 && !demandsReceiver) {
             return;
@@ -896,6 +898,22 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
         return constant.HasValue && constant.Value == null;
     }
 
+    // A reduced extension call `receiver.Method()` hands its receiver to the first parameter of the declaration,
+    // which the bound symbol leaves out of its own parameter list
+    private static (ExpressionSyntax Receiver,
+                    IParameterSymbol Parameter)? ExtensionReceiver(InvocationExpressionSyntax invocation,
+                                                                   IMethodSymbol callee)
+    {
+        IMethodSymbol? declaration = callee.ReducedFrom;
+
+        if (declaration == null || declaration.Parameters.Length == 0 ||
+            invocation.Expression is not MemberAccessExpressionSyntax access) {
+            return null;
+        }
+
+        return (access.Expression, declaration.Parameters[0]);
+    }
+
     private static ExpressionSyntax? ArgumentFor(InvocationExpressionSyntax invocation, IMethodSymbol callee,
                                                  IParameterSymbol parameter)
     {
@@ -1142,6 +1160,14 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
             // names whatever that argument named, which is what makes it different from an accessor: nothing
             // was resolved, so nothing can have moved in between
             if (denoted is InvocationExpressionSyntax passThrough && symbol is IMethodSymbol forwarding) {
+                (ExpressionSyntax Receiver, IParameterSymbol Parameter)? extended =
+                    ExtensionReceiver(passThrough, forwarding);
+
+                if (extended != null && Vocabulary.HasPassesCover(extended.Value.Parameter) &&
+                    DenotesValue(extended.Value.Receiver, value, body, semantics, depth + 1)) {
+                    return true;
+                }
+
                 foreach (IParameterSymbol passed in forwarding.Parameters) {
                     ExpressionSyntax? argument =
                         Vocabulary.HasPassesCover(passed) ? ArgumentFor(passThrough, forwarding, passed) : null;
@@ -1585,7 +1611,7 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
             ISymbol? symbol = semantics.GetSymbolInfo(expression, cancellationToken).Symbol;
 
             if (symbol is IMethodSymbol direct) {
-                int? returned = Vocabulary.DeclaredReach(direct.GetReturnTypeAttributes());
+                int? returned = Vocabulary.DeclaredReach(CoverVocabulary.ReturnAttributes(direct));
 
                 if (returned != null) {
                     return returned;
@@ -1593,6 +1619,13 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
 
                 // A pass-through hands back the very argument it was given, cover and reach included
                 if (expression is InvocationExpressionSyntax passThrough) {
+                    (ExpressionSyntax Receiver, IParameterSymbol Parameter)? extended =
+                        ExtensionReceiver(passThrough, direct);
+
+                    if (extended != null && Vocabulary.HasPassesCover(extended.Value.Parameter)) {
+                        return ProvidedReach(extended.Value.Receiver, semantics, cancellationToken);
+                    }
+
                     foreach (IParameterSymbol passed in direct.Parameters) {
                         ExpressionSyntax? argument =
                             Vocabulary.HasPassesCover(passed) ? ArgumentFor(passThrough, direct, passed) : null;

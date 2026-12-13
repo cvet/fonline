@@ -1009,6 +1009,11 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
 
     AddSpriteToChain(field, mspr);
 
+    // A flattened dynamic item lies on the ground among corpses and critters, so its picture is cut into ground-row bands
+    if (draw_order == DrawOrderType::GroundItem) {
+        AddGroundBands(target_sprites, item, item, mspr, field, hex, sub_layer, extra_draw);
+    }
+
     if (is_roof) {
         mspr->SetEggAppearence(EggAppearenceType::Always);
     }
@@ -2585,12 +2590,12 @@ void MapView::Resize(msize size)
 
     for (auto& cr : _critters) {
         if (!size.is_valid_pos(cr->GetHex())) {
-            outside_critters.emplace_back(cr.as_ptr());
+            outside_critters.emplace_back(cr);
         }
     }
     for (auto& item : _items) {
         if (!size.is_valid_pos(item->GetHex())) {
-            outside_items.emplace_back(item.as_ptr());
+            outside_items.emplace_back(item);
         }
     }
 
@@ -2702,6 +2707,29 @@ void MapView::AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr)
     }
     else {
         field->SpriteChain->AddToExtraChain(mspr);
+    }
+}
+
+// Every ground row of the picture becomes a band that sorts with the standing sprites of that row; all bands keep the
+// origin hex, so light, depth and the entity hex queries stay those of the whole picture
+void MapView::AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden)
+{
+    auto [first_shift, last_shift] {origin->GetGroundBandShifts(_mapSize)};
+    origin->SetGroundBand(0, first_shift, last_shift);
+
+    for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
+        if (row_shift == 0) {
+            continue;
+        }
+
+        auto band {view->AddExtraSprite(list, origin->GetDrawOrder(), hex, sub_layer, &field->Offset)};
+        band->SetGroundBand(row_shift, first_shift, last_shift);
+
+        if (item_owner) {
+            band->SetItemOwner(item_owner, hit_test_when_hidden);
+        }
+
+        AddSpriteToChain(field, band);
     }
 }
 
@@ -3762,25 +3790,6 @@ auto MapView::GetCritter(ident_t id) -> nptr<CritterHexView>
     return it->second;
 }
 
-auto MapView::GetNonDeadCritter(mpos hex) -> nptr<CritterHexView>
-{
-    const auto& field {_hexField->GetCellForReading(hex)};
-
-    if (field.Critters.empty()) {
-        return nullptr;
-    }
-
-    auto field2 {_hexField->GetCellForWriting(hex)};
-
-    for (ptr<CritterHexView> cr : field2->Critters) {
-        if (!cr->IsDead()) {
-            return cr;
-        }
-    }
-
-    return nullptr;
-}
-
 auto MapView::AddReceivedCritter(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<CritterHexView>
 {
     FO_VERIFY_AND_THROW(id, "Received client map critter has an empty entity id", GetId(), pid, hex);
@@ -4010,9 +4019,16 @@ void MapView::DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex)
         return;
     }
 
-    auto draw_order {cr->GetDrawFlatten() ? DrawOrderType::FlatCritter : DrawOrderType::Critter};
-    auto mspr {cr->AddSprite(_mapSprites, draw_order, hex, 0, &field->Offset)};
-    AddSpriteToChain(field, mspr);
+    if (cr->GetDrawFlatten()) {
+        // A flattened critter lies on the ground, so a part of the body in front of a wall stays in front of it
+        auto origin {cr->AddSprite(_mapSprites, DrawOrderType::GroundCritter, hex, 0, &field->Offset)};
+        AddSpriteToChain(field, origin);
+        AddGroundBands(_mapSprites, cr, nullptr, origin, field, hex, 0, false);
+    }
+    else {
+        auto mspr {cr->AddSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
+        AddSpriteToChain(field, mspr);
+    }
 }
 
 auto MapView::GetHexAtScreen(ipos32 screen_pos, mpos& hex, nptr<ipos32> hex_offset) const -> bool
@@ -4075,6 +4091,9 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
         if (auto clip_x {mspr->GetClipMapX()}; clip_x && (pos.x < clip_x->first || pos.x >= clip_x->second)) {
             return;
         }
+        if (auto clip_y {mspr->GetClipMapY()}; clip_y && (pos.y < clip_y->first || pos.y >= clip_y->second)) {
+            return;
+        }
 
         bool potentially_egg {!ignore_transparent_egg && _engine->SprMngr.IsEggTransp(pos, mspr)};
 
@@ -4108,7 +4127,7 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
 
     auto process_sprite_list {[&](const MapSpriteList& sprite_list) {
         for (const auto& mspr_owner : sprite_list.GetActiveSprites()) {
-            ptr<const MapSprite> mspr {mspr_owner.as_ptr()};
+            ptr<const MapSprite> mspr {mspr_owner};
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
             if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {
@@ -4135,11 +4154,33 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
     return {};
 }
 
-auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
+auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
 {
     FO_TRACE_ZONE(Map);
 
     ipos32 pos {ScreenToMapPos(screen_pos)};
+
+    auto find_ground_band_at {[](ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite> {
+        auto origin {view->GetMapSprite()};
+        auto extra_sprites {view->GetExtraMapSprites()};
+
+        if (!origin->GetClipY() || !extra_sprites) {
+            return origin;
+        }
+
+        for (const auto& [mspr, valid] : *extra_sprites) {
+            if (!valid || !mspr) {
+                continue;
+            }
+
+            if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
+                return mspr.as_ptr();
+            }
+        }
+
+        // A point beside the picture, such as one inside the click tolerance, keeps the origin band
+        return origin;
+    }};
 
     nptr<CritterHexView> best {nullptr};
     nptr<const MapSprite> best_mspr {nullptr};
@@ -4148,40 +4189,19 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
     for (size_t i {0}; i < _critters.size(); i++) {
         auto cr {_critters[i].as_ptr()};
 
-        if (!cr->IsMapSpriteVisible() || cr->IsFinishing()) {
+        if (ignore_chosen && cr->GetIsChosen()) {
             continue;
         }
-        if (ignore_dead_and_chosen && (cr->IsDead() || cr->GetIsChosen())) {
+        if (!IsCritterHit(cr, pos, extra_range, check_transparent)) {
             continue;
         }
 
-        auto mspr {cr->GetMapSprite()};
+        // A flattened critter competes through the ground band under the point, which is the one drawn there
+        auto mspr {find_ground_band_at(cr, pos.y)};
         int64_t sort_value {safe_numeric_cast<int64_t>(mspr->GetSortValue())};
 
         if (sort_value <= best_sort) {
             continue;
-        }
-
-        irect32 bound_rect {check_transparent ? mspr->GetDrawRect() : mspr->GetViewRect()};
-        int32_t l {bound_rect.x - extra_range};
-        int32_t t {bound_rect.y - extra_range};
-        int32_t r {bound_rect.x + bound_rect.width + extra_range};
-        int32_t b {bound_rect.y + bound_rect.height + extra_range};
-
-        if (pos.x < l || pos.x > r || pos.y < t || pos.y > b) {
-            continue;
-        }
-
-        if (check_transparent) {
-            auto spr {cr->GetSprite()};
-
-            if (!spr) {
-                continue;
-            }
-
-            if (!_engine->SprMngr.SpriteHitTest(spr, {pos.x - bound_rect.x, pos.y - bound_rect.y})) {
-                continue;
-            }
         }
 
         best_sort = sort_value;
@@ -4194,6 +4214,56 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen,
     }
 
     return {best, best_mspr};
+}
+
+auto MapView::GetCrittersAtScreen(ipos32 screen_pos, int32_t extra_range) -> vector<ptr<CritterHexView>>
+{
+    FO_TRACE_ZONE(Map);
+
+    ipos32 pos {ScreenToMapPos(screen_pos)};
+
+    vector<ptr<CritterHexView>> hits {};
+
+    for (size_t i {0}; i < _critters.size(); i++) {
+        auto cr {_critters[i].as_ptr()};
+
+        if (IsCritterHit(cr, pos, extra_range, false)) {
+            hits.emplace_back(cr);
+        }
+    }
+
+    std::ranges::stable_sort(hits, std::ranges::greater {}, [](ptr<CritterHexView> cr) { return cr->GetMapSprite()->GetSortValue(); });
+    return hits;
+}
+
+auto MapView::IsCritterHit(ptr<CritterHexView> cr, ipos32 pos, int32_t extra_range, bool check_transparent) -> bool
+{
+    if (!cr->IsMapSpriteVisible() || cr->IsFinishing()) {
+        return false;
+    }
+
+    auto mspr {cr->GetMapSprite()};
+    irect32 bound_rect {check_transparent ? mspr->GetDrawRect() : mspr->GetViewRect()};
+    int32_t l {bound_rect.x - extra_range};
+    int32_t t {bound_rect.y - extra_range};
+    int32_t r {bound_rect.x + bound_rect.width + extra_range};
+    int32_t b {bound_rect.y + bound_rect.height + extra_range};
+
+    if (pos.x < l || pos.x > r || pos.y < t || pos.y > b) {
+        return false;
+    }
+
+    if (check_transparent) {
+        auto spr {cr->GetSprite()};
+
+        if (!spr) {
+            return false;
+        }
+
+        return _engine->SprMngr.SpriteHitTest(spr, {pos.x - bound_rect.x, pos.y - bound_rect.y});
+    }
+
+    return true;
 }
 
 auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool check_transparent, bool ignore_transparent_egg) -> pair<nptr<ClientEntity>, nptr<const MapSprite>>

@@ -23,18 +23,24 @@ and there is no name to get wrong.
 | Attribute | Where | Meaning |
 |-----------|-------|---------|
 | `[RequiresCover]` | parameter | Cover for this argument is already held when the method runs. |
-| `[RequiresCover]` | method | Same, but for the **receiver** — `cr.SendGlobalMapGroupInfo()` needs `cr` covered, and the receiver is not in the parameter list. |
+| `[RequiresCover]` | method | Same, but for the **receiver** — `cr.SendOffMapGroupInfo()` needs `cr` covered, and the receiver is not in the parameter list. |
 | `[ProvidesCover]` | parameter or return value | This method establishes cover for the annotated value as it runs. |
 
 **Neither attribute locks anything.** Both are purely static; they exist so the compiler can prove an
 obligation is met. Cover is established by ordinary `Sync.*` calls, written where they are needed.
+
+An extension method names its receiver as the `this` parameter, so the parameter annotation is the receiver's.
+The analyzer reads the declaration for the reduced `map.Living()` form too: `[RequiresCover]` on the `this`
+parameter demands the receiver's cover, `[PassesCover]` hands the receiver back, and `[return: ProvidesCover]`
+covers the result as it does for `Living(map)`. A `[ProvidesCover]` on the `this` parameter is followed only in
+the static form, so a helper that acquires cover for its receiver is called as `Helper(receiver)`.
 
 Three smaller markers describe how a value's cover moves rather than who owes it:
 
 | Attribute | Where | Meaning |
 |-----------|-------|---------|
 | `[PreservesCover]` | method | Awaiting it gives the caller back the cover it had (see FOSYNC009). |
-| `[AcquiresCover]` | method | The helper acquires cover through `Sync` for entities it names itself -- a global-map group's members, the carrier and map a radio resolves to -- and answers whether it succeeded, possibly with a record of what it covered. A body calling it counts as acquiring, exactly as one calling `Sync` directly. Where the helper covers an entity it returns or takes, `[ProvidesCover]` is the more precise statement and wins. |
+| `[AcquiresCover]` | method | The helper acquires cover through `Sync` for entities it names itself -- an off-map group's members, the carrier and map a radio resolves to -- and answers whether it succeeded, possibly with a record of what it covered. A body calling it counts as acquiring, exactly as one calling `Sync` directly. Where the helper covers an entity it returns or takes, `[ProvidesCover]` is the more precise statement and wins. |
 | `[PassesCover]` | parameter | The method returns this argument unchanged (`Game.VerifyNotNull`), so the result is covered exactly when the argument was, with the same reach. |
 | `[CoverEffect(kind)]` | method | What the call does to the held cover: `Replace`, `Extend`, `Restore`, `Snapshot` or `Release`. It is what the `Sync` surface declares about itself, and every rule below reads the effect from there. |
 | `[CoversOnlyArguments]` | method | The `Sync` helper covers exactly what its `[ProvidesCover]` parameters declare, with the declared reach, and resolves no other entity for cover. It is what lets FOSYNC015 compare a call against the cover its arguments already have. |

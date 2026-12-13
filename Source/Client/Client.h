@@ -78,9 +78,9 @@ public:
     [[nodiscard]] auto GetConnection() noexcept -> ptr<ClientConnection> { return &_conn; }
     [[nodiscard]] auto GetChosen() noexcept -> nptr<CritterView>;
     [[nodiscard]] auto GetMapChosen() noexcept -> nptr<CritterHexView>;
-    [[nodiscard]] auto GetGlobalMapCritter(ident_t cr_id) -> nptr<CritterView>;
-    [[nodiscard]] auto GetGlobalMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _globalMapCritters; }
-    [[nodiscard]] auto GetGlobalMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _globalMapCritters; }
+    [[nodiscard]] auto GetOffMapCritter(ident_t cr_id) -> nptr<CritterView>;
+    [[nodiscard]] auto GetOffMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _offMapCritters; }
+    [[nodiscard]] auto GetOffMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _offMapCritters; }
     [[nodiscard]] auto GetCurLang() const noexcept -> const TextPack& { return _curLang; }
     [[nodiscard]] auto GetDeliveredTexts() const noexcept -> const TextPack& { return _deliveredTexts; }
     [[nodiscard]] auto GetCurLangPack(TextPackKey key) const -> const TextPack&;
@@ -136,8 +136,6 @@ public:
     auto GetEntity(ident_t id) -> refcount_nptr<ClientEntity>;
     void RegisterEntity(ptr<ClientEntity> entity);
     void UnregisterEntity(ptr<ClientEntity> entity);
-
-    void DrawMiniMap(int32_t zoom, int32_t x, int32_t y, int32_t w, int32_t h);
 
     void Shutdown() override;
 
@@ -292,7 +290,7 @@ public:
     // Runs before a local map view is created; handlers may replace `screenSize` for that map
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnPreLoadMap, hstring /*locPid*/, hstring /*mapPid*/, isize32& /*screenSize*/);
-    // Runs after a local or global map-load message has established the new client map context
+    // Runs after a map or off-map load message has established the new client map context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnMapLoad);
     // Runs when the server confirms map placement and the client marks the map fully loaded
@@ -304,9 +302,9 @@ public:
     // Runs for a server-delivered item batch reconstructed as detached client item views with project-defined context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnReceiveItems, vector<ptr<ItemView>> /*items*/, any_t /*contextParam*/);
-    // Runs before the client applies a critter action; `localCall` distinguishes local initiation from server delivery
+    // Runs after an item of a critter moves between slots, `Outside` meaning a local drop; the item is null where this client cannot see it, and `localCall` marks a local prediction
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterAction, bool /*localCall*/, ptr<CritterView> /*cr*/, CritterAction /*action*/, int32_t /*actionData*/, nptr<AbstractItem> /*contextItem*/);
+    FO_ENTITY_EVENT(OnCritterItemMoved, ptr<CritterView> /*cr*/, nptr<ItemView> /*item*/, CritterItemSlot /*fromSlot*/, CritterItemSlot /*toSlot*/, bool /*localCall*/);
     // Selects project animation identifiers and playback for a context and effective movement speed; normalizedPosition is a mode-dependent 2D frame position/phase or 3D clip start in [0,1], speed must be finite and positive
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationPlaybackInit, ptr<CritterView> /*cr*/, CritterStateAnim& /*stateAnim*/, CritterActionAnim& /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, CritterAnimationContext /*context*/, int32_t /*movingSpeed*/, CritterAnimationFlags& /*flags*/, float32_t& /*normalizedPosition*/, float32_t& /*speed*/);
@@ -403,11 +401,10 @@ protected:
     void ReleaseAbandonedOffscreenSurfaces() noexcept;
 
     void UnloadMap();
-    void LmapPrepareMap();
     auto ResolveEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> nptr<RenderEffect>;
     auto ResolveRequiredEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> ptr<RenderEffect>;
 
-    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) override;
+    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) override;
     void HandleUnresolvedHash(hstring::hash_t hash);
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
@@ -435,7 +432,6 @@ protected:
     void Net_OnCritterDir();
     void Net_OnCritterMove();
     void Net_OnCritterMoveSpeed();
-    void Net_OnCritterAction();
     void Net_OnCritterMoveItem();
     void Net_OnCritterTeleport();
     void Net_OnCritterPos();
@@ -492,7 +488,7 @@ protected:
     atomic_mutex _allEntitiesLocker {};
     unordered_map<ident_t, ptr<ClientEntity>> _allEntities FO_TSA_GUARDED_BY(_allEntitiesLocker) {};
     std::atomic<int32_t> _liveEntityCount {};
-    vector<refcount_ptr<CritterView>> _globalMapCritters {};
+    vector<refcount_ptr<CritterView>> _offMapCritters {};
     refcount_nptr<PlayerView> _curPlayer {};
     refcount_nptr<LocationView> _curLocation {};
     refcount_nptr<MapView> _curMap {};
@@ -522,12 +518,6 @@ protected:
     uint32_t _ifaceAnimCounter {};
     unordered_map<uint32_t, unique_ptr<IfaceAnim>> _ifaceAnimations {};
     unordered_multimap<tuple<hstring, AtlasType, int32_t>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
-
-    vector<PrimitivePoint> _lmapPrepPix {};
-    irect32 _lmapWMap {};
-    int32_t _lmapZoom {2};
-    bool _lmapSwitchHi {};
-    nanotime _lmapPrepareNextTime {};
 
     struct ActiveVideoPlayback
     {

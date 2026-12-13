@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"d5d1e199627254805b427937fbc92aa94acaaba2fa23d1f39e3bc26d37ce05dc"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"e9d79c39a54a866bae16b198a7dbeff735ac22856bbca20941210162b75049c6"} -->
 
 # Команды вспомогательных CLI
 
@@ -572,8 +572,8 @@ Print Engine content formats as the Engine reads them, as JSON.
 positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
-    protos              Effective prototype values of every Proto baker pack.
-    text                Entries of one .fotxt text pack file.
+    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
+    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
 
 options:
   -h, --help            show this help message and exit
@@ -614,12 +614,12 @@ options:
 <a id="entry-helper-cli-fo-formats-command-protos-b4ecbf6062"></a>
 ### `protos`
 
-Действующие значения прототипов из каждого пакета сборщика ресурсов Proto.
+Действующие значения и тексты прототипов из каждого пакета сборщиков ресурсов Proto и ProtoText.
 
 Stable ID: `helper-cli.fo-formats.command.protos`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
@@ -628,11 +628,12 @@ usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [-
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-sub-config-717ae55730"></a><code>helper-cli.fo-formats.command.protos.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | нет | <code>1</code> | - | - | Применить эту секцию [SubConfig] после основных настроек. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-type-name-f7ba8ff641"></a><code>helper-cli.fo-formats.command.protos.argument.type_name</code> | <code>--type</code> | <code>option</code> | нет | <code>1</code> | - | - | Вывести только прототипы этого типа. |
 | <a id="entry-helper-cli-fo-formats-command-protos-argument-name-6b38e320b2"></a><code>helper-cli.fo-formats.command.protos.argument.name</code> | <code>--name</code> | <code>option</code> | нет | <code>1</code> | - | - | Вывести только прототип с этим именем после миграций. |
+| <a id="entry-helper-cli-fo-formats-command-protos-argument-text-rules-009ea449d1"></a><code>helper-cli.fo-formats.command.protos.argument.text_rules</code> | <code>--text-rules</code> | <code>option</code> | нет | <code>1</code> | - | - | Модуль правил текстов проекта, чья функция register_text_rules(rules) регистрирует привязчик исходных текстов и фильтры текстов; без него правил нет. |
 
 #### Точный вывод `--help`
 
 ```text
-usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config
+usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config
 
 positional arguments:
   main_config           Main configuration file (.fomain).
@@ -643,12 +644,14 @@ options:
                         Apply this [SubConfig] section after the main settings.
   --type TYPE_NAME      Print only prototypes of this type.
   --name NAME           Print only the prototype with this migrated name.
+  --text-rules MODULE.py
+                        Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.
 ```
 
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Записи одного файла текстового пакета .fotxt.
+Записи одного файла текстового пакета .fotxt так, как их читает ParseFotxt, до четырёх частей ключа.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -2169,6 +2172,40 @@ options:
   --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)
   --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)
   --json JSON           also write the remaining findings as JSON
+```
+
+<a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
+## Конвертер синтаксиса текстовых пакетов
+
+Переводит исходные пакеты .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = "Text" с переносами строк в виде \n или с --check сообщает о неконвертированных файлах.
+
+- Стабильный ID: `helper-cli.convert-fotxt-syntax`
+- Программа: `convert_fotxt_syntax.py`
+- Владелец: `localization`
+- Аудитория: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
+- Владелец вызова: миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок
+- Исходный парсер: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
+
+### Аргументы верхнего уровня
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | да | <code>+</code> | - | - | Файлы или каталоги с файлами .fotxt. |
+
+### Точный вывод `--help` верхнего уровня
+
+```text
+usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
+
+Convert brace-syntax .fotxt files to the config-file syntax.
+
+positional arguments:
+  paths       Files or directories with .fotxt files.
+
+options:
+  -h, --help  show this help message and exit
+  --check     Only report files that still use the brace syntax.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

@@ -34,6 +34,9 @@ auto Common_Game_GetProtoItem(ptr<BaseEngine> engine, hstring pid) -> ptr<ProtoI
 auto Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap) -> vector<int16_t>;
 auto Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir) -> mdir;
 
+// An exclusive equipped slot under the default slot settings; the engine names only the inventory and outside slots
+static constexpr CritterItemSlot LIFETIME_MAIN_SLOT {static_cast<CritterItemSlot>(1)};
+
 class LifetimeMaskReadEffect final : public RenderEffect
 {
 public:
@@ -112,7 +115,7 @@ TEST_CASE("ClientRemoteCallsRequireConnectedSession")
     auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
 
     CHECK_FALSE(client->IsConnected());
-    CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}), VerificationException);
+    CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
     CHECK(client->GetConnection()->OutBuf->IsEmpty());
 }
 
@@ -184,7 +187,7 @@ TEST_CASE("ClientBinaryCompatibilityPrecedesPlayerSession")
 
     if (compatible) {
         auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
-        CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}), VerificationException);
+        CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
         CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
         client->Connect();
@@ -539,7 +542,7 @@ TEST_CASE("ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease")
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("AttachedCritter"), client->GetPropertyRegistrar("Critter").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("AttachedCritter"), client->GetPropertyRegistrar("Critter"))};
     auto passenger {safe_alloc::make_refcounted<CritterView>(client, ident_t {1003}, proto)};
     auto old_hull {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, proto)};
     passenger->SetIsAttached(true);
@@ -573,31 +576,31 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
     BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false, true});
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("SlotCritter"), client->GetPropertyRegistrar("Critter").as_ptr())};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("SlotItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("SlotCritter"), client->GetPropertyRegistrar("Critter"))};
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("SlotItem"), client->GetPropertyRegistrar("Item"))};
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, critter_proto)};
-    auto first {critter->AddMapperInvItem(ident_t {1003}, item_proto, CritterItemSlot::Main, nullptr)};
+    auto first {critter->AddMapperInvItem(ident_t {1003}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
     auto second {critter->AddMapperInvItem(ident_t {1004}, item_proto, CritterItemSlot::Inventory, nullptr)};
     auto third {critter->AddMapperInvItem(ident_t {1005}, item_proto, CritterItemSlot::Inventory, nullptr)};
     auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
 
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, CritterItemSlot::Main);
+    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
     CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(second->GetCritterSlot() == CritterItemSlot::Main);
+    CHECK(second->GetCritterSlot() == LIFETIME_MAIN_SLOT);
     CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
 
-    critter->ApplyAuthoritativeItemSlotMove(first->GetId(), CritterItemSlot::Inventory, CritterItemSlot::Main);
-    CHECK(first->GetCritterSlot() == CritterItemSlot::Main);
+    critter->ApplyAuthoritativeItemSlotMove(first->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
+    CHECK(first->GetCritterSlot() == LIFETIME_MAIN_SLOT);
     CHECK(second->GetCritterSlot() == CritterItemSlot::Inventory);
 
     // The local predictor already made this swap before its authoritative echo
     first->SetCritterSlot(CritterItemSlot::Inventory);
-    second->SetCritterSlot(CritterItemSlot::Main);
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, CritterItemSlot::Main);
+    second->SetCritterSlot(LIFETIME_MAIN_SLOT);
+    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
     CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(second->GetCritterSlot() == CritterItemSlot::Main);
+    CHECK(second->GetCritterSlot() == LIFETIME_MAIN_SLOT);
 
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Main, CritterItemSlot::Inventory);
+    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), LIFETIME_MAIN_SLOT, CritterItemSlot::Inventory);
     CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
     CHECK(second->GetCritterSlot() == CritterItemSlot::Inventory);
     CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
@@ -609,7 +612,7 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
     CHECK(first->GetCritterSlot() == multi_slot);
     CHECK(second->GetCritterSlot() == multi_slot);
 
-    critter->ApplyAuthoritativeItemSlotMove(ident_t {9999}, CritterItemSlot::Inventory, CritterItemSlot::Main);
+    critter->ApplyAuthoritativeItemSlotMove(ident_t {9999}, CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
     CHECK(first->GetCritterSlot() == multi_slot);
     CHECK(second->GetCritterSlot() == multi_slot);
 }
@@ -631,9 +634,9 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveStopsAfterReentrantLocalDrop")
             safe_call([&critter] { critter->DestroySelf(); });
         }
     })};
-    auto displaced {critter->AddMapperInvItem(ident_t {1102}, item_proto, CritterItemSlot::Main, nullptr)};
+    auto displaced {critter->AddMapperInvItem(ident_t {1102}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
     auto moved {critter->AddMapperInvItem(ident_t {1103}, item_proto, CritterItemSlot::Inventory, nullptr).hold_ref()};
-    auto peer {critter->AddMapperInvItem(ident_t {1104}, item_proto, CritterItemSlot::Main, nullptr).hold_ref()};
+    auto peer {critter->AddMapperInvItem(ident_t {1104}, item_proto, LIFETIME_MAIN_SLOT, nullptr).hold_ref()};
     int32_t mutation {GENERATE(0, 1)};
     CAPTURE(mutation);
     int32_t callback_count {0};
@@ -652,16 +655,16 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveStopsAfterReentrantLocalDrop")
         }
     });
 
-    critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, CritterItemSlot::Main);
+    critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
 
     CHECK(callback_count == 1);
     CHECK(displaced->GetCritterSlot() == CritterItemSlot::Inventory);
 
     if (mutation == 1) {
-        CHECK(moved->GetCritterSlot() == CritterItemSlot::Main);
+        CHECK(moved->GetCritterSlot() == LIFETIME_MAIN_SLOT);
         CHECK_FALSE(peer->IsDestroyed());
         CHECK(peer->GetOwnership() == ItemOwnership::Nowhere);
-        CHECK(peer->GetCritterSlot() == CritterItemSlot::Main);
+        CHECK(peer->GetCritterSlot() == LIFETIME_MAIN_SLOT);
     }
     else {
         CHECK_FALSE(moved->IsDestroyed());
@@ -683,7 +686,7 @@ TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNext
     auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("DeferredDeleteItem"), client->GetPropertyRegistrar("Item"))};
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1201}, critter_proto)};
     auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
-    auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, CritterItemSlot::Main, nullptr).hold_ref()};
+    auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, LIFETIME_MAIN_SLOT, nullptr).hold_ref()};
     auto kept {critter->AddMapperInvItem(ident_t {1203}, item_proto, CritterItemSlot::Inventory, nullptr).hold_ref()};
 
     critter->DeleteInvItemDeferred(item);
@@ -750,14 +753,14 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar("Map"))};
     proto->SetSize(msize {500, 500});
     auto& rt_mngr {client->SprMngr.GetRtMngr()};
     size_t initial_targets {rt_mngr.GetRenderTargetCount()};
 
     // Warm the committed pages the allocator keeps for reuse before measuring repeated unloads
     {
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9000}, proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9000}, proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -777,7 +780,7 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
     vector<refcount_ptr<MapView>> retired_maps {};
 
     for (uint32_t cycle {0}; cycle < 12; cycle++) {
-        auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001 + cycle}, proto.as_ptr(), isize32 {320, 200})};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001 + cycle}, proto.as_ptr(), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             safe_call([&map] {
                 if (!map->IsDestroyed()) {
@@ -1075,11 +1078,11 @@ TEST_CASE("ClientMapConstructionFailureReleasesRenderTargets")
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("InvalidLifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("InvalidLifetimeMap"), client->GetPropertyRegistrar("Map"))};
     proto->SetSize(msize {0, 0});
     size_t initial_targets {client->SprMngr.GetRtMngr().GetRenderTargetCount()};
 
-    CHECK_THROWS_AS(safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, proto.as_ptr(), isize32 {320, 200}), VerificationException);
+    CHECK_THROWS_AS(safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, proto.as_ptr(), isize32 {320, 200}), VerificationException);
     CHECK_FALSE(client->GetEntity(ident_t {9001}));
     CHECK(client->SprMngr.GetRtMngr().GetRenderTargetCount() == initial_targets);
 }
@@ -1089,10 +1092,10 @@ TEST_CASE("ClientMapUnloadDropsPendingItemOwners")
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("PendingLifetimeMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("PendingLifetimeMap"), client->GetPropertyRegistrar("Map"))};
     map_proto->SetSize(msize {32, 32});
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("PendingLifetimeItem"), client->GetPropertyRegistrar("Item").as_ptr())};
-    auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("PendingLifetimeItem"), client->GetPropertyRegistrar("Item"))};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
     auto destroy_map {scope_exit([&map]() noexcept {
         safe_call([&map] {
             if (!map->IsDestroyed()) {
@@ -1101,7 +1104,7 @@ TEST_CASE("ClientMapUnloadDropsPendingItemOwners")
         });
     })};
 
-    auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+    auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
     map->RefreshItem(item, true);
     REQUIRE(item->GetRefCount() == 2);
     item->DestroySelf();

@@ -1369,11 +1369,11 @@ auto BaseEngine::RunScriptContext(const function<void()>& callback) -> timespan
     return timespan::zero;
 }
 
-void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     FO_VERIFY_AND_THROW(caller.get(), "Remote call requires a non-null caller entity");
 
-    HandleOutboundRemoteCall(name, caller, data);
+    HandleOutboundRemoteCall(name, caller, data, audience);
 }
 
 auto BaseEngine::HasRemoteCallHandler(hstring name) const -> bool
@@ -1409,6 +1409,18 @@ void BaseEngine::VerifyBindedRemoteCalls() const noexcept(false)
 {
     FO_VERIFY_AND_THROW(_inboundRemoteCallHandlers.size() == GetInboundRemoteCalls()->size(), "Inbound remote call handler table does not cover every registered remote call", _inboundRemoteCallHandlers.size(), GetInboundRemoteCalls()->size());
     FO_VERIFY_AND_THROW(std::ranges::all_of(_fallbackInboundRemoteCallHandlers, [this](hstring name) { return _inboundRemoteCallHandlers.contains(name); }), "Fallback inbound remote call handler table contains an unknown call");
+}
+
+void BaseEngine::VerifyInboundRemoteCallLimits() const
+{
+    FO_TRACE_ZONE(Engine);
+
+    // Configuration that cannot bound a call fails the engine here rather than every peer that sends it
+    for (const auto& remote_call : *GetInboundRemoteCalls() | std::views::values) {
+        for (const auto& arg_limits : remote_call.ArgLimits) {
+            (void)RemoteCall::ResolveArgLimits(arg_limits, *Settings);
+        }
+    }
 }
 
 void BaseEngine::HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion)

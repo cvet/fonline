@@ -7,6 +7,7 @@
 
 #include "BakingReport.h"
 #include "ResourceUsage.h"
+#include "TextBakingRules.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -32,6 +33,7 @@ struct BakingContextOptions
     bool OutputDiscovery {};
     shared_ptr<const ImageDependencyGraph> ImageDependencies {};
     shared_ptr<ResourceUsage> Usage {};
+    vector<string> RequestedBakers {};
 };
 
 class BakingContext final
@@ -60,11 +62,18 @@ public:
     [[nodiscard]] auto GetAsyncMode() const -> async_launch_mode;
     [[nodiscard]] auto IsImageOutputOwned(string_view path) const -> bool;
     [[nodiscard]] auto GetTextOutputName(string_view collection, string_view language) const -> string;
+    [[nodiscard]] auto IsServerOnlyTextCollection(string_view collection) const -> bool;
+    [[nodiscard]] auto IsBakerRequested(string_view baker_name) const -> bool;
+    [[nodiscard]] auto GetExcludedContent() const -> const ExcludedContent&;
+    [[nodiscard]] auto GetExcludedContentWriteTime() const -> uint64_t;
+    [[nodiscard]] auto GetTextRules() const -> const TextBakingRules&;
 
     // The original checker runs at most once even when required overrides the answer,
     // and the report always receives exactly the final decision under this pack/baker
     auto CheckOutput(string_view path, uint64_t write_time, optional<bool> required = {}) const -> bool;
     auto WriteData(string_view path, const_span<uint8_t> data) const -> BakingWriteResult;
+    // Every baked text pack is written here, so the text filters of the project see each of them
+    auto WriteTextPack(string_view collection, string_view language, TextPack& pack) const -> BakingWriteResult;
     void AddBakingReportCounter(string_view name, uint64_t value = 1) const;
     void AddBakingReportHistogramValue(string_view name, string_view value, uint64_t count = 1) const;
     void RecordSpriteMeshBakingSettings(const SpriteMeshBakingReportSettings& settings) const;
@@ -76,6 +85,9 @@ public:
     void SetForceSyncMode(optional<bool> force_sync_mode);
     void SetOutputDiscovery(bool output_discovery);
     void SetImageDependencies(shared_ptr<const ImageDependencyGraph> graph);
+    void SetExcludedContent(shared_ptr<const ExcludedContent> content);
+    // The project registers its rules here; every baker of the pack shares them
+    auto GetTextRules() -> TextBakingRules&;
 
 private:
     nptr<const BakingSettings> _settings {};
@@ -91,6 +103,10 @@ private:
     shared_ptr<const ImageDependencyGraph> _imageDependencies {};
     shared_ptr<ResourceUsage> _usage {};
     BakingOutputKind _outputKind {};
+    vector<string> _requestedBakers {};
+    shared_ptr<const ExcludedContent> _excludedContent {};
+    // One set of rules for every baker of the pack: the bakers copy the context before the project hook adds them
+    shared_ptr<TextBakingRules> _textRules {};
 };
 
 FO_END_NAMESPACE

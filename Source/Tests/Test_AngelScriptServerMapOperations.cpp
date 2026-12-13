@@ -686,29 +686,29 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestMapAddCritterInitEventMayMoveCritterAwayThrows");
     }
 
-    SECTION("GlobalMapCritterOutEventKeepsTrip")
+    SECTION("OffMapCritterOutEventKeepsGroup")
     {
-        RUN_FUNC("MapOpsTest::TestGlobalMapCritterOutEventKeepsTrip");
+        RUN_FUNC("MapOpsTest::TestOffMapCritterOutEventKeepsGroup");
     }
 
-    SECTION("GlobalMapCritterOutEventMayDestroyCritter")
+    SECTION("OffMapCritterOutEventMayDestroyCritter")
     {
-        RUN_FUNC("MapOpsTest::TestGlobalMapCritterOutEventMayDestroyCritter");
+        RUN_FUNC("MapOpsTest::TestOffMapCritterOutEventMayDestroyCritter");
     }
 
-    SECTION("GlobalMapCritterInEventMayDestroyBeforeInitialInfo")
+    SECTION("OffMapCritterInEventMayDestroyBeforeInitialInfo")
     {
-        RUN_FUNC("MapOpsTest::TestGlobalMapCritterInEventMayDestroyBeforeInitialInfo");
+        RUN_FUNC("MapOpsTest::TestOffMapCritterInEventMayDestroyBeforeInitialInfo");
     }
 
-    SECTION("GlobalMapAddCritterEventMayDestroyCritterThrows")
+    SECTION("OffMapAddCritterEventMayDestroyCritterThrows")
     {
-        RUN_FUNC("MapOpsTest::TestGlobalMapAddCritterEventMayDestroyCritterThrows");
+        RUN_FUNC("MapOpsTest::TestOffMapAddCritterEventMayDestroyCritterThrows");
     }
 
-    SECTION("GlobalMapLoadCritterEventMayDestroyBeforeCritterLoad")
+    SECTION("OffMapLoadCritterEventMayDestroyBeforeCritterLoad")
     {
-        RUN_FUNC("MapOpsTest::TestGlobalMapLoadCritterEventMayDestroyBeforeCritterLoad");
+        RUN_FUNC("MapOpsTest::TestOffMapLoadCritterEventMayDestroyBeforeCritterLoad");
     }
 
     SECTION("AttachedCritterTransferEventMayDestroyLeaderBeforeFinalTransfer")
@@ -721,19 +721,14 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
     }
 
-    SECTION("CritterAppearedEventStopsDistanceGroupsAfterTransfer")
+    SECTION("CritterAppearedEventMayTransferTarget")
     {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedEventStopsDistanceGroupsAfterTransfer");
+        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
     }
 
-    SECTION("CritterAppearedDistEventStopsNextDistanceGroupsAfterTransfer")
+    SECTION("CritterDisappearedEventMayTransferTarget")
     {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedDistEventStopsNextDistanceGroupsAfterTransfer");
-    }
-
-    SECTION("CritterDisappearedEventStopsDistanceGroupsAfterTransfer")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventStopsDistanceGroupsAfterTransfer");
+        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
     }
 
     SECTION("ItemOnMapAppearedEventMayDestroyItem")

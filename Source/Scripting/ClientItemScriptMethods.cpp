@@ -72,7 +72,7 @@ FO_SCRIPT_API bool Client_Item_GetSpriteMapAnchor(ptr<ItemView> self, mpos hex, 
         nptr<const MapSprite> visible_spr {hex_item->GetVisibleMapSpriteAtHex(hex)};
 
         if (visible_spr) {
-            anchor = map->GetEngine()->SprMngr.GetMapSpritePointAnchor(visible_spr.as_ptr(), localOffset);
+            anchor = map->GetEngine()->SprMngr.GetMapSpritePointAnchor(visible_spr, localOffset);
         }
     }
 

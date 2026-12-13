@@ -12,6 +12,16 @@
 
 FO_BEGIN_NAMESPACE
 
+// Language, second and third key parts of a prototype text
+using ProtoTextKey = tuple<string, string, string>;
+
+// Raw entries may repeat a key as variants, while a `$Text` field may not be repeated by a raw entry
+struct ProtoOwnText
+{
+    vector<string> Values {};
+    bool FromRawFile {};
+};
+
 ProtoTextBaker::ProtoTextBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
@@ -32,12 +42,31 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         return;
     }
 
-    // Collect files
+    const TextBakingRules& text_rules {_context->GetTextRules()};
+    map<string, string> type_text_packs {ParseTextPacks(_context->GetSettings()->Baking.ProtoTextPacks)};
+    set<string> output_packs {};
+
+    for (const auto& type_pack : type_text_packs) {
+        output_packs.emplace(type_pack.second);
+    }
+
+    // Collect files; a prototype text may live in any raw text file
     vector<File> filtered_files {};
+    vector<File> raw_text_files {};
     uint64_t max_write_time {0};
 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
+
+        if (ext == ResourceExtensions::Fotxt) {
+            if (strex(file_header.GetNameNoExt()).split('.').size() == 2) {
+                max_write_time = std::max(max_write_time, file_header.GetWriteTime());
+                raw_text_files.emplace_back(File::Load(file_header));
+            }
+
+            continue;
+        }
+
         auto it {std::ranges::find(_context->GetSettings()->Baking.ProtoFileExtensions, ext)};
 
         if (it == _context->GetSettings()->Baking.ProtoFileExtensions.end()) {
@@ -48,9 +77,11 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         filtered_files.emplace_back(File::Load(file_header));
     }
 
-    if (filtered_files.empty()) {
+    if (filtered_files.empty() && raw_text_files.empty()) {
         return;
     }
+
+    max_write_time = std::max(max_write_time, _context->GetExcludedContentWriteTime());
 
     if (_context->GetSettings()->Baking.BakeLanguages.empty()) {
         throw ProtoTextBakerException("Prototype text baker cannot choose a default language because BakeLanguages is empty", _context->GetPackName());
@@ -63,11 +94,9 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         bool check_result {false};
 
         for (const auto& lang_name : bake_languages.Languages) {
-            check_result |= _context->CheckOutput(_context->GetTextOutputName("Protos", lang_name), max_write_time);
-            check_result |= _context->CheckOutput(_context->GetTextOutputName("Items", lang_name), max_write_time);
-            check_result |= _context->CheckOutput(_context->GetTextOutputName("Critters", lang_name), max_write_time);
-            check_result |= _context->CheckOutput(_context->GetTextOutputName("Maps", lang_name), max_write_time);
-            check_result |= _context->CheckOutput(_context->GetTextOutputName("Locations", lang_name), max_write_time);
+            for (const auto& pack_name : output_packs) {
+                check_result |= _context->CheckOutput(_context->GetTextOutputName(pack_name, lang_name), max_write_time);
+            }
         }
 
         if (!check_result) {
@@ -79,10 +108,14 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     // Texts of a type the server does not declare belong to the sides that do; read only when such a section appears
     optional<unordered_set<string>> all_side_sections {};
     hstring proto_rule_name {engine.Hashes.to_hashed_string("Proto")};
-    hstring item_type_name {engine.Hashes.to_hashed_string("Item")};
-    hstring critter_type_name {engine.Hashes.to_hashed_string("Critter")};
-    hstring map_type_name {engine.Hashes.to_hashed_string("Map")};
-    hstring location_type_name {engine.Hashes.to_hashed_string("Location")};
+
+    for (const auto& type_pack : type_text_packs) {
+        hstring type_name {engine.Hashes.to_hashed_string(type_pack.first)};
+
+        if (!engine.IsValidEntityType(type_name) || !engine.GetEntityType(type_name).HasProtos) {
+            throw ProtoTextBakerException("Baking.ProtoTextPacks names a type that is not an entity type with prototypes", type_pack.first);
+        }
+    }
 
     // Collect data
     unordered_map<hstring, unordered_map<hstring, map<string, string>>> all_file_protos {};
@@ -151,32 +184,141 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         }
     }
 
-    // Process data
-    unordered_map<hstring, unordered_map<hstring, map<string, TextPack>>> all_proto_texts {};
-
-    auto insert_map_values {[](const map<string, string>& from_kv, map<string, string>& to_kv) {
-        for (auto&& [key, value] : from_kv) {
-            FO_VERIFY_AND_THROW(!key.empty(), "Prototype text key/value map contains an empty key while merging inherited text", value);
-
-            if (strvex(key).starts_with("$Text")) {
-                to_kv[key] = value;
-            }
-        }
+    // Empty for a type without a pack; fixed types keep their texts out of every pack
+    auto get_text_pack_name {[&](hstring type_name) -> string_view {
+        auto it {type_text_packs.find(string(type_name.as_str()))};
+        return it != type_text_packs.end() ? string_view {it->second} : string_view {};
     }};
 
+    // Own texts of every prototype by language and the second and third key parts
+    const string& default_lang {bake_languages.Languages.front()};
+    unordered_map<hstring, unordered_map<hstring, map<ProtoTextKey, ProtoOwnText>>> all_own_texts {};
+
+    for (const auto& [type_name, file_protos] : all_file_protos) {
+        auto& type_own_texts {all_own_texts[type_name]};
+
+        for (const auto& [pid, file_kv] : file_protos) {
+            auto& own_texts {type_own_texts[pid]};
+
+            for (const auto& [key, value] : file_kv) {
+                if (!strvex(key).starts_with("$Text")) {
+                    continue;
+                }
+
+                auto key_tok {strex(key).split(' ')};
+                FO_VERIFY_AND_THROW(key_tok.size() <= 4, "Prototype text key has too many tokens", type_name, pid, key, key_tok.size(), 4);
+
+                ProtoTextKey text_key {key_tok.size() >= 2 ? key_tok[1] : default_lang, key_tok.size() >= 3 ? key_tok[2] : string(), key_tok.size() >= 4 ? key_tok[3] : string()};
+                own_texts[text_key].Values = {StringEscaping::DecodeString(value)};
+            }
+        }
+    }
+
+    // A raw entry the rules bind to a prototype is that prototype's own text and inherits along $Parent; the text of an
+    // excluded prototype is dropped, other entries of an output pack file go to that pack as they are
+    size_t errors {0};
+    vector<tuple<string, string, TextPack>> unbound_raw_packs {};
+
+    for (const auto& file : raw_text_files) {
+        auto name_pair {strex(file.GetNameNoExt()).split('.')};
+        const auto& pack_name {name_pair[0]};
+        const auto& lang_name {name_pair[1]};
+        bool output_pack {output_packs.contains(pack_name)};
+
+        if (std::ranges::find(bake_languages.Languages, lang_name) == bake_languages.Languages.end()) {
+            logging::write(logging::type::warning, "Unsupported language {} in text file {}", lang_name, file.GetPath());
+            continue;
+        }
+
+        vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
+        vector<FotxtEntry> unbound_entries {};
+
+        for (auto& entry : entries) {
+            RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath()})};
+
+            if (binding.Kind == RawTextKind::Dropped) {
+                continue;
+            }
+
+            if (binding.Kind == RawTextKind::PackText) {
+                if (output_pack) {
+                    unbound_entries.emplace_back(std::move(entry));
+                }
+
+                continue;
+            }
+
+            if (IsProtoExcluded(_context->GetExcludedContent(), binding.ProtoType, binding.ProtoName)) {
+                continue;
+            }
+
+            if (!type_text_packs.contains(binding.ProtoType)) {
+                logging::write("Text file {} line {} binds to prototype type {} that Baking.ProtoTextPacks maps to no text pack", file.GetPath(), entry.Line, binding.ProtoType);
+                errors++;
+                continue;
+            }
+
+            hstring type_name {engine.Hashes.to_hashed_string(binding.ProtoType)};
+            hstring pid {engine.Hashes.to_hashed_string(binding.ProtoName)};
+            pid = engine.CheckMigrationRule(proto_rule_name, type_name, pid).value_or(pid);
+
+            auto type_it {all_own_texts.find(type_name)};
+            nptr<map<ProtoTextKey, ProtoOwnText>> bound_texts {};
+
+            if (type_it != all_own_texts.end()) {
+                auto proto_it {type_it->second.find(pid)};
+
+                if (proto_it != type_it->second.end()) {
+                    bound_texts = &proto_it->second;
+                }
+            }
+
+            if (!bound_texts) {
+                logging::write("Text file {} line {} binds to unknown prototype {} {}", file.GetPath(), entry.Line, binding.ProtoType, binding.ProtoName);
+                errors++;
+                continue;
+            }
+
+            auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};
+
+            if (!own_text.Values.empty() && !own_text.FromRawFile) {
+                logging::write("Text file {} line {} repeats text {} {} {} already declared by prototype {} as $Text", file.GetPath(), entry.Line, lang_name, binding.Key2, binding.Key3, pid);
+                errors++;
+            }
+
+            own_text.Values.emplace_back(std::move(entry.Value));
+            own_text.FromRawFile = true;
+        }
+
+        if (output_pack) {
+            TextPack unbound_pack {&engine.Hashes};
+            unbound_pack.LoadFromFotxtEntries(std::move(unbound_entries), pack_name, file.GetPath());
+            unbound_raw_packs.emplace_back(lang_name, pack_name, std::move(unbound_pack));
+        }
+    }
+
+    // Resolve inheritance
+    unordered_map<hstring, unordered_map<hstring, map<string, TextPack>>> all_proto_texts {};
     bool allow_repeated_parents {_context->GetSettings()->Baking.AllowRepeatedProtoParents};
 
     for (const auto& file_protos : all_file_protos) {
         const auto& type_name {file_protos.first};
         const auto& file_proto_pids {file_protos.second};
+        const auto& type_own_texts {all_own_texts.at(type_name)};
 
         for (auto&& [pid, file_kv] : file_proto_pids) {
             string_view base_name {pid.as_str()};
             FO_VERIFY_AND_THROW(all_proto_texts[type_name].count(pid) == 0, "Prototype text is registered more than once for the same entity type", type_name, pid);
 
-            map<string, string> proto_kv {};
+            map<ProtoTextKey, vector<string>> proto_texts {};
             unordered_set<hstring> reached_parents {};
             vector<hstring> parent_path {};
+
+            auto insert_own_texts {[&](hstring from_pid) {
+                for (auto&& [text_key, own_text] : type_own_texts.at(from_pid)) {
+                    proto_texts[text_key] = own_text.Values;
+                }
+            }};
 
             function<void(string_view, const map<string, string>&)> fill_parent_recursive {[&](string_view name, const map<string, string>& cur_kv) {
                 auto parent_name_line {cur_kv.count("$Parent") != 0 ? cur_kv.at("$Parent") : string()};
@@ -214,98 +356,93 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
                     fill_parent_recursive(parent_name, it_parent->second);
                     parent_path.pop_back();
 
-                    insert_map_values(it_parent->second, proto_kv);
+                    insert_own_texts(parent_pid);
                 }
             }};
 
             fill_parent_recursive(base_name, file_kv);
-            insert_map_values(file_kv, proto_kv);
+            insert_own_texts(pid);
 
-            const string& default_lang {bake_languages.Languages.front()};
+            auto& lang_packs_map {all_proto_texts[type_name][pid]};
+            string_view text_pack_name {get_text_pack_name(type_name)};
 
-            all_proto_texts[type_name][pid] = {};
-
-            auto text_pack_name {[&]() -> string_view {
-                if (type_name == item_type_name) {
-                    return "Items";
-                }
-                if (type_name == critter_type_name) {
-                    return "Critters";
-                }
-                if (type_name == map_type_name) {
-                    return "Maps";
-                }
-                if (type_name == location_type_name) {
-                    return "Locations";
+            if (text_pack_name.empty()) {
+                if (!proto_texts.empty() && engine.IsValidEntityType(type_name)) {
+                    logging::write("Prototype {} {} has texts but Baking.ProtoTextPacks names no text pack for its type", type_name, pid);
+                    errors++;
                 }
 
-                return "Protos";
-            }()};
+                continue;
+            }
 
-            for (auto&& [key, value] : proto_kv) {
-                FO_VERIFY_AND_THROW(strvex(key).starts_with("$Text"), "Proto text key must start with $Text", key);
+            for (auto&& [text_key, values] : proto_texts) {
+                const auto& [lang, key2, key3] {text_key};
+                auto pack_key {TextPackKey::FromPack(engine.Hashes, text_pack_name, pid.as_str(), key2, key3)};
 
-                auto key_tok {strex(key).split(' ')};
-                string lang {key_tok.size() >= 2 ? key_tok[1] : default_lang};
-
-                FO_VERIFY_AND_THROW(key_tok.size() <= 4, "Prototype text key has too many tokens", type_name, pid, key, key_tok.size(), 4);
-
-                string_view key2 {key_tok.size() >= 3 ? string_view {key_tok[2]} : string_view {}};
-                string_view key3 {key_tok.size() >= 4 ? string_view {key_tok[3]} : string_view {}};
-                auto text_key {TextPackKey::FromPack(engine.Hashes, text_pack_name, pid.as_str(), key2, key3)};
-
-                auto& lang_packs_map {all_proto_texts[type_name][pid]};
                 lang_packs_map.try_emplace(lang, &engine.Hashes);
-                lang_packs_map.at(lang).AddStr(text_key, StringEscaping::DecodeString(value));
+
+                for (const auto& value : values) {
+                    lang_packs_map.at(lang).AddStr(pack_key, value);
+                }
             }
         }
     }
 
     // Combine to single packs
-    size_t errors {0};
     vector<pair<string, map<string, TextPack>>> lang_packs {};
 
     for (const auto& lang : bake_languages.Languages) {
         auto empty_lang_pack {map<string, TextPack>()};
-        empty_lang_pack.try_emplace("Items", &engine.Hashes);
-        empty_lang_pack.try_emplace("Critters", &engine.Hashes);
-        empty_lang_pack.try_emplace("Maps", &engine.Hashes);
-        empty_lang_pack.try_emplace("Locations", &engine.Hashes);
-        empty_lang_pack.try_emplace("Protos", &engine.Hashes);
+
+        for (const auto& pack_name : output_packs) {
+            empty_lang_pack.try_emplace(pack_name, &engine.Hashes);
+        }
+
         lang_packs.emplace_back(lang, std::move(empty_lang_pack));
     }
 
-    auto fill_proto_texts {[&](hstring entity_name, string_view pack_name) {
-        for (auto&& [pid, proto_texts] : all_proto_texts[entity_name]) {
-            for (auto& proto_text : proto_texts) {
-                auto it {std::ranges::find_if(lang_packs, [&](auto&& l) { return l.first == proto_text.first; })};
-
-                if (it != lang_packs.end()) {
-                    auto& text_pack {it->second.at(string(pack_name))};
-
-                    if (text_pack.CheckIntersections(proto_text.second)) {
-                        logging::write("Proto text intersection detected for proto {} and pack {}", pid, pack_name);
-                        errors++;
-                    }
-
-                    text_pack.Merge(proto_text.second);
-                }
-                else {
-                    logging::write(logging::type::warning, "Unsupported language {} in proto {}", proto_text.first, pid);
-                }
-            }
-        }
+    auto find_lang_pack {[&](string_view lang) -> nptr<map<string, TextPack>> {
+        auto it {std::ranges::find_if(lang_packs, [&](auto&& l) { return l.first == lang; })};
+        return it != lang_packs.end() ? &it->second : nullptr;
     }};
 
-    fill_proto_texts(item_type_name, "Items");
-    fill_proto_texts(critter_type_name, "Critters");
-    fill_proto_texts(map_type_name, "Maps");
-    fill_proto_texts(location_type_name, "Locations");
+    for (auto&& [type_name, type_proto_texts] : all_proto_texts) {
+        string_view pack_name {get_text_pack_name(type_name)};
 
-    for (auto&& [type_name, type_desc] : engine.GetEntityTypes()) {
-        if (!type_desc.Exported && type_desc.HasProtos) {
-            fill_proto_texts(type_name, "Protos");
+        if (pack_name.empty()) {
+            continue;
         }
+
+        for (auto&& [pid, proto_texts] : type_proto_texts) {
+            for (auto& proto_text : proto_texts) {
+                auto lang_pack {find_lang_pack(proto_text.first)};
+
+                if (!lang_pack) {
+                    logging::write(logging::type::warning, "Unsupported language {} in proto {}", proto_text.first, pid);
+                    continue;
+                }
+
+                auto& text_pack {lang_pack->at(string(pack_name))};
+
+                if (text_pack.CheckIntersections(proto_text.second)) {
+                    logging::write("Proto text intersection detected for proto {} and pack {}", pid, pack_name);
+                    errors++;
+                }
+
+                text_pack.Merge(proto_text.second);
+            }
+        }
+    }
+
+    for (auto& [lang_name, pack_name, unbound_pack] : unbound_raw_packs) {
+        auto& text_pack {find_lang_pack(lang_name)->at(pack_name)};
+
+        if (text_pack.CheckIntersections(unbound_pack)) {
+            logging::write("Raw text entries of pack {} language {} repeat prototype text keys", pack_name, lang_name);
+            errors++;
+        }
+
+        text_pack.Merge(unbound_pack);
     }
 
     TextPack::FixPacks(bake_languages, lang_packs);
@@ -317,9 +454,29 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     // Save packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteTextPack(pack_name, lang_name, text_pack);
         }
     }
+}
+
+auto ProtoTextBaker::ParseTextPacks(const vector<string>& declarations) -> map<string, string>
+{
+    map<string, string> type_text_packs {};
+
+    for (const auto& declaration : declarations) {
+        size_t separator {declaration.find(':')};
+        string type_name {separator != string::npos ? strex(declaration.substr(0, separator)).trim().str() : string()};
+        string pack_name {separator != string::npos ? strex(declaration.substr(separator + 1)).trim().str() : string()};
+
+        if (type_name.empty() || pack_name.empty()) {
+            throw ProtoTextBakerException("Baking.ProtoTextPacks entry is not Type:Pack", declaration);
+        }
+        if (!type_text_packs.emplace(std::move(type_name), std::move(pack_name)).second) {
+            throw ProtoTextBakerException("Baking.ProtoTextPacks names a type twice", declaration);
+        }
+    }
+
+    return type_text_packs;
 }
 
 FO_END_NAMESPACE

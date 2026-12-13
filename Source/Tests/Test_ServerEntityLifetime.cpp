@@ -1480,8 +1480,8 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_map};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(2);
         observer->SetHex(mpos {0, 0});
         ipos32 subject_hex {10, 10};
@@ -1564,8 +1564,8 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
         map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 3, observer);
@@ -1642,8 +1642,8 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, observer};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
         target->SetHex(mpos {10, 10});
         map->AddCritter(target);
@@ -1662,7 +1662,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         sync.Sync(map);
         map->RefreshAreaSpectators(target);
         CHECK(map->GetSpectatorPlayersForSend(target->GetId(), target->GetHex()).empty());
-        target->SetCondition(CritterCondition::Dead);
+        target->ChangeDir(mdir {60});
         server->ScheduleDelayedCallback(timespan::zero, [drained]() mutable FO_DEFERRED { drained->store(true); });
     })};
     REQUIRE(prepared);
@@ -1697,8 +1697,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
             CHECK(input.Read<hstring>(server->Hashes) == target->GetProtoId());
             CHECK(input.Read<mpos>() == mpos {11, 10});
             (void)input.Read<decltype(target->GetHexOffset())>();
-            (void)input.Read<mdir>();
-            CHECK(input.Read<CritterCondition>() == CritterCondition::Dead);
+            CHECK(input.Read<mdir>() == mdir {60});
         }
 
         player->ResetViewMap();
@@ -1731,8 +1730,8 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_item};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
         target->SetHex(mpos {10, 12});
         item->SetNoBlock(false);

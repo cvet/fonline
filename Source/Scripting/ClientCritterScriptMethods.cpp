@@ -41,27 +41,6 @@ FO_SCRIPT_API bool Client_Critter_IsOffline(ptr<CritterView> self)
     return self->GetControlledByPlayer() && self->GetIsPlayerOffline();
 }
 
-// Reports whether the critter's replicated condition is alive
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsAlive(ptr<CritterView> self)
-{
-    return self->IsAlive();
-}
-
-// Reports whether the critter's replicated condition is knockout
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsKnockout(ptr<CritterView> self)
-{
-    return self->IsKnockout();
-}
-
-// Reports whether the critter's replicated condition is dead
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsDead(ptr<CritterView> self)
-{
-    return self->IsDead();
-}
-
 // Reports whether this client-side critter view is currently represented on the loaded map
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_IsOnMap(ptr<CritterView> self)
@@ -696,7 +675,18 @@ FO_SCRIPT_API void Client_Critter_SetAlpha(ptr<CritterView> self, uint8_t alpha)
     }
 }
 
-// Applies a local predicted drop, slot move, or optional slot swap and refreshes map action and lighting visuals; a dropped item leaves the inventory at once with Nowhere ownership and is destroyed at the next frame boundary, outside script calls; it does not send an authoritative server request
+// Restarts the map critter's fade-in from full transparency toward its target alpha; does nothing when the critter is outside the map view
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_FadeUp(ptr<CritterView> self)
+{
+    auto hex_cr {self.dyn_cast<CritterHexView>()};
+
+    if (hex_cr) {
+        hex_cr->FadeUp();
+    }
+}
+
+// Applies a local predicted drop, slot move, or optional slot swap, fires OnCritterItemMoved for the moved item and refreshes map and lighting visuals; a dropped item leaves the inventory at once with Nowhere ownership and is destroyed at the next frame boundary, outside script calls; it does not send an authoritative server request
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t itemId, ident_t swapItemId, CritterItemSlot toSlot)
 {
@@ -714,9 +704,12 @@ FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t
     CritterItemSlot from_slot {item->GetCritterSlot()};
     auto map_cr {self.dyn_cast<CritterHexView>()};
 
+    // A dropped item is still in the inventory while handlers run
     if (toSlot == CritterItemSlot::Outside) {
+        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
+
         if (map_cr) {
-            map_cr->Action(CritterAction::DropItem, static_cast<int32_t>(from_slot), item, true);
+            map_cr->RefreshView();
         }
 
         self->DeleteInvItemDeferred(item);
@@ -728,12 +721,10 @@ FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t
             swap_item->SetCritterSlot(from_slot);
         }
 
-        if (map_cr) {
-            map_cr->Action(CritterAction::MoveItem, static_cast<int32_t>(from_slot), item, true);
+        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
 
-            if (swap_item) {
-                map_cr->Action(CritterAction::SwapItems, static_cast<int32_t>(toSlot), swap_item, true);
-            }
+        if (map_cr) {
+            map_cr->RefreshView();
         }
     }
 

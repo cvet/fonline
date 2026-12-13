@@ -876,7 +876,7 @@ static void CollectBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& 
     names.insert(bone->Name);
 
     for (const auto& child : bone->Children) {
-        CollectBoneNames(child.as_ptr(), names);
+        CollectBoneNames(child, names);
     }
 }
 #endif
@@ -1036,7 +1036,7 @@ void AnimationViewer::DrawHierarchyNode(ptr<const ModelBone> bone, const vector<
         }
 
         for (const auto& child : bone->Children) {
-            DrawHierarchyNode(child.as_ptr(), attach_points);
+            DrawHierarchyNode(child, attach_points);
         }
 
         ImGui::TreePop();

@@ -732,21 +732,15 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> sel
     return cr;
 }
 
-// Return a living critter on a valid hex, or a dead one when no living critter is present
+// Return the first critter matching the find type on a valid hex, or null when the hex holds none
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritterOnHex(ptr<Map> self, mpos hex)
+FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritterOnHex(ptr<Map> self, mpos hex, CritterFindType findType)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
     }
 
-    auto cr {self->GetCritterOnHex(hex, CritterFindType::NonDead)};
-
-    if (!cr) {
-        cr = self->GetCritterOnHex(hex, CritterFindType::Dead);
-    }
-
-    return cr;
+    return self->GetCritterOnHex(hex, findType);
 }
 
 // Return the first critter matching an integer property and find type
@@ -1307,6 +1301,18 @@ FO_SCRIPT_API bool Server_Map_IsOutsideArea(ptr<Map> self, mpos hex)
     }
 
     return self->IsOutsideArea(hex);
+}
+
+///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.215-dev
+// Return whether a critter of the find type other than ignoreCr is moving to a valid map hex or has reserved it as its move destination
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Map_IsMoveDestination(ptr<Map> self, mpos hex, CritterFindType findType, nptr<Critter> ignoreCr)
+{
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    return self->IsMoveDestination(hex, findType, ignoreCr);
 }
 
 // Return the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first

@@ -14,6 +14,7 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 // A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
 static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
+static constexpr int32_t MAX_SERVED_UPDATE_RANGES_PER_CONNECTION {1024};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -678,6 +679,62 @@ auto ServerConnection::TryRegisterHashReportLog() noexcept -> bool
     }
 
     return false;
+}
+
+void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time)
+{
+    if (size == 0) {
+        return;
+    }
+    if (_settings->ServerNetwork.LoginTimeout == 0) {
+        RegisterLoginProgress(time);
+        return;
+    }
+
+    uint64_t begin {offset};
+    uint64_t end {checked_add(offset, size)};
+    auto& ranges {_updateFileTransfer.ServedRanges[file_index]};
+
+    // Stored ranges are disjoint and never touch, so only the one starting at or before the request can cover it
+    auto first_it {ranges.upper_bound(begin)};
+
+    if (first_it != ranges.begin()) {
+        auto prev_it {std::prev(first_it)};
+
+        if (prev_it->second >= end) {
+            return;
+        }
+        if (prev_it->second >= begin) {
+            first_it = prev_it;
+        }
+    }
+
+    auto last_it {first_it};
+
+    while (last_it != ranges.end() && last_it->first <= end) {
+        ++last_it;
+    }
+
+    // At the limit a disjoint range absorbs the gap to its neighbour, so peer-chosen offsets cannot grow the set
+    if (first_it == last_it && _updateFileTransfer.ServedRangeCount >= MAX_SERVED_UPDATE_RANGES_PER_CONNECTION) {
+        if (first_it != ranges.begin()) {
+            first_it = std::prev(first_it);
+        }
+        else if (last_it != ranges.end()) {
+            ++last_it;
+        }
+    }
+
+    if (first_it != last_it) {
+        begin = std::min(begin, first_it->first);
+        end = std::max(end, std::prev(last_it)->second);
+        _updateFileTransfer.ServedRangeCount -= numeric_cast<int32_t>(std::distance(first_it, last_it));
+        ranges.erase(first_it, last_it);
+    }
+
+    ranges.emplace(begin, end);
+    _updateFileTransfer.ServedRangeCount++;
+    RegisterLoginProgress(time);
 }
 
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept

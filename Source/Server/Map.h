@@ -90,6 +90,7 @@ public:
     [[nodiscard]] auto IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool;
     [[nodiscard]] auto HasRemovedStaticItems() const noexcept -> bool;
     [[nodiscard]] auto IsOutsideArea(mpos hex) const noexcept -> bool;
+    [[nodiscard]] auto IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool;
 
     void SetLocation(nptr<Location> loc) noexcept;
     auto RemoveStaticItem(ident_t static_item_id) -> bool;
@@ -98,6 +99,7 @@ public:
     void RefreshRemovedStaticItems();
     void AddCritter(ptr<Critter> cr);
     void RemoveCritter(ptr<Critter> cr);
+    void SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes);
     void RefreshCritterPlayerState(ptr<Critter> cr);
     void AddSpectatorPlayer(ptr<Player> player);
     void RemoveSpectatorPlayer(ptr<Player> player);
@@ -190,6 +192,10 @@ private:
     vector<ptr<StaticItem>> _visibleStaticItems {};
     unique_nptr<StaticMap> _runtimeStatics {};
     nptr<Location> _mapLocation {};
+    // Critters update their destinations under their own cover while other critters of the map are covered elsewhere
+    mutable shared_mutex _moveDestinationsLock {};
+    unordered_map<ident_t, small_vector<mpos, 2>> _critterMoveDestinations FO_TSA_GUARDED_BY(_moveDestinationsLock) {};
+    unordered_map<mpos, small_vector<ident_t, 2>> _moveDestinationCritters FO_TSA_GUARDED_BY(_moveDestinationsLock) {};
     shared_mutex _spectatorLock {};
     vector<ptr<Player>> _spectatorPlayers FO_TSA_GUARDED_BY(_spectatorLock) {};
     unordered_map<ident_t, shared_ptr<SpectatorArea>> _spectatorAreas FO_TSA_GUARDED_BY(_spectatorLock) {};

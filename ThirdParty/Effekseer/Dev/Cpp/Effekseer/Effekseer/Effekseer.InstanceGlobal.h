@@ -39,6 +39,9 @@ private:
 	InstanceContainer* rootContainer_;
 	SIMD::Vec3f targetLocation_ = SIMD::Vec3f(0.0f, 0.0f, 0.0f);
 
+	// (FOnline Patch) Global-space velocity per frame that drifts particles not bound to their parent, such as wind
+	SIMD::Vec3f externalVelocity_ = SIMD::Vec3f(0.0f, 0.0f, 0.0f);
+
 	RandObject randObjects_;
 	std::array<float, 4> dynamicInputParameters_;
 	std::array<uint8_t, 4> inputTriggerCounts_;
@@ -113,6 +116,10 @@ public:
 
 	const SIMD::Vec3f& GetTargetLocation() const;
 	void SetTargetLocation(const Vector3D& location);
+
+	// (FOnline Patch)
+	const SIMD::Vec3f& GetExternalVelocity() const;
+	void SetExternalVelocity(const Vector3D& velocity);
 
 	void SetLayer(int32_t layer)
 	{

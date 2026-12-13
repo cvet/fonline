@@ -626,24 +626,24 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         server->CrMngr.DestroyCritter(cr);
     }
 
-    SECTION("LoginPlayerToExistentRecordUsesCallerProvidedGlobalGroupCover")
+    SECTION("LoginPlayerToExistentRecordUsesCallerProvidedOffMapGroupCover")
     {
         auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
         REQUIRE(reset_func);
         REQUIRE(reset_func.Call());
 
-        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ReconnectGlobalGroup")};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ReconnectOffMapGroup")};
         auto cr {server->CreateCritter(fn("TestCritter"), true)};
         auto group_member {server->CreateCritter(fn("TestCritter"), false)};
         server->MapMngr.RemoveCritterFromMap(group_member, nullptr);
         server->MapMngr.AddCritterToMap(group_member, nullptr, {}, mdir {}, cr->GetId());
         server->SwitchPlayerCritter(player, cr);
         REQUIRE(player->GetControlledCritter() == cr.get());
-        REQUIRE(cr->GetGlobalMapGroup().size() == 2);
+        REQUIRE(cr->GetOffMapGroup().size() == 2);
 
         REQUIRE(reset_func.Call());
 
-        auto reconnect_not_logged_in {CreatePreparedNotLoggedInPlayer(server, "ReconnectGlobalGroupNext")};
+        auto reconnect_not_logged_in {CreatePreparedNotLoggedInPlayer(server, "ReconnectOffMapGroupNext")};
         small_vector<ptr<ServerEntity>, 4> reconnect_cover {player, reconnect_not_logged_in, cr, group_member};
         server->RequireCurrentSyncContext()->SyncEntities(reconnect_cover);
         auto reconnected_player {server->LoginPlayerToExistentRecord(reconnect_not_logged_in, player->GetId())};

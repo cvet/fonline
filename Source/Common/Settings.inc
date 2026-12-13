@@ -108,7 +108,7 @@ SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater fi
 SETTING(int32_t, ServerNetwork, ClientPingTime, 10000); // Client ping time in milliseconds
 SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 60000); // Inactivity disconnect time in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, HandshakeTimeout, 15000); // Absolute time from transport creation through secure/application handshake in milliseconds (0 = unlimited)
-SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without a handshake or newly served update-file bytes in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxMessageSize, 1048576); // Max single inbound message size in bytes (0 = unlimited); rejected at the header
 SETTING(int32_t, ServerNetwork, MaxBufferedInputSize, 4194304); // Max total unread input bytes retained per connection (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxRemoteCallPayloadSize, 1048576); // Runtime cap for a decoded remote-call payload (0 = structural per-call cap only)
@@ -245,6 +245,7 @@ SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction o
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
+SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind
 SETTING(bool, Render, RecreateClientOnError, false); // If true, client is recreated on error
 SETTING(string, Render, ImGuiColorStyle); // ImGui theme: Light, Classic, Dark
 SETTING(string, Render, ImGuiDefaultEffect, "Effects/ImGui_Default.fofx"); // Shader effect for ImGui
@@ -315,7 +316,8 @@ SETTING(bool, Baking, Direct3DLevel9Shaders, false); // If true, Direct3D effect
 SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto container extensions
 SETTING(bool, Baking, AllowRepeatedProtoParents, true); // If false, a prototype reaching one ancestor through several $Parent entries fails baking; when allowed, a repeated ancestor contributes its fields only where it is first reached
 SETTING(vector<string>, Baking, BakeLanguages, "engl"); // Bake languages
-SETTING(vector<string>, Baking, ServerTextCollections); // Text collections baked for the server alone; the server delivers their entries to each client, in its language, ahead of the first message that carries their key
+SETTING(vector<string>, Baking, ProtoTextPacks, "Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"); // Text pack of each prototype type as Type:Pack: its `$Text` fields and the raw .fotxt entries the project text rules bind to its prototypes bake there
+SETTING(vector<string>, Baking, ClientTextCollections); // Text collections baked into the client packs; every other collection is baked for the server alone, which delivers its entries to each client, in its language, ahead of the first message that carries their key
 SETTING(string, Baking, BakeOutput, "Baking"); // Bake output directory
 SETTING(int32_t, Baking, ResourcePackCompressLevel, 1); // Compression level of the resource packs, on the zlib scale whatever the codec: 0 stores, 9 is the strongest
 SETTING(int32_t, Baking, ResourcePackMinCompressGain, 5); // Percent a blob must give back before it is deflated rather than stored as it is

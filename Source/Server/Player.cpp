@@ -191,7 +191,7 @@ void Player::SetViewMap(ptr<Map> map, mpos hex, int32_t radius, nptr<Entity> con
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     auto controlled_cr {GetControlledCritter()};
-    FO_VERIFY_AND_THROW(!controlled_cr || (radius > 0 && !controlled_cr->GetMapId()), "Map view requires a detached or global-map critter");
+    FO_VERIFY_AND_THROW(!controlled_cr || (radius > 0 && !controlled_cr->GetMapId()), "Map view requires a detached or off-map critter");
     ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Cannot view an unavailable map", map->GetId());
 
@@ -343,9 +343,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     out_buf->Write(cr->GetHex());
     out_buf->Write(cr->GetHexOffset());
     out_buf->Write(cr->GetDir());
-    out_buf->Write(cr->GetCondition());
     out_buf->Write(cr->GetControlledByPlayer());
-    out_buf->Write(cr->GetControlledByPlayer() && !cr->GetPlayer());
     out_buf->Write(is_chosen);
     out_buf->WritePropsData(*cr_data.Data, *cr_data.Sizes);
 
@@ -617,33 +615,7 @@ void Player::Send_Dir(ptr<const Critter> from_cr)
     out_buf->Write(from_cr->GetDir());
 }
 
-void Player::Send_Action(ptr<const Critter> from_cr, CritterAction action, int32_t action_data, nptr<const Item> context_item)
-{
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
-    auto controlled_cr {GetControlledCritter()};
-    nptr<const Critter> source_cr {from_cr};
-    bool is_chosen {controlled_cr == source_cr};
-
-    // An observer learns of the item only as far as it can see it on the critter
-    nptr<const Item> sent_item {context_item && (is_chosen || context_item->CanSendItem(true)) ? context_item : nullptr};
-
-    scoped_lock conn_lock {_connectionLock};
-
-    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterAction};
-
-    out_buf->Write(from_cr->GetId());
-    out_buf->Write(action);
-    out_buf->Write(action_data);
-    out_buf->Write(!!sent_item);
-
-    if (sent_item) {
-        SendItem(*out_buf, sent_item, is_chosen, false, false);
-    }
-}
-
-void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterAction action, CritterItemSlot prev_slot)
+void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterItemSlot prev_slot)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -668,28 +640,25 @@ void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_it
     }
 
     CritterItemSlot moved_item_slot {CritterItemSlot::Inventory};
+    ident_t moved_item_id {};
 
     if (moved_item) {
         moved_item_slot = moved_item->GetCritterSlot();
-    }
 
-    // The slot change itself stays public, the item only where an observer can see it
-    nptr<const Item> sent_item {moved_item && (is_chosen || moved_item->CanSendItem(true)) ? moved_item : nullptr};
+        // The slot change itself stays public, the item only where an observer can see it
+        if (is_chosen || moved_item->CanSendItem(true)) {
+            moved_item_id = moved_item->GetId();
+        }
+    }
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMoveItem};
 
     out_buf->Write(from_cr->GetId());
-    out_buf->Write(action);
     out_buf->Write(prev_slot);
     out_buf->Write(moved_item_slot);
-    out_buf->Write(!!sent_item);
-
-    if (sent_item) {
-        SendItem(*out_buf, sent_item, is_chosen, false, false);
-    }
-
+    out_buf->Write(moved_item_id);
     out_buf->Write(numeric_cast<uint32_t>(send_items.size()));
 
     for (ptr<const Item> item : send_items) {

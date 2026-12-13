@@ -201,10 +201,10 @@ TEST_CASE("ApplicationWindowRenderScope")
         auto cleanup {scope_exit([&app, child]() noexcept { safe_call([&app, child] { app->DestroyChildWindow(child); }); })};
 
         // Rendering into a child stands up its virtual render texture on first use
-        REQUIRE_NOTHROW(app->BeginWindowRender(child.as_ptr()));
+        REQUIRE_NOTHROW(app->BeginWindowRender(child));
         REQUIRE_NOTHROW(app->EndWindowRender());
 
-        REQUIRE_NOTHROW(app->BeginWindowRender(child.as_ptr()));
+        REQUIRE_NOTHROW(app->BeginWindowRender(child));
         REQUIRE_NOTHROW(app->EndWindowRender());
     }
 }

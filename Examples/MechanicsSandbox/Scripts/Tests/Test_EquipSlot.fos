@@ -5,8 +5,8 @@ namespace Test_EquipSlot
 
 ///@ Property Critter Server int32 TestProbeSlot Mutable
 
-///@ RemoteCall Client RunEquipDrill(int32 testId, ident[] itemIds) MaxBytes 64 MaxCollectionSize 8
-///@ RemoteCall Server EquipDrillSent(int32 testId) MaxBytes 4
+///@ RemoteCall Client RunEquipDrill(int32 testId, [MaxCount 8] ident[] itemIds)
+///@ RemoteCall Server EquipDrillSent(int32 testId)
 
 #if SERVER
 

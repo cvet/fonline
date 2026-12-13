@@ -1000,12 +1000,37 @@ def normalize_default_arg_value(default_value: str, arg_type: str) -> str:
     return default_value
 
 
+# Tag flag of a Persistent property whose database storage follows an engine define: the property stays persistent for
+# text and maps, and the runtime NoDataBase flag keeps it out of the database while the define is 0
+CONFIGURED_DATABASE_FLAGS: dict[str, str] = {
+    'CritterPosition': 'FO_PERSISTENT_CRITTER_POSITION',
+}
+
+
+def resolve_configured_database_flags(flags: list[str]) -> list[str]:
+    result: list[str] = []
+    for flag in flags:
+        define_name = CONFIGURED_DATABASE_FLAGS.get(flag)
+        if define_name is None:
+            result.append(flag)
+            continue
+        if not hasattr(args, 'enginedefine'):
+            # Documentation tools read declarations without a build configuration, so no database exclusion applies
+            continue
+        assert 'Persistent' in flags, 'Property flag ' + flag + ' requires the Persistent flag'
+        define_value = get_engine_define(define_name)
+        assert define_value in ('0', '1'), 'Property flag ' + flag + ' requires engine define ' + define_name + ' set to 0 or 1'
+        if define_value == '0':
+            result.append('NoDataBase')
+    return result
+
+
 def parse_export_property_definition(tag_context: str, export_flags: list[str], valid_types: set[str]) -> tuple[str, str, str, str, list[str]]:
     entity = tag_context[:tag_context.find(' ')]
 
     access = export_flags[0]
     assert access in ['Common', 'Server', 'Client'], 'Invalid export property target ' + access
-    property_flags = export_flags[1:]
+    property_flags = resolve_configured_database_flags(export_flags[1:])
 
     tokens = [token.strip() for token in tag_context[tag_context.find('(') + 1:tag_context.find(')')].split(',')]
     assert len(tokens) == 2

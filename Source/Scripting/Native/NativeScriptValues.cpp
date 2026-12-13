@@ -9,7 +9,7 @@
 #include "Entity.h"
 #include "NativeScriptManifest.h"
 #include "NativeScriptPropertyCodec.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -434,7 +434,7 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
         return;
     }
 
-    WriteRemoteCallSimple(writer, data, type, RemoteCallWireHooks {});
+    RemoteCall::WriteSimple(writer, data, type, RemoteCallWireHooks {});
 }
 
 void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs)

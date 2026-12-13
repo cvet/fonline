@@ -77,6 +77,7 @@ DeclareBoolOptions(
 	FO_DATABASE_JSON "Enable the JSON file database provider" OFF
 	FO_DATABASE_SQLITE "Enable the SQLite CBOR database provider" OFF
 	FO_DATABASE_MONGO "Enable the MongoDB database provider" OFF
+	FO_PERSISTENT_CRITTER_POSITION "Store critter Hex, HexOffset, Elevation and Dir in the server database" ON
 	FO_AI_CONTROL "Compile the development AiControl listener into desktop clients" OFF
 	FO_NATIVE_SCRIPTING_STATIC "Link the client native script library into the executable instead of loading it from the resources (forced on Web, iOS and Android)" OFF
 	FO_DISABLE_ASIO "Force disable using of Asio" OFF

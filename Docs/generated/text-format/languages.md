@@ -39,3 +39,6 @@ Continue with the [canonical reference](../../en/reference/text-format/languages
 
 <a id="entry-text-format-language-binary-name-b4b2342893"></a>
 - [`entry-text-format-language-binary-name-b4b2342893`](../../en/reference/text-format/languages.md#entry-text-format-language-binary-name-b4b2342893)
+
+<a id="entry-text-format-language-text-filters-bfa46d3291"></a>
+- [`entry-text-format-language-text-filters-bfa46d3291`](../../en/reference/text-format/languages.md#entry-text-format-language-text-filters-bfa46d3291)

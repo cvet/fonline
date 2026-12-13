@@ -8,7 +8,7 @@
 #include "Entity.h"
 #include "EntityProtos.h"
 #include "NativeScriptPropertyCodec.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 #include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
@@ -808,10 +808,10 @@ void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> calle
 
     if (HasValueRefTypeArgs(*entry.Call)) {
         vector<uint8_t> data {LibraryToRemoteArgs(*entry.Call, args, _meta)};
-        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data);
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data, RemoteCallAudience::Owner);
     }
     else {
-        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args);
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args, RemoteCallAudience::Owner);
     }
 }
 
@@ -1544,14 +1544,14 @@ static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> 
         ptr<void> value {storage.Decode(reader, arg.Type)};
 
         if (arg.Type.Kind == ComplexTypeKind::Simple) {
-            WriteRemoteCallSimple(writer, value, arg.Type.BaseType, hooks);
+            RemoteCall::WriteSimple(writer, value, arg.Type.BaseType, hooks);
         }
         else if (arg.Type.Kind == ComplexTypeKind::Array) {
             auto array {value.reinterpret_as<NativeScriptArrayData>()};
             writer.write<int32_t>(numeric_cast<int32_t>(array->Elements.size()));
 
             for (ptr<void> element : array->Elements) {
-                WriteRemoteCallSimple(writer, element, arg.Type.BaseType, hooks);
+                RemoteCall::WriteSimple(writer, element, arg.Type.BaseType, hooks);
             }
         }
         else if (arg.Type.Kind == ComplexTypeKind::Dict && arg.Type.KeyType.has_value()) {
@@ -1559,8 +1559,8 @@ static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> 
             writer.write<int32_t>(numeric_cast<int32_t>(dict->Entries.size()));
 
             for (const auto& [key, entry] : dict->Entries) {
-                WriteRemoteCallSimple(writer, key, *arg.Type.KeyType, hooks);
-                WriteRemoteCallSimple(writer, entry, arg.Type.BaseType, hooks);
+                RemoteCall::WriteSimple(writer, key, *arg.Type.KeyType, hooks);
+                RemoteCall::WriteSimple(writer, entry, arg.Type.BaseType, hooks);
             }
         }
         else {
@@ -1593,7 +1593,7 @@ static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> 
         const BaseTypeDesc& type {arg.Type.BaseType};
 
         if (arg.Type.Kind == ComplexTypeKind::Simple) {
-            EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+            EncodeNativeScriptSimpleValue(writer, RemoteCall::ReadSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
         }
         else if (arg.Type.Kind == ComplexTypeKind::Array) {
             int32_t count {reader.read<int32_t>()};
@@ -1602,7 +1602,7 @@ static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> 
             writer.write<int32_t>(count);
 
             for (int32_t i {0}; i < count; i++) {
-                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+                EncodeNativeScriptSimpleValue(writer, RemoteCall::ReadSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
             }
         }
         else if (arg.Type.Kind == ComplexTypeKind::Dict && arg.Type.KeyType.has_value()) {
@@ -1612,8 +1612,8 @@ static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> 
             writer.write<int32_t>(count);
 
             for (int32_t i {0}; i < count; i++) {
-                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, *arg.Type.KeyType, meta->Hashes, storage, hooks), *arg.Type.KeyType, *meta, false);
-                EncodeNativeScriptSimpleValue(writer, ReadRemoteCallSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
+                EncodeNativeScriptSimpleValue(writer, RemoteCall::ReadSimple(reader, *arg.Type.KeyType, meta->Hashes, storage, hooks), *arg.Type.KeyType, *meta, false);
+                EncodeNativeScriptSimpleValue(writer, RemoteCall::ReadSimple(reader, type, meta->Hashes, storage, hooks), type, *meta, false);
             }
         }
         else {

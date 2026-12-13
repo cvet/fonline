@@ -12,6 +12,7 @@
 #include "DataSource.h"
 #include "FileSystem.h"
 #include "MetadataRegistration.h"
+#include "ProtoTextBaker.h"
 #include "ResourceDefaults.h"
 #include "SecureChannel.h"
 #include "Settings.h"
@@ -240,6 +241,23 @@ namespace BakerTests
     inline auto MakeEmptyMetadataBlob() -> vector<uint8_t>
     {
         return MakeMetadataBlob({});
+    }
+
+    // A project convention the engine leaves to the rules: `Type Proto [Key2 [Key3]]` with a type of
+    // Baking.ProtoTextPacks is an own text of that prototype
+    inline void SetTypedProtoTextBinder(BakingContext& ctx)
+    {
+        map<string, string> type_text_packs {ProtoTextBaker::ParseTextPacks(ctx.GetSettings()->Baking.ProtoTextPacks)};
+
+        ctx.GetTextRules().SetRawTextBinder([type_text_packs = std::move(type_text_packs)](const FotxtEntry& entry, const RawTextSource& source) {
+            ignore_unused(source);
+
+            if (!type_text_packs.contains(entry.Key1)) {
+                return RawTextBinding {.Kind = RawTextKind::PackText};
+            }
+
+            return RawTextBinding {.Kind = RawTextKind::ProtoText, .ProtoType = entry.Key1, .ProtoName = entry.Key2, .Key2 = entry.Key3, .Key3 = entry.Key4};
+        });
     }
 
     inline void CleanupMemoryDataSourceFileBuffer(ptr<const uint8_t> p) FO_DEFERRED
@@ -713,6 +731,8 @@ namespace BakerTests
                 // In-memory fixtures must not load assemblies or caches from the working directory
                 OverrideSetting(Settings.Baking.BakeOutput, string {});
                 OverrideSetting(Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
+                // A collection outside this list is baked for the server alone; the fixtures read client packs
+                OverrideSetting(Settings.Baking.ClientTextCollections, vector<string> {"Game", "Items", "Critters", "Maps", "Locations", "Protos", "Gear", "World", "Notes", "Lore"});
                 // The gate fires again when the engine loads bytecode, so the runtime settings need the same allowlist
                 // as the compile-time ones; the gate-test re-overrides this on its own rig
                 OverrideSetting(Settings.AngelScript.MutableGlobalsAllowedNamespaces, GetTestMutableGlobalsAllowedNamespaces());

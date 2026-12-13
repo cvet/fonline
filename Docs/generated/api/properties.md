@@ -16,9 +16,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-critter-attachmaster-6db3b5fe9b"></a>
 - [`symbol-script-property-critter-attachmaster-6db3b5fe9b`](../../en/reference/script-api/properties.md#symbol-script-property-critter-attachmaster-6db3b5fe9b)
 
-<a id="symbol-script-property-critter-condition-f77e480185"></a>
-- [`symbol-script-property-critter-condition-f77e480185`](../../en/reference/script-api/properties.md#symbol-script-property-critter-condition-f77e480185)
-
 <a id="symbol-script-property-critter-controlledbyplayer-7dce24a785"></a>
 - [`symbol-script-property-critter-controlledbyplayer-7dce24a785`](../../en/reference/script-api/properties.md#symbol-script-property-critter-controlledbyplayer-7dce24a785)
 
@@ -39,9 +36,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 
 <a id="symbol-script-property-critter-explicitlypersistent-5aa4955d78"></a>
 - [`symbol-script-property-critter-explicitlypersistent-5aa4955d78`](../../en/reference/script-api/properties.md#symbol-script-property-critter-explicitlypersistent-5aa4955d78)
-
-<a id="symbol-script-property-critter-globalmaptripid-878de356bc"></a>
-- [`symbol-script-property-critter-globalmaptripid-878de356bc`](../../en/reference/script-api/properties.md#symbol-script-property-critter-globalmaptripid-878de356bc)
 
 <a id="symbol-script-property-critter-hex-5733aba70a"></a>
 - [`symbol-script-property-critter-hex-5733aba70a`](../../en/reference/script-api/properties.md#symbol-script-property-critter-hex-5733aba70a)
@@ -109,15 +103,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-critter-scalefactor-b15211fc7f"></a>
 - [`symbol-script-property-critter-scalefactor-b15211fc7f`](../../en/reference/script-api/properties.md#symbol-script-property-critter-scalefactor-b15211fc7f)
 
-<a id="symbol-script-property-critter-showcritterdist1-9ad2e3583d"></a>
-- [`symbol-script-property-critter-showcritterdist1-9ad2e3583d`](../../en/reference/script-api/properties.md#symbol-script-property-critter-showcritterdist1-9ad2e3583d)
-
-<a id="symbol-script-property-critter-showcritterdist2-e205fc1a2f"></a>
-- [`symbol-script-property-critter-showcritterdist2-e205fc1a2f`](../../en/reference/script-api/properties.md#symbol-script-property-critter-showcritterdist2-e205fc1a2f)
-
-<a id="symbol-script-property-critter-showcritterdist3-75ded81a7a"></a>
-- [`symbol-script-property-critter-showcritterdist3-75ded81a7a`](../../en/reference/script-api/properties.md#symbol-script-property-critter-showcritterdist3-75ded81a7a)
-
 <a id="symbol-script-property-critter-visibilitymode-57b6f84936"></a>
 - [`symbol-script-property-critter-visibilitymode-57b6f84936`](../../en/reference/script-api/properties.md#symbol-script-property-critter-visibilitymode-57b6f84936)
 
@@ -149,17 +134,11 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-game-framespersecond-7fd162a663"></a>
 - [`symbol-script-property-game-framespersecond-7fd162a663`](../../en/reference/script-api/properties.md#symbol-script-property-game-framespersecond-7fd162a663)
 
-<a id="symbol-script-property-game-globaldaytime-af42b07bfe"></a>
-- [`symbol-script-property-game-globaldaytime-af42b07bfe`](../../en/reference/script-api/properties.md#symbol-script-property-game-globaldaytime-af42b07bfe)
-
 <a id="symbol-script-property-game-historyrecordsid-cc33113838"></a>
 - [`symbol-script-property-game-historyrecordsid-cc33113838`](../../en/reference/script-api/properties.md#symbol-script-property-game-historyrecordsid-cc33113838)
 
 <a id="symbol-script-property-game-lastentityid-6027ca3e71"></a>
 - [`symbol-script-property-game-lastentityid-6027ca3e71`](../../en/reference/script-api/properties.md#symbol-script-property-game-lastentityid-6027ca3e71)
-
-<a id="symbol-script-property-game-lastglobalmaptripid-6bda7ec28a"></a>
-- [`symbol-script-property-game-lastglobalmaptripid-6bda7ec28a`](../../en/reference/script-api/properties.md#symbol-script-property-game-lastglobalmaptripid-6bda7ec28a)
 
 <a id="symbol-script-property-game-synchronizedtime-db3ddab26d"></a>
 - [`symbol-script-property-game-synchronizedtime-db3ddab26d`](../../en/reference/script-api/properties.md#symbol-script-property-game-synchronizedtime-db3ddab26d)
@@ -307,9 +286,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-noblock-e4d25a156c"></a>
 - [`symbol-script-property-item-noblock-e4d25a156c`](../../en/reference/script-api/properties.md#symbol-script-property-item-noblock-e4d25a156c)
 
-<a id="symbol-script-property-item-nohighlight-3ee5be065e"></a>
-- [`symbol-script-property-item-nohighlight-3ee5be065e`](../../en/reference/script-api/properties.md#symbol-script-property-item-nohighlight-3ee5be065e)
-
 <a id="symbol-script-property-item-nolightinfluence-a3aade8478"></a>
 - [`symbol-script-property-item-nolightinfluence-a3aade8478`](../../en/reference/script-api/properties.md#symbol-script-property-item-nolightinfluence-a3aade8478)
 
@@ -318,9 +294,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 
 <a id="symbol-script-property-item-ownership-0714dff837"></a>
 - [`symbol-script-property-item-ownership-0714dff837`](../../en/reference/script-api/properties.md#symbol-script-property-item-ownership-0714dff837)
-
-<a id="symbol-script-property-item-picinv-3c18076da9"></a>
-- [`symbol-script-property-item-picinv-3c18076da9`](../../en/reference/script-api/properties.md#symbol-script-property-item-picinv-3c18076da9)
 
 <a id="symbol-script-property-item-picmap-0e8fb5716a"></a>
 - [`symbol-script-property-item-picmap-0e8fb5716a`](../../en/reference/script-api/properties.md#symbol-script-property-item-picmap-0e8fb5716a)
@@ -381,17 +354,8 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-map-customholderid-c8596f9bd5"></a>
 - [`symbol-script-property-map-customholderid-c8596f9bd5`](../../en/reference/script-api/properties.md#symbol-script-property-map-customholderid-c8596f9bd5)
 
-<a id="symbol-script-property-map-daycolor-10f6dd1ccc"></a>
-- [`symbol-script-property-map-daycolor-10f6dd1ccc`](../../en/reference/script-api/properties.md#symbol-script-property-map-daycolor-10f6dd1ccc)
-
-<a id="symbol-script-property-map-daycolortime-bbe4240d75"></a>
-- [`symbol-script-property-map-daycolortime-bbe4240d75`](../../en/reference/script-api/properties.md#symbol-script-property-map-daycolortime-bbe4240d75)
-
 <a id="symbol-script-property-map-explicitlypersistent-6ec2ba4963"></a>
 - [`symbol-script-property-map-explicitlypersistent-6ec2ba4963`](../../en/reference/script-api/properties.md#symbol-script-property-map-explicitlypersistent-6ec2ba4963)
-
-<a id="symbol-script-property-map-fixeddaytime-369ab4a1f1"></a>
-- [`symbol-script-property-map-fixeddaytime-369ab4a1f1`](../../en/reference/script-api/properties.md#symbol-script-property-map-fixeddaytime-369ab4a1f1)
 
 <a id="symbol-script-property-map-globaldaycolor-7de18ffad9"></a>
 - [`symbol-script-property-map-globaldaycolor-7de18ffad9`](../../en/reference/script-api/properties.md#symbol-script-property-map-globaldaycolor-7de18ffad9)

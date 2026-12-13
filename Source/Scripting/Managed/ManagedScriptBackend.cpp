@@ -16,7 +16,7 @@
 #include "Platform.h"
 #include "Properties.h"
 #include "PropertiesSerializer.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 #include "ResourceDefaults.h"
 #include "Settings.h"
 
@@ -551,7 +551,7 @@ static auto NativeBindAbi(void* backend_ptr, uint64_t hash, int32_t method_count
 static auto NativeInvokeScriptFuncStatus(void* backend_ptr, MonoString* func_name, MonoArray* args, MonoString** error) noexcept -> int32_t;
 static auto NativeRegisterGlobalScriptFunc(void* backend_ptr, MonoString* full_name, MonoString* attr_name, MonoArray* param_type_names, MonoString* ret_type_name, MonoObject* handler) noexcept -> MonoString*;
 static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_str, int32_t param_count, MonoObject* handler) noexcept -> MonoString*;
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*;
 static auto NativeLoopbackRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
 
 // Internal-call registration
@@ -4174,8 +4174,8 @@ static auto NativeReadDatabaseDocument(void* backend_ptr, void* context_ptr, Mon
 
         if (selected) {
             PropertyRawData raw {};
-            PropertiesSerializer::LoadPropertyFromValue(prop.as_ptr(), *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
-            *result = BoxPropertyValue(backend, prop.as_ptr(), {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
+            PropertiesSerializer::LoadPropertyFromValue(prop, *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
+            *result = BoxPropertyValue(backend, prop, {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
         }
         else if (context.Document->Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
             const auto& proto_value {(*context.Document)[PropertiesSerializer::PROTO_DOCUMENT_KEY]};
@@ -4184,7 +4184,7 @@ static auto NativeReadDatabaseDocument(void* backend_ptr, void* context_ptr, Mon
             auto proto {meta->GetProtoEntity(context.Registrar->GetTypeName(), meta->Hashes.to_hashed_string(proto_value.AsString()))};
 
             if (proto) {
-                *result = BoxPropertyValue(backend, prop.as_ptr(), proto->GetProperties()->GetRawData(prop.as_ptr()));
+                *result = BoxPropertyValue(backend, prop, proto->GetProperties()->GetRawData(prop));
             }
         }
     });
@@ -4993,8 +4993,8 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
     // The handler outlives this registration, so the declaration's structural wire limits are copied out of
     // the RemoteCallDesc rather than captured by reference
     hstring call_name {inbound_call.Name};
-    size_t max_payload_size {inbound_call.MaxPayloadSize};
-    size_t max_collection_size {inbound_call.MaxCollectionSize};
+    vector<RemoteCallArgLimits> arg_limits {inbound_call.ArgLimits};
+    FO_VERIFY_AND_THROW(arg_limits.size() == inbound_call.Args.size(), "Remote call limits do not cover every argument", call_name, arg_limits.size(), inbound_call.Args.size());
     vector<string> wire_arg_names {};
     wire_arg_names.reserve(inbound_call.Args.size());
 
@@ -5014,9 +5014,7 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
     engine->SetRemoteCallHandler(
         name_hashed,
-        [backend = backend.as_ptr(), engine, args, plan, handler_handle, server_side, call_name, max_payload_size, max_collection_size, wire_arg_names](hstring, nptr<Entity> entity, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) FO_DEFERRED {
-            FO_VERIFY_AND_THROW(max_payload_size == 0 || data.size() <= max_payload_size, "Remote call payload exceeds structural limit", call_name, data.size(), max_payload_size);
-
+        [backend = backend.as_ptr(), engine, args, plan, handler_handle, server_side, call_name, arg_limits, wire_arg_names](hstring, nptr<Entity> entity, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) FO_DEFERRED {
             // Attach to the Managed domain up front: building managed List objects for array args (below) invokes mono,
             // and this handler may run on the engine's network-receive thread
             MonoDomain* domain {GetDomainOrThrow(backend->GetDomain())};
@@ -5049,18 +5047,21 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
             for (; arg_index < args.size(); arg_index++) {
                 const ComplexTypeDesc& arg_type {args[arg_index]};
+                size_t wire_arg_index {arg_index - (server_side ? 1 : 0)};
+                const string& wire_arg_name {wire_arg_names[wire_arg_index]};
+                RemoteCallArgBounds bounds {RemoteCall::ResolveArgLimits(arg_limits[wire_arg_index], *engine->Settings)};
+                size_t unread_before {reader.get_unread_size()};
 
                 if (arg_type.Kind == ComplexTypeKind::Simple) {
-                    data_storage[arg_index] = ReadRemoteCallSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks).get();
+                    data_storage[arg_index] = RemoteCall::ReadSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks).get();
                 }
                 else {
                     // Array. Wire: int32 count, then each element (shared scalar format). Deserialize into a managed
                     // List rooted by a bridge so the MANAGED_DATA_ACCESSOR can read it back when boxing the argument
-                    const string& wire_arg_name {wire_arg_names[arg_index - (server_side ? 1 : 0)]};
                     int32_t count {reader.read<int32_t>()};
                     FO_VERIFY_AND_THROW(count >= 0, "Remote call array element count is negative");
-                    FO_VERIFY_AND_THROW(max_collection_size == 0 || numeric_cast<size_t>(count) <= max_collection_size, "Arr size exceeds structural remote-call limit", call_name, wire_arg_name, count, max_collection_size);
-                    reader.verify_payload_count(numeric_cast<size_t>(count), GetRemoteCallSimpleValueMinWireSize(arg_type.BaseType));
+                    FO_VERIFY_AND_THROW(bounds.Arg.MaxCount == 0 || numeric_cast<size_t>(count) <= bounds.Arg.MaxCount, "Arr size exceeds structural remote-call limit", call_name, wire_arg_name, count, bounds.Arg.MaxCount);
+                    reader.verify_payload_count(numeric_cast<size_t>(count), RemoteCall::GetSimpleValueMinWireSize(arg_type.BaseType));
 
                     auto& bridge {array_bridges.emplace_back()};
                     bridge.Backend = backend;
@@ -5075,13 +5076,19 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
                     }
                     else {
                         for (int32_t j {0}; j < count; j++) {
-                            auto element {ReadRemoteCallSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks)};
+                            size_t item_unread_before {reader.get_unread_size()};
+                            auto element {RemoteCall::ReadSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks)};
+                            size_t item_size {item_unread_before - reader.get_unread_size()};
+                            FO_VERIFY_AND_THROW(bounds.Item.MaxBytes == 0 || item_size <= bounds.Item.MaxBytes, "Arr item exceeds structural remote-call size limit", call_name, wire_arg_name, item_size, bounds.Item.MaxBytes);
                             AddManagedListItem(backend, bridge.Root.GetObject(), BoxNativeSimpleValue(backend, arg_type.BaseType, element.get()));
                         }
                     }
 
                     data_storage[arg_index] = make_ptr(&bridge).void_cast();
                 }
+
+                size_t arg_size {unread_before - reader.get_unread_size()};
+                FO_VERIFY_AND_THROW(bounds.Arg.MaxBytes == 0 || arg_size <= bounds.Arg.MaxBytes, "Arg exceeds structural remote-call size limit", call_name, wire_arg_name, arg_size, bounds.Arg.MaxBytes);
             }
 
             reader.verify_end();
@@ -5119,11 +5126,11 @@ static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_
     return CaptureNativeError([&] { NativeRegisterRemoteCallHandlerImpl(backend_ptr, name_str, param_count, handler); });
 }
 
-static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)
+static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, bool to_observers)
 {
     FO_TRACE_ZONE(Script);
 
-    // Managed outbound remote call: serialize the boxed args into the shared RemoteCallWire format and hand them to
+    // Managed outbound remote call: serialize the boxed args into the shared remote-call wire format and hand them to
     // engine->SendRemoteCall (which forwards to the remote peer)
     auto backend {ResolveBoundBackend(backend_ptr)};
     nptr<EngineMetadata> meta {backend->GetMetadata()};
@@ -5148,7 +5155,7 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
     const RemoteCallDesc& outbound_call {it->second};
 
     // A managed caller may send both managed and AngelScript-defined outbound RPCs: arguments use the shared
-    // RemoteCallWire byte format that either inbound handler reads
+    // remote-call wire format that either inbound handler reads
     nptr<Entity> caller_entity {};
 
     if (caller != nullptr) {
@@ -5158,17 +5165,17 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
     FO_VERIFY_AND_THROW(caller_entity, "Managed remote call send requires a caller", name);
     auto data {SerializeManagedRemoteCallArgs(backend, outbound_call.Args, args_array, name)};
 
-    engine->SendRemoteCall(name_hashed, caller_entity, data);
+    engine->SendRemoteCall(name_hashed, caller_entity, data, to_observers ? RemoteCallAudience::Observers : RemoteCallAudience::Owner);
 }
 
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*
 {
-    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array); });
+    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array, to_observers != 0); });
 }
 
 static void NativeLoopbackRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)
 {
-    // Diagnostic/test helper: serialize the boxed args into the shared RemoteCallWire format and dispatch them
+    // Diagnostic/test helper: serialize the boxed args into the shared remote-call wire format and dispatch them
     // through the engine's real inbound path (HandleInboundRemoteCall) in-process, with no network peer
     auto backend {ResolveBoundBackend(backend_ptr)};
     nptr<EngineMetadata> meta {backend->GetMetadata()};
@@ -5520,7 +5527,7 @@ static auto TryDispatchManagedCallbackTyped(ptr<ManagedScriptBackend> backend, u
 
     if (IsTypeDefined(plan.Ret)) {
         FO_VERIFY_AND_THROW(call.RetData, "Managed callback result storage is missing");
-        memory::copy(call.RetData.as_ptr(), frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
+        memory::copy(call.RetData, frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
     }
 
     return true;
@@ -5606,7 +5613,7 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
         return;
     }
 
-    ptr<void> ret_data {call.RetData.as_ptr()};
+    ptr<void> ret_data {call.RetData};
     ptr<const DataAccessor> accessor {call.Accessor};
 
     if (type.Kind == ComplexTypeKind::Array) {
@@ -5999,7 +6006,7 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
 
 static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, const vector<ArgDesc>& call_args, MonoArray* args_array, string_view name) -> vector<uint8_t>
 {
-    // Serialize boxed managed args into the shared RemoteCallWire byte format (the same format the AngelScript
+    // Serialize boxed managed args into the shared remote-call wire format (the same format the AngelScript
     // backend reads/writes). Scalar args only for now (collections/ref types come later).
     size_t arg_count {args_array != nullptr ? mono_array_length(args_array) : 0};
 
@@ -6035,7 +6042,7 @@ static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, co
         if (arg.Type.Kind == ComplexTypeKind::Simple) {
             ManagedScalarValue storage {};
             void* native {ConvertManagedSimpleObjectToNative(backend, arg.Type.BaseType, arg_obj, storage)};
-            WriteRemoteCallSimple(writer, native, arg.Type.BaseType, hooks);
+            RemoteCall::WriteSimple(writer, native, arg.Type.BaseType, hooks);
         }
         else if (arg.Type.Kind == ComplexTypeKind::Array) {
             // Wire: int32 count, then each element (shared scalar format) — matches AngelScript's array framing
@@ -6055,7 +6062,7 @@ static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, co
                 MonoObject* item {GetManagedListItem(backend, arg_obj, j)};
                 ManagedScalarValue elem_storage {};
                 void* native {ConvertManagedSimpleObjectToNative(backend, arg.Type.BaseType, item, elem_storage)};
-                WriteRemoteCallSimple(writer, native, arg.Type.BaseType, hooks);
+                RemoteCall::WriteSimple(writer, native, arg.Type.BaseType, hooks);
             }
         }
         else {

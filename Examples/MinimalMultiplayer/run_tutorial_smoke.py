@@ -38,6 +38,18 @@ def decode_metadata(data: bytes) -> dict[str, list[list[str]]]:
     return docs_metadata.decode_metadata(data)
 
 
+def remote_call_arguments_are_well_formed(entry: list[str]) -> bool:
+    # Each argument is type, nullability, name, the count of its limits and a selector/value pair per limit
+    index = 3
+    while index < len(entry):
+        if len(entry) - index < 4 or not (entry[index + 3].isdigit() and entry[index + 3].isascii()):
+            return False
+        index += 4 + int(entry[index + 3]) * 2
+        if index > len(entry):
+            return False
+    return True
+
+
 def verify_metadata(metadata_paths: list[Path]) -> bool:
     calls: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
     property_sides: set[str] = set()
@@ -49,7 +61,7 @@ def verify_metadata(metadata_paths: list[Path]) -> bool:
                 raise ValueError(f"metadata has no unambiguous Server/Client target: {path}")
             metadata_side = target_entries[0][0].lower()
             for entry in sections.get("RemoteCall", []):
-                if len(entry) < 3 or (len(entry) - 3) % 3 != 0 or entry[2] not in {"In", "Out"}:
+                if len(entry) < 3 or entry[2] not in {"In", "Out"} or not remote_call_arguments_are_well_formed(entry):
                     raise ValueError(f"malformed RemoteCall entry: {path}")
                 target = metadata_side if entry[2] == "In" else ("client" if metadata_side == "server" else "server")
                 call_id = f"script.remote-call.{target}.{entry[0]}"

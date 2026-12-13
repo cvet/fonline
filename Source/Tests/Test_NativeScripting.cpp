@@ -21,7 +21,7 @@
 #include "NativeScriptBaker.h"
 #include "NativeScriptManifest.h"
 #include "NativeScripting.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
 
 namespace NativeScriptingTests
 {
@@ -161,10 +161,10 @@ namespace NativeScriptingTests
                     }},
                 {"RemoteCall",
                     {
-                        {"NativeTestNotify", "Test", "Out", "int32", "", "target", "Limits", "0", "0"},
-                        {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "Limits", "0", "0"},
-                        {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "Limits", "0", "0"},
-                        {"NativeTestRecordCall", "Test", "In", "NativeTestRecord", "", "record", "NativeTestPoint[]", "", "path", "int32=>NativeTestPoint", "", "marks", "Limits", "0", "0"},
+                        {"NativeTestNotify", "Test", "Out", "int32", "", "target", "0"},
+                        {"NativeTestReport", "Test", "In", "NativeTestKind", "", "caller", "0"},
+                        {"NativeTestDeclared", "Test_NativeProbe.cppm", "In", "int32", "", "value", "0"},
+                        {"NativeTestRecordCall", "Test", "In", "NativeTestRecord", "", "record", "0", "NativeTestPoint[]", "", "path", "0", "int32=>NativeTestPoint", "", "marks", "0"},
                     }},
             }));
 
@@ -1515,7 +1515,7 @@ TEST_CASE("NativeScriptValueRefTypes", "[native][scripting]")
 
         vector<uint8_t> data {};
         data_writer wire {data};
-        WriteRemoteCallSimple(wire, make_ptr(stored.get_pp()).void_cast(), record_type, hooks);
+        RemoteCall::WriteSimple(wire, make_ptr(stored.get_pp()).void_cast(), record_type, hooks);
         wire.write<int32_t>(0);
         wire.write<int32_t>(0);
         engine.HandleInboundRemoteCall(engine.Hashes.to_hashed_string("NativeTestRecordCall"), nullptr, data);

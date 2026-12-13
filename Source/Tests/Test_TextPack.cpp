@@ -292,42 +292,82 @@ TEST_CASE("TextPack")
         CHECK(parsed == key);
     }
 
-    SECTION("LoadFromStringParsesKeysAndMultilineValues")
+    SECTION("LoadFromFotxtParsesKeysEscapedLineBreaksAndContinuations")
     {
         TextPack pack {&TestHashes};
 
-        string input {"{100}{}{Hello}\n{200}{3}{World}\n{300}{}{Line1\nLine2}"};
+        string input {"# Comment line\n100 = \"Hello\"\n\n  200 3 = \"World\"  # trailing comment\r\n300 = \"Line1\\n  Line2 \"\n400 = \"Wrapped   \\\n   text\"\n"};
 
-        REQUIRE(pack.LoadFromString(input, "Dialogs"));
-        CHECK(pack.GetSize() == 3);
+        pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt");
+        CHECK(pack.GetSize() == 4);
         CHECK(pack.GetStr(MakeKey("Dialogs", "100"), 0) == "Hello");
         CHECK(pack.GetStr(MakeKey("Dialogs", "200", "3"), 0) == "World");
-        CHECK(pack.GetStr(MakeKey("Dialogs", "300"), 0) == "Line1\nLine2");
+        CHECK(pack.GetStr(MakeKey("Dialogs", "300"), 0) == "Line1\n  Line2 ");
+        CHECK(pack.GetStr(MakeKey("Dialogs", "400"), 0) == "Wrapped text");
         CHECK(pack.GetStrCount(MakeKey("Dialogs", "300")) == 1);
         CHECK(pack.GetStr(MakeKey("Dialogs", "9999")).empty());
     }
 
-    SECTION("LoadFromStringSupportsNamedKeysAndOffsets")
+    SECTION("ParseFotxtReportsEntriesInFileOrder")
     {
-        TextPack pack {&TestHashes};
+        string input {"# Header\nFirst = \"One\"\n\nSecond Part = \"Two\\nlines \\\n  wrapped\"\nThird A B = Bare\nFirst = \"Again\"\n"};
 
-        string input {"{QuestEntry}{}{Base}\n{QuestEntry}{Suffix}{Combined}"};
+        vector<FotxtEntry> entries {ParseFotxt(input, "Order.engl.fotxt")};
 
-        REQUIRE(pack.LoadFromString(input, "Quest"));
-        CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry"), 0) == "Base");
-        CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry", "Suffix"), 0) == "Combined");
+        REQUIRE(entries.size() == 4);
+        CHECK(entries[0].Key1 == "First");
+        CHECK(entries[0].Key2.empty());
+        CHECK(entries[0].Line == 2);
+        CHECK(entries[1].Key2 == "Part");
+        CHECK(entries[1].Value == "Two\nlines wrapped");
+        CHECK(entries[1].Line == 4);
+        CHECK(entries[2].Key3 == "B");
+        CHECK(entries[2].Value == "Bare");
+        CHECK(entries[2].Line == 6);
+        CHECK(entries[3].Value == "Again");
+        CHECK(entries[3].Line == 7);
     }
 
-    SECTION("LoadFromStringParsesStructuredTupleKeys")
+    SECTION("ParseFotxtKeepsFourthKeyPartOfPrototypeText")
+    {
+        vector<FotxtEntry> entries {ParseFotxt("Location Camp Entrance Name = \"Gate\"\n", "Game.engl.fotxt")};
+
+        REQUIRE(entries.size() == 1);
+        CHECK(entries[0].Key1 == "Location");
+        CHECK(entries[0].Key2 == "Camp");
+        CHECK(entries[0].Key3 == "Entrance");
+        CHECK(entries[0].Key4 == "Name");
+        CHECK(entries[0].Value == "Gate");
+
+        CHECK_THROWS_AS(ParseFotxt("One Two Three Four Five = \"Text\"\n", "Game.engl.fotxt"), TextPackException);
+    }
+
+    SECTION("LoadFromFotxtSupportsThreeKeyPartsAndVariants")
     {
         TextPack pack {&TestHashes};
 
-        auto key {TextPackKey::FromParts(TestHashes, "Items", "LaserRifle", "Name")};
-        string input {"{LaserRifle}{Name}{Scoped energy rifle}"};
+        string input {"QuestEntry = \"Base\"\nQuestEntry Suffix = \"Combined\"\nLaserRifle Desc Short = \"Compact\"\nQuestEntry = \"Second\""};
 
-        REQUIRE(pack.LoadFromString(input, "Items"));
-        CHECK(pack.GetStr(key, 0) == "Scoped energy rifle");
-        CHECK(pack.GetStrCount(key) == 1);
+        pack.LoadFromFotxt(input, "Quest", "Quest.engl.fotxt");
+        CHECK(pack.GetStrCount(MakeKey("Quest", "QuestEntry")) == 2);
+        CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry"), 0) == "Base");
+        CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry"), 1) == "Second");
+        CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry", "Suffix"), 0) == "Combined");
+        CHECK(pack.GetStr(TextPackKey::FromParts(TestHashes, "Quest", "LaserRifle", "Desc", "Short"), 0) == "Compact");
+    }
+
+    SECTION("LoadFromFotxtDecodesValuesLikePrototypeText")
+    {
+        TextPack pack {&TestHashes};
+
+        string input {"\xEF\xBB\xBFQuoted = \"Say \\\"hi\\\" # not a comment\\nnext\\\\\"\nUnquoted = a = b \\n c # comment\nEmpty = \"\"\nBare ="};
+
+        pack.LoadFromFotxt(input, "Game", "Game.engl.fotxt");
+        CHECK(pack.GetStr(MakeKey("Game", "Quoted"), 0) == "Say \"hi\" # not a comment\nnext\\");
+        CHECK(pack.GetStr(MakeKey("Game", "Unquoted"), 0) == "a = b \n c");
+        CHECK(pack.GetStrCount(MakeKey("Game", "Empty")) == 1);
+        CHECK(pack.GetStr(MakeKey("Game", "Empty"), 0).empty());
+        CHECK(pack.GetStrCount(MakeKey("Game", "Bare")) == 1);
     }
 
     SECTION("BinaryRoundtripPreservesEntries")
@@ -496,17 +536,46 @@ TEST_CASE("TextPack")
         }
     }
 
-    SECTION("MalformedLoadFromStringReportsFailureAfterKeepingValidEntries")
+    SECTION("MalformedLoadFromFotxtThrowsWithoutAddingEntries")
     {
+        const vector<string> malformed_inputs {
+            "Valid = \"Text\"\nNoSeparator \"Text\"",
+            "= \"Empty key\"",
+            "One Two Three Four = \"Too many key parts\"",
+            "Bad\"Key = \"Text\"",
+            "Valid = \"Text\"\nOpen = \"Never closed\nstill open",
+            "Valid = \"Text\"\nBroken = \"Literal\nline break\"",
+            "Valid = \"Text\"\n[Section]\nKey = \"Text\"",
+            "Valid = \"Text\"\nValid += \"More\"",
+            "Tail = \"Closed\" garbage",
+            "Escape = trailing\\",
+        };
+
+        for (const auto& input : malformed_inputs) {
+            TextPack pack {&TestHashes};
+            pack.AddStr(MakeKey("Dialogs", "Existing"), string_view {"Kept"});
+
+            INFO(input);
+            CHECK_THROWS_AS(pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt"), TextPackException);
+            CHECK(pack.GetSize() == 1);
+            CHECK(pack.GetStr(MakeKey("Dialogs", "Valid")).empty());
+        }
+
         TextPack pack {&TestHashes};
+        CHECK_THROWS_AS(pack.LoadFromFotxt("Key = \"Text\"", "", "Dialogs.engl.fotxt"), TextPackException);
+    }
 
-        string input {"{10}{}{Valid}\n{20}{Broken\n{30}{}{StillValid}"};
+    SECTION("LoadFromFotxtRejectsRemovedBraceSyntax")
+    {
+        FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31");
 
-        CHECK_FALSE(pack.LoadFromString(input, "Dialogs"));
-        CHECK(pack.GetStr(MakeKey("Dialogs", "10"), 0) == "Valid");
-        CHECK(pack.GetStr(MakeKey("Dialogs", "20")).empty());
-        CHECK(pack.GetStr(MakeKey("Dialogs", "30"), 0) == "StillValid");
-        CHECK(pack.GetSize() == 2);
+        for (string_view input : {"Valid = \"Text\"\n{20}{}{Removed brace syntax}", "Valid = \"Text\"\n{20}{}{Removed = brace syntax}"}) {
+            TextPack pack {&TestHashes};
+
+            INFO(input);
+            CHECK_THROWS_WITH(pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt"), Catch::Matchers::ContainsSubstring("removed brace syntax"));
+            CHECK(pack.GetSize() == 0);
+        }
     }
 
     SECTION("FixPacksAddsMissingLanguagesAndNormalizesAgainstBase")

@@ -1329,7 +1329,7 @@
       "description": "Print effective configuration, resource-pack inputs, inherited prototype values and text-pack entries as the Engine parsers read them.",
       "parser_description": "Print Engine content formats as the Engine reads them, as JSON.",
       "usage": "usage: fo_formats.py [-h] {config,protos,text} ...",
-      "help_output": "usage: fo_formats.py [-h] {config,protos,text} ...\n\nPrint Engine content formats as the Engine reads them, as JSON.\n\npositional arguments:\n  {config,protos,text}\n    config              Effective settings, resource packs and sub-configs of a main config.\n    protos              Effective prototype values of every Proto baker pack.\n    text                Entries of one .fotxt text pack file.\n\noptions:\n  -h, --help            show this help message and exit\n",
+      "help_output": "usage: fo_formats.py [-h] {config,protos,text} ...\n\nPrint Engine content formats as the Engine reads them, as JSON.\n\npositional arguments:\n  {config,protos,text}\n    config              Effective settings, resource packs and sub-configs of a main config.\n    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.\n    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.\n\noptions:\n  -h, --help            show this help message and exit\n",
       "global_arguments": [],
       "commands": [
         {
@@ -1391,10 +1391,10 @@
         {
           "id": "helper-cli.fo-formats.command.protos",
           "name": "protos",
-          "summary": "Effective prototype values of every Proto baker pack.",
+          "summary": "Effective prototype values and texts of every Proto and ProtoText baker pack.",
           "description": null,
-          "usage": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config",
-          "help_output": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] main_config\n\npositional arguments:\n  main_config           Main configuration file (.fomain).\n\noptions:\n  -h, --help            show this help message and exit\n  --sub-config SUB_CONFIG\n                        Apply this [SubConfig] section after the main settings.\n  --type TYPE_NAME      Print only prototypes of this type.\n  --name NAME           Print only the prototype with this migrated name.\n",
+          "usage": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config",
+          "help_output": "usage: fo_formats.py protos [-h] [--sub-config SUB_CONFIG] [--type TYPE_NAME] [--name NAME] [--text-rules MODULE.py] main_config\n\npositional arguments:\n  main_config           Main configuration file (.fomain).\n\noptions:\n  -h, --help            show this help message and exit\n  --sub-config SUB_CONFIG\n                        Apply this [SubConfig] section after the main settings.\n  --type TYPE_NAME      Print only prototypes of this type.\n  --name NAME           Print only the prototype with this migrated name.\n  --text-rules MODULE.py\n                        Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.\n",
           "arguments": [
             {
               "id": "helper-cli.fo-formats.command.protos.argument.main_config",
@@ -1457,13 +1457,29 @@
               "default": null,
               "type": null,
               "description": "Print only the prototype with this migrated name."
+            },
+            {
+              "id": "helper-cli.fo-formats.command.protos.argument.text_rules",
+              "destination": "text_rules",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--text-rules"
+              ],
+              "metavar": "MODULE.py",
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it."
             }
           ]
         },
         {
           "id": "helper-cli.fo-formats.command.text",
           "name": "text",
-          "summary": "Entries of one .fotxt text pack file.",
+          "summary": "Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.",
           "description": null,
           "usage": "usage: fo_formats.py text [-h] path",
           "help_output": "usage: fo_formats.py text [-h] path\n\npositional arguments:\n  path        Text pack file named <TextPack>.<Language>.fotxt.\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -6011,6 +6027,57 @@
       "commands": []
     },
     {
+      "id": "helper-cli.convert-fotxt-syntax",
+      "name": "Text pack syntax converter",
+      "source": "BuildTools/convert_fotxt_syntax.py",
+      "factory": "create_parser",
+      "program": "convert_fotxt_syntax.py",
+      "owner": "localization",
+      "audiences": [
+        "game-developer",
+        "embedding-project-build-system",
+        "ci-maintainer"
+      ],
+      "invocation_owner": "embedding-project text migrations and CI checks for the removed brace syntax",
+      "description": "Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = \"Text\" entries with \\n line breaks, or report unconverted files with --check.",
+      "parser_description": "Convert brace-syntax .fotxt files to the config-file syntax.",
+      "usage": "usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]",
+      "help_output": "usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]\n\nConvert brace-syntax .fotxt files to the config-file syntax.\n\npositional arguments:\n  paths       Files or directories with .fotxt files.\n\noptions:\n  -h, --help  show this help message and exit\n  --check     Only report files that still use the brace syntax.\n",
+      "global_arguments": [
+        {
+          "id": "helper-cli.convert-fotxt-syntax.argument.check",
+          "destination": "check",
+          "kind": "option",
+          "action": "store_true",
+          "option_strings": [
+            "--check"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 0,
+          "choices": null,
+          "default": false,
+          "type": null,
+          "description": "Only report files that still use the brace syntax."
+        },
+        {
+          "id": "helper-cli.convert-fotxt-syntax.argument.paths",
+          "destination": "paths",
+          "kind": "positional",
+          "action": "store",
+          "option_strings": [],
+          "metavar": null,
+          "required": true,
+          "nargs": "+",
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "Files or directories with .fotxt files."
+        }
+      ],
+      "commands": []
+    },
+    {
       "id": "helper-cli.mechanics-recipes",
       "name": "Mechanics recipe gate",
       "source": "BuildTools/mechanics_recipes.py",
@@ -6113,10 +6180,10 @@
     }
   ],
   "summary": {
-    "helper_count": 25,
+    "helper_count": 26,
     "command_count": 26,
-    "global_argument_count": 153,
-    "command_argument_count": 176
+    "global_argument_count": 155,
+    "command_argument_count": 177
   },
-  "contract_digest": "ad8a88f7e5b9b86d7e84e84fa68a5a2770a8477349a626dda32d3e4b3555dac0"
+  "contract_digest": "e8eacfe0ec72dd1e84242f4e3c0d00578164f81eb39ca28451459e1e0f359620"
 }

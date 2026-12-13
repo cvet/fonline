@@ -65,7 +65,7 @@ The normal work surfaces are:
 | Surface | Purpose |
 |---|---|
 | **Map browser** | Filter every declared map, open it, and distinguish the current (`*`) and already loaded (`+`) entries. |
-| **Controls** | Inspect the current map, mouse hex, time, FPS, tile layer, zoom, visibility, selection policy, roof preview, critter direction, item rotation, and the sprite-geometry layers. |
+| **Controls** | Inspect the current map, mouse hex, FPS, tile layer, zoom, visibility, selection policy, roof preview, critter direction, item rotation, and the sprite-geometry layers. |
 | **Workspace** | Filter and place item, tile, critter, and project-defined prototypes through tabs and subtabs. |
 | **Content** | Inspect container contents, loaded maps, map creation/loading/saving, resize controls, and mapper messages. |
 | **Inspector** | Edit the selected entity's typed properties, arrays, and structs; reset values to the prototype and optionally apply an edit to all selected peers. |
@@ -396,7 +396,6 @@ Hotkeys are suppressed while an ImGui text field is active.
 | `R` / `Shift+R` | Rotate selected geometry items to the next / previous angle, or step the placement direction in placement mode. |
 | `Delete` | Delete selected entities. |
 | `Escape` | Cancel property edit, clear selection, or leave placement mode. |
-| Numpad `+` / `-` | Shift map time by plus/minus one hour when nothing is selected. |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo. |
 | `Ctrl+A` | Select all. |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste. |

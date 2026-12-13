@@ -72,7 +72,7 @@ TEST_CASE("MapperFrameDrawFailureUnbindsScene", "[mapper-frame-abort]")
 
     auto map {mapper->LoadMapFromText("MapperAbortMap", "MapperAbortMap.fomap", MapperTests::MakeMapText(MapperTests::MakeItemBlock(10, MapperTests::SCENERY_A, 8, 8)))};
     REQUIRE(map);
-    mapper->ShowMap(map.as_ptr());
+    mapper->ShowMap(map);
     mapper->SetInputLocked(true);
     mapper->InterfaceHidden = true;
     map->InstantScrollTo(mpos {8, 8});

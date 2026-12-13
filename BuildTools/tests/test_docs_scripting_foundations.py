@@ -75,8 +75,7 @@ class DocumentationScriptingFoundationsTests(unittest.TestCase):
         for marker in (
             "reader.verify_end();",
             "reader.verify_payload_count",
-            "Negative array size",
-            "Negative dict size",
+            "Negative collection size",
         ):
             self.assertIn(marker, validator)
 

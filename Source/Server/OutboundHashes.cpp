@@ -406,7 +406,7 @@ static void CollectPackedValue(const BaseTypeDesc& type, const_span<uint8_t> dat
     }
 }
 
-// Mirrors WriteRemoteCallSimple
+// Mirrors RemoteCall::WriteSimple
 static void CollectRemoteCallValue(const BaseTypeDesc& type, data_reader& reader, const OutboundValueSink& sink)
 {
     if (type.IsPrimitive || type.IsEnum) {

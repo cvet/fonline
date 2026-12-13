@@ -307,7 +307,6 @@ TEST_CASE("ModelAnimationRuntimePoseWorldOverrideDoesNotRecomputeDescendants")
 #endif
 }
 
-
 #if FO_ENABLE_3D
 
 struct ModelAnimationRuntimeIkTestFixture
