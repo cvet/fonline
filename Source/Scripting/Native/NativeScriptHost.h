@@ -117,7 +117,7 @@ public:
     void SetLibraryInitializing(bool initializing) noexcept { _libraryInitializing = initializing; }
     void AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority);
 
-    void SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args);
+    void SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args, int32_t audience);
     void BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback);
     void LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args);
 

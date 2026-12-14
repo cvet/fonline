@@ -1747,12 +1747,12 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             }
 
             template<typename... Args>
-            void SendRemoteCall(int32_t remote_call_id, const Entity& caller, const Args&... args) const
+            void SendRemoteCall(int32_t remote_call_id, int32_t audience, const Entity& caller, const Args&... args) const
             {
                 const FONativeScriptHostApi* host {GetHost()};
                 Writer writer {};
                 (Encode(writer, args), ...);
-                CheckHost(host, host->SendRemoteCall(host->Host, remote_call_id, EntityAccess::GetHandle(caller), writer.GetBuffer()));
+                CheckHost(host, host->SendRemoteCall(host->Host, remote_call_id, EntityAccess::GetHandle(caller), writer.GetBuffer(), audience));
             }
 
             // Runs the bound handler of an inbound call in-process, as if the network delivered it

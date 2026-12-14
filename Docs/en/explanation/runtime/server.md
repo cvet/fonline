@@ -66,8 +66,8 @@ Read this page together with:
 - `Source/Server/Location.cpp`
 - `Source/Server/Item.h`
 - `Source/Server/Item.cpp`
-- `Source/Server/ClientDataValidation.h`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.h`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/UpdaterBackend.h`
 - `Source/Server/UpdaterBackend.cpp`
 - `Source/Server/WorkerPool.h`
@@ -477,7 +477,7 @@ The server receives client messages through `ServerConnection` and dispatches th
 - `Process_Property()`
 - `Process_RemoteCall()`
 
-Inbound remote-call and property payload validation is centralized in `Source/Server/ClientDataValidation.h`:
+Inbound remote-call and property payload validation is centralized in `Source/Common/ClientDataValidation.h`:
 
 - `ValidateInboundRemoteCallData()`
 - `ValidateInboundPropertyData()`

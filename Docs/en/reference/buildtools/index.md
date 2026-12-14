@@ -21,25 +21,25 @@ This reference is generated from the same `argparse.ArgumentParser` used by the 
 | Since | Not declared |
 | Support policy | No versioned CLI support line is declared; pin an engine revision in automation. |
 | Source parser | [BuildTools/buildtools.py](https://github.com/cvet/fonline/blob/master/BuildTools/buildtools.py) |
-| Contract digest | <code>5079db447e1798d3ebc361db85498e4e22ef94e756573587aea998593d44a363</code> |
+| Contract digest | <code>669b934c62035a0c6dd97359f4c09e05d4d6f6f8ed8ce5754415b55b3b7af48a</code> |
 
 ## Coverage
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
-| [Commands](commands.md) | 15 | Commands with 39 command-specific arguments. |
+| [Commands](commands.md) | 18 | Commands with 47 command-specific arguments. |
 | Global arguments | 0 | Arguments accepted before a command. |
 
 ## Top-level help
 
 ```text
 usage: buildtools.py [-h]
-                     {env,build,validate,setup-mono,format-source,format-content,toolset,build-auxiliary,prepare-workspace,repair-checkout-case,package-web-debug,package-android-debug,managed-project-path,host-check,prepare-host-workspace} ...
+                     {env,build,validate,setup-mono,format-source,format-content,toolset,build-auxiliary,native-scripts-build,native-scripts-export,native-scripts-install,prepare-workspace,repair-checkout-case,package-web-debug,package-android-debug,managed-project-path,host-check,prepare-host-workspace} ...
 
 Shared BuildTools helpers
 
 positional arguments:
-  {env,build,validate,setup-mono,format-source,format-content,toolset,build-auxiliary,prepare-workspace,repair-checkout-case,package-web-debug,package-android-debug,managed-project-path,host-check,prepare-host-workspace}
+  {env,build,validate,setup-mono,format-source,format-content,toolset,build-auxiliary,native-scripts-build,native-scripts-export,native-scripts-install,prepare-workspace,repair-checkout-case,package-web-debug,package-android-debug,managed-project-path,host-check,prepare-host-workspace}
     env                 resolve BuildTools environment
     build               configure and build a target
     validate            configure and validate scenarios
@@ -48,6 +48,12 @@ positional arguments:
     format-content      format project .fomain, prototype and optional AngelScript files
     toolset             build an existing toolset target
     build-auxiliary     build a separately packaged auxiliary tool
+    native-scripts-build
+                        build the native script libraries of a package target from a generated project of the bake
+    native-scripts-export
+                        copy the generated sources of a native script project for a build on another host
+    native-scripts-install
+                        add built native script libraries to a baked output and its resource usage manifest
     prepare-workspace   prepare shared workspace parts
     repair-checkout-case
                         realign working-tree entry names with the git index

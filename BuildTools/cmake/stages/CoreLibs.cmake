@@ -137,7 +137,11 @@ if(FO_NATIVE_SCRIPTS_STATIC_PROJECT)
     SetValue(FO_NATIVE_SCRIPT_STATIC ON)
     get_filename_component(FO_NATIVE_SCRIPT_SDK_DIR "${FO_NATIVE_SCRIPTING_DIR}/Sdk" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     add_subdirectory("${FO_NATIVE_SCRIPTS_STATIC_PROJECT}" "${CMAKE_CURRENT_BINARY_DIR}/NativeScripts" EXCLUDE_FROM_ALL)
-    TargetLinkLibraries(ClientLib NativeScripts_Client)
+
+    # Without Common or Client modules the project has no client library, and the client runs no native scripts
+    if(TARGET NativeScripts_Client)
+        TargetLinkLibraries(ClientLib NativeScripts_Client)
+    endif()
 endif()
 
 if(FO_BUILD_SERVER_LIB)

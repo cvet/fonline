@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import native_script_libraries
+from test_managed_runtime_packaging import add_managed_runtime_pack, make_packager
+from test_native_script_packaging import native_entries, set_package
+
+PROJECT_TEMPLATE = '''if(NOT FO_NATIVE_SCRIPT_STATIC)
+add_library(NativeScripts_Baker ${{FO_NATIVE_SCRIPT_LIBRARY_TYPE}})
+    set_target_properties(NativeScripts_Baker PROPERTIES
+        OUTPUT_NAME "{pack}.Baker.${{FO_NATIVE_SCRIPT_TARGET}}"
+endif()
+{roles}'''
+ROLE_TEMPLATE = '''add_library(NativeScripts_{role} ${{FO_NATIVE_SCRIPT_LIBRARY_TYPE}})
+    set_target_properties(NativeScripts_{role} PROPERTIES
+        OUTPUT_NAME "{pack}.{role}.${{FO_NATIVE_SCRIPT_TARGET}}"
+'''
+
+
+def write_project(project_dir: Path, roles: tuple[str, ...], pack: str = 'Scripts') -> None:
+    project_dir.mkdir(parents=True, exist_ok=True)
+    role_text = ''.join(ROLE_TEMPLATE.format(role=role, pack=pack) for role in roles)
+    (project_dir / 'CMakeLists.txt').write_text(PROJECT_TEMPLATE.format(pack=pack, roles=role_text), encoding='utf-8')
+
+
+def test_a_project_names_its_pack_and_runtime_roles_without_the_baker(tmp_path: Path) -> None:
+    write_project(tmp_path, ('Server',), pack='Game.Scripts')
+
+    assert native_script_libraries.read_project(tmp_path) == native_script_libraries.NativeScriptProject('Game.Scripts', ('Server',))
+
+
+def test_a_missing_project_fails(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match='Native script project not found'):
+        native_script_libraries.read_project(tmp_path)
+
+
+def test_built_libraries_take_the_resource_paths_of_the_bake(tmp_path: Path) -> None:
+    project = native_script_libraries.NativeScriptProject('Scripts', ('Server', 'Client'))
+    for name in ('Scripts.Server.Windows-win64.dll', 'Scripts.Client.Windows-win64.dll', 'Scripts.Client.Windows-win64.pdb'):
+        (tmp_path / name).write_bytes(b'MZ')
+
+    files = native_script_libraries.collect_built_libraries(tmp_path, project, 'Windows-win64')
+
+    assert [file.resource_path for file in files] == [
+        'NativeScripts/NativeScripts-server/Scripts.Server.Windows-win64.dll',
+        'NativeScripts/NativeScripts-client/Scripts.Client.Windows-win64.dll',
+        'NativeScripts/ClientSymbols-server/Scripts.Client.Windows-win64.pdb',
+    ]
+
+
+def test_a_windows_client_library_without_its_pdb_fails(tmp_path: Path) -> None:
+    project = native_script_libraries.NativeScriptProject('Scripts', ('Client',))
+    (tmp_path / 'Scripts.Client.Windows-win64.dll').write_bytes(b'MZ')
+
+    with pytest.raises(SystemExit, match='linked without its PDB'):
+        native_script_libraries.collect_built_libraries(tmp_path, project, 'Windows-win64')
+
+
+def test_a_role_library_that_was_not_built_fails(tmp_path: Path) -> None:
+    project = native_script_libraries.NativeScriptProject('Scripts', ('Server',))
+
+    with pytest.raises(SystemExit, match='was not produced'):
+        native_script_libraries.collect_built_libraries(tmp_path, project, 'Linux-x64')
+
+
+def stage_linux_server(tmp_path: Path) -> Path:
+    build_output = tmp_path / 'build'
+    build_output.mkdir()
+    (build_output / 'Scripts.Server.Linux-x64.so').write_bytes(b'\x7fELF server Linux-x64')
+    project = native_script_libraries.NativeScriptProject('Scripts', ('Server',))
+    staged = tmp_path / 'staged'
+    native_script_libraries.stage_libraries(project, native_script_libraries.collect_built_libraries(build_output, project, 'Linux-x64'), staged)
+    return staged
+
+
+def test_installed_libraries_are_packaged_as_baked_ones(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    scripts_dir = add_managed_runtime_pack(packager, tmp_path, target='Server')
+    staged = stage_linux_server(tmp_path)
+
+    native_script_libraries.install_libraries(staged, tmp_path / 'Baking')
+    set_package(packager, 'Server', 'Linux', 'x64')
+    files = packager.collect_resource_files('Scripts', 'Server')
+
+    assert native_entries(Path(file_path).relative_to(scripts_dir).as_posix() for file_path in files) == {
+        'NativeScripts/NativeScripts-server/Scripts.Server.Linux-x64.so'}
+
+
+def test_installing_a_library_again_lists_it_once(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    add_managed_runtime_pack(packager, tmp_path, target='Server')
+    staged = stage_linux_server(tmp_path)
+
+    native_script_libraries.install_libraries(staged, tmp_path / 'Baking')
+    native_script_libraries.install_libraries(staged, tmp_path / 'Baking')
+    usage = json.loads((tmp_path / 'Baking' / 'Resources.usage.json').read_text(encoding='utf-8'))
+
+    assert usage['Packs']['Scripts'].count('NativeScripts/NativeScripts-server/Scripts.Server.Linux-x64.so') == 1
+
+
+def test_a_file_outside_the_library_layout_is_refused_before_any_copy(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    add_managed_runtime_pack(packager, tmp_path, target='Server')
+    staged = stage_linux_server(tmp_path)
+    (staged / 'Scripts' / 'Other.txt').write_text('other', encoding='utf-8')
+
+    with pytest.raises(SystemExit, match='Not a native script library resource: Scripts/Other.txt'):
+        native_script_libraries.install_libraries(staged, tmp_path / 'Baking')
+
+    assert not (tmp_path / 'Baking' / 'Scripts' / 'NativeScripts').exists()
+
+
+def test_a_library_of_a_pack_the_bake_did_not_produce_is_refused(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    add_managed_runtime_pack(packager, tmp_path, target='Server')
+    staged = stage_linux_server(tmp_path)
+    (staged / 'Scripts').rename(staged / 'Other')
+
+    with pytest.raises(SystemExit, match='a pack the bake did not produce'):
+        native_script_libraries.install_libraries(staged, tmp_path / 'Baking')
+
+
+def run_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform_name: str, target_file: str) -> list[list[str]]:
+    import buildtools
+
+    commands: list[list[str]] = []
+
+    def run(command, cwd=None, env=None) -> None:
+        commands.append([str(part) for part in command])
+        if '--build' in commands[-1]:
+            output = tmp_path / 'Workspace' / f'build-{platform_name}-native-scripts' / 'Output'
+            output.mkdir(parents=True, exist_ok=True)
+            (output / target_file).write_bytes(b'library')
+
+    monkeypatch.setattr(buildtools, 'run', run)
+    monkeypatch.setattr(buildtools, 'discover_ninja', lambda: '/usr/bin/ninja')
+    write_project(tmp_path / 'project', ('Server',))
+    env = {'FO_WORKSPACE': str(tmp_path / 'Workspace'), 'FO_PROJECT_ROOT': str(tmp_path / 'checkout')}
+
+    buildtools.build_native_script_libraries(platform_name, tmp_path / 'project', tmp_path / 'staged', 'RelWithDebInfo', env)
+
+    return commands
+
+
+@pytest.mark.skipif(not sys.platform.startswith('linux'), reason='a Linux library needs a Linux host')
+def test_a_linux_build_configures_ninja_for_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr('platform.machine', lambda: 'x86_64')
+
+    configure, build = run_build(tmp_path, monkeypatch, 'linux', 'Scripts.Server.Linux-x64.so')
+
+    assert configure[:4] == ['cmake', '-G', 'Ninja', '-DCMAKE_MAKE_PROGRAM=/usr/bin/ninja']
+    assert '-DFO_NATIVE_SCRIPT_TARGET=Linux-x64' in configure
+    assert build[-2:] == ['--target', 'NativeScripts_Server']
+    assert (tmp_path / 'staged' / 'Scripts' / 'NativeScripts' / 'NativeScripts-server' / 'Scripts.Server.Linux-x64.so').is_file()
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='a Windows library needs an MSVC host')
+def test_a_windows_build_configures_the_platform_of_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    configure, build = run_build(tmp_path, monkeypatch, 'win64', 'Scripts.Server.Windows-win64.dll')
+
+    assert configure[:3] == ['cmake', '-A', 'x64']
+    assert f'-DFO_NATIVE_SCRIPT_SOURCE_DIR={(tmp_path / "checkout").as_posix()}' in configure
+    assert '-DFO_NATIVE_SCRIPT_TARGET=Windows-win64' in configure
+    assert build[-2:] == ['--target', 'NativeScripts_Server']
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='a Windows library needs an MSVC host')
+def test_a_windows_7_library_with_a_later_import_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import check_windows7_imports
+
+    monkeypatch.setattr(check_windows7_imports, 'check_binary', lambda binary: [check_windows7_imports.ImportedSymbol('kernel32.dll', 'CreateFile2')])
+
+    with pytest.raises(SystemExit, match='imports functions Windows 7 lacks: kernel32.dll!CreateFile2'):
+        run_build(tmp_path, monkeypatch, 'win32-win7', 'Scripts.Server.Windows-win32.dll')
+
+    assert not (tmp_path / 'staged').exists()
+
+
+def test_a_statically_linked_platform_builds_no_library(tmp_path: Path) -> None:
+    import buildtools
+
+    with pytest.raises(SystemExit, match='are not built for web'):
+        buildtools.build_native_script_libraries('web', tmp_path, tmp_path, 'RelWithDebInfo', {})

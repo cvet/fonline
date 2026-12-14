@@ -614,19 +614,25 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
         std::ranges::sort(modules, {}, [](const NativeScriptModuleSource& module) -> const string& { return module.ModuleName; });
     }
 
-    // Common modules join every runtime role; every runtime role is built, so a static engine build always finds
-    // its entry, while the baker library exists only for baker modules
+    // Common modules join every runtime role. A role is built only with modules of its own or Common ones, so code of
+    // one side never makes another side carry or require a library
     map<string, vector<NativeScriptModuleSource>> role_modules {};
     vector<NativeScriptModuleSource> no_modules {};
     auto common_it {dir_modules.find(string {NATIVE_SCRIPT_COMMON_DIR})};
     const vector<NativeScriptModuleSource>& common_modules {common_it != dir_modules.end() ? common_it->second : no_modules};
 
     for (string_view role : NATIVE_SCRIPT_RUNTIME_ROLES) {
+        auto role_it {dir_modules.find(string {role})};
+
+        if (common_modules.empty() && role_it == dir_modules.end()) {
+            continue;
+        }
+
         vector<NativeScriptModuleSource>& modules {role_modules[string {role}]};
         modules = common_modules;
 
-        if (auto it {dir_modules.find(string {role})}; it != dir_modules.end()) {
-            modules.insert(modules.end(), it->second.begin(), it->second.end());
+        if (role_it != dir_modules.end()) {
+            modules.insert(modules.end(), role_it->second.begin(), role_it->second.end());
         }
     }
 
@@ -1629,7 +1635,13 @@ static void AppendModuleContext(string& out, string& definitions, const NativeSc
         }
         else {
             out += strex("        void Send_{}(const Entity& target{}{}) const;\n", name, separator, params).str();
-            definitions += strex("    inline void ModuleContext::Send_{}(const Entity& target{}{}) const\n    {{\n        SendRemoteCall({}, target{}{});\n    }}\n\n", name, separator, params, call.Id, separator, call_args).str();
+            definitions += strex("    inline void ModuleContext::Send_{}(const Entity& target{}{}) const\n    {{\n        SendRemoteCall({}, FO_NATIVE_REMOTE_CALL_OWNER, target{}{});\n    }}\n\n", name, separator, params, call.Id, separator, call_args).str();
+
+            // A server call to clients also reaches every observer of a critter, as ObserversClientCall does
+            if (manifest.Role == "Server") {
+                out += strex("        void SendToObservers_{}(const Critter& critter{}{}) const;\n", name, separator, params).str();
+                definitions += strex("    inline void ModuleContext::SendToObservers_{}(const Critter& critter{}{}) const\n    {{\n        SendRemoteCall({}, FO_NATIVE_REMOTE_CALL_OBSERVERS, critter{}{});\n    }}\n\n", name, separator, params, call.Id, separator, call_args).str();
+            }
         }
     }
 

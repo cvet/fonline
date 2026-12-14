@@ -827,8 +827,9 @@ if(FO_NATIVE_SCRIPTS_STATIC_PROJECT)
 	endif()
 endif()
 
+# The generated project defines a client library only when the bake had Common or Client modules
 AddCompileDefinitionsList(
-	FO_NATIVE_SCRIPTING_STATIC=$<BOOL:${FO_NATIVE_SCRIPTS_STATIC_PROJECT}>)
+	FO_NATIVE_SCRIPTING_STATIC=$<AND:$<BOOL:${FO_NATIVE_SCRIPTS_STATIC_PROJECT}>,$<TARGET_EXISTS:NativeScripts_Client>>)
 
 if(FO_CODE_COVERAGE)
 	SetValue(FO_COVERAGE_VARIANT "")

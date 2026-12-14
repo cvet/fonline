@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"8b13e390d242ba45e620017c80e673a9b850da818f6309170737d040d240e413"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"a0072072b1959afe811da5894524f154dbd6b059fb3e75e49c99e9bf4d5ecac9"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -436,7 +436,10 @@ Client packages и staged payloads не несут символов: packager н
 Пак ресурсов хранит только библиотеку нативных скриптов цели своего пакета,
 `<Platform>-<Arch>` в именовании binary entry, и упаковка падает, если у роли с
 запечёнными библиотеками нет библиотеки этой цели; пакеты Web, Android и iOS
-библиотек не берут, их клиент компонует библиотеку в себя. Общие клиентские паки
+библиотек не берут, их клиент компонует библиотеку в себя. Bake собирает
+библиотеки своей цели, а `buildtools.py native-scripts-build` собирает другую цель из
+сгенерированного проекта того же bake и добавляет её в выпечку до упаковки
+([BuildTools](../../../../BuildTools/README.ru.md#нативные-библиотеки-скриптов-других-целей)). Общие клиентские паки
 server package библиотек не содержат: каждый клиент получает библиотеку своей
 цели в payload пака под `PlatformBinaries/<target>/`, а `-expect-client-runtime`
 падает, если у объявленной цели этого payload нет. С клиентской библиотеки

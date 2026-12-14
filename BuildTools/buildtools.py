@@ -146,6 +146,9 @@ BUILD_TARGETS: dict[str, FlagMap] = {
 }
 
 AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
+# Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
+NATIVE_SCRIPT_LIBRARY_PLATFORMS = ('linux', 'win32', 'win32-win7', 'win64', 'win64-win7')
+NATIVE_SCRIPT_LIBRARY_CONFIGS = ('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')
 
 MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_SCRIPTING=OFF')
 
@@ -4396,6 +4399,76 @@ def build_auxiliary(target: str, config: str, env: Mapping[str, str]) -> None:
 	)
 
 
+
+def resolve_native_script_target(platform_name: str) -> str:
+	# The `<Platform>-<Arch>` packages and the loader name a library by
+	if platform_name == 'linux':
+		machine = platform.machine().lower()
+		if machine in ('x86_64', 'amd64'):
+			return 'Linux-x64'
+		if machine in ('aarch64', 'arm64'):
+			return 'Linux-arm64'
+		raise SystemExit(f'Native script libraries have no Linux target for this host architecture: {machine}')
+	return f'Windows-{resolve_windows_binary_arch(platform_name)}'
+
+
+def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str]) -> None:
+	import native_script_libraries
+
+	if platform_name not in NATIVE_SCRIPT_LIBRARY_PLATFORMS:
+		raise SystemExit(f'Native script libraries are not built for {platform_name}: {", ".join(NATIVE_SCRIPT_LIBRARY_PLATFORMS)} load them')
+	if platform_name.startswith('win') and os.name != 'nt':
+		raise SystemExit(f'Native script libraries for {platform_name} need a Windows MSVC build host')
+	if platform_name == 'linux' and not sys.platform.startswith('linux'):
+		raise SystemExit('Native script libraries for linux need a Linux build host')
+
+	project = native_script_libraries.read_project(project_dir)
+	target = resolve_native_script_target(platform_name)
+
+	if not project.roles:
+		raise SystemExit(f'Native script project {project_dir} has no runtime role libraries')
+
+	build_dir = resolve_workspace_path(env, f'build-{platform_name}-native-scripts')
+	ensure_dir(build_dir)
+
+	# The modules and the SDK come from this checkout, which holds the sources of the bake that generated the project
+	configure_args = [
+		'-S', to_cmake_path(project_dir),
+		'-B', to_cmake_path(build_dir),
+		'--no-warn-unused-cli',
+		f'-DCMAKE_BUILD_TYPE={config}',
+		f'-DFO_NATIVE_SCRIPT_SOURCE_DIR={to_cmake_path(env["FO_PROJECT_ROOT"])}',
+		f'-DFO_NATIVE_SCRIPT_TARGET={target}',
+	]
+
+	# C++ modules build with Visual Studio and Ninja generators only; Linux uses the compiler of the engine build
+	build_env: EnvMap | None = None
+	if platform_name == 'linux':
+		build_env = make_linux_build_env()
+		configure_cmd = ['cmake', '-G', 'Ninja', f'-DCMAKE_MAKE_PROGRAM={to_cmake_path(discover_ninja())}', *configure_args]
+	else:
+		configure_cmd = make_windows_configure_cmd(platform_name, *configure_args)
+
+	if _cached_generator_mismatch(build_dir, configure_cmd) or _cached_compiler_mismatch(build_dir, build_env):
+		log(f'Reset stale build dir {build_dir} (cached toolchain differs from current configure command)')
+		reset_build_dir(build_dir)
+
+	run(configure_cmd, env=build_env)
+	run(['cmake', '--build', build_dir, '--config', config, '--parallel', '--target', *(f'NativeScripts_{role}' for role in project.roles)], env=build_env)
+
+	files = native_script_libraries.collect_built_libraries(build_dir / native_script_libraries.BUILD_OUTPUT_DIRECTORY, project, target)
+
+	# A Windows 7 package loads the library into a process that must start there, as the client binaries are checked
+	if platform_name.endswith('-win7'):
+		import check_windows7_imports
+
+		for file in files:
+			if file.source.suffix == '.dll' and (unavailable := check_windows7_imports.check_binary(file.source)):
+				raise SystemExit(f'{file.source} imports functions Windows 7 lacks: ' + ', '.join(f'{item.library}!{item.name}' for item in unavailable))
+
+	native_script_libraries.stage_libraries(project, files, output_dir)
+
+
 MANAGED_PROJECT_NAME_SETTING = 'ManagedScript.ProjectName'
 MANAGED_GENERATED_DIR_SETTING = 'ManagedScript.GeneratedDir'
 # Defaults of Source/Common/Settings.inc and the host project name of Source/Tools/ManagedScriptBaker.cpp
@@ -4552,6 +4625,20 @@ def create_parser() -> argparse.ArgumentParser:
 	auxiliary_parser.add_argument('target', choices=AUXILIARY_BUILD_TARGETS, help='auxiliary tool to build')
 	auxiliary_parser.add_argument('config', nargs='?', choices=['Debug', 'Release'], default='Release', help='build configuration (default: Release)')
 
+	native_scripts_build_parser = subparsers.add_parser('native-scripts-build', help='build the native script libraries of a package target from a generated project of the bake')
+	native_scripts_build_parser.add_argument('platform', choices=NATIVE_SCRIPT_LIBRARY_PLATFORMS, help='engine platform key of the package target')
+	native_scripts_build_parser.add_argument('--project', required=True, type=Path, help='generated native script project of the bake')
+	native_scripts_build_parser.add_argument('--output', required=True, type=Path, help='directory that receives <Pack>/NativeScripts/ as the bake lays it out')
+	native_scripts_build_parser.add_argument('--config', choices=NATIVE_SCRIPT_LIBRARY_CONFIGS, default='RelWithDebInfo', help='CMake build configuration (default: RelWithDebInfo)')
+
+	native_scripts_export_parser = subparsers.add_parser('native-scripts-export', help='copy the generated sources of a native script project for a build on another host')
+	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: the one of the toolset build)')
+	native_scripts_export_parser.add_argument('--output', required=True, type=Path, help='directory that receives the project sources')
+
+	native_scripts_install_parser = subparsers.add_parser('native-scripts-install', help='add built native script libraries to a baked output and its resource usage manifest')
+	native_scripts_install_parser.add_argument('--libraries', required=True, action='append', type=Path, help='output directory of native-scripts-build; repeatable')
+	native_scripts_install_parser.add_argument('--baking', required=True, type=Path, help='baked output that holds Resources.usage.json')
+
 	prepare_parser = subparsers.add_parser('prepare-workspace', help='prepare shared workspace parts')
 	prepare_parser.add_argument(
 		'parts',
@@ -4647,6 +4734,22 @@ def main() -> None:
 		return
 	if args.command == 'build-auxiliary':
 		build_auxiliary(args.target, args.config, env)
+		return
+	if args.command == 'native-scripts-build':
+		build_native_script_libraries(args.platform, args.project.resolve(), args.output.resolve(), args.config, env)
+		return
+	if args.command == 'native-scripts-export':
+		import native_script_libraries
+
+		# The toolset build bakes, so its generated project is the one of the bake
+		project_dir = args.project.resolve() if args.project else resolve_toolset_build_dir(env) / 'GeneratedSource' / 'NativeScripts'
+		native_script_libraries.export_project(project_dir, args.output.resolve())
+		return
+	if args.command == 'native-scripts-install':
+		import native_script_libraries
+
+		for libraries_dir in args.libraries:
+			native_script_libraries.install_libraries(libraries_dir.resolve(), args.baking.resolve())
 		return
 	if args.command == 'prepare-workspace':
 		prepare_workspace(args.parts, args.check, env)

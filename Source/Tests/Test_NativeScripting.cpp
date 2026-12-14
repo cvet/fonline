@@ -729,6 +729,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
 
         // Declared argument names yield to the receiver parameter, and member signatures spell types qualified
         CHECK(api.find("void Send_NativeTestNotify(const Entity& target, const int32_t& target_) const;") != string::npos);
+        CHECK(api.find("void SendToObservers_NativeTestNotify(const Critter& critter, const int32_t& target_) const;") != string::npos);
+        CHECK(api.find(", FO_NATIVE_REMOTE_CALL_OBSERVERS, critter, target_);") != string::npos);
         CHECK(api.find("void Loopback_NativeTestReport(const Entity& caller, const NativeApi::NativeTestKind& caller_) const;") != string::npos);
         CHECK(api.find("class ModuleContext") != string::npos);
         CHECK(api.find(strex("ManifestHash {{0x{:016x}ULL}}", manifest.Hash).str()) != string::npos);
@@ -1005,7 +1007,9 @@ TEST_CASE("NativeScriptRemoteCallOwnership", "[native][scripting]")
         CHECK(probe.Log[0] == "7");
 
         CHECK(api->LoopbackRemoteCall(api->Host, outbound, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
-        CHECK(api->SendRemoteCall(api->Host, probe.DeclaredCallId, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->SendRemoteCall(api->Host, probe.DeclaredCallId, nullptr, args, FO_NATIVE_REMOTE_CALL_OWNER) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->SendRemoteCall(api->Host, outbound, nullptr, args, FO_NATIVE_REMOTE_CALL_OBSERVERS) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->SendRemoteCall(api->Host, outbound, nullptr, args, 7) == FO_NATIVE_SCRIPT_ERROR);
         CHECK(api->LoopbackRemoteCall(api->Host, out_of_range, nullptr, args) == FO_NATIVE_SCRIPT_ERROR);
         CHECK(probe.Log.size() == 1);
     }
@@ -1629,15 +1633,23 @@ TEST_CASE("NativeScriptMetadata", "[native][scripting]")
     string server_module {"export module Quests;\n"};
     string client_module {"export module Hud;\n"};
 
-    SECTION("Any runtime module makes every target record its library")
+    SECTION("A target records a library only for its own or Common modules")
     {
         vector<pair<string, string>> sources {{"Scripts/Server/Quests.cppm", server_module}};
 
         CHECK(has_library(bake(sources, "server"), "Server"));
-        CHECK(has_library(bake(sources, "client"), "Client"));
-        CHECK(has_library(bake(sources, "mapper"), "Mapper"));
+        CHECK_FALSE(has_library(bake(sources, "client"), "Client"));
+        CHECK_FALSE(has_library(bake(sources, "mapper"), "Mapper"));
         CHECK_FALSE(has_library(bake(sources, "client"), "Server"));
         CHECK_FALSE(has_library(bake({{"Scripts/Baker/Tool.cppm", server_module}}, "server"), "Server"));
+
+        vector<pair<string, string>> common_sources {{"Scripts/Common/Shared.cppm", server_module}};
+
+        CHECK(has_library(bake(common_sources, "server"), "Server"));
+        CHECK(has_library(bake(common_sources, "client"), "Client"));
+        CHECK(has_library(bake(common_sources, "mapper"), "Mapper"));
+        CHECK(has_library(bake({{"Scripts/Client/Hud.cppm", client_module}}, "client"), "Client"));
+        CHECK_FALSE(has_library(bake({{"Scripts/Client/Hud.cppm", client_module}}, "server"), "Server"));
     }
 
     SECTION("Client native code versions the metadata, server native code does not")

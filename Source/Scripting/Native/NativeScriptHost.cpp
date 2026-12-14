@@ -5,6 +5,7 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "ClientDataValidation.h"
 #include "Entity.h"
 #include "EntityProtos.h"
 #include "NativeScriptPropertyCodec.h"
@@ -66,7 +67,7 @@ static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer s
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t;
 static void HostReleaseScriptFunc(void* host, FONativeScriptFunc func) noexcept;
 static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priority) noexcept -> int32_t;
-static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
+static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args, int32_t audience) noexcept -> int32_t;
 static auto HostBindRemoteCall(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostLoopbackRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
 static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result) noexcept -> int32_t;
@@ -85,6 +86,7 @@ static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> va
 // The remote wire carries a script RefType as its serialized raw data and the library as its fields, so a call with
 // one is re-encoded on the way out and on the way in
 static auto HasValueRefTypeArgs(const RemoteCallDesc& call) noexcept -> bool;
+static auto HasDeclaredLimits(const RemoteCallDesc& call) noexcept -> bool;
 static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> args, ptr<EngineMetadata> meta) -> vector<uint8_t>;
 static auto RemoteToLibraryArgs(const RemoteCallDesc& call, const_span<uint8_t> data, ptr<EngineMetadata> meta) -> vector<uint8_t>;
 
@@ -801,17 +803,20 @@ void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
     GetScriptSystem()->AddInitFunc(ScriptFunc<void> {unique_del_nptr<ScriptFuncDesc> {_scriptFuncs.Share(func)}}, priority);
 }
 
-void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args)
+void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args, int32_t audience)
 {
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, false)};
     FO_VERIFY_AND_THROW(caller, "Native script remote call has no caller", entry.Name);
+    FO_VERIFY_AND_THROW(audience == FO_NATIVE_REMOTE_CALL_OWNER || audience == FO_NATIVE_REMOTE_CALL_OBSERVERS, "Native script remote call audience is unknown", entry.Name, audience);
+
+    RemoteCallAudience engine_audience {audience == FO_NATIVE_REMOTE_CALL_OBSERVERS ? RemoteCallAudience::Observers : RemoteCallAudience::Owner};
 
     if (HasValueRefTypeArgs(*entry.Call)) {
         vector<uint8_t> data {LibraryToRemoteArgs(*entry.Call, args, _meta)};
-        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data, RemoteCallAudience::Owner);
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data, engine_audience);
     }
     else {
-        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args, RemoteCallAudience::Owner);
+        GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), args, engine_audience);
     }
 }
 
@@ -822,12 +827,20 @@ void NativeScriptHost::BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeS
     ptr<const RemoteCallDesc> call {entry.Call};
     ptr<EngineMetadata> meta {_meta};
 
-    auto handler {[callback = std::move(callback), engine, call, meta](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
+    // The server checks every inbound payload against its limits before any handler runs. The library decodes the
+    // payload itself, so on a client the host checks the calls that declare limits, as the other backends' decoders do
+    bool check_limits {_manifest.Role == "Client" && HasDeclaredLimits(*call)};
+
+    auto handler {[callback = std::move(callback), engine, call, meta, check_limits](hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) mutable {
         // The completion token keeps the detached call accounted until the handler returns
         ignore_unused(completion);
 
         // A handler fails on whatever payload a peer sends, so the engine policy reports it, as for the other backends
         try {
+            if (check_limits) {
+                ValidateInboundRemoteCallData(*call, data, *meta, *engine->Settings);
+            }
+
             vector<uint8_t> args {};
             data_writer writer {args, sizeof(uint64_t) + data.size()};
             writer.write<uint64_t>(numeric_cast<uint64_t>(caller.as_uintptr()));
@@ -1402,9 +1415,9 @@ static auto HostAddInitFunc(void* host, FONativeScriptFunc func, int32_t priorit
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->AddInitFunc(ToScriptFunc(func), priority); });
 }
 
-static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t
+static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args, int32_t audience) noexcept -> int32_t
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SendRemoteCall(remote_call_id, FromEntityHandle(caller), ToBytes(args)); });
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SendRemoteCall(remote_call_id, FromEntityHandle(caller), ToBytes(args), audience); });
 }
 
 static auto HostBindRemoteCall(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
@@ -1522,6 +1535,14 @@ static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> va
 static auto HasValueRefTypeArgs(const RemoteCallDesc& call) noexcept -> bool
 {
     return std::ranges::any_of(call.Args, [](const ArgDesc& arg) { return arg.Type.BaseType.IsRefType; });
+}
+
+static auto HasDeclaredLimits(const RemoteCallDesc& call) noexcept -> bool
+{
+    auto is_set {[](const RemoteCallLimit& limit) noexcept { return limit.Value != 0 || !limit.SettingName.empty(); }};
+    auto node_is_set {[&](const RemoteCallNodeLimits& node) noexcept { return is_set(node.MaxBytes) || is_set(node.MaxCount); }};
+
+    return std::ranges::any_of(call.ArgLimits, [&](const RemoteCallArgLimits& limits) { return node_is_set(limits.Arg) || node_is_set(limits.Key) || node_is_set(limits.Value) || node_is_set(limits.Item); });
 }
 
 static auto LibraryToRemoteArgs(const RemoteCallDesc& call, const_span<uint8_t> args, ptr<EngineMetadata> meta) -> vector<uint8_t>

@@ -130,7 +130,7 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
     ctx.ResultTags[METADATA_TARGET_SECTION].emplace_back(vector<string> {string(target)});
 
 #if FO_NATIVE_SCRIPTING
-    // Any module outside Baker makes the bake build a library for every runtime role, this target included
+    // The bake builds a library for this target only from its own modules and the Common ones
     bool native_script_library {};
 
     for (size_t i {0}; i < files.size(); i++) {
@@ -139,7 +139,7 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
         }
 
         string dir {GetNativeScriptModuleDir(files[i])};
-        native_script_library = native_script_library || dir != "Baker";
+        native_script_library = native_script_library || dir == NATIVE_SCRIPT_COMMON_DIR || dir == target;
 
         if (dir == NATIVE_SCRIPT_COMMON_DIR || dir == "Client") {
             ctx.ClientNativeModules.emplace_back(strex("{}/{}", dir, files[i].GetPath()).str(), readed_files[i]);

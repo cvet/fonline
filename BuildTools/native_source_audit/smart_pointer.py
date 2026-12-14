@@ -1569,7 +1569,7 @@ def audit_text(rel: str, text: str, options: SmartPointerOptions = DEFAULT_OPTIO
         if rel.startswith('Source/Scripting/') and SCRIPT_VECTOR_RAW_HANDOFF_RE.search(code):
             issues.append(Issue(rel, line_no, 'error', 'ScriptVectorRawHandoff', 'Use BorrowScriptVector*(), BorrowMutableScriptVector(), or ReleaseScriptOwnershipVector() for script-visible raw pointer vector handoffs.'))
 
-        if rel == 'Source/Server/ClientDataValidation.cpp' and CLIENT_DATA_VALIDATION_INLINE_BYTE_EDGE_RE.search(code):
+        if rel == 'Source/Common/ClientDataValidation.cpp' and CLIENT_DATA_VALIDATION_INLINE_BYTE_EDGE_RE.search(code):
             issues.append(Issue(rel, line_no, 'error', 'ClientDataValidationInlineByteEdge', 'Use local span-read helpers instead of inline data.data() + offset or string reinterpret_cast byte edges.'))
 
         if rel not in NATIVE_SCRIPT_LIBRARY_FILES and RAW_POINTER_RANGE_FOR_RE.search(code):

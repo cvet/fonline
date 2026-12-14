@@ -11,13 +11,17 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 10u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 11u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
 
 #define FO_NATIVE_SCRIPT_OK 0
 #define FO_NATIVE_SCRIPT_ERROR 1
+
+// Receivers of an outbound remote call: the client or server of the caller, or every observer of a server critter
+#define FO_NATIVE_REMOTE_CALL_OWNER 0
+#define FO_NATIVE_REMOTE_CALL_OBSERVERS 1
 
 #ifdef __cplusplus
 extern "C" {
@@ -140,8 +144,8 @@ typedef struct FONativeScriptHostApi
     int32_t (*AddInitFunc)(void* host, FONativeScriptFunc func, int32_t priority);
 
     // Handler arguments start with the nullable caller entity handle, followed by the remote-call payload. Sending
-    // takes an outbound call identifier, binding and loopback an inbound one
-    int32_t (*SendRemoteCall)(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args);
+    // takes an outbound call identifier and an FO_NATIVE_REMOTE_CALL_* audience, binding and loopback an inbound one
+    int32_t (*SendRemoteCall)(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args, int32_t audience);
     int32_t (*BindRemoteCall)(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release);
     // Dispatches an inbound call of this role through the engine inbound path in-process, as the network would
     int32_t (*LoopbackRemoteCall)(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args);

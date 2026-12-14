@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "a7ddd6296b4e0d7a1617291d376a35c2270f481f57c9ff351dde1b70bb1ee7b6"} -->
+<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "ba494229fb0c47e0925fb695fe036f2f47063342d5a5f7f4dee3c09ad8ab3c77"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться вне карты в своей внекартовой группе. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
@@ -65,8 +65,8 @@ permalink: /Docs/ru/explanation/runtime/server.html
 - `Source/Server/Location.cpp`
 - `Source/Server/Item.h`
 - `Source/Server/Item.cpp`
-- `Source/Server/ClientDataValidation.h`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.h`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/UpdaterBackend.h`
 - `Source/Server/UpdaterBackend.cpp`
 - `Source/Server/WorkerPool.h`
@@ -481,7 +481,7 @@ Custom inner entities так же читаются batch-ом на holder entry:
 - `Process_Property()`
 - `Process_RemoteCall()`
 
-Проверка входных данных удалённых вызовов и свойств централизована в `Source/Server/ClientDataValidation.h`:
+Проверка входных данных удалённых вызовов и свойств централизована в `Source/Common/ClientDataValidation.h`:
 
 - `ValidateInboundRemoteCallData()`
 - `ValidateInboundPropertyData()`
