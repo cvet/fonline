@@ -183,6 +183,22 @@ def test_a_windows_7_library_with_a_later_import_fails(tmp_path: Path, monkeypat
     assert not (tmp_path / 'staged').exists()
 
 
+HOST_BUILD = ('win64', 'Scripts.Server.Windows-win64.dll') if sys.platform == 'win32' else ('linux', 'Scripts.Server.Linux-x64.so')
+
+
+@pytest.mark.skipif(sys.platform != 'win32' and not sys.platform.startswith('linux'), reason='libraries build on Windows and Linux hosts')
+@pytest.mark.parametrize(('cached_project', 'kept'), [('project', True), ('another-project', False)])
+def test_the_build_dir_of_another_project_starts_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cached_project: str, kept: bool) -> None:
+    monkeypatch.setattr('platform.machine', lambda: 'x86_64')
+    build_dir = tmp_path / 'Workspace' / f'build-{HOST_BUILD[0]}-native-scripts'
+    build_dir.mkdir(parents=True)
+    (build_dir / 'CMakeCache.txt').write_text(f'CMAKE_HOME_DIRECTORY:INTERNAL={(tmp_path / cached_project).as_posix()}\n', encoding='utf-8')
+
+    run_build(tmp_path, monkeypatch, *HOST_BUILD)
+
+    assert (build_dir / 'CMakeCache.txt').is_file() == kept
+
+
 def test_a_statically_linked_platform_builds_no_library(tmp_path: Path) -> None:
     import buildtools
 

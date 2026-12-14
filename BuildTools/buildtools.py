@@ -2539,6 +2539,7 @@ def configure_build(platform_name: str, target_name: str, config: str, env: Mapp
 
 _CMAKE_CACHE_COMPILER_RE = re.compile(r'^(CMAKE_(?:C|CXX)_COMPILER):FILEPATH=(.+)$', re.MULTILINE)
 _CMAKE_CACHE_GENERATOR_RE = re.compile(r'^CMAKE_GENERATOR:INTERNAL=(.+)$', re.MULTILINE)
+_CMAKE_CACHE_HOME_RE = re.compile(r'^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$', re.MULTILINE)
 
 
 def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | None) -> bool:
@@ -2562,6 +2563,16 @@ def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | No
 		if actual and actual != expected:
 			return True
 	return False
+
+
+def _cached_source_mismatch(build_dir: Path, source_dir: Path) -> bool:
+	cache_file = build_dir / 'CMakeCache.txt'
+	if not cache_file.exists():
+		return False
+	match = _CMAKE_CACHE_HOME_RE.search(cache_file.read_text(encoding='utf-8', errors='replace'))
+	if match is None:
+		return False
+	return os.path.normcase(Path(match.group(1).strip()).resolve()) != os.path.normcase(source_dir.resolve())
 
 
 def _cached_generator_mismatch(build_dir: Path, configure_cmd: Sequence[str]) -> bool:
@@ -4474,6 +4485,11 @@ def build_native_script_libraries(platform_name: str, project_dir: Path, output_
 
 	if _cached_generator_mismatch(build_dir, configure_cmd) or _cached_compiler_mismatch(build_dir, build_env):
 		log(f'Reset stale build dir {build_dir} (cached toolchain differs from current configure command)')
+		reset_build_dir(build_dir)
+
+	# One build directory serves every project of the platform, so another project starts it over
+	if _cached_source_mismatch(build_dir, project_dir):
+		log(f'Reset build dir {build_dir} (it was configured for another native script project)')
 		reset_build_dir(build_dir)
 
 	run(configure_cmd, env=build_env)
