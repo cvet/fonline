@@ -41,6 +41,9 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/integr
 <a id="entry-agent-protocol-validation-native-tests-2b9bea2124"></a>
 - [`entry-agent-protocol-validation-native-tests-2b9bea2124`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-validation-native-tests-2b9bea2124)
 
+<a id="entry-agent-protocol-validation-script-tools-a3e0a134e3"></a>
+- [`entry-agent-protocol-validation-script-tools-a3e0a134e3`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-validation-script-tools-a3e0a134e3)
+
 <a id="entry-agent-protocol-validation-reference-tests-c08feff9b3"></a>
 - [`entry-agent-protocol-validation-reference-tests-c08feff9b3`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-validation-reference-tests-c08feff9b3)
 

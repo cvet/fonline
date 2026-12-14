@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-agent-protocol-integration-validation","locale":"ru","source_path":"Docs/en/reference/agent-protocol/integration-validation.md","source_sha256":"5520c2c846c62c125da1a409dbfbfb2b7dadbb14ea594dce0736ba95314aff33"} -->
+<!-- docs-translation: {"document_id":"generated-agent-protocol-integration-validation","locale":"ru","source_path":"Docs/en/reference/agent-protocol/integration-validation.md","source_sha256":"9d7874c98340aa41a8d6fb22f14b47fdc211db9f3b0c6eba4be9d97b5dfe1130"} -->
 
 # Интеграция и проверка Agent Protocol
 
@@ -31,6 +31,7 @@ generated: true
 | Стабильный ID | Правило | Требование | Обоснование | Источник |
 | --- | --- | --- | --- | --- |
 | <a id="entry-agent-protocol-validation-native-tests-2b9bea2124"></a><code>agent-protocol.validation.native-tests</code> | Нативные тесты host | Модульные тесты движка проверяют конфигурацию, рукопожатие, tokens и scopes, проверку аргументов, лимиты и каждый контекст выполнения host. | Host — источник истины для wire-контракта. | [Source/Tests/Test_AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Tests/Test_AgentHost.cpp) |
+| <a id="entry-agent-protocol-validation-script-tools-a3e0a134e3"></a><code>agent-protocol.validation.script-tools</code> | Тесты скриптовых tools | Модульные тесты движка регистрируют из AngelScript tools, ресурс и события на работающем host сервера и клиента и вызывают их через протокол: завершение, отложенный прогресс и отмену, сведения о вызове, отказы и готовность. | Проекты расширяют host скриптами, поэтому скриптовые привязки проверяются от начала до конца, а не только примером из документации. | [Source/Tests/Test_AngelScriptAgentTools.cpp](https://github.com/cvet/fonline/blob/master/Source/Tests/Test_AngelScriptAgentTools.cpp) |
 | <a id="entry-agent-protocol-validation-reference-tests-c08feff9b3"></a><code>agent-protocol.validation.reference-tests</code> | Тесты эталонного клиента и образца | Python-тесты проверяют клиент, обнаружение endpoints и образец host и сравнивают константы протокола и scopes с нативными исходниками. | Python-реализации не могут незаметно разойтись с нативным host. | [BuildTools/tests/test_agent_protocol.py](https://github.com/cvet/fonline/blob/master/BuildTools/tests/test_agent_protocol.py) |
 | <a id="entry-agent-protocol-validation-sample-smoke-bbbda177fc"></a><code>agent-protocol.validation.sample-smoke</code> | Smoke образца | Smoke образца запускает образец host, проводит его через клиент и MCP gateway и сообщает каждую пройденную проверку. | Одна команда доказывает работу всей цепочки инструментов. | [Examples/AgentSample/run_smoke.py](https://github.com/cvet/fonline/blob/master/Examples/AgentSample/run_smoke.py) |
 | <a id="entry-agent-protocol-validation-gateway-tests-89e09709f1"></a><code>agent-protocol.validation.gateway-tests</code> | Тесты gateway | Тесты gateway проверяют сгенерированные tools, профили, уведомления, обнаружение, запуски и владение процессами на образце host. | Большинство агентов работает через gateway. | [BuildTools/tests/test_agent_mcp.py](https://github.com/cvet/fonline/blob/master/BuildTools/tests/test_agent_mcp.py) |

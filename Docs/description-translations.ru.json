@@ -638,6 +638,18 @@
           "source_sha256": "cb8abdd179f196deb07856051577bcc998d9417fd6778dd711962ce4bc8eba28",
           "translation": "Smoke образца запускает образец host, проводит его через клиент и MCP gateway и сообщает каждую пройденную проверку."
         },
+        "/validation_rules/@id=agent-protocol.validation.script-tools/name": {
+          "source_sha256": "2a19dfbf8e8c2d26f6d65b50d552302a2b48db822ff635573703bbd89257984b",
+          "translation": "Тесты скриптовых tools"
+        },
+        "/validation_rules/@id=agent-protocol.validation.script-tools/rationale": {
+          "source_sha256": "465208dc756ad39dc79a7d2a67b0b97fb599d11d8b999d21f55c2c9e10cee475",
+          "translation": "Проекты расширяют host скриптами, поэтому скриптовые привязки проверяются от начала до конца, а не только примером из документации."
+        },
+        "/validation_rules/@id=agent-protocol.validation.script-tools/requirement": {
+          "source_sha256": "c20813379f072905060746de077d8b1957053821ac8395dbd53cb7562ac9adb9",
+          "translation": "Модульные тесты движка регистрируют из AngelScript tools, ресурс и события на работающем host сервера и клиента и вызывают их через протокол: завершение, отложенный прогресс и отмену, сведения о вызове, отказы и готовность."
+        },
         "/wire_rules/@id=agent-protocol.wire.connection-errors/name": {
           "source_sha256": "a3600e4d2bb114941cb0f056884b61b8a3d52d3dd2c7d05d0cf82ba3c42a0832",
           "translation": "Ошибки уровня соединения"

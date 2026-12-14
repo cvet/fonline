@@ -45,6 +45,7 @@ clients connect through the [agent MCP gateway](agent-mcp.md).
 - `Source/Scripting/Managed/CoreScripts/AgentTools.cs`
 - `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Tests/Test_AgentHost.cpp`
+- `Source/Tests/Test_AngelScriptAgentTools.cpp`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/stages/CoreLibs.cmake`
 - `BuildTools/cmake/stages/EngineSources.cmake`
@@ -308,7 +309,7 @@ string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
 ```
 
 - `Game.AgentAvailable` is `true` only when the role is compiled in and the host
-  exists. Every other method throws `AgentInterfaceException`: with
+  exists; AngelScript reads this global getter as `AgentAvailable`. Every other method throws `AgentInterfaceException`: with
   `Agent interface is not compiled into the client role of this build` (or `server`)
   when the role is absent, and with
   `Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown`
@@ -332,7 +333,7 @@ string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
 [[ModuleInit]]
 void InitAgentTools()
 {
-    if (!Game.AgentAvailable) {
+    if (!AgentAvailable) {
         return;
     }
 
@@ -485,6 +486,7 @@ with the project baking profile.
 - Project tools use the narrowest scope, validate their arguments through the input
   schema, act through ordinary game paths, and finish every operation they start.
 - Non-loopback hosts have tokens whose secrets come from target directives.
-- The Engine unit tests in `Source/Tests/Test_AgentHost.cpp` pass, and
+- The Engine unit tests in `Source/Tests/Test_AgentHost.cpp` pass, the AngelScript
+  ones in `Source/Tests/Test_AngelScriptAgentTools.cpp` pass where that backend is built, and
   `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` reaches each
   enabled role of a running build.

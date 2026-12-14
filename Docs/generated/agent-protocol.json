@@ -1240,6 +1240,22 @@
       ]
     },
     {
+      "id": "agent-protocol.validation.script-tools",
+      "name": "Script tool tests",
+      "stability": "experimental",
+      "requirement": "Engine unit tests register tools, a resource, and events from AngelScript on a live server and client host, then call them through the protocol: completion, deferred progress and cancellation, call information, failures, and readiness.",
+      "rationale": "Scripts are how projects extend the host, so the script bindings are exercised end to end, not only through the documentation example.",
+      "source": [
+        {
+          "path": "Source/Tests/Test_AngelScriptAgentTools.cpp",
+          "anchors": [
+            "TEST_CASE(\"AngelScriptAgentToolsOnServer\")",
+            "TEST_CASE(\"AngelScriptAgentToolsOnClient\")"
+          ]
+        }
+      ]
+    },
+    {
       "id": "agent-protocol.validation.reference-tests",
       "name": "Reference client and sample tests",
       "stability": "experimental",
@@ -1301,7 +1317,7 @@
     }
   ],
   "summary": {
-    "entry_count": 68,
+    "entry_count": 69,
     "wire_rule_count": 8,
     "method_count": 10,
     "error_code_count": 10,
@@ -1310,10 +1326,10 @@
     "event_topic_count": 8,
     "security_rule_count": 9,
     "integration_rule_count": 8,
-    "validation_rule_count": 5,
+    "validation_rule_count": 6,
     "entries_by_stability": {
-      "experimental": 68
+      "experimental": 69
     }
   },
-  "contract_digest": "24ff784d96cce749a1b51990fd4a19cdad86525c543e590cf4f934c8cb4b3093"
+  "contract_digest": "d1d52ec76ddb10335320855d58a97e69a89c66b453cf66c6edff8dabfebc86c2"
 }

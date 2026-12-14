@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"6dd715abb0119b44525fc295985c76501aea2078fa9d668b16d1f81cd2580077"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"4bda0778ed9cdaeac4a56cc46a3cdcfefe9fadbfef56b96535730bf7c1872551"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -45,6 +45,7 @@ host в поставляемые клиенты. Сам wire-контракт о
 - `Source/Scripting/Managed/CoreScripts/AgentTools.cs`
 - `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Tests/Test_AgentHost.cpp`
+- `Source/Tests/Test_AngelScriptAgentTools.cpp`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/stages/CoreLibs.cmake`
 - `BuildTools/cmake/stages/EngineSources.cmake`
@@ -314,8 +315,8 @@ void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view
 string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
 ```
 
-- `Game.AgentAvailable` равно `true`, только если роль скомпилирована и host существует.
-  Каждый другой метод выбрасывает `AgentInterfaceException`: с
+- `Game.AgentAvailable` равно `true`, только если роль скомпилирована и host существует;
+  AngelScript читает этот глобальный getter как `AgentAvailable`. Каждый другой метод выбрасывает `AgentInterfaceException`: с
   `Agent interface is not compiled into the client role of this build` (или `server`),
   если роли нет, и с
   `Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown`
@@ -339,7 +340,7 @@ string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
 [[ModuleInit]]
 void InitAgentTools()
 {
-    if (!Game.AgentAvailable) {
+    if (!AgentAvailable) {
         return;
     }
 
@@ -495,6 +496,7 @@ python BuildTools/agent_release_guard.py binaries Packages/Server --expect "Serv
 - Tools проекта используют самый узкий scope, проверяют аргументы через схему входа,
   действуют через обычные игровые пути и завершают каждую начатую операцию.
 - Host не на loopback имеет токены, секреты которых берутся из target-директив.
-- Модульные тесты движка в `Source/Tests/Test_AgentHost.cpp` проходят, и
+- Модульные тесты движка в `Source/Tests/Test_AgentHost.cpp` проходят, тесты AngelScript
+  в `Source/Tests/Test_AngelScriptAgentTools.cpp` проходят там, где собран этот бэкенд, и
   `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` достигает
   каждой включённой роли работающей сборки.
