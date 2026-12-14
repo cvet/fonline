@@ -512,6 +512,36 @@ workers before runtime-specific resource rewriting or failure cleanup.
 Worker batches are balanced by source bytes, largest groups first. Each batch retains the unavailable-cache
 state between its archives, bounding failed optional-cache probes by the worker limit for the invocation.
 
+## Native script libraries of other targets
+
+A bake builds the native script libraries of its own host target only. A
+package that also loads them on another target, such as a Linux server packed
+from a Windows bake, builds that target from the generated project of the same
+bake, because a library from another bake does not match its metadata:
+
+```bash
+# On the bake host: copy the generated sources, without the build tree in them
+python Engine/BuildTools/buildtools.py native-scripts-export --output NativeScriptsProject
+# On a host of the target, in a checkout of the same sources
+python Engine/BuildTools/buildtools.py native-scripts-build linux --project NativeScriptsProject --output NativeScripts/Linux-x64
+# Where the package is made, before MakePackage-<Name>
+python Engine/BuildTools/buildtools.py native-scripts-install --libraries NativeScripts/Linux-x64 --baking Workspace/output/Baking
+```
+
+`native-scripts-export` reads the project the baker writes: `NativeScript.GeneratedDir` of
+the main config, or the toolset build's `GeneratedSource/NativeScripts` when it is empty, unless
+`--project` names another one. `native-scripts-build` takes `linux`, `win64`, `win32`, `win64-win7` or
+`win32-win7`, builds the runtime role libraries the project defines with the
+toolchain of that platform (Ninja and Clang 20 on Linux, the Visual Studio
+generator with the platform and toolset of `build` on Windows), checks the
+imports of a `-win7` library like the Windows 7 client, and lays the libraries
+and the PDB of a Windows client library out as `<Pack>/NativeScripts/` of the
+bake. `native-scripts-install` copies them into the baked output and lists them in
+`Resources.usage.json`, so packaging selects them as baked ones; it refuses a
+file outside that layout or of a pack the bake did not produce before it copies
+anything. Web, Android and iOS clients link the client library statically and
+need neither step.
+
 ## Packaging: post-build binary patching
 
 Use [Packaging and Release](../Docs/en/how-to/release/packaging.md) for the complete declaration, build/bake/package, platform, signing, provenance, acceptance, and recovery workflow. This section documents BuildTools implementation details.

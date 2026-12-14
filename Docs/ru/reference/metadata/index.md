@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"4f0c808881a36f80cf262af24ca92d6cbd45c2c6bf1f0d3bbfd109fab41735e8"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"84d41949cc494e8d2666bb31c0e49d110f1ecc408245b0cbf1d859c0d3dff892"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -936,7 +936,7 @@ EntityHolder фильтруется по стороне до поиска тип
 
 Один `FO_COMPATIBILITY_VERSION` не может обеспечить этот invariant. Codegen видит metadata sources движка и C++-код встраивающего проекта, а project declarations `///@ Property` регистрируются runtime из baked script metadata. Поэтому binary compatibility version описывает executables, а layout properties принадлежит ресурсам.
 
-`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию.
+`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию. С backend Native в неё входит и текст native script modules из папок `Common` и `Client`, без учёта концов строк: статический client несёт этот код скомпилированным, поэтому client из другой bake должен увидеть другую версию. Modules Server и Mapper в неё не входят.
 
 Каждый файл `Metadata.fometa-*` начинается с fixed header перед section table:
 
@@ -949,8 +949,10 @@ EntityHolder фильтруется по стороне до поиска тип
 Изменение token layout любой metadata section меняет file layout и требует bump
 `METADATA_FILE_VERSION`. Metadata version не заменяет эту защиту: она хеширует
 code-generation tags, поэтому изменение tokens reader/writer может не изменить
-hash. Текущая file version равна `6`; более старый layout отклоняется с verdict
+hash. Текущая file version равна `8`; более старый layout отклоняется с verdict
 о необходимости rebake до начала decoding sections.
+
+Помимо sections codegen tags, `Target` называет target файла, а `NativeScript` содержит role этого target, когда bake собрала для role native script library. `EngineMetadata::HasNativeScriptLibrary()` сообщает об этом loader; engine, собранный без backend Native, отклоняет такой pack.
 
 `MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `Network.ForceMetadataVersion` существует только для имитации mismatch в tests.
 

@@ -4945,6 +4945,13 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
     const RemoteCallDesc& inbound_call {it->second};
 
+#if FO_NATIVE_SCRIPTING
+    // The module that declares a call handles it, so a managed method of that name would never run
+    if (ResourceExtensions::IsNativeScriptModule(inbound_call.SubsystemHint)) {
+        throw ScriptSystemException("Remote call declared in a native module takes its handler from the native library, not a managed method", name, inbound_call.SubsystemHint);
+    }
+#endif
+
     bool managed_declared_call {strvex(inbound_call.SubsystemHint).ends_with("cs")};
     bool client_facade_call {engine->GetSide() == EngineSideKind::ClientSide && strvex(inbound_call.SubsystemHint).ends_with("fos")};
 
@@ -5109,7 +5116,9 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
                 engine->ReportRemoteCallHandlerFault(call_name, entity, ex);
             }
         },
-        client_facade_call);
+        // A managed facade for a `.fos`-declared call overrides the fallback handler the AngelScript backend registered; a managed-declared call registers as a fallback
+        // itself, so the native backend can take over a hot path through its own BindRemoteCall without the script-side contract changing
+        client_facade_call ? BaseEngine::RemoteCallHandlerMode::OverrideFallback : BaseEngine::RemoteCallHandlerMode::Fallback);
 }
 
 static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_str, int32_t param_count, MonoObject* handler) noexcept -> MonoString*

@@ -139,6 +139,7 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
             "ImageBaker",
             "MapBaker",
             "ManagedScriptBaker",
+            "NativeScriptBaker",
             "MetadataBaker",
             "ModelInfoBaker",
             "ModelMeshBaker",

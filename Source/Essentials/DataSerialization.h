@@ -436,10 +436,11 @@ class data_writer
 public:
     static constexpr size_t BUF_RESERVE_SIZE {1024};
 
-    explicit data_writer(vector<uint8_t>& buf) :
+    // A writer of small values that leave the buffer right away reserves less than the network default
+    explicit data_writer(vector<uint8_t>& buf, size_t reserve_size = BUF_RESERVE_SIZE) :
         _data_buf {&buf}
     {
-        _data_buf->reserve(BUF_RESERVE_SIZE);
+        _data_buf->reserve(reserve_size);
     }
     data_writer(const data_writer&) = delete;
     data_writer(data_writer&&) noexcept = delete;

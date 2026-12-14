@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"9456c1ec3b17d833494681f8353a4bac571244a5460e0f1bdcbcfe74cf8dc278"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"1f2a2f3870f3bef7afaea252a4e4b8e74f8f80e65de38af5e7dd0446e541dd3c"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -674,6 +674,36 @@ pack или физический путь назначения остаётся 
 начиная с крупнейших. Каждый batch сохраняет состояние unavailable cache между
 своими архивами, поэтому число неудачных optional-cache probes ограничено числом
 workers для invocation.
+
+## Нативные библиотеки скриптов других целей
+
+Bake собирает нативные библиотеки скриптов только для цели своего хоста. Пакет,
+который загружает их и на другой цели, например Linux-сервер из пакета,
+запечённого на Windows, собирает эту цель из сгенерированного проекта того же
+bake, потому что библиотека другого bake не совпадает с его метаданными:
+
+```bash
+# On the bake host: copy the generated sources, without the build tree in them
+python Engine/BuildTools/buildtools.py native-scripts-export --output NativeScriptsProject
+# On a host of the target, in a checkout of the same sources
+python Engine/BuildTools/buildtools.py native-scripts-build linux --project NativeScriptsProject --output NativeScripts/Linux-x64
+# Where the package is made, before MakePackage-<Name>
+python Engine/BuildTools/buildtools.py native-scripts-install --libraries NativeScripts/Linux-x64 --baking Workspace/output/Baking
+```
+
+`native-scripts-export` читает проект, который пишет бейкер: `NativeScript.GeneratedDir` главного
+конфига, а при пустом значении `GeneratedSource/NativeScripts` toolset-сборки, если `--project` не
+указывает другой.
+`native-scripts-build` принимает `linux`, `win64`, `win32`, `win64-win7` или `win32-win7`,
+собирает библиотеки runtime-ролей, которые определяет проект, тулчейном этой
+платформы (Ninja и Clang 20 на Linux, генератор Visual Studio с платформой и
+тулсетом `build` на Windows), проверяет импорты библиотеки `-win7`, как у
+клиента Windows 7, и раскладывает библиотеки и PDB клиентской библиотеки Windows
+как `<Pack>/NativeScripts/` выпечки. `native-scripts-install` копирует их в выпечку и вносит в
+`Resources.usage.json`, поэтому упаковка выбирает их как запечённые; файл вне
+этой раскладки или из пака, которого bake не создавал, отвергается до первого
+копирования. Клиенты Web, Android и iOS линкуют клиентскую библиотеку статически
+и ни один из шагов им не нужен.
 
 ## Packaging: изменение binary после сборки
 

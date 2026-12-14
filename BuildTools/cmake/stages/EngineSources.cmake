@@ -104,6 +104,8 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/AnyData.h"
     "${FO_ENGINE_ROOT}/Source/Common/CacheStorage.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/CacheStorage.h"
+    "${FO_ENGINE_ROOT}/Source/Common/ClientDataValidation.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/ClientDataValidation.h"
     "${FO_ENGINE_ROOT}/Source/Common/ConfigFile.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/ConfigFile.h"
     "${FO_ENGINE_ROOT}/Source/Common/DiagnosticSelfTest.cpp"
@@ -221,8 +223,6 @@ if(FO_MANAGED_SCRIPTING)
 endif()
 
 AppendList(FO_SERVER_BASE_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.cpp"
-    "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.h"
     "${FO_ENGINE_ROOT}/Source/Server/Critter.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Critter.h"
     "${FO_ENGINE_ROOT}/Source/Server/CritterManager.cpp"
@@ -526,6 +526,12 @@ if(FO_MANAGED_SCRIPTING)
         "${FO_ENGINE_ROOT}/Source/Tools/ManagedScriptBaker.cpp")
 endif()
 
+if(FO_NATIVE_SCRIPTING)
+    AppendList(FO_BAKER_SOURCE
+        "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptBaker.h"
+        "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptBaker.cpp")
+endif()
+
 AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Essentials/ExtendedTypes.h"
     "${FO_ENGINE_ROOT}/Source/Essentials/TimeRelated.h"
@@ -731,6 +737,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_GeometryViewer.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Mapper.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_NativeScripting.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp")

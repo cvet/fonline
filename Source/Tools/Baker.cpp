@@ -22,6 +22,8 @@
 #include "MetadataRegistration.h"
 #include "ModelInfoBaker.h"
 #include "ModelMeshBaker.h"
+#include "NativeScriptBaker.h"
+#include "NativeScripting.h"
 #include "ParticleBaker.h"
 #include "ProtoBaker.h"
 #include "ProtoManager.h"
@@ -66,6 +68,40 @@ auto BaseBaker::CollectResourceDependencies(const FileCollection& files, string_
 {
     ignore_unused(files, path, providers);
     return {};
+}
+
+auto RunBakerCommand(string_view command) -> int32_t
+{
+    FO_TRACE_ZONE(Baking);
+
+    string pending_output {};
+
+    auto log_complete_lines {[&pending_output](string_view chunk) {
+        pending_output.append(chunk);
+        size_t line_end {pending_output.find('\n')};
+
+        while (line_end != string::npos) {
+            string line {strex(string_view {pending_output}.substr(0, line_end)).trim().str()};
+
+            if (!line.empty()) {
+                logging::write("{}", line);
+            }
+
+            pending_output.erase(0, line_end + 1);
+            line_end = pending_output.find('\n');
+        }
+    }};
+
+    // std::system would hand the command to a console of its own, which a windowed host such as a server baking
+    // on startup shows as a separate terminal; the hidden-window runner routes the tool output to the log instead
+#if FO_WINDOWS
+    int32_t exit_code {winapi::run_process_capturing_output(strex("cmd.exe /d /s /c \"{}\"", command).str(), log_complete_lines)};
+#else
+    int32_t exit_code {posix::run_process_capturing_output(string(command), log_complete_lines)};
+#endif
+
+    log_complete_lines("\n");
+    return exit_code;
 }
 
 auto BaseBaker::CheckOutput(string_view path, uint64_t write_time, optional<bool> required) const -> bool
@@ -136,6 +172,11 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
 #if FO_MANAGED_SCRIPTING
     if (vec_exists(request_bakers, ManagedScriptBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<ManagedScriptBaker>(ctx));
+    }
+#endif
+#if FO_NATIVE_SCRIPTING
+    if (vec_exists(request_bakers, NativeScriptBaker::NAME)) {
+        bakers.emplace_back(safe_alloc::make_unique<NativeScriptBaker>(ctx));
     }
 #endif
 
@@ -842,6 +883,12 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
     async_launch_mode async_mode {_settings->Baking.SingleThreadBaking ? launch_deferred_only : launch_async_and_deferred};
     int32_t bake_order {-10};
 
+#if FO_NATIVE_SCRIPTING
+    bool native_scripts_requested {std::ranges::any_of(pack_bake_contexts, [](const auto& context) { return std::ranges::any_of(context->Bakers, [](const auto& baker) { return baker->GetName() == NativeScriptBaker::NAME; }); })};
+    // Hosts the baker native script library for the rest of this bake session
+    unique_nptr<BakerServerEngine> native_script_engine {};
+#endif
+
     while (true) {
         vector<std::future<void>> res_bakings {};
         string first_bake_error {};
@@ -896,12 +943,25 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
             }
         }
 
+#if FO_NATIVE_SCRIPTING
+        if (native_scripts_requested && !native_script_engine && bake_order == NativeScriptBaker::ORDER) {
+            // Later orders run with the baker library that was just built; the baker has no game settings
+            native_script_engine = safe_alloc::make_unique<BakerServerEngine>(baking_output);
+            native_script_engine->MapScriptTypes(native_script_engine);
+            InitNativeScripting(native_script_engine, nullptr, baking_output, fs::make_writable_path(_settings->Common.UserWritablePath, _settings->Common.CachePath), "Baker", nullptr);
+        }
+#endif
+
         if (std::ranges::all_of(pack_bake_contexts, [](auto&& context) { return context->Done; })) {
             break;
         }
 
         bake_order++;
     }
+
+#if FO_NATIVE_SCRIPTING
+    FO_STRONG_ASSERT(!native_scripts_requested || native_script_engine, "Native script baker library context was not initialized during resource baking");
+#endif
 }
 
 void MasterBaker::BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_order)

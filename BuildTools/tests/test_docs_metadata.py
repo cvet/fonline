@@ -54,8 +54,8 @@ class DocumentationMetadataTests(unittest.TestCase):
         match = re.search(r"constexpr uint16_t METADATA_FILE_VERSION \{(\d+)\};", header)
         self.assertIsNotNone(match)
         self.assertEqual(docs_metadata.METADATA_FILE_VERSION, int(match.group(1)))
-        # Per-argument RemoteCall limits replaced the call-level Limits trailer
-        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 7)
+        # Version 7 gave RemoteCall arguments their own limits, version 8 added the NativeScript section of library roles
+        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 8)
 
     def test_paired_remote_calls_decode_to_deterministic_json_and_markdown(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

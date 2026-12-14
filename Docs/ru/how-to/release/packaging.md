@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"18660c0772962f037f02494b6a465b11a6d27fce951c2af62a2d945f28d44a75"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"a0072072b1959afe811da5894524f154dbd6b059fb3e75e49c99e9bf4d5ecac9"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -432,6 +432,20 @@ Client packages и staged payloads не несут символов: packager н
 снимает символы с ELF client binaries через `llvm-strip`, `strip` или инструмент
 из `FO_STRIP`. Server package хранит unstripped client binaries, их PDB и
 символы клиентских скриптов в `ClientSymbols/`, который никто не загружает.
+
+Пак ресурсов хранит только библиотеку нативных скриптов цели своего пакета,
+`<Platform>-<Arch>` в именовании binary entry, и упаковка падает, если у роли с
+запечёнными библиотеками нет библиотеки этой цели; пакеты Web, Android и iOS
+библиотек не берут, их клиент компонует библиотеку в себя. Bake собирает
+библиотеки своей цели, а `buildtools.py native-scripts-build` собирает другую цель из
+сгенерированного проекта того же bake и добавляет её в выпечку до упаковки
+([BuildTools](../../../../BuildTools/README.ru.md#нативные-библиотеки-скриптов-других-целей)). Общие клиентские паки
+server package библиотек не содержат: каждый клиент получает библиотеку своей
+цели в payload пака под `PlatformBinaries/<target>/`, а `-expect-client-runtime`
+падает, если у объявленной цели этого payload нет. С клиентской библиотеки
+снимаются символы, как с client binaries, а библиотека Windows называет свой PDB
+без пути машины сборки. `ClientSymbols/NativeScripts/` server package хранит
+unstripped клиентские библиотеки и PDB, которые отложил бейкер.
 Архивируйте этот каталог вместе с пакетом: отчёт игрока разрешается только
 символами той же сборки через
 [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).

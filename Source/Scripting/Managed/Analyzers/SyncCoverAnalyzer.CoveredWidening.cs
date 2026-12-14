@@ -1204,8 +1204,7 @@ public sealed partial class SyncCoverAnalyzer
                     continue;
                 }
 
-                IEnumerable < ExpressionSyntax
-                    ? > returned =
+                IEnumerable<ExpressionSyntax?> returned =
                           declared.ExpressionBody != null
                               ? new[] { declared.ExpressionBody.Expression }
                               : body.DescendantNodes(descend => descend is not AnonymousFunctionExpressionSyntax &&
