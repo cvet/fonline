@@ -22,9 +22,14 @@ NATIVE_SCRIPTS_DIRECTORY = 'NativeScripts'
 ROLE_DIRECTORY_PREFIX = 'NativeScripts-'
 CLIENT_SYMBOLS_DIRECTORY = 'ClientSymbols-server'
 RUNTIME_ROLES = ('Server', 'Client', 'Mapper')
+# A Baker library serves only a baker that takes staged libraries; no package carries it
+BAKER_ROLE = 'Baker'
 PROJECT_FILE_NAME = 'CMakeLists.txt'
 # What the baker generates for each role; the project names the modules themselves in the checkout of the sources
-ROLE_FILE_NAMES = ('NativeApi.cppm', 'NativeScriptEntry.cpp')
+INPUTS_FILE_NAME = 'NativeScriptInputs.txt'
+ROLE_FILE_NAMES = ('NativeApi.cppm', 'NativeScriptEntry.cpp', INPUTS_FILE_NAME)
+# A staged library carries the inputs key of its sources, by which a baker takes it instead of building
+INPUTS_SUFFIX = '.inputs'
 BUILD_OUTPUT_DIRECTORY = 'Output'
 LIBRARY_EXTENSIONS = ('.dll', '.so', '.dylib')
 USAGE_REASON = 'Required output of NativeScript'
@@ -36,6 +41,7 @@ _OUTPUT_NAME_RE = re.compile(r'OUTPUT_NAME "(.+)\.(\w+)\.\$\{FO_NATIVE_SCRIPT_TA
 class NativeScriptProject(NamedTuple):
 	pack: str
 	roles: tuple[str, ...]
+	has_baker: bool = False
 
 
 class NativeScriptLibraryFile(NamedTuple):
@@ -44,21 +50,23 @@ class NativeScriptLibraryFile(NamedTuple):
 
 
 def read_project(project_dir: Path) -> NativeScriptProject:
-	"""The pack and the runtime roles a generated native script project builds libraries for."""
+	"""The pack, the runtime roles and whether a generated native script project builds a Baker library."""
 	project_file = project_dir / PROJECT_FILE_NAME
 	if not project_file.is_file():
 		raise SystemExit(f'Native script project not found: {project_file}')
 
 	text = project_file.read_text(encoding='utf-8')
-	roles = tuple(role for role in RUNTIME_ROLES if role in _LIBRARY_TARGET_RE.findall(text))
+	targets = _LIBRARY_TARGET_RE.findall(text)
+	roles = tuple(role for role in RUNTIME_ROLES if role in targets)
+	has_baker = BAKER_ROLE in targets
 	packs = {match.group(1) for match in _OUTPUT_NAME_RE.finditer(text)}
 
 	if len(packs) > 1:
 		raise SystemExit(f'Native script project names more than one pack: {", ".join(sorted(packs))}')
-	if roles and not packs:
+	if (roles or has_baker) and not packs:
 		raise SystemExit(f'Native script project names no library pack: {project_file}')
 
-	return NativeScriptProject(next(iter(packs), ''), roles)
+	return NativeScriptProject(next(iter(packs), ''), roles, has_baker)
 
 
 def export_project(project_dir: Path, output_dir: Path) -> None:
@@ -82,7 +90,7 @@ def library_extension(target: str) -> str:
 	return '.so'
 
 
-def collect_built_libraries(build_output_dir: Path, project: NativeScriptProject, target: str) -> list[NativeScriptLibraryFile]:
+def collect_built_libraries(build_output_dir: Path, project_dir: Path, project: NativeScriptProject, target: str) -> list[NativeScriptLibraryFile]:
 	"""The resources a build of the project produced for this target, at the paths the bake would write them to."""
 	extension = library_extension(target)
 	files: list[NativeScriptLibraryFile] = []
@@ -93,7 +101,13 @@ def collect_built_libraries(build_output_dir: Path, project: NativeScriptProject
 		if not library.is_file():
 			raise SystemExit(f'Native script library was not produced: {library}')
 
-		files.append(NativeScriptLibraryFile(f'{NATIVE_SCRIPTS_DIRECTORY}/{ROLE_DIRECTORY_PREFIX}{role.lower()}/{file_name}', library))
+		inputs = project_dir / role / INPUTS_FILE_NAME
+		if not inputs.is_file():
+			raise SystemExit(f'Native script project has no inputs key of its {role} sources: {inputs}')
+
+		resource_path = f'{NATIVE_SCRIPTS_DIRECTORY}/{ROLE_DIRECTORY_PREFIX}{role.lower()}/{file_name}'
+		files.append(NativeScriptLibraryFile(resource_path, library))
+		files.append(NativeScriptLibraryFile(resource_path + INPUTS_SUFFIX, inputs))
 
 		# A Windows client library leaves for players without symbols, so its PDB goes to the server package
 		if role == 'Client' and extension == '.dll':
@@ -127,6 +141,20 @@ def is_library_resource(relative_path: str) -> bool:
 	return parts[1] in {ROLE_DIRECTORY_PREFIX + role.lower() for role in RUNTIME_ROLES} and path.suffix in LIBRARY_EXTENSIONS
 
 
+def is_inputs_key(relative_path: str) -> bool:
+	return relative_path.endswith(INPUTS_SUFFIX) and is_library_resource(relative_path.removesuffix(INPUTS_SUFFIX))
+
+
+def is_baker_staging(relative_path: str) -> bool:
+	"""A staged Baker library or its inputs key, which only a baker that takes staged libraries reads."""
+	parts = PurePosixPath(relative_path).parts
+	return len(parts) == 3 and parts[0] == NATIVE_SCRIPTS_DIRECTORY and parts[1] == ROLE_DIRECTORY_PREFIX + BAKER_ROLE.lower()
+
+
+def _serves_bakers_only(relative_path: str) -> bool:
+	return is_inputs_key(relative_path) or is_baker_staging(relative_path)
+
+
 def install_libraries(libraries_dir: Path, baking_dir: Path) -> list[str]:
 	"""Copy staged libraries into the baked output and list them in its resource usage manifest."""
 	manifest_path = baking_dir / resource_usage.USAGE_MANIFEST_NAME
@@ -136,7 +164,10 @@ def install_libraries(libraries_dir: Path, baking_dir: Path) -> list[str]:
 	manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
 	packs: dict[str, list[str]] = manifest['Packs']
 	reasons: dict[str, list[str]] | None = manifest.get('Reasons')
-	sources = sorted(path for path in libraries_dir.rglob('*') if path.is_file())
+
+	# The inputs keys and a Baker library serve bakers that take staged libraries; the baked output carries runtime
+	# libraries only
+	sources = sorted(path for path in libraries_dir.rglob('*') if path.is_file() and not _serves_bakers_only(path.relative_to(libraries_dir).as_posix().partition('/')[2]))
 
 	if not sources:
 		raise SystemExit(f'No native script libraries to install in {libraries_dir}')

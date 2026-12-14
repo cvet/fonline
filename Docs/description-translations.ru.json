@@ -10386,6 +10386,10 @@
           "source_sha256": "b67c7a961a06b13e6b2ff3847bd88949685ce8ccf5e07bf28514a4bb1c35aa81",
           "translation": "Время выполнения обратного вызова нативного скрипта или ожидания entity-lock в миллисекундах, после которого сообщается превышение; 0 отключает отчёт."
         },
+        "/symbols/@id=setting.common.NativeScript.PrebuiltDir/description": {
+          "source_sha256": "3f13eb2499174a6a4528374588390844779c74f0948fca66f4fdcbcb87d03ca3",
+          "translation": "Каталог библиотек, собранных в другом месте, в раскладке native-scripts-build, относительно главного конфига; роль, чья библиотека там несёт ключ входов этого bake, берёт её вместо сборки (пусто — собирать все роли)."
+        },
         "/symbols/@id=setting.common.NativeScript.SdkDir/description": {
           "source_sha256": "3f255ba714f8131d5c59fac8b9a35b0691fbbe4550f889e7cb528565f3be4e11",
           "translation": "Каталог SDK нативных скриптов, с которым компилируется сгенерированный проект, относительно главного конфига."
@@ -11607,6 +11611,10 @@
           "source_sha256": "e06b7f78265565589e5fbd884a84e352583262024da2a2636a5d55c3098c87ed",
           "translation": "Вывести пути сгенерированного управляемого проекта C# и его решения."
         },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.baker/description": {
+          "source_sha256": "00abfa5e45e878c005e16a1c482ef70243fa841892ad63d3188dca94cd5dc18d",
+          "translation": "Собрать и библиотеку Baker для бейкера, который берёт разложенные библиотеки; пакеты её не несут."
+        },
         "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.config/description": {
           "source_sha256": "b96ba994cbf4d32deb75c471840a7c037aaa8de283afa4581763e4986f18b496",
           "translation": "Конфигурация сборки CMake (по умолчанию: RelWithDebInfo)."
@@ -11622,6 +11630,10 @@
         "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.project/description": {
           "source_sha256": "811040d4132aeb85408b60b149e7914fa6afabf23c9c7876b8526c75da427b70",
           "translation": "Сгенерированный проект нативных скриптов из bake."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.sanitizer/description": {
+          "source_sha256": "616d324557045ac9e5228298943a6b65b05b812cea78ea71389a6b3239b9cc98",
+          "translation": "Инструментировать библиотеки для сервера, собранного с этим санитайзером (Windows: только address)."
         },
         "/commands/@id=cli.buildtools.command.native-scripts-build/summary": {
           "source_sha256": "a810a7c5e1156d34ba3badef0beaba81a3a3e8c6bf7fcfd46c2b09bdccfa621f",

@@ -1606,6 +1606,34 @@ TEST_CASE("NativeScriptLoading", "[native][scripting]")
     }
 }
 
+TEST_CASE("NativeScriptRoleInputs", "[native][scripting]")
+{
+    vector<pair<string, string>> modules {{"Server/Quests", "export module Quests;\n"}};
+    vector<pair<string, string>> sdk {{"NativeScriptAbi.h", "// abi\n"}};
+    string key {MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, sdk)};
+
+    SECTION("Equal sources give an equal key")
+    {
+        CHECK(key.size() == 128);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, sdk) == key);
+    }
+
+    SECTION("Any compiled text, the role and the pack change the key")
+    {
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", {{"Server/Quests", "export module Quests;\nexport void Extra() { }\n"}}, sdk) != key);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, {{"NativeScriptAbi.h", "// abi 2\n"}}) != key);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api2", "entry", modules, sdk) != key);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry2", modules, sdk) != key);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Client", "api", "entry", modules, sdk) != key);
+        CHECK(MakeNativeScriptRoleInputs("Game", "Server", "api", "entry", modules, sdk) != key);
+    }
+
+    SECTION("Text moved between parts changes the key")
+    {
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "apient", "ry", modules, sdk) != MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, sdk));
+    }
+}
+
 TEST_CASE("NativeScriptMetadata", "[native][scripting]")
 {
     // Bakes the metadata of the given module sources and returns the target output

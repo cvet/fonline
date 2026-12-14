@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"1e85e931ddb803ff2d653f85aa6c5a866ebbce9d90c7f37617727a0817191c47"} -->
+<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"b76b7ad52ac3eb6c45b6f862e2b658373064f2ae345687fa6bc7f4748b86db8f"} -->
 
 # Команды BuildTools
 
@@ -260,7 +260,7 @@ options:
 Стабильный ID: `cli.buildtools.command.native-scripts-build`
 
 ```text
-usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
@@ -269,11 +269,13 @@ usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a><code>cli.buildtools.command.native-scripts-build.argument.project</code> | <code>--project</code> | <code>option</code> | да | <code>1</code> | - | - | Сгенерированный проект нативных скриптов из bake. |
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a><code>cli.buildtools.command.native-scripts-build.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который ложится &lt;Pack&gt;/NativeScripts/ в раскладке выпечки. |
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a><code>cli.buildtools.command.native-scripts-build.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | <code>Debug</code>, <code>RelWithDebInfo</code>, <code>Release</code>, <code>MinSizeRel</code> | <code>RelWithDebInfo</code> | Конфигурация сборки CMake (по умолчанию: RelWithDebInfo). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a><code>cli.buildtools.command.native-scripts-build.argument.sanitizer</code> | <code>--sanitizer</code> | <code>option</code> | нет | <code>1</code> | <code>address</code>, <code>undefined</code> | - | Инструментировать библиотеки для сервера, собранного с этим санитайзером (Windows: только address). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a><code>cli.buildtools.command.native-scripts-build.argument.baker</code> | <code>--baker</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Собрать и библиотеку Baker для бейкера, который берёт разложенные библиотеки; пакеты её не несут. |
 
 ### Точный вывод `--help`
 
 ```text
-usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
 
 positional arguments:
   {linux,win32,win32-win7,win64,win64-win7}
@@ -285,6 +287,9 @@ options:
   --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out
   --config {Debug,RelWithDebInfo,Release,MinSizeRel}
                         CMake build configuration (default: RelWithDebInfo)
+  --sanitizer {address,undefined}
+                        instrument the libraries for a server built with this sanitizer (Windows: address only)
+  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none
 ```
 
 <a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>

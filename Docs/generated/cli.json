@@ -434,8 +434,8 @@
       "name": "native-scripts-build",
       "summary": "build the native script libraries of a package target from a generated project of the bake",
       "description": null,
-      "usage": "usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}",
-      "help_output": "usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}\n\npositional arguments:\n  {linux,win32,win32-win7,win64,win64-win7}\n                        engine platform key of the package target\n\noptions:\n  -h, --help            show this help message and exit\n  --project PROJECT     generated native script project of the bake\n  --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out\n  --config {Debug,RelWithDebInfo,Release,MinSizeRel}\n                        CMake build configuration (default: RelWithDebInfo)\n",
+      "usage": "usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}",
+      "help_output": "usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}\n\npositional arguments:\n  {linux,win32,win32-win7,win64,win64-win7}\n                        engine platform key of the package target\n\noptions:\n  -h, --help            show this help message and exit\n  --project PROJECT     generated native script project of the bake\n  --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out\n  --config {Debug,RelWithDebInfo,Release,MinSizeRel}\n                        CMake build configuration (default: RelWithDebInfo)\n  --sanitizer {address,undefined}\n                        instrument the libraries for a server built with this sanitizer (Windows: address only)\n  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none\n",
       "arguments": [
         {
           "id": "cli.buildtools.command.native-scripts-build.argument.platform",
@@ -509,6 +509,41 @@
           "default": "RelWithDebInfo",
           "type": null,
           "description": "CMake build configuration (default: RelWithDebInfo)"
+        },
+        {
+          "id": "cli.buildtools.command.native-scripts-build.argument.sanitizer",
+          "destination": "sanitizer",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--sanitizer"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": [
+            "address",
+            "undefined"
+          ],
+          "default": null,
+          "type": null,
+          "description": "instrument the libraries for a server built with this sanitizer (Windows: address only)"
+        },
+        {
+          "id": "cli.buildtools.command.native-scripts-build.argument.baker",
+          "destination": "baker",
+          "kind": "option",
+          "action": "store_true",
+          "option_strings": [
+            "--baker"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 0,
+          "choices": null,
+          "default": false,
+          "type": null,
+          "description": "also build the Baker library for a baker that takes staged libraries; packages carry none"
         }
       ]
     },
@@ -977,7 +1012,7 @@
   "summary": {
     "command_count": 18,
     "global_argument_count": 0,
-    "command_argument_count": 47
+    "command_argument_count": 49
   },
-  "contract_digest": "234c71a7b42a6962ec89eeece48b3c47e7e623a9c32685ec91c8445b8cfd7613"
+  "contract_digest": "9ec9b37d2a75220f197ee94b385f81743b82c95bd6e1b946cebd0fdaa053bcb1"
 }

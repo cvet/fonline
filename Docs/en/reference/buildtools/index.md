@@ -21,13 +21,13 @@ This reference is generated from the same `argparse.ArgumentParser` used by the 
 | Since | Not declared |
 | Support policy | No versioned CLI support line is declared; pin an engine revision in automation. |
 | Source parser | [BuildTools/buildtools.py](https://github.com/cvet/fonline/blob/master/BuildTools/buildtools.py) |
-| Contract digest | <code>234c71a7b42a6962ec89eeece48b3c47e7e623a9c32685ec91c8445b8cfd7613</code> |
+| Contract digest | <code>9ec9b37d2a75220f197ee94b385f81743b82c95bd6e1b946cebd0fdaa053bcb1</code> |
 
 ## Coverage
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
-| [Commands](commands.md) | 18 | Commands with 47 command-specific arguments. |
+| [Commands](commands.md) | 18 | Commands with 49 command-specific arguments. |
 | Global arguments | 0 | Arguments accepted before a command. |
 
 ## Top-level help

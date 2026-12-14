@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-index","locale":"ru","source_path":"Docs/en/reference/buildtools/index.md","source_sha256":"08a4af3bb5fb9c2e1780007c0a858af533a740978c402cae73517519f567d4c5"} -->
+<!-- docs-translation: {"document_id":"generated-cli-index","locale":"ru","source_path":"Docs/en/reference/buildtools/index.md","source_sha256":"2f239a1042e3fe83c9da9686dd5342166ef0b40474a45a7ab441607f8a31b515"} -->
 
 # Сгенерированный справочник CLI BuildTools
 
@@ -23,13 +23,13 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Версионируемая линия поддержки CLI не объявлена; закрепляйте ревизию движка в автоматизации. |
 | Исходный парсер | [BuildTools/buildtools.py](https://github.com/cvet/fonline/blob/master/BuildTools/buildtools.py) |
-| Дайджест контракта | <code>234c71a7b42a6962ec89eeece48b3c47e7e623a9c32685ec91c8445b8cfd7613</code> |
+| Дайджест контракта | <code>9ec9b37d2a75220f197ee94b385f81743b82c95bd6e1b946cebd0fdaa053bcb1</code> |
 
 ## Покрытие
 
 | Справочник | Записи | Назначение |
 | --- | --- | --- |
-| [Команды](commands.md) | 18 | Команды с 47 собственными аргументами. |
+| [Команды](commands.md) | 18 | Команды с 49 собственными аргументами. |
 | Глобальные аргументы | 0 | Аргументы, принимаемые перед командой. |
 
 ## Справка верхнего уровня

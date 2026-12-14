@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"1f2a2f3870f3bef7afaea252a4e4b8e74f8f80e65de38af5e7dd0446e541dd3c"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"1c5c077d2df0ac1575e29c492692dd694720a4265b803110a1d7af7117a08aa1"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -704,6 +704,18 @@ python Engine/BuildTools/buildtools.py native-scripts-install --libraries Native
 этой раскладки или из пака, которого bake не создавал, отвергается до первого
 копирования. Клиенты Web, Android и iOS линкуют клиентскую библиотеку статически
 и ни один из шагов им не нужен.
+
+`--sanitizer address` или `--sanitizer undefined` инструментирует библиотеки для
+сервера, собранного с этим санитайзером, в отдельном дереве сборки (Windows
+принимает только `address`), так что прогон под санитайзером покрывает код
+модулей, а не загружает неинструментированные библиотеки bake. Рядом с каждой
+разложенной библиотекой лежит `<library>.inputs`, ключ входов её роли из
+экспортированного проекта; `native-scripts-install` в выпечку его не переносит.
+Бейкер, у которого `NativeScript.PrebuiltDir` указывает на такой каталог, берёт
+библиотеку с ключом его собственных исходников вместо сборки, поэтому хост без
+тулчейна C++ печёт с библиотеками, собранными в другом месте из тех же исходников.
+`--baker` собирает для такого бейкера и библиотеку Baker; `native-scripts-install`
+её не переносит, потому что её не несёт ни один пакет.
 
 ## Packaging: изменение binary после сборки
 

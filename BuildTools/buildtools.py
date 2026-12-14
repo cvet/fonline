@@ -149,6 +149,8 @@ AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
 # Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
 NATIVE_SCRIPT_GENERATED_DIR_SETTING = 'NativeScript.GeneratedDir'
 NATIVE_SCRIPT_LIBRARY_PLATFORMS = ('linux', 'win32', 'win32-win7', 'win64', 'win64-win7')
+# The sanitizers the engine builds a server with on each host, so a library joins an instrumented process
+NATIVE_SCRIPT_LIBRARY_SANITIZERS = ('address', 'undefined')
 NATIVE_SCRIPT_LIBRARY_CONFIGS = ('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')
 
 MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_SCRIPTING=OFF')
@@ -4446,7 +4448,26 @@ def resolve_native_script_project_dir(env: Mapping[str, str]) -> Path:
 	return generated_dir.resolve()
 
 
-def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str]) -> None:
+def make_native_script_sanitizer_args(platform_name: str, sanitizer: str) -> list[str]:
+	# The flags extend the toolchain defaults rather than replace them, as the engine's San_* configurations do
+	if platform_name.startswith('win'):
+		if sanitizer != 'address':
+			raise SystemExit(f'MSVC builds no {sanitizer} sanitizer; Windows libraries take address only')
+		# MSVC AddressSanitizer rejects /RTC1 and warns on incremental linking, so those defaults give way
+		return [
+			'-DCMAKE_CXX_FLAGS_INIT=/fsanitize=address',
+			'-DCMAKE_CXX_FLAGS_DEBUG=/Ob0 /Od',
+			'-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/debug /INCREMENTAL:NO',
+			'-DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO=/debug /INCREMENTAL:NO',
+		]
+
+	flags = f'-fsanitize={sanitizer} -fno-omit-frame-pointer'
+	if sanitizer == 'address':
+		flags += ' -fsanitize-address-use-after-return=never'
+	return [f'-DCMAKE_CXX_FLAGS_INIT={flags}', f'-DCMAKE_SHARED_LINKER_FLAGS_INIT=-fsanitize={sanitizer}']
+
+
+def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str], sanitizer: str | None = None, baker: bool = False) -> None:
 	import native_script_libraries
 
 	if platform_name not in NATIVE_SCRIPT_LIBRARY_PLATFORMS:
@@ -4459,10 +4480,15 @@ def build_native_script_libraries(platform_name: str, project_dir: Path, output_
 	project = native_script_libraries.read_project(project_dir)
 	target = resolve_native_script_target(platform_name)
 
-	if not project.roles:
+	if not project.roles and not (baker and project.has_baker):
 		raise SystemExit(f'Native script project {project_dir} has no runtime role libraries')
 
-	build_dir = resolve_workspace_path(env, f'build-{platform_name}-native-scripts')
+	# A baker of the same sources takes a staged Baker library too, so it bakes without the C++ toolchain
+	if baker and project.has_baker:
+		project = project._replace(roles=(*project.roles, native_script_libraries.BAKER_ROLE))
+
+	# An instrumented build keeps its own tree, because initial flags apply only to a fresh cache
+	build_dir = resolve_workspace_path(env, f'build-{platform_name}-native-scripts' + (f'-san-{sanitizer}' if sanitizer else ''))
 	ensure_dir(build_dir)
 
 	# The modules and the SDK come from this checkout, which holds the sources of the bake that generated the project
@@ -4473,6 +4499,7 @@ def build_native_script_libraries(platform_name: str, project_dir: Path, output_
 		f'-DCMAKE_BUILD_TYPE={config}',
 		f'-DFO_NATIVE_SCRIPT_SOURCE_DIR={to_cmake_path(env["FO_PROJECT_ROOT"])}',
 		f'-DFO_NATIVE_SCRIPT_TARGET={target}',
+		*(make_native_script_sanitizer_args(platform_name, sanitizer) if sanitizer else []),
 	]
 
 	# C++ modules build with Visual Studio and Ninja generators only; Linux uses the compiler of the engine build
@@ -4495,7 +4522,7 @@ def build_native_script_libraries(platform_name: str, project_dir: Path, output_
 	run(configure_cmd, env=build_env)
 	run(['cmake', '--build', build_dir, '--config', config, '--parallel', '--target', *(f'NativeScripts_{role}' for role in project.roles)], env=build_env)
 
-	files = native_script_libraries.collect_built_libraries(build_dir / native_script_libraries.BUILD_OUTPUT_DIRECTORY, project, target)
+	files = native_script_libraries.collect_built_libraries(build_dir / native_script_libraries.BUILD_OUTPUT_DIRECTORY, project_dir, project, target)
 
 	# A Windows 7 package loads the library into a process that must start there, as the client binaries are checked
 	if platform_name.endswith('-win7'):
@@ -4669,6 +4696,8 @@ def create_parser() -> argparse.ArgumentParser:
 	native_scripts_build_parser.add_argument('--project', required=True, type=Path, help='generated native script project of the bake')
 	native_scripts_build_parser.add_argument('--output', required=True, type=Path, help='directory that receives <Pack>/NativeScripts/ as the bake lays it out')
 	native_scripts_build_parser.add_argument('--config', choices=NATIVE_SCRIPT_LIBRARY_CONFIGS, default='RelWithDebInfo', help='CMake build configuration (default: RelWithDebInfo)')
+	native_scripts_build_parser.add_argument('--sanitizer', choices=NATIVE_SCRIPT_LIBRARY_SANITIZERS, help='instrument the libraries for a server built with this sanitizer (Windows: address only)')
+	native_scripts_build_parser.add_argument('--baker', action='store_true', help='also build the Baker library for a baker that takes staged libraries; packages carry none')
 
 	native_scripts_export_parser = subparsers.add_parser('native-scripts-export', help='copy the generated sources of a native script project for a build on another host')
 	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)')
@@ -4775,7 +4804,7 @@ def main() -> None:
 		build_auxiliary(args.target, args.config, env)
 		return
 	if args.command == 'native-scripts-build':
-		build_native_script_libraries(args.platform, args.project.resolve(), args.output.resolve(), args.config, env)
+		build_native_script_libraries(args.platform, args.project.resolve(), args.output.resolve(), args.config, env, args.sanitizer, args.baker)
 		return
 	if args.command == 'native-scripts-export':
 		import native_script_libraries

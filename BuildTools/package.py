@@ -1708,6 +1708,8 @@ class Packager:
 			self.strip_client_binary(staged_path)
 			if PurePosixPath(library_name).suffix.lower() == '.dll':
 				assert patch_pe_pdb_path(staged_path, PurePosixPath(library_name).stem + '.pdb'), 'Native script client library RSDS not patched: ' + file_path
+				# The pack seals the bytes, so the signing hook of the package binaries signs the library first
+				self.sign_binary(staged_path)
 			staged_entries.append((arcname, staged_path))
 
 		return staged_entries
@@ -2612,12 +2614,10 @@ class Packager:
 		if self.args.platform != 'Windows':
 			return
 
-		hook = self.resolve_optional_config_relative_path(self.fomain.mainSection().getStr('Packaging.CodeSigningHook', ''))
+		hook = self.code_signing_hook()
 		if not hook:
 			log('Code signing: skipped (Packaging.CodeSigningHook not set)')
 			return
-
-		assert os.path.isfile(hook), 'Packaging.CodeSigningHook script not found: ' + hook
 
 		binaries = sorted({
 			str(path)
@@ -2633,6 +2633,24 @@ class Packager:
 			result = subprocess.call([hook, binary])
 			assert result == 0, 'Packaging.CodeSigningHook failed (exit ' + str(result) + ') for: ' + binary
 		log('Code signing: done')
+
+	def code_signing_hook(self) -> str | None:
+		hook = self.resolve_optional_config_relative_path(self.fomain.mainSection().getStr('Packaging.CodeSigningHook', ''))
+		if not hook:
+			return None
+
+		assert os.path.isfile(hook), 'Packaging.CodeSigningHook script not found: ' + hook
+		return hook
+
+	def sign_binary(self, binary: str) -> None:
+		# A Windows client library rides inside a resource pack, where the signing of the staged package tree cannot reach it
+		hook = self.code_signing_hook()
+		if not hook:
+			return
+
+		log('Code signing', binary, 'via', hook)
+		result = subprocess.call([hook, binary])
+		assert result == 0, 'Packaging.CodeSigningHook failed (exit ' + str(result) + ') for: ' + binary
 
 	def finalize_output(self) -> None:
 		if not self.pack_args.intersection({'Portable', 'AppImage'}):

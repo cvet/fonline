@@ -121,6 +121,31 @@ def test_a_client_package_ships_its_library_without_symbols(tmp_path: Path, monk
     assert (scripts_dir / 'NativeScripts' / 'NativeScripts-client' / 'Scripts.Client.Windows-win64.dll').read_bytes().endswith(b'with symbols')
 
 
+def test_a_windows_client_library_is_signed_before_the_pack_seals_it(tmp_path: Path, monkeypatch) -> None:
+    packager = make_packager(tmp_path)
+    scripts_dir = add_managed_runtime_pack(packager, tmp_path)
+    add_native_libraries(scripts_dir)
+    set_package(packager, 'Client', 'Windows', 'win64')
+    fake_pdb_patch(monkeypatch)
+    signed: list[str] = []
+
+    def sign(command) -> int:
+        signed.append(Path(command[1]).name)
+        Path(command[1]).write_bytes(b'MZ signed')
+        return 0
+
+    packager.code_signing_hook = lambda: 'sign-hook'
+    monkeypatch.setattr(package.subprocess, 'call', sign)
+    output_resources = Path(packager.target_output_path) / packager.resources_dir
+    output_resources.mkdir(parents=True)
+
+    packager.package_resource_pack('Scripts', packager.collect_resource_files('Scripts', 'Client'), packager.resources_dir)
+
+    entries = read_resource_pack(output_resources / 'Scripts.fores')
+    assert signed == ['Scripts.Client.Windows-win64.dll']
+    assert entries['NativeScripts/NativeScripts-client/Scripts.Client.Windows-win64.dll'] == b'MZ signed'
+
+
 def test_a_client_package_with_managed_runtime_strips_its_elf_library(tmp_path: Path, monkeypatch) -> None:
     packager = make_packager(tmp_path)
     scripts_dir = add_managed_runtime_pack(packager, tmp_path)

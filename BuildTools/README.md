@@ -542,6 +542,18 @@ file outside that layout or of a pack the bake did not produce before it copies
 anything. Web, Android and iOS clients link the client library statically and
 need neither step.
 
+`--sanitizer address` or `--sanitizer undefined` instruments the libraries for a
+server built with that sanitizer, in a build tree of their own (Windows takes
+`address` only), so a sanitizer run covers module code instead of loading the
+uninstrumented libraries of the bake. Each staged library has its `<library>.inputs`
+beside it, the inputs key of its role in the exported project, which
+`native-scripts-install` leaves out of the baked output. A baker whose
+`NativeScript.PrebuiltDir` names such a directory takes a library whose key
+matches its own sources instead of building it, so a host without the C++
+toolchain bakes with libraries built elsewhere from the same sources. `--baker`
+also builds the Baker library for such a baker; `native-scripts-install` leaves
+it out, as no package carries one.
+
 ## Packaging: post-build binary patching
 
 Use [Packaging and Release](../Docs/en/how-to/release/packaging.md) for the complete declaration, build/bake/package, platform, signing, provenance, acceptance, and recovery workflow. This section documents BuildTools implementation details.

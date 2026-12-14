@@ -176,6 +176,12 @@ Continue with the [canonical reference](../../en/reference/buildtools/commands.m
 <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a>
 - [`entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8)
 
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053)
+
 ### Exact `--help` output
 
 Continue with the [canonical reference](../../en/reference/buildtools/commands.md).

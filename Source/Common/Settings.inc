@@ -66,6 +66,7 @@ SETTING(vector<string>, NativeScript, ConfigureArgs); // Configure arguments of 
 SETTING(string, NativeScript, BuildConfig, "RelWithDebInfo"); // Build configuration of the native script libraries
 SETTING(string, NativeScript, GeneratedDir); // Directory for the generated native script project and its build tree (empty targets the build GeneratedSource/NativeScripts directory)
 SETTING(string, NativeScript, SdkDir, "Engine/Source/Scripting/Native/Sdk"); // Native script SDK directory the generated project compiles against, relative to the main config
+SETTING(string, NativeScript, PrebuiltDir); // Directory of libraries built elsewhere in the native-scripts-build layout, relative to the main config; a role whose library there has the inputs key of this bake takes it instead of building (empty builds every role)
 SETTING_GROUP_END(NativeScript);
 
 ///@ ExportSettings Common

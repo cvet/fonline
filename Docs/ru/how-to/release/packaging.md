@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"a0072072b1959afe811da5894524f154dbd6b059fb3e75e49c99e9bf4d5ecac9"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"ee7c2d7eeb080d00219ae77c9819cd937e16ac5a6023a40bda7f84d0981f7719"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -444,7 +444,8 @@ server package библиотек не содержат: каждый клиен
 цели в payload пака под `PlatformBinaries/<target>/`, а `-expect-client-runtime`
 падает, если у объявленной цели этого payload нет. С клиентской библиотеки
 снимаются символы, как с client binaries, а библиотека Windows называет свой PDB
-без пути машины сборки. `ClientSymbols/NativeScripts/` server package хранит
+без пути машины сборки и проходит `Packaging.CodeSigningHook` до того, как пак
+запечатает её байты. `ClientSymbols/NativeScripts/` server package хранит
 unstripped клиентские библиотеки и PDB, которые отложил бейкер.
 Архивируйте этот каталог вместе с пакетом: отчёт игрока разрешается только
 символами той же сборки через
@@ -538,7 +539,8 @@ Windows signing является optional и по умолчанию отклю�
 непосредственно используемый несекретный path в project config; packager не
 разрешает для него target directives. Затем он вызывает hook по одному
 разу для каждого staged `.exe` и `.dll` после binary patching и до создания
-archive/MSI. Ненулевой exit hook завершает packaging ошибкой. Hook владеет
+archive/MSI, включая каждую клиентскую нативную библиотеку скриптов Windows до
+записи её resource pack. Ненулевой exit hook завершает packaging ошибкой. Hook владеет
 signing provider, certificate, timestamp service, retry policy, credential
 environment и verification.
 

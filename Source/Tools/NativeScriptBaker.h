@@ -33,6 +33,10 @@ auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManif
 auto GenerateNativeScriptEntry(const NativeScriptManifest& manifest, const vector<NativeScriptModuleSource>& modules) -> string;
 auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir, string_view source_dir, string_view sdk_dir, const map<string, vector<NativeScriptModuleSource>>& role_modules) -> string;
 
+// Hex key of everything a role library is compiled from apart from the toolchain: the generated sources, the module
+// texts by module name and the SDK texts by file name, so libraries with equal keys are interchangeable
+auto MakeNativeScriptRoleInputs(string_view pack_name, string_view role, string_view api, string_view entry, const vector<pair<string, string>>& module_texts, const vector<pair<string, string>>& sdk_texts) -> string;
+
 // Module name from the `export module <name>;` declaration of a module interface unit
 auto ParseNativeScriptModuleName(string_view source) -> optional<string>;
 

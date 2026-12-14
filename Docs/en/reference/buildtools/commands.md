@@ -258,7 +258,7 @@ build the native script libraries of a package target from a generated project o
 Stable ID: `cli.buildtools.command.native-scripts-build`
 
 ```text
-usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
 ```
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
@@ -267,11 +267,13 @@ usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a><code>cli.buildtools.command.native-scripts-build.argument.project</code> | <code>--project</code> | <code>option</code> | yes | <code>1</code> | - | - | generated native script project of the bake |
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a><code>cli.buildtools.command.native-scripts-build.argument.output</code> | <code>--output</code> | <code>option</code> | yes | <code>1</code> | - | - | directory that receives &lt;Pack&gt;/NativeScripts/ as the bake lays it out |
 | <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a><code>cli.buildtools.command.native-scripts-build.argument.config</code> | <code>--config</code> | <code>option</code> | no | <code>1</code> | <code>Debug</code>, <code>RelWithDebInfo</code>, <code>Release</code>, <code>MinSizeRel</code> | <code>RelWithDebInfo</code> | CMake build configuration (default: RelWithDebInfo) |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a><code>cli.buildtools.command.native-scripts-build.argument.sanitizer</code> | <code>--sanitizer</code> | <code>option</code> | no | <code>1</code> | <code>address</code>, <code>undefined</code> | - | instrument the libraries for a server built with this sanitizer (Windows: address only) |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a><code>cli.buildtools.command.native-scripts-build.argument.baker</code> | <code>--baker</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | also build the Baker library for a baker that takes staged libraries; packages carry none |
 
 ### Exact `--help` output
 
 ```text
-usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] {linux,win32,win32-win7,win64,win64-win7}
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
 
 positional arguments:
   {linux,win32,win32-win7,win64,win64-win7}
@@ -283,6 +285,9 @@ options:
   --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out
   --config {Debug,RelWithDebInfo,Release,MinSizeRel}
                         CMake build configuration (default: RelWithDebInfo)
+  --sanitizer {address,undefined}
+                        instrument the libraries for a server built with this sanitizer (Windows: address only)
+  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none
 ```
 
 <a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
