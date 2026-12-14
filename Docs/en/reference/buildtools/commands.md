@@ -298,7 +298,7 @@ usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUT
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | no | <code>1</code> | - | - | generated native script project (default: the one of the toolset build) |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | no | <code>1</code> | - | - | generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build) |
 | <a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a><code>cli.buildtools.command.native-scripts-export.argument.output</code> | <code>--output</code> | <code>option</code> | yes | <code>1</code> | - | - | directory that receives the project sources |
 
 ### Exact `--help` output
@@ -308,7 +308,7 @@ usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUT
 
 options:
   -h, --help         show this help message and exit
-  --project PROJECT  generated native script project (default: the one of the toolset build)
+  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)
   --output OUTPUT    directory that receives the project sources
 ```
 

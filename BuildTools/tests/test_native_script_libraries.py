@@ -188,3 +188,26 @@ def test_a_statically_linked_platform_builds_no_library(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit, match='are not built for web'):
         buildtools.build_native_script_libraries('web', tmp_path, tmp_path, 'RelWithDebInfo', {})
+
+
+@pytest.mark.parametrize(('setting', 'expected'), [
+    ('', ('Workspace', 'build-win64-toolset' if sys.platform == 'win32' else 'build-linux-toolset', 'GeneratedSource', 'NativeScripts')),
+    ('Generated/Native', ('checkout', 'Generated', 'Native')),
+])
+def test_the_exported_project_defaults_to_the_one_the_baker_writes(tmp_path: Path, setting: str, expected: tuple[str, ...]) -> None:
+    import buildtools
+
+    (tmp_path / 'checkout').mkdir()
+    (tmp_path / 'checkout' / 'Game.fomain').write_text(f'Common.GameName = Game\nNativeScript.GeneratedDir = {setting}\n', encoding='utf-8')
+    env = {'FO_WORKSPACE': str(tmp_path / 'Workspace'), 'FO_PROJECT_ROOT': str(tmp_path / 'checkout')}
+
+    assert buildtools.resolve_native_script_project_dir(env) == tmp_path.joinpath(*expected).resolve()
+
+
+def test_an_appended_generated_dir_needs_an_explicit_project(tmp_path: Path) -> None:
+    import buildtools
+
+    (tmp_path / 'Game.fomain').write_text('Common.GameName = Game\nNativeScript.GeneratedDir += Native\n', encoding='utf-8')
+
+    with pytest.raises(SystemExit, match='pass --project'):
+        buildtools.resolve_native_script_project_dir({'FO_WORKSPACE': str(tmp_path), 'FO_PROJECT_ROOT': str(tmp_path)})

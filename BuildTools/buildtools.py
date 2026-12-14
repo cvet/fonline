@@ -147,6 +147,7 @@ BUILD_TARGETS: dict[str, FlagMap] = {
 
 AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
 # Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
+NATIVE_SCRIPT_GENERATED_DIR_SETTING = 'NativeScript.GeneratedDir'
 NATIVE_SCRIPT_LIBRARY_PLATFORMS = ('linux', 'win32', 'win32-win7', 'win64', 'win64-win7')
 NATIVE_SCRIPT_LIBRARY_CONFIGS = ('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')
 
@@ -4412,6 +4413,28 @@ def resolve_native_script_target(platform_name: str) -> str:
 	return f'Windows-{resolve_windows_binary_arch(platform_name)}'
 
 
+def resolve_native_script_project_dir(env: Mapping[str, str]) -> Path:
+	"""Where NativeScriptBaker writes the generated project for the project's main config."""
+	import foconfig
+
+	config_path = discover_fomain(Path(env['FO_PROJECT_ROOT']))
+	parser = foconfig.ConfigParser()
+	parser.loadFromFile(config_path)
+	value = parser.resolveSettings(None).get(NATIVE_SCRIPT_GENERATED_DIR_SETTING, '')
+
+	if NATIVE_SCRIPT_GENERATED_DIR_SETTING in appended_config_keys(config_path) or value.startswith('+') or '$' in value:
+		raise SystemExit(f'{NATIVE_SCRIPT_GENERATED_DIR_SETTING} uses += or a $ substitution, which native-scripts-export does not resolve; pass --project')
+
+	# A relative directory is rooted at the main config; an empty one is GeneratedSource of the toolset build that bakes
+	if not value:
+		return resolve_toolset_build_dir(env) / 'GeneratedSource' / 'NativeScripts'
+
+	generated_dir = Path(value)
+	if not generated_dir.is_absolute():
+		generated_dir = config_path.resolve().parent / generated_dir
+	return generated_dir.resolve()
+
+
 def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str]) -> None:
 	import native_script_libraries
 
@@ -4632,7 +4655,7 @@ def create_parser() -> argparse.ArgumentParser:
 	native_scripts_build_parser.add_argument('--config', choices=NATIVE_SCRIPT_LIBRARY_CONFIGS, default='RelWithDebInfo', help='CMake build configuration (default: RelWithDebInfo)')
 
 	native_scripts_export_parser = subparsers.add_parser('native-scripts-export', help='copy the generated sources of a native script project for a build on another host')
-	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: the one of the toolset build)')
+	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)')
 	native_scripts_export_parser.add_argument('--output', required=True, type=Path, help='directory that receives the project sources')
 
 	native_scripts_install_parser = subparsers.add_parser('native-scripts-install', help='add built native script libraries to a baked output and its resource usage manifest')
@@ -4741,8 +4764,7 @@ def main() -> None:
 	if args.command == 'native-scripts-export':
 		import native_script_libraries
 
-		# The toolset build bakes, so its generated project is the one of the bake
-		project_dir = args.project.resolve() if args.project else resolve_toolset_build_dir(env) / 'GeneratedSource' / 'NativeScripts'
+		project_dir = args.project.resolve() if args.project else resolve_native_script_project_dir(env)
 		native_script_libraries.export_project(project_dir, args.output.resolve())
 		return
 	if args.command == 'native-scripts-install':

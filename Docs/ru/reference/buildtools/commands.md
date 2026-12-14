@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"6b49bdeb512a0bf3d13cfa40c190d3fa820a4e80afc1b5e516bc4f5894c0f906"} -->
+<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"1e85e931ddb803ff2d653f85aa6c5a866ebbce9d90c7f37617727a0817191c47"} -->
 
 # Команды BuildTools
 
@@ -300,7 +300,7 @@ usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUT
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | нет | <code>1</code> | - | - | Сгенерированный проект нативных скриптов (по умолчанию: проект toolset-сборки). |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | нет | <code>1</code> | - | - | Сгенерированный проект нативных скриптов (по умолчанию: NativeScript.GeneratedDir главного конфига, иначе проект toolset-сборки). |
 | <a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a><code>cli.buildtools.command.native-scripts-export.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который копируются исходники проекта. |
 
 ### Точный вывод `--help`
@@ -310,7 +310,7 @@ usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUT
 
 options:
   -h, --help         show this help message and exit
-  --project PROJECT  generated native script project (default: the one of the toolset build)
+  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)
   --output OUTPUT    directory that receives the project sources
 ```
 

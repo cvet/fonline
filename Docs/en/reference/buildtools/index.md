@@ -21,7 +21,7 @@ This reference is generated from the same `argparse.ArgumentParser` used by the 
 | Since | Not declared |
 | Support policy | No versioned CLI support line is declared; pin an engine revision in automation. |
 | Source parser | [BuildTools/buildtools.py](https://github.com/cvet/fonline/blob/master/BuildTools/buildtools.py) |
-| Contract digest | <code>669b934c62035a0c6dd97359f4c09e05d4d6f6f8ed8ce5754415b55b3b7af48a</code> |
+| Contract digest | <code>234c71a7b42a6962ec89eeece48b3c47e7e623a9c32685ec91c8445b8cfd7613</code> |
 
 ## Coverage
 

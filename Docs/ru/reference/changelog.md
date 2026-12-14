@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bcbe866a1eb7d0faee9581af3fbbc8c980b58a185270af694b8a707af4c30d3d"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a029ce23f6cee7a17e66e14e6c9c4ef7e42e5e33a31dd9c032f05fa39fafedec"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -434,7 +434,7 @@ permalink: /Docs/ru/reference/changelog.html
 - `BaseEngine::RemoteCallHandlerMode` (`Strict`, `Fallback`, `OverrideFallback`) заменяет флаг `replace` у `SetRemoteCallHandler`; оба скриптовых backend регистрируют входящие remote-call handlers как fallback, поэтому нативная библиотека может занять такой вызов, а повторная authoritative claim завершается ошибкой. Remote call, объявленный в нативном модуле, получает handler из библиотеки принимающей роли: `NativeScriptBackend::Start` отклоняет Server- или Client-библиотеку, оставившую такой входящий вызов без handler, а Managed backend отклоняет для него метод `[ServerRemoteCall]` или `[ClientRemoteCall]`, который никогда бы не выполнился. `ResourceExtensions::IsNativeScriptModule()` определяет исходники нативных модулей для Metadata и Native bakers.
 - `RunBakerCommand` (`Baker.h`) запускает команду инструмента бейкера с выводом в лог; ею пользуются бейкеры Managed и Native.
 - `Test_NativeScripting.cpp` проверяет манифест, генератор, SDK против хоста в одном процессе, отказ несовместимым библиотекам и библиотеке, оставившей remote call своего модуля без handler. `buildtools.py validate` получает цели `native-scripting-server` и `native-scripting-client`, конфигурируемые с `FO_NATIVE_SCRIPTING=ON`.
-- BuildTools собирает нативные библиотеки скриптов цели пакета, отличной от хоста bake, из сгенерированного проекта этого bake: `buildtools.py native-scripts-export` копирует сгенерированные исходники без их дерева сборки (по умолчанию исходники toolset-сборки), `native-scripts-build <platform>` собирает библиотеки runtime-ролей для `linux`, `win64`, `win32`, `win64-win7` или `win32-win7` тулчейном этой платформы и проверяет импорты Windows 7 у библиотеки `-win7`, а `native-scripts-install` копирует их в выпечку и вносит в `Resources.usage.json`. Логика находится в `BuildTools/native_script_libraries.py`, её покрывает `tests/test_native_script_libraries.py`.
+- BuildTools собирает нативные библиотеки скриптов цели пакета, отличной от хоста bake, из сгенерированного проекта этого bake: `buildtools.py native-scripts-export` копирует сгенерированные исходники без их дерева сборки (по умолчанию проект, который пишет бейкер: `NativeScript.GeneratedDir`, иначе проект toolset-сборки), `native-scripts-build <platform>` собирает библиотеки runtime-ролей для `linux`, `win64`, `win32`, `win64-win7` или `win32-win7` тулчейном этой платформы и проверяет импорты Windows 7 у библиотеки `-win7`, а `native-scripts-install` копирует их в выпечку и вносит в `Resources.usage.json`. Логика находится в `BuildTools/native_script_libraries.py`, её покрывает `tests/test_native_script_libraries.py`.
 
 ### Изменено
 

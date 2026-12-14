@@ -518,7 +518,7 @@
       "summary": "copy the generated sources of a native script project for a build on another host",
       "description": null,
       "usage": "usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT",
-      "help_output": "usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT\n\noptions:\n  -h, --help         show this help message and exit\n  --project PROJECT  generated native script project (default: the one of the toolset build)\n  --output OUTPUT    directory that receives the project sources\n",
+      "help_output": "usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT\n\noptions:\n  -h, --help         show this help message and exit\n  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)\n  --output OUTPUT    directory that receives the project sources\n",
       "arguments": [
         {
           "id": "cli.buildtools.command.native-scripts-export.argument.project",
@@ -534,7 +534,7 @@
           "choices": null,
           "default": null,
           "type": "Path",
-          "description": "generated native script project (default: the one of the toolset build)"
+          "description": "generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)"
         },
         {
           "id": "cli.buildtools.command.native-scripts-export.argument.output",
@@ -979,5 +979,5 @@
     "global_argument_count": 0,
     "command_argument_count": 47
   },
-  "contract_digest": "669b934c62035a0c6dd97359f4c09e05d4d6f6f8ed8ce5754415b55b3b7af48a"
+  "contract_digest": "234c71a7b42a6962ec89eeece48b3c47e7e623a9c32685ec91c8445b8cfd7613"
 }

@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"c77a7c8abb7340a955ab62731a08d70639e73fab9a07780d50534b15b5e57529"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"1f2a2f3870f3bef7afaea252a4e4b8e74f8f80e65de38af5e7dd0446e541dd3c"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -691,7 +691,9 @@ python Engine/BuildTools/buildtools.py native-scripts-build linux --project Nati
 python Engine/BuildTools/buildtools.py native-scripts-install --libraries NativeScripts/Linux-x64 --baking Workspace/output/Baking
 ```
 
-`native-scripts-export` читает проект toolset-сборки, если `--project` не указывает другой.
+`native-scripts-export` читает проект, который пишет бейкер: `NativeScript.GeneratedDir` главного
+конфига, а при пустом значении `GeneratedSource/NativeScripts` toolset-сборки, если `--project` не
+указывает другой.
 `native-scripts-build` принимает `linux`, `win64`, `win32`, `win64-win7` или `win32-win7`,
 собирает библиотеки runtime-ролей, которые определяет проект, тулчейном этой
 платформы (Ninja и Clang 20 на Linux, генератор Visual Studio с платформой и

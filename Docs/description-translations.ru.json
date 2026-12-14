@@ -11632,8 +11632,8 @@
           "translation": "Каталог, в который копируются исходники проекта."
         },
         "/commands/@id=cli.buildtools.command.native-scripts-export/arguments/@id=cli.buildtools.command.native-scripts-export.argument.project/description": {
-          "source_sha256": "3857b5f4f065b946c6e7704ee2bd1b46a4dc8b5c2e36a42077c66bb3f99af4ea",
-          "translation": "Сгенерированный проект нативных скриптов (по умолчанию: проект toolset-сборки)."
+          "source_sha256": "3d562e23f9a4b30acf650214c01e3772a5f1d121ec3977dbff5d0f6c10e7f1a3",
+          "translation": "Сгенерированный проект нативных скриптов (по умолчанию: NativeScript.GeneratedDir главного конфига, иначе проект toolset-сборки)."
         },
         "/commands/@id=cli.buildtools.command.native-scripts-export/summary": {
           "source_sha256": "3cc9c7b762a05543c768ad6399d2ca46dbb8ff6d014a9fce409c6cad4f316e7d",

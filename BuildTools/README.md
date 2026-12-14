@@ -528,8 +528,9 @@ python Engine/BuildTools/buildtools.py native-scripts-build linux --project Nati
 python Engine/BuildTools/buildtools.py native-scripts-install --libraries NativeScripts/Linux-x64 --baking Workspace/output/Baking
 ```
 
-`native-scripts-export` reads the project of the toolset build unless `--project` names
-another one. `native-scripts-build` takes `linux`, `win64`, `win32`, `win64-win7` or
+`native-scripts-export` reads the project the baker writes: `NativeScript.GeneratedDir` of
+the main config, or the toolset build's `GeneratedSource/NativeScripts` when it is empty, unless
+`--project` names another one. `native-scripts-build` takes `linux`, `win64`, `win32`, `win64-win7` or
 `win32-win7`, builds the runtime role libraries the project defines with the
 toolchain of that platform (Ninja and Clang 20 on Linux, the Visual Studio
 generator with the platform and toolset of `build` on Windows), checks the
