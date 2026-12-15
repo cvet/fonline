@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The agent interface sources of `2026.1.218-dev` follow the repository formatting, so the formatting check passes.
+- JSON values built from another JSON value are declared with empty braces and assigned. A braced initialiser made a one-element array on Clang 20 and later, so `app.info` and the agent tool tests failed there. The managed build-tool probes stub `AgentTools`, and the viewer settings test guard also clears `ListWidth`.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.219-dev - 2026-12-15
+
+### Fixed
+
 - `AgentHost::RegisterTool` registers a tool without an input schema on every compiler. The default schema is an empty object that receives its `type` key; the previous brace initialisation produced an array on libstdc++ and rejected `app.info`.
 - The retired Russian route page `Examples/AiControlSample/README.ru.md` is removed, because its rendered language could not match the route locale and failed the rendered documentation check.
 

@@ -83,9 +83,11 @@ internal static class AgentToolScenarios
         JsonElement b = schema.GetProperty("properties").GetProperty("b");
 
         Expect(root.GetProperty("scope").GetString() == "control", "scope is lowercase");
-        Expect(root.GetProperty("title").GetString() == "Add" && root.GetProperty("idempotent").GetBoolean(), "flags are copied");
+        Expect(root.GetProperty("title").GetString() == "Add" && root.GetProperty("idempotent").GetBoolean(),
+               "flags are copied");
         Expect(schema.GetProperty("additionalProperties").GetBoolean() == false, "extra arguments are rejected");
-        Expect(schema.GetProperty("required").GetArrayLength() == 1 && schema.GetProperty("required")[0].GetString() == "a",
+        Expect(schema.GetProperty("required").GetArrayLength() == 1 &&
+                   schema.GetProperty("required") [0].GetString() == "a",
                "only parameters without defaults are required");
         Expect(schema.GetProperty("properties").GetProperty("a").GetProperty("minimum").GetDouble() == int.MinValue,
                "integer range follows the type");
@@ -96,17 +98,25 @@ internal static class AgentToolScenarios
         JsonElement properties = report.RootElement.GetProperty("inputSchema").GetProperty("properties");
 
         Expect(!properties.TryGetProperty("call", out _), "the call parameter is not an argument");
-        Expect(properties.GetProperty("mode").GetProperty("enum").GetArrayLength() == 2, "enum names become the allowed values");
+        Expect(properties.GetProperty("mode").GetProperty("enum").GetArrayLength() == 2,
+               "enum names become the allowed values");
 
         using JsonDocument wait = JsonDocument.Parse(Find("probe.wait").DescriptorJson);
-        Expect(wait.RootElement.GetProperty("inputSchema").GetProperty("properties").GetProperty("count").GetProperty("maximum").GetDouble() ==
-                   9007199254740991.0,
+        Expect(wait.RootElement.GetProperty("inputSchema")
+                       .GetProperty("properties")
+                       .GetProperty("count")
+                       .GetProperty("maximum")
+                       .GetDouble() == 9007199254740991.0,
                "64-bit ranges stop at the exact JSON integer limit");
     }
 
     internal static void InvalidDeclarationsAreRejected()
     {
-        foreach (string method in new[] { "TwoCallParameters", "TakesArray", "TakesRef", "WideBound", "ReturnsValueTask" }) {
+        foreach (string method in new[] { "TwoCallParameters",
+                                          "TakesArray",
+                                          "TakesRef",
+                                          "WideBound",
+                                          "ReturnsValueTask" }) {
             MethodInfo info = typeof(AgentToolProbe).GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic) ??
                               throw new InvalidOperationException("Probe method missing: " + method);
             bool rejected = false;
@@ -134,7 +144,8 @@ internal static class AgentToolScenarios
         Game.AgentAvailable = true;
         AgentTools.RegisterDeclaredTools(tools);
         Game.AgentAvailable = false;
-        Expect(Game.RegisteredAgentTools.Count == 5 && Game.RegisteredAgentTools.ContainsKey("probe.wait"), "every declared tool registers");
+        Expect(Game.RegisteredAgentTools.Count == 5 && Game.RegisteredAgentTools.ContainsKey("probe.wait"),
+               "every declared tool registers");
     }
 
     internal static void CallsCompleteTheirOperations()
@@ -145,9 +156,11 @@ internal static class AgentToolScenarios
         Find("probe.add").Run(1, "{\"a\":40}");
         Expect(Game.CompletedAgentOperations[1] == "42", "default argument applies");
 
-        Game.AgentCallInfo = "{\"operationId\":2,\"tool\":\"probe.report\",\"arguments\":{},\"actor\":null,\"reason\":\"check\",\"token\":\"dev\",\"dryRun\":false}";
+        Game.AgentCallInfo =
+            "{\"operationId\":2,\"tool\":\"probe.report\",\"arguments\":{},\"actor\":null,\"reason\":\"check\",\"token\":\"dev\",\"dryRun\":false}";
         Find("probe.report").Run(2, "{\"mode\":\"Thorough\",\"verbose\":true}");
-        using (JsonDocument report = JsonDocument.Parse(Game.CompletedAgentOperations[2])) {
+        using (JsonDocument report = JsonDocument.Parse(Game.CompletedAgentOperations[2]))
+        {
             Expect(report.RootElement.GetProperty("total").GetInt32() == 1 &&
                        report.RootElement.GetProperty("mode").GetString() == "Thorough/check/True",
                    "object results serialize in camelCase with the call context");
@@ -165,7 +178,8 @@ internal static class AgentToolScenarios
             rethrown = true;
         }
 
-        Expect(rethrown && Game.FailedAgentOperations[4] == "Defect", "a defect fails the operation and still propagates");
+        Expect(rethrown && Game.FailedAgentOperations[4] == "Defect",
+               "a defect fails the operation and still propagates");
     }
 
     internal static void TaskResultsCompleteLater()

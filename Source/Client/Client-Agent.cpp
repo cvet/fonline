@@ -246,7 +246,8 @@ static auto BuildWindowJson(ptr<const IAppWindow> window) -> nlohmann::json
 
 static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, nptr<const RenderTexture> source) -> AgentToolResult
 {
-    nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+    nlohmann::json args {};
+    args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
     int32_t max_side {args.value("maxSide", AGENT_DEFAULT_CAPTURE_SIDE)};
     string path {args.value("path", string {})};
 
@@ -289,7 +290,8 @@ static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, n
 
 static auto SetWindowJson(ptr<IAppWindow> window, const AgentCall& call) -> AgentToolResult
 {
-    nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+    nlohmann::json args {};
+    args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
     bool has_width {args.contains("width")};
     bool has_height {args.contains("height")};
     bool has_x {args.contains("x")};
@@ -324,7 +326,8 @@ static auto SetWindowJson(ptr<IAppWindow> window, const AgentCall& call) -> Agen
 
 static auto ParseInputEvents(ptr<ClientEngine> client, const AgentCall& call, vector<InputEvent>& events) -> string
 {
-    nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson)};
+    nlohmann::json args {};
+    args = nlohmann::json::parse(call.ArgumentsJson);
     const nlohmann::json& items {args["events"]};
 
     if (items.size() > AGENT_MAX_INPUT_EVENTS) {

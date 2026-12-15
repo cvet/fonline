@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0392229d51dc85d3ed5352bf6262490ea14a3047176b3c8514538ed5b84857f7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a1e61eedf13bcdebb4363e7474e258e203bb0b6460bbb46af7696fae74743255"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-15
+
+### Исправлено
+
+- Исходники интерфейса агентов из `2026.1.218-dev` приведены к форматированию репозитория, и проверка форматирования проходит.
+- Значения JSON, созданные из другого значения JSON, объявляются пустыми скобками и присваиваются. Фигурные скобки давали массив из одного элемента на Clang 20 и новее, из-за чего `app.info` и тесты инструментов агента падали. Управляемые пробы build-tools подменяют `AgentTools`, а охранник настроек тестов viewer очищает и `ListWidth`.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.219-dev - 2026-12-15
 
 ### Исправлено
 

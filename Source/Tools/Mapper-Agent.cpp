@@ -43,7 +43,8 @@ void MapperEngine::RegisterAgentTools()
     maps_desc.Idempotent = true;
 
     host->RegisterTool(std::move(maps_desc), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         return MakeSuccess(BuildMapperStateJson(this, args.value("includeFiles", false)));
     });
 
@@ -56,7 +57,8 @@ void MapperEngine::RegisterAgentTools()
     open_desc.Idempotent = true;
 
     host->RegisterTool(std::move(open_desc), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         string name {args["name"].get<string>()};
         nptr<MapView> map {};
 
@@ -81,7 +83,8 @@ void MapperEngine::RegisterAgentTools()
     });
 
     host->RegisterTool(MakeToolDesc("mapper.select", "Select entities", "Sets, extends, reduces or clears the selection of the shown map by entity ids", AGENT_SELECT_SCHEMA, AgentScope::Control), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         string mode {args["mode"].get<string>()};
         auto map {GetCurMap()};
 
@@ -116,7 +119,8 @@ void MapperEngine::RegisterAgentTools()
     });
 
     host->RegisterTool(MakeToolDesc("mapper.place", "Place entity", "Creates an item, critter or tile (layer 0-4, roof) from a prototype on a hex of the shown map and returns its id", AGENT_PLACE_SCHEMA, AgentScope::Control), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         string kind {args["kind"].get<string>()};
         string proto_name {args["proto"].get<string>()};
         int32_t x {args["x"].get<int32_t>()};
@@ -167,7 +171,8 @@ void MapperEngine::RegisterAgentTools()
     delete_desc.Destructive = true;
 
     host->RegisterTool(std::move(delete_desc), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         auto map {GetCurMap()};
 
         if (!map) {
@@ -205,7 +210,8 @@ void MapperEngine::RegisterAgentTools()
     }
 
     host->RegisterTool(MakeToolDesc("mapper.save", "Save map", "Writes the shown map to its map file under the maps root, or under name as a new map", AGENT_SAVE_SCHEMA, AgentScope::Develop), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseArguments(call)};
+        nlohmann::json args {};
+        args = ParseArguments(call);
         string name {args.value("name", string {})};
         auto map {GetCurMap()};
 
@@ -226,7 +232,8 @@ void MapperEngine::RegisterAgentTools()
 static auto BuildMapperStateJson(ptr<MapperEngine> mapper, bool include_files) -> nlohmann::json
 {
     auto cur_map {mapper->GetCurMap()};
-    nlohmann::json maps {nlohmann::json::array()};
+    nlohmann::json maps {};
+    maps = nlohmann::json::array();
 
     for (refcount_ptr<MapView>& loaded_map : mapper->LoadedMaps) {
         msize size {loaded_map->GetSize()};
@@ -240,7 +247,8 @@ static auto BuildMapperStateJson(ptr<MapperEngine> mapper, bool include_files) -
         maps.emplace_back(std::move(map_json));
     }
 
-    nlohmann::json selection {nlohmann::json::array()};
+    nlohmann::json selection {};
+    selection = nlohmann::json::array();
 
     for (const refcount_ptr<ClientEntity>& entity : mapper->SelectedEntities) {
         if (selection.size() >= AGENT_MAX_LISTED_SELECTION) {
@@ -257,7 +265,8 @@ static auto BuildMapperStateJson(ptr<MapperEngine> mapper, bool include_files) -
     result["selectionCount"] = mapper->SelectedEntities.size();
 
     if (include_files) {
-        nlohmann::json files {nlohmann::json::array()};
+        nlohmann::json files {};
+        files = nlohmann::json::array();
 
         for (const auto& map_file_header : mapper->MapsFileSys.FilterFiles("", "", true)) {
             if (!mapper->IsProtoFileExtension(map_file_header.GetPath())) {
