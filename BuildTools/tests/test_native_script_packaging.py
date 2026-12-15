@@ -295,6 +295,90 @@ def test_an_expected_client_needs_its_native_script_payload(tmp_path: Path) -> N
         packager.package_all_client_runtime_update_payloads()
 
 
+def add_linked_binary(tmp_path: Path, entry_name: str, binary_name: str, role: str) -> Path:
+    # The build records the role a binary links beside it, as it records the build hash
+    binary_dir = tmp_path / 'Binaries' / entry_name
+    binary_dir.mkdir(parents=True, exist_ok=True)
+    (binary_dir / f'{binary_name}.build-hash').write_text('build')
+    (binary_dir / f'{binary_name}.native-scripts').write_text(role + '\n')
+    return binary_dir
+
+
+@pytest.mark.parametrize(('target', 'platform', 'arch', 'linked_role', 'expected'), [
+    ('Client', 'Windows', 'win64', 'Client', set()),
+    ('Client', 'Linux', 'x64', 'Client', set()),
+    ('Server', 'Linux', 'x64', 'Server', set()),
+    ('Server', 'Linux', 'x64', 'Client', {'NativeScripts/NativeScripts-server/Scripts.Server.Linux-x64.so'}),
+])
+def test_a_package_leaves_out_the_library_its_binary_links(
+    tmp_path: Path, target: str, platform: str, arch: str, linked_role: str, expected: set[str],
+) -> None:
+    packager = make_packager(tmp_path)
+    scripts_dir = add_managed_runtime_pack(packager, tmp_path, target=target)
+    add_native_libraries(scripts_dir)
+    set_package(packager, target, platform, arch)
+    add_linked_binary(tmp_path, f'{target}-{platform}-{arch}', f'LF_{target}', linked_role)
+
+    files = packager.collect_resource_files('Scripts', target)
+
+    assert native_entries(Path(file_path).relative_to(scripts_dir).as_posix() for file_path in files) == expected
+
+
+def test_a_linked_role_needs_no_baked_library_of_its_target(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    scripts_dir = add_managed_runtime_pack(packager, tmp_path)
+    add_native_libraries(scripts_dir, {'Windows-win64': ''})
+    set_package(packager, 'Client', 'Linux', 'x64')
+    add_linked_binary(tmp_path, 'Client-Linux-x64', 'LF_Client', 'Client')
+
+    files = packager.collect_resource_files('Scripts', 'Client')
+
+    assert native_entries(Path(file_path).relative_to(scripts_dir).as_posix() for file_path in files) == set()
+
+
+def test_an_unknown_linked_role_fails(tmp_path: Path) -> None:
+    binary_dir = add_linked_binary(tmp_path, 'Client-Linux-x64', 'LF_Client', 'Baker')
+
+    with pytest.raises(AssertionError, match='Unknown linked native script role'):
+        package.read_native_script_linked_role(binary_dir, 'LF_Client')
+
+    assert package.read_native_script_linked_role(binary_dir, 'LF_ClientLib') is None
+
+
+def test_a_client_runtime_that_links_its_library_gets_no_library_payload(tmp_path: Path, monkeypatch) -> None:
+    packager = make_packager(tmp_path)
+    fake_strip(monkeypatch)
+    fake_pdb_patch(monkeypatch)
+    make_native_only_pack(packager, tmp_path)
+    packager.args.expect_client_runtime = ['Windows:win64:', 'Linux:x64:']
+    windows_dir = add_linked_binary(tmp_path, 'Client-Windows-win64', 'LF_ClientLib', 'Client')
+    (windows_dir / 'LF_ClientLib.dll').write_bytes(b'MZ runtime')
+    linux_dir = tmp_path / 'Binaries' / 'Client-Linux-x64'
+    linux_dir.mkdir(parents=True)
+    (linux_dir / 'LF_ClientLib.build-hash').write_text('build')
+    (linux_dir / 'LF_ClientLib.so').write_bytes(package.ELF_MAGIC + b' runtime')
+
+    packager.package_all_client_runtime_update_payloads()
+
+    platform_root = Path(packager.target_output_path) / 'PlatformBinaries'
+    assert (platform_root / 'Windows-win64' / 'Game.dll').is_file()
+    assert not (platform_root / 'Windows-win64' / 'Scripts.fores').exists()
+    assert native_entries(read_resource_pack(platform_root / 'Linux-x64' / 'Scripts.fores')) == {
+        'NativeScripts/NativeScripts-client/Scripts.Client.Linux-x64.so'}
+
+
+def test_client_variants_of_one_target_agree_on_linking_the_library(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path)
+    make_native_only_pack(packager, tmp_path)
+    add_linked_binary(tmp_path, 'Client-Windows-win64', 'LF_Client', 'Client')
+    steam_dir = tmp_path / 'Binaries' / 'Client-Windows-win64-Steam'
+    steam_dir.mkdir(parents=True)
+    (steam_dir / 'LF_Client.build-hash').write_text('build')
+
+    with pytest.raises(AssertionError, match='disagree on linking the native script library: Windows-win64'):
+        packager.package_all_client_runtime_update_payloads()
+
+
 @pytest.mark.parametrize(('relative_path', 'target'), [
     ('NativeScripts/NativeScripts-client/Scripts.Client.Windows-win64.dll', 'Windows-win64'),
     ('NativeScripts/NativeScripts-server/Game.Pack.Server.Linux-arm64.so', 'Linux-arm64'),

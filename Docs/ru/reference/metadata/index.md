@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"84d41949cc494e8d2666bb31c0e49d110f1ecc408245b0cbf1d859c0d3dff892"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"0099dffdb9c0559f9e7bb566ce49b9d7c175f364233fa3d08cb03be344580de0"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -936,7 +936,7 @@ EntityHolder фильтруется по стороне до поиска тип
 
 Один `FO_COMPATIBILITY_VERSION` не может обеспечить этот invariant. Codegen видит metadata sources движка и C++-код встраивающего проекта, а project declarations `///@ Property` регистрируются runtime из baked script metadata. Поэтому binary compatibility version описывает executables, а layout properties принадлежит ресурсам.
 
-`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию. С backend Native в неё входит и текст native script modules из папок `Common` и `Client`, без учёта концов строк: статический client несёт этот код скомпилированным, поэтому client из другой bake должен увидеть другую версию. Modules Server и Mapper в неё не входят.
+`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию. С backend Native в неё входит и текст native script modules из папок `Common` и `Client`, без учёта концов строк: client, слинковавший свою library, несёт этот код скомпилированным, поэтому client из другой bake должен увидеть другую версию. Modules Server и Mapper в неё не входят, поэтому server или mapper, слинковавший свою library, собирается из сгенерированного проекта той же bake.
 
 Каждый файл `Metadata.fometa-*` начинается с fixed header перед section table:
 

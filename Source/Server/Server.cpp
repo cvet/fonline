@@ -351,7 +351,7 @@ auto ServerEngine::InitScriptSystemJob() -> std::optional<timespan>
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
 #endif
 #if FO_NATIVE_SCRIPTING
-    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Server", nullptr);
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Server", GetLinkedNativeScriptLibrary("Server"));
 #endif
 
     return std::nullopt;

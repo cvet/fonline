@@ -131,17 +131,13 @@ if(FO_BUILD_CLIENT_LIB)
         LINK_LIBS CommonLib ${FO_CLIENT_SYSTEM_LIBS} ${FO_CLIENT_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_NATIVE_SCRIPTING}>:NativeScripting>)
 endif()
 
-# The static client library joins ClientLib, so every executable hosting a client resolves its entry point. The engine
-# compile options apply to the generated project as well, which a library loaded at runtime builds without
+# Static role libraries join the applications of their role (see SetupApplicationTarget), never a core library that
+# several applications share. The engine compile options apply to the generated project as well, which a library
+# loaded at runtime builds without
 if(FO_NATIVE_SCRIPTS_STATIC_PROJECT)
     SetValue(FO_NATIVE_SCRIPT_STATIC ON)
     get_filename_component(FO_NATIVE_SCRIPT_SDK_DIR "${FO_NATIVE_SCRIPTING_DIR}/Sdk" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     add_subdirectory("${FO_NATIVE_SCRIPTS_STATIC_PROJECT}" "${CMAKE_CURRENT_BINARY_DIR}/NativeScripts" EXCLUDE_FROM_ALL)
-
-    # Without Common or Client modules the project has no client library, and the client runs no native scripts
-    if(TARGET NativeScripts_Client)
-        TargetLinkLibraries(ClientLib NativeScripts_Client)
-    endif()
 endif()
 
 if(FO_BUILD_SERVER_LIB)

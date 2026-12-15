@@ -342,7 +342,9 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
         out += strex("        target_compile_options({} PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/Zi>\")\n", target).str();
         out += strex("        target_link_options({} PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/DEBUG;/OPT:REF;/OPT:ICF>\")\n", target).str();
         out += "    elseif(NOT APPLE)\n";
-        out += strex("        target_link_options({} PRIVATE -Wl,--build-id)\n", target).str();
+        out += "        # Module initializers keep default visibility, and an executable that links a role exports its own, so the\n";
+        out += "        # library binds its references to its own definitions\n";
+        out += strex("        target_link_options({} PRIVATE -Wl,--build-id -Wl,-Bsymbolic)\n", target).str();
         out += "    endif()\n";
         out += "endif()\n\n";
 

@@ -827,7 +827,7 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         // Every configuration leaves the symbols that resolve the frames of a library shipped without them
         CHECK(project.find("target_compile_options(NativeScripts_Client PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/Zi>\")") != string::npos);
         CHECK(project.find("target_link_options(NativeScripts_Client PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/DEBUG;/OPT:REF;/OPT:ICF>\")") != string::npos);
-        CHECK(project.find("target_link_options(NativeScripts_Server PRIVATE -Wl,--build-id)") != string::npos);
+        CHECK(project.find("target_link_options(NativeScripts_Server PRIVATE -Wl,--build-id -Wl,-Bsymbolic)") != string::npos);
     }
 
     SECTION("Module names come from the module declaration")

@@ -38,6 +38,18 @@ def test_web_configures_ninja_multi_config(tmp_path: Path, monkeypatch: pytest.M
     assert command[:4] == ["cmake", "-G", "Ninja Multi-Config", "-DCMAKE_MAKE_PROGRAM=/opt/ninja/ninja"]
 
 
+@pytest.mark.parametrize(("static_roles", "generator"), [("", "Unix Makefiles"), ("Server", "Ninja Multi-Config")])
+def test_linux_configures_ninja_only_for_linked_native_script_roles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, static_roles: str, generator: str,
+) -> None:
+    monkeypatch.setattr(_buildtools, "discover_ninja", lambda: "/opt/ninja/ninja")
+    env = {"FO_NATIVE_SCRIPTING_STATIC_ROLES": static_roles}
+
+    command = _buildtools.make_platform_configure_cmd("linux", str(tmp_path / "source"), [], env)
+
+    assert command[:3] == ["cmake", "-G", generator]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows resolves the Ninja of Visual Studio")
 def test_posix_ninja_discovery_accepts_the_debian_name(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_buildtools.shutil, "which", lambda name: "/usr/bin/ninja-build" if name == "ninja-build" else None)
@@ -49,5 +61,5 @@ def test_posix_ninja_discovery_accepts_the_debian_name(monkeypatch: pytest.Monke
 def test_posix_ninja_discovery_names_the_host_packages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_buildtools.shutil, "which", lambda name: None)
 
-    with pytest.raises(SystemExit, match="web-packages and android-packages"):
+    with pytest.raises(SystemExit, match="common-packages host feature"):
         _buildtools.discover_ninja()

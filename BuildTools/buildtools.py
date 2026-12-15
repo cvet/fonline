@@ -505,6 +505,11 @@ def make_unix_makefiles_configure_cmd(*args: object) -> list[str]:
 	return ['cmake', '-G', 'Unix Makefiles', *stringify_args(*args)]
 
 
+# A Linux build that links native script roles compiles their C++ modules, which Makefile generators cannot build
+def make_ninja_configure_cmd(*args: object) -> list[str]:
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', *stringify_args(*args)]
+
+
 # Web and Android build with Ninja on every host: a statically linked native script library needs C++ modules,
 # which Makefile generators cannot build
 def make_emsdk_configure_cmd(toolchain_file: Path, *args: object) -> list[str]:
@@ -570,6 +575,7 @@ def resolve_env() -> EnvMap:
 		'FO_WORKSPACE': str(workspace),
 		'FO_OUTPUT': str(output),
 		'FO_BINARY_OUTPUT_POSTFIX': binary_output_postfix,
+		'FO_NATIVE_SCRIPTING_STATIC_ROLES': os.environ.get('FO_NATIVE_SCRIPTING_STATIC_ROLES', ''),
 		'FO_EMSDK': resolve_workspace_emsdk_root(workspace),
 		'FO_EMSCRIPTEN_VERSION': read_first_line(third_party / 'emscripten'),
 		'FO_ANDROID_NDK_VERSION': read_first_line(third_party / 'android-ndk'),
@@ -2413,6 +2419,8 @@ def make_platform_configure_cmd(
 	env: Mapping[str, str],
 ) -> list[str]:
 	if platform_name == 'linux':
+		if env.get('FO_NATIVE_SCRIPTING_STATIC_ROLES'):
+			return make_ninja_configure_cmd(*configure_args, to_cmake_path(source_path))
 		return make_unix_makefiles_configure_cmd(*configure_args, to_cmake_path(source_path))
 	if platform_name == 'web':
 		toolchain_file = resolve_emscripten_toolchain(env)

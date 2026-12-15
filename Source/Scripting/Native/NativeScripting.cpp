@@ -14,7 +14,7 @@ static auto FindNativeScriptLibrary(const FileSystem& resources, string_view rol
 static auto RestoreNativeScriptLibrary(const File& library, string_view cache_dir) -> string;
 static auto LoadNativeScriptLibrary(const string& library_path) -> ptr<const FONativeScriptModuleInfo>;
 
-void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, const FileSystem& resources, string_view cache_dir, string_view role, FONativeScriptGetModuleInfoFunc static_entry)
+void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, const FileSystem& resources, string_view cache_dir, string_view role, FONativeScriptGetModuleInfoFunc linked_entry)
 {
     FO_TRACE_ZONE(Script);
 
@@ -25,8 +25,8 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
     nptr<const FONativeScriptModuleInfo> module_info {};
     string origin {};
 
-    if (static_entry != nullptr) {
-        module_info = static_entry();
+    if (linked_entry != nullptr) {
+        module_info = linked_entry();
         origin = strex("statically linked {} library", role).str();
     }
     else if (GetNativeScriptHostTarget().empty()) {
@@ -64,13 +64,13 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
     backend_ptr->Start(*module_info, origin);
 }
 
-auto IsNativeScriptLibraryOutdated(FONativeScriptGetModuleInfoFunc static_entry, string_view server_metadata_version) -> bool
+auto IsNativeScriptLibraryOutdated(FONativeScriptGetModuleInfoFunc linked_entry, string_view server_metadata_version) -> bool
 {
-    if (static_entry == nullptr || server_metadata_version.empty()) {
+    if (linked_entry == nullptr || server_metadata_version.empty()) {
         return false;
     }
 
-    nptr<const FONativeScriptModuleInfo> module_info {static_entry()};
+    nptr<const FONativeScriptModuleInfo> module_info {linked_entry()};
     FO_VERIFY_AND_THROW(module_info, "Statically linked native script library returned no module info");
 
     string_view metadata_version {module_info->MetadataVersion != nullptr ? string_view {module_info->MetadataVersion} : string_view {}};

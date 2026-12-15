@@ -85,6 +85,9 @@ NATIVE_CLIENT_SYMBOLS_DIRECTORY = NATIVE_SCRIPTS_DIRECTORY + '/ClientSymbols-ser
 NATIVE_CLIENT_SYMBOLS_ENTRY = 'NativeScripts'
 # Only these platforms load a native script library from resources; the others link it into the executable
 NATIVE_SCRIPT_DYNAMIC_PLATFORMS = ('Windows', 'Linux', 'macOS')
+# Mirror WriteNativeScriptRole() of BuildTools/cmake/helpers/Build.cmake: a binary that links a role records it beside itself
+NATIVE_SCRIPT_LINKED_ROLE_SUFFIX = '.native-scripts'
+NATIVE_SCRIPT_LINKABLE_ROLES = ('Client', 'Server', 'Mapper')
 # A role-suffixed resource directory serves one role only; the native script library of the baker runs where baking does
 RESOURCE_TARGET_EXCLUDED_SUFFIXES = {
 	'Server': ('-client', '-mapper', '-baker'),
@@ -348,6 +351,16 @@ def native_script_target_names(platform: str, entry_arches: Iterable[str]) -> se
 		assert cxx_arch is not None, 'Native script libraries have no target for ' + platform + ' ' + entry_arch
 		names.add(platform + '-' + cxx_arch)
 	return names
+
+
+def read_native_script_linked_role(binary_dir: str | Path, binary_name: str) -> str | None:
+	"""Role whose native script library the binary links, None for a binary that loads every role from resources."""
+	marker_path = Path(binary_dir) / (binary_name + NATIVE_SCRIPT_LINKED_ROLE_SUFFIX)
+	if not marker_path.is_file():
+		return None
+	role = marker_path.read_text(encoding='utf-8-sig').strip()
+	assert role in NATIVE_SCRIPT_LINKABLE_ROLES, 'Unknown linked native script role in ' + str(marker_path) + ': ' + role
+	return role
 
 
 def is_native_client_symbol_resource(relative_path: str) -> bool:
@@ -1046,6 +1059,7 @@ class Packager:
 	resource_pack_hasher: resource_pack_hash.ResourcePackHasher | None = field(init=False, default=None)
 	resource_usage_cache_key: tuple | None = field(init=False, default=None)
 	resource_usage_allowlists: dict[str, frozenset[str]] | None = field(init=False, default=None)
+	linked_client_payload_targets: frozenset[str] = field(init=False, default=frozenset())
 
 	def __post_init__(self) -> None:
 		validate_package_request(self.args)
@@ -1278,6 +1292,7 @@ class Packager:
 		managed_runtime_pack = self.find_managed_runtime_pack('Client')
 		native_script_pack = self.find_native_script_pack('Client')
 		native_payload_targets: set[str] = set()
+		linked_payload_targets: set[str] = set()
 
 		for input_dir in self.args.input:
 			binaries_root = os.path.join(os.path.abspath(input_dir), 'Binaries')
@@ -1316,7 +1331,12 @@ class Packager:
 					continue
 
 				self.package_client_symbols(entry_path, entry_name)
-				native_payload_targets.add(request_target_name)
+
+				# A runtime that links the client library carries it inside, so its target needs no library payload
+				if read_native_script_linked_role(entry_path, Path(build_hash_path).stem) == 'Client':
+					linked_payload_targets.add(request_target_name)
+				else:
+					native_payload_targets.add(request_target_name)
 
 				if managed_runtime_pack is not None:
 					payload_key = (request_target_name, managed_runtime_pack)
@@ -1400,6 +1420,10 @@ class Packager:
 
 					copied_native_payloads.add(payload_key)
 
+		mixed_targets = sorted(native_payload_targets & linked_payload_targets)
+		assert not mixed_targets, 'Client variants of one target disagree on linking the native script library: ' + ', '.join(mixed_targets)
+		self.linked_client_payload_targets = frozenset(linked_payload_targets)
+
 		for (request_target_name, pack_name), (_, runtime_dir) in sorted(resource_payload_sources.items()):
 			payload_dir = os.path.join(self.target_output_path, self.platform_binaries_dir, request_target_name)
 			os.makedirs(payload_dir, exist_ok=True)
@@ -1421,10 +1445,11 @@ class Packager:
 		self.verify_expected_client_runtime_payloads(
 			copied_native_payloads, copied_resource_payloads, managed_runtime_pack, skipped_entries, native_script_pack)
 
-	@staticmethod
-	def native_script_payload_targets(request_target_name: str) -> set[str]:
+	def native_script_payload_targets(self, request_target_name: str) -> set[str]:
 		platform = request_target_name.split('-', 1)[0]
-		return {request_target_name} if platform in NATIVE_SCRIPT_DYNAMIC_PLATFORMS else set()
+		if platform not in NATIVE_SCRIPT_DYNAMIC_PLATFORMS or request_target_name in self.linked_client_payload_targets:
+			return set()
+		return {request_target_name}
 
 	def write_native_script_payload(self, archive_path: str, pack_name: str, request_target_name: str) -> None:
 		assert self.baking_path, 'Baking path is not initialized'
@@ -1470,7 +1495,7 @@ class Packager:
 			target_name = self.build_runtime_update_target_name(binary_entry)
 			assert target_name is not None, 'Expected client runtime names an unknown platform/arch: ' + expectation
 
-			if native_script_pack is not None and (target_name, native_script_pack) not in copied_resource_payloads:
+			if native_script_pack is not None and target_name not in self.linked_client_payload_targets and (target_name, native_script_pack) not in copied_resource_payloads:
 				reasons = self.describe_missing_client_payloads(copied_resource_payloads, skipped_entries)
 				raise AssertionError(
 					'Client native script payload missing from the server package: expected '
@@ -1585,6 +1610,9 @@ class Packager:
 
 		write_package_mode_manifest(package_root, all_modes)
 
+	def has_input(self, subdir: str, input_type: str) -> bool:
+		return any(os.path.isfile(os.path.join(os.path.abspath(input_dir), subdir, input_type + '.build-hash')) for input_dir in self.args.input)
+
 	def get_input(self, subdir: str, input_type: str) -> str:
 		for input_dir in self.args.input:
 			abs_dir = os.path.join(os.path.abspath(input_dir), subdir)
@@ -1664,10 +1692,28 @@ class Packager:
 	def native_script_targets(self) -> set[str]:
 		return native_script_target_names(self.args.platform, (resolve_binary_entry_arch(self.args.platform, arch) for arch in self.iter_arches()))
 
+	def linked_native_script_libraries(self) -> set[tuple[str, str]]:
+		"""(Role directory, library target) pairs the package binaries link, whose baked libraries the package leaves out."""
+		linked_libraries: set[tuple[str, str]] = set()
+		binary_name = self.args.devname + '_' + self.args.target
+
+		for arch in self.iter_arches():
+			binary_entry = os.path.join('Binaries', self.build_binary_entry(arch, BinaryVariant()))
+			if not self.has_input(binary_entry, binary_name):
+				continue
+
+			role = read_native_script_linked_role(self.get_input(binary_entry, binary_name), binary_name)
+			if role is not None:
+				role_dir = NATIVE_SCRIPT_ROLE_DIRECTORY_PREFIX + role.lower()
+				linked_libraries.update((role_dir, target) for target in native_script_target_names(self.args.platform, (resolve_binary_entry_arch(self.args.platform, arch),)))
+
+		return linked_libraries
+
 	def select_native_script_libraries(self, pack_root: str, files: Sequence[str], native_targets: set[str] | None) -> list[str]:
 		# A role loads the one library of its target; a bake without libraries of a role leaves nothing to check
 		selected_files: list[str] = []
 		role_targets: dict[str, list[str]] = {}
+		linked_libraries: set[tuple[str, str]] = set()
 
 		for file_path in files:
 			relative_path = os.path.relpath(file_path, pack_root).replace(os.sep, '/')
@@ -1676,16 +1722,20 @@ class Packager:
 				selected_files.append(file_path)
 				continue
 
-			# Only a pack with libraries needs the platform of the package
+			# Only a pack with libraries needs the platform of the package, and a role its binaries link loads none
 			if native_targets is None:
 				native_targets = self.native_script_targets()
-			targets = role_targets.setdefault(PurePosixPath(relative_path).parent.as_posix(), [])
-			if library_target in native_targets:
+				linked_libraries = self.linked_native_script_libraries()
+			role_dir = PurePosixPath(relative_path).parent.as_posix()
+			targets = role_targets.setdefault(role_dir, [])
+			if library_target in native_targets and (role_dir, library_target) not in linked_libraries:
 				selected_files.append(file_path)
 				targets.append(library_target)
 
 		for role_dir, targets in sorted(role_targets.items()):
 			for native_target in sorted(native_targets or ()):
+				if (role_dir, native_target) in linked_libraries:
+					continue
 				count = targets.count(native_target)
 				assert count == 1, (
 					f'{role_dir} holds {count} native script libraries for {native_target}, the package needs exactly one: '

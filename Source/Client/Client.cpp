@@ -115,7 +115,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
 #endif
 #if FO_NATIVE_SCRIPTING
-    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Client", FO_NATIVE_SCRIPT_CLIENT_STATIC_ENTRY);
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Client", GetLinkedNativeScriptLibrary("Client"));
 #endif
 
     logging::write("Client compatibility version: {}", Settings->Network.CompatibilityVersion);

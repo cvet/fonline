@@ -80,7 +80,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 #endif
 
 #if FO_NATIVE_SCRIPTING
-    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Mapper", nullptr);
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Mapper", GetLinkedNativeScriptLibrary("Mapper"));
 #endif
 
     FullscreenMouseScroll = Settings->Hex.FullscreenMouseScroll;

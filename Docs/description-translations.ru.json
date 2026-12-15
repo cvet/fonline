@@ -12047,13 +12047,13 @@
           "source_sha256": "c46d7277e164d24e45e33443d70c1c543b558523b86ed4bcfb453eeeae16a1c5",
           "translation": "Компилирует backend нативных скриптов, который загружает библиотеки модулей C++20 подключающего проекта, собранные бейкером."
         },
-        "/options/@id=cmake.option.FO_NATIVE_SCRIPTING_STATIC/description": {
-          "source_sha256": "f5503046011b3d845e1a7cdbf040d0e3cd188e529be35c93dc2933bb6ebd13b7",
-          "translation": "Линкует клиентскую библиотеку нативных скриптов в исполняемый файл вместо загрузки из запечённых ресурсов; принудительно включена на Web, iOS и Android."
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTING_STATIC_ROLES/description": {
+          "source_sha256": "ef383d1bdcd6593138a3284b58dc3a0bbf5872efeb50d854a2f7b1f2c08ac735",
+          "translation": "Список ролей нативных скриптов (Client, Server, Mapper), чьи библиотеки линкуются в исполняемые файлы этой роли вместо загрузки из запечённых ресурсов; на Web, iOS и Android Client включается принудительно."
         },
         "/options/@id=cmake.option.FO_NATIVE_SCRIPTS_GENERATED_DIR/description": {
-          "source_sha256": "4585651f19c6eed0dca26823d9710a038bad467f094fa44e249d50f318065c10",
-          "translation": "Сгенерированный бейкером проект нативных скриптов, который линкует статический клиент; пустое значение берёт GeneratedSource/NativeScripts этой сборки."
+          "source_sha256": "9c88b12e6b7a7d26b4d5b81714c92b60b83900543385ff4195ecde3281a05b76",
+          "translation": "Сгенерированный бейкером проект нативных скриптов, который собирают статически слинкованные роли; пустое значение берёт GeneratedSource/NativeScripts этой сборки."
         },
         "/options/@id=cmake.option.FO_NICE_NAME/description": {
           "source_sha256": "cee64f7ec2cda8e97ec1445746437a731cdd90d0450601a3468b53b605a41b9e",

@@ -41,10 +41,10 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
         throw NativeScriptHostException("Native script library is built for another role", origin, role, manifest.Role);
     }
     if (module_info.ManifestHash != manifest.Hash) {
-        throw NativeScriptHostException("Native script library is built from other metadata; rebake it", origin, module_info.ManifestHash, manifest.Hash);
+        throw NativeScriptHostException("Native script library is built from other metadata; rebake it, and rebuild an executable that links it", origin, module_info.ManifestHash, manifest.Hash);
     }
     if (metadata_version != manifest.MetadataVersion) {
-        throw NativeScriptHostException("Native script library is built in another bake than its metadata; rebake it", origin, metadata_version, manifest.MetadataVersion);
+        throw NativeScriptHostException("Native script library is built in another bake than its metadata; rebake it, and rebuild an executable that links it", origin, metadata_version, manifest.MetadataVersion);
     }
 
     FO_VERIFY_AND_THROW(module_info.Init != nullptr && module_info.Shutdown != nullptr, "Native script library has no init or shutdown entry", origin);
