@@ -26,7 +26,6 @@
       "Examples/AgentSample/README.md",
       "Examples/AgentSample/README.ru.md",
       "Examples/AiControlSample/README.md",
-      "Examples/AiControlSample/README.ru.md",
       "Examples/PublicRepositoryTemplate/README.md"
     ],
     "exclude": []
@@ -1926,34 +1925,6 @@
     "Examples/AiControlSample/README.md": {
       "id": "ai-control-sample-readme",
       "title": "AiControl Protocol Sample (Retired)",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "none",
-        "visibility": "public",
-        "human": false,
-        "translation": "not-required"
-      },
-      "owner": "tooling",
-      "state": "redirect",
-      "disposition": "replace",
-      "target": "Docs/en/how-to/agent-protocol.md",
-      "redirect_to": "agent-protocol-guide",
-      "sources": [
-        "Examples/AgentSample/README.md",
-        "Examples/AgentSample/README.ru.md",
-        "Docs/en/how-to/agent-protocol.md",
-        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
-      ]
-    },
-    "Examples/AiControlSample/README.ru.md": {
-      "id": "ru-ai-control-sample-readme-route",
-      "title": "Russian AiControl Protocol Sample Route",
       "audiences": [
         "game-developer",
         "native-extension-developer",

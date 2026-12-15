@@ -510,7 +510,12 @@ void AgentHost::RegisterTool(AgentToolDesc desc, AgentToolHandler handler)
         throw AgentInterfaceException("Agent tool scope exceeds the build scope cap", desc.Name, FormatAgentScopes(desc.Scope), FormatAgentScopes(_buildScopeCap));
     }
 
-    nlohmann::json schema {desc.InputSchemaJson.empty() ? nlohmann::json {{"type", "object"}} : ParseJsonText(desc.InputSchemaJson)};
+    // A tool without a schema takes an empty object. The type key is filled in below
+    nlohmann::json schema {nlohmann::json::object()};
+
+    if (!desc.InputSchemaJson.empty()) {
+        schema = ParseJsonText(desc.InputSchemaJson);
+    }
 
     if (!schema.is_object()) {
         throw AgentInterfaceException("Agent tool input schema must be a JSON object", desc.Name);

@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e1482b6c064c9af9a87fa73cf39e97d6c560219c8f284b3478c1001d386cd626"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0392229d51dc85d3ed5352bf6262490ea14a3047176b3c8514538ed5b84857f7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-13
+## Current - 2026-12-15
+
+### Исправлено
+
+- `AgentHost::RegisterTool` регистрирует инструмент без схемы входа на любом компиляторе. Схема по умолчанию — пустой объект, которому добавляется ключ `type`; прежняя инициализация фигурными скобками давала массив на libstdc++ и отклоняла `app.info`.
+- Страница выведенного из эксплуатации русского маршрута `Examples/AiControlSample/README.ru.md` удалена: язык её отрисовки не мог совпасть с локалью маршрута, и проверка отрисованной документации падала.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.218-dev - 2026-12-13
 
 ### Добавлено
 
