@@ -77,7 +77,7 @@ class DocumentationContractDiffTests(unittest.TestCase):
             "font-format",
             "audio",
             "video",
-            "ai-control-protocol",
+            "agent-protocol",
         ):
             entries = docs_contract_diff._flatten_entries(domain, models[domain])
             self.assertEqual(len(entries), len({entry["id"] for entry in entries}))
@@ -100,7 +100,7 @@ class DocumentationContractDiffTests(unittest.TestCase):
         current["font-format"]["validation_rules"].pop()
         current["audio"]["validation_rules"].pop()
         current["video"]["validation_rules"].pop()
-        current["ai-control-protocol"]["validation_rules"].pop()
+        current["agent-protocol"]["validation_rules"].pop()
 
         report = docs_contract_diff.generate_contract_diff(
             baseline, current, _empty_dispositions()
@@ -125,7 +125,7 @@ class DocumentationContractDiffTests(unittest.TestCase):
         self.assertEqual(report["domains"]["audio"]["summary"]["required_disposition_count"], 1)
         self.assertEqual(report["domains"]["video"]["summary"]["required_disposition_count"], 1)
         self.assertEqual(
-            report["domains"]["ai-control-protocol"]["summary"][
+            report["domains"]["agent-protocol"]["summary"][
                 "required_disposition_count"
             ],
             1,
@@ -145,7 +145,7 @@ class DocumentationContractDiffTests(unittest.TestCase):
                 "font-format",
                 "audio",
                 "video",
-                "ai-control-protocol",
+                "agent-protocol",
             },
         )
 

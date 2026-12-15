@@ -124,6 +124,8 @@ Signing does not prove that an artifact is secret-free or that the correct bytes
 4. hash final bytes and bind hashes to the source, Engine revision, toolchain, config, and package identity;
 5. publish immutable artifacts only after install/deploy and updater acceptance pass.
 
+Release jobs of projects that use the agent interface also run `BuildTools/agent_release_guard.py`, which fails a shipping client that carries the agent host and a server package whose roles differ from the declared ones; see [Keep the host out of shipping clients](../project/agent-host.md#keep-the-host-out-of-shipping-clients).
+
 Do not print a real value to search for it. Prefer forbidden-path and file-type rules, secret-scanning tools, entropy checks with reviewed allowlists, and synthetic canaries created solely for the test lane.
 
 ## CI trust boundaries
@@ -210,4 +212,5 @@ Use [Release Operations](operations.md) for target-host preflight, staged rollou
 - `BuildTools/package.py`
 - `BuildTools/android-project/app/build.gradle`
 - `BuildTools/tests/test_package_security.py`
+- `BuildTools/agent_release_guard.py`
 - `.github/workflows/validate.yml`

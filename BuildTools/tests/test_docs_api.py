@@ -434,11 +434,11 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2610)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2640)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2609, "internal": 1},
+            {"experimental": 2639, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -493,7 +493,7 @@ class DocumentationApiModelTests(unittest.TestCase):
             move_destination_ids,
         )
         self.assertEqual(
-            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.218-dev"},
+            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.220-dev"},
             departed_map_ids,
         )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]

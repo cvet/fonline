@@ -69,6 +69,7 @@ public:
     ~tcp_server() = default;
 
     [[nodiscard]] auto is_valid() const noexcept -> bool { return !!_listen_sock; }
+    [[nodiscard]] auto local_port() const noexcept -> uint16_t; // Bound port, the system-chosen one after listening on port 0; 0 when not listening
 
     [[nodiscard]] auto listen(string_view bind_host, uint16_t port, int32_t backlog = 1, bool reuse_addr = false) noexcept -> bool;
     [[nodiscard]] auto can_accept(timespan timeout = {}) const noexcept -> bool;

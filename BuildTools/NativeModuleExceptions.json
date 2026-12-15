@@ -14,6 +14,7 @@
     "Source/Tests/Test_ServerItemsHelpers.h": "Shared test fixture utility; no independent runtime module.",
     "Source/Tests/Test_ServerEngineHelpers.h": "Shared test fixture utility; no independent runtime module.",
     "Source/Tests/Test_ServerMapOperationsHelpers.h": "Shared test fixture utility; no independent runtime module.",
+    "Source/Tests/Test_AgentHostHelpers.h": "Shared test fixture utility; no independent runtime module.",
     "Source/Common/ImGuiExt/ImGuiConfig.h": "Dear ImGui configuration header; preprocessor settings only."
   },
   "ImplementationOnly": {

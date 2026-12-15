@@ -88,6 +88,8 @@ def test_name_set_after_the_declarations_is_checked_immediately(tmp_path: Path) 
     ('FO_BUILD_EDITOR', 'Use FO_BUILD_MAPPER for the Mapper, AnimationViewer, ParticleViewer and GeometryViewer; no generic Editor target exists'),
     ('FO_INTERNAL_CONFIG_CAPACITY', 'The Engine owns the internal config capacity; delete the setting'),
     ('FO_DISABLE_UNQLITE', 'Enable the SQLite database provider with FO_DATABASE_SQLITE when the project needs it'),
+    ('FO_AI_CONTROL', 'List the roles that carry the agent host in FO_AGENT_INTERFACE_ROLES as Role[:scopes] entries, '
+                      'for example Client; leave Client out of shipping clients'),
 ])
 @pytest.mark.parametrize('caller', ('SetOption', 'SetOptionValues'))
 def test_retired_name_fails_with_its_replacement(tmp_path: Path, name: str, guidance: str, caller: str) -> None:

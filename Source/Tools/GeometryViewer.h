@@ -16,6 +16,8 @@
 
 FO_BEGIN_NAMESPACE
 
+class AgentHost;
+
 enum class GeometryViewerTab : uint8_t
 {
     Pictures,
@@ -174,6 +176,13 @@ public:
     // constructor (the ImGui layout applies lazily on the first Draw); a host calls SaveSettings() before teardown
     void SaveSettings();
 
+#if FO_HAVE_AGENT_VIEWERS
+    // viewer.state and viewer.select of a standalone viewer host; the handlers run in the viewer frame
+    void RegisterAgentTools(AgentHost& host);
+    // The preview target frontend.capture reads; null until the first preview frame
+    [[nodiscard]] auto GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>;
+#endif
+
     void SetTab(GeometryViewerTab tab) noexcept;
     void SetFilter(string_view filter);
     // The geometry of a picture, or of the picture of an item prototype shown at a direction
@@ -217,6 +226,9 @@ public:
     void InspectHexAt(ipos32 local_pos);
 
 private:
+#if FO_HAVE_AGENT_VIEWERS
+    auto BuildAgentStateJson(bool include_list) const -> string;
+#endif
     void LoadSettings();
     void BuildLists();
     void BuildGrid();

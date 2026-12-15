@@ -163,7 +163,7 @@ reported error. `False`, the default for a process that serves players, logs the
 stack, keeps the process running, and a non-fatal report such as an exception that
 `report_and_continue` logged for a failed script handler ends only the action that raised it;
 a fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) still requests the
-failed exit. `True` is for automated test and AI-control runs: any report requests a failed
+failed exit. `True` is for automated test and agent-driven runs: any report requests a failed
 exit, so a run cannot pass over an error. The setting has no effect on a process that is not
 unattended, and before the application exists every error exits.
 

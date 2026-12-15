@@ -22,7 +22,7 @@ FO_SCRIPT_API void Client_Map_DrawMap(ptr<MapView> self)
     self->DrawMap();
 }
 
-///@ ApiContract script.method.client.Map.IsDeparted experimental Since=2026.1.218-dev
+///@ ApiContract script.method.client.Map.IsDeparted experimental Since=2026.1.220-dev
 // Returns whether this is the departed map the player has left, still processed until the engine ends its retention
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Map_IsDeparted(ptr<MapView> self)

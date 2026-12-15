@@ -456,6 +456,7 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_AngelScriptBuiltins.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
 - `Source/Tests/Test_AngelScriptServerScriptMethods.cpp`
+- `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, a resource and events registered from AngelScript on a live server and client agent host and called through the protocol.
 
 The AngelScript suites cover its compiler/runtime, bytecode, call bridge, attributes, builtins, and baker. Managed C# has separate evidence layers: `Test_ManagedScriptBaker.cpp` covers native baker generation; `Test_ManagedScriptRuntime.cpp` covers real compiled assemblies and bridge execution; `BuildTools/tests/test_managed_*.py` covers runtime setup, payloads, platforms, callbacks, GC roots, and packaging; `Source/Scripting/Managed/Analyzers/Tests` exercises the Roslyn analyzers, their acceptance probe and CoreScripts conformance (see [Engine-Contract Analyzers for Managed C# Projects](../../how-to/project/engine-contract-analyzers.md#run-the-self-tests)); and `Source/Scripting/Managed/Tests` exercises CoreScripts and generated API bootstrap. Run `CompileManagedScripts` and then a real Managed resource bake to prove the embedding project's configured sources, target assemblies, and `ManagedRuntime/` payload. These layers complement rather than substitute for the backend-neutral entity/script-method tests.
 

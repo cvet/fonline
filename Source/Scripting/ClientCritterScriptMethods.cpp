@@ -49,7 +49,7 @@ FO_SCRIPT_API bool Client_Critter_IsOnMap(ptr<CritterView> self)
     return static_cast<bool>(hex_cr);
 }
 
-///@ ApiContract script.method.client.Critter.IsOnDepartedMap experimental Since=2026.1.218-dev
+///@ ApiContract script.method.client.Critter.IsOnDepartedMap experimental Since=2026.1.220-dev
 // Reports whether this critter view belongs to the departed map the player has left rather than to the loaded map
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_IsOnDepartedMap(ptr<CritterView> self)

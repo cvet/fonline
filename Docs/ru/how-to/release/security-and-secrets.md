@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/security-and-secrets.html
 ---
 
 # Безопасность и секреты
-<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"17d94f6033d3d19abc55355fbe9a7f2848fb6f42bf540c922e08a3dd3bb2d54d"} -->
+<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"573d23b2e91a3d6ba851db65298ef34bc6f2b37a210711ec701b1ccce187d016"} -->
 Это руководство определяет переиспользуемые границы FOnline для credentials, подстановки конфигурации, подписи пакетов, CI, диагностики и incident response. Оно не выбирает secret manager, поставщика сертификатов, production account, срок хранения или incident policy для подключающей игры.
 
 Используйте [Project Configuration](../build/project-configuration.md) для общего precedence `.fomain`, [Packaging and Release](packaging.md) для производства артефактов и [Client Updater](../../explanation/runtime/client-updater.md) для границы загружаемого native runtime.
@@ -125,6 +125,8 @@ Keystore path и key alias встраиваются в generated project и не
 4. вычислите hash финальных bytes и свяжите hashes с source, ревизией Engine, toolchain, config и package identity;
 5. публикуйте immutable artifacts только после успешной install/deploy и updater acceptance.
 
+Релизные задания проектов, использующих интерфейс агентов, также запускают `BuildTools/agent_release_guard.py`, который отвергает поставляемый клиент с agent host и серверный пакет, чьи роли отличаются от объявленных; см. [Host вне поставляемых клиентов](../project/agent-host.md#host-вне-поставляемых-клиентов).
+
 Не печатайте реальное значение для его поиска. Предпочитайте правила forbidden-path и file-type, secret-scanning tools, entropy checks с проверенными allowlists и synthetic canaries, созданные только для test lane.
 
 ## Границы доверия CI
@@ -211,4 +213,5 @@ python BuildTools/docs_validate.py
 - `BuildTools/package.py`
 - `BuildTools/android-project/app/build.gradle`
 - `BuildTools/tests/test_package_security.py`
+- `BuildTools/agent_release_guard.py`
 - `.github/workflows/validate.yml`

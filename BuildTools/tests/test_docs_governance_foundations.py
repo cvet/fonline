@@ -56,8 +56,8 @@ class DocumentationGovernanceFoundationsTests(unittest.TestCase):
             self.assertIn(f"generated/{model_name}", guide)
 
         for marker in (
-            "BuildTools/docs_ai_control_protocol.py --write",
-            "`ai-control-protocol`",
+            "BuildTools/docs_agent_protocol.py --write",
+            "`agent-protocol`",
             "all seventeen canonical models",
             "github.event.pull_request.base.sha",
             "github.event.before",
