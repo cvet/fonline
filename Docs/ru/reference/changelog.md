@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0d18793e7ba2ecffbf13ca9338f6f22ebc6f3e7ca5aeacd0a44e105d2bc96cec"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"3100ecc64de0b02ddb952f7225ab5018744df8e30c11a8cd9067e4261107df2c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-12
+## Current - 2026-12-15
+
+### Исправлено
+
+- WebSocket-сервер отклоняет рукопожатие клиента, который не запросил подпротокол `binary`. `NetworkServer_WebSockets::OnValidate` выбирает подпротокол перегрузкой с `error_code` и возвращает `false` с предупреждением, где указан адрес клиента, поэтому клиент получает ответ HTTP 400, а `OnFail` сообщает об отклонённом рукопожатии. Раньше бросающая перегрузка выбрасывала `Selected subprotocol was not requested by the client` из `_server.run()`, и `Run()` через `report_and_continue` перезапускал весь цикл ввода-вывода на каждого такого клиента, не записывая его адрес. Клиенты, запросившие `binary`, принимаются как прежде. Маркер совместимости не менялся: соответствующий клиент ведёт себя так же.
+
+### Миграция
+
+- Менять проект, контент и сохранённые данные не нужно. Собственный WebSocket-клиент обязан указывать `binary` среди запрашиваемых подпротоколов.
+
+## 2026.1.217-dev - 2026-12-12
 
 ### Изменено
 

@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-12
+## Current - 2026-12-15
+
+### Fixed
+
+- The WebSocket server refuses a handshake whose client did not request the `binary` subprotocol. `NetworkServer_WebSockets::OnValidate` selects the subprotocol through the `error_code` overload and returns `false` with a warning naming the client address, so the client receives an HTTP 400 response and `OnFail` reports the rejected handshake. Before, the throwing overload raised `Selected subprotocol was not requested by the client` out of `_server.run()`, and `Run()` restarted the whole io loop through `report_and_continue` for each such client, without the client address in the log. Clients that request `binary` are accepted as before. The compatibility marker is unchanged: a conforming client behaves the same.
+
+### Migration
+
+- No project, content or saved data change is required. A custom WebSocket client must list `binary` among its requested subprotocols.
+
+## 2026.1.217-dev - 2026-12-12
 
 ### Changed
 
