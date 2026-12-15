@@ -37,6 +37,10 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - The native-codegen `ApiContract` inventory goes from `SymbolCount=2603` to `2633` with a new `InventorySha256` (24 agent script methods and 15 `Agent.*` settings added, 9 AiControl script methods removed).
 - `MasterBaker` is no longer move-constructible, because it holds its cancellation flag; construct it in place.
 
+### Fixed
+
+- The WebSocket server refuses a handshake whose client did not request the `binary` subprotocol. `NetworkServer_WebSockets::OnValidate` selects the subprotocol through the `error_code` overload and returns `false` with a warning naming the client address, so the client receives an HTTP 400 response and `OnFail` reports the rejected handshake. Before, the throwing overload raised `Selected subprotocol was not requested by the client` out of `_server.run()`, and `Run()` restarted the whole io loop through `report_and_continue` for each such client, without the client address in the log. Clients that request `binary` are accepted as before. The compatibility marker is unchanged: a conforming client behaves the same.
+
 ### Removed
 
 - The AiControl client listener and protocol: CMake option `FO_AI_CONTROL`, compile definition `FO_HAVE_AI_CONTROL`, `Source/Client/AiControlListener.h/.cpp` (`AiControlListener`, `AiControlListenerConfig`, `AiControlCommand`, `AiControlCommandResult`, `AiControlCommandHandler`, `AiControlException`), `ClientEngine::GetAiControl()`, the client script methods `Game.AiControlAvailable`, `Game.AiControlStart`, `Game.AiControlStop`, `Game.AiControlIsRunning`, `Game.AiControlPullCommand`, `Game.AiControlSetObservation`, `Game.AiControlPushEvent`, `Game.AiControlCompleteCommand` and `Game.AiControlGetStatus`, and the unit tests `AiControlListener*`.
@@ -93,6 +97,8 @@ The records below apply to every project that used anything introduced with the 
   - `BuildTools/AiControlProtocol.json` → `BuildTools/AgentProtocol.json`; `BuildTools/docs_ai_control_protocol.py` → `BuildTools/docs_agent_protocol.py`; `Docs/generated/ai-control-protocol.json` → `Docs/generated/agent-protocol.json`; reference pages under `Docs/en/reference/agent-protocol/`; contract-diff domain `ai-control-protocol` → `agent-protocol`; `Examples/AiControlSample` → `Examples/AgentSample` (`agent_sample.py`, `run_smoke.py`, `validate.py`).
   - Detection: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` over project tools, tasks and CI. Python fails with `No such file or directory` or `ModuleNotFoundError: No module named 'ai_control_mcp'`.
 - **8. Order and acceptance.** Update the CMake value (record 1), regenerate and rebuild every role, port native code (record 2) and scripts (record 3), declare the `Agent` group (record 5), rebake configs and resources, then move tooling (records 4 and 7). Accept when: a configure with `FO_AI_CONTROL` fails with the message above; the grep patterns find nothing; every role compiles and bakes; a development build answers `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` for each enabled role and each project tool; and a shipping client configuration without `Client` reports `Game.AgentAvailable == false`. Rollback is a full return to the previous Engine revision with its own configs and builds; mixed resource sets are not supported.
+- No project, content or saved data change is required. A custom WebSocket client must list `binary` among its requested subprotocols.
+
 
 ## 2026.1.217-dev - 2026-12-12
 

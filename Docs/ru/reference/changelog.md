@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6f046f1f8a5adc932f13758be082ca0c6c9e305ed60e191f7960b6d07ce1c3d2"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e1482b6c064c9af9a87fa73cf39e97d6c560219c8f284b3478c1001d386cd626"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -36,6 +36,10 @@ permalink: /Docs/ru/reference/changelog.html
 - Описание `Common.FatalOnReportedError` называет запуски под управлением агентов вместо запусков AI-control; сама настройка не изменилась.
 - Инвентарь native-codegen `ApiContract` меняется с `SymbolCount=2603` на `2633` с новым `InventorySha256` (добавлены 24 скриптовых метода агентов и 15 настроек `Agent.*`, удалены 9 скриптовых методов AiControl).
 - `MasterBaker` больше не перемещается конструктором, потому что хранит флаг отмены; создавайте его на месте.
+
+### Исправлено
+
+- WebSocket-сервер отклоняет рукопожатие клиента, который не запросил подпротокол `binary`. `NetworkServer_WebSockets::OnValidate` выбирает подпротокол перегрузкой с `error_code` и возвращает `false` с предупреждением, где указан адрес клиента, поэтому клиент получает ответ HTTP 400, а `OnFail` сообщает об отклонённом рукопожатии. Раньше бросающая перегрузка выбрасывала `Selected subprotocol was not requested by the client` из `_server.run()`, и `Run()` через `report_and_continue` перезапускал весь цикл ввода-вывода на каждого такого клиента, не записывая его адрес. Клиенты, запросившие `binary`, принимаются как прежде. Маркер совместимости не менялся: соответствующий клиент ведёт себя так же.
 
 ### Удалено
 
@@ -93,6 +97,8 @@ permalink: /Docs/ru/reference/changelog.html
   - `BuildTools/AiControlProtocol.json` → `BuildTools/AgentProtocol.json`; `BuildTools/docs_ai_control_protocol.py` → `BuildTools/docs_agent_protocol.py`; `Docs/generated/ai-control-protocol.json` → `Docs/generated/agent-protocol.json`; страницы справочника в `Docs/en/reference/agent-protocol/`; домен contract diff `ai-control-protocol` → `agent-protocol`; `Examples/AiControlSample` → `Examples/AgentSample` (`agent_sample.py`, `run_smoke.py`, `validate.py`).
   - Обнаружение: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` по инструментам, задачам и CI проекта. Python падает с `No such file or directory` или `ModuleNotFoundError: No module named 'ai_control_mcp'`.
 - **8. Порядок и приёмка.** Обновите значение CMake (запись 1), перегенерируйте и пересоберите каждую роль, перенесите native-код (запись 2) и скрипты (запись 3), объявите группу `Agent` (запись 5), перезапеките конфиги и ресурсы, затем переведите инструменты (записи 4 и 7). Приёмка: конфигурация с `FO_AI_CONTROL` падает с сообщением выше; шаблоны grep ничего не находят; каждая роль компилируется и запекается; сборка для разработки отвечает на `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` для каждой включённой роли и каждого tool проекта; конфигурация поставляемого клиента без `Client` сообщает `Game.AgentAvailable == false`. Откат — полный возврат к предыдущей ревизии движка с её конфигами и сборками; смешанные наборы ресурсов не поддерживаются.
+- Менять проект, контент и сохранённые данные не нужно. Собственный WebSocket-клиент обязан указывать `binary` среди запрашиваемых подпротоколов.
+
 
 ## 2026.1.217-dev - 2026-12-12
 

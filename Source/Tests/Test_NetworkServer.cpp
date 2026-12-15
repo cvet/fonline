@@ -1287,6 +1287,94 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
     }
 }
 
+// A client that does not request the binary subprotocol must be refused with a handshake response, not by an
+// exception unwinding the server io loop, and must never reach the connection callback
+TEST_CASE("NetworkServerWebSocketsRejectsHandshakeWithoutRequestedSubprotocol")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+
+    std::atomic_int accepted_count {};
+
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+    string startup_error {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestServerPort.fetch_add(1);
+        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
+
+        try {
+            server = NetworkServer::StartWebSocketsServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) {
+                ignore_unused(conn);
+                accepted_count.fetch_add(1);
+            });
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    websocketpp::client<websocketpp::config::asio_client> client {};
+    client.clear_access_channels(websocketpp::log::alevel::all);
+    client.clear_error_channels(websocketpp::log::elevel::all);
+    client.init_asio();
+
+    std::atomic_int open_count {};
+    std::atomic_int fail_count {};
+    std::atomic_int response_code {};
+
+    client.set_open_handler([&open_count](const websocketpp::connection_hdl& hdl) {
+        ignore_unused(hdl);
+        open_count.fetch_add(1);
+    });
+    client.set_fail_handler([&client, &fail_count, &response_code](const websocketpp::connection_hdl& hdl) {
+        std::error_code get_error {};
+        auto failed_connection {client.get_con_from_hdl(hdl, get_error)};
+
+        if (!get_error) {
+            response_code.store(static_cast<int32_t>(failed_connection->get_response_code()));
+        }
+
+        fail_count.fetch_add(1);
+    });
+
+    std::error_code connect_error {};
+    auto connection {client.get_connection("ws://127.0.0.1:" + std::to_string(port), connect_error)};
+    REQUIRE_FALSE(connect_error);
+
+    client.connect(connection);
+
+    std::thread client_thread {[&client] {
+        try {
+            client.run();
+        }
+        catch (...) {
+        }
+    }};
+    auto stop_client {scope_exit([&client, &client_thread]() noexcept {
+        safe_call([&client] { client.stop(); });
+        safe_call([&client_thread] {
+            if (client_thread.joinable()) {
+                client_thread.join();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForCondition([&fail_count] { return fail_count.load() >= 1; }, std::chrono::milliseconds {5000}));
+
+    CHECK(response_code.load() == static_cast<int32_t>(websocketpp::http::status_code::bad_request));
+    CHECK(open_count.load() == 0);
+    CHECK(accepted_count.load() == 0);
+}
+
 // A real client abort overlapping repeated engine-thread teardown must report the disconnect exactly once, and a
 // wrapper retained past its endpoint must stay safe while its close runs queued on the endpoint io thread
 TEST_CASE("NetworkServerWebSocketsQueuesCloseAcrossPeerAbortAndRetainedWrapper")
