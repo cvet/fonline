@@ -79,7 +79,8 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
                 self.assertIn(marker, source, f"{viewer}: {marker}")
             for absent in (
                 "ClientStartupSettingsHook",
-                "MainLoop()",
+                # The agent host's DispatchMainLoop is allowed; the client's networked loop is not
+                "->MainLoop()",
                 "Connect(",
             ):
                 self.assertNotIn(absent, source, f"{viewer}: {absent}")

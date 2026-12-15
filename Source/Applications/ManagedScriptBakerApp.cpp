@@ -6,6 +6,7 @@
 #if FO_MANAGED_SCRIPTING
 
 #include "Application.h"
+#include "BatchAppAgent.h"
 #include "FileSystem.h"
 #include "ManagedScriptBaker.h"
 #include "MetadataBaker.h"
@@ -27,6 +28,9 @@ int main(int argc, char** argv)
 
     try {
         InitApp(args, AppInitFlags::DisableLogTags);
+
+        // exit_app runs no destructors, so every exit below finishes the agent report first
+        BatchAppAgent agent {&GetApp()->Settings, "ManagedScriptBaker", false};
 
         FO_VERIFY_AND_THROW(!GetApp()->Settings.Baking.BakeOutput.empty(), "Bake output directory is not configured");
 
@@ -84,11 +88,13 @@ int main(int argc, char** argv)
                 }
 
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
             catch (const std::exception& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
@@ -138,16 +144,19 @@ int main(int argc, char** argv)
             catch (const ManagedScriptBakerException& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Managed scripts generation failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
             catch (const std::exception& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Managed scripts generation failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
 
         logging::write("Managed scripts generation succeeded!");
+        agent.Finish(true, {});
         exit_app(true);
     }
     catch (const std::exception& ex) {

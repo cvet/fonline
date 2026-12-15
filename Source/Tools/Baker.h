@@ -28,6 +28,17 @@ struct ImageDependencyGraph;
 
 using ResourceProviderCallback = function<vector<ptr<const FileSystem>>(string_view)>;
 
+// Stage of a running bake: preparation, pack baking per order, then validation and output sweeps
+struct MasterBakerProgress
+{
+    string Stage {};
+    int32_t Order {};
+    size_t PacksDone {};
+    size_t PacksTotal {};
+};
+
+using MasterBakerProgressCallback = function<void(const MasterBakerProgress&)>;
+
 class BaseBaker
 {
 public:
@@ -73,12 +84,18 @@ class MasterBaker final
 public:
     explicit MasterBaker(ptr<BakingSettings> settings) noexcept;
     MasterBaker(const MasterBaker&) = delete;
-    MasterBaker(MasterBaker&&) noexcept = default;
+    MasterBaker(MasterBaker&&) noexcept = delete;
     auto operator=(const MasterBaker&) = delete;
     auto operator=(MasterBaker&&) noexcept = delete;
     ~MasterBaker() = default;
 
     auto BakeAll() noexcept -> bool;
+    [[nodiscard]] auto GetFailureMessage() const noexcept -> const string& { return _failureMessage; }
+
+    // Both run on the thread of BakeAll: progress on every stage change, poll about every 100 ms while packs bake
+    void SetProgressCallback(MasterBakerProgressCallback progress, function<void()> poll);
+    // Thread-safe; the bake stops with a failure at the next stage or bake order boundary
+    void RequestCancel() noexcept;
 
 private:
     // Per-pack baking state, and the two views of "what this run produced" that the output sweeps consume.
@@ -105,11 +122,17 @@ private:
     void SweepOutdatedBakerCache(const ExpectedOutputs& expected);
 
     static void BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_order);
+    void ReportProgress(string_view stage, int32_t order, size_t packs_done, size_t packs_total);
+    void VerifyNotCancelled() const;
 
     ptr<BakingSettings> _settings;
     shared_ptr<BakingReport> _report {};
     shared_ptr<ResourceUsage> _resourceUsage {};
     shared_ptr<const ExcludedContent> _excludedContent {};
+    MasterBakerProgressCallback _progressCallback {};
+    function<void()> _pollCallback {};
+    std::atomic_bool _cancelRequested {};
+    string _failureMessage {};
 };
 
 class BakerDataSource final : public DataSource

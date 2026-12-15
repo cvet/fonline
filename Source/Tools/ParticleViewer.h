@@ -12,6 +12,8 @@
 
 FO_BEGIN_NAMESPACE
 
+class AgentHost;
+
 // Particle effect preview, view only — authoring stays in the mapper's particle editor. Loads through the
 // same factory path the game uses and owns no engine services; a host passes its own and calls Draw()
 class ParticleViewer final
@@ -38,7 +40,17 @@ public:
     // per-user settings store. Loaded in the constructor (the ImGui layout applies lazily on the first Draw); a host calls SaveSettings() before teardown
     void SaveSettings();
 
+#if FO_HAVE_AGENT_VIEWERS
+    // viewer.state and viewer.select of a standalone viewer host; the handlers run in the viewer frame
+    void RegisterAgentTools(AgentHost& host);
+    // The preview target frontend.capture reads; null until the first preview frame
+    [[nodiscard]] auto GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>;
+#endif
+
 private:
+#if FO_HAVE_AGENT_VIEWERS
+    auto BuildAgentStateJson(bool include_list) const -> string;
+#endif
     void LoadSettings();
     void RefreshResourceList();
     void DrawResourceList();

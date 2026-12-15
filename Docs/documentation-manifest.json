@@ -23,6 +23,8 @@
       "Examples/ContentShowcase/README.ru.md",
       "Examples/NativeExtensionSample/README.md",
       "Examples/NativeExtensionSample/README.ru.md",
+      "Examples/AgentSample/README.md",
+      "Examples/AgentSample/README.ru.md",
       "Examples/AiControlSample/README.md",
       "Examples/AiControlSample/README.ru.md",
       "Examples/PublicRepositoryTemplate/README.md"
@@ -136,9 +138,9 @@
         "en": "Examples/NativeExtensionSample/README.md",
         "ru": "Examples/NativeExtensionSample/README.ru.md"
       },
-      "ai-control-sample-readme": {
-        "en": "Examples/AiControlSample/README.md",
-        "ru": "Examples/AiControlSample/README.ru.md"
+      "agent-sample-readme": {
+        "en": "Examples/AgentSample/README.md",
+        "ru": "Examples/AgentSample/README.ru.md"
       },
       "source-readme": {
         "en": "Source/README.md",
@@ -183,7 +185,7 @@
         "script-lifecycle-concurrency",
         "testing",
         "gameplay-testing",
-        "ai-control-protocol-guide",
+        "agent-protocol-guide",
         "native-extensions-guide",
         "project-local-dependencies",
         "prototype-format-guide",
@@ -312,7 +314,7 @@
           "project-versioning-and-releases",
           "project-ai-assisted-maintenance",
           "setup-troubleshooting",
-          "project-ai-control-mcp",
+          "project-agent-mcp",
           "project-content-and-diagnostics-tools",
           "project-documentation-checks",
           "project-engine-contract-analyzers",
@@ -324,7 +326,7 @@
           "project-release-tooling",
           "project-script-and-binding-checks",
           "project-script-test-harness",
-          "project-native-ai-bridge"
+          "project-agent-host"
         ]
       },
       {
@@ -449,9 +451,9 @@
         "title_ru": "Расширение движка",
         "document_ids": [
           "native-extensions-guide",
-          "ai-control-protocol-guide",
-          "generated-ai-control-protocol-index",
-          "ai-control-sample-readme",
+          "agent-protocol-guide",
+          "generated-agent-protocol-index",
+          "agent-sample-readme",
           "project-local-dependencies",
           "generated-native-extension-index",
           "native-essentials",
@@ -498,7 +500,8 @@
           "adr-manifest-backed-ai-documentation-delivery",
           "adr-manifest-backed-site-navigation-search",
           "adr-public-example-repository-ownership",
-          "adr-documentation-version-locale-routing"
+          "adr-documentation-version-locale-routing",
+          "adr-agent-interface-for-engine-applications"
         ]
       }
     ]
@@ -567,7 +570,7 @@
         "font-format": "Docs/generated/font-format.json",
         "audio": "Docs/generated/audio.json",
         "video": "Docs/generated/video.json",
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json"
+        "agent-protocol": "Docs/generated/agent-protocol.json"
       },
       "source_references": {
         "api": "Docs/en/reference/script-api/index.md",
@@ -586,7 +589,7 @@
         "font-format": "Docs/en/reference/font-format/index.md",
         "audio": "Docs/en/reference/audio/index.md",
         "video": "Docs/en/reference/video/index.md",
-        "ai-control-protocol": "Docs/en/reference/ai-control-protocol/index.md"
+        "agent-protocol": "Docs/en/reference/agent-protocol/index.md"
       }
     },
     "external_project_evidence": {
@@ -958,35 +961,36 @@
         "Docs/generated/video/validation.md"
       ]
     },
-    "ai_control_protocol_reference": {
-      "source_manifest": "BuildTools/AiControlProtocol.json",
-      "model": "Docs/generated/ai-control-protocol.json",
-      "generator": "BuildTools/docs_ai_control_protocol.py",
+    "agent_protocol_reference": {
+      "source_manifest": "BuildTools/AgentProtocol.json",
+      "model": "Docs/generated/agent-protocol.json",
+      "generator": "BuildTools/docs_agent_protocol.py",
       "schema_version": 1,
-      "directory": "Docs/en/reference/ai-control-protocol",
+      "directory": "Docs/en/reference/agent-protocol",
       "paths": [
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/en/reference/ai-control-protocol/wire.md",
-        "Docs/en/reference/ai-control-protocol/methods.md",
-        "Docs/en/reference/ai-control-protocol/commands-events.md",
-        "Docs/en/reference/ai-control-protocol/security.md",
-        "Docs/en/reference/ai-control-protocol/integration-validation.md",
-        "Docs/ru/reference/ai-control-protocol/index.md",
-        "Docs/ru/reference/ai-control-protocol/wire.md",
-        "Docs/ru/reference/ai-control-protocol/methods.md",
-        "Docs/ru/reference/ai-control-protocol/commands-events.md",
-        "Docs/ru/reference/ai-control-protocol/security.md",
-        "Docs/ru/reference/ai-control-protocol/integration-validation.md",
-        "Docs/generated/ai-control-protocol/index.md",
-        "Docs/generated/ai-control-protocol/wire.md",
-        "Docs/generated/ai-control-protocol/methods.md",
-        "Docs/generated/ai-control-protocol/commands-events.md",
-        "Docs/generated/ai-control-protocol/security.md",
-        "Docs/generated/ai-control-protocol/integration-validation.md"
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/generated/agent-protocol/index.md",
+        "Docs/generated/agent-protocol/wire.md",
+        "Docs/generated/agent-protocol/methods.md",
+        "Docs/generated/agent-protocol/scopes-events.md",
+        "Docs/generated/agent-protocol/security.md",
+        "Docs/generated/agent-protocol/integration-validation.md"
       ],
-      "reference_client": "BuildTools/ai_control_client.py",
-      "sample": "Examples/AiControlSample",
-      "smoke": "Examples/AiControlSample/run_protocol_smoke.py"
+      "reference_client": "BuildTools/agent_client.py",
+      "gateway": "BuildTools/agent_mcp",
+      "sample": "Examples/AgentSample",
+      "smoke": "Examples/AgentSample/run_smoke.py"
     },
     "package_reference": {
       "source_manifest": "BuildTools/PackageInterface.json",
@@ -1076,7 +1080,7 @@
     "description_translation_status": {
       "source_catalog": "Docs/description-translations.ru.json",
       "models": {
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json",
+        "agent-protocol": "Docs/generated/agent-protocol.json",
         "api": "Docs/generated/api.json",
         "audio": "Docs/generated/audio.json",
         "cli": "Docs/generated/cli.json",
@@ -1168,7 +1172,7 @@
         "font-format": "BuildTools/docs_contract_diff.py",
         "audio": "BuildTools/docs_contract_diff.py",
         "video": "BuildTools/docs_contract_diff.py",
-        "ai-control-protocol": "BuildTools/docs_contract_diff.py"
+        "agent-protocol": "BuildTools/docs_contract_diff.py"
       },
       "source_models": {
         "api": "Docs/generated/api.json",
@@ -1187,7 +1191,7 @@
         "font-format": "Docs/generated/font-format.json",
         "audio": "Docs/generated/audio.json",
         "video": "Docs/generated/video.json",
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json"
+        "agent-protocol": "Docs/generated/agent-protocol.json"
       },
       "dispositions": "Docs/contract-change-dispositions.json",
       "schema_version": 1,
@@ -1650,8 +1654,8 @@
         "Docs/en/reference/audio/index.md",
         "Docs/generated/video.json",
         "Docs/en/reference/video/index.md",
-        "Docs/generated/ai-control-protocol.json",
-        "Docs/en/reference/ai-control-protocol/index.md"
+        "Docs/generated/agent-protocol.json",
+        "Docs/en/reference/agent-protocol/index.md"
       ]
     },
     "PUBLIC_API.md": {
@@ -1889,9 +1893,9 @@
         "Docs/en/how-to/native-extensions/project-dependencies.md"
       ]
     },
-    "Examples/AiControlSample/README.md": {
-      "id": "ai-control-sample-readme",
-      "title": "AiControl Protocol Sample",
+    "Examples/AgentSample/README.md": {
+      "id": "agent-sample-readme",
+      "title": "Agent Protocol Sample",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -1908,15 +1912,71 @@
       "owner": "tooling",
       "state": "current",
       "disposition": "retain",
-      "target": "Examples/AiControlSample/README.md",
+      "target": "Examples/AgentSample/README.md",
       "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Examples/AiControlSample/validate.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "Docs/AiControlProtocol.md"
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_client.py",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/run_smoke.py",
+        "Examples/AgentSample/validate.py",
+        "BuildTools/tests/test_agent_protocol.py",
+        "Docs/en/how-to/agent-protocol.md"
+      ]
+    },
+    "Examples/AiControlSample/README.md": {
+      "id": "ai-control-sample-readme",
+      "title": "AiControl Protocol Sample (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Examples/AgentSample/README.md",
+        "Examples/AgentSample/README.ru.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Examples/AiControlSample/README.ru.md": {
+      "id": "ru-ai-control-sample-readme-route",
+      "title": "Russian AiControl Protocol Sample Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Examples/AgentSample/README.md",
+        "Examples/AgentSample/README.ru.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Examples/PublicRepositoryTemplate/README.md": {
@@ -2342,8 +2402,8 @@
         "Examples/MinimalProject",
         "Examples/MinimalMultiplayer",
         "Examples/GameplayTestHarness",
-        "Examples/AiControlSample",
-        "BuildTools/AiControlProtocol.json",
+        "Examples/AgentSample",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/ExternalProjectEvidence.json",
         "BuildTools/docs_examples.py",
         "BuildTools/tests/test_docs_examples.py",
@@ -4389,7 +4449,7 @@
         "BuildTools/docs_font_format.py",
         "BuildTools/docs_audio.py",
         "BuildTools/docs_video.py",
-        "BuildTools/docs_ai_control_protocol.py",
+        "BuildTools/docs_agent_protocol.py",
         "BuildTools/docs_package.py",
         "BuildTools/docs_examples.py",
         "BuildTools/docs_metadata.py",
@@ -4416,7 +4476,7 @@
         "BuildTools/FontFormatInterface.json",
         "BuildTools/AudioInterface.json",
         "BuildTools/VideoInterface.json",
-        "BuildTools/AiControlProtocol.json",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/PackageInterface.json",
         "BuildTools/SupportMatrix.json",
         "BuildTools/ExternalProjectEvidence.json",
@@ -4548,7 +4608,7 @@
         "BuildTools/docs_font_format.py",
         "BuildTools/docs_audio.py",
         "BuildTools/docs_video.py",
-        "BuildTools/docs_ai_control_protocol.py",
+        "BuildTools/docs_agent_protocol.py",
         "BuildTools/docs_contract_diff.py",
         "BuildTools/docs_validate.py",
         "BuildTools/HelperCliInterface.json",
@@ -4563,11 +4623,11 @@
         "BuildTools/FontFormatInterface.json",
         "BuildTools/AudioInterface.json",
         "BuildTools/VideoInterface.json",
-        "BuildTools/AiControlProtocol.json",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/PackageInterface.json",
         "BuildTools/tests/test_docs_api_diff.py",
         "BuildTools/tests/test_docs_contract_diff.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
+        "BuildTools/tests/test_docs_agent_protocol.py",
         "Docs/generated/api.json",
         "Docs/generated/cmake.json",
         "Docs/generated/cli.json",
@@ -4584,7 +4644,7 @@
         "Docs/generated/font-format.json",
         "Docs/generated/audio.json",
         "Docs/generated/video.json",
-        "Docs/generated/ai-control-protocol.json",
+        "Docs/generated/agent-protocol.json",
         "Docs/contract-change-dispositions.json",
         "Docs/en/contributing/decisions/0002-public-api-stability-contract.md",
         ".github/workflows/validate.yml"
@@ -7340,7 +7400,11 @@
         "Source/Client/TextureAtlas.cpp",
         "Source/Tests/Test_ImageBaker.cpp",
         "Source/Tests/Test_TextureAtlas.cpp",
-        "Docs/en/reference/image-format/index.md"
+        "Docs/en/reference/image-format/index.md",
+        "Source/Server/ServerImage.h",
+        "Source/Server/ServerImage.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Source/Tests/Test_ServerImage.cpp"
       ]
     },
     "Docs/ImageFormat.md": {
@@ -10111,9 +10175,9 @@
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
-    "Docs/en/how-to/ai-control-protocol.md": {
-      "id": "ai-control-protocol-guide",
-      "title": "AiControl Protocol",
+    "Docs/en/how-to/agent-protocol.md": {
+      "id": "agent-protocol-guide",
+      "title": "Agent Protocol",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10130,21 +10194,80 @@
       "owner": "tooling",
       "state": "current",
       "disposition": "retain",
-      "target": "Docs/en/how-to/ai-control-protocol.md",
+      "target": "Docs/en/how-to/agent-protocol.md",
       "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "BuildTools/docs_ai_control_protocol.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/NativeExtensions.md",
-        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
-        "Docs/en/how-to/testing/gameplay-and-integration.md",
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_client.py",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_mcp/cli.py",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Tests/Test_AgentHost.cpp",
+        "BuildTools/tests/test_agent_protocol.py",
+        "BuildTools/tests/test_agent_mcp.py",
+        "BuildTools/tests/test_docs_agent_protocol.py",
+        "Examples/AgentSample/README.md",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/run_smoke.py",
+        "Docs/en/reference/agent-protocol/index.md",
         "BuildTools/ExternalProjectEvidence.json"
+      ]
+    },
+    "Docs/en/how-to/ai-control-protocol.md": {
+      "id": "ai-control-protocol-guide",
+      "title": "AiControl Protocol (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/ai-control-protocol.md": {
+      "id": "ru-ai-control-protocol-guide-route",
+      "title": "Russian AiControl Protocol Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/AiControlProtocol.md": {
@@ -10166,43 +10289,70 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/how-to/ai-control-protocol.md",
-      "redirect_to": "ai-control-protocol-guide",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
       "sources": [
-        "Docs/en/how-to/ai-control-protocol.md",
-        "Docs/ru/how-to/ai-control-protocol.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/index.md": {
+      "id": "generated-agent-protocol-index",
+      "title": "Generated Agent Protocol Reference",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/index.md": {
+      "id": "legacy-generated-agent-protocol-index-route",
+      "title": "Legacy Generated Agent Protocol Reference Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/index.md": {
       "id": "generated-ai-control-protocol-index",
-      "title": "Generated AiControl Protocol Reference",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/index.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/docs_ai_control_protocol.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/index.md": {
-      "id": "legacy-generated-ai-control-protocol-index-route",
-      "title": "Legacy Generated AiControl Protocol Reference Route",
+      "title": "Generated AiControl Protocol Reference (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10219,43 +10369,124 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/index.md",
-      "redirect_to": "generated-ai-control-protocol-index",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/ru/reference/ai-control-protocol/index.md",
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/index.md": {
+      "id": "ru-generated-ai-control-protocol-index-route",
+      "title": "Russian Generated AiControl Protocol Reference (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/index.md": {
+      "id": "legacy-generated-ai-control-protocol-index-route",
+      "title": "Legacy Generated AiControl Protocol Reference (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/wire.md": {
+      "id": "generated-agent-protocol-wire",
+      "title": "Agent Protocol Wire Contract",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "networking",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_client.py",
+        "Source/Common/AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/wire.md": {
+      "id": "legacy-generated-agent-protocol-wire-route",
+      "title": "Legacy Agent Protocol Wire Contract Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/wire.md": {
       "id": "generated-ai-control-protocol-wire",
-      "title": "AiControl Wire Contract",
-      "audiences": [
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "networking",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/wire.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/wire.md": {
-      "id": "legacy-generated-ai-control-protocol-wire-route",
-      "title": "Legacy AiControl Wire Contract Route",
+      "title": "AiControl Wire Contract (Retired)",
       "audiences": [
         "native-extension-developer",
         "tool-developer",
@@ -10271,43 +10502,125 @@
       "owner": "networking",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/wire.md",
-      "redirect_to": "generated-ai-control-protocol-wire",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/wire.md",
-        "Docs/ru/reference/ai-control-protocol/wire.md",
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/wire.md": {
+      "id": "ru-generated-ai-control-protocol-wire-route",
+      "title": "Russian AiControl Wire Contract (Retired) Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/wire.md": {
+      "id": "legacy-generated-ai-control-protocol-wire-route",
+      "title": "Legacy AiControl Wire Contract (Retired) Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/methods.md": {
+      "id": "generated-agent-protocol-methods",
+      "title": "Agent Protocol Methods",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_client.py",
+        "Source/Common/AgentHost.cpp",
+        "Examples/AgentSample/agent_sample.py",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/methods.md": {
+      "id": "legacy-generated-agent-protocol-methods-route",
+      "title": "Legacy Agent Protocol Methods Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/methods.md": {
       "id": "generated-ai-control-protocol-methods",
-      "title": "AiControl Methods",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/methods.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/methods.md": {
-      "id": "legacy-generated-ai-control-protocol-methods-route",
-      "title": "Legacy AiControl Methods Route",
+      "title": "AiControl Methods (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10324,44 +10637,126 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/methods.md",
-      "redirect_to": "generated-ai-control-protocol-methods",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/methods.md",
-        "Docs/ru/reference/ai-control-protocol/methods.md",
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/methods.md": {
+      "id": "ru-generated-ai-control-protocol-methods-route",
+      "title": "Russian AiControl Methods (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/methods.md": {
+      "id": "legacy-generated-ai-control-protocol-methods-route",
+      "title": "Legacy AiControl Methods (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/scopes-events.md": {
+      "id": "generated-agent-protocol-scopes-events",
+      "title": "Agent Protocol Scopes, Operations, and Events",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/scopes-events.md": {
+      "id": "legacy-generated-agent-protocol-scopes-events-route",
+      "title": "Legacy Agent Protocol Scopes, Operations, and Events Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/commands-events.md": {
       "id": "generated-ai-control-protocol-commands-events",
-      "title": "AiControl Commands and Events",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/commands-events.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/commands-events.md": {
-      "id": "legacy-generated-ai-control-protocol-commands-events-route",
-      "title": "Legacy AiControl Commands and Events Route",
+      "title": "AiControl Commands and Events (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10378,46 +10773,128 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/commands-events.md",
-      "redirect_to": "generated-ai-control-protocol-commands-events",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/commands-events.md",
-        "Docs/ru/reference/ai-control-protocol/commands-events.md",
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/commands-events.md": {
+      "id": "ru-generated-ai-control-protocol-commands-events-route",
+      "title": "Russian AiControl Commands and Events (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/commands-events.md": {
+      "id": "legacy-generated-ai-control-protocol-commands-events-route",
+      "title": "Legacy AiControl Commands and Events (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/security.md": {
+      "id": "generated-agent-protocol-security",
+      "title": "Agent Protocol Security Boundary",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "networking",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/security.md": {
+      "id": "legacy-generated-agent-protocol-security-route",
+      "title": "Legacy Agent Protocol Security Boundary Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/security.md": {
       "id": "generated-ai-control-protocol-security",
-      "title": "AiControl Security Boundary",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "release-operator",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "runtime",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/security.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/security.md": {
-      "id": "legacy-generated-ai-control-protocol-security-route",
-      "title": "Legacy AiControl Security Boundary Route",
+      "title": "AiControl Security Boundary (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10435,47 +10912,131 @@
       "owner": "runtime",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/security.md",
-      "redirect_to": "generated-ai-control-protocol-security",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/security.md",
-        "Docs/ru/reference/ai-control-protocol/security.md",
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/security.md": {
+      "id": "ru-generated-ai-control-protocol-security-route",
+      "title": "Russian AiControl Security Boundary (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/security.md": {
+      "id": "legacy-generated-ai-control-protocol-security-route",
+      "title": "Legacy AiControl Security Boundary (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/integration-validation.md": {
+      "id": "generated-agent-protocol-integration-validation",
+      "title": "Agent Protocol Integration and Validation",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "BuildTools/tests/test_agent_protocol.py",
+        "Source/Tests/Test_AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/integration-validation.md": {
+      "id": "legacy-generated-agent-protocol-integration-validation-route",
+      "title": "Legacy Agent Protocol Integration and Validation Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/integration-validation.md": {
       "id": "generated-ai-control-protocol-integration-validation",
-      "title": "AiControl Integration and Validation",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "release-operator",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "quality",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/integration-validation.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/integration-validation.md": {
-      "id": "legacy-generated-ai-control-protocol-integration-validation-route",
-      "title": "Legacy AiControl Integration and Validation Route",
+      "title": "AiControl Integration and Validation (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10493,11 +11054,67 @@
       "owner": "quality",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/integration-validation.md",
-      "redirect_to": "generated-ai-control-protocol-integration-validation",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/integration-validation.md",
-        "Docs/ru/reference/ai-control-protocol/integration-validation.md",
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/integration-validation.md": {
+      "id": "ru-generated-ai-control-protocol-integration-validation-route",
+      "title": "Russian AiControl Integration and Validation (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "quality",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/integration-validation.md": {
+      "id": "legacy-generated-ai-control-protocol-integration-validation-route",
+      "title": "Legacy AiControl Integration and Validation (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "quality",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
@@ -12711,7 +13328,7 @@
         "Docs/generated/api/index.md",
         "Docs/generated/native-extension.json",
         "Docs/generated/native-extension/index.md",
-        "Docs/generated/ai-control-protocol.json",
+        "Docs/generated/agent-protocol.json",
         "Docs/contract-change-dispositions.json",
         "Docs/generated/source-inventory.json",
         "PUBLIC_API.md"
@@ -12963,6 +13580,40 @@
         "Docs/en/contributing/documentation/site-publication.md",
         "Docs/ProductionDocumentationPlan.md",
         "docs-manifest.json"
+      ]
+    },
+    "Docs/en/contributing/decisions/0007-agent-interface-for-engine-applications.md": {
+      "id": "adr-agent-interface-for-engine-applications",
+      "title": "ADR-0007: Agent Interface for Engine Applications",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/contributing/decisions/0007-agent-interface-for-engine-applications.md",
+      "sources": [
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Server/WorkerPool.h",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_mcp/cli.py",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/en/contributing/decisions/0002-public-api-stability-contract.md"
       ]
     },
     "Docs/Decisions/0006-documentation-version-locale-routing.md": {
@@ -13828,14 +14479,14 @@
         "BuildTools/docs_prepare.py",
         "Docs/ai-evaluation.json",
         "Docs/documentation-manifest.json",
-        "Docs/en/how-to/ai-control-protocol.md",
+        "Docs/en/how-to/agent-protocol.md",
         "Docs/en/how-to/migration/engine-upgrade.md",
         "Docs/en/explanation/content-pipeline/baking.md",
         "Docs/en/contributing/documentation/index.md",
         "Docs/en/contributing/documentation/ai-evaluation.md",
         "Docs/en/contributing/documentation/site-publication.md",
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Examples/AiControlSample/"
+        "Docs/en/reference/agent-protocol/index.md",
+        "Examples/AgentSample/"
       ]
     },
     "Docs/en/troubleshooting/setup.md": {
@@ -14109,9 +14760,9 @@
         "Docs/en/explanation/content-pipeline/baking.md"
       ]
     },
-    "Docs/en/how-to/project/ai-control-mcp.md": {
-      "id": "project-ai-control-mcp",
-      "title": "Drive a Game with the AiControl MCP Adapter",
+    "Docs/en/how-to/project/agent-mcp.md": {
+      "id": "project-agent-mcp",
+      "title": "Connect AI Clients with the Agent MCP Gateway",
       "audiences": [
         "game-developer",
         "tool-developer",
@@ -14126,37 +14777,82 @@
       "owner": "tooling",
       "state": "current",
       "disposition": "retain",
-      "target": "Docs/en/how-to/project/ai-control-mcp.md",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
       "sources": [
-        "BuildTools/ai_control_mcp/__main__.py",
-        "BuildTools/ai_control_mcp/cli.py",
-        "BuildTools/ai_control_mcp/stdio.py",
-        "BuildTools/ai_control_mcp/server.py",
-        "BuildTools/ai_control_mcp/registry.py",
-        "BuildTools/ai_control_mcp/context.py",
-        "BuildTools/ai_control_mcp/schemas.py",
-        "BuildTools/ai_control_mcp/core_tools.py",
-        "BuildTools/ai_control_mcp/session.py",
-        "BuildTools/ai_control_mcp/launch.py",
-        "BuildTools/ai_control_mcp/process_owner.py",
-        "BuildTools/ai_control_mcp/runner.py",
-        "BuildTools/ai_control_mcp/advisory.py",
-        "BuildTools/ai_control_client.py",
-        "BuildTools/AiControlProtocol.json",
+        "BuildTools/agent_mcp/__main__.py",
+        "BuildTools/agent_mcp/cli.py",
+        "BuildTools/agent_mcp/stdio.py",
+        "BuildTools/agent_mcp/server.py",
+        "BuildTools/agent_mcp/registry.py",
+        "BuildTools/agent_mcp/context.py",
+        "BuildTools/agent_mcp/schemas.py",
+        "BuildTools/agent_mcp/app_tools.py",
+        "BuildTools/agent_mcp/core_tools.py",
+        "BuildTools/agent_mcp/session.py",
+        "BuildTools/agent_mcp/launch.py",
+        "BuildTools/agent_mcp/process_owner.py",
+        "BuildTools/agent_mcp/runner.py",
+        "BuildTools/agent_mcp/advisory.py",
+        "BuildTools/agent_client.py",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/HelperCliInterface.json",
-        "BuildTools/foconfig.py",
-        "BuildTools/tests/test_ai_control_mcp.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "BuildTools/cmake/helpers/Build.cmake",
-        "BuildTools/cmake/stages/Applications.cmake",
-        "Source/Common/Settings.cpp",
+        "BuildTools/tests/test_agent_mcp.py",
+        "Source/Common/AgentHost.cpp",
         "Source/Common/Settings.inc",
-        "Source/Frontend/ApplicationInit.cpp",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Examples/AiControlSample/README.md",
-        "Docs/en/how-to/ai-control-protocol.md",
-        "Docs/en/how-to/build/project-configuration.md",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/README.md",
+        "Docs/en/how-to/agent-protocol.md",
         "Docs/en/how-to/release/security-and-secrets.md"
+      ]
+    },
+    "Docs/en/how-to/project/ai-control-mcp.md": {
+      "id": "project-ai-control-mcp",
+      "title": "Drive a Game with the AiControl MCP Adapter (Retired)",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
+      "redirect_to": "project-agent-mcp",
+      "sources": [
+        "Docs/en/how-to/project/agent-mcp.md",
+        "Docs/ru/how-to/project/agent-mcp.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/project/ai-control-mcp.md": {
+      "id": "ru-project-ai-control-mcp-route",
+      "title": "Russian AiControl MCP Adapter Route",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
+      "redirect_to": "project-agent-mcp",
+      "sources": [
+        "Docs/en/how-to/project/agent-mcp.md",
+        "Docs/ru/how-to/project/agent-mcp.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/how-to/project/content-and-diagnostics-tools.md": {
@@ -14598,11 +15294,12 @@
         "Source/Scripting/Managed/CoreScripts/TimePlace.cs"
       ]
     },
-    "Docs/en/how-to/project/native-ai-bridge.md": {
-      "id": "project-native-ai-bridge",
-      "title": "Embed the AiControl Listener in a Game Client",
+    "Docs/en/how-to/project/agent-host.md": {
+      "id": "project-agent-host",
+      "title": "Embed the Agent Host in Engine Applications",
       "audiences": [
         "game-developer",
+        "native-extension-developer",
         "ai-agent"
       ],
       "classification": {
@@ -14614,27 +15311,81 @@
       "owner": "runtime",
       "state": "current",
       "disposition": "retain",
-      "target": "Docs/en/how-to/project/native-ai-bridge.md",
+      "target": "Docs/en/how-to/project/agent-host.md",
       "sources": [
-        "Source/Client/AiControlListener.h",
-        "Source/Client/AiControlListener.cpp",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
         "Source/Client/Client.h",
         "Source/Client/Client.cpp",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server.h",
+        "Source/Server/Server.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Server/WorkerPool.h",
+        "Source/Tools/Mapper.cpp",
+        "Source/Applications/ServerApp.cpp",
+        "Source/Applications/ServerHeadlessApp.cpp",
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "Source/Server/ServerImage.h",
-        "Source/Server/ServerImage.cpp",
-        "Source/Essentials/NetSockets.h",
-        "Source/Essentials/NetSockets.cpp",
-        "Source/Tests/Test_AiControlListener.cpp",
-        "Source/Tests/Test_ServerImage.cpp",
+        "Source/Tests/Test_AgentHost.cpp",
         "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/CoreLibs.cmake",
         "BuildTools/cmake/stages/EngineSources.cmake",
         "BuildTools/cmake/ProjectInterface.json",
-        "BuildTools/validation-project/CMakeLists.txt",
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/"
+        "Docs/en/how-to/agent-protocol.md"
+      ]
+    },
+    "Docs/en/how-to/project/native-ai-bridge.md": {
+      "id": "project-native-ai-bridge",
+      "title": "Embed the AiControl Listener in a Game Client (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-host.md",
+      "redirect_to": "project-agent-host",
+      "sources": [
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/ru/how-to/project/agent-host.md",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/project/native-ai-bridge.md": {
+      "id": "ru-project-native-ai-bridge-route",
+      "title": "Russian AiControl Listener Embedding Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-host.md",
+      "redirect_to": "project-agent-host",
+      "sources": [
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/ru/how-to/project/agent-host.md",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/_meta/MechanicsRecipesDocumentationPlan.md": {

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/ai-assisted-maintenance.html
 ---
 
 # Сопровождение проекта с помощью ИИ-агентов для программирования
-<!-- docs-translation: {"document_id":"project-ai-assisted-maintenance","locale":"ru","source_path":"Docs/en/how-to/project/ai-assisted-maintenance.md","source_sha256":"a3fa6876d6669c5c5ede65210780b5da7ee2de4c14cdc7d86191eba3e0da9145"} -->
+<!-- docs-translation: {"document_id":"project-ai-assisted-maintenance","locale":"ru","source_path":"Docs/en/how-to/project/ai-assisted-maintenance.md","source_sha256":"dd45846df03e5ea4df77889caf53d471041015aae98f84e50b94f3a7e3e02c4c"} -->
 Эта страница необязательна. Ничто в сборке, сборке ресурсов, тестировании и
 выпуске движка не читает описанные здесь файлы; команда, которая не использует
 ИИ-агентов для программирования, может её пропустить. Команда, которая их
@@ -25,14 +25,15 @@ permalink: /Docs/ru/how-to/project/ai-assisted-maintenance.html
 - `BuildTools/docs_prepare.py`
 - `Docs/ai-evaluation.json`
 - `Docs/documentation-manifest.json`
-- `Docs/en/how-to/ai-control-protocol.md`
+- `Docs/en/how-to/agent-protocol.md`
+- `Docs/en/how-to/project/agent-mcp.md`
 - `Docs/en/how-to/migration/engine-upgrade.md`
 - `Docs/en/explanation/content-pipeline/baking.md`
 - `Docs/en/contributing/documentation/index.md`
 - `Docs/en/contributing/documentation/ai-evaluation.md`
 - `Docs/en/contributing/documentation/site-publication.md`
-- `Docs/en/reference/ai-control-protocol/index.md`
-- `Examples/AiControlSample/`
+- `Docs/en/reference/agent-protocol/index.md`
+- `Examples/AgentSample/`
 
 ## Составные части в общих чертах
 
@@ -279,25 +280,24 @@ Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "*\Build\
 
 ## При необходимости откройте агентам запущенный клиент
 
-Агенты, которым нужно управлять запущенным клиентом разработки, могут
-использовать протокол AiControl — экспериментальный мост во владении проекта.
-Движок владеет только конвертом сообщений (wire envelope), общими методами и
-ошибками, ограничениями размера и очереди, авторизацией и жизненным циклом
-команд. Проект владеет решением о том, существует ли listener, его полями
-наблюдений, именами действий, маскированием данных и именами инструментов MCP.
-Игровой сервер остаётся авторитетным, и адаптер никогда не создаёт второй канал
-полномочий.
+Агенты, которым нужно наблюдать за запущенной сборкой разработки или управлять
+ею, могут использовать экспериментальный интерфейс агентов движка. Движок
+владеет agent host, его wire-протоколом, tokens и scopes, ограничениями,
+жизненным циклом операций и MCP gateway. Проект владеет выбором ролей, в которые
+компилируется host, его tools и документами resources, условиями готовности,
+маскированием данных и модулями gateway. Игровой сервер остаётся авторитетным, и
+управляющий tool никогда не создаёт второй канал полномочий.
 
-Относитесь к listener как к поверхности удалённого управления: держите его
-выключенным по умолчанию, требуйте токен, по умолчанию привязывайте его к
-loopback, исключайте его из production-клиентов при компиляции и открывайте только
-действия, эквивалентные действиям игрока, если отдельная политика проекта не
-требует иного. Пример протокола доказывает кадрирование и жизненный цикл команд,
-а не среду выполнения FOnline; проект должен отдельно доказать собственный мост
-клиента. Прочитайте [Протокол AiControl](../ai-control-protocol.md) и
-[сгенерированный справочник](../../reference/ai-control-protocol/index.md),
-прежде чем строить его; `Examples/AiControlSample` — исполняемый пример
-транспорта.
+Относитесь к host как к поверхности удалённого управления: держите его
+выключенным по умолчанию, требуйте токен за пределами loopback, исключайте его из
+поставляемых клиентов при компиляции и открывайте только tools `control`,
+эквивалентные действиям игрока, если отдельная политика проекта не требует
+иного. Пример протокола доказывает кадрирование и жизненный цикл операций, а не
+среду выполнения FOnline; проект должен отдельно доказать собственные tools.
+Прочитайте [Agent Protocol](../agent-protocol.md),
+[сгенерированный справочник](../../reference/agent-protocol/index.md) и
+[руководство по MCP gateway](agent-mcp.md), прежде чем строить на нём;
+`Examples/AgentSample` — исполняемый пример транспорта.
 
 ## Проверьте, что агенты могут отвечать по вашим документам
 
@@ -323,5 +323,5 @@ loopback, исключайте его из production-клиентов при к
   перечитан после передачи работы.
 - Ни один агент не завершает процессы по имени образа, не удаляет блокировку
   сборки ресурсов и не запускает сборку ресурсов рядом с её потребителями.
-- Если используется AiControl, listener выключен по умолчанию, защищён
-  токеном, привязан к loopback и отсутствует в production-артефактах.
+- Если используется agent host, он выключен по умолчанию, защищён токеном за
+  пределами loopback и отсутствует в артефактах поставляемых клиентов.

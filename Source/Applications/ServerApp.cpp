@@ -124,6 +124,8 @@ int main(int argc, char** argv) // Handled by SDL
                     settings->SetSettingValue(SettingNames::Common_ResourcesPath, strex(settings->Common.ResourcesPath).combine_path(CLIENT_RESOURCE_PACKS_SUBDIR).str());
                 }
 
+                // The agent host of an embedded client reports its index and offsets a fixed port by it
+                settings->SetSettingValue(SettingNames::Agent_EmbeddedIndex, strex("{}", client_index).str());
                 ClientStartupSettingsHook(*settings, client_index, true);
 
                 auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), window)};

@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "Baker.h"
+#include "BatchAppAgent.h"
 
 FO_USING_NAMESPACE();
 
@@ -26,7 +27,11 @@ int main(int argc, char** argv)
 
         {
             auto baker {MasterBaker(&GetApp()->Settings)};
+
+            BatchAppAgent agent {&GetApp()->Settings, "Baker", true};
+            agent.AttachBaker(&baker);
             baking_result = baker.BakeAll();
+            agent.Finish(baking_result, baker.GetFailureMessage());
         }
 
         exit_app(baking_result);

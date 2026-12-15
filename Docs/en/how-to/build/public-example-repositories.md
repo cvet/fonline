@@ -50,9 +50,9 @@ Run `python validate.py` for the native source/bake/process gate and `python val
 
 ### Supporting in-repository fixtures
 
-Not every focused proof should become another public game repository. `Examples/GameplayTestHarness` isolates process-runner semantics, and [`Examples/AiControlSample`](../../../../Examples/AiControlSample/README.md) isolates the AiControl transport, authorization, event cursor, and command lifecycle. The AiControl sample deliberately does not embed FOnline or define a game schema, so it is published with the Engine documentation rather than presented as a fifth minimal game.
+Not every focused proof should become another public game repository. `Examples/GameplayTestHarness` isolates process-runner semantics, and [`Examples/AgentSample`](../../../../Examples/AgentSample/README.md) isolates the agent protocol transport, tokens and scopes, operations, resources, and event cursors. The agent sample deliberately does not embed FOnline or define game tools, so it is published with the Engine documentation rather than presented as a fifth minimal game.
 
-If a separate AiControl repository is later justified, add it to `Examples/PublicRepositories.json` only after it embeds an exact Engine pin, contains a real project native listener and client-loop integration, preserves normal server authority, passes pinned/current Windows and Linux lanes, proves the shipping listener is absent, and carries the same governance/security files as the existing portfolio. The protocol-only Python smoke is insufficient for that publication claim.
+If a separate agent-interface repository is later justified, add it to `Examples/PublicRepositories.json` only after it embeds an exact Engine pin, registers real project tools on the Engine agent host, preserves normal server authority, passes pinned/current Windows and Linux lanes, proves that shipping clients carry no host, and carries the same governance/security files as the existing portfolio. The protocol-only Python smoke is insufficient for that publication claim.
 
 ## Remote staging audit
 
@@ -234,7 +234,7 @@ Reconcile the registry, overlay, generated outputs, remote audit, and affected r
 
 - public CMake, CLI, package, native-extension, prototype, map, scripting, updater, or compatibility contracts;
 - `Examples/MinimalProject`, `Examples/MinimalMultiplayer`, `Examples/ContentShowcase`, `Examples/NativeExtensionSample`, their smoke markers, prerequisites, capture contracts, or supported platforms;
-- `Examples/AiControlSample`, `BuildTools/AiControlProtocol.json`, the reference client, protocol smoke, or the decision to promote a native public example;
+- `Examples/AgentSample`, `BuildTools/AgentProtocol.json`, the reference client, the MCP gateway, protocol smoke, or the decision to promote a native public example;
 - source-staging exclusions, display names, primary checks, the generated `TUTORIAL.md`, or the candidate materialization command;
 - required repository files, branch protections, GitHub Actions versions, security policy, or asset licenses;
 - repository lifecycle status, remote visibility/state, observed branch/head/check state, owner, dependency, source path, exit gate, tag, artifact, or public URL;

@@ -43,7 +43,7 @@ SOURCE_REFERENCES.update(
         "map-format": "Docs/en/reference/map-format/index.md",
         "model-format": "Docs/en/reference/model-format/index.md",
         "prototype-format": "Docs/en/reference/prototype-format/index.md",
-        "ai-control-protocol": "Docs/en/reference/ai-control-protocol/index.md",
+        "agent-protocol": "Docs/en/reference/agent-protocol/index.md",
         "native-extension": "Docs/en/reference/native-extension/index.md",
         "api": "Docs/en/reference/script-api/index.md",
     }
@@ -65,7 +65,7 @@ DOMAIN_TITLES = {
     "font-format": "Font format",
     "audio": "Audio",
     "video": "Video",
-    "ai-control-protocol": "AiControl protocol",
+    "agent-protocol": "Agent Protocol",
 }
 RUSSIAN_DOMAIN_TITLES = {
     "api": "Нативный script API",
@@ -84,7 +84,7 @@ RUSSIAN_DOMAIN_TITLES = {
     "font-format": "Формат шрифтов",
     "audio": "Аудио",
     "video": "Видео",
-    "ai-control-protocol": "Протокол AiControl",
+    "agent-protocol": "Agent Protocol",
 }
 
 
