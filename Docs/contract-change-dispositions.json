@@ -21636,6 +21636,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Changed and Migration.",
       "compatibility": "Client-only draw order; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
       "owner": "Engine client map rendering maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.2bf9f65eee06d6c5",
+      "baseline_contract_sha256": "ad033c1f9ff057b916ad51f3e11c0ac69e423e4efba1fb3e6e22baa64861b60b",
+      "current_contract_sha256": "27d0324c9d171bb55af7839437d080bec68ab3e45bb6434ada2edefe5887ce2c",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2603 to 2610 symbols: the client settings View.DepartedMapRetainTime and View.MapArrivalFrameBudget and the client script methods Game.HasDepartedMap, Game.DepartedMap, Game.ReleaseDepartedMap, Map.IsDeparted and Critter.IsOnDepartedMap. The pinned inventory changes intentionally; no existing symbol changes its signature or meaning.",
+      "migration": "No script or content conversion is required: both settings default to 0, which destroys a left map at once and loads an arriving map in one frame as before. Regenerate script bindings and API artifacts, rebuild every role and rebake. A project that enables either setting reviews the handlers the Migration section of the changelog lists.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-15 Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Client-only presentation; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
+      "owner": "Engine client runtime maintainers"
     }
   ]
 }

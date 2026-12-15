@@ -22,6 +22,14 @@ FO_SCRIPT_API void Client_Map_DrawMap(ptr<MapView> self)
     self->DrawMap();
 }
 
+///@ ApiContract script.method.client.Map.IsDeparted experimental Since=2026.1.218-dev
+// Returns whether this is the departed map the player has left, still processed until the engine ends its retention
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Map_IsDeparted(ptr<MapView> self)
+{
+    return self->IsDeparted();
+}
+
 // Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present and, for a sprite loaded with a direction, the screen shift of its angle on top of the holder offset.
 // Rejects a non-finite DepthOffset before processing the holder; otherwise skips invalid, offscreen or unresolved sprites
 ///@ ExportMethod

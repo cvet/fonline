@@ -508,7 +508,8 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
                 map_view->SetRemovedStaticItemIds(vector<ident_t> {STATIC_ITEM_ID});
             }
 
-            REQUIRE_NOTHROW(map_view->LoadStaticData());
+            REQUIRE_NOTHROW(map_view->StartStaticDataLoading());
+            REQUIRE(map_view->ContinueStaticDataLoading(std::nullopt));
             return static_cast<bool>(map_view->GetItem(STATIC_ITEM_ID));
         }};
 

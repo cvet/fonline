@@ -1860,6 +1860,148 @@ TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][map]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    constexpr int32_t retain_time {1500};
+    bool retain {GENERATE(true, false)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto traveller_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainTime, retain ? retain_time : 0);
+    BakerTests::OverrideSetting(traveller_settings.View.FadingDuration, 200);
+    // The retaining traveller also takes its arrival in budgeted steps, the other one in a single frame
+    BakerTests::OverrideSetting(traveller_settings.View.MapArrivalFrameBudget, retain ? 1 : 0);
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto traveller {TestClientServerIntegration::MakeClientEngine(traveller_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { traveller->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        // The world-step call already declared in the test metadata carries the traveller to a map of its own
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Travel requires a controlled critter");
+                auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
+            },
+            true);
+    }
+
+    REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, traveller, server, 2));
+
+    ident_t traveller_id {traveller->GetChosen()->GetId()};
+    ident_t observer_id {observer->GetChosen()->GetId()};
+    ident_t shared_map_id {traveller->GetCurMap()->GetId()};
+
+    REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !!FindMapCritter(traveller, observer_id); }));
+
+    auto travel {[&]() {
+        ident_t left_map_id {traveller->GetCurMap()->GetId()};
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(0);
+        traveller->SendRemoteCall(traveller->Hashes.to_hashed_string("UnitTestWorldStep"), traveller->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+
+        return PumpClientsUntil(traveller, observer, [&]() {
+            auto map {traveller->GetCurMap()};
+            auto chosen {traveller->GetMapChosen()};
+            return map && map->GetId() != left_map_id && chosen && chosen->GetMap() == map;
+        });
+    }};
+
+    REQUIRE(travel());
+    nanotime placed_time {nanotime::now()};
+
+    auto arrived {traveller->GetCurMap()};
+    REQUIRE(arrived);
+    CHECK_FALSE(arrived->IsStaticDataLoading());
+    CHECK(arrived->GetItem(STATIC_ITEM_ID));
+
+    if (!retain) {
+        CHECK_FALSE(traveller->GetDepartedMap());
+        return;
+    }
+
+    // The map left behind keeps the observer in place while the traveller's own critter fades out of it
+    auto departed {traveller->GetDepartedMap()};
+    REQUIRE(departed);
+    CHECK(departed->GetId() == shared_map_id);
+    CHECK(departed->IsDeparted());
+    CHECK_FALSE(traveller->GetCurMap()->IsDeparted());
+    CHECK(departed != traveller->GetCurMap());
+
+    auto departed_self {departed->GetCritter(traveller_id)};
+    REQUIRE(departed_self);
+    CHECK(departed_self->IsFinishing());
+    CHECK(departed_self != traveller->GetMapChosen());
+    REQUIRE(departed->GetCritter(observer_id));
+    CHECK_FALSE(departed->GetCritter(observer_id)->IsFinishing());
+
+    REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return traveller->GetDepartedMap() && !traveller->GetDepartedMap()->GetCritter(traveller_id); }));
+    CHECK(traveller->GetMapChosen());
+
+    SECTION("RetainTimeEnds")
+    {
+        REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !traveller->GetDepartedMap(); }));
+        CHECK(nanotime::now() - placed_time >= std::chrono::milliseconds {retain_time / 2});
+        CHECK(traveller->GetMapChosen());
+    }
+
+    SECTION("ReleaseEndsTheRetentionAtTheNextFrame")
+    {
+        traveller->ReleaseDepartedMap();
+        CHECK(traveller->GetDepartedMap());
+        traveller->MainLoop();
+        CHECK_FALSE(traveller->GetDepartedMap());
+    }
+
+    SECTION("NextDepartureTakesThePlaceOfTheEarlierOne")
+    {
+        ident_t second_map_id {traveller->GetCurMap()->GetId()};
+        REQUIRE(travel());
+        auto second_departed {traveller->GetDepartedMap()};
+        REQUIRE(second_departed);
+        CHECK(second_departed->GetId() == second_map_id);
+    }
+
+    SECTION("DisconnectDropsTheDepartedMap")
+    {
+        traveller->Disconnect();
+        REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !traveller->IsConnected(); }));
+        CHECK_FALSE(traveller->GetDepartedMap());
+    }
+
+    traveller->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 struct RpcTransportProbe
 {
     mutex Locker {};

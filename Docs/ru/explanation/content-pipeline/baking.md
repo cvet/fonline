@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"68b88b0db05dfceba8170caa9a5acd1384d9581f06d840b7c5706ead87df14dc"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"8faf382d736efd5ea8cc5718c85815631758b59d734db26fd8d9d4ee321a45ac"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -683,7 +683,7 @@ Baked spritev3 хранит count/total по направлениям, duration,
 Оба blob начинаются с `BAKED_MAP_FILE_MAGIC` и
 `BAKED_MAP_FILE_VERSION` из `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` проверяет header до чтения payload в
-`MapManager::LoadStaticMaps` или `MapView::LoadStaticData`. Hash table использует
+`MapManager::LoadStaticMaps` или `MapView::StartStaticDataLoading`. Hash table использует
 парный контракт `DataWriter::WriteString` / `DataReader::ReadString`, а каждый
 последующий count или byte size проверяется через
 `DataReader::VerifyPayloadCount` до allocation или loop. Поэтому отсутствующие,

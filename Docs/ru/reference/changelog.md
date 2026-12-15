@@ -7,12 +7,31 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0d18793e7ba2ecffbf13ca9338f6f22ebc6f3e7ca5aeacd0a44e105d2bc96cec"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"615c72ff63b0f898d3102c3ee14d7ba385dcf4f28395731c6acca81a102032be"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-12
+## Current - 2026-12-15
+
+### Добавлено
+
+- Клиентская настройка `View.DepartedMapRetainTime` (миллисекунды, по умолчанию `0`). При положительном значении смена карты не уничтожает покидаемую карту, а сохраняет её как покинутую: её сущности продолжают двигаться по полученным путям и проигрывать анимации, камера остаётся там, где её последний раз видел игрок, `OnScreenScroll` для неё не вызывается, а выбранный персонаж на ней начинает обычное затухание. Движок уничтожает её, когда после `PlaceToGameComplete` истекает время удержания, при следующей смене карты, при отключении и при завершении работы.
+- Клиентские `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` и `Critter.IsOnDepartedMap()`. Обработчик отличает покинутую карту и её существ от текущих, даже если у них один ID сущности, а скрипт рисует покинутую карту через `Map.DrawMap()` для живого перехода и может завершить удержание раньше; карта уничтожается перед своей следующей обработкой, вне скриптового вызова. Нативный API: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` и `MapView::IsDeparted()`.
+- Клиентская настройка `View.MapArrivalFrameBudget` (миллисекунды на кадр, по умолчанию `0`). При положительном значении клиент создаёт статические предметы прибывающей карты и разбирает сообщения до её `PlaceToGameComplete` с этим сроком на кадр или столько, сколько занял остаток более медленного кадра, поэтому долгая загрузка карты распределяется на несколько кадров, а покинутая карта и интерфейс продолжают анимироваться. Сообщения после смены карты ждут, пока карта не получит все статические предметы, и после этого срабатывает `OnMapLoad`. Нативный API: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` и `ClientConnection::SetInboundDeadline()`.
+- Документация: руководство по клиентскому runtime описывает [покинутую карту](../explanation/runtime/client.md#покинутая-карта) и [бюджет прибытия на карту](../explanation/runtime/client.md#бюджет-прибытия-на-карту).
+
+### Изменено
+
+- `ClientEngine::CleanupSpriteCache()` чистит `CritterFramesCache`, только когда нет ни текущей, ни покинутой карты, потому что представления существ на карте заимствуют из него кадры.
+- `MapView::LoadStaticData()` заменён на `StartStaticDataLoading()` и `ContinueStaticDataLoading()`. `Net_OnLoadMap` теперь читает пользовательские сущности локации и карты до создания статических предметов, а `OnMapLoad` в любом случае срабатывает после статических предметов.
+
+### Миграция
+
+- Изменения контента, скриптов и сохранённых данных не требуются: при значении по умолчанию `View.DepartedMapRetainTime = 0` смена карты, как и прежде, сразу уничтожает карту. Проект, включающий удержание, проверяет свои обработчики событий отрисовки карты, событий анимации существ и обратных вызовов сущностей карты: теперь они вызываются и для покинутой карты и её существ, пока `Game.CurMap` уже новая карта; покинутая копия выбранного персонажа имеет тот же ID сущности, что и новый выбранный персонаж.
+- Нативный код, вызывавший `MapView::LoadStaticData()`, вызывает `StartStaticDataLoading()`, а затем `ContinueStaticDataLoading(std::nullopt)`. Проект, включающий `View.MapArrivalFrameBudget`, проверяет свои покадровые обработчики на `Game.CurMap` без выбранного персонажа и с частью статических предметов между `OnPreLoadMap` и `OnMapLoad`.
+
+## 2026.1.217-dev - 2026-12-12
 
 ### Изменено
 
