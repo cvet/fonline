@@ -12,7 +12,30 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-15
+## Current - 2026-12-16
+
+### Added
+
+- Client setting `View.DepartedMapRetainTime` (milliseconds, default `0`). When positive, a map change keeps the map being left as the departed map instead of destroying it: its entities go on moving along their received paths and playing animations, its camera stays where the player last saw it, `OnScreenScroll` is not raised for it, and the chosen critter on it starts the ordinary fade-out. The engine destroys it once the retain time has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown.
+- Client `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`. A handler tells the departed map and its critters from the current ones even when both share an entity ID, and a script draws the departed map with `Map.DrawMap()` for a live transition and may end the retention early; the map is destroyed before its next processing, outside any script call. Native: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` and `MapView::IsDeparted()`.
+- Client setting `View.MapArrivalFrameBudget` (milliseconds per frame, default `0`). When positive, the client creates an arriving map's static items and dispatches the messages up to its `PlaceToGameComplete` under that per-frame deadline, or for as long as the rest of a slower frame took, so a long map load spreads over several frames while the departed map and the interface keep animating. Messages after the map change wait until the map holds all its static items, and `OnMapLoad` fires once it does. Native: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` and `ClientConnection::SetInboundDeadline()`.
+- Documentation: the client runtime guide describes the [departed map](../explanation/runtime/client.md#departed-map) and the [map arrival budget](../explanation/runtime/client.md#map-arrival-budget).
+
+### Changed
+
+- `ClientEngine::CleanupSpriteCache()` trims `CritterFramesCache` only while neither a current nor a departed map is alive, because map critter views borrow their frames from it.
+- `MapView::LoadStaticData()` is replaced by `StartStaticDataLoading()` and `ContinueStaticDataLoading()`. `Net_OnLoadMap` now reads the custom entities of the location and the map before the static items are created, and `OnMapLoad` fires after the static items in every case.
+
+### Fixed
+
+- A walk that ends on the departed map no longer reports its arrival to the server. When the chosen critter was moving as it left a map for the global map, the end of that walk on the retained map raised `No current map` in `ClientEngine::Net_SendMoveFinished`; after a move to another map it named the departed critter on the new map.
+
+### Migration
+
+- No content, script or saved data change is required: with the default `View.DepartedMapRetainTime = 0` a map change destroys the map at once as before. A project that enables retention reviews its handlers of map render events, critter animation events and map entity callbacks, which now also run for the departed map and its critters while `Game.CurMap` is the new map; the departed copy of the chosen critter has the same entity ID as the new chosen critter.
+- Native code that called `MapView::LoadStaticData()` calls `StartStaticDataLoading()` and then `ContinueStaticDataLoading(std::nullopt)`. A project that enables `View.MapArrivalFrameBudget` reviews its per-frame handlers for `Game.CurMap` without a chosen critter and with part of its static items between `OnPreLoadMap` and `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
 
 ### Fixed
 

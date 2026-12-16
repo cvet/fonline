@@ -281,20 +281,19 @@ auto MapView::CollectRemovedStaticItemIds() const -> unordered_set<ident_t>
     return removed_ids;
 }
 
-void MapView::LoadStaticData()
+void MapView::StartStaticDataLoading()
 {
     FO_TRACE_ZONE(Map);
 
-    // Static items the map instance dropped are skipped outright: no view, no field entry, no sprite
-    unordered_set<ident_t> removed_ids {CollectRemovedStaticItemIds()};
+    FO_VERIFY_AND_THROW(!_staticDataReader, "Static data is already loading");
 
-    auto file {_engine->Resources.ReadFile(strex("{}.{}", GetProtoId(), ResourceExtensions::FomapBinClient))};
+    _staticDataFile = _engine->Resources.ReadFile(strex("{}.{}", GetProtoId(), ResourceExtensions::FomapBinClient));
 
-    if (!file) {
+    if (!_staticDataFile) {
         throw MapViewLoadException("Map file not found", GetProtoId());
     }
 
-    data_reader reader {file.GetDataSpan()};
+    auto& reader {_staticDataReader.emplace(_staticDataFile.GetDataSpan())};
 
     MapLoader::ReadBakedFileHeader(reader, GetProtoId());
 
@@ -313,22 +312,35 @@ void MapView::LoadStaticData()
         }
     }
 
-    // Read static items
+    _staticItemsLeft = reader.read<uint32_t>();
+
+    reader.verify_payload_count(_staticItemsLeft, sizeof(ident_t::underlying_type) + sizeof(hstring::hash_t) + sizeof(uint32_t));
+
+    _items.reserve(_staticItemsLeft);
+    _staticItems.reserve(_staticItemsLeft);
+    _processingItems.reserve(256);
+
+    // Static items the map instance dropped are skipped outright: no view, no field entry, no sprite
+    _removedStaticItemIds = CollectRemovedStaticItemIds();
+}
+
+auto MapView::ContinueStaticDataLoading(optional<nanotime> deadline) -> bool
+{
+    FO_TRACE_ZONE(Map);
+
+    FO_VERIFY_AND_THROW(_staticDataReader, "Static data is not loading");
+
     {
+        auto& reader {_staticDataReader.value()};
+
         _mapLoading = true;
         auto reset_loading {scope_exit([this]() noexcept { _mapLoading = false; })};
 
-        auto items_count {reader.read<uint32_t>()};
-
-        reader.verify_payload_count(items_count, sizeof(ident_t::underlying_type) + sizeof(hstring::hash_t) + sizeof(uint32_t));
-
-        _items.reserve(items_count);
-        _staticItems.reserve(items_count);
-        _processingItems.reserve(256);
-
         vector<uint8_t> props_data {};
 
-        for (uint32_t i {0}; i < items_count; i++) {
+        while (_staticItemsLeft != 0) {
+            _staticItemsLeft--;
+
             ident_t static_id {ident_t {reader.read<ident_t::underlying_type>()}};
             auto item_pid_hash {reader.read<hstring::hash_t>()};
             hstring item_pid {_engine->Hashes.resolve_hash(item_pid_hash)};
@@ -345,7 +357,7 @@ void MapView::LoadStaticData()
             span<uint8_t> props_data_span {props_data};
             reader.read_bytes(props_data_span);
 
-            if (removed_ids.count(static_id) != 0) {
+            if (_removedStaticItemIds.count(static_id) != 0) {
                 continue;
             }
 
@@ -356,13 +368,23 @@ void MapView::LoadStaticData()
             static_item->SetStatic(true);
 
             AddItemInternal(static_item);
+
+            if (deadline && _staticItemsLeft != 0 && nanotime::now() >= deadline.value()) {
+                return false;
+            }
         }
+
+        reader.verify_end();
     }
 
-    reader.verify_end();
+    _staticDataReader.reset();
+    _staticDataFile = File {};
+    _staticItemsLeft = 0;
+    _removedStaticItemIds.clear();
 
     EnsureRoofNums();
     RebuildMapNow();
+    return true;
 }
 
 auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, int64_t id_offset) -> vector<ident_t>
@@ -3587,7 +3609,10 @@ void MapView::InstantZoom(float32_t new_zoom, fpos32 anchor)
         }
 
         RebuildFog();
-        _engine->OnScreenScroll.Fire();
+
+        if (!_departed) {
+            _engine->OnScreenScroll.Fire();
+        }
     }
 
     float32_t screen_width {numeric_cast<float32_t>(_screenSize.width)};
@@ -3662,7 +3687,10 @@ void MapView::InstantScroll(fpos32 scroll)
 
     if (xmove != 0 || ymove != 0) {
         RebuildMapOffset({xmove, ymove});
-        _engine->OnScreenScroll.Fire();
+
+        if (!_departed) {
+            _engine->OnScreenScroll.Fire();
+        }
     }
 }
 
@@ -3735,6 +3763,15 @@ void MapView::SetScrollCheck(bool enabled)
 
         InstantScroll({});
     }
+}
+
+void MapView::MarkDeparted()
+{
+    // The camera stays where the player last saw it while the contents keep living
+    _departed = true;
+    _autoScrollActive = false;
+    SetManualScroll(ScrollDirection::None);
+    SetSpritesZoomTarget(GetSpritesZoom());
 }
 
 void MapView::SetVisibleLayers(MapLayers layers) noexcept

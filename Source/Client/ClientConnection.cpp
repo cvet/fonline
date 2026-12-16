@@ -193,7 +193,7 @@ void ClientConnection::ProcessConnection()
     }
 
     if (!IsInboundLagged()) {
-        while (_netIn.NeedProcess()) {
+        while (_netIn.NeedProcess() && (!_inboundDeadline || nanotime::now() < _inboundDeadline.value())) {
             auto msg {_netIn.ReadMsg()};
 
 #if FO_DEBUG
@@ -322,6 +322,7 @@ void ClientConnection::ResetConnectionState() noexcept
     _lastReceiveTime = nanotime::zero;
     _artificalInboundLagTime.reset();
     _artificalOutboundLagTime.reset();
+    _inboundDeadline.reset();
     _netIn.ResetBuf();
     _netOut.ResetBuf();
     _decompressor.reset();

@@ -154,6 +154,8 @@ SETTING(int32_t, View, MonitorWidth); // Monitor width (read only)
 SETTING(int32_t, View, MonitorHeight); // Monitor height (read only)
 SETTING(bool, View, HideNativeCursor, false); // If true, native cursor is hidden
 SETTING(int32_t, View, FadingDuration, 1000); // Fading duration in milliseconds
+SETTING(int32_t, View, DepartedMapRetainTime, 0); // Milliseconds the client keeps processing a map it has left once the next map is placed, so scripts can draw a live departure; 0 destroys the map at once
+SETTING(int32_t, View, MapArrivalFrameBudget, 0); // Least milliseconds per frame the client spends on an arriving map (its static items and the messages up to its placement), or as long as the rest of a slower frame took, so the departed map and the interface keep animating; 0 does the whole arrival in one frame
 SETTING(bool, View, MapZoomEnabled); // Map view zooming
 SETTING(bool, View, MapDirectDraw); // Draw map directly to main framebuffer (speed up rendering but disables zooming and make scrolling jumpy)
 SETTING(float32_t, View, MapRenderTargetScale, 1.0f); // Fixed map/light/indoor-mask render-target scale relative to the logical screen; clamped to the device texture limit

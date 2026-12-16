@@ -94,6 +94,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-isoffline-3b753822a4"></a>
 - [`symbol-script-method-client-critter-isoffline-3b753822a4`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-isoffline-3b753822a4)
 
+<a id="symbol-script-method-client-critter-isondepartedmap-27e2abe997"></a>
+- [`symbol-script-method-client-critter-isondepartedmap-27e2abe997`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-isondepartedmap-27e2abe997)
+
 <a id="symbol-script-method-client-critter-isonmap-87ebc6c23e"></a>
 - [`symbol-script-method-client-critter-isonmap-87ebc6c23e`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-isonmap-87ebc6c23e)
 
@@ -330,6 +333,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-curplayer-0f5303f3a8"></a>
 - [`symbol-script-method-client-game-curplayer-0f5303f3a8`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-curplayer-0f5303f3a8)
 
+<a id="symbol-script-method-client-game-departedmap-1419885a47"></a>
+- [`symbol-script-method-client-game-departedmap-1419885a47`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-departedmap-1419885a47)
+
 <a id="symbol-script-method-client-game-disconnect-9454446f64"></a>
 - [`symbol-script-method-client-game-disconnect-9454446f64`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-disconnect-9454446f64)
 
@@ -516,6 +522,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-hascurplayer-b03cc14539"></a>
 - [`symbol-script-method-client-game-hascurplayer-b03cc14539`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-hascurplayer-b03cc14539)
 
+<a id="symbol-script-method-client-game-hasdepartedmap-778155a1b9"></a>
+- [`symbol-script-method-client-game-hasdepartedmap-778155a1b9`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-hasdepartedmap-778155a1b9)
+
 <a id="symbol-script-method-client-game-isalwaysontop-b2caf43278"></a>
 - [`symbol-script-method-client-game-isalwaysontop-b2caf43278`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-isalwaysontop-b2caf43278)
 
@@ -617,6 +626,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-pushdrawscissor-e19a5b2658"></a>
 - [`symbol-script-method-client-game-pushdrawscissor-e19a5b2658`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-pushdrawscissor-e19a5b2658)
+
+<a id="symbol-script-method-client-game-releasedepartedmap-7966ba8794"></a>
+- [`symbol-script-method-client-game-releasedepartedmap-7966ba8794`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-releasedepartedmap-7966ba8794)
 
 <a id="symbol-script-method-client-game-removecacheentry-e6f81795d3"></a>
 - [`symbol-script-method-client-game-removecacheentry-e6f81795d3`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-removecacheentry-e6f81795d3)
@@ -974,6 +986,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-map-isautoscrolling-323a5198de"></a>
 - [`symbol-script-method-client-map-isautoscrolling-323a5198de`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-isautoscrolling-323a5198de)
+
+<a id="symbol-script-method-client-map-isdeparted-cee0f2a376"></a>
+- [`symbol-script-method-client-map-isdeparted-cee0f2a376`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-isdeparted-cee0f2a376)
 
 <a id="symbol-script-method-client-map-ishexmovable-1bbe8051bc"></a>
 - [`symbol-script-method-client-map-ishexmovable-1bbe8051bc`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-ishexmovable-1bbe8051bc)

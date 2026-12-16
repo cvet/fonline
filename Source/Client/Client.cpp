@@ -347,6 +347,8 @@ void ClientEngine::Shutdown()
 
     _chosen.reset();
 
+    DestroyDepartedMap();
+
     if (_curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
@@ -538,7 +540,16 @@ void ClientEngine::MainLoop()
         Net_SendLanguage();
     }
 
+    nanotime network_start {nanotime::now()};
+    bool arriving {_mapArriving};
+
+    if (arriving) {
+        ContinueMapArrival();
+    }
+
     _conn.Process();
+
+    _mapArrivalFrameWork = arriving || _mapArriving ? nanotime::now() - network_start : timespan {};
     ProcessInputEvents();
     ProcessScheduledCallbacks();
     TimeEventMngr.ProcessTimeEvents();
@@ -561,6 +572,17 @@ void ClientEngine::MainLoop()
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
         map->Process();
+    }
+
+    // The departed map lives until the next one has had its time to take over
+    if (_departedMap && _departedMapReleaseTime && GameTime.GetFrameTime() >= _departedMapReleaseTime.value()) {
+        DestroyDepartedMap();
+    }
+
+    if (_departedMap) {
+        auto departed {GetDepartedMap()};
+        FO_VERIFY_AND_THROW(departed, "Departed map is null");
+        departed->Process();
     }
 
     ProcessDirectMove();
@@ -813,7 +835,7 @@ void ClientEngine::Net_OnDisconnect()
 {
     FO_TRACE_ZONE(Engine);
 
-    UnloadMap();
+    UnloadMap(false);
 
     if (_curPlayer) {
         auto player {GetCurPlayer()};
@@ -1935,6 +1957,12 @@ void ClientEngine::Net_OnPlaceToGameComplete()
     FO_TRACE_ZONE(Map);
 
     _mapLoaded = true;
+    _mapArriving = false;
+    _conn.SetInboundDeadline(std::nullopt);
+
+    if (_departedMap && !_departedMapReleaseTime) {
+        _departedMapReleaseTime = GameTime.GetFrameTime() + std::chrono::milliseconds {Settings->View.DepartedMapRetainTime};
+    }
 
     auto chosen {GetChosen()};
 
@@ -2108,7 +2136,7 @@ void ClientEngine::Net_OnLoadMap()
         _conn.InBuf->ReadPropsData(_tempPropertiesDataExt);
     }
 
-    UnloadMap();
+    UnloadMap(true);
 
     _curMapLocPid = loc_pid;
     _curMapIndexInLoc = map_index_in_loc;
@@ -2131,18 +2159,50 @@ void ClientEngine::Net_OnLoadMap()
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
         map->RestoreData(_tempPropertiesData);
-        map->LoadStaticData();
+        map->StartStaticDataLoading();
 
         ReceiveCustomEntities(location);
         ReceiveCustomEntities(map);
-
-        logging::write("Start load map");
     }
     else {
         logging::write("Start load off-map context");
+        OnMapLoad.Fire();
     }
 
-    OnMapLoad.Fire();
+    _mapArriving = true;
+    ContinueMapArrival();
+}
+
+void ClientEngine::ContinueMapArrival()
+{
+    FO_TRACE_ZONE(Map);
+
+    optional<nanotime> deadline {};
+
+    // A slow frame gives the arrival as long as the rest of the frame took, so a low frame rate does not stretch it out
+    if (Settings->View.MapArrivalFrameBudget > 0) {
+        timespan budget {std::chrono::milliseconds {Settings->View.MapArrivalFrameBudget}};
+        timespan frame_rest {GameTime.GetFrameDeltaTime() - _mapArrivalFrameWork};
+        deadline = nanotime::now() + std::max(budget, frame_rest);
+    }
+
+    // Messages after the map change need its static items, so they wait until the map holds all of them
+    if (_curMap) {
+        auto map {GetCurMap()};
+        FO_VERIFY_AND_THROW(map, "Map is null");
+
+        if (map->IsStaticDataLoading()) {
+            if (!map->ContinueStaticDataLoading(deadline)) {
+                _conn.SetInboundDeadline(nanotime::zero);
+                return;
+            }
+
+            logging::write("Start load map");
+            OnMapLoad.Fire();
+        }
+    }
+
+    _conn.SetInboundDeadline(deadline);
 }
 
 void ClientEngine::Net_OnSomeItems()
@@ -3031,7 +3091,7 @@ auto ClientEngine::GetLangPack(string_view lang_name) -> const TextPack&
     return cached_pack;
 }
 
-void ClientEngine::UnloadMap()
+void ClientEngine::UnloadMap(bool keep_departed)
 {
     FO_TRACE_ZONE(Map);
 
@@ -3040,10 +3100,20 @@ void ClientEngine::UnloadMap()
     // A held direction belongs to the map it was given on; on the next one the input says again whether it is still held
     _directMove.reset();
 
+    // An earlier departure has served its transition; the map being left now takes its place
+    DestroyDepartedMap();
+
     if (_curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
-        map->DestroySelf();
+
+        if (keep_departed && Settings->View.DepartedMapRetainTime > 0) {
+            DepartMap(map);
+        }
+        else {
+            map->DestroySelf();
+        }
+
         _curMap.reset();
 
         CleanupSpriteCache();
@@ -3065,12 +3135,53 @@ void ClientEngine::UnloadMap()
     AudioMngr.StopSounds();
 
     _mapLoaded = false;
+    _mapArriving = false;
+    _conn.SetInboundDeadline(std::nullopt);
+}
+
+void ClientEngine::DepartMap(ptr<MapView> map)
+{
+    _departedMap = _curMap;
+    _departedMapReleaseTime.reset();
+    map->MarkDeparted();
+
+    // The departing player sees its critter fade out the way the observers left on that map see it
+    if (auto chosen {GetMapChosen()}; chosen && chosen->GetMap() == map) {
+        chosen->Finish();
+    }
+
+    _chosen.reset();
+}
+
+void ClientEngine::DestroyDepartedMap()
+{
+    refcount_nptr<MapView> departed {std::move(_departedMap)};
+    _departedMap.reset();
+    _departedMapReleaseTime.reset();
+
+    if (departed) {
+        departed->DestroySelf();
+        CleanupSpriteCache();
+    }
+}
+
+void ClientEngine::ReleaseDepartedMap()
+{
+    // Scripts may be inside an event of this map's entities, so the map is destroyed before its next processing
+    if (_departedMap) {
+        _departedMapReleaseTime = GameTime.GetFrameTime();
+    }
 }
 
 void ClientEngine::CleanupSpriteCache()
 {
     _ifaceAnimationsCache.clear();
-    CritterFrames.CleanupCritterFrames();
+
+    // Map critter views borrow their frames from this cache, so it is trimmed only while no map is alive
+    if (!_curMap && !_departedMap) {
+        CritterFrames.CleanupCritterFrames();
+    }
+
     ResMngr.CleanupSpriteCache();
 }
 
@@ -3405,6 +3516,11 @@ void ClientEngine::CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex)
     nptr<CritterHexView> reporting_cr {cr};
 
     if (!IsConnected()) {
+        return;
+    }
+
+    // A walk finishing on the departed map has no server counterpart: the server already moved the critter away
+    if (!_curMap || cr->GetMap() != _curMap) {
         return;
     }
 
