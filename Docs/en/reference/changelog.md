@@ -26,6 +26,10 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `ClientEngine::CleanupSpriteCache()` trims `CritterFramesCache` only while neither a current nor a departed map is alive, because map critter views borrow their frames from it.
 - `MapView::LoadStaticData()` is replaced by `StartStaticDataLoading()` and `ContinueStaticDataLoading()`. `Net_OnLoadMap` now reads the custom entities of the location and the map before the static items are created, and `OnMapLoad` fires after the static items in every case.
 
+### Fixed
+
+- A walk that ends on the departed map no longer reports its arrival to the server. When the chosen critter was moving as it left a map for the global map, the end of that walk on the retained map raised `No current map` in `ClientEngine::Net_SendMoveFinished`; after a move to another map it named the departed critter on the new map.
+
 ### Migration
 
 - No content, script or saved data change is required: with the default `View.DepartedMapRetainTime = 0` a map change destroys the map at once as before. A project that enables retention reviews its handlers of map render events, critter animation events and map entity callbacks, which now also run for the departed map and its critters while `Game.CurMap` is the new map; the departed copy of the chosen critter has the same entity ID as the new chosen critter.

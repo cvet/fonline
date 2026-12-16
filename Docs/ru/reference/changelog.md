@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bd09236532a950a62954a80e46c69ba5f352ed26b7c84856114868905c7887f6"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"83f799101daf6d2b3910185ac5dcbb2e74a1a5128a257865a5820d840bea5c9b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -25,6 +25,10 @@ permalink: /Docs/ru/reference/changelog.html
 
 - `ClientEngine::CleanupSpriteCache()` чистит `CritterFramesCache`, только когда нет ни текущей, ни покинутой карты, потому что представления существ на карте заимствуют из него кадры.
 - `MapView::LoadStaticData()` заменён на `StartStaticDataLoading()` и `ContinueStaticDataLoading()`. `Net_OnLoadMap` теперь читает пользовательские сущности локации и карты до создания статических предметов, а `OnMapLoad` в любом случае срабатывает после статических предметов.
+
+### Исправлено
+
+- Ход, завершившийся на покинутой карте, больше не сообщает серверу о прибытии. Если выбранный персонаж шёл в момент ухода с карты на глобальную, конец этого хода на удерживаемой карте вызывал `No current map` в `ClientEngine::Net_SendMoveFinished`, а после перехода на другую карту называл существо покинутой карты на новой.
 
 ### Миграция
 

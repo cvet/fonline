@@ -3519,6 +3519,11 @@ void ClientEngine::CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex)
         return;
     }
 
+    // A walk finishing on the departed map has no server counterpart: the server already moved the critter away
+    if (!_curMap || cr->GetMap() != _curMap) {
+        return;
+    }
+
     Net_SendMoveFinished(cr, end_hex);
 }
 
