@@ -128,6 +128,25 @@ static auto WaitForAgentOperation(AgentTestClient& client, uint64_t operation_id
     }
 }
 
+// The operation turns running before the script reports its progress, so a reader waits for the report too
+static auto WaitForAgentProgress(AgentTestClient& client, uint64_t operation_id, float64_t progress) -> nlohmann::json
+{
+    nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
+
+    while (true) {
+        nlohmann::json operation {};
+        operation = WaitForAgentOperation(client, operation_id, "running");
+
+        if (operation["progress"].get<float64_t>() >= progress) {
+            return operation;
+        }
+
+        INFO(operation.dump());
+        REQUIRE(nanotime::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds {10});
+    }
+}
+
 TEST_CASE("AngelScriptAgentToolsOnServer")
 {
     auto settings {ServerEngineTests::MakeServerTestSettings()};
@@ -220,7 +239,7 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
         uint64_t operation_id {queued["operationId"].get<uint64_t>()};
 
         nlohmann::json running {};
-        running = WaitForAgentOperation(client, operation_id, "running");
+        running = WaitForAgentProgress(client, operation_id, 0.5);
         CHECK(running["progress"] == 0.5);
         CHECK(running["message"] == "half");
 

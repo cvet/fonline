@@ -6,6 +6,7 @@
 #include "catch_amalgamated.hpp"
 
 #include "BatchAppAgent.h"
+#include "ConfigFile.h"
 #include "Test_AgentHostHelpers.h"
 
 #if FO_HAVE_AGENT_INTERFACE
@@ -1152,6 +1153,10 @@ TEST_CASE("BatchAppAgent")
     settings.SetSettingValue(SettingNames::Agent_Port, "0");
     settings.SetSettingValue(SettingNames::Agent_ReportFile, report_path);
     settings.SetSettingValue(SettingNames::Baking_BakeOutput, strex(dir).combine_path("output").str());
+
+    // A build with AngelScript debug output reads the pack list before the first stage, so one empty pack is declared
+    auto pack_config {ConfigFile("[ResourcePack]\nName = AgentTestPack\n")};
+    settings.ApplyConfigFile(pack_config, "");
 
     MasterBaker baker {&settings};
     BatchAppAgent agent {&settings, "Baker", true};

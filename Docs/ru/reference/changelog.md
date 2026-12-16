@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a1e61eedf13bcdebb4363e7474e258e203bb0b6460bbb46af7696fae74743255"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"df9d9ad90c6a41eec287e87b52d2b9264a4f543d6853e35043849812e14e24e2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-15
+
+### Исправлено
+
+- Тест прогресса серверного агента ждёт, пока скрипт сообщит прогресс: операция становится выполняемой чуть раньше сообщения, и проверка падала на медленном раннере. Тест пакетного агента объявляет пустой пакет ресурсов: сборка с отладочным выводом AngelScript читает список пакетов до первого этапа.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.220-dev - 2026-12-15
 
 ### Исправлено
 

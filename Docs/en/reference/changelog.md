@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The server agent progress test waits until the script has reported its progress, because an operation turns running slightly before the report and the check failed on a slow runner. The batch agent test declares an empty resource pack, because a build with AngelScript debug output reads the pack list before the first stage.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Fixed
+
 - The agent interface sources of `2026.1.218-dev` follow the repository formatting, so the formatting check passes.
 - JSON values built from another JSON value are declared with empty braces and assigned. A braced initialiser made a one-element array on Clang 20 and later, so `app.info` and the agent tool tests failed there. The managed build-tool probes stub `AgentTools`, and the viewer settings test guard also clears `ListWidth`.
 
