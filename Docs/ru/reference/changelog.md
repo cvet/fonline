@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a0e0c2439d6369c8bcc6752c105d4240ad36bc4c73c7fe4d9f06d8fe4b6de8c2"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"851b56b9c3a0b686ef6f8713c7900730770a5158e00570a05262565d89b0b864"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-16
+
+### Исправлено
+
+- При загрузке карты по кадрам клиент отвечает на пинги и обрабатывает ответы даже за отложенными игровыми сообщениями. Загрузка дольше интервала пинга не обрывает соединение, пока клиент продолжает обслуживать сеть.
+
+### Миграция
+
+- Миграция проекта не требуется. Формат сообщений, настройки тайм-аутов и порядок игровых сообщений не изменились.
+
+## 2026.1.223-dev - 2026-12-16
 
 ### Исправлено
 

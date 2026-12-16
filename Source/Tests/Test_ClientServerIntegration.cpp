@@ -1102,6 +1102,75 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
     CHECK_FALSE(fs::exists(temp_pack));
 }
 
+TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+
+    auto client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, false);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingPeriod, 0);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    // Hold a real handler behind the same deadline as a partially constructed map
+    string name {"deferred_map_arrival_probe"};
+    hstring probed {server->Hashes.to_hashed_string(name)};
+    NetOutBuffer pending {64};
+    pending.StartMsg(NetMessage::HashList);
+    pending.Write<uint32_t>(1);
+    pending.Write(name);
+    pending.EndMsg();
+
+    auto connection {client->GetConnection()};
+    size_t sent {connection->GetBytesSend()};
+    connection->SetInboundDeadline(nanotime::zero);
+    connection->InBuf->AddData(pending.GetData());
+
+    nanotime until {nanotime::now() + std::chrono::seconds {2}};
+    while (nanotime::now() < until && client->IsConnected()) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    REQUIRE(client->IsConnected());
+    CHECK(GetServerConnectionCount(server) == 1);
+    CHECK(connection->GetBytesSend() > sent);
+    bool failed {false};
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK(failed);
+
+    connection->SetInboundDeadline(std::nullopt);
+    client->MainLoop();
+    failed = false;
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK_FALSE(failed);
+}
+
 TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
 {
     using namespace TestClientServerIntegration;

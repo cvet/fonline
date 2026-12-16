@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- During a budgeted map arrival the client now answers pings and processes ping replies even behind deferred gameplay messages. A load spanning several ping intervals no longer loses the connection while the client continues to pump the network.
+
+### Migration
+
+- No project migration is required. Wire frames, timeout settings and the order of game messages are unchanged.
+
+## 2026.1.223-dev - 2026-12-16
+
+### Fixed
+
 - A `Client.Language` saved in the local config (`LocalSettings.focfg`) is applied only when `Baking.BakeLanguages` declares it. Before, the client took any saved code without a check, so a code the build no longer carries (for example one renamed in the project) started the client with no texts at all. The client now logs `Saved language '<code>' is not baked, using '<code>'` and falls back to the first `Baking.BakeLanguages` language. A `--Client.Language` command-line value still overrides the local config and is not checked.
 
 ### Migration

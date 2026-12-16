@@ -61,7 +61,7 @@ public:
     void Process();
     void Disconnect();
     void FlushPendingData();
-    // Received messages wait for a later Process once the deadline passes; receiving and sending go on meanwhile
+    // After the deadline, only pings on an established session may pass the deferred messages
     void SetInboundDeadline(optional<nanotime> deadline) noexcept { _inboundDeadline = deadline; }
     // A server message stamped with the server's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
