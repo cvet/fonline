@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-15
+## Current - 2026-12-16
 
 ### Added
 
@@ -30,6 +30,27 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - No content, script or saved data change is required: with the default `View.DepartedMapRetainTime = 0` a map change destroys the map at once as before. A project that enables retention reviews its handlers of map render events, critter animation events and map entity callbacks, which now also run for the departed map and its critters while `Game.CurMap` is the new map; the departed copy of the chosen critter has the same entity ID as the new chosen critter.
 - Native code that called `MapView::LoadStaticData()` calls `StartStaticDataLoading()` and then `ContinueStaticDataLoading(std::nullopt)`. A project that enables `View.MapArrivalFrameBudget` reviews its per-frame handlers for `Game.CurMap` without a chosen critter and with part of its static items between `OnPreLoadMap` and `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
+
+### Fixed
+
+- The server agent progress test waits until the script has reported its progress, because an operation turns running slightly before the report and the check failed on a slow runner. The batch agent test declares an empty resource pack, because a build with AngelScript debug output reads the pack list before the first stage.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Fixed
+
+- The agent interface sources of `2026.1.218-dev` follow the repository formatting, so the formatting check passes.
+- JSON values built from another JSON value are declared with empty braces and assigned. A braced initialiser made a one-element array on Clang 20 and later, so `app.info` and the agent tool tests failed there. The managed build-tool probes stub `AgentTools`, and the viewer settings test guard also clears `ListWidth`.
+
+### Migration
+
+- No project, content or saved data change is required.
 
 ## 2026.1.219-dev - 2026-12-15
 

@@ -1175,7 +1175,8 @@ void AnimationViewer::RegisterAgentTools(AgentHost& host)
     state.Idempotent = true;
 
     host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
         return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeCritters", false)), .Error = {}};
     });
 
@@ -1194,7 +1195,8 @@ void AnimationViewer::RegisterAgentTools(AgentHost& host)
     select.Idempotent = true;
 
     host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
 
         if (args.contains("critter")) {
             string critter_name {args["critter"].get<string>()};
@@ -1242,7 +1244,8 @@ void AnimationViewer::RegisterAgentTools(AgentHost& host)
 
 auto AnimationViewer::BuildAgentStateJson(bool include_list) const -> string
 {
-    nlohmann::json animations {nlohmann::json::array()};
+    nlohmann::json animations {};
+    animations = nlohmann::json::array();
 
     for (const AnimationEntry& entry : _animations) {
         animations.emplace_back(entry.Label);
@@ -1260,7 +1263,8 @@ auto AnimationViewer::BuildAgentStateJson(bool include_list) const -> string
     result["looped"] = _looped;
 
     if (include_list) {
-        nlohmann::json critters {nlohmann::json::array()};
+        nlohmann::json critters {};
+        critters = nlohmann::json::array();
 
         for (const auto& [proto_id, proto] : _engine->GetProtoCritters()) {
             critters.emplace_back(string(proto_id));

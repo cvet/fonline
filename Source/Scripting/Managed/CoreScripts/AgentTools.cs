@@ -66,8 +66,7 @@ public sealed class AgentToolArgAttribute : Attribute
 // script error
 public sealed class AgentToolException : Exception
 {
-    public AgentToolException(string message) :
-        base(message)
+    public AgentToolException(string message) : base(message)
     {
     }
 }
@@ -100,15 +99,16 @@ public sealed class AgentToolCall
 
     public bool IsCancelRequested => Game.AgentIsCancelRequested(OperationId);
 
-    public void ReportProgress(float progress, string message) => Game.AgentReportProgress(OperationId, progress, message);
+    public void ReportProgress(float progress, string message) => Game.AgentReportProgress(OperationId, progress,
+                                                                                           message);
 }
 
 // Turns [AgentTool] methods into agent host tools. Declarations are validated on every start, so a wrong signature
 // fails in a build without the agent interface too; registration happens only where the host runs
 public static class AgentTools
 {
-    private const BindingFlags ToolMethodFlags =
-        BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    private const BindingFlags ToolMethodFlags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public |
+                                                 BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     internal static void RegisterDeclaredTools(List<DeclaredTool> tools)
     {
@@ -169,10 +169,12 @@ public static class AgentTools
 
             Type? genericReturn = returnType.IsGenericType ? returnType.GetGenericTypeDefinition() : null;
             bool returnsValueTask = returnType == typeof(ValueTask) || genericReturn == typeof(ValueTask<>);
-            bool returnsOtherTask = typeof(Task).IsAssignableFrom(returnType) && returnType != typeof(Task) && genericReturn != typeof(Task<>);
+            bool returnsOtherTask = typeof(Task).IsAssignableFrom(returnType) && returnType != typeof(Task) &&
+                                    genericReturn != typeof(Task<>);
 
             if (returnsValueTask || returnsOtherTask) {
-                throw new InvalidOperationException("AgentTool method must return a value, void, Task or Task<T>: " + methodName);
+                throw new InvalidOperationException("AgentTool method must return a value, void, Task or Task<T>: " +
+                                                    methodName);
             }
 
             Method = method;
@@ -187,7 +189,8 @@ public static class AgentTools
             foreach (ParameterInfo parameter in Parameters) {
                 if (parameter.ParameterType == typeof(AgentToolCall)) {
                     if (hasCallParameter) {
-                        throw new InvalidOperationException("AgentTool method takes at most one AgentToolCall parameter: " + methodName);
+                        throw new InvalidOperationException(
+                            "AgentTool method takes at most one AgentToolCall parameter: " + methodName);
                     }
 
                     hasCallParameter = true;
@@ -197,7 +200,8 @@ public static class AgentTools
                 string name = GetParameterName(parameter, methodName);
 
                 if (parameter.ParameterType.IsByRef) {
-                    throw new InvalidOperationException("AgentTool parameter must be passed by value: " + methodName + " " + name);
+                    throw new InvalidOperationException("AgentTool parameter must be passed by value: " + methodName +
+                                                        " " + name);
                 }
 
                 properties[name] = MakeParameterSchema(parameter, methodName + " " + name);
@@ -239,11 +243,12 @@ public static class AgentTools
         // The host has validated the arguments against the schema before this runs
         internal void Run(ulong operationId, string argumentsJson)
         {
-            object? result;
+            object ? result;
 
             try {
                 object?[] args = DecodeArguments(operationId, argumentsJson);
-                result = Method.Invoke(null, BindingFlags.DoNotWrapExceptions, null, args, CultureInfo.InvariantCulture);
+                result =
+                    Method.Invoke(null, BindingFlags.DoNotWrapExceptions, null, args, CultureInfo.InvariantCulture);
             }
             catch (AgentToolException ex) {
                 Game.AgentFailOperation(operationId, ex.Message);
@@ -259,7 +264,8 @@ public static class AgentTools
                 return;
             }
 
-            Game.AgentCompleteOperation(operationId, SerializeResult(Method.ReturnType == typeof(void) ? null : result));
+            Game.AgentCompleteOperation(operationId,
+                                        SerializeResult(Method.ReturnType == typeof(void) ? null : result));
         }
 
         private async Task CompleteWhenDone(ulong operationId, Task task)
@@ -332,11 +338,12 @@ public static class AgentTools
         else if (type == typeof(float) || type == typeof(double)) {
             schema = new JsonObject { ["type"] = "number" };
         }
-        else if (integerRange is (double minimum, double maximum)) {
+        else if (integerRange is(double minimum, double maximum)) {
             schema = new JsonObject { ["type"] = "integer", ["minimum"] = minimum, ["maximum"] = maximum };
         }
         else {
-            throw new InvalidOperationException("AgentTool parameter type is not supported: " + context + " " + type.FullName);
+            throw new InvalidOperationException("AgentTool parameter type is not supported: " + context + " " +
+                                                type.FullName);
         }
 
         AgentToolArgAttribute? arg = parameter.GetCustomAttribute<AgentToolArgAttribute>();
@@ -358,7 +365,8 @@ public static class AgentTools
             // Bounds narrow the parameter type, so every admitted value still converts to it
             if (!double.IsNaN(arg.Minimum)) {
                 if (arg.Minimum < lower || arg.Minimum > upper) {
-                    throw new InvalidOperationException("AgentToolArg minimum is outside the parameter type: " + context);
+                    throw new InvalidOperationException("AgentToolArg minimum is outside the parameter type: " +
+                                                        context);
                 }
 
                 schema["minimum"] = arg.Minimum;
@@ -366,7 +374,8 @@ public static class AgentTools
 
             if (!double.IsNaN(arg.Maximum)) {
                 if (arg.Maximum < lower || arg.Maximum > upper) {
-                    throw new InvalidOperationException("AgentToolArg maximum is outside the parameter type: " + context);
+                    throw new InvalidOperationException("AgentToolArg maximum is outside the parameter type: " +
+                                                        context);
                 }
 
                 schema["maximum"] = arg.Maximum;
@@ -442,7 +451,8 @@ public static class AgentTools
     }
 
     // Results follow the protocol's camelCase member names, whatever the C# property names are
-    private static readonly JsonSerializerOptions ResultOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions ResultOptions =
+        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private static string SerializeResult(object? value)
     {
