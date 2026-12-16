@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The server sizes each updater response from how fast the previous one reached the client, so that a response drains within a quarter of `ServerNetwork.ClientPingTime`. Before, every response took the whole `Network.UpdateFileMaxPortionSize`; on a link that delivered less than one such response per ping interval, the server's ping waited behind it and the server dropped the downloading client with `PingTimeout`. The first response of a connection probes the link with 16 KiB (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), and the size limit stays between that size and `Network.UpdateFileMaxPortionSize`. Native: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Migration
+
+- No project migration is required. Wire messages and settings are unchanged, and a client already asks for the rest of a range after a shorter response, so installed clients download through an updated server without a client update. `Network.UpdateFileMaxPortionSize` stays the upper bound of a response; on a fast link responses reach it after a few requests.
+
+## 2026.1.224-dev - 2026-12-16
+
+### Fixed
+
 - During a budgeted map arrival the client now answers pings and processes ping replies even behind deferred gameplay messages. A load spanning several ping intervals no longer loses the connection while the client continues to pump the network.
 
 ### Migration

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"851b56b9c3a0b686ef6f8713c7900730770a5158e00570a05262565d89b0b864"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"428ddc546b3557914a992a0e11d2e43a9d020cc1b3a7678264bdb9bf12f0c0a1"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-16
+
+### Исправлено
+
+- Сервер подбирает размер каждого ответа обновлятора по тому, как быстро до клиента дошёл предыдущий, чтобы ответ уходил за четверть `ServerNetwork.ClientPingTime`. Раньше каждый ответ занимал весь `Network.UpdateFileMaxPortionSize`; на канале, который не успевал доставить такой ответ за интервал пинга, пинг сервера ждал за ним, и сервер отключал скачивающего клиента по `PingTimeout`. Первый ответ соединения проверяет канал размером 16 КиБ (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), а ограничение размера остаётся между этим размером и `Network.UpdateFileMaxPortionSize`. Нативный API: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Миграция
+
+- Миграция проекта не требуется. Сообщения протокола и настройки не изменились, а клиент и раньше дозапрашивал остаток диапазона после более короткого ответа, поэтому уже установленные клиенты скачивают обновление через исправленный сервер без обновления клиента. `Network.UpdateFileMaxPortionSize` остаётся верхней границей ответа; на быстром канале ответы достигают её за несколько запросов.
+
+## 2026.1.224-dev - 2026-12-16
 
 ### Исправлено
 
