@@ -66,7 +66,8 @@ SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
 SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
-SETTING(int32_t, Network, UdpResendTimeout, 150); // UDP packet resend timeout in milliseconds
+SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
+SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds

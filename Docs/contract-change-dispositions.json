@@ -22032,6 +22032,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-15 Current entry, sections Added, Changed and Migration.",
       "compatibility": "Client-only presentation; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
       "owner": "Engine client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.be1d6a126a995c97",
+      "baseline_contract_sha256": "69f695314dc55b62603bd45bdc981cb62cd1e12ab313c06ccf855e2a919b1515",
+      "current_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory goes from 2640 to 2641 symbols: the common settings Network.UdpResendMargin and Network.UdpMaxResendTimeout replace Network.UdpResendTimeout, because the reliable UDP channel now derives its resend wait from the measured round trip. The pinned inventory changes intentionally; no other symbol changes its signature or meaning.",
+      "migration": "Follow the Network.UdpResendTimeout migration records: replace the setting with Network.UdpResendMargin and Network.UdpMaxResendTimeout in every config, profile and command line, rebuild every role and rebake.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-16 Current entry, sections Changed and Migration.",
+      "compatibility": "The setting names enter the generated compatibility version, so server and clients must come from one build and older clients update through the unchanged updater; the UDP packet format, UDP_PACKET_VERSION and the manual compatibility marker are unchanged.",
+      "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.e00cc98b8c261ddd",
+      "baseline_contract_sha256": "69f695314dc55b62603bd45bdc981cb62cd1e12ab313c06ccf855e2a919b1515",
+      "current_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "classification": "breaking",
+      "rationale": "Network.UdpResendTimeout was a fixed resend wait. The reliable UDP channel now resends after the smoothed round trip plus a margin, so ADR-0002 replaces the setting with Network.UdpResendMargin and Network.UdpMaxResendTimeout instead of reinterpreting it.",
+      "migration": "Replace Network.UdpResendTimeout = <value> with Network.UdpResendMargin = <value> and add Network.UdpMaxResendTimeout = 5000; equal values of the two settings keep the old fixed timer. A main config without the new settings fails the bake with Uninitialized server setting; code reading the old setting no longer compiles.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-16 Current entry, sections Changed and Migration.",
+      "compatibility": "The setting names enter the generated compatibility version, so server and clients must come from one build and older clients update through the unchanged updater; the UDP packet format, UDP_PACKET_VERSION and the manual compatibility marker are unchanged.",
+      "owner": "Engine networking maintainers"
     }
   ]
 }

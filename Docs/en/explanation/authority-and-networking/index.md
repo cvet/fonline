@@ -483,9 +483,12 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - `MaxPayload`
 - `MaxPendingBytes`
 - `MaxReorderAhead`
-- `ResendTimeout` (`timespan`)
+- `ResendMargin` (`timespan`)
+- `MaxResendTimeout` (`timespan`)
 - `ConnectRetry` (`timespan`)
 - `Redundancy`
+
+The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further resend of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
 
 `UdpPacketInfo` carries parsed packet data:
 
@@ -502,7 +505,7 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - session state: `GetSessionId()`, `HasSession()`, `SetSessionId()`, `Reset()`;
 - output readiness: `NeedSend()`, `CanAcceptPayload()`;
 - packet creation/resend: `PrepareOutput()`;
-- incoming sequence handling: `HandleIncomingPayload()`;
+- incoming sequence handling and round-trip samples: `HandleIncomingPayload()`, which takes the arrival time;
 - ordered delivery: `HasReadyData()`, `ExtractReadyData()`;
 - disconnect: `MakeDisconnectPacket()`.
 
@@ -513,7 +516,7 @@ Standalone helpers:
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 

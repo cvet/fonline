@@ -10786,6 +10786,10 @@
           "source_sha256": "bc672fd8d13212787fb625b64423f2fa57adb9e33b7fef6d59ad3fe494e34cab",
           "translation": "Тайм-аут подключения UDP в миллисекундах до отказа инициализации транспорта"
         },
+        "/symbols/@id=setting.common.Network.UdpMaxResendTimeout/description": {
+          "source_sha256": "7072ab922dc85d490dc79b639584cb3e0b77c84a508041e04b8774422a4dbd6e",
+          "translation": "Наибольшее время в миллисекундах, которое надёжный пакет UDP ждёт перед повторной отправкой, включая удвоенные ожидания пакета, отправляемого снова"
+        },
         "/symbols/@id=setting.common.Network.UdpPacketSize/description": {
           "source_sha256": "8a7accbe53e776955f2604be408c3aeca80fc60cb27622f1aef83554c6f9fe3a",
           "translation": "Целевой лимит payload UDP в байтах"
@@ -10798,9 +10802,9 @@
           "source_sha256": "8e1be36b0f6cfcb75a6f0f98b00960013126edffd98d2c9c2cb917510ea15e03",
           "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными"
         },
-        "/symbols/@id=setting.common.Network.UdpResendTimeout/description": {
-          "source_sha256": "13876cc44d29b2671c3bb35c1cce7da563fe8896171b0ffe5a22c9c7394b81e4",
-          "translation": "Тайм-аут повторной отправки пакета UDP в миллисекундах"
+        "/symbols/@id=setting.common.Network.UdpResendMargin/description": {
+          "source_sha256": "87a1858974211f596308e98088bffe363c31cbbdc6fba5d11f181af3312c86c4",
+          "translation": "Наименьшее время в миллисекундах, которое надёжный пакет UDP ждёт сверх измеренной круговой задержки перед повторной отправкой"
         },
         "/symbols/@id=setting.common.Network.UdpSendUpdateInterval/description": {
           "source_sha256": "9e82779a00e1f6e27b9360d10f3ad58017a52293a91eb45fcc222f623f09bef9",
