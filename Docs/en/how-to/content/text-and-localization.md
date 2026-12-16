@@ -434,6 +434,12 @@ Startup `Client.Language` initializes live `Game.CurrentLanguage`/`GetLanguage()
 state. `ChangeLanguage` validates no identifier and calls no GUI refresh callback.
 Projects own selection, persistence and GUI refresh/rebuild.
 
+A `Client.Language` read from the player's local config (`LocalSettings.focfg`)
+is applied only when `Baking.BakeLanguages` declares it. Otherwise the client
+logs a warning and falls back to the first `Baking.BakeLanguages` language, so a
+saved code the build no longer carries cannot start the client without texts.
+The command line overrides the local config afterwards and is not checked.
+
 The server initializes the same language state from `Client.Language`; scripts
 expose presence/count only, with no server-side `Game.GetText` overload.
 

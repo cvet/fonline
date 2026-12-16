@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-16
 
+### Fixed
+
+- A `Client.Language` saved in the local config (`LocalSettings.focfg`) is applied only when `Baking.BakeLanguages` declares it. Before, the client took any saved code without a check, so a code the build no longer carries (for example one renamed in the project) started the client with no texts at all. The client now logs `Saved language '<code>' is not baked, using '<code>'` and falls back to the first `Baking.BakeLanguages` language. A `--Client.Language` command-line value still overrides the local config and is not checked.
+
+### Migration
+
+- No project migration is required: a saved language the build bakes is applied as before. A project that renames or retires a language code still rewrites the saved code in its own startup hook to keep the player's choice; without it the player gets the first `Baking.BakeLanguages` language.
+
+## 2026.1.222-dev - 2026-12-16
+
 ### Added
 
 - Client setting `View.DepartedMapRetainTime` (milliseconds, default `0`). When positive, a map change keeps the map being left as the departed map instead of destroying it: its entities go on moving along their received paths and playing animations, its camera stays where the player last saw it, `OnScreenScroll` is not raised for it, and the chosen critter on it starts the ordinary fade-out. The engine destroys it once the retain time has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown.

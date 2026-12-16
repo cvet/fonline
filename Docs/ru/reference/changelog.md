@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"83f799101daf6d2b3910185ac5dcbb2e74a1a5128a257865a5820d840bea5c9b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a0e0c2439d6369c8bcc6752c105d4240ad36bc4c73c7fe4d9f06d8fe4b6de8c2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-16
+
+### Исправлено
+
+- `Client.Language`, сохранённый в локальном конфиге (`LocalSettings.focfg`), применяется, только если его объявляет `Baking.BakeLanguages`. Раньше клиент принимал любой сохранённый код без проверки, поэтому код, которого нет в сборке (например, переименованный в проекте), запускал клиент вообще без текстов. Теперь клиент пишет в лог `Saved language '<code>' is not baked, using '<code>'` и переходит на первый язык `Baking.BakeLanguages`. Значение `--Client.Language` из командной строки по-прежнему переопределяет локальный конфиг и не проверяется.
+
+### Миграция
+
+- Миграция проекта не требуется: сохранённый язык, который собирает сборка, применяется как раньше. Проект, переименовывающий или убирающий код языка, по-прежнему переписывает сохранённый код в своём стартовом хуке, чтобы сохранить выбор игрока; без этого игрок получает первый язык `Baking.BakeLanguages`.
+
+## 2026.1.222-dev - 2026-12-16
 
 ### Добавлено
 

@@ -9,6 +9,7 @@
 #include "ConfigFile.h"
 #include "DiagnosticSelfTest.h"
 #include "FileSystem.h"
+#include "TextPack.h"
 #include "WebRelated.h"
 
 FO_BEGIN_NAMESPACE
@@ -388,6 +389,16 @@ void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args)
         if (cache.HasEntry(LOCAL_CONFIG_NAME)) {
             auto config {ConfigFile(cache.GetString(LOCAL_CONFIG_NAME))};
             settings.ApplyConfigFile(config, "");
+
+            // A saved language the build does not bake would leave the client without texts
+            if (!settings.Baking.BakeLanguages.empty()) {
+                auto bake_languages {TextPack::ParseBakeLanguages(settings.Baking.BakeLanguages)};
+
+                if (!vec_exists(bake_languages.Languages, settings.Client.Language)) {
+                    logging::write(logging::type::warning, "Saved language '{}' is not baked, using '{}'", settings.Client.Language, bake_languages.Languages.front());
+                    settings.SetSettingValue(SettingNames::Client_Language, bake_languages.Languages.front());
+                }
+            }
         }
     }
 
