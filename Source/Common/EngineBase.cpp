@@ -7,6 +7,11 @@
 
 FO_BEGIN_NAMESPACE
 
+// One tick of the overrun log window; a window doubles after each summary of an entry that keeps overrunning
+static constexpr int32_t SCRIPT_OVERRUN_LOG_TICK_SECONDS {60};
+static constexpr int32_t SCRIPT_OVERRUN_LOG_MAX_WINDOW_TICKS {15};
+static constexpr size_t SCRIPT_OVERRUN_LOG_MAX_ENTRIES {256};
+
 static auto CreateEngineBuiltinTypes() -> unordered_map<string_view, void (*)(BaseTypeDesc&)>
 {
     unordered_map<string_view, void (*)(BaseTypeDesc&)> builtin_types {};
@@ -1281,6 +1286,11 @@ void BaseEngine::FrameAdvance(bool process_backends)
     if (process_backends) {
         ProcessBackends();
     }
+
+    if (_scriptOverrunLogTimer.get_duration() >= timespan {std::chrono::seconds {SCRIPT_OVERRUN_LOG_TICK_SECONDS}}) {
+        _scriptOverrunLogTimer = time_meter {};
+        FlushScriptOverrunLog();
+    }
 }
 
 void BaseEngine::RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait)
@@ -1310,6 +1320,109 @@ auto BaseEngine::TakeScriptOverruns() -> vector<ScriptOverrunRecord>
     scoped_lock locker {_scriptOverrunLocker};
 
     return std::exchange(_scriptOverruns, {});
+}
+
+void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time)
+{
+    bool execution_overrun {execution >= report_time};
+    bool lock_wait_overrun {lock_wait >= report_time};
+
+    if (!execution_overrun && !lock_wait_overrun) {
+        return;
+    }
+
+    RegisterScriptOverrun(entry, execution, lock_wait);
+
+    bool report_occurrence {true};
+    bool recorded {false};
+
+    {
+        scoped_lock locker {_scriptOverrunLogLocker};
+
+        for (ScriptOverrunLogRecord& record : _scriptOverrunLog) {
+            if (record.Entry != entry) {
+                continue;
+            }
+
+            recorded = true;
+
+            if (record.Reported) {
+                record.Repeats++;
+                record.ExecutionOverruns += execution_overrun ? 1 : 0;
+                record.LockWaitOverruns += lock_wait_overrun ? 1 : 0;
+                record.MaxExecution = std::max(record.MaxExecution, execution);
+                record.MaxLockWait = std::max(record.MaxLockWait, lock_wait);
+                record.MaxTotal = std::max(record.MaxTotal, total);
+                report_occurrence = false;
+            }
+            else {
+                record.Reported = true;
+            }
+
+            break;
+        }
+
+        // An entry beyond the cap is reported every time instead of evicting a counted one
+        if (!recorded && _scriptOverrunLog.size() < SCRIPT_OVERRUN_LOG_MAX_ENTRIES) {
+            _scriptOverrunLog.push_back(ScriptOverrunLogRecord {string(entry), {}, {}, {}, 0, 0, 0, 1, 1, true});
+        }
+    }
+
+    if (!report_occurrence) {
+        return;
+    }
+
+    if (execution_overrun) {
+        logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", entry, execution, lock_wait, total);
+    }
+
+    if (lock_wait_overrun) {
+        logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", entry, lock_wait, execution, total);
+    }
+}
+
+void BaseEngine::FlushScriptOverrunLog()
+{
+    vector<ScriptOverrunLogRecord> summaries {};
+
+    {
+        scoped_lock locker {_scriptOverrunLogLocker};
+
+        for (ScriptOverrunLogRecord& record : _scriptOverrunLog) {
+            if (record.Repeats == 0) {
+                // A window without repeats ends the run, so the next overrun of the entry is reported at once again
+                record.Reported = false;
+                record.WindowTicks = 1;
+                record.TicksLeft = 1;
+                continue;
+            }
+
+            record.TicksLeft--;
+
+            if (record.TicksLeft != 0) {
+                continue;
+            }
+
+            summaries.push_back(record);
+
+            int32_t next_window {std::min(record.WindowTicks * 2, SCRIPT_OVERRUN_LOG_MAX_WINDOW_TICKS)};
+
+            record.MaxExecution = {};
+            record.MaxLockWait = {};
+            record.MaxTotal = {};
+            record.Repeats = 0;
+            record.ExecutionOverruns = 0;
+            record.LockWaitOverruns = 0;
+            record.WindowTicks = next_window;
+            record.TicksLeft = next_window;
+        }
+    }
+
+    for (const ScriptOverrunLogRecord& summary : summaries) {
+        logging::write("Script overrun repeats: {} (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})",
+                       summary.Entry, summary.Repeats, SCRIPT_OVERRUN_LOG_TICK_SECONDS * summary.WindowTicks,
+                       summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal);
+    }
 }
 
 auto BaseEngine::Random(int32_t min_value, int32_t max_value) const -> int32_t

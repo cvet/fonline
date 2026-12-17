@@ -190,6 +190,16 @@ worker. Time events, connection processing, and critter movement use keyed,
 self-rescheduling `WorkerPool` jobs; data-arrival callbacks wake the associated
 connection key without restoring aggregate per-frame polling.
 
+A periodic time event whose callback throws is not armed again: it is removed
+until its owner registers it once more, and the log carries the warning
+`Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`.
+A remote-call handler that throws keeps the server running; the error line
+`Remote call '<name>' handler failed for caller '<caller>': <exception>` is followed
+by the handler's stack trace and is not passed to the exception callback. When a
+player's connection is closed, `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)`
+names the player, the disconnect reason and the address that joins the connection's own
+`Closed connection` line.
+
 Startup runs on `_starter`, so mandatory job failures surface asynchronously: the exception handler reports the fault, sets `IsStartingError()` and clears the remaining startup jobs; `IsStarted()` stays false. Host apps wait for quit or startup error and request a non-success quit on failure. Resources already initialized at the failure point still exist. `Shutdown()` therefore accepts partial startup, joins the starter and gates worker drain and database/time flushing on actual pool presence. The pool is created in `InitGameLogicJob()` after loading globals and reserving the entity-id boundary, before initialization callbacks. `ServerEngineShutdownIsSafeAfterStartupFailure` covers failure before that phase.
 
 The graphical server (`Source/Applications/ServerApp.cpp`) keeps its log buffer

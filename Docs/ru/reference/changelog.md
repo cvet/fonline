@@ -7,11 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0392229d51dc85d3ed5352bf6262490ea14a3047176b3c8514538ed5b84857f7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b7e8a7e4a8a5c88f1d082cb2afa084a5a3a9ba174988be2d9888f93e44a3e3e"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
+### Изменено
+
+- Строки лога о превышениях времени script агрегируются по entry. Первое превышение entry по-прежнему записывается сразу как `Script execution overrun` / `Script lock wait overrun`; его повторы подсчитываются и записываются одной строкой `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)`, когда закрывается их окно. Окно начинается с одной минуты и удваивается после каждой сводки entry, которое продолжает превышать порог, до пятнадцати минут, а окно без повторов возвращает entry к немедленной записи. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` владеет строкой лога для обоих script backend, а `BaseEngine::FlushScriptOverrunLog()` двигает окна из `FrameAdvance`. Буфер и событие `OnScriptOverrun` не изменились.
+- Handler серверного удалённого вызова, бросивший исключение, записывается вместе со stack trace handler после строки ошибки `Remote call '<name>' handler failed for caller '<caller>': <exception>`.
+- Периодический time event, callback которого бросил исключение, записывается предупреждением `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; event по-прежнему удаляется.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` несёт id игрока, причину отключения и адрес соединения.
+- Загрузка карты клиентом называет карту: `Start load map <pid> <ident>` и `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` записывается на уровне warning; `Critical database failure` и `Database is not in valid state ...` — на уровне error.
+
+### Миграция
+
+- Инструмент, считающий превышения по строкам лога, теперь видит первое вхождение и одну строку сводки на окно; чтобы сохранять число вхождений, прибавляйте значение `repeats:` строк `Script overrun repeats`. Синтаксический анализатор, ожидающий имя игрока в конце строки `Disconnected player`, должен игнорировать добавленные поля в скобках.
 ## Current - 2026-12-15
 
 ### Исправлено

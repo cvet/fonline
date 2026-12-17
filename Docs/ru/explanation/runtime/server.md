@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "a7ddd6296b4e0d7a1617291d376a35c2270f481f57c9ff351dde1b70bb1ee7b6"} -->
+<!-- docs-translation: {"document_id": "server-runtime", "locale": "ru", "source_path": "Docs/en/explanation/runtime/server.md", "source_sha256": "3ff1dc6d6edf558b6392ebebb1e1d4147b1bf99211a40a0a5ab3aaf8d41c43b9"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться вне карты в своей внекартовой группе. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
@@ -191,6 +191,15 @@ Starter получает полную очередь запуска до нач�
 движение существ используют keyed, self-rescheduling задания `WorkerPool`;
 callbacks поступления данных пробуждают ключ соответствующего соединения без
 возврата к aggregate per-frame polling.
+
+Периодический time event, callback которого бросил исключение, больше не запускается:
+он удаляется, пока владелец не зарегистрирует его заново, а лог получает предупреждение
+`Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`.
+Handler удалённого вызова, бросивший исключение, не останавливает сервер: за строкой ошибки
+`Remote call '<name>' handler failed for caller '<caller>': <exception>` следует stack trace handler,
+и в callback исключений она не передаётся. При закрытии соединения игрока строка
+`Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` называет игрока,
+причину отключения и адрес, который связывает её со строкой `Closed connection` этого соединения.
 
 Старт выполняется на `_starter`, поэтому сбой обязательной задачи проявляется асинхронно: обработчик сообщает исключение, устанавливает `IsStartingError()` и очищает оставшиеся стартовые задачи; `IsStarted()` остаётся false. Host-приложения ждут запрос завершения либо ошибку старта и при ошибке запрашивают неуспешное завершение. Ресурсы, уже созданные к моменту сбоя, сохраняются. Поэтому `Shutdown()` допускает частичный старт, дожидается starter и проверяет наличие пула перед drain и сбросом базы/времени. Пул создаётся в `InitGameLogicJob()` после загрузки globals и резервирования границы id сущностей, до init-callback. `ServerEngineShutdownIsSafeAfterStartupFailure` проверяет сбой до этой фазы.
 

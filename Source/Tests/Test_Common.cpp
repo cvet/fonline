@@ -115,6 +115,72 @@ TEST_CASE("ScriptOverrunsAreBoundedAndEngineLocal")
     CHECK(records[0].Count == 1);
 }
 
+TEST_CASE("ScriptOverrunLogReportsFirstAndSummarisesRepeats")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FramePumpTestEngine engine {&settings, EngineSideKind::ClientSide};
+
+    // A callback receives what every thread logs, with the time stamp of the file line, so the test keeps the
+    // overrun reports of its own entry
+    vector<string> lines {};
+    logging::set_callback("script-overrun-log-test", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("Entry (") != string_view::npos) {
+            lines.emplace_back(message);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("script-overrun-log-test", {}); })};
+    auto is_line = [](const string& line, string_view expected) {
+        string_view text {line};
+
+        return text.length() > expected.length() && text.back() == '\n' && text.substr(text.length() - expected.length() - 1, expected.length()) == expected;
+    };
+
+    timespan report_time {std::chrono::milliseconds {50}};
+    timespan first_execution {std::chrono::milliseconds {120}};
+    timespan first_lock_wait {std::chrono::milliseconds {5}};
+    timespan worst_execution {std::chrono::milliseconds {200}};
+    timespan worst_lock_wait {std::chrono::milliseconds {90}};
+    timespan worst_total {std::chrono::milliseconds {280}};
+
+    // Only the first overrun of an entry is a line of its own, one per kind
+    engine.ReportScriptOverrun("Entry", first_execution, first_lock_wait, first_execution + first_lock_wait, report_time);
+    engine.ReportScriptOverrun("Entry", worst_execution, timespan {std::chrono::milliseconds {80}}, worst_total, report_time);
+    engine.ReportScriptOverrun("Entry", timespan {std::chrono::milliseconds {10}}, worst_lock_wait, timespan {std::chrono::milliseconds {100}}, report_time);
+
+    REQUIRE(lines.size() == 1);
+    CHECK(is_line(lines[0], strex(strex::safe_format, "Script execution overrun: Entry (execution: {}, lock wait: {}, total: {})", first_execution, first_lock_wait, first_execution + first_lock_wait).str()));
+
+    // The buffer reported onwards still counts every overrun
+    auto records {engine.TakeScriptOverruns()};
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].Count == 3);
+
+    engine.FlushScriptOverrunLog();
+
+    REQUIRE(lines.size() == 2);
+    CHECK(is_line(lines[1], strex(strex::safe_format, "Script overrun repeats: Entry (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", 2, 60, 1, 2, worst_execution, worst_lock_wait, worst_total).str()));
+
+    // The window of an entry that keeps overrunning doubles, so its next summary waits two ticks
+    timespan later_execution {std::chrono::milliseconds {60}};
+
+    engine.ReportScriptOverrun("Entry", later_execution, {}, later_execution, report_time);
+    engine.FlushScriptOverrunLog();
+    CHECK(lines.size() == 2);
+
+    engine.FlushScriptOverrunLog();
+    REQUIRE(lines.size() == 3);
+    CHECK(is_line(lines[2], strex(strex::safe_format, "Script overrun repeats: Entry (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", 1, 120, 1, 0, later_execution, timespan {}, later_execution).str()));
+
+    // A window without repeats makes the next overrun of the entry a line of its own again
+    engine.FlushScriptOverrunLog();
+    CHECK(lines.size() == 3);
+
+    engine.ReportScriptOverrun("Entry", later_execution, {}, later_execution, report_time);
+    REQUIRE(lines.size() == 4);
+    CHECK(is_line(lines[3], strex(strex::safe_format, "Script execution overrun: Entry (execution: {}, lock wait: {}, total: {})", later_execution, timespan {}, later_execution).str()));
+}
+
 TEST_CASE("CommonEvents")
 {
     SECTION("DispatchAndManualUnsubscribe")

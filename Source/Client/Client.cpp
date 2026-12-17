@@ -1953,7 +1953,13 @@ void ClientEngine::Net_OnPlaceToGameComplete()
 
     OnMapLoaded.Fire();
 
-    logging::write("Map loaded");
+    // The map names the load that ended, so a run stopped on a loading screen is read against its start line
+    if (_curMap) {
+        logging::write("Map loaded {} {}", _curMap->GetProtoId(), _curMap->GetId());
+    }
+    else {
+        logging::write("Map loaded");
+    }
 }
 
 void ClientEngine::Net_OnProperty()
@@ -2136,7 +2142,7 @@ void ClientEngine::Net_OnLoadMap()
         ReceiveCustomEntities(location);
         ReceiveCustomEntities(map);
 
-        logging::write("Start load map");
+        logging::write("Start load map {} {}", map_pid, map_id);
     }
     else {
         logging::write("Start load off-map context");
