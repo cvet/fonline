@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The unit-test runner gives each run its own per-user data root. `BuildTools/cmake/RunTestExecutable.cmake` points `XDG_DATA_HOME` at `<build-dir>/Testing/UserData` for the test executable, so the `<name>.Tests` settings stores (for example `GeometryViewer.Tests`) are no longer shared between concurrent test runs of one user on one host. Before, two sanitizer jobs on a self-hosted machine both rewrote `~/.local/share/<product>/GeometryViewer.Tests`, and `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` failed in either of them when its saved view was overwritten between save and restore. Windows keeps its registry store, which this change does not isolate.
+
+### Migration
+
+- No project migration is required. The change affects only how `RunUnitTests` starts the test executable; nothing is written outside the build directory, and data left in the old per-user test store stays unused.
+
+## 2026.1.227-dev - 2026-12-17
+
+### Fixed
+
 - The documentation tests expect the current inventory sizes: 2641 explicit contract symbols in the Engine model (`BuildTools/tests/test_docs_api.py`), 5557 generated descriptions in total and 2644 in the `api` domain (`BuildTools/tests/test_docs_description_translations.py`). The adaptive UDP resend replaced one setting with two and added their descriptions, so the documentation validation failed on the old counts. Tests only; no engine behavior changes.
 
 ### Migration

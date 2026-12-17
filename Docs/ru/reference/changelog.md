@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c8ec375bb7ee3db1728412e228efc8030665f22adc3c3e15736d4060b8dfca3c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5b0c3859b30a8c14f9c61f3854b958b4ca0daec8680ff9523f5d78e0bd39ccf7"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-17
+
+### Исправлено
+
+- Запуск модульных тестов даёт каждому прогону собственный корень пользовательских данных. `BuildTools/cmake/RunTestExecutable.cmake` направляет `XDG_DATA_HOME` для test executable в `<build-dir>/Testing/UserData`, поэтому хранилища настроек `<name>.Tests` (например, `GeometryViewer.Tests`) больше не делятся между одновременными прогонами тестов одного пользователя на одном хосте. Раньше два sanitizer-задания на собственной машине оба переписывали `~/.local/share/<product>/GeometryViewer.Tests`, и в каждом из них `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` падал, когда сохранённый вид перезаписывали между сохранением и восстановлением. Windows сохраняет реестровое хранилище, которое это изменение не изолирует.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только запуск test executable командой `RunUnitTests`; за пределами каталога сборки ничего не пишется, а данные в прежнем пользовательском тестовом хранилище остаются неиспользуемыми.
+
+## 2026.1.227-dev - 2026-12-17
 
 ### Исправлено
 
