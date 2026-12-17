@@ -12,6 +12,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-17
+
 ### Changed
 
 - Script overrun log lines are aggregated per entry. The first overrun of an entry is still written at once as `Script execution overrun` / `Script lock wait overrun`; its repeats are counted and written as one `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)` line when their window closes. A window starts at one minute and doubles after each summary of an entry that keeps overrunning, up to fifteen minutes, and a window without repeats returns the entry to immediate reporting. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` owns the log line for both script backends and `BaseEngine::FlushScriptOverrunLog()` advances the windows from `FrameAdvance`. The `OnScriptOverrun` buffer and event are unchanged.
@@ -25,7 +27,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - A tool that counts overrun occurrences by log lines now sees the first occurrence and one summary line per window; add the `repeats:` value of `Script overrun repeats` lines to keep occurrence counts. A parser that expects the player name to end the `Disconnected player` line must ignore the appended parenthesised fields.
 
-## Current - 2026-12-17
+## 2026.1.229-dev - 2026-12-17
 
 ### Fixed
 

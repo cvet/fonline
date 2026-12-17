@@ -7,10 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"be722494c6e68cb7289e998a729940f6a5b72a8bb39d10883d38807993b3521f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1cefe5087bc407f5589036e498b8b36897206df4cbddf08ff03d4d076ceef5d3"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+## Current - 2026-12-17
 
 ### Изменено
 
@@ -25,7 +27,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Инструмент, считающий превышения по строкам лога, теперь видит первое вхождение и одну строку сводки на окно; чтобы сохранять число вхождений, прибавляйте значение `repeats:` строк `Script overrun repeats`. Синтаксический анализатор, ожидающий имя игрока в конце строки `Disconnected player`, должен игнорировать добавленные поля в скобках.
 
-## Current - 2026-12-17
+## 2026.1.229-dev - 2026-12-17
 
 ### Исправлено
 
