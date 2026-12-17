@@ -520,6 +520,17 @@ if(FO_BUILD_OPENSSL_LIB)
         ENABLE_NC OFF)
     AddSubdirectory("${FO_LIBRESSL_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
     SetTargetsFolder("ThirdParty/Dummy" compat_obj crypto_obj ssl_obj tls_compat_obj tls_obj)
+    # Xcode archives a static library only when the target compiles a source of its own, and the LibreSSL
+    # archives are assembled purely from object-library inputs, so they would never be produced
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        SetValue(FO_LIBRESSL_XCODE_ANCHOR "${CMAKE_CURRENT_BINARY_DIR}/LibreSSLXcodeAnchor.c")
+        if(NOT EXISTS "${FO_LIBRESSL_XCODE_ANCHOR}")
+            file(WRITE "${FO_LIBRESSL_XCODE_ANCHOR}" "typedef int FoLibreSslXcodeAnchor;\n")
+        endif()
+        target_sources(crypto PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+        target_sources(ssl PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+        target_sources(tls PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+    endif()
     AddIncludeDirectories(
         "${FO_LIBRESSL_DIR}/include"
         "${CMAKE_CURRENT_BINARY_DIR}/${FO_LIBRESSL_DIR}/crypto"

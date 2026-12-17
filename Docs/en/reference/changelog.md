@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The Xcode build produces the LibreSSL archives. `libcrypto.a`, `libssl.a` and `libtls.a` are assembled only from object-library inputs, and the Xcode generator archives a static library only when its target compiles a source of its own, so a macOS server application (`LF_ServerDaemon`) failed to link with missing `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. With the Xcode generator `BuildTools/cmake/stages/ThirdParty.cmake` now gives each of the three targets a one-line anchor source in the build directory. Other generators are unchanged.
+
+### Migration
+
+- No project migration is required. Only the Xcode project generated for macOS and iOS server-library builds changes; nothing is written outside the build directory.
+
+## 2026.1.228-dev - 2026-12-17
+
+### Fixed
+
 - The unit-test runner gives each run its own per-user data root. `BuildTools/cmake/RunTestExecutable.cmake` points `XDG_DATA_HOME` at `<build-dir>/Testing/UserData` for the test executable, so the `<name>.Tests` settings stores (for example `GeometryViewer.Tests`) are no longer shared between concurrent test runs of one user on one host. Before, two sanitizer jobs on a self-hosted machine both rewrote `~/.local/share/<product>/GeometryViewer.Tests`, and `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` failed in either of them when its saved view was overwritten between save and restore. Windows keeps its registry store, which this change does not isolate.
 
 ### Migration

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5b0c3859b30a8c14f9c61f3854b958b4ca0daec8680ff9523f5d78e0bd39ccf7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"be722494c6e68cb7289e998a729940f6a5b72a8bb39d10883d38807993b3521f"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-17
+
+### Исправлено
+
+- Сборка через Xcode выпускает архивы LibreSSL. `libcrypto.a`, `libssl.a` и `libtls.a` собираются только из входов object-библиотек, а генератор Xcode архивирует статическую библиотеку, лишь когда её цель сама компилирует исходник, поэтому серверное приложение macOS (`LF_ServerDaemon`) не линковалось: не находились `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. С генератором Xcode `BuildTools/cmake/stages/ThirdParty.cmake` теперь даёт каждой из трёх целей однострочный исходник-якорь в каталоге сборки. Остальные генераторы не затронуты.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только проект Xcode, создаваемый для сборок серверной библиотеки macOS и iOS; за пределами каталога сборки ничего не пишется.
+
+## 2026.1.228-dev - 2026-12-17
 
 ### Исправлено
 
