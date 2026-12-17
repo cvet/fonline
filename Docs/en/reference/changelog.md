@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-16
+## Current - 2026-12-17
+
+### Fixed
+
+- The documentation tests expect the current inventory sizes: 2641 explicit contract symbols in the Engine model (`BuildTools/tests/test_docs_api.py`), 5557 generated descriptions in total and 2644 in the `api` domain (`BuildTools/tests/test_docs_description_translations.py`). The adaptive UDP resend replaced one setting with two and added their descriptions, so the documentation validation failed on the old counts. Tests only; no engine behavior changes.
+
+### Migration
+
+- No project migration is required. Only the documentation tests changed.
+
+## 2026.1.226-dev - 2026-12-16
 
 ### Changed
 

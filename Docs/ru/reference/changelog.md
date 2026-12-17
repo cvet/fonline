@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"045e8a13f20c0536422a1db34df027a66646dbbb520e0f71ef3b99d24866873c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c8ec375bb7ee3db1728412e228efc8030665f22adc3c3e15736d4060b8dfca3c"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-16
+## Current - 2026-12-17
+
+### Исправлено
+
+- Тесты документации ожидают текущие размеры перечней: 2641 явный контрактный символ в модели движка (`BuildTools/tests/test_docs_api.py`), 5557 сгенерированных описаний всего и 2644 в домене `api` (`BuildTools/tests/test_docs_description_translations.py`). Подстраиваемая повторная отправка UDP заменила одну настройку двумя и добавила их описания, поэтому проверка документации падала на старых числах. Изменены только тесты; поведение движка не меняется.
+
+### Миграция
+
+- Миграция проекта не требуется. Изменились только тесты документации.
+
+## 2026.1.226-dev - 2026-12-16
 
 ### Изменено
 
