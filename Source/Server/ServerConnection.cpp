@@ -15,6 +15,8 @@ FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
 static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
 static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
 static constexpr int32_t MAX_SERVED_UPDATE_RANGES_PER_CONNECTION {1024};
+// An updater response drains within this fraction of the ping interval, leaving the rest for the ping behind it
+static constexpr int32_t UPDATE_PORTION_PING_SHARE {4};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -735,6 +737,35 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
     ranges.emplace(begin, end);
     _updateFileTransfer.ServedRangeCount++;
     RegisterLoginProgress(time);
+}
+
+auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t max_portion_size, nanotime time) -> uint64_t
+{
+    FO_VERIFY_AND_THROW(max_portion_size != 0, "Max portion size must be non-zero", max_portion_size);
+
+    auto& transfer {_updateFileTransfer};
+    uint64_t probe_size {std::min(UPDATE_PORTION_PROBE_SIZE, max_portion_size)};
+    uint64_t size_limit {transfer.PortionSizeLimit != 0 ? std::clamp(transfer.PortionSizeLimit, probe_size, max_portion_size) : probe_size};
+
+    // The client asks again only once the previous response has arrived, so the pause bounds its delivery time
+    if (transfer.SentPortionSize != 0 && time > transfer.SentPortionTime) {
+        timespan delivery_time {time - transfer.SentPortionTime};
+        timespan target_time {std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime / UPDATE_PORTION_PING_SHARE}};
+
+        // A full response measures the link both ways, while a shorter tail can only show a slow one
+        if (transfer.SentPortionSize >= size_limit || delivery_time > target_time) {
+            float64_t fitted_size {numeric_cast<float64_t>(transfer.SentPortionSize) * numeric_cast<float64_t>(target_time.nanoseconds()) / numeric_cast<float64_t>(delivery_time.nanoseconds())};
+            size_limit = iround<uint64_t>(std::clamp(fitted_size, numeric_cast<float64_t>(probe_size), numeric_cast<float64_t>(max_portion_size)));
+        }
+    }
+
+    uint64_t portion_size {std::min(requested_size, size_limit)};
+
+    transfer.PortionSizeLimit = size_limit;
+    transfer.SentPortionSize = portion_size;
+    transfer.SentPortionTime = time;
+
+    return portion_size;
 }
 
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept

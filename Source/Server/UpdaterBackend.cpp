@@ -230,8 +230,7 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
     }
 
     uint64_t update_portion_limit {numeric_cast<uint64_t>(update_file_max_portion_size)};
-    uint64_t remaining_size {requested_size};
-    uint64_t update_portion {std::min(update_portion_limit, remaining_size)};
+    uint64_t update_portion {connection->TakeUpdatePortionSize(requested_size, update_portion_limit, nanotime::now())};
     size_t max_portion_size {numeric_cast<size_t>(update_portion_limit)};
     size_t update_portion_size {numeric_cast<size_t>(update_portion)};
 

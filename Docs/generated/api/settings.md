@@ -218,6 +218,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 Continue with the [canonical reference](../../en/reference/script-api/settings.md).
 
+<a id="symbol-setting-client-view-departedmapretaintime-85b2c845f9"></a>
+- [`symbol-setting-client-view-departedmapretaintime-85b2c845f9`](../../en/reference/script-api/settings.md#symbol-setting-client-view-departedmapretaintime-85b2c845f9)
+
 <a id="symbol-setting-client-view-disablefog-83ba649dd6"></a>
 - [`symbol-setting-client-view-disablefog-83ba649dd6`](../../en/reference/script-api/settings.md#symbol-setting-client-view-disablefog-83ba649dd6)
 
@@ -232,6 +235,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-client-view-hidenativecursor-fab69a4d52"></a>
 - [`symbol-setting-client-view-hidenativecursor-fab69a4d52`](../../en/reference/script-api/settings.md#symbol-setting-client-view-hidenativecursor-fab69a4d52)
+
+<a id="symbol-setting-client-view-maparrivalframebudget-5236869f47"></a>
+- [`symbol-setting-client-view-maparrivalframebudget-5236869f47`](../../en/reference/script-api/settings.md#symbol-setting-client-view-maparrivalframebudget-5236869f47)
 
 <a id="symbol-setting-client-view-mapdirectdraw-c221b250f1"></a>
 - [`symbol-setting-client-view-mapdirectdraw-c221b250f1`](../../en/reference/script-api/settings.md#symbol-setting-client-view-mapdirectdraw-c221b250f1)
@@ -708,6 +714,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-network-udpconnecttimeout-351ffa2b4d"></a>
 - [`symbol-setting-common-network-udpconnecttimeout-351ffa2b4d`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpconnecttimeout-351ffa2b4d)
 
+<a id="symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240"></a>
+- [`symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240)
+
 <a id="symbol-setting-common-network-udppacketsize-a116c4f186"></a>
 - [`symbol-setting-common-network-udppacketsize-a116c4f186`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udppacketsize-a116c4f186)
 
@@ -717,8 +726,8 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-network-udpredundancy-918b8592e4"></a>
 - [`symbol-setting-common-network-udpredundancy-918b8592e4`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpredundancy-918b8592e4)
 
-<a id="symbol-setting-common-network-udpresendtimeout-5ffde86519"></a>
-- [`symbol-setting-common-network-udpresendtimeout-5ffde86519`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpresendtimeout-5ffde86519)
+<a id="symbol-setting-common-network-udpresendmargin-e07a5482ae"></a>
+- [`symbol-setting-common-network-udpresendmargin-e07a5482ae`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpresendmargin-e07a5482ae)
 
 <a id="symbol-setting-common-network-udpsendupdateinterval-c10fa371cf"></a>
 - [`symbol-setting-common-network-udpsendupdateinterval-c10fa371cf`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpsendupdateinterval-c10fa371cf)

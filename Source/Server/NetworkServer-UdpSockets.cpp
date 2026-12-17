@@ -30,7 +30,7 @@ public:
     [[nodiscard]] auto GetSessionId() const noexcept -> uint32_t;
     [[nodiscard]] auto HasPendingDisconnect() const noexcept -> bool;
 
-    void HandlePacket(const UdpPacketInfo& packet);
+    void HandlePacket(const UdpPacketInfo& packet, nanotime now);
     void TickSend(udp_socket& socket, nanotime now);
 
 protected:
@@ -38,7 +38,6 @@ protected:
     void DisconnectImpl() override;
 
 private:
-    auto MakeOptions() const -> UdpTransportOptions;
     void SendPackets(udp_socket& socket, const vector<vector<uint8_t>>& packets);
 
     UdpOrderedChannel _channel;
@@ -97,9 +96,22 @@ auto NetworkServer::StartUdpSocketsServer(ptr<ServerNetworkSettings> settings, N
     return safe_alloc::make_unique<NetworkServer_UdpSockets>(settings, std::move(callback));
 }
 
+static auto MakeUdpTransportOptions(const ServerNetworkSettings& settings) -> UdpTransportOptions
+{
+    UdpTransportOptions options {};
+    options.MaxPayload = numeric_cast<size_t>(std::max(settings.Network.UdpPacketSize, 256));
+    options.MaxPendingBytes = std::max(numeric_cast<size_t>(std::max(settings.Network.UdpWindowSize, 0)), options.MaxPayload);
+    options.ResendMargin = std::chrono::milliseconds {settings.Network.UdpResendMargin};
+    options.MaxResendTimeout = std::chrono::milliseconds {settings.Network.UdpMaxResendTimeout};
+    options.ConnectRetry = std::chrono::milliseconds {std::max(settings.Network.UdpConnectRetry, 1)};
+    options.Redundancy = numeric_cast<uint32_t>(std::max(settings.Network.UdpRedundancy, 0));
+    options.MaxReorderAhead = numeric_cast<uint32_t>(std::max(settings.ServerNetwork.MaxUdpReorderAhead, 0));
+    return options;
+}
+
 NetworkServerConnection_UdpSockets::NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, string host, uint16_t port, uint32_t session_id) :
     NetworkServerConnection(settings),
-    _channel(MakeOptions())
+    _channel(MakeUdpTransportOptions(*settings))
 {
     _host = std::move(host);
     _port = port;
@@ -116,14 +128,14 @@ auto NetworkServerConnection_UdpSockets::HasPendingDisconnect() const noexcept -
     return _disconnectRequested;
 }
 
-void NetworkServerConnection_UdpSockets::HandlePacket(const UdpPacketInfo& packet)
+void NetworkServerConnection_UdpSockets::HandlePacket(const UdpPacketInfo& packet, nanotime now)
 {
     if (packet.Type == UdpPacketType::Disconnect) {
         Disconnect();
         return;
     }
 
-    _channel.HandleIncomingPayload(packet);
+    _channel.HandleIncomingPayload(packet, now);
 
     if (_channel.HasReadyData()) {
         _channel.ExtractReadyData(_readyData);
@@ -180,18 +192,6 @@ void NetworkServerConnection_UdpSockets::DisconnectImpl()
     _sendRequested = false;
 }
 
-auto NetworkServerConnection_UdpSockets::MakeOptions() const -> UdpTransportOptions
-{
-    UdpTransportOptions options {};
-    options.MaxPayload = numeric_cast<size_t>(std::max(_settings->Network.UdpPacketSize, 256));
-    options.MaxPendingBytes = std::max(numeric_cast<size_t>(std::max(_settings->Network.UdpWindowSize, 0)), options.MaxPayload);
-    options.ResendTimeout = std::chrono::milliseconds {std::max(_settings->Network.UdpResendTimeout, 1)};
-    options.ConnectRetry = std::chrono::milliseconds {std::max(_settings->Network.UdpConnectRetry, 1)};
-    options.Redundancy = numeric_cast<uint32_t>(std::max(_settings->Network.UdpRedundancy, 0));
-    options.MaxReorderAhead = numeric_cast<uint32_t>(std::max(_settings->ServerNetwork.MaxUdpReorderAhead, 0));
-    return options;
-}
-
 void NetworkServerConnection_UdpSockets::SendPackets(udp_socket& socket, const vector<vector<uint8_t>>& packets)
 {
     for (const auto& packet : packets) {
@@ -212,6 +212,9 @@ NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> se
     _connectionCallback {std::move(callback)},
     _cookieSecret {crypto::generate_secret_key()}
 {
+    // Invalid resend bounds fail the server start rather than every later connection
+    ValidateUdpTransportOptions(MakeUdpTransportOptions(*_settings));
+
     if (!net_sockets::startup()) {
         throw NetworkServerException("Socket startup failed for UDP transport");
     }
@@ -393,7 +396,7 @@ void NetworkServer_UdpSockets::ProcessIncomingPackets()
         }
 
         if (connection && connection->GetHost() == host && connection->GetPort() == port) {
-            connection->HandlePacket(packet);
+            connection->HandlePacket(packet, nanotime::now());
         }
     }
 }

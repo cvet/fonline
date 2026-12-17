@@ -46,7 +46,8 @@ namespace AgentHostTests
             optional<string> response_line {ReadLine()};
             REQUIRE(response_line.has_value());
 
-            nlohmann::json response {nlohmann::json::parse(*response_line)};
+            nlohmann::json response {};
+            response = nlohmann::json::parse(*response_line);
             REQUIRE(response.is_object());
             return response;
         }

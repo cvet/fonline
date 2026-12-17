@@ -95,6 +95,36 @@ FO_SCRIPT_API ptr<MapView> Client_Game_CurMap(ptr<ClientEngine> client)
     return cur_map;
 }
 
+///@ ApiContract script.method.client.Game.HasDepartedMap experimental Since=2026.1.220-dev
+// Returns whether the client still processes the map the player has just left; see View.DepartedMapRetainTime
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API bool Client_Game_HasDepartedMap(ptr<ClientEngine> client)
+{
+    return !!client->GetDepartedMap();
+}
+
+///@ ApiContract script.method.client.Game.DepartedMap experimental Since=2026.1.220-dev
+// Returns the map the player has just left, or throws when none is retained; check HasDepartedMap first
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API ptr<MapView> Client_Game_DepartedMap(ptr<ClientEngine> client)
+{
+    auto departed_map {client->GetDepartedMap()};
+
+    if (!departed_map) {
+        throw ScriptException("No departed map (check HasDepartedMap first)");
+    }
+
+    return departed_map;
+}
+
+///@ ApiContract script.method.client.Game.ReleaseDepartedMap experimental Since=2026.1.220-dev
+// Ends the retention of the departed map before its retain time; the map is destroyed before its next processing
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_ReleaseDepartedMap(ptr<ClientEngine> client)
+{
+    client->ReleaseDepartedMap();
+}
+
 // Returns the latest mouse position processed by the client input pipeline
 ///@ ExportMethod Getter
 FO_SCRIPT_API ipos32 Client_Game_MousePos(ptr<ClientEngine> client)
