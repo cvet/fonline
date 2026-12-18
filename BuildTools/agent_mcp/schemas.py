@@ -22,11 +22,24 @@ def call_properties() -> dict[str, Any]:
     return {
         "reason": {"type": "string", "maxLength": 1024, "description": "Recorded in the audit; operate tools require it."},
         "dryRun": {"type": "boolean", "description": "Ask a tool that supports it to only report what it would do."},
+        **wait_properties(),
+    }
+
+
+def wait_properties() -> dict[str, Any]:
+    """The two ways a tool call waits for its operation; a call passes at most one of them."""
+    return {
         "waitMs": {
             "type": "integer",
             "minimum": 0,
             "maximum": HOST_MAX_WAIT_MS,
-            "description": "Host-side wait for a terminal status; default 10000. A running operation is returned as is.",
+            "description": "Wait for a terminal status; default 10000. A running operation is returned as is.",
+        },
+        "timeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": MAX_WAIT_MS,
+            "description": "Wait up to this long for a terminal status, forwarding progress; a running operation is returned with timedOut.",
         },
     }
 

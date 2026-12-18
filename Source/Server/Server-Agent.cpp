@@ -18,6 +18,7 @@ FO_BEGIN_NAMESPACE
 // out of the job throughput stats
 static constexpr auto AGENT_DISPATCH_IDLE_PERIOD {std::chrono::minutes {1}};
 static constexpr auto AGENT_STATUS_PERIOD {std::chrono::seconds {1}};
+static constexpr int32_t AGENT_RECENT_OVERRUNS {16};
 static constexpr WorkerJobKey AGENT_DISPATCH_JOB {.Type = WorkerJobType::Agent, .Id = 0};
 static constexpr int32_t AGENT_DEFAULT_LIST_LIMIT {200};
 static constexpr int32_t AGENT_MAX_LIST_LIMIT {5000};
@@ -46,7 +47,7 @@ void ServerEngine::CreateAgentHost()
     AgentToolDesc status {};
     status.Name = "server.status";
     status.Title = "Server status";
-    status.Description = "Session state of this server and its stats sampled every second: online, entity counts, job throughput, CPU and database load";
+    status.Description = "Session state of this server, its stats sampled every second (online, entity counts, job throughput, CPU and database load) and the latest script overruns";
     status.Group = "server";
     status.Scope = AgentScope::Observe;
     status.Execution = AgentExecution::Immediate;
@@ -63,6 +64,14 @@ void ServerEngine::CreateAgentHost()
 
             // Null until the first sync point after start-up
             result["stats"] = _agentStatusJson.empty() ? nlohmann::json {} : nlohmann::json::parse(_agentStatusJson);
+
+            nlohmann::json overruns {nlohmann::json::array()};
+
+            for (const string& overrun : _agentRecentOverruns) {
+                overruns.emplace_back(nlohmann::json::parse(overrun));
+            }
+
+            result["recentScriptOverruns"] = std::move(overruns);
         }
 
         return AgentToolResult {.Success = true, .ResultJson = string {result.dump()}, .Error = {}};
@@ -160,6 +169,31 @@ void ServerEngine::UpdateAgentStatus(nanotime cur_time)
     scoped_lock locker {_agentStatusLocker};
 
     _agentStatusJson = std::move(stats_json);
+}
+
+void ServerEngine::PublishAgentScriptOverrun(const ScriptOverrunRecord& overrun)
+{
+    if (!_agentHost) {
+        return;
+    }
+
+    nlohmann::json data {};
+    data["entry"] = overrun.Entry;
+    data["count"] = overrun.Count;
+    data["maxExecutionMs"] = overrun.MaxExecution.to_ms<int64_t>();
+    data["maxLockWaitMs"] = overrun.MaxLockWait.to_ms<int64_t>();
+    data["uptimeMs"] = _stats.Uptime.to_ms<int64_t>();
+
+    string data_json {data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)};
+    _agentHost->PushEvent("server.script_overrun", data_json);
+
+    scoped_lock locker {_agentStatusLocker};
+
+    _agentRecentOverruns.emplace_back(std::move(data_json));
+
+    if (numeric_cast<int32_t>(_agentRecentOverruns.size()) > AGENT_RECENT_OVERRUNS) {
+        _agentRecentOverruns.pop_front();
+    }
 }
 
 auto ServerEngine::AgentDispatchJob() -> std::optional<timespan>

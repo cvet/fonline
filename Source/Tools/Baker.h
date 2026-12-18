@@ -68,6 +68,7 @@ protected:
 
     void AddBakingReportCounter(string_view name, uint64_t value = 1) const;
     void AddBakingReportHistogramValue(string_view name, string_view value, uint64_t count = 1) const;
+    void ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const;
     void RecordSpriteMeshBakingSettings(const SpriteMeshBakingReportSettings& settings) const;
     void RecordSpriteMeshBakingFrame(const SpriteMeshBakingFrameReport& frame) const;
     void RecordSharedSpriteMeshBakingFrames(uint64_t count) const;

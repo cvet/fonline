@@ -310,6 +310,7 @@ Agent.AuditEveryCall = False
 Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
+Agent.MaxRunningOperations = 32
 Agent.MaxEvents = 2048
 Agent.ReportFile =
 

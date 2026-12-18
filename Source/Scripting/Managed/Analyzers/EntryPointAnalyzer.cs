@@ -37,14 +37,15 @@ public sealed class EntryPointAnalyzer : DiagnosticAnalyzer
         "FOnline.ScriptFuncRegistrarAttribute",
     };
 
-    // Engine attributes that publish a method for lookup by name or by its migration rule. An ordinary C# call of
-    // such a method stays legal; only its access is part of the contract
+    // Engine attributes that publish a method for lookup by name, by its migration rule or as an agent tool. An
+    // ordinary C# call of such a method stays legal; only its access is part of the contract
     private static readonly string[] EngineRegisteredAttributeNames = {
         "FOnline.CallableByNameAttribute",
         "FOnline.CallableFromNativeAttribute",
         "FOnline.CallableByEngineAttribute",
         "FOnline.PropertyMigratorAttribute",
         "FOnline.ProtoMigratorAttribute",
+        "FOnline.AgentToolAttribute",
     };
 
     internal static readonly DiagnosticDescriptor DirectEntryPointCallRule = new DiagnosticDescriptor(

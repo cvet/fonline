@@ -25,7 +25,8 @@ BakingContext::BakingContext(BakingContextOptions options) :
     _usage {std::move(options.Usage)},
     _requestedBakers {std::move(options.RequestedBakers)},
     _excludedContent {safe_alloc::make_shared<ExcludedContent>()},
-    _textRules {safe_alloc::make_shared<TextBakingRules>()}
+    _textRules {safe_alloc::make_shared<TextBakingRules>()},
+    _step {std::move(options.Step)}
 {
 }
 
@@ -45,7 +46,8 @@ BakingContext::BakingContext(const BakingContext& context, string_view baker_nam
     _outputKind {context._packName == EMBEDDED_PACK_NAME ? BakingOutputKind::Required : output_kind},
     _requestedBakers {context._requestedBakers},
     _excludedContent {context._excludedContent},
-    _textRules {context._textRules}
+    _textRules {context._textRules},
+    _step {context._step}
 {
     FO_VERIFY_AND_THROW(_writeData, "Baker context has no output writer");
     FO_VERIFY_AND_THROW(!_bakerName.empty(), "Baker name is empty");
@@ -218,6 +220,29 @@ void BakingContext::AddBakingReportHistogramValue(string_view name, string_view 
     if (_report) {
         shared_ptr<BakingReport> report {_report};
         report->AddHistogramValue(_packName, _bakerName, name, value, count);
+    }
+}
+
+void BakingContext::ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const
+{
+    // The line keeps the MSBuild form "file(line): error|warning code: text" that the batch reports parse
+    FO_VERIFY_AND_THROW(!file.empty() && file.find_first_of("\r\n") == string_view::npos, "Baking diagnostic file must be one non-empty line", file);
+    FO_VERIFY_AND_THROW(line >= 0, "Baking diagnostic line must not be negative", file, line);
+    FO_VERIFY_AND_THROW(code.find_first_of(" \t\r\n:") == string_view::npos, "Baking diagnostic code must not contain spaces or colons", file, code);
+    FO_VERIFY_AND_THROW(!text.empty() && text.find_first_of("\r\n") == string_view::npos, "Baking diagnostic text must be one non-empty line", file, line);
+
+    bool error {severity == BakingDiagnosticSeverity::Error};
+
+    logging::write(error ? logging::type::error : logging::type::warning, "{}({}): {} {}: {}", file, line, error ? "error" : "warning", code, text);
+    AddBakingReportCounter(error ? "Diagnostics.Errors" : "Diagnostics.Warnings");
+}
+
+void BakingContext::ReportStep(string_view step) const
+{
+    FO_VERIFY_AND_THROW(!step.empty(), "Baking step name is empty");
+
+    if (_step) {
+        _step(step);
     }
 }
 

@@ -911,6 +911,7 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     _stats.Uptime = cur_time - _stats.ServerStartTime;
     UpdateJobStats(cur_time);
     UpdateCpuStats(cur_time);
+    ReportScriptOverruns();
 
 #if FO_HAVE_AGENT_SERVER
     UpdateAgentStatus(cur_time);
@@ -937,6 +938,19 @@ auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
     }
 
     return std::chrono::nanoseconds {Settings->Server.FrameTimePeriodNs};
+}
+
+// The script backends log every overrun as it happens; the server summarizes the drained records as warnings, since nothing
+// else drains them on the server and an agent watching the event stream would otherwise never see them
+void ServerEngine::ReportScriptOverruns()
+{
+    for (const ScriptOverrunRecord& overrun : TakeScriptOverruns()) {
+        logging::write(logging::type::warning, "Script overrun since the last sync point: {} (count: {}, max execution: {}, max lock wait: {})", overrun.Entry, overrun.Count, overrun.MaxExecution, overrun.MaxLockWait);
+
+#if FO_HAVE_AGENT_SERVER
+        PublishAgentScriptOverrun(overrun);
+#endif
+    }
 }
 
 void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)

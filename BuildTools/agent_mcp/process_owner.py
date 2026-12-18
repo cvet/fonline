@@ -30,19 +30,17 @@ class ProcessOwnershipError(RuntimeError):
 
 
 def spawn_managed_process(
-    command: list[str], cwd: str, keep_processes_on_exit: bool, env: dict[str, str] | None = None
+    command: list[str], cwd: str, keep_processes_on_exit: bool, env: dict[str, str] | None = None, output: str | None = None
 ) -> Any:
+    """Start command owned by a guardian; with output, its stdout and stderr append to that file."""
     if keep_processes_on_exit:
-        return subprocess.Popen(
-            command,
-            cwd=cwd,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        if output is None:
+            return subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    return OwnedProcess(command, cwd, env)
+        with open(output, "ab") as sink:
+            return subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT)
+
+    return OwnedProcess(command, cwd, env, output)
 
 
 def guardian_command() -> list[str]:
@@ -52,7 +50,7 @@ def guardian_command() -> list[str]:
 class OwnedProcess:
     """Popen-like view of the target process; the guardian's control pipe belongs to the gateway."""
 
-    def __init__(self, command: list[str], cwd: str, env: dict[str, str] | None = None) -> None:
+    def __init__(self, command: list[str], cwd: str, env: dict[str, str] | None = None, output: str | None = None) -> None:
         self.returncode: int | None = None
         self._child_returncode: int | None = None
         self._events: queue.Queue[Any] = queue.Queue()
@@ -73,7 +71,7 @@ class OwnedProcess:
         self._reader.start()
 
         try:
-            self._send({"command": command, "cwd": cwd})
+            self._send({"command": command, "cwd": cwd, "output": output})
             event = self._events.get(timeout=OWNER_START_TIMEOUT_SECONDS)
 
             if not isinstance(event, dict) or "pid" not in event:
@@ -194,13 +192,15 @@ def guardian_main() -> int:
 
         line, _, remainder = control.partition(b"\n")
         request = json.loads(line)
-        process = subprocess.Popen(
-            request["command"],
-            cwd=request["cwd"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        output = request.get("output")
+
+        if output is None:
+            process = subprocess.Popen(request["command"], cwd=request["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            # The target and its descendants inherit the handle; the guardian's own copy closes at once
+            with open(output, "ab") as sink:
+                process = subprocess.Popen(request["command"], cwd=request["cwd"], stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT)
+
         report_status({"pid": process.pid})
         force = watch_owner(process, bytearray(remainder))
     except Exception as exc:  # noqa: BLE001 - the guardian reports every setup failure to its gateway

@@ -144,6 +144,11 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
             return MakeFailure(error);
         }
 
+        // A player selects an embedded client before using it; an unselected one drops its focus and held input every frame
+        if (auto child_window {GetApp()->FindChildWindow(SprMngr.GetWindow())}) {
+            GetApp()->SetActiveWindow(child_window);
+        }
+
         for (const InputEvent& ev : events) {
             ProcessInputEvent(ev);
         }
@@ -252,6 +257,11 @@ static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, n
 
     if (!path.empty() && (!IsSafeRelativePath(path) || !string_view {strex(path).lower().str()}.ends_with(".png"))) {
         return MakeFailure("Capture path must be a relative .png path without parent references");
+    }
+
+    // The null renderer keeps blank targets, so a capture would pass a blank image off as a frame
+    if (client->Settings->Render.NullRenderer) {
+        return MakeFailure("The null renderer draws no frames to capture");
     }
 
     isize32 size {};

@@ -99,8 +99,8 @@
           "translation": "Противодавление явное, и запрос можно повторить."
         },
         "/error_codes/@id=agent-protocol.error.queue-full/requirement": {
-          "source_sha256": "78c246b17d8f614f6e8510d37eb8181ab5bd04473372d85564d3a5a778c64a33",
-          "translation": "Очередь операций достигла Agent.MaxQueuedOperations или host достиг Agent.MaxConnections."
+          "source_sha256": "5a3b169425c5cd49397c4c47885e4568c587bd8ab56ba5c28331bb0deb46a83c",
+          "translation": "Очередь операций достигла Agent.MaxQueuedOperations, начатые и незавершённые операции достигли Agent.MaxRunningOperations для tool главного цикла или worker либо host достиг Agent.MaxConnections."
         },
         "/error_codes/@id=agent-protocol.error.rate-limited/name": {
           "source_sha256": "a06130a5a2818ae524dd3b9b83846510af328eeeee38fb620eb0b398436cd552",
@@ -171,8 +171,8 @@
           "translation": "Агенты переходят к строке исходника с ошибкой, не разбирая вывод компилятора."
         },
         "/event_topics/@id=agent-protocol.event.diagnostic/requirement": {
-          "source_sha256": "a85421a03f14f6dfe569a0fb4aa1f91490af21aeba6f7b3f737c7db4c77cf7d3",
-          "translation": "Несёт каждую отдельную диагностику компилятора или запекателя вида file(line[,column]): error|warning [code]: text один раз, в виде severity, file, line, column, code и message."
+          "source_sha256": "5062e6d102679307f54c470ebd585f2cbf415c3096e51332a77807eb7a9139bb",
+          "translation": "Несёт каждую отдельную диагностику компилятора или запекателя вида file(line[,column]): error|warning [code]: text один раз, в виде severity, file, line, column, code и message; нативные запекатели, в том числе проектные, сообщают свои через BakingContext::ReportDiagnostic."
         },
         "/event_topics/@id=agent-protocol.event.operation-completed/rationale": {
           "source_sha256": "278de2638222f65aa93dcbc5749493f49e0946bf1e30a77a17145c4c83d89266",
@@ -189,6 +189,14 @@
         "/event_topics/@id=agent-protocol.event.operation-progress/requirement": {
           "source_sha256": "5c1fd857a6b92ab5152726bcf4714610d46efddc378af73781585923e2170817",
           "translation": "Публикуется, когда выполняющаяся операция сообщает прогресс."
+        },
+        "/event_topics/@id=agent-protocol.event.server-script-overrun/rationale": {
+          "source_sha256": "763f5530d7c6bd386987eca711234f8a81abe67eff28bc1e3baa0e84a953ce90",
+          "translation": "Агенты видят медленный код скриптов сразу, не читая журнал сервера."
+        },
+        "/event_topics/@id=agent-protocol.event.server-script-overrun/requirement": {
+          "source_sha256": "45d2a8ad83cbb3dc71a482d3eaea0f1968e6e2bb34c85e99f65e72b321b3ea10",
+          "translation": "Публикуется сервером для каждой точки входа скриптов, превысившей бюджет выполнения со времени предыдущей точки синхронизации, с entry, count, maxExecutionMs, maxLockWaitMs и uptimeMs; server.status хранит последние из них в recentScriptOverruns."
         },
         "/integration_rules/@id=agent-protocol.integration.batch-reports/name": {
           "source_sha256": "44ff6607859fd10b9ee5ca813ac9e0192da71e63f9210255a3a8ef525bbbaf68",
@@ -271,8 +279,8 @@
           "translation": "Общие инструменты работают ещё до того, как проект что-либо зарегистрирует."
         },
         "/integration_rules/@id=agent-protocol.integration.role-tools/requirement": {
-          "source_sha256": "374d9592500d6eb038d592dc3c080d8edaaeacb96cb70fe3e891be9a771946bf",
-          "translation": "Каждый host предоставляет app.info, app.status и app.log; host каждого приложения добавляет app.settings, который маскирует секретные настройки, и app.quit, если его scope завершения укладывается в маску сборки, — деструктивный, с dryRun; host клиента, mapper и viewers добавляют frontend.capture, frontend.window и frontend.window_set; роли клиента и mapper добавляют client.state, а роль клиента — frontend.input; роль mapper добавляет mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete и mapper.save; роль viewers добавляет viewer.state и viewer.select; роль baker добавляет baker.status и baker.cancel, который останавливает запекание на ближайшей границе этапа и поддерживает dryRun; роль сервера добавляет server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
+          "source_sha256": "d4464857ca5036eb7ae5915232192caebf67e0005a2edf7038edcf17b773b8c3",
+          "translation": "Каждый host предоставляет app.info, app.status и app.log; host каждого приложения добавляет app.settings, который маскирует секретные настройки, и app.quit, если его scope завершения укладывается в маску сборки, — деструктивный, с dryRun; host клиента, mapper и viewers добавляют frontend.capture, frontend.window и frontend.window_set; роли клиента и mapper добавляют client.state, а роль клиента — frontend.input; роль mapper добавляет mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete, mapper.save и mapper.export; роль viewers добавляет viewer.state и viewer.select; роль baker добавляет baker.status и baker.cancel, который останавливает запекание на ближайшей границе этапа и поддерживает dryRun; роль сервера добавляет server.status, server.players, server.maps и server.entity, которые никогда не возвращают адреса соединений и маскируют свойства с именами, подходящими под Common.SecretSettingTokens."
         },
         "/integration_rules/@id=agent-protocol.integration.script-api/name": {
           "source_sha256": "5d269b4aaba8fb6250343bf00496ca2197c2fadfc769b35c1bd129de81fed6b2",
@@ -283,8 +291,8 @@
           "translation": "Проекты владеют собственным словарём tools без нативного кода."
         },
         "/integration_rules/@id=agent-protocol.integration.script-api/requirement": {
-          "source_sha256": "b95872b14ba7b795e03fb0b368cdfce321228f497ed424eb658fe3bb61137bc3",
-          "translation": "Скрипты клиента и сервера регистрируют tools и resources, публикуют состояние, отправляют события, сообщают прогресс, завершают операции успешно или с ошибкой и устанавливают готовность через методы Game.Agent*."
+          "source_sha256": "e104e34402c1cabf11bc7dbb32dd9a57dc20a14119c4ac6bd5b444ed08c6bcac",
+          "translation": "Скрипты клиента и сервера регистрируют tools и resources, публикуют состояние, отправляют события, сообщают прогресс, завершают операции успешно, с ошибкой или отменой и устанавливают готовность через методы Game.Agent*; managed-сборки клиента, Mapper и сервера вместо этого объявляют методы [AgentTool]."
         },
         "/methods/@id=agent-protocol.method.events-read/rationale": {
           "source_sha256": "b16582ae2aec4f77c3ee75e1eb3ff74a5e2753e5f5336227ee6f009ef21cdf67",
@@ -299,16 +307,16 @@
           "translation": "Одно рукопожатие сообщает идентичность, выданные права и лимиты до любого другого вызова."
         },
         "/methods/@id=agent-protocol.method.initialize/requirement": {
-          "source_sha256": "6159eb6d758578731031b7852d3c2decf5d272f1260bd8c8d09ad48e2e834d92",
-          "translation": "Начать сессию: проверить версию протокола, сопоставить token, если у host есть tokens, и выдать scopes token, пересечённые с runtime-ограничением и запрошенными scopes."
+          "source_sha256": "6624da6eafa5716897e417e19c25f7fe6cfa58723f5dc948e73e4cc708858f3e",
+          "translation": "Начать сессию: проверить версию протокола, сопоставить token, если у host есть tokens, и выдать scopes token, пересечённые с runtime-ограничением и запрошенными scopes; capabilities перечисляет необязательные возможности этого host, которые peer проверяет, прежде чем на них полагаться."
         },
         "/methods/@id=agent-protocol.method.operations-cancel/rationale": {
           "source_sha256": "9d90e22546b9ea047b29744d0b6b7cf1e9d5f180b948320ea48682dcf38db542",
           "translation": "Отмена никогда не прерывает обработчик в неизвестном состоянии."
         },
         "/methods/@id=agent-protocol.method.operations-cancel/requirement": {
-          "source_sha256": "0fcf096cebcf36a1e1248597189abee4e9d05dec9b90c56c940a01034e9fbd71",
-          "translation": "Сразу отменить операцию в очереди или установить cancelRequested выполняющейся, обработчик которой замечает это и завершается сам."
+          "source_sha256": "b9c31862e3307b05b7035e61efe72728190719fcc84a443fe82d8e84bd97cfe9",
+          "translation": "Сразу отменить операцию в очереди или установить cancelRequested выполняющейся, обработчик которой замечает это и завершает её сам: как cancelled, если она остановилась из-за запроса, иначе как failed или completed."
         },
         "/methods/@id=agent-protocol.method.operations-get/rationale": {
           "source_sha256": "e95d933508940624c6b48f5e8edd0e3b31d0f6064b20ae0e29e084f6214563d0",
@@ -335,12 +343,12 @@
           "translation": "Перечислить resources, scope которых есть у сессии, с номером их последней публикации."
         },
         "/methods/@id=agent-protocol.method.resources-read/rationale": {
-          "source_sha256": "9930498f704c294f9e2468998e03ef895c6f89a684544d73f83c97dace8504c9",
-          "translation": "Приложения публикуют состояние из собственного потока, и читатели никогда его не блокируют."
+          "source_sha256": "dde3c16382a67e36c0028fbcd100e91fdb7a7ec97ad087d8c5f4aee3d6560942",
+          "translation": "Приложения публикуют состояние из собственного потока, и читатели никогда его не блокируют, а наблюдатель ждёт следующего состояния без опроса."
         },
         "/methods/@id=agent-protocol.method.resources-read/requirement": {
-          "source_sha256": "211601362e8828519cbc430bf528999ea62739acb1e015a5ef287ae9e56d911e",
-          "translation": "Вернуть последний опубликованный JSON-документ resource; неизвестный, скрытый или неопубликованный resource завершается ошибкой -32004."
+          "source_sha256": "20ccf08c2bfef1665faec6f3c3020c4b12abf30b48e6414cd5a071ece30dbfa6",
+          "translation": "Вернуть последний опубликованный JSON-документ resource; неизвестный, скрытый или неопубликованный resource завершается ошибкой -32004. С afterSeq чтение сначала ждёт до waitMs (по умолчанию 0, не более 60000) seq больше afterSeq, а затем возвращает текущий документ, причём timedOut равен true, если новый так и не появился; waitMs без afterSeq завершается ошибкой -32602."
         },
         "/methods/@id=agent-protocol.method.status/rationale": {
           "source_sha256": "b1d14d85e50ff46a6c4a2c2b3677230f0a3cbc3ddbd342bff1563ca9b17a2bf2",
@@ -4714,6 +4722,10 @@
           "source_sha256": "4bc77828182e0436a0709815282310e817fa86e3555f6f3b7f967162316cdfda",
           "translation": "Возвращает, работает ли в этом приложении agent host: сборка скомпилировала интерфейс агентов в роль и установлен Agent.Enabled"
         },
+        "/symbols/@id=script.method.client.Game.AgentCancelOperation/description": {
+          "source_sha256": "a2ae88016792e552f6362d25c648a6d5e18850520c20a7beba1b892d9c21b7ed",
+          "translation": "Завершает как cancelled выполняющуюся операцию, которую агент попросил отменить, с коротким сообщением; для операции без такого запроса выбрасывает исключение"
+        },
         "/symbols/@id=script.method.client.Game.AgentCompleteOperation/description": {
           "source_sha256": "d0f3af80af7b22b59d4fedbbc62ea4368d5684e511fe4bb349eee5b6b643eb70",
           "translation": "Успешно завершает выполняющуюся операцию с любым JSON-значением в качестве результата; пустой текст означает null"
@@ -7158,6 +7170,10 @@
           "source_sha256": "7b1653b85e50dbdcb6317eaa069e7304d4904c006cd3b7c5e90b711ce5f2c4eb",
           "translation": "Возвращает полный ограничивающий размер гекс-сетки текущей карты Mapper в пикселях; при отсутствии показанной карты выбрасывает исключение."
         },
+        "/symbols/@id=script.method.mapper.Game.GetEntityProperty/description": {
+          "source_sha256": "ffc73f15a0e9dc42e323a983b1340e48f01cd549a892354e5e4198b494e0dd1b",
+          "translation": "Возвращает значение именованного свойства редактируемой сущности в текстовом виде, который принимает SetEntityProperty и хранят файлы карт; для неизвестного имени свойства выбрасывает исключение."
+        },
         "/symbols/@id=script.method.mapper.Game.GetItemOnHex/description": {
           "source_sha256": "3da7b47a8f5bc5385674ae0c5fb8355282701638510c005f86d818c8e4e1c5a3",
           "translation": "Возвращает результат одиночного поиска предмета на гексе текущей карты Mapper или null, если предмет там не выбран."
@@ -7201,6 +7217,10 @@
         "/symbols/@id=script.method.mapper.Game.IsMapperHexOverlayVisible/description": {
           "source_sha256": "f667c86bf1cfadfaad9d1e57afff3c97a2a2d1906db7f6f325c95d94006ff052",
           "translation": "Возвращает, видим ли общий для Mapper гекс-overlay."
+        },
+        "/symbols/@id=script.method.mapper.Game.IsMapperHiddenSpritesVisible/description": {
+          "source_sha256": "9aa731fc5f7b83de35462916ec27c698138f4d156a24fe4429f836876bb13035",
+          "translation": "Возвращает, показывает ли текущая карта Mapper спрайты, помеченные скрытыми; без показанной карты возвращает false."
         },
         "/symbols/@id=script.method.mapper.Game.IsMapperOverlayVisible/description": {
           "source_sha256": "cdb959d4d136440ca6f68e7c245898a4edb62d50c763c26cb9d25f9f3572ba19",
@@ -7685,6 +7705,10 @@
         "/symbols/@id=script.method.server.Game.AgentAvailable/description": {
           "source_sha256": "4bc77828182e0436a0709815282310e817fa86e3555f6f3b7f967162316cdfda",
           "translation": "Возвращает, работает ли в этом приложении agent host: сборка скомпилировала интерфейс агентов в роль и установлен Agent.Enabled"
+        },
+        "/symbols/@id=script.method.server.Game.AgentCancelOperation/description": {
+          "source_sha256": "a2ae88016792e552f6362d25c648a6d5e18850520c20a7beba1b892d9c21b7ed",
+          "translation": "Завершает как cancelled выполняющуюся операцию, которую агент попросил отменить, с коротким сообщением; для операции без такого запроса выбрасывает исключение"
         },
         "/symbols/@id=script.method.server.Game.AgentCompleteOperation/description": {
           "source_sha256": "d0f3af80af7b22b59d4fedbbc62ea4368d5684e511fe4bb349eee5b6b643eb70",
@@ -10325,6 +10349,10 @@
         "/symbols/@id=setting.common.Agent.MaxQueuedOperations/description": {
           "source_sha256": "b72381fc44a14c4aba140a10ab57af054c8257c3118f6e3f542a8241e50374e2",
           "translation": "Число вызовов tools, ожидающих главного цикла или воркера, после которого новые отклоняются"
+        },
+        "/symbols/@id=setting.common.Agent.MaxRunningOperations/description": {
+          "source_sha256": "621ad5dd9cc2b5be65526d6f411dddf1da6ffe624659d715ba8cb9e81c1ec00c",
+          "translation": "Число начатых и незавершённых операций, например асинхронных tools скриптов, при котором новые вызовы главного цикла и worker отклоняются"
         },
         "/symbols/@id=setting.common.Agent.OperateCallsPerMinute/description": {
           "source_sha256": "2935edabd849cc6415f6991e96a94ab1e9fae876c08f84aa84a51e3e17dd62c8",
@@ -21679,8 +21707,8 @@
           "translation": "Какие исходные записи являются текстами прототипов — проектное соглашение; спрашивая один привязчик, baker-ы получают для каждой записи один ответ."
         },
         "/proto_text_rules/@id=text-format.proto.raw-text-binder/requirement": {
-          "source_sha256": "8c481dc7e09963b286d0cddc1a150d76d3e65f8e58495a4b76df55b4b90efa26",
-          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её файл, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, её пакет, язык и файл. Отброшенная запись не попадает ни в один пакет."
+          "source_sha256": "c37e8c36117d1f9c28a03d202fa3d1011196228eb12b796a2b0bb64c35e8f50e",
+          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её файл, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, её пакет, язык и файл, а также контекст запекателя, который читает файл: через него привязчик сообщает о находке в содержимом у самой записи вызовом BakingContext::ReportDiagnostic. Отброшенная запись не попадает ни в один пакет."
         },
         "/proto_text_rules/@id=text-format.proto.raw-unbound/name": {
           "source_sha256": "fc54597c5332fcfa9ee306b63c66bca29c7654b47873843af4e1430336a38891",

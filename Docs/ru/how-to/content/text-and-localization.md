@@ -5,7 +5,7 @@ locale: ru
 document_id: text-and-localization-guide
 permalink: /Docs/ru/how-to/content/text-and-localization.html
 ---
-<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"929a5243e4130d174331bd383db27f761525ba0c8d5df7f1631a10f04488ae9c"} -->
+<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"215f2874ced32f3c9c5cc63e19ae1dec5596f42950edbed81e6972c6dae4d81e"} -->
 # Текст и локализация
 
 Engine определяет формат исходных `.fotxt`, поля `$Text` прототипов, правила
@@ -324,7 +324,8 @@ void SetupBakersHook(const_span<string> request_bakers, vector<unique_ptr<BaseBa
 ```
 
 Привязчик получает каждую разобранную запись и её `RawTextSource` (`Pack`, `Language`,
-`Path`) и отвечает `RawTextBinding`:
+`Path` и `Context` — контекст запекателя, который читает файл) и отвечает
+`RawTextBinding`:
 
 - `RawTextKind::PackText`: запись принадлежит пакету, который называет её файл, под
   своим ключом.
@@ -335,6 +336,11 @@ void SetupBakersHook(const_span<string> request_bakers, vector<unique_ptr<BaseBa
 
 Без привязчика каждая исходная запись — запись своего пакета. Второй привязчик
 выбрасывает `TextBakingRulesException` (`Raw text binder is already set`).
+
+Привязчик, нашедший ошибку содержимого в записи, сообщает о ней у самой записи вызовом
+`source.Context->ReportDiagnostic(source.Path, entry.Line, severity, code, text)` и лишь
+затем выбрасывает исключение. Тогда строка лога, событие агента `diagnostic` и счётчики
+отчёта запекания называют файл, строку и код находки.
 
 Привязчик может решать по `RawTextSource.Pack`, а не по первой части ключа. Когда
 `Baking.ProtoTextPacks` отдаёт пакет ровно одному типу, привязчик может привязать к

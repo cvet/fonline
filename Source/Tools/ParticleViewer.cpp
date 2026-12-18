@@ -258,7 +258,7 @@ void ParticleViewer::DrawPreview()
         ImVec2 pos {ImGui::GetCursorScreenPos()};
         ImVec2 end {pos.x + numeric_cast<float32_t>(PREVIEW_SIZE.width), pos.y + numeric_cast<float32_t>(PREVIEW_SIZE.height)};
 
-        if (GetApp()->Render.IsRenderTargetFlipped()) {
+        if (_renderTarget->FlippedHeight) {
             draw_list->AddImage(_renderTarget.get(), pos, end, {0.0f, 1.0f}, {1.0f, 0.0f});
         }
         else {
@@ -449,6 +449,8 @@ void ParticleViewer::RenderPreview()
         // Nearest filtering, because ImGui presents the target scaled by the display's DPI scale and a
         // linear target would blur the magnified effect
         _renderTarget = GetApp()->Render.CreateTexture(PREVIEW_SIZE, false, true);
+        // The target records its orientation, so the preview and a frontend.capture of it read it the same way
+        _renderTarget->FlippedHeight = GetApp()->Render.IsRenderTargetFlipped();
         _renderTargetSize = PREVIEW_SIZE;
     }
 

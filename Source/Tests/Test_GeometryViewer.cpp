@@ -10,6 +10,10 @@
 #include "Test_ClientEngineHelpers.h"
 #include "Test_MapperHelpers.h"
 
+#if FO_HAVE_AGENT_VIEWERS
+#include "Test_AgentHostHelpers.h"
+#endif
+
 FO_BEGIN_NAMESPACE
 
 using namespace MapperTests;
@@ -2880,5 +2884,66 @@ TEST_CASE("GeometryViewerSelectsAFigureCritterByFilter")
     viewer.SelectFigureProto(harness.Picture(CRITTER_A));
     harness.Frame(3);
 }
+
+#if FO_HAVE_AGENT_VIEWERS
+TEST_CASE("GeometryViewerAgentSelectTakesAMapDirectionIndex")
+{
+    using namespace AgentHostTests;
+
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    AgentHost host {AgentScope::All};
+    viewer.RegisterAgentTools(host);
+
+    AgentHostConfig config {};
+    config.AppRole = "Viewers";
+    config.AppName = "GeometryViewerTest";
+    config.Host = "127.0.0.1";
+    host.Start(std::move(config));
+
+    AgentTestClient client {host.GetPort()};
+    GetAgentTestResult(client.Initialize());
+
+    nlohmann::json tools {GetAgentTestResult(client.Call("tools/list", nlohmann::json::object()))["tools"]};
+    auto select_it {std::ranges::find_if(tools, [](const nlohmann::json& tool) { return tool["name"] == "viewer.select"; })};
+    REQUIRE(select_it != tools.end());
+    CHECK((*select_it)["inputSchema"]["properties"]["dir"]["maximum"] == GameSettings::MAP_DIR_COUNT - 1);
+
+    // The index names the map direction, not a degree: the second direction is 90 degrees on hexagonal maps
+    nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "viewer.select"}, {"arguments", {{"proto", GEOMETRY_BENCH}, {"dir", 1}}}, {"waitMs", 0}}))};
+    REQUIRE(queued["status"] == "queued");
+    host.DispatchMainLoop();
+
+    nlohmann::json completed {GetAgentTestResult(client.Call("operations/get", {{"operationId", queued["operationId"]}}))};
+    REQUIRE(completed["status"] == "completed");
+
+    mdir expected {hdir {1}};
+    CHECK(viewer.GetSelectedProto().as_str() == GEOMETRY_BENCH);
+    CHECK(viewer.GetSelectedDir() == expected);
+    CHECK(completed["result"]["dir"] == expected.angle());
+    CHECK(FindRow(viewer.GetInfoRows(), "Set angle") == strex("{}", expected.angle()).str());
+
+    CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "viewer.select"}, {"arguments", {{"proto", GEOMETRY_BENCH}, {"dir", GameSettings::MAP_DIR_COUNT}}}})) == -32602);
+
+    host.Stop();
+}
+
+TEST_CASE("GeometryViewerCaptureTargetRecordsTheRendererOrientation")
+{
+    ViewerHarness harness {};
+    GeometryViewer& viewer {harness.Viewer()};
+
+    CHECK_FALSE(viewer.GetAgentCaptureTexture());
+
+    viewer.Select(harness.Picture(BakerTests::STRIP_SPRITE_PATH));
+    harness.Frame(2);
+
+    // frontend.capture flips a bottom-up target by this flag, as the preview does, so a capture shows the preview upright
+    nptr<const RenderTexture> target {viewer.GetAgentCaptureTexture()};
+    REQUIRE(target);
+    CHECK(target->FlippedHeight == GetApp()->Render.IsRenderTargetFlipped());
+}
+#endif
 
 FO_END_NAMESPACE

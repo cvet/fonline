@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 
 public enum AgentToolScope
@@ -62,8 +63,8 @@ public sealed class AgentToolArgAttribute : Attribute
     public double Maximum { get; set; } = double.NaN;
 }
 
-// Fails the operation with its message as an expected outcome; any other exception fails it too and is reported as a
-// script error
+// Fails the operation with its message as an expected outcome; an OperationCanceledException after a cancel request
+// cancels it, and any other exception fails it too and is reported as a script error
 public sealed class AgentToolException : Exception
 {
     public AgentToolException(string message) :
@@ -75,6 +76,15 @@ public sealed class AgentToolException : Exception
 // The call an [AgentTool] method serves, passed to a parameter of this type instead of a tool argument
 public sealed class AgentToolCall
 {
+    // Progress of a wait reaches the event journal, so a wait of many frames reports it at most this often
+    private static readonly timespan WaitProgressInterval = new timespan(1, TimePlace.Seconds);
+
+    private readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
+
+    // A detached call serves no host operation, so its cancel request and progress stay on the call itself
+    private readonly bool Detached;
+    private bool DetachedCancelRequested;
+
     internal AgentToolCall(ulong operationId, string infoJson)
     {
         using JsonDocument info = JsonDocument.Parse(infoJson);
@@ -88,6 +98,18 @@ public sealed class AgentToolCall
         ActorJson = actor.ValueKind == JsonValueKind.Null ? null : actor.GetRawText();
     }
 
+    private AgentToolCall(bool dryRun, string reason)
+    {
+        Detached = true;
+        Reason = reason;
+        TokenLabel = "";
+        DryRun = dryRun;
+    }
+
+    // A call for running a tool method in-process, without the agent host: a gameplay test or a tool that composes
+    // other tools passes it, cancels it with RequestCancel and reads the last progress it reported
+    public static AgentToolCall CreateDetached(bool dryRun = false, string reason = "") => new AgentToolCall(dryRun, reason);
+
     public ulong OperationId { get; }
 
     public string Reason { get; }
@@ -98,9 +120,101 @@ public sealed class AgentToolCall
 
     public string? ActorJson { get; }
 
-    public bool IsCancelRequested => Game.AgentIsCancelRequested(OperationId);
+    public bool IsDetached => Detached;
 
-    public void ReportProgress(float progress, string message) => Game.AgentReportProgress(OperationId, progress, message);
+    public bool IsCancelRequested => Detached ? DetachedCancelRequested : Game.AgentIsCancelRequested(OperationId);
+
+    // Signalled on the script pump of the frame that sees the cancel request, so an awaited engine event can stop with it
+    public CancellationToken CancellationToken => Cancellation.Token;
+
+    public float Progress { get; private set; }
+
+    public string ProgressMessage { get; private set; } = "";
+
+    public void ReportProgress(float progress, string message)
+    {
+        Progress = progress;
+        ProgressMessage = message;
+
+        if (!Detached) {
+            Game.AgentReportProgress(OperationId, progress, message);
+        }
+    }
+
+    // Asks a detached call to stop, as a peer's cancel request does for a host operation; the token is signalled at once
+    public void RequestCancel()
+    {
+        if (!Detached) {
+            throw new InvalidOperationException("Only the peer of a host operation requests its cancellation");
+        }
+
+        DetachedCancelRequested = true;
+        SignalCancellation();
+    }
+
+    // Checks the condition at once and then once per script frame. Throws OperationCanceledException when the agent
+    // cancels the operation and AgentToolException when the time runs out; a message reports progress while it waits
+    public async Task WaitUntilAsync(Func<bool> condition, int timeoutMs, string? progressMessage = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentOutOfRangeException.ThrowIfNegative(timeoutMs);
+        ScriptSynchronizationContext.VerifyCanYield();
+
+        timespan timeout = new timespan(timeoutMs, TimePlace.Milliseconds);
+        nanotime start = Game.GetPrecisionTime();
+        nanotime nextProgress = start;
+
+        while (true) {
+            ThrowIfCancelRequested();
+
+            if (condition()) {
+                return;
+            }
+
+            nanotime now = Game.GetPrecisionTime();
+            timespan elapsed = now - start;
+
+            if (elapsed >= timeout) {
+                throw new AgentToolException(progressMessage == null ? "Timed out after " + timeoutMs + " ms"
+                                                                     : "Timed out after " + timeoutMs + " ms: " + progressMessage);
+            }
+
+            if (progressMessage != null && now >= nextProgress) {
+                ReportProgress(timeoutMs == 0 ? 0.0f : (float)elapsed.milliseconds / timeoutMs, progressMessage);
+                nextProgress = now + WaitProgressInterval;
+            }
+
+            // A continuation posted to the script context runs on the next engine frame
+            await Task.Yield();
+        }
+    }
+
+    // Throws OperationCanceledException once the agent asked to cancel, which ends the operation as cancelled
+    public void ThrowIfCancelRequested()
+    {
+        if (!Cancellation.IsCancellationRequested && IsCancelRequested) {
+            SignalCancellation();
+        }
+
+        Cancellation.Token.ThrowIfCancellationRequested();
+    }
+
+    // Polls the host once per frame for as long as the tool task runs, because the host only records the request
+    internal async Task WatchCancellation(Task task)
+    {
+        while (!task.IsCompleted && !Cancellation.IsCancellationRequested) {
+            await Task.Yield();
+
+            // A released host has already ended every operation it held
+            if (!task.IsCompleted && (!Game.AgentAvailable || IsCancelRequested)) {
+                SignalCancellation();
+            }
+        }
+    }
+
+    // Token callbacks run here on the script thread, so the awaits they release resume in the script context rather
+    // than on a pool thread
+    private void SignalCancellation() => Cancellation.Cancel();
 }
 
 // Turns [AgentTool] methods into agent host tools. Declarations are validated on every start, so a wrong signature
@@ -236,60 +350,84 @@ public static class AgentTools
 
         internal string DescriptorJson { get; }
 
-        // The host has validated the arguments against the schema before this runs
+        // The host has validated the arguments against the schema before this runs. Every outcome ends the operation
+        // exactly once, the serialization of the result included, so a defect never leaves it running
         internal void Run(ulong operationId, string argumentsJson)
         {
-            object? result;
-
             try {
-                object?[] args = DecodeArguments(operationId, argumentsJson);
-                result = Method.Invoke(null, BindingFlags.DoNotWrapExceptions, null, args, CultureInfo.InvariantCulture);
-            }
-            catch (AgentToolException ex) {
-                Game.AgentFailOperation(operationId, ex.Message);
-                return;
+                object?[] args = DecodeArguments(operationId, argumentsJson, out AgentToolCall? call);
+                object? result = Method.Invoke(null, BindingFlags.DoNotWrapExceptions, null, args, CultureInfo.InvariantCulture);
+
+                if (result is not Task task) {
+                    Game.AgentCompleteOperation(operationId, SerializeResult(Method.ReturnType == typeof(void) ? null : result));
+                    return;
+                }
+
+                if (call != null && !task.IsCompleted) {
+                    ScriptExceptions.ObserveTask(call.WatchCancellation(task));
+                }
+
+                ScriptExceptions.ObserveTask(CompleteWhenDone(operationId, task));
             }
             catch (Exception ex) {
-                Game.AgentFailOperation(operationId, ex.Message);
-                throw;
+                if (!EndOperation(operationId, ex)) {
+                    throw;
+                }
             }
-
-            if (result is Task task) {
-                ScriptExceptions.ObserveTask(CompleteWhenDone(operationId, task));
-                return;
-            }
-
-            Game.AgentCompleteOperation(operationId, SerializeResult(Method.ReturnType == typeof(void) ? null : result));
         }
 
         private async Task CompleteWhenDone(ulong operationId, Task task)
         {
             try {
                 await task;
-            }
-            catch (AgentToolException ex) {
-                Game.AgentFailOperation(operationId, ex.Message);
-                return;
+                Game.AgentCompleteOperation(operationId, SerializeResult(TaskResult?.GetValue(task)));
             }
             catch (Exception ex) {
-                Game.AgentFailOperation(operationId, ex.Message);
-                throw;
+                if (!EndOperation(operationId, ex)) {
+                    throw;
+                }
             }
-
-            Game.AgentCompleteOperation(operationId, SerializeResult(TaskResult?.GetValue(task)));
         }
 
-        private object?[] DecodeArguments(ulong operationId, string argumentsJson)
+        // Returns true for an expected outcome, which ends here; a defect also fails the operation and then propagates
+        // to the script error report
+        private static bool EndOperation(ulong operationId, Exception ex)
+        {
+            if (ex is AgentToolException) {
+                Game.AgentFailOperation(operationId, ex.Message);
+                return true;
+            }
+
+            if (ex is OperationCanceledException) {
+                // A released host has already ended every operation it held and cancelled the watched tokens
+                if (!Game.AgentAvailable) {
+                    return true;
+                }
+
+                if (Game.AgentIsCancelRequested(operationId)) {
+                    Game.AgentCancelOperation(operationId, ex.Message);
+                    return true;
+                }
+            }
+
+            Game.AgentFailOperation(operationId, ex.Message);
+            return false;
+        }
+
+        private object?[] DecodeArguments(ulong operationId, string argumentsJson, out AgentToolCall? call)
         {
             using JsonDocument document = JsonDocument.Parse(argumentsJson);
             JsonElement arguments = document.RootElement;
             object?[] values = new object?[Parameters.Length];
 
+            call = null;
+
             for (int i = 0; i < Parameters.Length; i++) {
                 ParameterInfo parameter = Parameters[i];
 
                 if (parameter.ParameterType == typeof(AgentToolCall)) {
-                    values[i] = new AgentToolCall(operationId, Game.AgentGetCallInfo(operationId));
+                    call = new AgentToolCall(operationId, Game.AgentGetCallInfo(operationId));
+                    values[i] = call;
                 }
                 else if (arguments.TryGetProperty(GetParameterName(parameter, Name), out JsonElement value)) {
                     values[i] = DecodeValue(value, parameter.ParameterType);

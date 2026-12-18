@@ -155,6 +155,10 @@ internal static class Program
             ("agent tool registration follows host availability", ExampleGame.AgentToolScenarios.RegistrationFollowsHostAvailability),
             ("agent tool calls complete their operations", ExampleGame.AgentToolScenarios.CallsCompleteTheirOperations),
             ("agent tool task results complete later", ExampleGame.AgentToolScenarios.TaskResultsCompleteLater),
+            ("agent tool waits follow frames", ExampleGame.AgentToolScenarios.WaitsFollowFramesUntilDoneCancelledOrTimedOut),
+            ("agent tool token follows the cancel request", ExampleGame.AgentToolScenarios.CancellationTokenFollowsCancelRequest),
+            ("agent tool result defects fail the operation", ExampleGame.AgentToolScenarios.ResultSerializationDefectFailsTheOperation),
+            ("agent tool detached calls run without the host", ExampleGame.AgentToolScenarios.DetachedCallsRunWithoutTheHost),
             ("qualified module", () => ScriptFunc.Invoke("ExampleGame.DispatchProbe::NoArgs")),
             ("nested module type",
              () =>

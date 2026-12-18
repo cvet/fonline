@@ -17,6 +17,7 @@ static constexpr size_t AGENT_MAX_LISTED_SELECTION {500};
 static constexpr string_view AGENT_MAPS_SCHEMA {R"({"type":"object","properties":{"includeFiles":{"type":"boolean"}},"additionalProperties":false})"};
 static constexpr string_view AGENT_OPEN_SCHEMA {R"({"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false})"};
 static constexpr string_view AGENT_SAVE_SCHEMA {R"({"type":"object","properties":{"name":{"type":"string"}},"additionalProperties":false})"};
+static constexpr string_view AGENT_EXPORT_SCHEMA {R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"};
 static constexpr string_view AGENT_SELECT_SCHEMA {R"({"type":"object","properties":{"mode":{"type":"string","enum":["set","add","remove","clear"]},"ids":{"type":"array","items":{"type":"integer","minimum":1}}},"required":["mode"],"additionalProperties":false})"};
 static constexpr string_view AGENT_PLACE_SCHEMA {R"({"type":"object","properties":{"kind":{"type":"string","enum":["item","critter","tile"]},"proto":{"type":"string"},"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},"layer":{"type":"integer","minimum":0,"maximum":4},"roof":{"type":"boolean"}},"required":["kind","proto","x","y"],"additionalProperties":false})"};
 static constexpr string_view AGENT_DELETE_SCHEMA {R"({"type":"object","properties":{"ids":{"type":"array","items":{"type":"integer","minimum":1}},"selected":{"type":"boolean"}},"additionalProperties":false})"};
@@ -220,6 +221,43 @@ void MapperEngine::RegisterAgentTools()
         SaveMap(map.get(), name);
 
         return MakeSuccess(BuildMapperStateJson(this, false));
+    });
+
+    // An export is a copy for checking and comparison: the map keeps its file, name and unsaved state
+    host->RegisterTool(MakeToolDesc("mapper.export", "Export map", "Writes the text of the shown map, normalized as a save writes it, to a relative path with a map file extension under Common.UserWritablePath; the map keeps its file, name and unsaved state", AGENT_EXPORT_SCHEMA, AgentScope::Develop), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {ParseArguments(call)};
+        string path {args["path"].get<string>()};
+        auto map {GetCurMap()};
+
+        if (!map) {
+            return MakeFailure("No map is shown");
+        }
+
+        if (!fs::is_contained_relative_path(path) || !IsProtoFileExtension(path)) {
+            return MakeFailure("Export path must be a relative path with a map file extension and without parent references");
+        }
+
+        MergeItemsToMultihexMeshes(map.get());
+
+        string map_name {map->GetProto()->GetName()};
+        string content {map->SaveToText(map_name)};
+        string full_path {fs::make_writable_path(Settings->Common.UserWritablePath, strex(path).format_path())};
+        string dir {strex(full_path).extract_dir().str()};
+
+        if (!dir.empty() && !fs::create_directories(dir)) {
+            return MakeFailure(strex("Can't create the export directory {}", dir).str());
+        }
+
+        if (!fs::write_file(full_path, content)) {
+            return MakeFailure(strex("Can't write the map export {}", full_path).str());
+        }
+
+        nlohmann::json result {};
+        result["name"] = map_name;
+        result["path"] = full_path;
+        result["bytes"] = content.size();
+
+        return MakeSuccess(result);
     });
 }
 

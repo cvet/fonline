@@ -255,6 +255,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-agentavailable-9a0462d480"></a>
 - [`symbol-script-method-client-game-agentavailable-9a0462d480`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentavailable-9a0462d480)
 
+<a id="symbol-script-method-client-game-agentcanceloperation-82c6f8dfc8"></a>
+- [`symbol-script-method-client-game-agentcanceloperation-82c6f8dfc8`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentcanceloperation-82c6f8dfc8)
+
 <a id="symbol-script-method-client-game-agentcompleteoperation-78982c1489"></a>
 - [`symbol-script-method-client-game-agentcompleteoperation-78982c1489`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-agentcompleteoperation-78982c1489)
 
@@ -2124,6 +2127,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-mapper-game-getcurmappixelsize-636a143268"></a>
 - [`symbol-script-method-mapper-game-getcurmappixelsize-636a143268`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-getcurmappixelsize-636a143268)
 
+<a id="symbol-script-method-mapper-game-getentityproperty-92084821e5"></a>
+- [`symbol-script-method-mapper-game-getentityproperty-92084821e5`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-getentityproperty-92084821e5)
+
 <a id="symbol-script-method-mapper-game-getitemonhex-98ce5fdda7"></a>
 - [`symbol-script-method-mapper-game-getitemonhex-98ce5fdda7`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-getitemonhex-98ce5fdda7)
 
@@ -2156,6 +2162,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-mapper-game-ismapperhexoverlayvisible-286bc35688"></a>
 - [`symbol-script-method-mapper-game-ismapperhexoverlayvisible-286bc35688`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-ismapperhexoverlayvisible-286bc35688)
+
+<a id="symbol-script-method-mapper-game-ismapperhiddenspritesvisible-ccde1871f5"></a>
+- [`symbol-script-method-mapper-game-ismapperhiddenspritesvisible-ccde1871f5`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-ismapperhiddenspritesvisible-ccde1871f5)
 
 <a id="symbol-script-method-mapper-game-ismapperoverlayvisible-8bffc2f60e"></a>
 - [`symbol-script-method-mapper-game-ismapperoverlayvisible-8bffc2f60e`](../../en/reference/script-api/methods.md#symbol-script-method-mapper-game-ismapperoverlayvisible-8bffc2f60e)
@@ -2540,6 +2549,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-game-agentavailable-d5e03f74a5"></a>
 - [`symbol-script-method-server-game-agentavailable-d5e03f74a5`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentavailable-d5e03f74a5)
+
+<a id="symbol-script-method-server-game-agentcanceloperation-1093f4ac18"></a>
+- [`symbol-script-method-server-game-agentcanceloperation-1093f4ac18`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentcanceloperation-1093f4ac18)
 
 <a id="symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9"></a>
 - [`symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentcompleteoperation-3521cb3bb9)

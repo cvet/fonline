@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 MCP_PROTOCOL_VERSION = "2025-11-25"
 GATEWAY_ENTRY = Path(__file__).resolve().parent
@@ -24,6 +24,8 @@ CLOSE_EXIT_GRACE_SECONDS = 10.0
 REPORT_WRITE_RETRY_ATTEMPTS = 20
 REPORT_WRITE_RETRY_DELAY_SECONDS = 0.05
 READINESS_LOG_MARKERS = ("Exception", "FATAL", "ASSERT", "error", "Error", "failed", "Failed", "refused", "timeout")
+
+ProgressCallback = Callable[[dict[str, Any]], None]
 
 
 class McpRunnerError(RuntimeError):
@@ -89,10 +91,23 @@ class McpProcess:
     def process(self) -> subprocess.Popen[str]:
         return self._process
 
-    def request(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None) -> dict[str, Any]:
+    def request(
+        self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None, progress: ProgressCallback | None = None
+    ) -> dict[str, Any]:
+        """Send a request and wait for its response.
+
+        With progress, the request carries a progress token and progress(params) receives each matching
+        notifications/progress. On timeout the gateway is told notifications/cancelled, so it stops the call.
+        """
         request_id = self._next_id
         self._next_id += 1
-        self._write({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+        params = dict(params or {})
+        progress_token = f"runner-{request_id}"
+
+        if progress is not None:
+            params["_meta"] = {**params.get("_meta", {}), "progressToken": progress_token}
+
+        self._write({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         request_timeout = self._request_timeout if timeout is None else max(timeout, 0.001)
         deadline = time.monotonic() + request_timeout
 
@@ -109,6 +124,7 @@ class McpProcess:
 
                 # A late answer to this id must not be taken for the response to a later request
                 self._abandoned_request_ids.add(request_id)
+                self.notify("notifications/cancelled", {"requestId": request_id, "reason": f"client timeout after {request_timeout:.1f}s"})
                 raise McpRunnerError(f"gateway response timeout after {request_timeout:.1f}s for {method}")
 
             if not line:
@@ -119,6 +135,16 @@ class McpProcess:
 
             if response_id is None and "method" in response:
                 self.notifications.append(response)
+                notification_params = response.get("params")
+
+                if (
+                    progress is not None
+                    and response.get("method") == "notifications/progress"
+                    and isinstance(notification_params, dict)
+                    and notification_params.get("progressToken") == progress_token
+                ):
+                    progress(notification_params)
+
                 continue
 
             if response_id != request_id:
@@ -220,10 +246,14 @@ def initialize_client(client: McpProcess, client_name: str, version: str = "0.1.
 
 
 def call_tool(
-    client: McpProcess, name: str, arguments: dict[str, Any] | None = None, request_timeout: float | None = None
+    client: McpProcess,
+    name: str,
+    arguments: dict[str, Any] | None = None,
+    request_timeout: float | None = None,
+    progress: ProgressCallback | None = None,
 ) -> dict[str, Any]:
     """Call a tool and return its JSON object payload; a tool error raises McpRunnerError."""
-    response = client.request("tools/call", {"name": name, "arguments": arguments or {}}, timeout=request_timeout)
+    response = client.request("tools/call", {"name": name, "arguments": arguments or {}}, timeout=request_timeout, progress=progress)
     result = require_result(response, name)
     content = result.get("content")
 
@@ -256,6 +286,7 @@ def call_args(
     reason: str | None = None,
     dry_run: bool = False,
     wait_ms: int | None = None,
+    timeout_ms: int | None = None,
 ) -> dict[str, Any]:
     """Arguments of a generated app tool: the application arguments plus the call envelope."""
     arguments: dict[str, Any] = {**endpoint_args(endpoint), "arguments": dict(tool_arguments or {})}
@@ -268,6 +299,9 @@ def call_args(
 
     if wait_ms is not None:
         arguments["waitMs"] = wait_ms
+
+    if timeout_ms is not None:
+        arguments["timeoutMs"] = timeout_ms
 
     return arguments
 
@@ -307,14 +341,19 @@ def wait_ready(
     return ready
 
 
+# A gateway that died during the wait fails the diagnosis with a broken pipe or a torn JSON line; the diagnosis
+# then reports that and must not replace the readiness error it decorates
+DIAGNOSIS_ERRORS = (McpRunnerError, OSError, ValueError)
+
+
 def readiness_diagnosis(client: McpProcess, timeout_ms: int, tool_prefix: str = "fo_") -> str:
     """Owned processes and the error lines of their logs, collected when a readiness wait fails."""
     parts: list[str] = [f" (waited {timeout_ms} ms)"]
 
     try:
         processes = call_tool(client, tool_prefix + "processes")["processes"]
-    except McpRunnerError as error:
-        return parts[0] + f"; process list unavailable: {error}"
+    except DIAGNOSIS_ERRORS as error:
+        return parts[0] + f"; process list unavailable: {type(error).__name__}: {error}"
 
     parts.append("processes: " + (", ".join(
         f"{item.get('role')}#{item.get('processId')}{'' if item.get('running') else ' (exited ' + str(item.get('returnCode')) + ')'}"
@@ -324,7 +363,7 @@ def readiness_diagnosis(client: McpProcess, timeout_ms: int, tool_prefix: str = 
     for item in processes:
         try:
             text = str(call_tool(client, tool_prefix + "logs", {"processId": item.get("processId"), "lines": 200}).get("text", ""))
-        except McpRunnerError:
+        except DIAGNOSIS_ERRORS:
             continue
 
         hits = [line.strip()[:160] for line in text.splitlines() if any(marker in line for marker in READINESS_LOG_MARKERS)]

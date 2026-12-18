@@ -1544,7 +1544,7 @@ void GeometryViewer::DrawView()
     ImVec2 image_max {image_min.x + numeric_cast<float32_t>(VIEW_SIZE.width), image_min.y + numeric_cast<float32_t>(VIEW_SIZE.height)};
     auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
 
-    if (GetApp()->Render.IsRenderTargetFlipped()) {
+    if (_renderTarget->FlippedHeight) {
         draw_list->AddImage(_renderTarget.get(), image_min, image_max, {0.0f, 1.0f}, {1.0f, 0.0f});
     }
     else {
@@ -1754,6 +1754,8 @@ void GeometryViewer::RenderView()
     if (!_renderTarget) {
         // Nearest filtering, because ImGui presents the target scaled by the display's DPI scale
         _renderTarget = GetApp()->Render.CreateTexture(VIEW_SIZE, false, true);
+        // The target records its orientation, so the preview and a frontend.capture of it read it the same way
+        _renderTarget->FlippedHeight = GetApp()->Render.IsRenderTargetFlipped();
     }
 
     auto prev_rt {GetApp()->Render.GetRenderTarget()};
@@ -2231,7 +2233,7 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
     AgentToolDesc state {};
     state.Name = "viewer.state";
     state.Title = "Geometry viewer state";
-    state.Description = "Tab, selected picture, prototype, direction and angle, layers, grid, zoom, footprint box line, info rows and warnings; includeLists adds the filtered picture and prototype names";
+    state.Description = "Tab, selected picture, prototype, direction in degrees and angle index, layers, grid, zoom, footprint box line, info rows and warnings; includeLists adds the filtered picture and prototype names";
     state.Group = "viewer";
     state.InputSchemaJson = R"({"type":"object","properties":{"includeLists":{"type":"boolean"}},"additionalProperties":false})";
     state.Scope = AgentScope::Observe;
@@ -2251,9 +2253,10 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
     AgentToolDesc select {};
     select.Name = "viewer.select";
     select.Title = "Geometry viewer selection";
-    select.Description = "Selects a picture, or an item prototype with a direction (0-5), then an angle index, grid visibility and zoom";
+    select.Description = "Selects a picture, or an item prototype with a map direction index, then an angle index, grid visibility and zoom";
     select.Group = "viewer";
-    select.InputSchemaJson = R"({"type":"object","properties":{"picture":{"type":"string"},"proto":{"type":"string"},"dir":{"type":"integer","minimum":0,"maximum":5},"angle":{"type":"integer","minimum":0},"grid":{"type":"boolean"},"zoom":{"type":"number","minimum":0.1}},"additionalProperties":false})";
+    // A direction is an index of the map geometry's directions, six on hexagonal maps and eight on square ones
+    select.InputSchemaJson = strex(R"({{"type":"object","properties":{{"picture":{{"type":"string"}},"proto":{{"type":"string"}},"dir":{{"type":"integer","minimum":0,"maximum":{}}},"angle":{{"type":"integer","minimum":0}},"grid":{{"type":"boolean"}},"zoom":{{"type":"number","minimum":0.1}}}},"additionalProperties":false}})", GameSettings::MAP_DIR_COUNT - 1).str();
     select.Scope = AgentScope::Control;
     select.Execution = AgentExecution::MainLoop;
     select.Idempotent = true;
@@ -2269,7 +2272,7 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
                 return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Item prototype {} has no geometry to show", proto_name).str()};
             }
 
-            Select(proto_id, mdir {args.value("dir", 0)});
+            Select(proto_id, mdir {hdir {args.value("dir", 0)}});
         }
         else if (args.contains("picture")) {
             string picture_name {args["picture"].get<string>()};

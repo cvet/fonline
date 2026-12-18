@@ -79,8 +79,8 @@ into the client, server and baker libraries only for their listed roles.
 The build cap is the release guarantee: a role registers no tool and no resource whose
 scope exceeds its compiled mask, and the runtime settings can only narrow it. `Mapper`
 and `Viewers` require the `Client` role, whose library carries the host. The `Baker` entry
-is accepted, sets its defines and links the library into the baker, but no application
-code uses it yet: the baker starts no host.
+sets its defines and links the library into the batch applications, see
+[Batch applications](#batch-applications).
 
 ## Configure it with the `Agent.*` settings
 
@@ -103,6 +103,7 @@ Agent.AuditEveryCall = False
 Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
+Agent.MaxRunningOperations = 32
 Agent.MaxEvents = 2048
 Agent.ReportFile =
 ```
@@ -120,6 +121,7 @@ Agent.ReportFile =
 | `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
 | `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
+| `Agent.MaxRunningOperations` | Positive limit of started and unfinished operations, such as asynchronous script tools. At the limit a new `MainLoop` or `Worker` call fails with `-32002` (`Too many running operations`), while `Immediate` tools such as `app.status` and `app.log` stay callable. |
 | `Agent.ReportFile` | Run report of the batch applications of the `Baker` role; empty writes none. See [Batch applications](#batch-applications). |
 
 Relative `Agent.EndpointDir`, `Agent.AuditFile` and `Agent.ReportFile` paths resolve against
@@ -145,12 +147,12 @@ Built-in tools by host:
 | `app.log` | Every host | `observe` | Up to 256 latest log lines since the host started; `limit` and a minimum `level` (`info`, `warning`, `error`). |
 | `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `Server.DbStorage` and names containing a `Common.SecretSettingTokens` entry read `***`. |
 | `app.quit` | Client, mapper and viewers (`control`, not embedded clients); server (`operate`) | `control`/`operate` | Requests the ordinary shutdown; destructive and supports `dryRun`. A role whose build cap lacks the scope has no such tool. |
-| `frontend.capture` | Client, mapper and viewers | `observe` | Last complete frame of the scene render target as PNG (the preview target in the viewers; ImGui panels are never included), averaged down to `maxSide` (default 1024, `0` keeps the size); inline as `dataBase64` up to 600 KiB, or written to a relative `.png` `path` under `Common.UserWritablePath`. |
+| `frontend.capture` | Client, mapper and viewers | `observe` | Last complete frame of the scene render target as PNG (the preview target in the viewers; ImGui panels are never included), averaged down to `maxSide` (default 1024, `0` keeps the size); inline as `dataBase64` up to 600 KiB, or written to a relative `.png` `path` under `Common.UserWritablePath`. Fails under the null renderer (`Render.NullRenderer`, which a headless server sets for its embedded clients), whose targets stay blank. |
 | `frontend.window`, `frontend.window_set` | Client, mapper and viewers | `observe`, `control` | Window size, screen size, position, focus and fullscreen state; resize, move, fullscreen or minimize. |
-| `frontend.input` | Client roles, embedded clients included | `control` | Up to 64 `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (a `KeyCode` name) and `text` events fed in order to `ClientEngine::ProcessInputEvent`, so they work in unfocused and embedded windows. |
+| `frontend.input` | Client roles, embedded clients included | `control` | Up to 64 `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (a `KeyCode` name) and `text` events fed in order to `ClientEngine::ProcessInputEvent`, so they work in unfocused and embedded windows. Input to an embedded client first makes its window the active one, as a player's click on its tab does; otherwise the client would drop its GUI focus and held input on the next frame. |
 | `client.state` | Client and mapper | `observe` | Connection, current map, chosen critter and screen. |
-| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Loaded maps and selection (`includeFiles` lists every declared map); show or load a map by name; set, extend, reduce or clear the selection by ids; place an item, critter or tile from a prototype; delete by ids or the selection; save the shown map, optionally under a new name. |
-| `viewer.state`, `viewer.select` | Animation, particle and geometry viewers | `observe`, `control` | The viewer's selection and view options; select a critter and an animation, a particle resource, or a picture or prototype with a direction and angle. |
+| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save`, `mapper.export` | Mapper | `observe`, `control` (`save`, `export`: `develop`) | Loaded maps and selection (`includeFiles` lists every declared map); show or load a map by name; set, extend, reduce or clear the selection by ids; place an item, critter or tile from a prototype; delete by ids or the selection; save the shown map, optionally under a new name; export the shown map's text, normalized as a save writes it, to a relative `path` with a map file extension under `Common.UserWritablePath`, leaving the map's file, name and unsaved state unchanged. |
+| `viewer.state`, `viewer.select` | Animation, particle and geometry viewers | `observe`, `control` | The viewer's selection and view options; select a critter and an animation, a particle resource, or a picture, or a prototype with a map direction index (`dir`, below the map's direction count) and an angle index; the geometry viewer's state reports the direction in degrees. |
 | `server.status`, `server.players`, `server.maps`, `server.entity` | Server | `observe` | See below. |
 | `baker.status`, `baker.cancel` | Baker | `observe`, `control` | State of the run (`running`, `succeeded`, `failed`, `cancelled`), stage, bake order, finished packs and report file; cancel stops the bake with a failure at the next stage or bake order boundary, is destructive and supports `dryRun`. |
 
@@ -167,6 +169,14 @@ contain a `Common.SecretSettingTokens` entry replaced by `***`; an unknown or
 destroyed entity fails the operation. Between stop and
 release a server host accepts no calls, but `OnFinish` handlers may still publish
 resources and events into it.
+
+`server.status` returns `sessionState`, `simulationPaused`, `stats` (sampled every second,
+`null` before the first sync point) and `recentScriptOverruns`. At every sync point the
+server takes the script overruns its backends recorded, logs each as the warning
+`Script overrun since the last sync point: <entry> (count: ..., max execution: ..., max lock wait: ...)`
+and, with a host, publishes a `server.script_overrun` event with `entry`, `count`,
+`maxExecutionMs`, `maxLockWaitMs` and `uptimeMs`. `recentScriptOverruns` keeps the latest
+16 of these objects, oldest first.
 
 When `Agent.Enabled` is set but the build lacks the role, the client and the mapper
 throw `AgentInterfaceException` at startup
@@ -194,13 +204,27 @@ The Baker, ASCompiler and ManagedScriptBaker belong to the `Baker` role. Each cr
 - Log lines of the form `file(line[,column]): error|warning [code]: text`, which the
   script compilers and the C# compiler print, become `diagnostic` events, each distinct
   diagnostic once; other warnings and errors become `app.log` events.
+- A native baker, a project baker created in `SetupBakersHook` included, reports a
+  finding of its own with `BakingContext::ReportDiagnostic(file, line, severity, code, text)`
+  (`BaseBaker::ReportDiagnostic` in a baker class). It logs the line in that form at the
+  `warning` or `error` level, so it becomes a `diagnostic` event and enters the result
+  counts, and adds the `Diagnostics.Warnings` or `Diagnostics.Errors` counter of the baker
+  to the baking report. `line` `0` names the whole file and `code` may be empty; a file
+  or text with a line break, a negative line or a code with spaces or colons throws.
+  Reporting an error does not stop the bake: the baker still throws when it cannot
+  produce its output.
 - The Baker with `Agent.Enabled` also serves a live host with `baker.status`,
   `baker.cancel`, `app.log` and `app.settings`, and publishes `baker.progress` at every
   stage (`prepare`, `bake` per order, `validate`, `finalize`) and `baker.finished` at the
   end. `MasterBaker::SetProgressCallback` reports the stages and polls about every
   100 ms while asynchronous packs bake, so main-loop calls keep running; a cancelled
   bake fails before it writes `Resources.build-hash`, so the next bake redoes the work.
-  The script compilers finish in seconds and only write the report.
+- The script compilers only write the report. ManagedScriptBaker, whose compilation takes
+  minutes, records its stages there as `baker.progress` with `BatchAppAgent::ReportProgress`:
+  `metadata` and `scripts` for each pack, then `compile Server`, `compile Client` and
+  `compile Mapper` for each target it rebuilds. A baker names such a long step with
+  `BakingContext::ReportStep(step)`; the context passes it to the `Step` callback of
+  `BakingContextOptions` and ignores it without one.
 - A build without the `Baker` role throws `AgentInterfaceException` when `Agent.ReportFile`
   is set, and in the Baker also when `Agent.Enabled` is set.
 
@@ -281,6 +305,7 @@ FO_END_NAMESPACE
 | `PushEvent(topic, dataJson)` | Appends one event with a JSON payload to the journal. |
 | `ReportProgress(operationId, progress, message)` | Updates a running operation. |
 | `CompleteOperation(operationId, result)` | Ends a running operation exactly once; a second completion throws. |
+| `CancelOperation(operationId, message)` | Ends a running operation as `cancelled` with the message as its error. Only an operation the peer asked to cancel may end so; without the request it throws, and a handler that gives up by itself fails the operation instead. |
 | `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Let a long handler stop early and read the call it serves. |
 | `SetReady(ready, detail)` | Reported by `app.status` and `app.lifecycle` events. |
 | `SetAuditHandler(handler)`, `SetCallPolicy(policy)`, `SetMainLoopWakeup(wakeup)` | Only before `Start`; each throws afterwards. The audit handler receives each audit record on the owner thread. The call policy runs on a connection thread for every validated call and returns an empty string to admit it or the reason to refuse it, see [Tokens and audit](#tokens-and-audit). |
@@ -302,6 +327,7 @@ void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, str
 void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message);
 void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson);
 void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error);
+void Client_Game_AgentCancelOperation(ptr<ClientEngine> client, uint64_t operationId, string_view message);
 bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId);
 string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId);
 void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail);
@@ -322,6 +348,10 @@ string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
   text, and must finish the operation with `Game.AgentCompleteOperation` or
   `Game.AgentFailOperation`, in the same call or later. A handler that throws fails
   its operation with `Script tool handler failed`.
+- A handler that sees `Game.AgentIsCancelRequested` and stops because of it ends the
+  operation with `Game.AgentCancelOperation`, which the peer reads as `cancelled`. The
+  method throws for an operation without a cancel request, so a failure is never
+  reported as a cancellation.
 - `Game.AgentGetCallInfo` returns `operationId`, `tool`, `arguments`, `actor`,
   `reason`, `token` (the label) and `dryRun`.
 - The server reports itself ready when it starts. Client scripts call
@@ -351,8 +381,9 @@ void OnAgentPing(uint64 operationId, string argumentsJson)
 ## Declare tools with attributes in Managed C#
 
 A static method of a managed role assembly becomes a tool through `[AgentTool]`.
-The role is the assembly the method compiles into, so `#if CLIENT` or `#if SERVER`
-chooses it. `Initializator.Initialize` validates every declaration before the module
+The role is the assembly the method compiles into, so `#if CLIENT`, `#if MAPPER` or
+`#if SERVER` chooses it; a declaration outside these blocks becomes a tool of every role
+whose host is running. `Initializator.Initialize` validates every declaration before the module
 initializers run, also in builds without the host, and registers the tools after
 them when `Game.AgentAvailable` is `true`.
 
@@ -395,13 +426,35 @@ public static class ProjectAgentTools
   and may narrow `Minimum`/`Maximum` inside the type range.
 - A parameter of type `AgentToolCall` receives the call instead of an argument:
   `OperationId`, `Reason`, `TokenLabel`, `DryRun`, `ActorJson`,
-  `IsCancelRequested` and `ReportProgress`.
+  `IsCancelRequested`, `ReportProgress`, `CancellationToken`, `ThrowIfCancelRequested`
+  and `WaitUntilAsync`.
+- `AgentToolCall.CreateDetached(dryRun, reason)` makes a call that serves no host
+  operation, so a gameplay test or a tool composing other tools runs a tool method
+  in-process, also where no host runs. `RequestCancel()` asks it to stop as a peer's
+  cancel request does and signals its `CancellationToken` at once; only a detached call
+  accepts it. Its `ReportProgress` only records `Progress` and `ProgressMessage`, which
+  every call keeps, and `IsDetached` tells the two kinds apart.
 - The return value is serialized with `System.Text.Json` and camelCase member names,
   like the rest of the protocol; `void` gives `null`. A
-  `Task` or `Task<T>` keeps the operation running until it finishes.
+  `Task` or `Task<T>` keeps the operation running until it finishes, and every `await`
+  that yields resumes on a later engine frame.
 - `AgentToolException` fails the operation with its message as an expected outcome.
-  Any other exception fails it with its message and still reaches the script error
-  report.
+  An `OperationCanceledException` after a cancel request ends it as `cancelled`. Any
+  other exception, one thrown while the result is serialized included, fails it with
+  its message and still reaches the script error report once, on both the synchronous
+  and the asynchronous path.
+- `CancellationToken` is signalled on the first frame that sees the cancel request, so
+  `await task.WaitAsync(call.CancellationToken)` stops an awaited engine event with it.
+  `ThrowIfCancelRequested()` checks the request at once.
+- `WaitUntilAsync(condition, timeoutMs, progressMessage)` checks the condition at once
+  and then once per frame, on the client, the mapper and the server alike. It throws
+  `OperationCanceledException` on a cancel request and `AgentToolException`
+  (`Timed out after <timeoutMs> ms[: <progressMessage>]`) at the timeout, and reports the
+  progress message at most once per second while it waits. It cannot run inside a
+  synchronous script callback.
+- Game state may change during any `await`: a tool reads its targets again after every
+  `await` and ends with `AgentToolException` when one is gone or changed, instead of
+  acting on a stale or destroyed entity.
 - Instance, generic and by-reference declarations, other parameter types,
   `ValueTask`, bounds outside the type and duplicate names stop initialization with
   `InvalidOperationException` naming the method.
