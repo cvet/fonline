@@ -25,7 +25,8 @@ struct UdpTransportOptions
 {
     size_t MaxPayload {};
     size_t MaxPendingBytes {};
-    timespan ResendTimeout {};
+    timespan ResendMargin {}; // Least wait beyond the smoothed round trip before a packet is resent
+    timespan MaxResendTimeout {}; // Longest wait before a resend, also bounding the doubled waits of a packet resent again
     timespan ConnectRetry {};
     uint32_t Redundancy {};
     uint32_t MaxReorderAhead {}; // Max packets buffered ahead of the next expected sequence (0 = unlimited)
@@ -61,7 +62,7 @@ public:
     void Reset() noexcept;
     void SetSessionId(uint32_t session_id) noexcept;
     auto PrepareOutput(const_span<uint8_t> new_data, vector<vector<uint8_t>>& packets, nanotime now) -> size_t;
-    void HandleIncomingPayload(const UdpPacketInfo& packet);
+    void HandleIncomingPayload(const UdpPacketInfo& packet, nanotime now);
     auto ExtractReadyData(vector<uint8_t>& data) -> size_t;
     auto MakeDisconnectPacket() const -> vector<uint8_t>;
 
@@ -75,9 +76,12 @@ private:
     };
 
     auto IsPacketAcknowledged(uint32_t sequence, uint32_t ack_sequence, uint32_t ack_bits) const noexcept -> bool;
+    auto IsPacketResendDue(const PendingPacket& packet, nanotime now) const noexcept -> bool;
+    auto GetInitialResendTimeout() const noexcept -> timespan;
     auto MakePacket(UdpPacketType type, uint32_t sequence, const_span<uint8_t> payload, uint32_t value = 0) const -> vector<uint8_t>;
 
-    void ApplyAcknowledgements(uint32_t ack_sequence, uint32_t ack_bits);
+    void ApplyAcknowledgements(uint32_t ack_sequence, uint32_t ack_bits, nanotime now);
+    void SampleRoundTrip(timespan round_trip) noexcept;
     void EmitPendingPacket(const PendingPacket& packet, vector<vector<uint8_t>>& packets) const;
     void EmitAckPacket(vector<vector<uint8_t>>& packets) const;
     void RebuildAckBits() noexcept;
@@ -91,10 +95,15 @@ private:
     bool _ackPending {};
     size_t _pendingBytes {};
     deque<PendingPacket> _pendingPackets {};
+    bool _hasRoundTripSample {};
+    timespan _smoothedRoundTrip {};
+    timespan _roundTripVariation {};
+    timespan _resendTimeout {};
     map<uint32_t, vector<uint8_t>> _receivedPackets {};
     vector<uint8_t> _readyData {};
 };
 
+void ValidateUdpTransportOptions(const UdpTransportOptions& options);
 auto MakeUdpConnectPacket(uint32_t client_salt, const_span<uint8_t> cookie = {}) -> vector<uint8_t>;
 auto MakeUdpChallengePacket(uint32_t client_salt, const_span<uint8_t> cookie) -> vector<uint8_t>;
 auto MakeUdpAcceptPacket(uint32_t session_id, uint32_t client_salt) -> vector<uint8_t>;

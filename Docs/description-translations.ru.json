@@ -4526,6 +4526,10 @@
           "source_sha256": "b341a0016ccb042b8232ad6e31889d21cf67c67073e4ba6f3fe017b978b314c8",
           "translation": "Сообщает, управляется ли существо игроком и установлен ли его реплицированный флаг отсутствия игрока в сети."
         },
+        "/symbols/@id=script.method.client.Critter.IsOnDepartedMap/description": {
+          "source_sha256": "2c10e805e9678ae45323e1d66638f220fe02559c8a44955cf0e0e2372fe1158a",
+          "translation": "Сообщает, принадлежит ли это представление существа покинутой карте, которую оставил игрок, а не загруженной карте"
+        },
         "/symbols/@id=script.method.client.Critter.IsOnMap/description": {
           "source_sha256": "289e08e656b4e1eec7b1ebdd4fa3c064f8ae0a3cb521b6a3ea76a854aa06d0c7",
           "translation": "Сообщает, представлен ли этот клиентский вид существа на загруженной карте."
@@ -4826,6 +4830,10 @@
           "source_sha256": "c3ce5a1e56cdb5bedd8176e5ea11c46092095637d25c4920bef3e8b1ffa12342",
           "translation": "Возвращает текущее представление Player или выбрасывает исключение, если оно недоступно; когда отсутствие допустимо, сначала проверяйте HasCurPlayer."
         },
+        "/symbols/@id=script.method.client.Game.DepartedMap/description": {
+          "source_sha256": "a111677fbbed610cc7451bbefac715cc4f45656a6207874fde2aa2eab2b8646f",
+          "translation": "Возвращает карту, которую игрок только что покинул, или выбрасывает исключение, если она не удерживается; сначала проверьте HasDepartedMap"
+        },
         "/symbols/@id=script.method.client.Game.Disconnect/description": {
           "source_sha256": "250caee28931bc97854597bcc6ff2052f727b3ca7ea0dfb835f1e2d72aae9a10",
           "translation": "Отменяет ожидающий запрос подключения и отключает активный транспорт на границе следующего кадра, вне скриптовых вызовов; там же уничтожаются сущности сессии и срабатывает событие отключения."
@@ -5074,6 +5082,10 @@
           "source_sha256": "08c50da92f60d7621b42f6aa0b9634cd425e9fe25610abdc2d6e4be135b77046",
           "translation": "Возвращает, есть ли сейчас у клиента реплицированное представление Player."
         },
+        "/symbols/@id=script.method.client.Game.HasDepartedMap/description": {
+          "source_sha256": "1eeef6d99a5ad13f11e859a1a166157861862f0956e1c146fafc2e41f09181cb",
+          "translation": "Возвращает, продолжает ли клиент обрабатывать карту, которую игрок только что покинул; см. View.DepartedMapRetainTime"
+        },
         "/symbols/@id=script.method.client.Game.IsAlwaysOnTop/description": {
           "source_sha256": "c4b909960b91b36d940c0d195ff17a87fc21818637d419b34a8bf5b5aa02a37e",
           "translation": "Сообщает, находится ли окно клиента сейчас поверх остальных окон."
@@ -5209,6 +5221,10 @@
         "/symbols/@id=script.method.client.Game.PushDrawScissor/description": {
           "source_sha256": "22e66a2b4e6a8e1d534ed312919b0131469eadaa8089af2abc2d1462de8abdb9",
           "translation": "Помещает прямоугольник отсечения в стек клиентского рендера."
+        },
+        "/symbols/@id=script.method.client.Game.ReleaseDepartedMap/description": {
+          "source_sha256": "44837dcee721e3e19aadcc6ddbc1f50f57f0a074fdf5e5f1f19bab15922ea7d5",
+          "translation": "Завершает удержание покинутой карты до истечения его времени; карта уничтожается перед своей следующей обработкой"
         },
         "/symbols/@id=script.method.client.Game.RemoveCacheEntry/description": {
           "source_sha256": "dc5024f70d8b16cb00c43303e1248b1c94e0cf772b79c0a95cd9a0a70c96e717",
@@ -5657,6 +5673,10 @@
         "/symbols/@id=script.method.client.Map.IsAutoScrolling/description": {
           "source_sha256": "3247cf270b4569f107e1b8f24b78ea54c80887f1eff10a2ef5489651a4de03cd",
           "translation": "Возвращает, выполняет ли это представление карты автоматическую прокрутку."
+        },
+        "/symbols/@id=script.method.client.Map.IsDeparted/description": {
+          "source_sha256": "f4a2320d7f45df2e0c0ece108db124c8891192743678438ad12b8455315f7ca7",
+          "translation": "Возвращает, является ли эта карта покинутой картой, которую оставил игрок и которая обрабатывается, пока движок не завершит её удержание"
         },
         "/symbols/@id=script.method.client.Map.IsHexMovable/description": {
           "source_sha256": "460059ed95c038607a7f24e6251b7b35c0bee53cf2fec54a37dd64f78fcbcf56",
@@ -10222,6 +10242,10 @@
           "source_sha256": "d40e25f02079a61b57e0155374b6359a93babd8d415a08a9e1a3cc5ddd095cc8",
           "translation": "Имя начальной карты"
         },
+        "/symbols/@id=setting.client.View.DepartedMapRetainTime/description": {
+          "source_sha256": "f9fc68ccdafc70fa2e711cd6cc199fd630d57c5acf13962cb5a95dbb21806696",
+          "translation": "Сколько миллисекунд клиент продолжает обрабатывать покинутую карту после размещения на следующей, чтобы скрипты могли нарисовать живой уход; 0 уничтожает карту сразу"
+        },
         "/symbols/@id=setting.client.View.DisableFog/description": {
           "source_sha256": "f334be85a2eafa71d9875b05dc24e6e4b048fe0b4ea1be3d5816d1fe1ec5df5e",
           "translation": "Отключает туман для повышения производительности"
@@ -10241,6 +10265,10 @@
         "/symbols/@id=setting.client.View.HideNativeCursor/description": {
           "source_sha256": "315d207b60d547e9ea14b5b069e6c4835d4a5cf9536618f9f720c855265e490c",
           "translation": "Если true, нативный курсор скрыт"
+        },
+        "/symbols/@id=setting.client.View.MapArrivalFrameBudget/description": {
+          "source_sha256": "c3c4ab9dc8a0d158035ae79744e8b896ebedf5be65c81238951e81443e3dba46",
+          "translation": "Наименьшее число миллисекунд за кадр, которое клиент тратит на прибывающую карту (её статические предметы и сообщения до размещения на ней), или столько, сколько занял остаток более медленного кадра, чтобы покинутая карта и интерфейс продолжали анимироваться; 0 выполняет всё прибытие за один кадр"
         },
         "/symbols/@id=setting.client.View.MapDirectDraw/description": {
           "source_sha256": "c179d38c43af58ac16be74cc65dbd5896c4461fa668d1f9f0ac805acb770bbe8",
@@ -10542,6 +10570,10 @@
           "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
           "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
         },
+        "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
+          "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
+          "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
+        },
         "/symbols/@id=setting.common.Common.SecretSettingTokens/description": {
           "source_sha256": "ca17dee98cb802f600af5284a3246be7593fd24b68225b87aba3097859a3f4d9",
           "translation": "Регистронезависимые подстроки, помечающие имя настройки как credential; ее значение маскируется строкой \"***\" в логах переопределений командной строки"
@@ -10786,6 +10818,10 @@
           "source_sha256": "bc672fd8d13212787fb625b64423f2fa57adb9e33b7fef6d59ad3fe494e34cab",
           "translation": "Тайм-аут подключения UDP в миллисекундах до отказа инициализации транспорта"
         },
+        "/symbols/@id=setting.common.Network.UdpMaxResendTimeout/description": {
+          "source_sha256": "7072ab922dc85d490dc79b639584cb3e0b77c84a508041e04b8774422a4dbd6e",
+          "translation": "Наибольшее время в миллисекундах, которое надёжный пакет UDP ждёт перед повторной отправкой, включая удвоенные ожидания пакета, отправляемого снова"
+        },
         "/symbols/@id=setting.common.Network.UdpPacketSize/description": {
           "source_sha256": "8a7accbe53e776955f2604be408c3aeca80fc60cb27622f1aef83554c6f9fe3a",
           "translation": "Целевой лимит payload UDP в байтах"
@@ -10798,9 +10834,9 @@
           "source_sha256": "8e1be36b0f6cfcb75a6f0f98b00960013126edffd98d2c9c2cb917510ea15e03",
           "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными"
         },
-        "/symbols/@id=setting.common.Network.UdpResendTimeout/description": {
-          "source_sha256": "13876cc44d29b2671c3bb35c1cce7da563fe8896171b0ffe5a22c9c7394b81e4",
-          "translation": "Тайм-аут повторной отправки пакета UDP в миллисекундах"
+        "/symbols/@id=setting.common.Network.UdpResendMargin/description": {
+          "source_sha256": "87a1858974211f596308e98088bffe363c31cbbdc6fba5d11f181af3312c86c4",
+          "translation": "Наименьшее время в миллисекундах, которое надёжный пакет UDP ждёт сверх измеренной круговой задержки перед повторной отправкой"
         },
         "/symbols/@id=setting.common.Network.UdpSendUpdateInterval/description": {
           "source_sha256": "9e82779a00e1f6e27b9360d10f3ad58017a52293a91eb45fcc222f623f09bef9",

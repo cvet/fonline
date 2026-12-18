@@ -65,7 +65,8 @@ void ServerEngine::CreateAgentHost()
             // Null until the first sync point after start-up
             result["stats"] = _agentStatusJson.empty() ? nlohmann::json {} : nlohmann::json::parse(_agentStatusJson);
 
-            nlohmann::json overruns {nlohmann::json::array()};
+            nlohmann::json overruns {};
+            overruns = nlohmann::json::array();
 
             for (const string& overrun : _agentRecentOverruns) {
                 overruns.emplace_back(nlohmann::json::parse(overrun));
@@ -78,16 +79,17 @@ void ServerEngine::CreateAgentHost()
     });
 
     // Entity reads run in the agent job, which takes each entity's cover itself as the root of its own call chain
-    _agentHost->RegisterTool(MakeReadToolDesc("server.players", "Server players", "Logged-in players with their controlled critter and its map, without connection addresses or credentials", AGENT_LIST_SCHEMA), [this](const AgentCall& call) FO_DEFERRED -> optional<AgentToolResult> {
+    _agentHost->RegisterTool(MakeReadToolDesc("server.players", "Server players", "Logged-in players with their controlled critter and its map, without connection addresses or credentials", AGENT_LIST_SCHEMA), [this](const AgentCall& call) FO_DEFERRED -> optional<AgentToolResult> { //
         return AgentToolResult {.Success = true, .ResultJson = BuildPlayersJson(this, ReadListLimit(call)), .Error = {}};
     });
 
-    _agentHost->RegisterTool(MakeReadToolDesc("server.maps", "Server maps", "Loaded maps with their location and critter, player and item counts", AGENT_LIST_SCHEMA), [this](const AgentCall& call) FO_DEFERRED -> optional<AgentToolResult> {
+    _agentHost->RegisterTool(MakeReadToolDesc("server.maps", "Server maps", "Loaded maps with their location and critter, player and item counts", AGENT_LIST_SCHEMA), [this](const AgentCall& call) FO_DEFERRED -> optional<AgentToolResult> { //
         return AgentToolResult {.Success = true, .ResultJson = BuildMapsJson(this, ReadListLimit(call)), .Error = {}};
     });
 
     _agentHost->RegisterTool(MakeReadToolDesc("server.entity", "Server entity", "Type, name, proto and non-default text properties of one entity; values of properties named like Common.SecretSettingTokens are masked", AGENT_ENTITY_SCHEMA), [this](const AgentCall& call) FO_DEFERRED -> optional<AgentToolResult> {
-        nlohmann::json arguments {nlohmann::json::parse(call.ArgumentsJson)};
+        nlohmann::json arguments {};
+        arguments = nlohmann::json::parse(call.ArgumentsJson);
         ident_t id {arguments["id"].get<ident_t::underlying_type>()};
 
         if (auto entity_json {BuildEntityJson(this, id)}) {
@@ -217,7 +219,8 @@ auto ServerEngine::AgentDispatchJob() -> std::optional<timespan>
 
 static auto ReadListLimit(const AgentCall& call) -> int32_t
 {
-    nlohmann::json arguments {nlohmann::json::parse(call.ArgumentsJson)};
+    nlohmann::json arguments {};
+    arguments = nlohmann::json::parse(call.ArgumentsJson);
 
     if (auto it {arguments.find("limit")}; it != arguments.end()) {
         return std::clamp(it->get<int32_t>(), 1, AGENT_MAX_LIST_LIMIT);
@@ -232,7 +235,8 @@ static auto BuildPlayersJson(ptr<ServerEngine> server, int32_t limit) -> string
 
     vector<refcount_ptr<Player>> players {server->EntityMngr.GetPlayers()};
     ScopedSyncContext sync {};
-    nlohmann::json list {nlohmann::json::array()};
+    nlohmann::json list {};
+    list = nlohmann::json::array();
     bool truncated {};
 
     for (refcount_ptr<Player>& player : players) {
@@ -286,7 +290,8 @@ static auto BuildMapsJson(ptr<ServerEngine> server, int32_t limit) -> string
 
     vector<refcount_ptr<Map>> maps {server->EntityMngr.GetMaps()};
     ScopedSyncContext sync {};
-    nlohmann::json list {nlohmann::json::array()};
+    nlohmann::json list {};
+    list = nlohmann::json::array();
     bool truncated {};
 
     for (refcount_ptr<Map>& map : maps) {
@@ -344,7 +349,8 @@ static auto BuildEntityJson(ptr<ServerEngine> server, ident_t id) -> optional<st
         }
     }
 
-    nlohmann::json properties {nlohmann::json::object()};
+    nlohmann::json properties {};
+    properties = nlohmann::json::object();
 
     for (auto&& [name, value] : entity->GetProperties()->SaveToText(nullptr)) {
         string lower_name {strex(name).lower().str()};

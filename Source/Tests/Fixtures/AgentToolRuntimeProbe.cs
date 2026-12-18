@@ -35,7 +35,8 @@ public static class AgentToolRuntimeProbe
                 checks++;
                 return Ready;
             },
-            timeoutMs, "Waiting for the probe");
+            timeoutMs,
+            "Waiting for the probe");
         return checks;
     }
 

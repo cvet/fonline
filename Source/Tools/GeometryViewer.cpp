@@ -2242,7 +2242,8 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
     state.Idempotent = true;
 
     host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
         return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeLists", false)), .Error = {}};
     });
 
@@ -2262,7 +2263,8 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
     select.Idempotent = true;
 
     host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
 
         if (args.contains("proto")) {
             string proto_name {args["proto"].get<string>()};
@@ -2303,7 +2305,8 @@ void GeometryViewer::RegisterAgentTools(AgentHost& host)
 
 auto GeometryViewer::BuildAgentStateJson(bool include_list) const -> string
 {
-    nlohmann::json info {nlohmann::json::object()};
+    nlohmann::json info {};
+    info = nlohmann::json::object();
 
     for (const auto& [key, value] : _infoRows) {
         info[key.c_str()] = value;
@@ -2324,8 +2327,10 @@ auto GeometryViewer::BuildAgentStateJson(bool include_list) const -> string
     result["warnings"] = _warnings;
 
     if (include_list) {
-        nlohmann::json pictures {nlohmann::json::array()};
-        nlohmann::json protos {nlohmann::json::array()};
+        nlohmann::json pictures {};
+        pictures = nlohmann::json::array();
+        nlohmann::json protos {};
+        protos = nlohmann::json::array();
 
         for (hstring picture : _filteredPictures) {
             pictures.emplace_back(string(picture));

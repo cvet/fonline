@@ -14,6 +14,7 @@ SETTING(bool, Common, Packaged); // If yes, then the packaging was done (read on
 SETTING(bool, Common, AsyncLogWrite, false); // If true, log messages are written to file and console from a dedicated background thread
 SETTING(bool, Common, NonInteractive, false); // If true, system error dialogs log the error and request a failed exit without waiting for user input
 SETTING(bool, Common, FatalOnReportedError, false); // If true, an unattended process requests a failed exit on any reported error, as automated test and agent-driven runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit
+SETTING(bool, Common, ReportedErrorDialog, true); // If false, a running interactive application logs non-fatal reports without opening the system error dialog. Fatal and startup reports keep their usual dialog policy
 SETTING(vector<string>, Common, SecretSettingTokens, "secret", "token", "password", "apikey", "dbstorage"); // Case-insensitive substrings that mark a setting name as a credential whose value is masked as "***" in command-line override logs
 SETTING(string, Common, UserWritablePath); // Read only. Writable data root for everything written at runtime - log, cache, resource overlay, self-updated binaries, server database. Resolved at startup before anything is read from disk and therefore NOT settable from a config file: the command line names it, otherwise an INSTALLED marker beside the executable selects the per-OS user data dir plus the project name (Windows %LOCALAPPDATA% else %APPDATA%; macOS/iOS ~/Library/Application Support; Linux/Android $XDG_DATA_HOME else ~/.local/share), and without a marker everything stays relative to the working directory. Read-only base resources stay where they are with this dir layered on top
 SETTING(string, Common, ResourcesPath, "Resources"); // Application resources directory; server client-distribution packs use its Client subdirectory
@@ -66,7 +67,8 @@ SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
 SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
-SETTING(int32_t, Network, UdpResendTimeout, 150); // UDP packet resend timeout in milliseconds
+SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
+SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds
@@ -154,6 +156,8 @@ SETTING(int32_t, View, MonitorWidth); // Monitor width (read only)
 SETTING(int32_t, View, MonitorHeight); // Monitor height (read only)
 SETTING(bool, View, HideNativeCursor, false); // If true, native cursor is hidden
 SETTING(int32_t, View, FadingDuration, 1000); // Fading duration in milliseconds
+SETTING(int32_t, View, DepartedMapRetainTime, 0); // Milliseconds the client keeps processing a map it has left once the next map is placed, so scripts can draw a live departure; 0 destroys the map at once
+SETTING(int32_t, View, MapArrivalFrameBudget, 0); // Least milliseconds per frame the client spends on an arriving map (its static items and the messages up to its placement), or as long as the rest of a slower frame took, so the departed map and the interface keep animating; 0 does the whole arrival in one frame
 SETTING(bool, View, MapZoomEnabled); // Map view zooming
 SETTING(bool, View, MapDirectDraw); // Draw map directly to main framebuffer (speed up rendering but disables zooming and make scrolling jumpy)
 SETTING(float32_t, View, MapRenderTargetScale, 1.0f); // Fixed map/light/indoor-mask render-target scale relative to the logical screen; clamped to the device texture limit

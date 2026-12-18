@@ -592,7 +592,8 @@ void ParticleViewer::RegisterAgentTools(AgentHost& host)
     state.Idempotent = true;
 
     host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
         return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeResources", false)), .Error = {}};
     });
 
@@ -611,7 +612,8 @@ void ParticleViewer::RegisterAgentTools(AgentHost& host)
     select.Idempotent = true;
 
     host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson})};
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
 
         if (args.contains("seed")) {
             _seed = args["seed"].get<int32_t>();

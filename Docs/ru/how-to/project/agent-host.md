@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"ef3cbceeeeb0af09d3b789fd8b4cccf69244309f0b5edeb22f85fc9f0f7f7e68"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"a8ad0ad480eceb234ed5e54c0ff07c0380b10804b8f078655abff135442c376f"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -174,10 +174,10 @@ Mapper и viewers дают редактирование через свои см
 `server.status` возвращает `sessionState`, `simulationPaused`, `stats` (обновляются раз в
 секунду, `null` до первой точки синхронизации) и `recentScriptOverruns`. В каждой точке
 синхронизации сервер забирает превышения бюджета скриптов, записанные его бэкендами,
-пишет каждое в лог предупреждением
-`Script overrun since the last sync point: <entry> (count: ..., max execution: ..., max lock wait: ...)`
 и, если host есть, публикует событие `server.script_overrun` с `entry`, `count`,
-`maxExecutionMs`, `maxLockWaitMs` и `uptimeMs`. `recentScriptOverruns` хранит последние
+`maxExecutionMs`, `maxLockWaitMs` и `uptimeMs`. Лог сообщает о тех же превышениях
+независимо, сводя повторы в одну строку за окно
+(см. [Managed C#](../scripting/managed-csharp.md)). `recentScriptOverruns` хранит последние
 16 таких объектов, от старых к новым.
 
 Если `Agent.Enabled` установлен, а сборка не содержит роли, клиент и mapper выбрасывают

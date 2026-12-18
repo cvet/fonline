@@ -97,6 +97,7 @@ public:
     [[nodiscard]] auto GetCurLocation() noexcept -> nptr<LocationView> { return _curLocation; }
     [[nodiscard]] auto GetCurMap() noexcept -> nptr<MapView> { return _curMap; }
     [[nodiscard]] auto GetCurMap() const noexcept -> nptr<const MapView> { return _curMap; }
+    [[nodiscard]] auto GetDepartedMap() noexcept -> nptr<MapView> { return _departedMap; }
 #if FO_HAVE_AGENT_CLIENT
     [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
 #endif
@@ -137,6 +138,8 @@ public:
     void Connect();
     void Disconnect();
     void RequestDisconnect();
+    // Ends the retention of the departed map; it is destroyed before its next processing
+    void ReleaseDepartedMap();
 
     // A direction is held until a stop or another order and is walked as short plans extended on the fly, not as a
     // path to a point far ahead; see ProcessDirectMove
@@ -420,7 +423,10 @@ protected:
     void ProcessVideo();
     void ReleaseAbandonedOffscreenSurfaces() noexcept;
 
-    void UnloadMap();
+    void UnloadMap(bool keep_departed);
+    void DepartMap(ptr<MapView> map);
+    void DestroyDepartedMap();
+    void ContinueMapArrival();
     auto ResolveEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> nptr<RenderEffect>;
     auto ResolveRequiredEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> ptr<RenderEffect>;
 
@@ -512,6 +518,9 @@ protected:
     refcount_nptr<PlayerView> _curPlayer {};
     refcount_nptr<LocationView> _curLocation {};
     refcount_nptr<MapView> _curMap {};
+    // The map the player has just left, still processed so a transition can show it living
+    refcount_nptr<MapView> _departedMap {};
+    optional<nanotime> _departedMapReleaseTime {};
     refcount_nptr<CritterView> _chosen {};
     optional<DirectMoveIntent> _directMove {};
     uint32_t _directPlanSeq {};
@@ -524,6 +533,8 @@ protected:
     hstring _curMapLocPid {};
     int32_t _curMapIndexInLoc {};
     bool _mapLoaded {};
+    bool _mapArriving {};
+    timespan _mapArrivalFrameWork {};
 
     nptr<const Entity> _sendIgnoreEntity {};
     nptr<const Property> _sendIgnoreProperty {};

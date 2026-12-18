@@ -867,7 +867,8 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
     CHECK(std::ranges::find(names, "probe.mapper_echo") == names.end());
 
     auto start {[&agent](string_view tool, const nlohmann::json& arguments) -> uint64_t {
-        nlohmann::json queued {GetAgentTestResult(agent.Call("tools/call", {{"name", tool}, {"arguments", arguments}, {"waitMs", 0}}))};
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(agent.Call("tools/call", {{"name", tool}, {"arguments", arguments}, {"waitMs", 0}}));
         REQUIRE(queued["status"] == "queued");
         return queued["operationId"].get<uint64_t>();
     }};
@@ -876,7 +877,8 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
 
     // The client dispatches agent calls after the frame pumped the script continuations, so each await takes a frame
     auto run_until_finished {[&client, &get](uint64_t operation_id) {
-        nlohmann::json operation {get(operation_id)};
+        nlohmann::json operation {};
+        operation = get(operation_id);
 
         for (int32_t frame {0}; frame < 16 && (operation["status"] == "queued" || operation["status"] == "running"); frame++) {
             client->MainLoop();
@@ -894,12 +896,14 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
         client->MainLoop();
         client->MainLoop();
 
-        nlohmann::json running {get(operation_id)};
+        nlohmann::json running {};
+        running = get(operation_id);
         CHECK(running["status"] == "running");
         CHECK(running["message"] == "Waiting for the probe");
         REQUIRE(set_ready.Call(true));
 
-        nlohmann::json completed {run_until_finished(operation_id)};
+        nlohmann::json completed {};
+        completed = run_until_finished(operation_id);
         CHECK(completed["status"] == "completed");
         CHECK(completed["result"].get<int32_t>() >= 3);
     }
@@ -912,7 +916,8 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
         client->MainLoop();
         cancel(operation_id);
 
-        nlohmann::json cancelled {run_until_finished(operation_id)};
+        nlohmann::json cancelled {};
+        cancelled = run_until_finished(operation_id);
         CHECK(cancelled["status"] == "cancelled");
     }
 
@@ -932,7 +937,8 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
         REQUIRE(fire);
         REQUIRE(fire.Call(7));
 
-        nlohmann::json completed {run_until_finished(completed_id)};
+        nlohmann::json completed {};
+        completed = run_until_finished(completed_id);
         CHECK(completed["status"] == "completed");
         CHECK(completed["result"] == 7);
     }
@@ -947,7 +953,8 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
         REQUIRE(change);
         REQUIRE(change.Call());
 
-        nlohmann::json failed {run_until_finished(operation_id)};
+        nlohmann::json failed {};
+        failed = run_until_finished(operation_id);
         CHECK(failed["status"] == "failed");
         CHECK(failed["error"] == "Target changed while waiting");
     }
@@ -977,13 +984,15 @@ TEST_CASE("ManagedAgentToolsRegisterInTheMapper", "[managed][scripting][agent]")
     CHECK(std::ranges::find(names, "probe.mapper_echo") != names.end());
     CHECK(std::ranges::find(names, "probe.wait_ready") == names.end());
 
-    nlohmann::json queued {GetAgentTestResult(agent.Call("tools/call", {{"name", "probe.mapper_echo"}, {"arguments", {{"text", "hi"}}}, {"waitMs", 0}}))};
+    nlohmann::json queued {};
+    queued = GetAgentTestResult(agent.Call("tools/call", {{"name", "probe.mapper_echo"}, {"arguments", {{"text", "hi"}}}, {"waitMs", 0}}));
     REQUIRE(queued["status"] == "queued");
 
     // The mapper loop dispatches agent calls the same way once its frame has advanced
     host->DispatchMainLoop();
 
-    nlohmann::json completed {GetAgentTestResult(agent.Call("operations/get", {{"operationId", queued["operationId"]}}))};
+    nlohmann::json completed {};
+    completed = GetAgentTestResult(agent.Call("operations/get", {{"operationId", queued["operationId"]}}));
     CHECK(completed["status"] == "completed");
     CHECK(completed["result"] == "mapper:hi");
 }

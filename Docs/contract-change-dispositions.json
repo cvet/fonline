@@ -22128,6 +22128,66 @@
       "release_note": "Proposed for the Engine changelog under Current (Added, text baking rules); the changelog owner records it.",
       "compatibility": "Additive field of a baker-side struct; no content, baked format or compatibility marker changes.",
       "owner": "localization"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1f82594343664598",
+      "baseline_contract_sha256": "0f5973a5d8b87c584def1ffa133531d2f56cd078215b2bb03218f53dd02824d7",
+      "current_contract_sha256": "69f695314dc55b62603bd45bdc981cb62cd1e12ab313c06ccf855e2a919b1515",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory grows from 2633 to 2640 symbols: the client settings View.DepartedMapRetainTime and View.MapArrivalFrameBudget and the client script methods Game.HasDepartedMap, Game.DepartedMap, Game.ReleaseDepartedMap, Map.IsDeparted and Critter.IsOnDepartedMap. The pinned inventory changes intentionally; no existing symbol changes its signature or meaning.",
+      "migration": "No script or content conversion is required: both settings default to 0, which destroys a left map at once and loads an arriving map in one frame as before. Regenerate script bindings and API artifacts, rebuild every role and rebake. A project that enables either setting reviews the handlers the Migration section of the changelog lists.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-15 Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Client-only presentation; the compatibility marker is unchanged. Generated metadata and rebaked resources must still come from one build.",
+      "owner": "Engine client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.be1d6a126a995c97",
+      "baseline_contract_sha256": "69f695314dc55b62603bd45bdc981cb62cd1e12ab313c06ccf855e2a919b1515",
+      "current_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "classification": "breaking",
+      "rationale": "The native-codegen API inventory goes from 2640 to 2641 symbols: the common settings Network.UdpResendMargin and Network.UdpMaxResendTimeout replace Network.UdpResendTimeout, because the reliable UDP channel now derives its resend wait from the measured round trip. The pinned inventory changes intentionally; no other symbol changes its signature or meaning.",
+      "migration": "Follow the Network.UdpResendTimeout migration records: replace the setting with Network.UdpResendMargin and Network.UdpMaxResendTimeout in every config, profile and command line, rebuild every role and rebake.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-16 Current entry, sections Changed and Migration.",
+      "compatibility": "The setting names enter the generated compatibility version, so server and clients must come from one build and older clients update through the unchanged updater; the UDP packet format, UDP_PACKET_VERSION and the manual compatibility marker are unchanged.",
+      "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.e00cc98b8c261ddd",
+      "baseline_contract_sha256": "69f695314dc55b62603bd45bdc981cb62cd1e12ab313c06ccf855e2a919b1515",
+      "current_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "classification": "breaking",
+      "rationale": "Network.UdpResendTimeout was a fixed resend wait. The reliable UDP channel now resends after the smoothed round trip plus a margin, so ADR-0002 replaces the setting with Network.UdpResendMargin and Network.UdpMaxResendTimeout instead of reinterpreting it.",
+      "migration": "Replace Network.UdpResendTimeout = <value> with Network.UdpResendMargin = <value> and add Network.UdpMaxResendTimeout = 5000; equal values of the two settings keep the old fixed timer. A main config without the new settings fails the bake with Uninitialized server setting; code reading the old setting no longer compiles.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-16 Current entry, sections Changed and Migration.",
+      "compatibility": "The setting names enter the generated compatibility version, so server and clients must come from one build and older clients update through the unchanged updater; the UDP packet format, UDP_PACKET_VERSION and the manual compatibility marker are unchanged.",
+      "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.28e865ef6d81f555",
+      "baseline_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "current_contract_sha256": "bee48d6189b378c842056e5a5e6454fb1de26724e67148a9f183e6e120bc721e",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from 2641 to 2642 symbols. The comparator classifies the inventory change as breaking. The only symbol change is the additive setting Common.ReportedErrorDialog, which decides whether a reported non-fatal error of an interactive application opens the system error dialog.",
+      "migration": "No script or data migration is required. A main config that lists the Common settings adds Common.ReportedErrorDialog, because the config baker rejects an uninitialized exported setting. Behavior does not change for any existing project: the default keeps the dialog, and a client that must not stop its frame on a recovered error sets it to False.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.230-dev, Added and Migration.",
+      "compatibility": "Existing API signatures, the runtime migration marker, ABI, persisted data and resource formats are preserved. Setting Common.ReportedErrorDialog to False suppresses the dialog for non-fatal reports in a running interactive application. The default preserves the application flag. Fatal reports, startup reports and direct ShowErrorMessage calls retain their existing policy. The generated API inventory is pinned to the updated revision.",
+      "owner": "frontend-startup"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.d9146f3d21e081b6",
+      "baseline_contract_sha256": "bee48d6189b378c842056e5a5e6454fb1de26724e67148a9f183e6e120bc721e",
+      "current_contract_sha256": "9e6b5c95b9f09c93c191c8b1a62cba00570dc22bb3f33ef7f6abbb0f2c459c89",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory changes from 2642 to 2647 symbols when the agent interface extension meets the current master: the client and server Game.AgentCancelOperation script methods, the Agent.MaxRunningOperations setting and the Mapper Game.GetEntityProperty and Game.IsMapperHiddenSpritesVisible script methods are added.",
+      "migration": "Regenerate the API model and script references, rebuild every role and rebake; a project main config that lists the Agent group adds Agent.MaxRunningOperations.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current, Added and Migration.",
+      "compatibility": "Strict API-model consumers adopt the regenerated inventory. Engine binaries, generated metadata and baked configs update together; no network compatibility marker or persisted data change.",
+      "owner": "runtime"
     }
   ]
 }

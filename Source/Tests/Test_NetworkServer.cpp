@@ -398,6 +398,57 @@ TEST_CASE("ServerConnectionBoundsServedUpdateRanges")
     CHECK(connection->GetDiagnostics().LastLoginProgressTime == old_gap_replay);
 }
 
+TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    // A response is sized to drain within a quarter of the ping interval, one second here
+    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    constexpr uint64_t probe_size {ServerConnection::UPDATE_PORTION_PROBE_SIZE};
+    constexpr uint64_t max_size {64 * probe_size};
+    constexpr uint64_t file_size {1024 * probe_size};
+    nanotime time {timespan {std::chrono::seconds {10}}};
+
+    // The client asks again once the previous response has arrived, so the pause is its delivery time
+    auto request {[&](uint64_t requested_size, int32_t delivery_ms) {
+        time = time + std::chrono::milliseconds {delivery_ms};
+        return connection->TakeUpdatePortionSize(requested_size, max_size, time);
+    }};
+
+    // Nothing is known about the link yet
+    CHECK(request(file_size, 0) == probe_size);
+
+    // The probe took a quarter of the share, so four times as much fits, and a fast link reaches the maximum
+    CHECK(request(file_size, 250) == 4 * probe_size);
+    CHECK(request(file_size, 10) == max_size);
+    CHECK(request(file_size, 1000) == max_size);
+
+    // The link slows down: a response that took four times the share is followed by a quarter of it
+    CHECK(request(file_size, 4000) == max_size / 4);
+
+    // A short tail that arrives in time says nothing about the link
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 50) == max_size / 4);
+
+    // A late tail does, and the size never drops below the probe
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 2000) == probe_size);
+    CHECK(request(file_size, 8000) == probe_size);
+
+    // A request smaller than the limit is served whole, and an empty response measures nothing
+    CHECK(request(10, 500) == 10);
+    CHECK(request(0, 100) == 0);
+    CHECK(request(file_size, 60000) == 2 * probe_size);
+
+    // A configured maximum below the probe bounds the probe too
+    auto small_connection {safe_alloc::make_unique<ServerConnection>(&settings, safe_alloc::make_shared<SendProbeConnection>(&settings), identity)};
+    CHECK(small_connection->TakeUpdatePortionSize(file_size, 1000, time) == 1000);
+}
+
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
 {
     auto settings {MakeServerNetworkSettings()};

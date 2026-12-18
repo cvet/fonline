@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"5c5ada1a8f8ea80cfc9f3592ab30a3fa8912c4b426093e6a12145462e1d242df"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"c95a36c02a62d3a98cd610836356afd5d668bdd4556ac25c47184806daf7f4f0"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -416,7 +416,7 @@ cover сущностей или доступу к карте сверх нужн
 
 `EntityManager::CallInit(Map, bool)` строит overlay один раз на карту — этот хук покрывает и только что созданную карту, и восстановленную из базы. Во время работы список меняется только через `RemoveStaticItem()`, который пересобирает overlay после добавления id.
 
-На клиенте есть ровно два пути, и map view не хранит для этого собственного состояния. `LoadStaticData()` сразу пропускает id из списка удалённых, поэтому предмет не создаётся, не попадает в поле, не рисуется и не индексируется — запись всё равно прочитывается насквозь, потому что запечённые записи переменной длины и у читателя нет индекса для перемотки. `ClientEngine::OnSetMapRemovedStaticItems` вызывает `MapView::ApplyStaticItemRemovals()`, который уничтожает ставшие лишними view обычным путём `DestroyItems()`. Третьего пути нет: ничто на клиенте не восстанавливает статический предмет на загруженной карте.
+На клиенте есть ровно два пути, и map view не хранит для этого собственного состояния. `ContinueStaticDataLoading()` сразу пропускает id из списка удалённых, поэтому предмет не создаётся, не попадает в поле, не рисуется и не индексируется — запись всё равно прочитывается насквозь, потому что запечённые записи переменной длины и у читателя нет индекса для перемотки. `ClientEngine::OnSetMapRemovedStaticItems` вызывает `MapView::ApplyStaticItemRemovals()`, который уничтожает ставшие лишними view обычным путём `DestroyItems()`. Третьего пути нет: ничто на клиенте не восстанавливает статический предмет на загруженной карте.
 
 ## Содержимое карт во время работы
 

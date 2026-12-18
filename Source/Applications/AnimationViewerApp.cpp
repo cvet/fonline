@@ -6,8 +6,8 @@
 
 #include "Common.h"
 
-#include "AnimationViewer.h"
 #include "AgentHost.h"
+#include "AnimationViewer.h"
 #include "Application.h"
 #include "Baker.h"
 #include "Client.h"

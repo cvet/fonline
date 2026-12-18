@@ -172,10 +172,10 @@ resources and events into it.
 
 `server.status` returns `sessionState`, `simulationPaused`, `stats` (sampled every second,
 `null` before the first sync point) and `recentScriptOverruns`. At every sync point the
-server takes the script overruns its backends recorded, logs each as the warning
-`Script overrun since the last sync point: <entry> (count: ..., max execution: ..., max lock wait: ...)`
-and, with a host, publishes a `server.script_overrun` event with `entry`, `count`,
-`maxExecutionMs`, `maxLockWaitMs` and `uptimeMs`. `recentScriptOverruns` keeps the latest
+server takes the script overruns its backends recorded and, with a host, publishes a
+`server.script_overrun` event with `entry`, `count`, `maxExecutionMs`, `maxLockWaitMs` and
+`uptimeMs`. The log reports the same overruns independently, with repeats summarized per window
+(see [Managed C#](../scripting/managed-csharp.md)). `recentScriptOverruns` keeps the latest
 16 of these objects, oldest first.
 
 When `Agent.Enabled` is set but the build lacks the role, the client and the mapper

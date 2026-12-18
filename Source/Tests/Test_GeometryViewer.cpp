@@ -2905,17 +2905,20 @@ TEST_CASE("GeometryViewerAgentSelectTakesAMapDirectionIndex")
     AgentTestClient client {host.GetPort()};
     GetAgentTestResult(client.Initialize());
 
-    nlohmann::json tools {GetAgentTestResult(client.Call("tools/list", nlohmann::json::object()))["tools"]};
+    nlohmann::json tools {};
+    tools = GetAgentTestResult(client.Call("tools/list", nlohmann::json::object()))["tools"];
     auto select_it {std::ranges::find_if(tools, [](const nlohmann::json& tool) { return tool["name"] == "viewer.select"; })};
     REQUIRE(select_it != tools.end());
     CHECK((*select_it)["inputSchema"]["properties"]["dir"]["maximum"] == GameSettings::MAP_DIR_COUNT - 1);
 
     // The index names the map direction, not a degree: the second direction is 90 degrees on hexagonal maps
-    nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "viewer.select"}, {"arguments", {{"proto", GEOMETRY_BENCH}, {"dir", 1}}}, {"waitMs", 0}}))};
+    nlohmann::json queued {};
+    queued = GetAgentTestResult(client.Call("tools/call", {{"name", "viewer.select"}, {"arguments", {{"proto", GEOMETRY_BENCH}, {"dir", 1}}}, {"waitMs", 0}}));
     REQUIRE(queued["status"] == "queued");
     host.DispatchMainLoop();
 
-    nlohmann::json completed {GetAgentTestResult(client.Call("operations/get", {{"operationId", queued["operationId"]}}))};
+    nlohmann::json completed {};
+    completed = GetAgentTestResult(client.Call("operations/get", {{"operationId", queued["operationId"]}}));
     REQUIRE(completed["status"] == "completed");
 
     mdir expected {hdir {1}};

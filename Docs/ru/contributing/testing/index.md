@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"f3caef9045ea35077aa52cde4d1bfc26ab99204b234f6cd2f8de2e4bea388c8b"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"48aea367d01fbb27c13053b654c7cc3cd5b3b686ab59388cd86b6d088191a3dc"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -289,7 +289,10 @@ diagnostic evidence, а cleanup ограничен artifacts с доказанн
 
 При любом generator `RunUnitTests` запускает test executable через
 `BuildTools/cmake/RunTestExecutable.cmake`. Скрипт запускает executable в
-каталоге исходников проекта, пишет его stdout и stderr в
+каталоге исходников проекта с `XDG_DATA_HOME`, указывающим на
+`<build-dir>/Testing/UserData`, поэтому одновременные прогоны одного
+пользователя на одном хосте не делят пользовательские хранилища настроек
+инструментов, пишет его stdout и stderr в
 `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log` и считает запуск
 успешным, только если процесс завершился с кодом 0, а output содержит сводку
 Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Output уходит

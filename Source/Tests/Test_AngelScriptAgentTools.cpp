@@ -121,9 +121,29 @@ static auto WaitForAgentOperation(AgentTestClient& client, uint64_t operation_id
     nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
 
     while (true) {
-        nlohmann::json operation {GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}))};
+        nlohmann::json operation {};
+        operation = GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}));
 
         if (operation["status"].get<string>() == status) {
+            return operation;
+        }
+
+        INFO(operation.dump());
+        REQUIRE(nanotime::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds {10});
+    }
+}
+
+// The operation turns running before the script reports its progress, so a reader waits for the report too
+static auto WaitForAgentProgress(AgentTestClient& client, uint64_t operation_id, float64_t progress) -> nlohmann::json
+{
+    nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
+
+    while (true) {
+        nlohmann::json operation {};
+        operation = WaitForAgentOperation(client, operation_id, "running");
+
+        if (operation["progress"].get<float64_t>() >= progress) {
             return operation;
         }
 
@@ -175,7 +195,8 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
 
     SECTION("ScriptToolsJoinTheCatalog")
     {
-        nlohmann::json tools {GetAgentTestResult(client.Call("tools/list", nlohmann::json::object()))};
+        nlohmann::json tools {};
+        tools = GetAgentTestResult(client.Call("tools/list", nlohmann::json::object()));
         vector<string> names {ListToolNames(tools)};
 
         for (string_view name : {"test.ping", "test.deferred", "test.refuse", "test.throw", "server.status"}) {
@@ -198,17 +219,20 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
 
     SECTION("HandlerCompletesPublishesAndPushes")
     {
-        nlohmann::json completed {GetAgentTestResult(client.Call("tools/call", {{"name", "test.ping"}, {"arguments", {{"text", "hello"}}}}))};
+        nlohmann::json completed {};
+        completed = GetAgentTestResult(client.Call("tools/call", {{"name", "test.ping"}, {"arguments", {{"text", "hello"}}}}));
         CHECK(completed["status"] == "completed");
         CHECK(completed["result"]["calls"] == 1);
         CHECK(completed["result"]["arguments"]["text"] == "hello");
 
         CHECK(GetAgentTestErrorCode(client.Call("tools/call", {{"name", "test.ping"}, {"arguments", nlohmann::json::object()}})) == -32602);
 
-        nlohmann::json state {GetAgentTestResult(client.Call("resources/read", {{"uri", "test://server/state"}}))};
+        nlohmann::json state {};
+        state = GetAgentTestResult(client.Call("resources/read", {{"uri", "test://server/state"}}));
         CHECK(state["json"]["pings"] == 1);
 
-        nlohmann::json events {GetAgentTestResult(client.Call("events/read", {{"topics", {"test"}}}))};
+        nlohmann::json events {};
+        events = GetAgentTestResult(client.Call("events/read", {{"topics", {"test"}}}));
         REQUIRE(events["events"].size() == 1);
         CHECK(events["events"][0]["topic"] == "test.ping");
         CHECK(events["events"][0]["data"]["text"] == "hello");
@@ -216,10 +240,12 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
 
     SECTION("DeferredOperationReportsProgressAndSeesCancellation")
     {
-        nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "test.deferred"}, {"arguments", nlohmann::json::object()}, {"waitMs", 0}}))};
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(client.Call("tools/call", {{"name", "test.deferred"}, {"arguments", nlohmann::json::object()}, {"waitMs", 0}}));
         uint64_t operation_id {queued["operationId"].get<uint64_t>()};
 
-        nlohmann::json running {WaitForAgentOperation(client, operation_id, "running")};
+        nlohmann::json running {};
+        running = WaitForAgentProgress(client, operation_id, 0.5);
         CHECK(running["progress"] == 0.5);
         CHECK(running["message"] == "half");
 
@@ -233,20 +259,23 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
 
         call_script_void("AgentToolsTest::UnitTestFinishDeferred");
 
-        nlohmann::json finished {WaitForAgentOperation(client, operation_id, "completed")};
+        nlohmann::json finished {};
+        finished = WaitForAgentOperation(client, operation_id, "completed");
         CHECK(finished["result"] == "finished");
     }
 
     SECTION("DeferredOperationEndsAsCancelledOnRequest")
     {
-        nlohmann::json queued {GetAgentTestResult(client.Call("tools/call", {{"name", "test.deferred"}, {"arguments", nlohmann::json::object()}, {"waitMs", 0}}))};
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(client.Call("tools/call", {{"name", "test.deferred"}, {"arguments", nlohmann::json::object()}, {"waitMs", 0}}));
         uint64_t operation_id {queued["operationId"].get<uint64_t>()};
         WaitForAgentOperation(client, operation_id, "running");
 
         CHECK(GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}))["cancelRequested"] == true);
         call_script_void("AgentToolsTest::UnitTestCancelDeferred");
 
-        nlohmann::json cancelled {WaitForAgentOperation(client, operation_id, "cancelled")};
+        nlohmann::json cancelled {};
+        cancelled = WaitForAgentOperation(client, operation_id, "cancelled");
         CHECK(cancelled["error"] == "Stopped by script");
     }
 
@@ -258,7 +287,8 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
         nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
 
         while (overrun.is_null()) {
-            nlohmann::json events {GetAgentTestResult(client.Call("events/read", {{"topics", {"server.script_overrun"}}}))};
+            nlohmann::json events {};
+            events = GetAgentTestResult(client.Call("events/read", {{"topics", {"server.script_overrun"}}}));
 
             if (!events["events"].empty()) {
                 overrun = events["events"][0]["data"];
@@ -274,7 +304,8 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
         CHECK(overrun["maxExecutionMs"] == 250);
         CHECK(overrun["maxLockWaitMs"] == 3);
 
-        nlohmann::json status {GetAgentTestResult(client.Call("tools/call", {{"name", "server.status"}, {"arguments", nlohmann::json::object()}}))["result"]};
+        nlohmann::json status {};
+        status = GetAgentTestResult(client.Call("tools/call", {{"name", "server.status"}, {"arguments", nlohmann::json::object()}}))["result"];
         REQUIRE(status["recentScriptOverruns"].size() == 1);
         CHECK(status["recentScriptOverruns"][0]["entry"] == "AgentToolsTest::Slow");
     }
@@ -282,19 +313,22 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
     SECTION("OperateCallInfoAndFailures")
     {
         nlohmann::json actor {{"kind", "unit-test"}, {"id", "as-1"}};
-        nlohmann::json refused {GetAgentTestResult(client.Call("tools/call", {{"name", "test.refuse"}, {"arguments", nlohmann::json::object()}, {"actor", actor}, {"reason", "Script refusal check"}, {"dryRun", true}}))};
+        nlohmann::json refused {};
+        refused = GetAgentTestResult(client.Call("tools/call", {{"name", "test.refuse"}, {"arguments", nlohmann::json::object()}, {"actor", actor}, {"reason", "Script refusal check"}, {"dryRun", true}}));
         CHECK(refused["status"] == "failed");
         CHECK(refused["error"] == "Refused by script");
 
         string call_info_text {};
         call_script("AgentToolsTest::UnitTestGetLastCallInfo", call_info_text);
-        nlohmann::json call_info {nlohmann::json::parse(call_info_text)};
+        nlohmann::json call_info {};
+        call_info = nlohmann::json::parse(call_info_text);
         CHECK(call_info["tool"] == "test.refuse");
         CHECK(call_info["reason"] == "Script refusal check");
         CHECK(call_info["dryRun"] == true);
         CHECK(call_info["actor"] == actor);
 
-        nlohmann::json thrown {GetAgentTestResult(client.Call("tools/call", {{"name", "test.throw"}, {"arguments", nlohmann::json::object()}}))};
+        nlohmann::json thrown {};
+        thrown = GetAgentTestResult(client.Call("tools/call", {{"name", "test.throw"}, {"arguments", nlohmann::json::object()}}));
         CHECK(thrown["status"] == "failed");
         CHECK(thrown["error"] == "Script tool handler failed");
     }
@@ -305,12 +339,14 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
 
         string status_text {};
         call_script("AgentToolsTest::UnitTestGetStatus", status_text);
-        nlohmann::json status {nlohmann::json::parse(status_text)};
+        nlohmann::json status {};
+        status = nlohmann::json::parse(status_text);
         CHECK(status["ready"] == false);
         CHECK(status["readyDetail"] == "Script maintenance");
         CHECK(status["port"] == host->GetPort());
 
-        nlohmann::json app_status {GetAgentTestResult(client.Call("tools/call", {{"name", "app.status"}, {"arguments", nlohmann::json::object()}}))};
+        nlohmann::json app_status {};
+        app_status = GetAgentTestResult(client.Call("tools/call", {{"name", "app.status"}, {"arguments", nlohmann::json::object()}}));
         CHECK(app_status["result"]["ready"] == false);
     }
 }
@@ -406,31 +442,37 @@ TEST_CASE("AngelScriptAgentToolsOnClient")
     AgentTestClient agent {host->GetPort()};
     GetAgentTestResult(agent.Initialize());
 
-    nlohmann::json tools {GetAgentTestResult(agent.Call("tools/list", nlohmann::json::object()))};
+    nlohmann::json tools {};
+    tools = GetAgentTestResult(agent.Call("tools/list", nlohmann::json::object()));
     vector<string> names {ListToolNames(tools)};
     CHECK(std::ranges::find(names, "test.client_ping") != names.end());
 
     // Client tools run on the client loop, which this test drives itself
-    nlohmann::json queued {GetAgentTestResult(agent.Call("tools/call", {{"name", "test.client_ping"}, {"arguments", {{"text", "hi"}}}, {"waitMs", 0}}))};
+    nlohmann::json queued {};
+    queued = GetAgentTestResult(agent.Call("tools/call", {{"name", "test.client_ping"}, {"arguments", {{"text", "hi"}}}, {"waitMs", 0}}));
     CHECK(queued["status"] == "queued");
     uint64_t operation_id {queued["operationId"].get<uint64_t>()};
 
     client->MainLoop();
 
-    nlohmann::json completed {GetAgentTestResult(agent.Call("operations/get", {{"operationId", operation_id}}))};
+    nlohmann::json completed {};
+    completed = GetAgentTestResult(agent.Call("operations/get", {{"operationId", operation_id}}));
     CHECK(completed["status"] == "completed");
     CHECK(completed["result"]["calls"] == 1);
 
-    nlohmann::json state {GetAgentTestResult(agent.Call("resources/read", {{"uri", "test://client/state"}}))};
+    nlohmann::json state {};
+    state = GetAgentTestResult(agent.Call("resources/read", {{"uri", "test://client/state"}}));
     CHECK(state["json"]["calls"] == 1);
 
-    nlohmann::json events {GetAgentTestResult(agent.Call("events/read", {{"topics", {"test"}}}))};
+    nlohmann::json events {};
+    events = GetAgentTestResult(agent.Call("events/read", {{"topics", {"test"}}}));
     REQUIRE(events["events"].size() == 1);
     CHECK(events["events"][0]["data"]["text"] == "hi");
 
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("AgentToolsClientTest::UnitTestSetReady")));
 
-    nlohmann::json app_status {GetAgentTestResult(agent.Call("tools/call", {{"name", "app.status"}, {"arguments", nlohmann::json::object()}}))};
+    nlohmann::json app_status {};
+    app_status = GetAgentTestResult(agent.Call("tools/call", {{"name", "app.status"}, {"arguments", nlohmann::json::object()}}));
     CHECK(app_status["result"]["ready"] == true);
     CHECK(app_status["result"]["readyDetail"] == "Client script ready");
 }

@@ -270,7 +270,7 @@ The server runtime bounds admission and lifetime before login:
 
 The defaults are 15000 milliseconds for the absolute handshake, 300000 milliseconds between login progress, 60000 milliseconds for inbound silence, 100 pre-login sessions, 900 logged-in players, 1000 total connections, and 20 new connections per source each second. The separate pre-login ceiling preserves the remaining total capacity for established players. Zero retains the explicit unlimited configuration for each setting.
 
-A logged-in connection is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy.
+A connection that completed its handshake, including a pre-login updater connection, is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy. A ping waits behind whatever the connection queued before it, so the server sizes updater responses to the link, see [resumable file transfer](../runtime/client-updater.md#resumable-file-transfer).
 
 The server pairs `RegisterPingRequest` with `RegisterPingAnswer` and smooths the measured round trip in `GetRoundTrip()`. Unpaired answers are ignored. Because the client answers from its frame loop, this is an upper bound including client scheduling, not pure wire latency. It is zero before the first answer and is never chosen by the client.
 
@@ -483,9 +483,12 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - `MaxPayload`
 - `MaxPendingBytes`
 - `MaxReorderAhead`
-- `ResendTimeout` (`timespan`)
+- `ResendMargin` (`timespan`)
+- `MaxResendTimeout` (`timespan`)
 - `ConnectRetry` (`timespan`)
 - `Redundancy`
+
+The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further resend of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
 
 `UdpPacketInfo` carries parsed packet data:
 
@@ -502,7 +505,7 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - session state: `GetSessionId()`, `HasSession()`, `SetSessionId()`, `Reset()`;
 - output readiness: `NeedSend()`, `CanAcceptPayload()`;
 - packet creation/resend: `PrepareOutput()`;
-- incoming sequence handling: `HandleIncomingPayload()`;
+- incoming sequence handling and round-trip samples: `HandleIncomingPayload()`, which takes the arrival time;
 - ordered delivery: `HasReadyData()`, `ExtractReadyData()`;
 - disconnect: `MakeDisconnectPacket()`.
 
@@ -513,7 +516,7 @@ Standalone helpers:
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 

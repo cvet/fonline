@@ -940,17 +940,17 @@ auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
     return std::chrono::nanoseconds {Settings->Server.FrameTimePeriodNs};
 }
 
-// The script backends log every overrun as it happens; the server summarizes the drained records as warnings, since nothing
-// else drains them on the server and an agent watching the event stream would otherwise never see them
+// The engine already logs overruns with repeat summaries; the server drains the records so that an agent watching the
+// event stream sees them, since nothing else drains them on the server
 void ServerEngine::ReportScriptOverruns()
 {
-    for (const ScriptOverrunRecord& overrun : TakeScriptOverruns()) {
-        logging::write(logging::type::warning, "Script overrun since the last sync point: {} (count: {}, max execution: {}, max lock wait: {})", overrun.Entry, overrun.Count, overrun.MaxExecution, overrun.MaxLockWait);
+    vector<ScriptOverrunRecord> overruns {TakeScriptOverruns()};
 
 #if FO_HAVE_AGENT_SERVER
+    for (const ScriptOverrunRecord& overrun : overruns) {
         PublishAgentScriptOverrun(overrun);
-#endif
     }
+#endif
 }
 
 void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
@@ -2822,7 +2822,9 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
     if (connection->IsHardDisconnected()) {
         ProcessPendingUnresolvedHash(connection);
 
-        logging::write("Disconnected player {}", player->GetName());
+        // The reason reaches analytics only while it is enabled, so the player's own line carries it with the
+        // ids and the address that join it to the connection's `Closed connection` line
+        logging::write("Disconnected player {} {} (reason {}, host {}:{})", player->GetName(), player->GetId(), GetDisconnectReasonName(connection->GetDisconnectReason()), connection->GetHost(), connection->GetPort());
 
         ValidateEntityAccess(player);
 
@@ -3019,10 +3021,14 @@ void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
 }
 
 // A handler faults on whatever payload a peer chooses to send, and a reported exception ends a headless server for
-// every other player, so the fault is logged only
+// every other player, so the fault is logged only, with the stack its engine exception carries
 void ServerEngine::ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept
 {
-    logging::write(logging::type::error, "Remote call '{}' handler failed for caller '{}': {}", name, caller ? caller->GetName() : string_view {}, ex.what());
+    safe_call([&] {
+        auto engine_exception {make_nptr(&ex).dyn_cast<const BaseEngineException>()};
+        stack_trace::catched_data fault_trace {engine_exception ? optional {engine_exception->stack_trace()} : std::nullopt, stack_trace::get()};
+        logging::write_message(logging::type::error, strex(strex::safe_format, "Remote call '{}' handler failed for caller '{}': {}", name, caller ? caller->GetName() : string_view {}, ex.what()), &fault_trace);
+    });
 }
 
 auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Properties> props) -> ptr<Critter>
@@ -3548,7 +3554,7 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
     connection->RegisterLoginProgress(nanotime::now());
 
     if (compatibility_outdated) {
-        logging::write("Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
+        logging::write(logging::type::warning, "Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
     }
     else if (metadata_outdated) {
         logging::write(logging::type::warning, "Connected client {} runs metadata version {} while the server runs {} - its synced resources do not match this server", connection->GetHost(), metadata_version, GetMetadataVersion());

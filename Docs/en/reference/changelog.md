@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-15
+## Current - 2026-12-18
 
 ### Added
 
@@ -23,7 +23,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `BakingContext::ReportDiagnostic(file, line, severity, code, text)` gives native and project bakers structured diagnostics: a `diagnostic` agent event, report counts and `Diagnostics.Errors`/`Diagnostics.Warnings` in the baking report.
 - `BakingContext::ReportStep(step)` names a long step of a baker for the batch application that runs it, through the new `Step` callback of `BakingContextOptions`; a context without one ignores the step. `BatchAppAgent::ReportProgress` publishes `baker.progress` for a batch application without a `MasterBaker`.
 - Text baking rules: `RawTextSource.Context` gives a raw text binder the context of the baker reading the file, so the binder reports a content finding at the entry with `BakingContext::ReportDiagnostic`.
-- The server drains script overruns at every sync point, logs them as warnings, publishes `server.script_overrun` and keeps the latest 16 in `server.status` as `recentScriptOverruns`.
+- The server drains script overruns at every sync point, publishes `server.script_overrun` and keeps the latest 16 in `server.status` as `recentScriptOverruns`; the log keeps reporting them through the aggregated overrun lines.
 - Agent MCP gateway: concurrent request handling with `notifications/cancelled` and `notifications/progress`; `timeoutMs` on generated application tools and `fo_call`; `read_resource` waits for a newer version when the host advertises `resourceWait`.
 - Agent MCP gateway project modules: `ToolContext` time limits, cancellation and progress (`deadline`, `raise_if_cancelled`, `report_progress`), `start_operation`/`await_operation`, owned project commands with captured output (`run_command`), named per-endpoint event cursors (`next_events`), `wait_resource`, per-tool `timeout_ms`, call observers for session journals with tool annotations, `set_app_tool_namer` for rule-based application tool names and `registry.project_root`; `agent_mcp.runner` progress callbacks and cancel on timeout; `AgentClient.capabilities`.
 - Mapper agent host: `mapper.export {path}` (scope `develop`) writes the shown map's text, normalized as a save writes it, to a relative path with a map file extension under `Common.UserWritablePath`, without changing the map's file, name or unsaved state. Mapper scripts read a property's text form with `Game.GetEntityProperty(entity, propName)`, the counterpart of `Game.SetEntityProperty`, and the hidden-sprite view with `Game.IsMapperHiddenSpritesVisible()`.
@@ -39,8 +39,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
-- `AgentHost::RegisterTool` registers a tool without an input schema on every compiler. The default schema is an empty object that receives its `type` key; the previous brace initialisation produced an array on libstdc++ and rejected `app.info`.
-- The retired Russian route page `Examples/AiControlSample/README.ru.md` is removed, because its rendered language could not match the route locale and failed the rendered documentation check.
 - Agent diagnostics parsing strips every leading log tag, so file paths no longer keep the time prefix when log tags are enabled.
 - GeometryViewer `viewer.select` reads `dir` as a map direction index, bounded in its schema by the map's direction count, and selects the prototype at that direction. It used to pass the index on as degrees, so every index selected the angle nearest to 0 degrees.
 - The animation, particle and geometry viewers mark their preview target with the renderer's orientation (`RenderTexture::FlippedHeight`) and present it by that flag. `frontend.capture` of a viewer on a bottom-up renderer such as OpenGL used to return the preview upside down.
@@ -55,6 +53,161 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Main configs that list the `Agent` group explicitly add `Agent.MaxRunningOperations`; the shipped examples list it with the default `32`.
 - A gateway project module that waited on host progress or cancellation through its own polling can use the `ToolContext` time limit, cancellation and progress API instead; existing module code keeps working.
+
+## 2026.1.231-dev - 2026-12-18
+
+### Added
+
+- `Common.ReportedErrorDialog` (`bool`, default `true`) lets a running interactive application suppress the system dialog for non-fatal reports while preserving logging and exception callbacks. With the default, the dialog still requires `AppInitFlags::ShowMessageOnException`. Fatal and startup reports keep the existing policy (flag enabled or unpackaged application). Unattended processes and direct calls to `Application::ShowErrorMessage` are unaffected.
+
+### Migration
+
+- Projects require no data or API migration. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.ReportedErrorDialog` after `Common.FatalOnReportedError`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.ReportedErrorDialog`. The default keeps the dialog for every application; a client that must not stop on a recovered error sets `Common.ReportedErrorDialog = False` in its shipped profile. The setting name enters the generated compatibility version, so a client built before this change is refused as outdated and takes the new build through the updater; the manual compatibility marker in `Common.h` does not change.
+
+## 2026.1.230-dev - 2026-12-17
+
+### Changed
+
+- Script overrun log lines are aggregated per entry. The first overrun of an entry is still written at once as `Script execution overrun` / `Script lock wait overrun`; its repeats are counted and written as one `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)` line when their window closes. A window starts at one minute and doubles after each summary of an entry that keeps overrunning, up to fifteen minutes, and a window without repeats returns the entry to immediate reporting. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` owns the log line for both script backends and `BaseEngine::FlushScriptOverrunLog()` advances the windows from `FrameAdvance`. The `OnScriptOverrun` buffer and event are unchanged.
+- A server remote-call handler that throws is logged with the handler's stack trace after the `Remote call '<name>' handler failed for caller '<caller>': <exception>` error line.
+- A periodic time event whose callback throws is logged as the warning `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; the event is still removed.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` carries the player id, the disconnect reason and the connection address.
+- Client map loading names the map: `Start load map <pid> <ident>` and `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` is written at warning level; `Critical database failure` and `Database is not in valid state ...` at error level.
+
+### Migration
+
+- A tool that counts overrun occurrences by log lines now sees the first occurrence and one summary line per window; add the `repeats:` value of `Script overrun repeats` lines to keep occurrence counts. A parser that expects the player name to end the `Disconnected player` line must ignore the appended parenthesised fields.
+
+## 2026.1.229-dev - 2026-12-17
+
+### Fixed
+
+- The Xcode build produces the LibreSSL archives. `libcrypto.a`, `libssl.a` and `libtls.a` are assembled only from object-library inputs, and the Xcode generator archives a static library only when its target compiles a source of its own, so a macOS server application (`LF_ServerDaemon`) failed to link with missing `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. With the Xcode generator `BuildTools/cmake/stages/ThirdParty.cmake` now gives each of the three targets a one-line anchor source in the build directory. Other generators are unchanged.
+
+### Migration
+
+- No project migration is required. Only the Xcode project generated for macOS and iOS server-library builds changes; nothing is written outside the build directory.
+
+## 2026.1.228-dev - 2026-12-17
+
+### Fixed
+
+- The unit-test runner gives each run its own per-user data root. `BuildTools/cmake/RunTestExecutable.cmake` points `XDG_DATA_HOME` at `<build-dir>/Testing/UserData` for the test executable, so the `<name>.Tests` settings stores (for example `GeometryViewer.Tests`) are no longer shared between concurrent test runs of one user on one host. Before, two sanitizer jobs on a self-hosted machine both rewrote `~/.local/share/<product>/GeometryViewer.Tests`, and `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` failed in either of them when its saved view was overwritten between save and restore. Windows keeps its registry store, which this change does not isolate.
+
+### Migration
+
+- No project migration is required. The change affects only how `RunUnitTests` starts the test executable; nothing is written outside the build directory, and data left in the old per-user test store stays unused.
+
+## 2026.1.227-dev - 2026-12-17
+
+### Fixed
+
+- The documentation tests expect the current inventory sizes: 2641 explicit contract symbols in the Engine model (`BuildTools/tests/test_docs_api.py`), 5557 generated descriptions in total and 2644 in the `api` domain (`BuildTools/tests/test_docs_description_translations.py`). The adaptive UDP resend replaced one setting with two and added their descriptions, so the documentation validation failed on the old counts. Tests only; no engine behavior changes.
+
+### Migration
+
+- No project migration is required. Only the documentation tests changed.
+
+## 2026.1.226-dev - 2026-12-16
+
+### Changed
+
+- The reliable UDP channel waits for a resend as long as the measured link needs instead of a fixed 150 ms. `UdpOrderedChannel` takes a round-trip sample from each acknowledgement that retires a packet sent once, skips resent packets (Karn's rule) and smooths the samples as in RFC 6298. A packet is resent after the smoothed round trip plus four variations, but at least `Network.UdpResendMargin` beyond the smoothed round trip and no later than `Network.UdpMaxResendTimeout`; every further resend of the same packet doubles its wait up to that cap, and the first wait before any sample is one second within the same bounds. Before, a link whose queue held the 64 KiB send window longer than 150 ms got every queued packet resent each 150 ms, and the copies kept the queue full. In the unit model of a 10 KB/s link with a 32-packet window, a 20 KB transfer took 33 times as many packets and 40.8 s instead of 2.0 s. `Network.UdpResendTimeout` is removed. Native: `UdpTransportOptions::ResendMargin` and `UdpTransportOptions::MaxResendTimeout` replace `ResendTimeout`, `UdpOrderedChannel::HandleIncomingPayload()` takes the arrival time, and `ValidateUdpTransportOptions()` rejects a margin that is not positive or exceeds the cap with `NetworkUdpException`; the UDP server checks the bounds before it listens.
+
+### Migration
+
+- **Introducing version and scope.** The adaptive UDP resend lands in the version that replaces this entry's `Current` heading, on top of `2026.1.225-dev`. It affects the common `UdpOrderedChannel`, `UdpTransportOptions` and `ValidateUdpTransportOptions()` (`Source/Common/NetworkUdp.h`), the UDP server (`Source/Server/NetworkServer-UdpSockets.cpp`) and the UDP client (`Source/Client/NetworkClient-UdpSockets.cpp`) on every platform that uses UDP, and the common settings `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout`, which replace `Network.UdpResendTimeout`. TCP, WebSockets and the interthread transport, the UDP handshake, the packet format and `UDP_PACKET_VERSION` 2, and the other UDP settings are unchanged.
+- **`Network.UdpResendTimeout`.** Old meaning: an `int32` number of milliseconds, default `150` (values below `1` counted as `1`), that every unacknowledged packet waited before each resend. New meaning: `Network.UdpResendMargin` (`int32`, milliseconds, default `150`) is the least wait beyond the smoothed round trip, and `Network.UdpMaxResendTimeout` (`int32`, milliseconds, default `5000`) caps every wait, including the doubled waits of a packet resent again and the one-second wait before the first sample. The unit, reliable ordering, the send window, `Network.UdpRedundancy` and the acknowledgement format keep their meaning. Equal values of the two settings pin every wait to that value, which is the old fixed timer.
+- **Detection.** A main config that initializes every exported setting, as the shipped examples do, fails the config bake with `Uninitialized server setting Network.UdpResendMargin`, the same line for `Network.UdpMaxResendTimeout` and the matching `Uninitialized client setting` lines. A leftover `Network.UdpResendTimeout` only appears in the bake log as `Unknown setting`, and native or script code that reads `Settings.Network.UdpResendTimeout` no longer compiles. A margin that is not positive or exceeds the cap stops the server start with `NetworkUdpException` (`UDP resend margin must be positive and not exceed the maximum resend timeout`); a client reports the same exception and connects over TCP instead. Search the main config, profiles, sub-configs, launcher command lines and scripts for `UdpResendTimeout` to prove that nothing else uses it.
+- **Steps.** In every config, profile, sub-config and command line that sets `Network.UdpResendTimeout = <value>`, write `Network.UdpResendMargin = <value>` and add `Network.UdpMaxResendTimeout = 5000`; a main config that kept the default writes `Network.UdpResendMargin = 150` and `Network.UdpMaxResendTimeout = 5000`, like the four example configs. To keep the old fixed timer, set both to the old value. Native code that builds `UdpTransportOptions` sets `ResendMargin` and `MaxResendTimeout` instead of `ResendTimeout` and passes the arrival time to `UdpOrderedChannel::HandleIncomingPayload()`. Rebuild the server and every client, then rebake the configs and resources so server and clients share the new compatibility version.
+- **Data, network and rollback.** No persisted data, `MigrationRule`, Managed ABI identity, updater protocol or resource format changes. The setting names enter the generated compatibility version, so a client built before this change is refused as outdated and takes the new build through the updater; the manual compatibility marker in `Common.h` is unchanged, because the UDP wire format did not change. Rolling back the Engine needs `Network.UdpResendTimeout` back in the configs in place of the two new settings.
+- **Acceptance.** `NetworkUdp::AdaptiveResend` checks the timeout after the first sample, the margin over a steady and a fast round trip, Karn's rule, the per-packet doubling up to the cap, the rejection of invalid bounds, and a bottleneck transfer that sends each packet once while equal bounds resend the queue. `NetworkUdp::OrderedChannel` covers the one-second wait before the first sample, and the UDP client and server integration tests run over the new settings.
+
+## 2026.1.225-dev - 2026-12-16
+
+### Fixed
+
+- The server sizes each updater response from how fast the previous one reached the client, so that a response drains within a quarter of `ServerNetwork.ClientPingTime`. Before, every response took the whole `Network.UpdateFileMaxPortionSize`; on a link that delivered less than one such response per ping interval, the server's ping waited behind it and the server dropped the downloading client with `PingTimeout`. The first response of a connection probes the link with 16 KiB (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), and the size limit stays between that size and `Network.UpdateFileMaxPortionSize`. Native: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Migration
+
+- No project migration is required. Wire messages and settings are unchanged, and a client already asks for the rest of a range after a shorter response, so installed clients download through an updated server without a client update. `Network.UpdateFileMaxPortionSize` stays the upper bound of a response; on a fast link responses reach it after a few requests.
+
+## 2026.1.224-dev - 2026-12-16
+
+### Fixed
+
+- During a budgeted map arrival the client now answers pings and processes ping replies even behind deferred gameplay messages. A load spanning several ping intervals no longer loses the connection while the client continues to pump the network.
+
+### Migration
+
+- No project migration is required. Wire frames, timeout settings and the order of game messages are unchanged.
+
+## 2026.1.223-dev - 2026-12-16
+
+### Fixed
+
+- A `Client.Language` saved in the local config (`LocalSettings.focfg`) is applied only when `Baking.BakeLanguages` declares it. Before, the client took any saved code without a check, so a code the build no longer carries (for example one renamed in the project) started the client with no texts at all. The client now logs `Saved language '<code>' is not baked, using '<code>'` and falls back to the first `Baking.BakeLanguages` language. A `--Client.Language` command-line value still overrides the local config and is not checked.
+
+### Migration
+
+- No project migration is required: a saved language the build bakes is applied as before. A project that renames or retires a language code still rewrites the saved code in its own startup hook to keep the player's choice; without it the player gets the first `Baking.BakeLanguages` language.
+
+## 2026.1.222-dev - 2026-12-16
+
+### Added
+
+- Client setting `View.DepartedMapRetainTime` (milliseconds, default `0`). When positive, a map change keeps the map being left as the departed map instead of destroying it: its entities go on moving along their received paths and playing animations, its camera stays where the player last saw it, `OnScreenScroll` is not raised for it, and the chosen critter on it starts the ordinary fade-out. The engine destroys it once the retain time has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown.
+- Client `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`. A handler tells the departed map and its critters from the current ones even when both share an entity ID, and a script draws the departed map with `Map.DrawMap()` for a live transition and may end the retention early; the map is destroyed before its next processing, outside any script call. Native: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` and `MapView::IsDeparted()`.
+- Client setting `View.MapArrivalFrameBudget` (milliseconds per frame, default `0`). When positive, the client creates an arriving map's static items and dispatches the messages up to its `PlaceToGameComplete` under that per-frame deadline, or for as long as the rest of a slower frame took, so a long map load spreads over several frames while the departed map and the interface keep animating. Messages after the map change wait until the map holds all its static items, and `OnMapLoad` fires once it does. Native: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` and `ClientConnection::SetInboundDeadline()`.
+- Documentation: the client runtime guide describes the [departed map](../explanation/runtime/client.md#departed-map) and the [map arrival budget](../explanation/runtime/client.md#map-arrival-budget).
+
+### Changed
+
+- `ClientEngine::CleanupSpriteCache()` trims `CritterFramesCache` only while neither a current nor a departed map is alive, because map critter views borrow their frames from it.
+- `MapView::LoadStaticData()` is replaced by `StartStaticDataLoading()` and `ContinueStaticDataLoading()`. `Net_OnLoadMap` now reads the custom entities of the location and the map before the static items are created, and `OnMapLoad` fires after the static items in every case.
+
+### Fixed
+
+- A walk that ends on the departed map no longer reports its arrival to the server. When the chosen critter was moving as it left a map for the global map, the end of that walk on the retained map raised `No current map` in `ClientEngine::Net_SendMoveFinished`; after a move to another map it named the departed critter on the new map.
+
+### Migration
+
+- No content, script or saved data change is required: with the default `View.DepartedMapRetainTime = 0` a map change destroys the map at once as before. A project that enables retention reviews its handlers of map render events, critter animation events and map entity callbacks, which now also run for the departed map and its critters while `Game.CurMap` is the new map; the departed copy of the chosen critter has the same entity ID as the new chosen critter.
+- Native code that called `MapView::LoadStaticData()` calls `StartStaticDataLoading()` and then `ContinueStaticDataLoading(std::nullopt)`. A project that enables `View.MapArrivalFrameBudget` reviews its per-frame handlers for `Game.CurMap` without a chosen critter and with part of its static items between `OnPreLoadMap` and `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
+
+### Fixed
+
+- The server agent progress test waits until the script has reported its progress, because an operation turns running slightly before the report and the check failed on a slow runner. The batch agent test declares an empty resource pack, because a build with AngelScript debug output reads the pack list before the first stage.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Fixed
+
+- The agent interface sources of `2026.1.218-dev` follow the repository formatting, so the formatting check passes.
+- JSON values built from another JSON value are declared with empty braces and assigned. A braced initialiser made a one-element array on Clang 20 and later, so `app.info` and the agent tool tests failed there. The managed build-tool probes stub `AgentTools`, and the viewer settings test guard also clears `ListWidth`.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.219-dev - 2026-12-15
+
+### Fixed
+
+- `AgentHost::RegisterTool` registers a tool without an input schema on every compiler. The default schema is an empty object that receives its `type` key; the previous brace initialisation produced an array on libstdc++ and rejected `app.info`.
+- The retired Russian route page `Examples/AiControlSample/README.ru.md` is removed, because its rendered language could not match the route locale and failed the rendered documentation check.
+
+### Migration
+
+- No project, content or saved data change is required.
 
 ## 2026.1.218-dev - 2026-12-13
 

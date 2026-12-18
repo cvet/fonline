@@ -41,6 +41,8 @@ class ServerConnection final
 public:
     // Pings and time syncs share the pre-login queue with updater responses, so the ceiling leaves them room
     static constexpr size_t UPDATE_OUTPUT_CONTROL_RESERVE {1024};
+    // The first updater response of a connection probes the link; the size limit never drops below it
+    static constexpr uint64_t UPDATE_PORTION_PROBE_SIZE {16 * 1024};
 
     class RuntimeState;
 
@@ -165,6 +167,8 @@ public:
     // A client message stamped with the client's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
     void RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time);
+    // A ping queued behind an updater response must still be answered in time, so the response is sized to the link
+    auto TakeUpdatePortionSize(uint64_t requested_size, uint64_t max_portion_size, nanotime time) -> uint64_t;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
     auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
@@ -203,6 +207,10 @@ private:
         // Disjoint served byte ranges per update file, keyed by begin offset with the end as value
         map<uint32_t, map<uint64_t, uint64_t>> ServedRanges {};
         int32_t ServedRangeCount {};
+        uint64_t PortionSizeLimit {};
+        // The latest response; the client asks for more only after it has arrived
+        uint64_t SentPortionSize {};
+        nanotime SentPortionTime {};
     };
 
     void StartAsyncSend();

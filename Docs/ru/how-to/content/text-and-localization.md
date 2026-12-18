@@ -5,7 +5,7 @@ locale: ru
 document_id: text-and-localization-guide
 permalink: /Docs/ru/how-to/content/text-and-localization.html
 ---
-<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"215f2874ced32f3c9c5cc63e19ae1dec5596f42950edbed81e6972c6dae4d81e"} -->
+<!-- docs-translation: {"document_id":"text-and-localization-guide","locale":"ru","source_path":"Docs/en/how-to/content/text-and-localization.md","source_sha256":"885a627b4eebeea77afb6360c0813293000c218bc3078e6956143fa167d45a8e"} -->
 # Текст и локализация
 
 Engine определяет формат исходных `.fotxt`, поля `$Text` прототипов, правила
@@ -466,6 +466,12 @@ Location Camp Entrance Name = "Camp gate"
 проверяет идентификатор и не вызывает callback игры для обновления GUI.
 Подключаемый проект владеет списком разрешённых языков, политикой сохранения и
 последовательностью обновления или перестроения интерфейса.
+
+`Client.Language` из локального конфига игрока (`LocalSettings.focfg`) применяется,
+только если `Baking.BakeLanguages` объявляет этот язык. Иначе клиент пишет
+предупреждение в лог и переходит на первый язык `Baking.BakeLanguages`, поэтому
+сохранённый код, которого нет в сборке, не запускает клиент без текстов.
+Командная строка переопределяет локальный конфиг позже и не проверяется.
 
 Сервер загружает один пакет из startup setting `Client.Language`, затем владеет тем же current-language state. Скриптам доступны только
 проверка наличия и подсчёт; server-side overload `Game.GetText` не входит в

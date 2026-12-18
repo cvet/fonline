@@ -247,7 +247,8 @@ void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, 
     settings_desc.Idempotent = true;
 
     host.RegisterTool(std::move(settings_desc), [settings](const AgentCall& call) -> optional<AgentToolResult> {
-        nlohmann::json args {ParseJsonText(call.ArgumentsJson)};
+        nlohmann::json args {};
+        args = ParseJsonText(call.ArgumentsJson);
         string prefix {};
         vector<string> names {};
 
@@ -264,8 +265,10 @@ void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, 
         }
 
         map<string, string> texts {settings->CollectSettingTexts()};
-        nlohmann::json values {nlohmann::json::object()};
-        nlohmann::json unknown {nlohmann::json::array()};
+        nlohmann::json values {};
+        values = nlohmann::json::object();
+        nlohmann::json unknown {};
+        unknown = nlohmann::json::array();
 
         if (!names.empty()) {
             for (const string& name : names) {
@@ -322,7 +325,8 @@ void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, 
 
 auto ParseAgentToolDesc(string_view name, string_view descriptor_json, AgentExecution execution) -> AgentToolDesc
 {
-    nlohmann::json descriptor {ParseDescriptorObject(name, descriptor_json)};
+    nlohmann::json descriptor {};
+    descriptor = ParseDescriptorObject(name, descriptor_json);
 
     for (const auto& [key, value] : descriptor.items()) {
         ignore_unused(value);
@@ -357,7 +361,8 @@ auto ParseAgentToolDesc(string_view name, string_view descriptor_json, AgentExec
 
 auto ParseAgentResourceDesc(string_view uri, string_view descriptor_json) -> AgentResourceDesc
 {
-    nlohmann::json descriptor {ParseDescriptorObject(uri, descriptor_json)};
+    nlohmann::json descriptor {};
+    descriptor = ParseDescriptorObject(uri, descriptor_json);
 
     for (const auto& [key, value] : descriptor.items()) {
         ignore_unused(value);
@@ -513,7 +518,8 @@ void AgentHost::RegisterTool(AgentToolDesc desc, AgentToolHandler handler)
     }
 
     // A tool without a schema takes an empty object. The type key is filled in below
-    nlohmann::json schema {nlohmann::json::object()};
+    nlohmann::json schema {};
+    schema = nlohmann::json::object();
 
     if (!desc.InputSchemaJson.empty()) {
         schema = ParseJsonText(desc.InputSchemaJson);
@@ -705,7 +711,8 @@ void AgentHost::SetReady(bool ready, string_view detail)
 
 void AgentHost::PublishResource(string_view uri, string_view json)
 {
-    nlohmann::json value {ParseJsonText(json)};
+    nlohmann::json value {};
+    value = ParseJsonText(json);
 
     if (value.is_discarded()) {
         throw AgentInterfaceException("Agent resource content is not valid JSON", uri);
@@ -741,7 +748,8 @@ void AgentHost::PushEvent(string_view topic, string_view data_json)
         throw AgentInterfaceException("Agent event topic is invalid", topic);
     }
 
-    nlohmann::json value {ParseJsonText(data_json)};
+    nlohmann::json value {};
+    value = ParseJsonText(data_json);
 
     if (value.is_discarded()) {
         throw AgentInterfaceException("Agent event data is not valid JSON", topic);
@@ -1072,7 +1080,8 @@ auto AgentHost::HandleLine(string_view line, Session& session) -> string
 {
     FO_TRACE_ZONE(Network);
 
-    nlohmann::json message {ParseJsonText(line)};
+    nlohmann::json message {};
+    message = ParseJsonText(line);
 
     if (message.is_discarded()) {
         return MakeError(nullptr, AGENT_ERROR_PARSE, "Parse error");
@@ -1233,7 +1242,8 @@ auto AgentHost::HandleToolsList(const Request& request, const Session& session) 
         group_filter = string {JsonStringView(*group_it)};
     }
 
-    nlohmann::json tools {nlohmann::json::array()};
+    nlohmann::json tools {};
+    tools = nlohmann::json::array();
 
     {
         scoped_lock locker {_locker};
@@ -1281,7 +1291,8 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
     }
 
     string tool_name {JsonStringView(*name_it)};
-    nlohmann::json arguments {nlohmann::json::object()};
+    nlohmann::json arguments {};
+    arguments = nlohmann::json::object();
     nlohmann::json actor {};
     string reason {};
     bool dry_run {};
@@ -1385,7 +1396,8 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
 
     // The record precedes execution, so a call that cannot be audited never runs
     if (audited) {
-        nlohmann::json masked_arguments {arguments};
+        nlohmann::json masked_arguments {};
+        masked_arguments = arguments;
         MaskSecretValues(masked_arguments, _config.SecretKeyTokens);
 
         nlohmann::json record {};
@@ -1545,7 +1557,8 @@ auto AgentHost::HandleOperationsCancel(const Request& request, const Session& se
 
 auto AgentHost::HandleResourcesList(const Request& request, const Session& session) const -> string
 {
-    nlohmann::json resources {nlohmann::json::array()};
+    nlohmann::json resources {};
+    resources = nlohmann::json::array();
 
     {
         scoped_lock locker {_locker};
@@ -1980,7 +1993,8 @@ auto AgentHost::FinishOperation(uint64_t operation_id, AgentToolResult result, b
     string error {std::move(result.Error)};
 
     if (success) {
-        nlohmann::json value {result.ResultJson.empty() ? nlohmann::json {} : ParseJsonText(result.ResultJson)};
+        nlohmann::json value {};
+        value = result.ResultJson.empty() ? nlohmann::json {} : ParseJsonText(result.ResultJson);
 
         if (value.is_discarded()) {
             success = false;
@@ -2183,7 +2197,8 @@ void AgentHost::WriteEndpointFile()
         return;
     }
 
-    nlohmann::json endpoint {nlohmann::json::parse(BuildIdentityJson())};
+    nlohmann::json endpoint {};
+    endpoint = nlohmann::json::parse(BuildIdentityJson());
     endpoint["host"] = string_view {_config.Host};
     endpoint["port"] = _port.load(std::memory_order_acquire);
     endpoint["startedAt"] = MakeUtcTimestamp();
@@ -2259,7 +2274,8 @@ void AgentHost::RegisterBuiltinTools()
 
 auto AgentHost::BuildLogTailJson(string_view arguments_json) const -> string
 {
-    nlohmann::json args {ParseJsonText(arguments_json)};
+    nlohmann::json args {};
+    args = ParseJsonText(arguments_json);
     int32_t limit {100};
     int32_t min_rank {0};
 
@@ -2273,7 +2289,8 @@ auto AgentHost::BuildLogTailJson(string_view arguments_json) const -> string
         }
     }
 
-    nlohmann::json lines {nlohmann::json::array()};
+    nlohmann::json lines {};
+    lines = nlohmann::json::array();
 
     {
         scoped_lock locker {_locker};
@@ -2657,7 +2674,8 @@ static void MaskSecretValues(nlohmann::json& value, const vector<string>& key_to
 
 static auto ScopesToJson(AgentScope scopes) -> nlohmann::json
 {
-    nlohmann::json result {nlohmann::json::array()};
+    nlohmann::json result {};
+    result = nlohmann::json::array();
 
     for (AgentScope scope : {AgentScope::Observe, AgentScope::Control, AgentScope::Develop, AgentScope::Operate}) {
         if (is_enum_set(scopes, scope)) {
@@ -3111,7 +3129,8 @@ static auto ContainsCaseInsensitive(string_view text, string_view needle) noexce
 
 static auto ParseDescriptorObject(string_view subject, string_view descriptor_json) -> nlohmann::json
 {
-    nlohmann::json descriptor {TrimText(descriptor_json).empty() ? nlohmann::json::object() : ParseJsonText(descriptor_json)};
+    nlohmann::json descriptor {};
+    descriptor = TrimText(descriptor_json).empty() ? nlohmann::json::object() : ParseJsonText(descriptor_json);
 
     if (!descriptor.is_object()) {
         throw AgentInterfaceException("Agent descriptor must be a JSON object", subject);

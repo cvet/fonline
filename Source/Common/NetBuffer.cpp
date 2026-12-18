@@ -403,6 +403,7 @@ void NetInBuffer::ResetBuf() noexcept
 
     _bufReadPos = 0;
     _msgEndPos = 0;
+    _pingScanPos = 0;
 }
 
 void NetInBuffer::AddData(const_span<uint8_t> buf)
@@ -431,6 +432,7 @@ void NetInBuffer::SetEndPos(size_t pos)
     }
 
     _bufEndPos = pos;
+    _pingScanPos = 0;
 }
 
 void NetInBuffer::Pop(nptr<void> buf, size_t len)
@@ -479,6 +481,7 @@ void NetInBuffer::ShrinkReadBuf()
         memory::move(target, source, move_len);
 
         _bufEndPos -= _bufReadPos;
+        _pingScanPos = std::max(_pingScanPos, _bufReadPos) - _bufReadPos;
         _bufReadPos = 0;
     }
 }
@@ -568,9 +571,8 @@ auto NetInBuffer::ReadHashedString(const hash_resolver& hashes) -> hstring
     return result;
 }
 
-auto NetInBuffer::PeekQueuedMessage() const -> optional<QueuedMessage>
+auto NetInBuffer::PeekFrame(size_t begin) const -> optional<pair<NetMessage, size_t>>
 {
-    size_t begin {_msgEndPos != 0 ? _msgEndPos : _bufReadPos};
     constexpr size_t header_size {sizeof(uint32_t) * 2 + sizeof(NetMessage)};
 
     if (begin > _bufEndPos || _bufEndPos - begin < header_size) {
@@ -585,18 +587,61 @@ auto NetInBuffer::PeekQueuedMessage() const -> optional<QueuedMessage>
     memory::copy(&length, header.offset(sizeof(signature)), sizeof(length));
     memory::copy(&message, header.offset(sizeof(signature) + sizeof(length)), sizeof(message));
 
-    // The processing thread owns malformed-input rejection; diagnostics never advance or reset its cursor
+    // Leave malformed input to the ordinary reader. Never search inside a partial frame
     if (signature != NETMSG_SIGNATURE || length < header_size || (_maxMsgLen != 0 && length > _maxMsgLen) || length > _bufEndPos - begin) {
         return {};
     }
 
+    return pair<NetMessage, size_t> {message, length};
+}
+
+auto NetInBuffer::PeekQueuedMessage() const -> optional<QueuedMessage>
+{
+    size_t begin {_msgEndPos != 0 ? _msgEndPos : _bufReadPos};
+    auto frame {PeekFrame(begin)};
+
+    if (!frame) {
+        return {};
+    }
+
+    auto [message, length] {frame.value()};
+    constexpr size_t header_size {sizeof(uint32_t) * 2 + sizeof(NetMessage)};
     QueuedMessage result {.PrefixBytes = begin - _bufReadPos + length};
 
     if (message == NetMessage::RemoteCall && length >= header_size + sizeof(hstring::hash_t)) {
+        auto header {make_ptr(_bufData.data()).offset(begin)};
         memory::copy(&result.RemoteCallHash, header.offset(header_size), sizeof(result.RemoteCallHash));
     }
 
     return result;
+}
+
+auto NetInBuffer::PromoteQueuedPing() -> bool
+{
+    FinishMessageRead();
+
+    // Resume at the first unexamined frame even when an arrival holds the same queue for many ticks
+    _pingScanPos = std::max(_pingScanPos, _bufReadPos);
+
+    while (auto frame {PeekFrame(_pingScanPos)}) {
+        auto [message, length] {frame.value()};
+        size_t begin {_pingScanPos};
+        _pingScanPos += length;
+
+        if (message == NetMessage::Ping) {
+            // Only the ping overtakes the queue. The regular reader still checks and consumes its entire payload
+            if (begin != _bufReadPos) {
+                auto first {_bufData.begin() + numeric_cast<ptrdiff_t>(_bufReadPos)};
+                auto middle {_bufData.begin() + numeric_cast<ptrdiff_t>(begin)};
+                auto last {_bufData.begin() + numeric_cast<ptrdiff_t>(_pingScanPos)};
+                std::rotate(first, middle, last);
+            }
+
+            return true;
+        }
+    }
+
+    return false;
 }
 
 auto NetInBuffer::NeedProcess() -> bool
