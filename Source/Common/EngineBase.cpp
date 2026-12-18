@@ -1425,7 +1425,7 @@ void BaseEngine::FlushScriptOverrunLog()
 static void WriteScriptOverrunSummary(const ScriptOverrunLogRecord& summary, int64_t window_seconds)
 {
     logging::write("Script overrun repeats: {} (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", //
-                   summary.Entry, summary.Repeats, window_seconds, summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal);
+        summary.Entry, summary.Repeats, window_seconds, summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal);
 }
 
 auto BaseEngine::Random(int32_t min_value, int32_t max_value) const -> int32_t
