@@ -457,22 +457,14 @@ auto AngelScriptContextManager::RunContext(ptr<AngelScript::asIScriptContext> ct
 
         if (_overrunTimeout && !is_run_in_debugger() && !_engine->IsStartingUp()) {
             timespan total_duration {execution_time.get_duration()};
-            timespan execution_duration {total_duration >= lock_wait_duration ? total_duration - lock_wait_duration : timespan::zero};
-            bool execution_overrun {execution_duration >= _overrunTimeout};
-            bool lock_wait_overrun {lock_wait_duration >= _overrunTimeout};
+            if constexpr (!FO_DEBUG) {
+                timespan execution_duration {total_duration >= lock_wait_duration ? total_duration - lock_wait_duration : timespan::zero};
 
-            if (execution_overrun || lock_wait_overrun) {
-                if constexpr (!FO_DEBUG) {
+                // The entry is named only for a real overrun: resolving every call would cost more than it reports
+                if (execution_duration >= _overrunTimeout || lock_wait_duration >= _overrunTimeout) {
                     string func_decl {ctx->GetFunction()->GetDeclaration(true, true)};
 
-                    _engine->RegisterScriptOverrun(func_decl, execution_duration, lock_wait_duration);
-
-                    if (execution_overrun) {
-                        logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", func_decl, execution_duration, lock_wait_duration, total_duration);
-                    }
-                    if (lock_wait_overrun) {
-                        logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", func_decl, lock_wait_duration, execution_duration, total_duration);
-                    }
+                    _engine->ReportScriptOverrun(func_decl, execution_duration, lock_wait_duration, total_duration, _overrunTimeout);
                 }
             }
         }

@@ -14,6 +14,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-17
 
+### Changed
+
+- Script overrun log lines are aggregated per entry. The first overrun of an entry is still written at once as `Script execution overrun` / `Script lock wait overrun`; its repeats are counted and written as one `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)` line when their window closes. A window starts at one minute and doubles after each summary of an entry that keeps overrunning, up to fifteen minutes, and a window without repeats returns the entry to immediate reporting. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` owns the log line for both script backends and `BaseEngine::FlushScriptOverrunLog()` advances the windows from `FrameAdvance`. The `OnScriptOverrun` buffer and event are unchanged.
+- A server remote-call handler that throws is logged with the handler's stack trace after the `Remote call '<name>' handler failed for caller '<caller>': <exception>` error line.
+- A periodic time event whose callback throws is logged as the warning `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; the event is still removed.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` carries the player id, the disconnect reason and the connection address.
+- Client map loading names the map: `Start load map <pid> <ident>` and `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` is written at warning level; `Critical database failure` and `Database is not in valid state ...` at error level.
+
+### Migration
+
+- A tool that counts overrun occurrences by log lines now sees the first occurrence and one summary line per window; add the `repeats:` value of `Script overrun repeats` lines to keep occurrence counts. A parser that expects the player name to end the `Disconnected player` line must ignore the appended parenthesised fields.
+
+## 2026.1.229-dev - 2026-12-17
+
 ### Fixed
 
 - The Xcode build produces the LibreSSL archives. `libcrypto.a`, `libssl.a` and `libtls.a` are assembled only from object-library inputs, and the Xcode generator archives a static library only when its target compiles a source of its own, so a macOS server application (`LF_ServerDaemon`) failed to link with missing `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. With the Xcode generator `BuildTools/cmake/stages/ThirdParty.cmake` now gives each of the three targets a one-line anchor source in the build directory. Other generators are unchanged.
