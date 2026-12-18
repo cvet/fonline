@@ -10542,6 +10542,10 @@
           "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
           "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
         },
+        "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
+          "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
+          "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
+        },
         "/symbols/@id=setting.common.Common.SecretSettingTokens/description": {
           "source_sha256": "ca17dee98cb802f600af5284a3246be7593fd24b68225b87aba3097859a3f4d9",
           "translation": "Регистронезависимые подстроки, помечающие имя настройки как credential; ее значение маскируется строкой \"***\" в логах переопределений командной строки"

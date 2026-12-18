@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"d86e13c14247b646d71afb0cf951fed2b67ba8b165e015253f67d633393a9b06"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"d7953d00577396898ff62c5576fb69df9428ae3858f6791d97717faa1d56f417"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -194,6 +194,17 @@ Mapper, Editor, tests и package flows используют разные flags �
 завершение с ошибкой, поэтому прогон не пройдёт мимо ошибки. Для процесса без
 неинтерактивного режима настройка ничего не меняет, а до создания приложения любая ошибка
 завершает процесс.
+
+`Common.ReportedErrorDialog` по умолчанию равен `True`. После создания интерактивного приложения
+нефатальная ошибка открывает системное окно, только если включены и эта настройка, и флаг
+`AppInitFlags::ShowMessageOnException`. Поток, сообщивший об ошибке, ждёт ответа пользователя.
+При `False` приложение по-прежнему пишет ошибку в журнал и передаёт её обработчику исключений,
+не дожидаясь ввода.
+
+При фатальной ошибке и до создания приложения настройка не действует. Окно открывается,
+если включён флаг или приложение не упаковано. В режиме без окна после загрузки настроек
+флаг сбрасывается. Неинтерактивные процессы никогда не показывают окно. Прямые вызовы
+`Application::ShowErrorMessage` обходят настройку. См. `IsErrorDialogWanted()` в `ApplicationInit.cpp`.
 
 `IsNonInteractiveMode()` — свободная функция, объявленная в `Application.h` и
 доступная до и после создания приложения. Headless frontend всегда возвращает

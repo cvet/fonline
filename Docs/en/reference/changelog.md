@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-17
+## Current - 2026-12-18
+
+### Added
+
+- `Common.ReportedErrorDialog` (`bool`, default `true`) lets a running interactive application suppress the system dialog for non-fatal reports while preserving logging and exception callbacks. With the default, the dialog still requires `AppInitFlags::ShowMessageOnException`. Fatal and startup reports keep the existing policy (flag enabled or unpackaged application). Unattended processes and direct calls to `Application::ShowErrorMessage` are unaffected.
+
+### Migration
+
+- Projects require no data or API migration. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.ReportedErrorDialog` after `Common.FatalOnReportedError`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.ReportedErrorDialog`. The default keeps the dialog for every application; a client that must not stop on a recovered error sets `Common.ReportedErrorDialog = False` in its shipped profile. The setting name enters the generated compatibility version, so a client built before this change is refused as outdated and takes the new build through the updater; the manual compatibility marker in `Common.h` does not change.
+
+## 2026.1.230-dev - 2026-12-17
 
 ### Changed
 

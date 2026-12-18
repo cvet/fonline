@@ -500,6 +500,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-common-platformbinariespath-7eb651347c"></a>
 - [`symbol-setting-common-common-platformbinariespath-7eb651347c`](../../en/reference/script-api/settings.md#symbol-setting-common-common-platformbinariespath-7eb651347c)
 
+<a id="symbol-setting-common-common-reportederrordialog-a01de7088a"></a>
+- [`symbol-setting-common-common-reportederrordialog-a01de7088a`](../../en/reference/script-api/settings.md#symbol-setting-common-common-reportederrordialog-a01de7088a)
+
 <a id="symbol-setting-common-common-resourcespath-5a69a2901d"></a>
 - [`symbol-setting-common-common-resourcespath-5a69a2901d`](../../en/reference/script-api/settings.md#symbol-setting-common-common-resourcespath-5a69a2901d)
 

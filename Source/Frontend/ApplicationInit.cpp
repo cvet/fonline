@@ -212,15 +212,21 @@ static void SetupExceptionCallback(bool show_message_on_exception)
 #endif
         }
 
-        nptr<const GlobalSettings> settings {IsAppInitialized() ? &GetApp()->Settings : ErrorMessagePolicy->InitializingSettings};
+        bool initialized {IsAppInitialized()};
+        nptr<const GlobalSettings> settings {initialized ? &GetApp()->Settings : ErrorMessagePolicy->InitializingSettings};
         bool packaged {bootstrap_packaged};
+        optional<bool> running_dialog_setting {};
 
         if (settings) {
             ptr<const GlobalSettings> current_settings {settings};
             packaged = current_settings->Common.Packaged;
+
+            if (initialized) {
+                running_dialog_setting = current_settings->Common.ReportedErrorDialog;
+            }
         }
 
-        if (show_message_on_exception || (!packaged && (fatal_error || !IsAppInitialized()))) {
+        if (IsErrorDialogWanted(show_message_on_exception, packaged, fatal_error, running_dialog_setting)) {
             // A stripped build shows the error alone: its stack is module offsets, which only the log needs
             if (stack_trace::has_own_symbols()) {
                 Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
@@ -236,6 +242,15 @@ static void SetupExceptionCallback(bool show_message_on_exception)
 static auto IsReportedErrorFatalForProcess() -> bool
 {
     return !IsAppInitialized() || GetApp()->Settings.Common.FatalOnReportedError;
+}
+
+auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool
+{
+    if (fatal_error || !running_dialog_setting.has_value()) {
+        return show_message_on_exception || !packaged;
+    }
+
+    return show_message_on_exception && *running_dialog_setting;
 }
 
 static auto LoadTestingAppSettings() -> GlobalSettings

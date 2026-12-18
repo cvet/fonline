@@ -120,6 +120,27 @@ TEST_CASE("ApplicationReportedErrorKeepsRunningByDefault", "[.][ApplicationNonIn
     CHECK(app->GetRequestedQuitSuccess());
 }
 
+TEST_CASE("ApplicationReportedErrorDialogFollowsSetting")
+{
+    REQUIRE(GetApp()->Settings.Common.ReportedErrorDialog);
+
+    for (bool packaged : {false, true}) {
+        for (bool show_message : {false, true}) {
+            CAPTURE(packaged, show_message);
+
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, true) == show_message);
+            CHECK_FALSE(IsErrorDialogWanted(show_message, packaged, false, false));
+
+            // Startup and fatal reports keep the unpackaged fallback even without the application flag
+            bool expected {show_message || !packaged};
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, true) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, false) == expected);
+        }
+    }
+}
+
 TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][ApplicationNonInteractiveErrors]")
 {
     ptr<Application> app {GetApp()};

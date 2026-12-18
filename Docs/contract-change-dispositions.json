@@ -22056,6 +22056,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the 2026-12-16 Current entry, sections Changed and Migration.",
       "compatibility": "The setting names enter the generated compatibility version, so server and clients must come from one build and older clients update through the unchanged updater; the UDP packet format, UDP_PACKET_VERSION and the manual compatibility marker are unchanged.",
       "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.28e865ef6d81f555",
+      "baseline_contract_sha256": "e4394ba7224b5179bfdd72b3d8beaee000a2716513dc9eadf273de220aef24b5",
+      "current_contract_sha256": "bee48d6189b378c842056e5a5e6454fb1de26724e67148a9f183e6e120bc721e",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from 2641 to 2642 symbols. The comparator classifies the inventory change as breaking. The only symbol change is the additive setting Common.ReportedErrorDialog, which decides whether a reported non-fatal error of an interactive application opens the system error dialog.",
+      "migration": "No script or data migration is required. A main config that lists the Common settings adds Common.ReportedErrorDialog, because the config baker rejects an uninitialized exported setting. Behavior does not change for any existing project: the default keeps the dialog, and a client that must not stop its frame on a recovered error sets it to False.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.230-dev, Added and Migration.",
+      "compatibility": "Existing API signatures, the runtime migration marker, ABI, persisted data and resource formats are preserved. Setting Common.ReportedErrorDialog to False suppresses the dialog for non-fatal reports in a running interactive application. The default preserves the application flag. Fatal reports, startup reports and direct ShowErrorMessage calls retain their existing policy. The generated API inventory is pinned to the updated revision.",
+      "owner": "frontend-startup"
     }
   ]
 }
