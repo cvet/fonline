@@ -127,6 +127,7 @@ public:
     void Clear();
 
     static auto ParseBakeLanguages(const_span<string> declarations) -> BakeLanguageConfig;
+    static auto GetFallbackLanguage(const BakeLanguageConfig& bake_languages, string_view language) -> string_view;
     static void FixPacks(const BakeLanguageConfig& bake_languages, vector<pair<string, map<string, TextPack>>>& lang_packs);
 
     friend struct TextPackKey;

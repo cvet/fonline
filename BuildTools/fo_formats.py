@@ -1079,14 +1079,17 @@ class _ResolveFailure(Exception):
         self.code = code
 
 
-def resolve_prototypes(prototypes: PrototypeSet, *, allow_repeated_parents: bool = True,
+def resolve_prototypes(prototypes: PrototypeSet, *, languages: BakeLanguages, allow_repeated_parents: bool = True,
                        migrations: MigrationRules | None = None) -> tuple[dict[tuple[str, str], ResolvedPrototype], list[FormatIssue]]:
     """Apply `$Parent` inheritance as `fill_parent_recursive` does in both bakers.
 
     Parents apply left to right, each after its own ancestors, and the child applies last; a later write of a
-    key replaces the earlier value whole. An ancestor reached twice contributes only where it is first reached,
-    or fails with REPEATED_PARENT when `allow_repeated_parents` is false (`Baking.AllowRepeatedProtoParents`).
-    MISSING_PARENT and PARENT_CYCLE fail the prototype. Parent names are migration-resolved."""
+    key replaces the earlier value whole. A `$Text` key a prototype applies in some language also drops the same
+    key that was applied earlier in any language whose fallback chain in `languages` passes through it, so the
+    nearest level authoring the key in a language or along its fallback chain supplies the value. An ancestor
+    reached twice contributes only where it is first reached, or fails with REPEATED_PARENT when
+    `allow_repeated_parents` is false (`Baking.AllowRepeatedProtoParents`). MISSING_PARENT and PARENT_CYCLE fail
+    the prototype. Parent names are migration-resolved."""
     by_type: dict[str, dict[str, PrototypeSource]] = {}
     for (type_name, name), source in prototypes.prototypes.items():
         by_type.setdefault(type_name, {})[name] = source
@@ -1097,20 +1100,28 @@ def resolve_prototypes(prototypes: PrototypeSet, *, allow_repeated_parents: bool
     for key in sorted(prototypes.prototypes):
         source = prototypes.prototypes[key]
         try:
-            resolved[key] = _resolve_one(source, by_type[source.type_name], allow_repeated_parents, migrations)
+            resolved[key] = _resolve_one(source, by_type[source.type_name], languages, allow_repeated_parents, migrations)
         except _ResolveFailure as failure:
             issues.append(FormatIssue(failure.code, str(failure), source.path, source.line))
 
     return resolved, issues
 
 
-def _resolve_one(base: PrototypeSource, same_type: Mapping[str, PrototypeSource], allow_repeated: bool,
-                 migrations: MigrationRules | None) -> ResolvedPrototype:
+def _resolve_one(base: PrototypeSource, same_type: Mapping[str, PrototypeSource], languages: BakeLanguages,
+                 allow_repeated: bool, migrations: MigrationRules | None) -> ResolvedPrototype:
     result = ResolvedPrototype(base, {}, {}, {}, {}, [])
     reached: set[str] = set()
     parent_path: list[str] = []
 
     def apply(source: PrototypeSource) -> None:
+        own_texts = [text_key_parts(key, languages.default) for key in source.values if key.startswith('$Text')]
+        hidden = [key for key in result.texts
+                  if any(_hides_inherited_text(own, text_key_parts(key, languages.default), languages) for own in own_texts)]
+
+        for key in hidden:
+            del result.texts[key]
+            del result.text_sources[key]
+
         for key, value in source.values.items():
             if key.startswith('$Text'):
                 result.texts[key] = value
@@ -1144,6 +1155,16 @@ def _resolve_one(base: PrototypeSource, same_type: Mapping[str, PrototypeSource]
     walk(base.name, base)
     apply(base)
     return result
+
+
+def text_key_parts(key: str, default_language: str) -> tuple[str, tuple[str, ...]]:
+    """Language of a `$Text [Language] [Key2] [Key3]` key and its key tokens after the language."""
+    tokens = split_list(key)
+    return (tokens[1] if len(tokens) >= 2 else default_language), tuple(tokens[2:])
+
+
+def _hides_inherited_text(own: tuple[str, tuple[str, ...]], inherited: tuple[str, tuple[str, ...]], languages: BakeLanguages) -> bool:
+    return own[1] == inherited[1] and inherited[0] in languages.languages and own[0] in languages.fallback_chain(inherited[0])
 
 
 @dataclass(frozen=True, slots=True)
@@ -1246,6 +1267,18 @@ class BakeLanguages:
 
     def fallback_of(self, language: str) -> str:
         return self.fallbacks.get(language, self.default)
+
+    def fallback_chain(self, language: str) -> list[str]:
+        """Port of walking `TextPack::GetFallbackLanguage`: the languages `language` falls back through, nearest
+        first; empty for the base language."""
+        if language not in self.languages:
+            raise FormatError(f'Fallback is requested for a language absent from BakeLanguages: {language}')
+
+        chain: list[str] = []
+        while language != self.default:
+            language = self.fallback_of(language)
+            chain.append(language)
+        return chain
 
 
 def parse_bake_languages(declarations: Sequence[str]) -> BakeLanguages:
@@ -1442,8 +1475,8 @@ def load_project_prototypes(config: ProjectConfig, *, fixed_types: Collection[st
         migrations = MigrationRules.from_tags(tags)
 
     prototypes = collect_prototypes(read_pack_files(project_prototype_files(config)), fixed_types=fixed_types, migrations=migrations)
-    resolved, issues = resolve_prototypes(prototypes, allow_repeated_parents=config.setting_bool('Baking.AllowRepeatedProtoParents'),
-                                          migrations=migrations)
+    resolved, issues = resolve_prototypes(prototypes, languages=parse_bake_languages(config.setting_list('Baking.BakeLanguages')),
+                                          allow_repeated_parents=config.setting_bool('Baking.AllowRepeatedProtoParents'), migrations=migrations)
     return prototypes, resolved, prototypes.issues + issues
 
 

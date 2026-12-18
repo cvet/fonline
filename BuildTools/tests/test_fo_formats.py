@@ -338,9 +338,9 @@ def test_first_input_dir_wins_and_missing_dir_fails(tmp_path):
 
 # ---------- prototypes: Source/Tools/ProtoBaker.cpp, Source/Tests/Test_ProtoBaker.cpp ----------
 
-def resolve_text(text: str, path: str = 'Items/Case.fopro', **options):
+def resolve_text(text: str, path: str = 'Items/Case.fopro', languages: tuple[str, ...] = ('engl',), **options):
     prototypes = ff.collect_prototypes([(path, text)])
-    resolved, issues = ff.resolve_prototypes(prototypes, **options)
+    resolved, issues = ff.resolve_prototypes(prototypes, languages=ff.parse_bake_languages(languages), **options)
     return resolved, prototypes.issues + issues
 
 
@@ -384,7 +384,8 @@ def test_repeated_parent_forbidden():
     sources = ff.read_pack_files(ff.project_metadata_sources(config))
     migrations = ff.MigrationRules.from_tags(tag for path, text in sources for tag in ff.iter_metadata_tags(text, path))
     prototypes = ff.collect_prototypes(ff.read_pack_files(ff.project_prototype_files(config)), migrations=migrations)
-    resolved, issues = ff.resolve_prototypes(prototypes, allow_repeated_parents=False, migrations=migrations)
+    resolved, issues = ff.resolve_prototypes(prototypes, languages=ff.parse_bake_languages(config.setting_list('Baking.BakeLanguages')),
+                                             allow_repeated_parents=False, migrations=migrations)
 
     assert [(issue.code, issue.message.split()[1]) for issue in issues] == [('REPEATED_PARENT', 'DiamondChild')]
     assert ('Item', 'DiamondChild') not in resolved
@@ -456,6 +457,49 @@ def test_migration_resolves_identity_before_duplicate_detection():
     prototypes = ff.collect_prototypes([('a.fopro', '[ProtoItem]\n$Name = Old\n'), ('b.fopro', '[ProtoItem]\n$Name = New\n')], migrations=rules)
     assert [issue.code for issue in prototypes.issues] == ['DUPLICATE_PROTO']
     assert prototypes.prototypes[('Item', 'New')].authored_name == 'Old'
+
+
+def test_nearest_level_with_text_along_fallback_chain_supplies_value():
+    # NearestLevelWithTextAlongFallbackChainSuppliesValue
+    resolved, issues = resolve_text(
+        '[ProtoCritter]\n$Name = Gunner\n$Text russ = Gunner ru\n$Text engl = Gunner en\n$Text ru18 = Gunner ru18\n'
+        '$Text russ Desc = Gunner desc ru\n$Text engl Desc = Gunner desc en\n$Text ru18 Desc = Gunner desc ru18\n$Text en18 Desc = Gunner desc en18\n'
+        '[ProtoCritter]\n$Name = Sapper\n$Parent = Gunner\n$Text russ Desc = Sapper desc ru\n$Text engl Desc = Sapper desc en\n'
+        '[ProtoCritter]\n$Name = GunnerClone\n$Parent = Gunner\n'
+        '[ProtoCritter]\n$Name = SapperRecruit\n$Parent = Sapper\n'
+        '[ProtoCritter]\n$Name = Veteran\n$Parent = Gunner\n$Text russ Desc = Veteran desc ru\n$Text ru18 Desc = Veteran desc ru18\n'
+        '[ProtoCritter]\n$Name = VeteranRecruit\n$Parent = Veteran\n'
+        '[ProtoCritter]\n$Name = Scout\n$Parent = Gunner\n$Text russ Desc = Scout desc ru\n',
+        languages=('russ', 'engl', 'ru18:russ', 'en18:engl'))
+    assert issues == []
+
+    languages = ff.parse_bake_languages(['russ', 'engl', 'ru18:russ', 'en18:engl'])
+    packs: dict[str, dict[str, list[ff.TextEntry]]] = {}
+    for prototype in resolved.values():
+        entries, _ = ff.prototype_text_entries(prototype, languages)
+        for language, items in entries.items():
+            packs.setdefault(language, {}).setdefault('Critters', []).extend(items)
+    normalized = ff.normalize_language_packs(languages, packs)
+
+    def text(language: str, name: str, key2: str = '') -> str:
+        return next(entry.text for entry in normalized[language]['Critters'] if entry.key1 == name and entry.key2 == key2)
+
+    assert resolved[('Critter', 'Sapper')].text_sources == {'$Text russ': 'Gunner', '$Text engl': 'Gunner', '$Text ru18': 'Gunner',
+                                                           '$Text russ Desc': 'Sapper', '$Text engl Desc': 'Sapper'}
+    assert (text('ru18', 'Sapper', 'Desc'), text('en18', 'Sapper', 'Desc')) == ('Sapper desc ru', 'Sapper desc en')
+    assert (text('ru18', 'Sapper'), text('en18', 'Sapper')) == ('Gunner ru18', 'Gunner en')
+    assert (text('ru18', 'GunnerClone', 'Desc'), text('en18', 'GunnerClone', 'Desc')) == ('Gunner desc ru18', 'Gunner desc en18')
+    assert [text(language, 'SapperRecruit', 'Desc') for language in ('ru18', 'en18', 'russ')] == ['Sapper desc ru', 'Sapper desc en', 'Sapper desc ru']
+    assert (text('ru18', 'Veteran', 'Desc'), text('ru18', 'VeteranRecruit', 'Desc')) == ('Veteran desc ru18', 'Veteran desc ru18')
+    assert (text('engl', 'Veteran', 'Desc'), text('en18', 'Veteran', 'Desc')) == ('Veteran desc ru', 'Veteran desc ru')
+    assert [text(language, 'Scout', 'Desc') for language in ('engl', 'ru18', 'en18')] == ['Scout desc ru'] * 3
+
+
+def test_fallback_chain():
+    languages = ff.parse_bake_languages(['russ', 'engl', 'ru18:russ', 'en18:engl'])
+    assert [languages.fallback_chain(language) for language in languages.languages] == [[], ['russ'], ['russ'], ['engl', 'russ']]
+    with pytest.raises(ff.FormatError, match='absent from BakeLanguages'):
+        languages.fallback_chain('span')
 
 
 @pytest.mark.parametrize(('value', 'expected'), [

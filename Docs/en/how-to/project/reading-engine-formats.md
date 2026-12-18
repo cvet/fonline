@@ -146,7 +146,7 @@ Prototypes:
 - Parents apply left to right, each after its own ancestors, and the child applies last, so the rightmost parent wins. A later write replaces the whole value; lists are not merged.
 - An ancestor reached through two parents contributes only where it is first reached. With `Baking.AllowRepeatedProtoParents = False` it is a `REPEATED_PARENT` finding.
 - A parent cycle, a missing parent and a parent of another type fail the prototype under every setting.
-- `$Text [Language] [Key2] [Key3] = Value` keys inherit like properties. The value is decoded: `\n`, `\"` and `\\` decode, `\r` is dropped, other escapes stay literal, and a value starting with `"` must end with its closing quote.
+- `$Text [Language] [Key2] [Key3] = Value` keys inherit like properties, except that a key a prototype applies in one language also drops the same `Key2 Key3` applied earlier in every language whose `Baking.BakeLanguages` fallback chain passes through it; `resolve_prototypes` therefore takes the parsed `languages`. The value is decoded: `\n`, `\"` and `\\` decode, `\r` is dropped, other escapes stay literal, and a value starting with `"` must end with its closing quote.
 
 Text packs:
 
@@ -177,7 +177,7 @@ Project tools built on the library run in the project's ordinary validation task
 ## Validation checklist
 
 - Every project tool that reads `.fomain`, prototype or `.fotxt` files imports `fo_formats` instead of its own parser.
-- A tool that reports prototype values uses `resolve_prototypes` effective values, with `Baking.AllowRepeatedProtoParents` from the main config.
+- A tool that reports prototype values uses `resolve_prototypes` effective values, with `Baking.BakeLanguages` and `Baking.AllowRepeatedProtoParents` from the main config.
 - A tool that enumerates content uses the resource packs of the main config, not a hard-coded directory list.
 - Project policy and exemptions with reasons live in the project; the comparison against any earlier parser copy is clean.
 - `py -3 -m pytest Engine/BuildTools/tests/test_fo_formats.py -q -p no:cacheprovider` passes on the Engine revision the project pins.

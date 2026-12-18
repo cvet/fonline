@@ -159,7 +159,18 @@ newlines.
 
 Parent `$Text` fields are collected recursively before child fields. A child
 inherits missing exact keys and replaces an inherited value when it defines the
-same `$Text Language Key2 Key3` key.
+same `$Text Language Key2 Key3` key. A key the child defines in one language
+also hides the value of that `Key2 Key3` inherited in every language whose
+fallback chain passes through it, so normalization fills those languages from
+the child's own text. The nearest prototype that defines the key in a language
+or anywhere along its fallback chain therefore supplies the value; within one
+prototype the language itself wins over its fallbacks. With
+`russ engl ru18:russ en18:engl`, a child that overrides `$Text russ Desc` and
+`$Text engl Desc` but no adult key gets its own descriptions in `ru18` and
+`en18` instead of the parent's adult wording. A child without `Desc` keys still
+inherits all four parent values. Because a bare later language falls back to the
+first one, a child that defines only the base language also shows that text in
+every other language until it gains its own translation.
 
 `ProtoTextBaker` emits five packs for every configured language:
 

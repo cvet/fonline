@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 ---
 
 # Чтение форматов контента движка из инструментов проекта
-<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"cb0f93a73fb145ea9e5927fa435182286a32b93268d23929c07493b67fd1fe64"} -->
+<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"5cbfd5aefb46edc4fae56ab656a47730d3955a96343bb4b9914a267e9c5bd2a8"} -->
 Аудиты, линтеры и генераторы игрового проекта читают те же файлы, что и сборщики
 ресурсов: главную конфигурацию, пакеты ресурсов, прототипы и текстовые пакеты.
 `BuildTools/fo_formats.py` читает их так же, как парсеры движка, поэтому
@@ -196,8 +196,11 @@ sys.exit(1 if issues or missing else 0)
   замечание `REPEATED_PARENT`.
 - Цикл родителей, отсутствующий родитель и родитель другого типа проваливают
   прототип при любой настройке.
-- Ключи `$Text [Language] [Key2] [Key3] = Value` наследуются как свойства.
-  Значение декодируется: `\n`, `\"` и `\\` раскрываются, `\r` отбрасывается,
+- Ключи `$Text [Language] [Key2] [Key3] = Value` наследуются как свойства, за
+  исключением того, что ключ, применённый прототипом на одном языке, также
+  отбрасывает тот же `Key2 Key3`, применённый раньше на каждом языке, чья
+  цепочка фолбэка `Baking.BakeLanguages` проходит через этот язык; поэтому
+  `resolve_prototypes` принимает разобранные `languages`. Значение декодируется: `\n`, `\"` и `\\` раскрываются, `\r` отбрасывается,
   прочие экранирования остаются буквальными, а значение, начинающееся с `"`,
   должно заканчиваться закрывающей кавычкой.
 
@@ -263,8 +266,8 @@ sys.exit(1 if issues or missing else 0)
 - Каждый инструмент проекта, читающий файлы `.fomain`, прототипов или `.fotxt`,
   импортирует `fo_formats` вместо собственного парсера.
 - Инструмент, сообщающий значения прототипов, использует итоговые значения
-  `resolve_prototypes` с `Baking.AllowRepeatedProtoParents` из главной
-  конфигурации.
+  `resolve_prototypes` с `Baking.BakeLanguages` и
+  `Baking.AllowRepeatedProtoParents` из главной конфигурации.
 - Инструмент, перечисляющий контент, использует пакеты ресурсов главной
   конфигурации, а не жёстко заданный список каталогов.
 - Политика проекта и исключения с причинами живут в проекте; сравнение с любой

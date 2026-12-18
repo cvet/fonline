@@ -348,7 +348,7 @@
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "const string& fallback_language",
+            "string_view fallback_language {GetFallbackLanguage(bake_languages, language)};",
             "// Add packs that are in the base language pack but not in this pack",
             "text_pack.FixStr(it->second);"
           ]
@@ -471,8 +471,8 @@
     {
       "id": "text-format.proto.inheritance",
       "name": "Inherited text",
-      "requirement": "Parent $Text fields are merged recursively before the child fields.",
-      "rationale": "A child inherits missing exact text keys while its own exact key assignment replaces the inherited value.",
+      "requirement": "Parent $Text fields are merged recursively before the child fields; a key a prototype defines in one language also drops the same Key2 Key3 inherited in every language whose configured fallback chain passes through that language.",
+      "rationale": "A child inherits missing exact text keys while its own exact key assignment replaces the inherited value, and the nearest prototype that defines a key in a language or along its fallback chain supplies the value, the language itself winning within one prototype, so a child's own base text is not masked by a parent's text in a dependent language.",
       "stability": "experimental",
       "source": [
         {
@@ -481,7 +481,21 @@
             "fill_parent_recursive(parent_name, it_parent->second);",
             "insert_map_values(it_parent->second, proto_kv);",
             "insert_map_values(file_kv, proto_kv);",
+            "fallback_chain_links.emplace_back(language, fallback);",
+            "std::erase_if(to_kv, [&](const auto& inherited) {",
             "to_kv[key] = value;"
+          ]
+        },
+        {
+          "path": "Source/Common/TextPack.cpp",
+          "anchors": [
+            "auto TextPack::GetFallbackLanguage(const BakeLanguageConfig& bake_languages, string_view language) -> string_view"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_ProtoTextBaker.cpp",
+          "anchors": [
+            "NearestLevelWithTextAlongFallbackChainSuppliesValue"
           ]
         }
       ]
@@ -998,5 +1012,5 @@
       "internal": 1
     }
   },
-  "contract_digest": "b8cf62b27cac5a546ef2fffa9ae8896a14621f5d7d4b141c93b10a2f7e5bb5a7"
+  "contract_digest": "95b73711641e4aa85977c63b740b22a68a5e0b3a452102a81e20e4e572f3ae80"
 }

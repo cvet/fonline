@@ -19536,6 +19536,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06, Fixed and Migration.",
       "compatibility": "Marker 0.0.96 replaces 0.0.95; endpoints of the two markers refuse each other through the compatibility hash. Stored data, script API, Managed ABI and settings are unchanged.",
       "owner": "networking"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.5f71c7bd66525e16",
+      "baseline_contract_sha256": "d5b5011314a7ffaa9c9e38d81d0639a3fa4d0c89a4f4499b36320311acd23b3f",
+      "current_contract_sha256": "f4d8b2960c258c37362f3dd304a7a64ae981bb04eebb1fa36186d7c064d50793",
+      "classification": "breaking",
+      "rationale": "ProtoTextBaker inherited each $Text key per exact language, so a child that overrode only its base-language text still received a parent's text in a dependent language, for example an adult overlay describing another creature. A key a prototype defines in one language now also drops the same key inherited in every language whose configured fallback chain passes through it, so the nearest prototype defining the key in a language or along its fallback chain supplies the value. The fo_formats mirror follows the same rule.",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06, Migration: rebake resources, author a child's own translation or overlay where the parent's wording was intended, and pass the parsed Baking.BakeLanguages to fo_formats.resolve_prototypes.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-06, Fixed and Migration.",
+      "compatibility": "Baked prototype text packs change only for children that define a key in a fallback language without the dependent language; rebake to apply. Runtime marker, stored data, script API, Managed ABI and settings are unchanged.",
+      "owner": "localization"
     }
   ]
 }

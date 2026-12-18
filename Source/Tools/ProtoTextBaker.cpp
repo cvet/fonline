@@ -12,6 +12,8 @@
 
 FO_BEGIN_NAMESPACE
 
+static auto SplitProtoTextKey(string_view key, string_view default_lang) -> pair<string_view, vector<string_view>>;
+
 ProtoTextBaker::ProtoTextBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
@@ -153,11 +155,41 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
 
     // Process data
     unordered_map<hstring, unordered_map<hstring, map<string, TextPack>>> all_proto_texts {};
+    const string& default_lang {bake_languages.Languages.front()};
 
-    auto insert_map_values {[](const map<string, string>& from_kv, map<string, string>& to_kv) {
+    // Every language paired with each language along its configured fallback chain
+    vector<pair<string, string>> fallback_chain_links {};
+
+    for (const string& language : bake_languages.Languages) {
+        for (string_view fallback {TextPack::GetFallbackLanguage(bake_languages, language)}; !fallback.empty(); fallback = TextPack::GetFallbackLanguage(bake_languages, fallback)) {
+            fallback_chain_links.emplace_back(language, fallback);
+        }
+    }
+
+    auto insert_map_values {[&](const map<string, string>& from_kv, map<string, string>& to_kv) {
+        vector<pair<string_view, vector<string_view>>> own_keys {};
+
         for (auto&& [key, value] : from_kv) {
             FO_VERIFY_AND_THROW(!key.empty(), "Prototype text key/value map contains an empty key while merging inherited text", value);
 
+            if (strvex(key).starts_with("$Text")) {
+                own_keys.emplace_back(SplitProtoTextKey(key, default_lang));
+            }
+        }
+
+        // The nearest level that authors a key in a language or along its fallback chain supplies the value,
+        // so own text hides what the languages falling back to it inherited from farther ancestors
+        if (!own_keys.empty()) {
+            std::erase_if(to_kv, [&](const auto& inherited) {
+                pair<string_view, vector<string_view>> inherited_key {SplitProtoTextKey(inherited.first, default_lang)};
+
+                return std::ranges::any_of(own_keys, [&](const auto& own_key) {
+                    return own_key.second == inherited_key.second && std::ranges::any_of(fallback_chain_links, [&](const auto& link) { return link.first == inherited_key.first && link.second == own_key.first; });
+                });
+            });
+        }
+
+        for (auto&& [key, value] : from_kv) {
             if (strvex(key).starts_with("$Text")) {
                 to_kv[key] = value;
             }
@@ -220,8 +252,6 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
 
             fill_parent_recursive(base_name, file_kv);
             insert_map_values(file_kv, proto_kv);
-
-            const string& default_lang {bake_languages.Languages.front()};
 
             all_proto_texts[type_name][pid] = {};
 
@@ -320,6 +350,20 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
             _context->WriteData(_context->GetTextOutputName(pack_name, lang_name), text_pack.GetBinaryData());
         }
     }
+}
+
+// Language of a $Text key and its key tokens after the language; an omitted language selects the default one
+static auto SplitProtoTextKey(string_view key, string_view default_lang) -> pair<string_view, vector<string_view>>
+{
+    vector<string_view> key_tok {strvex(key).split(' ')};
+    string_view lang {key_tok.size() >= 2 ? key_tok[1] : default_lang};
+    vector<string_view> sub_keys {};
+
+    if (key_tok.size() > 2) {
+        sub_keys.assign(key_tok.begin() + 2, key_tok.end());
+    }
+
+    return {lang, std::move(sub_keys)};
 }
 
 FO_END_NAMESPACE
