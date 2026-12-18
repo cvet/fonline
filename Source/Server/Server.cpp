@@ -12,6 +12,7 @@
 #include "ImGuiStuff.h"
 #include "ManagedScriptBackend.h"
 #include "ManagedScripting.h"
+#include "MapScene.h"
 #include "MetadataRegistration.h"
 #include "Movement.h"
 #include "NativeScriptBackend.h"
@@ -245,6 +246,42 @@ void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body
 
         body();
         return std::nullopt;
+    });
+}
+
+void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume)
+{
+    FO_VERIFY_AND_THROW(_workerPool && !_started && !_shutdownInProgress, "Register map scene capture during server initialization");
+    FO_VERIFY_AND_THROW(interval > timespan::zero && consume, "Map scene capture requires a positive interval and a consumer");
+
+    WorkerJobKey key {WorkerJobType::MapScene, 0};
+    FO_VERIFY_AND_THROW(!_workerPool->IsKeyActive(key), "Map scene capture is already registered");
+
+    _workerPool->Submit(key, [this, interval, consume = std::move(consume)]() mutable -> optional<timespan> {
+        for (refcount_ptr<Map>& map : EntityMngr.GetMaps()) {
+            if (IsShutdownInProgress()) {
+                return std::nullopt;
+            }
+
+            MapSceneFrame frame {};
+            {
+                // Release this map before handing the frame to the consumer or locking another map
+                ScopedSyncContext sync {};
+                sync.Sync(map.as_ptr());
+
+                if (map->IsDestroyed() || map->IsDestroying()) {
+                    continue;
+                }
+
+                frame = CaptureMapScene(map.as_ptr());
+            }
+
+            if (!consume(std::move(frame))) {
+                return std::nullopt;
+            }
+        }
+
+        return interval;
     });
 }
 
@@ -2052,7 +2089,7 @@ void ServerEngine::SuspendSimulationWork()
     auto resume_on_error {scope_fail([this]() noexcept { safe_call([this] { GameTime.Resume(); }); })};
 
     // Player and connection jobs remain responsive
-    const WorkerJobType held_types[] {WorkerJobType::CritterMovement, WorkerJobType::TimeEvent};
+    const WorkerJobType held_types[] {WorkerJobType::CritterMovement, WorkerJobType::TimeEvent, WorkerJobType::MapScene};
     _workerPool->HoldJobTypes(held_types);
 
     _simulationPaused = true;

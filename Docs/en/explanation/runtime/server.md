@@ -60,6 +60,8 @@ Read this page together with:
 - `Source/Server/Critter.cpp`
 - `Source/Server/Map.h`
 - `Source/Server/Map.cpp`
+- `Source/Server/MapScene.h`
+- `Source/Server/MapScene.cpp`
 - `Source/Server/StaticMap.h`
 - `Source/Server/StaticMap.cpp`
 - `Source/Server/Location.h`
@@ -227,7 +229,7 @@ Callback return or exception unwinds scheduling time, game time, world context, 
 
 Unrepresentable time-event deadlines are rejected. A failed dispatcher reschedule or post-fire deadline removes the affected event rather than leaving a record without an execution job; an unsuccessful start can still consume a timer id. Worker jobs with an unrepresentable returned delay finish with an error and release their key.
 
-The first pause drains gameplay, stops game time and holds `TimeEvent`/`CritterMovement` jobs. Frame-driven backends stop pumping; `BaseEngine::FrameAdvance(false)` publishes frozen time/zero delta (ordinary calls process backends by default). Monotonic login/inactivity/ping deadlines advance. Player/connection/anonymous service jobs remain responsive and may mutate state: only `RunInQuiescence()` gives whole-world capture, preserving an existing pause even on callback failure. Held-type scheduling freezes keyed delays, including submitted/woken/rearmed jobs. Releasing a full scheduling freeze retains typed holds; `WaitIdle()` excludes held queued jobs from runnable work.
+The first pause drains gameplay, stops game time and holds `TimeEvent`, `CritterMovement` and `MapScene` jobs. Frame-driven backends stop pumping. `BaseEngine::FrameAdvance(false)` publishes frozen time and zero delta (ordinary calls process backends by default). Monotonic login, inactivity and ping deadlines advance. Player, connection and anonymous service jobs remain responsive and may mutate state. Use `RunInQuiescence()` for whole-world capture. It preserves an existing pause even on callback failure. Held-type scheduling freezes keyed delays, including submitted, woken and rearmed jobs. Releasing a full scheduling freeze retains typed holds. `WaitIdle()` excludes held queued jobs from runnable work.
 
 Startup rebases the frame clock, installs the exact stored synchronized time and acquires its own simulation hold before native/module initialization, `OnInit`, world restoration and `OnStart`. Completion releases only that startup ownership; a project can reapply a durable named hold on the starter thread without an intervening clock advance. `IsSimulationPaused()` reports the current pause. `GetSessionState()` reports `Starting`, `Running`, `Paused`, `Stopping`, `Stopped` or `Failed`; startup failure remains failed through teardown. Health output includes the same state.
 
@@ -312,6 +314,18 @@ The stat fields are updated on `_mainWorker` (inside `SyncPointJob`) and read on
 ## Agent host
 
 With `Agent.Enabled`, a server built with the agent host creates it in the `ServerEngine` constructor and starts it in `InitDoneJob()`. Its queued calls run in the keyed `AgentDispatchJob()` of `WorkerPool`, which keeps working while the simulation is paused. Native code reaches the host through `ServerEngine::GetAgentHost()`, scripts through `Game.Agent*`. See [Embed the agent host](../../how-to/project/agent-host.md).
+
+## Per-map scene capture
+
+Native hosts can register one `ServerEngine::StartMapSceneCapture(interval, consume)` during server initialization, after the worker pool exists and before the server starts. Supply a positive `timespan` and a callable `bool(MapSceneFrame&&)`. The first pass is due when simulation work is released. The keyed `MapScene` job waits the specified interval after each completed pass. Pausing the simulation holds this job and its remaining delay.
+
+Each pass takes references to all registered maps, including those without players. It covers one map at a time, skips maps being destroyed or already destroyed, calls `CaptureMapScene(map)` and releases that map before calling the consumer. Direct callers must already cover the live map. Each frame has its own monotonic `nanotime` timestamp. A transfer between captures can put the same critter in two frames or in neither. Short-lived changes between passes can go unseen.
+
+`MapSceneFrame` records the instance and prototype of the map, the location ID, critter positions and presentation fields, dynamic items on the map, runtime static additions and the IDs of removed baked items. Reconstruct the base layer from the matching baked resources. The frame holds no live entities, inventory or player names. It includes hidden objects and carries no per-viewer visibility guarantee. Keep raw frames on the server and apply audience rules before sharing any projection.
+
+The consumer runs on a pool worker without map cover. Return `true` to continue or `false` to end the pass and stop capture. Move the frame into owned storage before returning if it will be used later. Its `hstring` values use the server's hash pool. Resolve them into owned strings before exporting beyond that pool's lifetime. Keep the callback short and avoid waiting for shutdown or other pool work. Shutdown clears scheduled jobs and waits for active jobs before `OnFinish`. A callback can still be in flight when shutdown begins. There is no final frame or completion callback. The host owns the lifetime and draining of downstream queues.
+
+This sampling path leaves gameplay running. Use `ServerEngine::CreateSnapshot()` for a restorable world. Scene frames and the capture registration are outside `ServerSnapshotState`. Register the consumer during initialization of each restored server.
 
 ## Server events
 
@@ -657,7 +671,7 @@ Use the smallest relevant test scope when changing server behavior:
 - `Source/Tests/Test_AngelScriptEntityLifecycle.cpp` — script-driven entity init/finish events and function calls.
 - `Source/Tests/Test_ServerItems.cpp` — native detached item moves and entity-manager queries.
 - `Source/Tests/Test_AngelScriptServerItems.cpp` — script-driven item creation/destruction, critter inventory and lifecycle.
-- `Source/Tests/Test_ServerMapOperations.cpp` — native loading of static map entities.
+- `Source/Tests/Test_ServerMapOperations.cpp` — native loading of static map entities and independent scene frames across playerless maps, transfers and static layer changes.
 - `Source/Tests/Test_AngelScriptServerMapOperations.cpp` — script map item/critter/hex/path/location/proto/property-filter operations and reentrant event dispatch.
 - `Source/Tests/Test_AngelScriptServerAdvancedOps.cpp` — location creation, entity-manager bulk operations, advanced critter/item operations, utility/database/string/array/dict/math/time/proto script operations.
 - `Source/Tests/Test_AngelScriptServerScriptMethods.cpp` — server script method surface for critter inventory/state, game queries, item operations, entity lifecycle, database/text/player ids.

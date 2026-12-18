@@ -260,6 +260,8 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/Map.h"
     "${FO_ENGINE_ROOT}/Source/Server/MapManager.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/MapManager.h"
+    "${FO_ENGINE_ROOT}/Source/Server/MapScene.cpp"
+    "${FO_ENGINE_ROOT}/Source/Server/MapScene.h"
     "${FO_ENGINE_ROOT}/Source/Server/NetworkServer.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/NetworkServer-Asio.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/NetworkServer-Interthread.cpp"

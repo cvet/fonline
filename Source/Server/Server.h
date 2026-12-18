@@ -36,6 +36,8 @@ FO_DECLARE_EXCEPTION(ServerInitException);
 FO_DECLARE_EXCEPTION(ServerQuiescenceException);
 FO_DECLARE_EXCEPTION(ServerSnapshotException);
 
+struct MapSceneFrame;
+
 auto GetServerResources(GlobalSettings& settings) -> FileSystem;
 
 enum class ServerSnapshotBlockerKind : uint8_t
@@ -192,6 +194,7 @@ public:
     // Structural restore preflight without a world; compatibility and content identity remain the caller's checks
     static void ValidateServerSnapshotState(const ServerSnapshotState& state);
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
+    void StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume);
     void PauseSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     void ResumeSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     bool HoldSimulation(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);

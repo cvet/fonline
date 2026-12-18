@@ -5,6 +5,7 @@
 
 #include "Item.h"
 #include "Location.h"
+#include "MapScene.h"
 #include "Test_ServerMapOperationsHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -101,6 +102,101 @@ TEST_CASE("MapManagerLoadsStaticMapEntities")
     CHECK(std::ranges::find(hidden_field.StaticItems, hidden_item) != hidden_field.StaticItems.end());
     CHECK(hidden_field.MoveBlocked);
     CHECK(hidden_field.ShootBlocked);
+}
+
+TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring static_map_pid {server->Hashes.to_hashed_string("StaticMap")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid, static_map_pid})};
+    auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> destination {other->GetMaps().front()};
+    ptr<Map> baked {location->GetMaps().back()};
+
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
+    auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto item {server->ItemMngr.CreateItemOnHex(map, mpos {24, 21}, mdir {120}, item_pid, nullptr)};
+    item->SetHidden(true);
+    item->SetOffset(ipos16 {3, -5});
+
+    MapSceneFrame initial {CaptureMapScene(map)};
+    MapSceneFrame empty {CaptureMapScene(destination)};
+    CHECK(initial.MapProto == map_pid);
+    CHECK(initial.MapId == map->GetId());
+    CHECK(initial.LocationId == location->GetId());
+    CHECK(empty.MapProto == initial.MapProto);
+    CHECK(empty.MapId != initial.MapId);
+    CHECK(empty.LocationId == other->GetId());
+    CHECK(empty.Critters.empty());
+    CHECK(empty.Items.empty());
+    REQUIRE(initial.Critters.size() == 1);
+    CHECK(initial.Critters.front().Id == cr->GetId());
+    CHECK(initial.Critters.front().Proto == critter_pid);
+    CHECK(initial.Critters.front().Dir == cr->GetDir());
+    CHECK_FALSE(initial.Critters.front().ControlledByPlayer);
+    REQUIRE(initial.Items.size() == 1);
+    CHECK(initial.Items.front().Id == item->GetId());
+    CHECK(initial.Items.front().Proto == item_pid);
+    CHECK(initial.Items.front().Dir == item->GetDir());
+    CHECK(initial.Items.front().Hidden);
+    CHECK_FALSE(initial.Items.front().RuntimeStatic);
+
+    server->MapMngr.TransferToMap(cr, destination, mpos {50, 50}, cr->GetDir(), 2);
+    server->ItemMngr.DestroyItem(item);
+
+    MapSceneFrame departed {CaptureMapScene(map)};
+    MapSceneFrame arrived {CaptureMapScene(destination)};
+    CHECK(departed.Time >= initial.Time);
+    CHECK(departed.Critters.empty());
+    CHECK(departed.Items.empty());
+    REQUIRE(arrived.Critters.size() == 1);
+    CHECK(arrived.Critters.front().Id == initial.Critters.front().Id);
+    CHECK(arrived.Critters.front().Hex == mpos {50, 50});
+    CHECK(initial.Critters.front().Hex == mpos {20, 20});
+    CHECK(initial.Items.front().Hex == mpos {24, 21});
+    CHECK(initial.Items.front().Offset == ipos16 {3, -5});
+
+    // A runtime placement and a baked removal can cancel out in the total static item count
+    REQUIRE(baked->GetStaticItems().size() == 2);
+    auto content {server->GetProtoMap(server->Hashes.to_hashed_string("ContentMap"))};
+    REQUIRE(content);
+    vector<ident_t> runtime_ids {server->MapMngr.LoadRuntimeStaticItems(baked, content, mpos {30, 30}, mpos {2, 3}, msize {1, 1}, int64_t {1} << 50)};
+    REQUIRE(runtime_ids.size() == 1);
+    REQUIRE(baked->RemoveStaticItem(ident_t {21}));
+    REQUIRE(baked->GetStaticItems().size() == 2);
+
+    MapSceneFrame overlay {CaptureMapScene(baked)};
+    REQUIRE(overlay.RemovedStaticItems.size() == 1);
+    CHECK(overlay.RemovedStaticItems.front() == ident_t {21});
+    REQUIRE(overlay.Items.size() == baked->GetItems().size() + 1);
+    CHECK(overlay.Items.back().RuntimeStatic);
+    CHECK(overlay.Items.back().Id == runtime_ids.front());
+    CHECK(overlay.Items.back().Hex == mpos {30, 30});
+
+    server->MapMngr.UnloadRuntimeStaticItems(baked, runtime_ids);
+
+    MapSceneFrame unloaded {CaptureMapScene(baked)};
+    CHECK(unloaded.Items.size() == baked->GetItems().size());
+    CHECK(unloaded.RemovedStaticItems == overlay.RemovedStaticItems);
 }
 
 // Static triggers are entered once any hex of a critter's footprint lands on them and left once none remains; identical

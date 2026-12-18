@@ -17,6 +17,7 @@ enum class WorkerJobType : size_t
     CritterMovement = 3,
     TimeEvent = 4,
     Agent = 5, // Main-loop calls of the agent host; never held, agents keep working while the simulation is paused
+    MapScene = 6,
 };
 
 struct WorkerJobKey
@@ -131,7 +132,7 @@ private:
     timespan _schedulingTimeOffset FO_TSA_GUARDED_BY(_mutex) {};
     nanotime _schedulingTimeFrozenAt FO_TSA_GUARDED_BY(_mutex) {};
     bool _schedulingTimeFrozen FO_TSA_GUARDED_BY(_mutex) {};
-    array<bool, static_cast<size_t>(WorkerJobType::Agent) + 1> _heldJobTypes FO_TSA_GUARDED_BY(_mutex) {};
+    array<bool, static_cast<size_t>(WorkerJobType::MapScene) + 1> _heldJobTypes FO_TSA_GUARDED_BY(_mutex) {};
     bool _jobTypesHeld FO_TSA_GUARDED_BY(_mutex) {};
     nanotime _jobTypeHoldStartedAt FO_TSA_GUARDED_BY(_mutex) {};
 };

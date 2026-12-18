@@ -94,12 +94,17 @@ static void CheckWorkerPoolTypedHolds()
             std::atomic_uint32_t held_runs {};
             std::atomic_uint32_t service_runs {};
             Pool pool {"typed-hold", 2, &shutdown};
-            array types {WorkerJobType::TimeEvent, WorkerJobType::None};
+            array types {WorkerJobType::TimeEvent, WorkerJobType::MapScene, WorkerJobType::None};
             pool.HoldJobTypes(types);
             CHECK(pool.IsJobTypeHeld(WorkerJobType::TimeEvent));
+            CHECK(pool.IsJobTypeHeld(WorkerJobType::MapScene));
             CHECK_FALSE(pool.IsJobTypeHeld(WorkerJobType::None));
 
             pool.Submit(WorkerJobKey {WorkerJobType::TimeEvent, 1}, [&]() -> optional<timespan> {
+                held_runs.fetch_add(1);
+                return std::nullopt;
+            });
+            pool.Submit(WorkerJobKey {WorkerJobType::MapScene, 0}, [&]() -> optional<timespan> {
                 held_runs.fetch_add(1);
                 return std::nullopt;
             });
@@ -116,10 +121,10 @@ static void CheckWorkerPoolTypedHolds()
             CHECK(held_runs.load() == 0);
             CHECK(pool.WaitIdle(std::chrono::milliseconds {500}));
             CHECK(pool.GetDiagnostics().JobTypesHeld);
-            CHECK(pool.GetDiagnostics().HeldJobs == 1);
+            CHECK(pool.GetDiagnostics().HeldJobs == 2);
 
             pool.ReleaseHeldJobTypes();
-            REQUIRE(WaitFor([&] { return held_runs.load() == 1; }));
+            REQUIRE(WaitFor([&] { return held_runs.load() == 2; }));
             CHECK_FALSE(pool.GetDiagnostics().JobTypesHeld);
         }
 
