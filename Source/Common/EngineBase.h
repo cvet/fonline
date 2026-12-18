@@ -171,7 +171,6 @@ struct ScriptOverrunLogRecord
     int32_t LockWaitOverruns {};
     int32_t WindowTicks {1};
     int32_t TicksLeft {1};
-    bool Reported {};
 };
 
 class BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
@@ -229,7 +228,7 @@ public:
 
 protected:
     explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar);
-    ~BaseEngine() override = default;
+    ~BaseEngine() override;
 
     virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
 

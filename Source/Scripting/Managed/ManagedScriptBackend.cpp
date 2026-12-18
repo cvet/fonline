@@ -1337,6 +1337,11 @@ static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<Ba
 
     timespan execution_duration {total_duration >= lock_wait_duration ? total_duration - lock_wait_duration : timespan::zero};
 
+    // Resolving an entry crosses back into Mono even when the script itself did almost no work
+    if (execution_duration < overrun_time && lock_wait_duration < overrun_time) {
+        return;
+    }
+
     if constexpr (!FO_DEBUG) {
         string entry_name {DescribeManagedScriptEntry(backend, get_entry)};
 
