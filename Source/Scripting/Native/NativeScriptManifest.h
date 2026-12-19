@@ -15,7 +15,7 @@ FO_DECLARE_EXCEPTION(NativeScriptManifestException);
 
 class Property;
 
-// Roles a native script library can be built for; Common modules are compiled into every runtime role
+// Roles a native script library can be built for; a module joins those its role conditions leave active
 auto GetNativeScriptLibraryRoles() -> const vector<string>&;
 
 // Target whose libraries this process loads, `<Platform>-<Arch>` as packages name it (`Windows-win64`,

@@ -26,6 +26,8 @@ constexpr string_view NATIVE_SCRIPT_CONFIGURE_STAMP_FILE_NAME {"NativeScriptBake
 // The server package files these away and keeps the directory out of every resource pack
 constexpr string_view NATIVE_SCRIPT_CLIENT_SYMBOLS_DIR {"NativeScripts/ClientSymbols-server"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_RUNTIME_ROLES {"Server", "Client", "Mapper"};
+constexpr array<string_view, 4> NATIVE_SCRIPT_ROLES {"Server", "Client", "Mapper", "Baker"};
+constexpr array<string_view, 4> NATIVE_SCRIPT_ROLE_MACROS {"SERVER", "CLIENT", "MAPPER", "BAKER"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "NativeScriptSdk.h", "NativeScriptSdkDeps.h"};
 
 // Names the SDK declares in namespace NativeApi, plus the generated role services
@@ -57,6 +59,45 @@ struct NativeScriptClassText
     optional<int32_t> RefTypeId {};
 };
 
+// Value of a preprocessor condition for one role: role macros are known, any other macro leaves it open
+enum class RoleCondition : uint8_t
+{
+    False,
+    True,
+    Open,
+};
+
+// One `#if` group of a module: the state its branches start from and the one of the current branch
+struct RoleConditionGroup
+{
+    RoleCondition Outer {};
+    bool OuterBakerScope {};
+    RoleCondition Branch {};
+    RoleCondition Taken {};
+    bool NamesBaker {};
+    bool HasElse {};
+};
+
+// One source line of a module for one role; a line in a branch that is true for the role through a condition naming
+// BAKER is in baker scope
+struct RoleLine
+{
+    string_view Text {};
+    size_t Number {};
+    bool Directive {};
+    RoleCondition State {};
+    bool BakerScope {};
+};
+
+// Tokens of one `#if` expression for one role
+struct RoleExpression
+{
+    vector<string_view> Tokens {};
+    size_t Pos {};
+    string_view RoleMacro {};
+    bool Malformed {};
+};
+
 static auto MakeCppIdentifier(string_view name) -> string;
 static auto MakeCppBaseType(const BaseTypeDesc& type, bool in_property) -> string;
 static auto MakeCppType(const ComplexTypeDesc& type, bool in_property) -> string;
@@ -86,6 +127,12 @@ static void AppendModuleContext(string& out, string& definitions, const NativeSc
 static void AppendHookSetters(string& out, const NativeScriptManifest& manifest);
 static auto FindGlobalEntity(const NativeScriptManifest& manifest) -> nptr<const NativeScriptManifestEntity>;
 static auto IsCppIdentifier(string_view name) noexcept -> bool;
+static auto AnalyzeRoleLines(string_view path, string_view source, string_view role) -> vector<RoleLine>;
+static auto EvaluateRoleCondition(string_view expression, string_view role_macro, bool& names_baker) -> RoleCondition;
+static auto ParseRoleOr(RoleExpression& expr) -> RoleCondition;
+static auto ParseRoleAnd(RoleExpression& expr) -> RoleCondition;
+static auto ParseRoleUnary(RoleExpression& expr) -> RoleCondition;
+static auto IsRoleInitializerLine(string_view line, string_view init_name) -> bool;
 static auto CollectNativeScriptModules(const FileCollection& files) -> map<string, vector<NativeScriptModuleSource>>;
 static auto GenerateRoleApi(const BakingContext& context, string_view role) -> pair<NativeScriptManifest, string>;
 static auto GetConfigDir(const BakingSettings& settings) -> std::filesystem::path;
@@ -181,7 +228,7 @@ auto GenerateNativeScriptEntry(const NativeScriptManifest& manifest, const vecto
 
     string out {};
     out += NATIVE_SCRIPT_GENERATED_CPP_HEADER;
-    out += strex("// Entry of the {} role library: runs the module initializers in order, Common modules first\n\n", manifest.Role).str();
+    out += strex("// Entry of the {} role library: runs the module initializers in module name order\n\n", manifest.Role).str();
     out += "#include \"NativeScriptAbi.h\"\n\n";
     out += "#include <memory>\n\n";
     out += "import NativeApi;\n";
@@ -293,7 +340,7 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
         set<string> base_dirs {};
 
         for (const NativeScriptModuleSource& module : modules) {
-            string base_dir {MakeGenericPath(std::filesystem::path {fs::make_path(module.Path)}.parent_path().parent_path())};
+            string base_dir {MakeGenericPath(std::filesystem::path {fs::make_path(module.Path)}.parent_path())};
             base_dirs.emplace(MakeProjectPath("FO_NATIVE_SCRIPT_SOURCE_DIR", source_dir, base_dir));
         }
 
@@ -311,8 +358,13 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
         out += "    BASE_DIRS\n";
         out += "        \"${CMAKE_CURRENT_LIST_DIR}\"\n";
 
+        // CMake refuses nested base directories, and a parent one already covers the modules below it
         for (const string& base_dir : base_dirs) {
-            out += strex("        \"{}\"\n", base_dir).str();
+            bool nested {std::ranges::any_of(base_dirs, [&base_dir](const string& other) { return base_dir.starts_with(other) && base_dir.size() > other.size() && base_dir[other.size()] == '/'; })};
+
+            if (!nested) {
+                out += strex("        \"{}\"\n", base_dir).str();
+            }
         }
 
         out += "    FILES\n";
@@ -324,7 +376,8 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
 
         out += ")\n";
         out += strex("target_compile_features({} PRIVATE cxx_std_20)\n", target).str();
-        out += strex("target_compile_definitions({} PRIVATE NATIVE_SCRIPT_{}=1 FO_NATIVE_SCRIPT_STATIC=$<BOOL:${{FO_NATIVE_SCRIPT_STATIC}}>)\n", target, strex(role).upper()).str();
+        // The role macro selects the code of the role, as it does for AngelScript and Managed scripts
+        out += strex("target_compile_definitions({} PRIVATE {}=1 FO_NATIVE_SCRIPT_STATIC=$<BOOL:${{FO_NATIVE_SCRIPT_STATIC}}>)\n", target, strex(role).upper()).str();
         out += strex("target_include_directories({} PRIVATE \"${{FO_NATIVE_SCRIPT_SDK_DIR}}\")\n", target).str();
         out += strex("set_target_properties({} PROPERTIES\n", target).str();
         out += "    CXX_EXTENSIONS OFF\n";
@@ -365,11 +418,62 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
     return out;
 }
 
-auto GetNativeScriptModuleDir(const FileHeader& file) -> string
+auto GetNativeScriptModuleRoles(string_view path, string_view source) -> vector<string>
 {
-    // A disk source is named by its directory, so the combined path is the file on disk
-    string full_path {strex(file.GetDataSource()->GetPackName()).combine_path(file.GetPath()).str()};
-    return fs::path_to_string(std::filesystem::path {fs::make_path(full_path)}.lexically_normal().parent_path().filename());
+    FO_TRACE_ZONE(Baking);
+
+    string stem {fs::path_to_string(std::filesystem::path {fs::make_path(path)}.stem())};
+    string init_name {strex("{}Init", stem).str()};
+    vector<string> roles {};
+    bool has_initializer {};
+
+    for (string_view role : NATIVE_SCRIPT_ROLES) {
+        bool defined {};
+
+        for (const RoleLine& line : AnalyzeRoleLines(path, source, role)) {
+            if (line.Directive || !IsRoleInitializerLine(line.Text, init_name)) {
+                continue;
+            }
+
+            has_initializer = true;
+
+            if (line.State == RoleCondition::Open) {
+                throw NativeScriptBakerException("Native script module initializer depends on macros other than SERVER, CLIENT, MAPPER and BAKER", path, line.Number, init_name);
+            }
+
+            // The baker library runs at bake time, so code shared by the game roles stays out of it
+            defined = defined || (line.State == RoleCondition::True && (role != "Baker" || line.BakerScope));
+        }
+
+        if (defined) {
+            roles.emplace_back(role);
+        }
+    }
+
+    if (!has_initializer) {
+        throw NativeScriptBakerException("Native script module exports no initializer", path, init_name);
+    }
+    if (roles.empty()) {
+        throw NativeScriptBakerException("Native script module initializer is defined for no role", path, init_name);
+    }
+
+    return roles;
+}
+
+auto GetNativeScriptModuleRoleText(string_view path, string_view source, string_view role) -> string
+{
+    FO_TRACE_ZONE(Baking);
+
+    string text {};
+
+    for (const RoleLine& line : AnalyzeRoleLines(path, source, role)) {
+        if (line.State != RoleCondition::False) {
+            text += line.Text;
+            text += "\n";
+        }
+    }
+
+    return text;
 }
 
 auto ParseNativeScriptModuleName(string_view source) -> optional<string>
@@ -614,7 +718,7 @@ static auto ReadSourceTexts(const vector<NativeScriptModuleSource>& modules, con
             throw NativeScriptBakerException("Can't read native script module", module.Path);
         }
 
-        module_texts.emplace_back(strex("{}/{}", module.Dir, module.ModuleName).str(), strex(*text).normalize_line_endings().str());
+        module_texts.emplace_back(module.ModuleName, strex(*text).normalize_line_endings().str());
     }
 
     for (string_view sdk_file : NATIVE_SCRIPT_SDK_FILES) {
@@ -694,11 +798,284 @@ static auto MakeClientSymbolsResourcePath(string_view pack_name, string_view rol
     return strex("{}/{}.{}.{}.pdb", NATIVE_SCRIPT_CLIENT_SYMBOLS_DIR, pack_name, role, target).str();
 }
 
+static auto AnalyzeRoleLines(string_view path, string_view source, string_view role) -> vector<RoleLine>
+{
+    string role_macro {strex(role).upper().str()};
+    vector<RoleLine> lines {};
+    vector<RoleConditionGroup> groups {};
+    RoleCondition state {RoleCondition::True};
+    bool baker_scope {};
+    size_t line_number {};
+    string directive {};
+
+    auto and_cond {[](RoleCondition a, RoleCondition b) -> RoleCondition {
+        if (a == RoleCondition::False || b == RoleCondition::False) {
+            return RoleCondition::False;
+        }
+
+        return a == RoleCondition::True && b == RoleCondition::True ? RoleCondition::True : RoleCondition::Open;
+    }};
+    auto not_cond {[](RoleCondition a) -> RoleCondition { return a == RoleCondition::Open ? RoleCondition::Open : (a == RoleCondition::True ? RoleCondition::False : RoleCondition::True); }};
+    auto or_cond {[&not_cond, &and_cond](RoleCondition a, RoleCondition b) -> RoleCondition { return not_cond(and_cond(not_cond(a), not_cond(b))); }};
+
+    auto enter_branch {[&](RoleConditionGroup& group) {
+        state = and_cond(group.Outer, group.Branch);
+        baker_scope = group.OuterBakerScope || (group.NamesBaker && group.Branch == RoleCondition::True);
+    }};
+
+    while (!source.empty()) {
+        size_t line_end {source.find('\n')};
+        string_view line {source.substr(0, line_end)};
+        source.remove_prefix(line_end == string_view::npos ? source.size() : line_end + 1);
+        line_number++;
+
+        if (line.ends_with('\r')) {
+            line.remove_suffix(1);
+        }
+
+        string_view trimmed {static_cast<string_view>(strvex(line).trim())};
+
+        if (!trimmed.starts_with('#')) {
+            lines.emplace_back(RoleLine {.Text = line, .Number = line_number, .State = state, .BakerScope = baker_scope});
+            continue;
+        }
+
+        // A directive continues over lines that end with a backslash
+        size_t first_line {line_number};
+        directive = trimmed.substr(1);
+        lines.emplace_back(RoleLine {.Text = line, .Number = line_number, .Directive = true, .State = state, .BakerScope = baker_scope});
+
+        while (directive.ends_with('\\') && !source.empty()) {
+            directive.pop_back();
+            size_t next_end {source.find('\n')};
+            string_view next {source.substr(0, next_end)};
+            source.remove_prefix(next_end == string_view::npos ? source.size() : next_end + 1);
+            line_number++;
+
+            if (next.ends_with('\r')) {
+                next.remove_suffix(1);
+            }
+
+            directive += next;
+            lines.emplace_back(RoleLine {.Text = next, .Number = line_number, .Directive = true, .State = state, .BakerScope = baker_scope});
+        }
+
+        if (size_t comment {directive.find("//")}; comment != string::npos) {
+            directive.resize(comment);
+        }
+
+        string_view body {static_cast<string_view>(strvex(directive).trim())};
+        size_t keyword_end {std::min(body.find_first_of(" \t("), body.size())};
+        string_view keyword {body.substr(0, keyword_end)};
+        string_view argument {static_cast<string_view>(strvex(body.substr(keyword_end)).trim())};
+        bool names_baker {};
+
+        if (keyword == "if" || keyword == "ifdef" || keyword == "ifndef") {
+            RoleCondition cond {};
+
+            if (keyword == "if") {
+                cond = EvaluateRoleCondition(argument, role_macro, names_baker);
+            }
+            else {
+                cond = EvaluateRoleCondition(strex("defined({})", argument).str(), role_macro, names_baker);
+                cond = keyword == "ifndef" ? not_cond(cond) : cond;
+            }
+
+            groups.emplace_back(RoleConditionGroup {.Outer = state, .OuterBakerScope = baker_scope, .Branch = cond, .Taken = cond, .NamesBaker = names_baker});
+            enter_branch(groups.back());
+        }
+        else if (keyword == "elif" || keyword == "elifdef" || keyword == "elifndef" || keyword == "else") {
+            if (groups.empty() || groups.back().HasElse) {
+                throw NativeScriptBakerException("Native script module has a misplaced preprocessor branch", path, first_line, keyword);
+            }
+
+            RoleConditionGroup& group {groups.back()};
+            RoleCondition cond {RoleCondition::True};
+
+            if (keyword == "elif") {
+                cond = EvaluateRoleCondition(argument, role_macro, names_baker);
+            }
+            else if (keyword != "else") {
+                cond = EvaluateRoleCondition(strex("defined({})", argument).str(), role_macro, names_baker);
+                cond = keyword == "elifndef" ? not_cond(cond) : cond;
+            }
+
+            group.Branch = and_cond(not_cond(group.Taken), cond);
+            group.Taken = or_cond(group.Taken, cond);
+            group.NamesBaker = group.NamesBaker || names_baker;
+            group.HasElse = keyword == "else";
+            enter_branch(group);
+            lines.back().State = group.Outer;
+        }
+        else if (keyword == "endif") {
+            if (groups.empty()) {
+                throw NativeScriptBakerException("Native script module has an unmatched #endif", path, first_line);
+            }
+
+            state = groups.back().Outer;
+            baker_scope = groups.back().OuterBakerScope;
+            groups.pop_back();
+            lines.back().State = state;
+        }
+        else if (keyword == "define" || keyword == "undef") {
+            string_view name {argument.substr(0, std::min(argument.find_first_of(" \t("), argument.size()))};
+
+            if (std::ranges::find(NATIVE_SCRIPT_ROLE_MACROS, name) != NATIVE_SCRIPT_ROLE_MACROS.end()) {
+                throw NativeScriptBakerException("Native script module redefines a role macro", path, first_line, name);
+            }
+        }
+    }
+
+    if (!groups.empty()) {
+        throw NativeScriptBakerException("Native script module has an unterminated #if", path);
+    }
+
+    return lines;
+}
+
+static auto EvaluateRoleCondition(string_view expression, string_view role_macro, bool& names_baker) -> RoleCondition
+{
+    RoleExpression expr {.RoleMacro = role_macro};
+
+    while (!expression.empty()) {
+        char c {expression.front()};
+        size_t length {1};
+
+        if (c == ' ' || c == '\t') {
+            expression.remove_prefix(1);
+            continue;
+        }
+
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+            length = std::min(expression.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'"), expression.size());
+        }
+        else if (expression.starts_with("&&") || expression.starts_with("||") || expression.starts_with("!=")) {
+            length = 2;
+        }
+
+        expr.Tokens.emplace_back(expression.substr(0, length));
+        names_baker = names_baker || expression.substr(0, length) == "BAKER";
+        expression.remove_prefix(length);
+    }
+
+    RoleCondition result {ParseRoleOr(expr)};
+    return expr.Malformed || expr.Pos != expr.Tokens.size() ? RoleCondition::Open : result;
+}
+
+static auto ParseRoleOr(RoleExpression& expr) -> RoleCondition
+{
+    RoleCondition result {ParseRoleAnd(expr)};
+
+    while (expr.Pos < expr.Tokens.size() && expr.Tokens[expr.Pos] == "||") {
+        expr.Pos++;
+        RoleCondition rhs {ParseRoleAnd(expr)};
+        result = result == RoleCondition::True || rhs == RoleCondition::True ? RoleCondition::True : (result == RoleCondition::False && rhs == RoleCondition::False ? RoleCondition::False : RoleCondition::Open);
+    }
+
+    return result;
+}
+
+static auto ParseRoleAnd(RoleExpression& expr) -> RoleCondition
+{
+    RoleCondition result {ParseRoleUnary(expr)};
+
+    while (expr.Pos < expr.Tokens.size() && expr.Tokens[expr.Pos] == "&&") {
+        expr.Pos++;
+        RoleCondition rhs {ParseRoleUnary(expr)};
+        result = result == RoleCondition::False || rhs == RoleCondition::False ? RoleCondition::False : (result == RoleCondition::True && rhs == RoleCondition::True ? RoleCondition::True : RoleCondition::Open);
+    }
+
+    return result;
+}
+
+// Role macros are defined as 1 for their own role and undefined for the others; any other operand or operator leaves
+// the expression open
+static auto ParseRoleUnary(RoleExpression& expr) -> RoleCondition
+{
+    if (expr.Pos >= expr.Tokens.size()) {
+        expr.Malformed = true;
+        return RoleCondition::Open;
+    }
+
+    string_view token {expr.Tokens[expr.Pos++]};
+
+    if (token == "!") {
+        RoleCondition operand {ParseRoleUnary(expr)};
+        return operand == RoleCondition::Open ? RoleCondition::Open : (operand == RoleCondition::True ? RoleCondition::False : RoleCondition::True);
+    }
+    if (token == "(") {
+        RoleCondition inner {ParseRoleOr(expr)};
+
+        if (expr.Pos >= expr.Tokens.size() || expr.Tokens[expr.Pos] != ")") {
+            expr.Malformed = true;
+            return RoleCondition::Open;
+        }
+
+        expr.Pos++;
+        return inner;
+    }
+    if (token == "defined") {
+        bool parenthesized {expr.Pos < expr.Tokens.size() && expr.Tokens[expr.Pos] == "("};
+        expr.Pos += parenthesized ? 1 : 0;
+
+        if (expr.Pos >= expr.Tokens.size()) {
+            expr.Malformed = true;
+            return RoleCondition::Open;
+        }
+
+        string_view name {expr.Tokens[expr.Pos++]};
+
+        if (parenthesized) {
+            if (expr.Pos >= expr.Tokens.size() || expr.Tokens[expr.Pos] != ")") {
+                expr.Malformed = true;
+                return RoleCondition::Open;
+            }
+
+            expr.Pos++;
+        }
+        if (std::ranges::find(NATIVE_SCRIPT_ROLE_MACROS, name) == NATIVE_SCRIPT_ROLE_MACROS.end()) {
+            return RoleCondition::Open;
+        }
+
+        return name == expr.RoleMacro ? RoleCondition::True : RoleCondition::False;
+    }
+    if (token.front() >= '0' && token.front() <= '9') {
+        bool zero {token.find_first_not_of("0uUlL'") == string_view::npos};
+        return zero ? RoleCondition::False : RoleCondition::True;
+    }
+    if (std::ranges::find(NATIVE_SCRIPT_ROLE_MACROS, token) != NATIVE_SCRIPT_ROLE_MACROS.end()) {
+        return token == expr.RoleMacro ? RoleCondition::True : RoleCondition::False;
+    }
+    if (IsCppIdentifier(token)) {
+        return RoleCondition::Open;
+    }
+
+    expr.Malformed = true;
+    return RoleCondition::Open;
+}
+
+// The initializer is declared on one line as an exported function named after the module file
+static auto IsRoleInitializerLine(string_view line, string_view init_name) -> bool
+{
+    line = line.substr(0, line.find("//"));
+    size_t export_pos {line.find("export")};
+    size_t name_pos {line.find(init_name)};
+
+    if (export_pos == string_view::npos || name_pos == string_view::npos || export_pos > name_pos) {
+        return false;
+    }
+
+    auto is_identifier_char {[](char c) -> bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }};
+    string_view after {static_cast<string_view>(strvex(line.substr(name_pos + init_name.size())).trim())};
+
+    return (name_pos == 0 || !is_identifier_char(line[name_pos - 1])) && after.starts_with('(');
+}
+
 static auto CollectNativeScriptModules(const FileCollection& files) -> map<string, vector<NativeScriptModuleSource>>
 {
     FO_TRACE_ZONE(Baking);
 
-    map<string, vector<NativeScriptModuleSource>> dir_modules {};
+    map<string, vector<NativeScriptModuleSource>> role_modules {};
     unordered_set<string> module_names {};
 
     for (const FileHeader& file : files) {
@@ -710,17 +1087,14 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
         }
 
         std::filesystem::path disk_path {ResolvePath(std::filesystem::path {}, file.GetDiskPath())};
-        string dir {GetNativeScriptModuleDir(file)};
         string stem {fs::path_to_string(disk_path.stem())};
 
-        if (dir != NATIVE_SCRIPT_COMMON_DIR && dir != "Baker" && std::ranges::find(NATIVE_SCRIPT_RUNTIME_ROLES, string_view {dir}) == NATIVE_SCRIPT_RUNTIME_ROLES.end()) {
-            throw NativeScriptBakerException("Native script module must lie in a Common, Server, Client, Mapper or Baker directory", file.GetDiskPath());
-        }
         if (!IsCppIdentifier(stem)) {
             throw NativeScriptBakerException("Native script module file name must be a C++ identifier, it names the module initializer", file.GetDiskPath());
         }
 
-        optional<string> module_name {ParseNativeScriptModuleName(File::Load(file).GetStr())};
+        string source {File::Load(file).GetStr()};
+        optional<string> module_name {ParseNativeScriptModuleName(source)};
 
         if (!module_name.has_value()) {
             throw NativeScriptBakerException("Native script module has no `export module <name>;` declaration", file.GetDiskPath());
@@ -729,49 +1103,20 @@ static auto CollectNativeScriptModules(const FileCollection& files) -> map<strin
             throw NativeScriptBakerException("Native script module name is not unique", file.GetDiskPath(), *module_name);
         }
 
-        dir_modules[dir].emplace_back(NativeScriptModuleSource {
+        NativeScriptModuleSource module {
             .Path = MakeGenericPath(disk_path),
-            .Dir = dir,
             .ModuleName = std::move(*module_name),
             .InitName = strex("{}Init", stem).str(),
-        });
+        };
+
+        // Like AngelScript and Managed scripts, a module picks its roles with the role macros
+        for (const string& role : GetNativeScriptModuleRoles(file.GetDiskPath(), source)) {
+            role_modules[role].emplace_back(module);
+        }
     }
 
-    if (dir_modules.empty()) {
-        return {};
-    }
-
-    for (auto& modules : dir_modules | std::views::values) {
+    for (auto& [role, modules] : role_modules) {
         std::ranges::sort(modules, {}, [](const NativeScriptModuleSource& module) -> const string& { return module.ModuleName; });
-    }
-
-    // Common modules join every runtime role. A role is built only with modules of its own or Common ones, so code of
-    // one side never makes another side carry or require a library
-    map<string, vector<NativeScriptModuleSource>> role_modules {};
-    vector<NativeScriptModuleSource> no_modules {};
-    auto common_it {dir_modules.find(string {NATIVE_SCRIPT_COMMON_DIR})};
-    const vector<NativeScriptModuleSource>& common_modules {common_it != dir_modules.end() ? common_it->second : no_modules};
-
-    for (string_view role : NATIVE_SCRIPT_RUNTIME_ROLES) {
-        auto role_it {dir_modules.find(string {role})};
-
-        if (common_modules.empty() && role_it == dir_modules.end()) {
-            continue;
-        }
-
-        vector<NativeScriptModuleSource>& modules {role_modules[string {role}]};
-        modules = common_modules;
-
-        if (role_it != dir_modules.end()) {
-            modules.insert(modules.end(), role_it->second.begin(), role_it->second.end());
-        }
-    }
-
-    if (auto it {dir_modules.find("Baker")}; it != dir_modules.end()) {
-        role_modules.emplace("Baker", it->second);
-    }
-
-    for (const auto& [role, modules] : role_modules) {
         unordered_set<string> init_names {};
 
         for (const NativeScriptModuleSource& module : modules) {

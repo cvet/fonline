@@ -130,7 +130,7 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
     ctx.ResultTags[METADATA_TARGET_SECTION].emplace_back(vector<string> {string(target)});
 
 #if FO_NATIVE_SCRIPTING
-    // The bake builds a library for this target only from its own modules and the Common ones
+    // The bake builds a library for this target only from the modules whose initializer its role macro selects
     bool native_script_library {};
 
     for (size_t i {0}; i < files.size(); i++) {
@@ -138,11 +138,11 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
             continue;
         }
 
-        string dir {GetNativeScriptModuleDir(files[i])};
-        native_script_library = native_script_library || dir == NATIVE_SCRIPT_COMMON_DIR || dir == target;
+        vector<string> roles {GetNativeScriptModuleRoles(files[i].GetPath(), readed_files[i])};
+        native_script_library = native_script_library || std::ranges::find(roles, target) != roles.end();
 
-        if (dir == NATIVE_SCRIPT_COMMON_DIR || dir == "Client") {
-            ctx.ClientNativeModules.emplace_back(strex("{}/{}", dir, files[i].GetPath()).str(), readed_files[i]);
+        if (std::ranges::find(roles, "Client") != roles.end()) {
+            ctx.ClientNativeModules.emplace_back(files[i].GetPath(), GetNativeScriptModuleRoleText(files[i].GetPath(), readed_files[i], "Client"));
         }
     }
 

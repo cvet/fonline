@@ -843,11 +843,11 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("operator+(const mpos& left") == string::npos);
     }
 
-    SECTION("The entry runs Common modules first and names its build")
+    SECTION("The entry runs the modules in the given order and names its build")
     {
         vector<NativeScriptModuleSource> modules {
-            {.Path = "Project/Scripts/Common/Shared.cppm", .Dir = "Common", .ModuleName = "Shared", .InitName = "SharedInit"},
-            {.Path = "Project/Scripts/Server/Quests.cppm", .Dir = "Server", .ModuleName = "Game.Quests", .InitName = "QuestsInit"},
+            {.Path = "Project/Scripts/Shared.cppm", .ModuleName = "Shared", .InitName = "SharedInit"},
+            {.Path = "Project/Scripts/Quests/Quests.cppm", .ModuleName = "Game.Quests", .InitName = "QuestsInit"},
         };
         string entry {GenerateNativeScriptEntry(manifest, modules)};
 
@@ -873,8 +873,15 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(project.find("set(FO_NATIVE_SCRIPT_SOURCE_DIR \"${CMAKE_CURRENT_LIST_DIR}/../../..\")") != string::npos);
         CHECK(project.find("set(FO_NATIVE_SCRIPT_SDK_DIR \"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Engine/Sdk\")") != string::npos);
         CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts\"\n") != string::npos);
-        CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts/Server/Quests.cppm\"") != string::npos);
+
+        // CMake refuses nested base directories, so the parent folder covers the module below it
+        CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts/Quests\"\n") == string::npos);
+        CHECK(project.find("\"${FO_NATIVE_SCRIPT_SOURCE_DIR}/Scripts/Quests/Quests.cppm\"") != string::npos);
         CHECK(project.find("\"Project/") == string::npos);
+
+        // The role macro selects the code of each role, as for AngelScript and Managed scripts
+        CHECK(project.find("target_compile_definitions(NativeScripts_Server PRIVATE SERVER=1 ") != string::npos);
+        CHECK(project.find("target_compile_definitions(NativeScripts_Client PRIVATE CLIENT=1 ") != string::npos);
 
         // A shared library carries the target that loads it in its name
         CHECK(project.find("OUTPUT_NAME \"NativeScripts.Server.${FO_NATIVE_SCRIPT_TARGET}\"") != string::npos);
@@ -1788,7 +1795,7 @@ TEST_CASE("NativeScriptLoading", "[native][scripting]")
 
 TEST_CASE("NativeScriptRoleInputs", "[native][scripting]")
 {
-    vector<pair<string, string>> modules {{"Server/Quests", "export module Quests;\n"}};
+    vector<pair<string, string>> modules {{"Quests", "export module Quests;\n"}};
     vector<pair<string, string>> sdk {{"NativeScriptAbi.h", "// abi\n"}};
     string key {MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, sdk)};
 
@@ -1800,7 +1807,7 @@ TEST_CASE("NativeScriptRoleInputs", "[native][scripting]")
 
     SECTION("Any compiled text, the role and the pack change the key")
     {
-        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", {{"Server/Quests", "export module Quests;\nexport void Extra() { }\n"}}, sdk) != key);
+        CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", {{"Quests", "export module Quests;\nexport void Extra() { }\n"}}, sdk) != key);
         CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry", modules, {{"NativeScriptAbi.h", "// abi 2\n"}}) != key);
         CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api2", "entry", modules, sdk) != key);
         CHECK(MakeNativeScriptRoleInputs("Scripts", "Server", "api", "entry2", modules, sdk) != key);
@@ -1838,38 +1845,90 @@ TEST_CASE("NativeScriptMetadata", "[native][scripting]")
         return meta.HasNativeScriptLibrary(role);
     }};
 
-    string server_module {"export module Quests;\n"};
-    string client_module {"export module Hud;\n"};
+    string server_module {"export module Quests;\n#if SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"};
+    string client_module {"export module Hud;\n#if CLIENT\nexport void HudInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"};
+    string shared_module {"export module Shared;\nexport void SharedInit(NativeApi::ModuleContext& ctx) { }\n"};
 
-    SECTION("A target records a library only for its own or Common modules")
+    SECTION("A target records a library only for the modules its role macro selects")
     {
-        vector<pair<string, string>> sources {{"Scripts/Server/Quests.cppm", server_module}};
+        vector<pair<string, string>> sources {{"Scripts/Quests.cppm", server_module}};
 
         CHECK(has_library(bake(sources, "server"), "Server"));
         CHECK_FALSE(has_library(bake(sources, "client"), "Client"));
         CHECK_FALSE(has_library(bake(sources, "mapper"), "Mapper"));
         CHECK_FALSE(has_library(bake(sources, "client"), "Server"));
-        CHECK_FALSE(has_library(bake({{"Scripts/Baker/Tool.cppm", server_module}}, "server"), "Server"));
+        CHECK_FALSE(has_library(bake({{"Scripts/Tool.cppm", "export module Tool;\n#if BAKER\nexport void ToolInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"}}, "server"), "Server"));
 
-        vector<pair<string, string>> common_sources {{"Scripts/Common/Shared.cppm", server_module}};
+        vector<pair<string, string>> shared_sources {{"Scripts/Shared.cppm", shared_module}};
 
-        CHECK(has_library(bake(common_sources, "server"), "Server"));
-        CHECK(has_library(bake(common_sources, "client"), "Client"));
-        CHECK(has_library(bake(common_sources, "mapper"), "Mapper"));
-        CHECK(has_library(bake({{"Scripts/Client/Hud.cppm", client_module}}, "client"), "Client"));
-        CHECK_FALSE(has_library(bake({{"Scripts/Client/Hud.cppm", client_module}}, "server"), "Server"));
+        CHECK(has_library(bake(shared_sources, "server"), "Server"));
+        CHECK(has_library(bake(shared_sources, "client"), "Client"));
+        CHECK(has_library(bake(shared_sources, "mapper"), "Mapper"));
+        CHECK(has_library(bake({{"Scripts/Hud.cppm", client_module}}, "client"), "Client"));
+        CHECK_FALSE(has_library(bake({{"Scripts/Hud.cppm", client_module}}, "server"), "Server"));
     }
 
     SECTION("Client native code versions the metadata, server native code does not")
     {
-        auto version_of {[&](string_view server_text, string_view client_text) -> string { return ReadMetadataVersion(bake({{"Scripts/Server/Quests.cppm", string {server_text}}, {"Scripts/Client/Hud.cppm", string {client_text}}}, "client")); }};
+        string mixed_module {"export module Hud;\n#if SERVER\nexport void Extra() { }\n#endif\nexport void HudInit(NativeApi::ModuleContext& ctx) { }\n"};
+        auto version_of {[&](string_view server_text, string_view client_text) -> string { return ReadMetadataVersion(bake({{"Scripts/Quests.cppm", string {server_text}}, {"Scripts/Hud.cppm", string {client_text}}}, "client")); }};
 
         string version {version_of(server_module, client_module)};
 
-        CHECK(version_of("export module Quests;\nexport void Extra() { }\n", client_module) == version);
-        CHECK(version_of(server_module, "export module Hud;\nexport void Extra() { }\n") != version);
-        CHECK(version_of(server_module, "export module Hud;\r\n") == version);
-        CHECK(ReadMetadataVersion(bake({{"Scripts/Common/Hud.cppm", client_module}}, "client")) != ReadMetadataVersion(bake({{"Scripts/Server/Hud.cppm", client_module}}, "client")));
+        CHECK(version_of("export module Quests;\n#if SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { Extra(); }\n#endif\n", client_module) == version);
+        CHECK(version_of(server_module, "export module Hud;\n#if CLIENT\nexport void HudInit(NativeApi::ModuleContext& ctx) { Extra(); }\n#endif\n") != version);
+        CHECK(version_of(server_module, "export module Hud;\r\n#if CLIENT\r\nexport void HudInit(NativeApi::ModuleContext& ctx) { }\r\n#endif\r\n") == version);
+
+        // The server branch of a module the client compiles stays out of the client version
+        string mixed_version {version_of(server_module, mixed_module)};
+
+        CHECK(version_of(server_module, strex(mixed_module).replace("export void Extra() { }", "export void Extra() { Other(); }").str()) == mixed_version);
+    }
+}
+
+TEST_CASE("NativeScriptModuleRoles", "[native][scripting]")
+{
+    auto roles_of {[](string_view source) -> vector<string> { return GetNativeScriptModuleRoles("Scripts/Quests.cppm", source); }};
+
+    SECTION("An unconditional initializer joins every game role, never the baker")
+    {
+        CHECK(roles_of("export module Quests;\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n") == vector<string> {"Server", "Client", "Mapper"});
+    }
+
+    SECTION("Role conditions select the roles")
+    {
+        CHECK(roles_of("#if SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server"});
+        CHECK(roles_of("#if CLIENT || MAPPER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
+        CHECK(roles_of("#if !SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
+        CHECK(roles_of("#ifdef CLIENT\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#elif defined(SERVER)\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server", "Client"});
+        CHECK(roles_of("#if SERVER\n#else\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
+        CHECK(roles_of("#if BAKER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Baker"});
+        CHECK(roles_of("#if SERVER || BAKER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server", "Baker"});
+    }
+
+    SECTION("Other macros may guard code, not the initializer")
+    {
+        CHECK(roles_of("#if DEVTOOLS\nvoid Tool() { }\n#endif\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n") == vector<string> {"Server", "Client", "Mapper"});
+        CHECK(roles_of("#if SERVER && DEVTOOLS\n#endif\n#if 0\n#elif SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server"});
+        CHECK_THROWS_AS(roles_of("#if DEVTOOLS\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"), NativeScriptBakerException);
+        CHECK_THROWS_AS(roles_of("#if SERVER && DEVTOOLS\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"), NativeScriptBakerException);
+    }
+
+    SECTION("A module without a reachable initializer or with broken conditions fails")
+    {
+        CHECK_THROWS_AS(roles_of("export module Quests;\n"), NativeScriptBakerException);
+        CHECK_THROWS_AS(roles_of("#if 0\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"), NativeScriptBakerException);
+        CHECK_THROWS_AS(roles_of("#if SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n"), NativeScriptBakerException);
+        CHECK_THROWS_AS(roles_of("export void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n"), NativeScriptBakerException);
+        CHECK_THROWS_AS(roles_of("#define SERVER 1\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n"), NativeScriptBakerException);
+    }
+
+    SECTION("The text of a role drops the branches the role macros exclude")
+    {
+        string source {"export module Quests;\n#if SERVER\nint server_only;\n#else\nint other;\n#endif\n#if DEVTOOLS\nint tool;\n#endif\n"};
+
+        CHECK(GetNativeScriptModuleRoleText("Scripts/Quests.cppm", source, "Client") == "export module Quests;\n#if SERVER\n#else\nint other;\n#endif\n#if DEVTOOLS\nint tool;\n#endif\n");
+        CHECK(GetNativeScriptModuleRoleText("Scripts/Quests.cppm", source, "Server") == "export module Quests;\n#if SERVER\nint server_only;\n#else\n#endif\n#if DEVTOOLS\nint tool;\n#endif\n");
     }
 }
 
