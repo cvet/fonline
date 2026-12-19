@@ -215,9 +215,6 @@ TEST_CASE("CritterCppApi")
     {
         auto cr {server->CreateCritter(fn("TestCritter"), false)};
 
-        CHECK(cr->IsAlive());
-        CHECK_FALSE(cr->IsDead());
-        CHECK_FALSE(cr->IsKnockout());
         CHECK_FALSE(cr->IsMoving());
         CHECK_FALSE(cr->HasPlayer());
 
@@ -330,43 +327,51 @@ TEST_CASE("IndependentRootCoverEnumeration")
 
     auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
 
-    SECTION("GlobalMapGroupIdsReportEveryMemberWithAStableRevision")
+    SECTION("OffMapGroupIdsReportEveryMemberWithAStableRevision")
     {
         auto leader {server->CreateCritter(fn("TestCritter"), false)};
         auto member {server->CreateCritter(fn("TestCritter"), false)};
         server->MapMngr.RemoveCritterFromMap(member, nullptr);
         server->MapMngr.AddCritterToMap(member, nullptr, {}, mdir {}, leader->GetId());
-        REQUIRE(leader->GetGlobalMapGroup().size() == 2);
+        REQUIRE(leader->GetOffMapGroup().size() == 2);
 
         uint64_t revision {0};
-        vector<ident_t> ids {leader->GetGlobalMapGroupIds(revision)};
+        vector<ident_t> ids {leader->GetOffMapGroupIds(revision)};
         CHECK(ids.size() == 2);
         CHECK(std::ranges::find(ids, leader->GetId()) != ids.end());
         CHECK(std::ranges::find(ids, member->GetId()) != ids.end());
 
         // One group object is shared by every member, so each of them reports the same membership and revision
         uint64_t member_revision {0};
-        CHECK(member->GetGlobalMapGroupIds(member_revision).size() == ids.size());
+        CHECK(member->GetOffMapGroupIds(member_revision).size() == ids.size());
         CHECK(member_revision == revision);
 
         // Reading again without a membership change must not move the revision
         uint64_t repeated_revision {0};
-        CHECK(leader->GetGlobalMapGroupIds(repeated_revision).size() == 2);
+        CHECK(leader->GetOffMapGroupIds(repeated_revision).size() == 2);
         CHECK(repeated_revision == revision);
 
         // Leaving is a membership change: the reported ids shrink and the revision advances
         server->MapMngr.RemoveCritterFromMap(member, nullptr);
 
         uint64_t shrunk_revision {0};
-        CHECK(leader->GetGlobalMapGroupIds(shrunk_revision) == vector<ident_t> {leader->GetId()});
+        CHECK(leader->GetOffMapGroupIds(shrunk_revision) == vector<ident_t> {leader->GetId()});
         CHECK(shrunk_revision > revision);
 
-        // A critter with no global-map group has nothing to enumerate
+        // A critter with no off-map group has nothing to enumerate
         uint64_t detached_revision {42};
-        CHECK(member->GetGlobalMapGroupIds(detached_revision).empty());
+        CHECK(member->GetOffMapGroupIds(detached_revision).empty());
         CHECK(detached_revision == 0);
 
+        // A fresh group never reuses a revision reported for another group, so stale snapshots cannot match it
         server->MapMngr.AddCritterToMap(member, nullptr, {}, mdir {}, {});
+        CHECK_FALSE(member->GetRawOffMapGroup() == leader->GetRawOffMapGroup());
+
+        uint64_t new_group_revision {0};
+        CHECK(member->GetOffMapGroupIds(new_group_revision) == vector<ident_t> {member->GetId()});
+        CHECK(new_group_revision != revision);
+        CHECK(new_group_revision != shrunk_revision);
+
         server->CrMngr.DestroyCritter(member);
         server->CrMngr.DestroyCritter(leader);
     }
@@ -385,7 +390,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         ctx->SyncEntities(leader_only_cover);
 
         uint64_t revision {0};
-        vector<ident_t> ids {leader->GetGlobalMapGroupIds(revision)};
+        vector<ident_t> ids {leader->GetOffMapGroupIds(revision)};
         REQUIRE(ids.size() == 2);
         REQUIRE(std::ranges::find(ids, member->GetId()) != ids.end());
 
@@ -398,23 +403,23 @@ TEST_CASE("IndependentRootCoverEnumeration")
         CHECK_NOTHROW(leader->Send_AddCritter(member));
 
         uint64_t final_revision {0};
-        CHECK(leader->GetGlobalMapGroupIds(final_revision).size() == 2);
+        CHECK(leader->GetOffMapGroupIds(final_revision).size() == 2);
         CHECK(final_revision == revision);
 
         server->CrMngr.DestroyCritter(member);
         server->CrMngr.DestroyCritter(leader);
     }
 
-    SECTION("InitialInfoLeavesTheGlobalGroupFanOutToTheScript")
+    SECTION("InitialInfoLeavesTheOffMapGroupFanOutToTheScript")
     {
         auto test_connection {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
-        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "GlobalGroupInitialInfo")};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "OffMapGroupInitialInfo")};
 
         auto cr {server->CreateCritter(fn("TestCritter"), true)};
         auto group_member {server->CreateCritter(fn("TestCritter"), false)};
         server->MapMngr.RemoveCritterFromMap(group_member, nullptr);
         server->MapMngr.AddCritterToMap(group_member, nullptr, {}, mdir {}, cr->GetId());
-        REQUIRE(cr->GetGlobalMapGroup().size() == 2);
+        REQUIRE(cr->GetOffMapGroup().size() == 2);
 
         auto ctx {server->RequireCurrentSyncContext()};
 
@@ -429,7 +434,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         test_connection->Dispatch();
 
         CHECK(player->GetControlledCritter() == cr.get());
-        // Only the chosen critter itself: the companion is delivered later by Critter.SendGlobalMapGroupInfo
+        // Only the chosen critter itself: the companion is delivered later by Critter.SendOffMapGroupInfo
         CHECK(test_connection->GetSentMessageCount(NetMessage::AddCritter) == 1);
 
         server->SwitchPlayerCritter(player, nullptr);
@@ -441,10 +446,10 @@ TEST_CASE("IndependentRootCoverEnumeration")
         server->CrMngr.DestroyCritter(cr);
     }
 
-    SECTION("SendGlobalMapGroupInfoRequiresTheCallerToCoverEveryGroupMember")
+    SECTION("SendOffMapGroupInfoRequiresTheCallerToCoverEveryGroupMember")
     {
         auto test_connection {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
-        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "GlobalGroupFanOut")};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "OffMapGroupFanOut")};
 
         auto cr {server->CreateCritter(fn("TestCritter"), true)};
         auto group_member {server->CreateCritter(fn("TestCritter"), false)};
@@ -463,14 +468,14 @@ TEST_CASE("IndependentRootCoverEnumeration")
 
         // The export validates the group instead of acquiring it, so an incomplete cover sends nothing at all
         ctx->SyncEntities(attach_cover);
-        CHECK_THROWS_WITH(Server_Critter_SendGlobalMapGroupInfo(cr), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        CHECK_THROWS_WITH(Server_Critter_SendOffMapGroupInfo(cr), Catch::Matchers::ContainsSubstring("Entity access without sync"));
         test_connection->Dispatch();
         CHECK(test_connection->GetSentMessageCount(NetMessage::AddCritter) == 0);
 
-        // Covering exactly what Critter.GetGlobalMapCritterIds reports delivers the travelling companion
+        // Covering exactly what Critter.GetOffMapGroupIds reports delivers the travelling companion
         small_vector<ptr<ServerEntity>, 3> group_cover {player, cr, group_member};
         ctx->SyncEntities(group_cover);
-        CHECK_NOTHROW(Server_Critter_SendGlobalMapGroupInfo(cr));
+        CHECK_NOTHROW(Server_Critter_SendOffMapGroupInfo(cr));
         test_connection->Dispatch();
         CHECK(test_connection->GetSentMessageCount(NetMessage::AddCritter) == 1);
 
@@ -489,7 +494,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         REQUIRE(static_cast<bool>(map));
 
         auto spectator {MakeSpectatorPlayer(server)};
-        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> full_cover {loc, map, spectator};
         ctx->SyncEntities(full_cover);
         spectator->SetViewMap(map, mpos {10, 10});
 
@@ -511,7 +516,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         auto covered_map {covered_loc->GetMapByIndex(0)};
         REQUIRE(static_cast<bool>(covered_map));
 
-        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator.as_ptr()};
+        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator};
         ctx->SyncEntities(covered_cover);
         spectator->SetViewMap(covered_map, mpos {10, 10});
         REQUIRE(covered_map->GetSpectatorPlayersForSend().size() == 1);
@@ -644,8 +649,8 @@ TEST_CASE("LocationCppApi")
         server->MapMngr.DestroyLocation(loc);
     }
 
-    // The find type is honoured as a whole: the player/NPC half picks the map partition, the dead/alive half still filters it
-    SECTION("MapCrittersByFindTypeHonourWholeFindType")
+    // A single player/NPC flag picks the map partition; any other find type still filters every critter through CheckFind
+    SECTION("MapCrittersByFindTypeFollowThePlayerPartition")
     {
         auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
         auto map {loc->GetMapByIndex(0)};
@@ -653,43 +658,21 @@ TEST_CASE("LocationCppApi")
 
         auto player_cr {server->CreateCritter(fn("TestCritter"), true)};
         auto npc {server->CreateCritter(fn("TestCritter"), false)};
-        auto dead_npc {server->CreateCritter(fn("TestCritter"), false)};
         server->MapMngr.TransferToMap(player_cr, map, mpos {20, 20}, mdir {}, std::nullopt);
         server->MapMngr.TransferToMap(npc, map, mpos {24, 20}, mdir {}, std::nullopt);
-        server->MapMngr.TransferToMap(dead_npc, map, mpos {28, 20}, mdir {}, std::nullopt);
-        dead_npc->SetCondition(CritterCondition::Dead);
 
         auto contains {[](const vector<ptr<Critter>>& critters, ptr<Critter> cr) { return std::ranges::find(critters, cr) != critters.end(); }};
 
         CHECK(contains(map->GetCritters(CritterFindType::Players), player_cr.get()));
         CHECK_FALSE(contains(map->GetCritters(CritterFindType::Players), npc.get()));
-        CHECK(contains(map->GetCritters(CritterFindType::NonDeadNpc), npc.get()));
-        CHECK_FALSE(contains(map->GetCritters(CritterFindType::NonDeadNpc), dead_npc.get()));
-        CHECK_FALSE(contains(map->GetCritters(CritterFindType::NonDeadNpc), player_cr.get()));
-        CHECK(contains(map->GetCritters(CritterFindType::DeadNpc), dead_npc.get()));
-        CHECK_FALSE(contains(map->GetCritters(CritterFindType::DeadNpc), npc.get()));
-        CHECK(map->GetCritters(CritterFindType::DeadPlayers).empty());
+        CHECK(contains(map->GetCritters(CritterFindType::NonPlayers), npc.get()));
+        CHECK_FALSE(contains(map->GetCritters(CritterFindType::NonPlayers), player_cr.get()));
         CHECK(map->GetCritters(CritterFindType::Any).size() == map->GetCritters().size());
-        CHECK(map->GetCritters(CritterFindType::NonDead).size() + 1 == map->GetCritters().size());
-        CHECK(map->GetCritters(CritterFindType::Dead).size() == 1);
-        CHECK(contains(map->GetCritters(CritterFindType::Dead), dead_npc.get()));
-
-        CritterFindType players_and_npc {combine_enum(CritterFindType::Players, CritterFindType::Npc)};
-        size_t expected_players_and_npc {0};
-
-        for (ptr<Critter> cr : map->GetCritters()) {
-            if (cr->CheckFind(players_and_npc)) {
-                expected_players_and_npc++;
-            }
-        }
-
-        CHECK(map->GetCritters(players_and_npc).size() == expected_players_and_npc);
 
         player_cr->UnmarkIsForPlayer();
-        CHECK(contains(map->GetCritters(CritterFindType::NonDeadNpc), player_cr.get()));
+        CHECK(contains(map->GetCritters(CritterFindType::NonPlayers), player_cr.get()));
         CHECK_FALSE(contains(map->GetCritters(CritterFindType::Players), player_cr.get()));
 
-        server->CrMngr.DestroyCritter(dead_npc);
         server->CrMngr.DestroyCritter(player_cr);
         server->CrMngr.DestroyCritter(npc);
         server->MapMngr.DestroyLocation(loc);
@@ -1021,6 +1004,57 @@ TEST_CASE("PlayerRegistrationNativeApi")
 
         cr->UnmarkIsForPlayer();
         server->CrMngr.DestroyCritter(cr);
+    }
+
+    SECTION("PlayerAttachmentDrivesIsPlayerOffline")
+    {
+        auto test_connection {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "OfflineFlag")};
+
+        auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+        auto destroy_loc {scope_exit([&server, &loc]() noexcept {
+            safe_call([&server, &loc] {
+                if (!loc->IsDestroyed()) {
+                    server->MapMngr.DestroyLocation(loc);
+                }
+            });
+        })};
+
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+
+        auto npc {server->CreateCritter(fn("TestCritter"), false)};
+        CHECK_FALSE(npc->GetIsPlayerOffline());
+
+        // Marking a critter for a player without attaching one leaves it offline
+        auto cr {server->CreateCritter(fn("TestCritter"), true)};
+        CHECK(cr->GetIsPlayerOffline());
+
+        server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+        CHECK(cr->GetIsPlayerOffline());
+
+        server->SwitchPlayerCritter(player, cr);
+        REQUIRE(player->GetControlledCritter() == cr.get());
+        CHECK_FALSE(cr->GetIsPlayerOffline());
+
+        server->SwitchPlayerCritter(player, nullptr);
+        REQUIRE_FALSE(static_cast<bool>(cr->GetPlayer()));
+        CHECK(cr->GetIsPlayerOffline());
+
+        // Reattaching the same player brings the critter back online
+        server->SwitchPlayerCritter(player, cr);
+        REQUIRE(player->GetControlledCritter() == cr.get());
+        CHECK_FALSE(cr->GetIsPlayerOffline());
+
+        server->SwitchPlayerCritter(player, nullptr);
+        CHECK(cr->GetIsPlayerOffline());
+
+        // An unmarked critter is an ordinary NPC again, so it no longer reports a missing player
+        cr->UnmarkIsForPlayer();
+        CHECK_FALSE(cr->GetIsPlayerOffline());
+
+        server->CrMngr.DestroyCritter(cr);
+        server->CrMngr.DestroyCritter(npc);
     }
 
     SECTION("StopMoveFailedReconciliationSendsAuthoritativePosition")
@@ -1535,6 +1569,10 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
     bool for_player {GENERATE(false, true)};
     CAPTURE(scenario, for_player);
 
+    if (scenario == 2 && FO_PERSISTENT_CRITTER_POSITION == 0) {
+        SKIP("The stored critter position is not persisted in this build");
+    }
+
     auto settings {EntityLifecycleTests::MakeSettings()};
     auto server {EntityLifecycleTests::MakeServerEngine(settings)};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
@@ -1592,7 +1630,8 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
 
     if (scenario == 0 || scenario == 8) {
         observer = server->CreateCritter(hash("TestCritter"), false).hold_ref();
-        server->MapMngr.TransferToMap(observer, map, mpos {21, 20}, mdir {}, std::nullopt);
+        // Without the stored position the restored critter stands at the default hex
+        server->MapMngr.TransferToMap(observer, map, FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {21, 20} : mpos {1, 0}, mdir {}, std::nullopt);
     }
 
     vector<string> order {};
@@ -1752,10 +1791,10 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
         auto restored {server->LoadCritter(cr_id, for_player, map)};
         CHECK(restored->GetId() == cr_id);
         CHECK(restored->GetMapId() == map_id);
-        CHECK(restored->GetHex() == saved_hex);
-        CHECK(restored->GetDir() == saved_dir);
+        CHECK(restored->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? saved_hex : mpos {}));
+        CHECK(restored->GetDir() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? saved_dir : mdir {}));
         CHECK(restored->GetControlledByPlayer() == for_player);
-        CHECK_FALSE(restored->GetRawGlobalMapGroup());
+        CHECK_FALSE(restored->GetRawOffMapGroup());
         CHECK(restored->GetInvItems().size() == 1);
         CHECK(server->EntityMngr.GetItem(item_id));
 
@@ -1832,11 +1871,13 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
     REQUIRE(map);
     auto cr {server->CreateCritter(hash("TestCritter"), false)};
     cr->SetLookDistance(10);
-    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+    // Without the stored position the critter is restored at the default hex, so the items stay next to it
+    mpos base_hex {FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 20} : mpos {}};
+    server->MapMngr.TransferToMap(cr, map, base_hex, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(loc, true, true);
     server->EntityMngr.MakePersistent(cr, true, true);
-    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {21, 20}, hash("TestItem"), nullptr)};
-    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 20}, hash("TestItem"), nullptr)};
+    auto first_item {server->ItemMngr.CreateItemOnHex(map, mpos {static_cast<mcoord_t>(base_hex.x + 1), base_hex.y}, mdir {}, hash("TestItem"), nullptr)};
+    auto second_item {server->ItemMngr.CreateItemOnHex(map, mpos {static_cast<mcoord_t>(base_hex.x + 2), base_hex.y}, mdir {}, hash("TestItem"), nullptr)};
     REQUIRE(map->GetItems().size() == 2);
     REQUIRE(cr->CanSeeItemOnMap(first_item));
     REQUIRE(cr->CanSeeItemOnMap(second_item));
@@ -2452,10 +2493,10 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(Server_Game_DbGetRecord(server, hash("Critters"), cr_id) == before);
     }
 
-    SECTION("GlobalCritterRejectsWithoutMapFallback")
+    SECTION("OffMapCritterRejectsWithoutMapFallback")
     {
         server->EntityMngr.MakePersistent(cr, true, true);
-        server->MapMngr.TransferToGlobal(cr, {});
+        server->MapMngr.TransferOffMap(cr, {});
         auto before = Server_Game_DbGetRecord(server, hash("Critters"), cr_id);
 
         CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("actual current map"));
@@ -3232,7 +3273,7 @@ TEST_CASE("HolderRestoreIndexRejectsMissingItemOutsideTransition", "[persistence
     auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
     auto item {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
-    map->AddItem(item, mpos {20, 20}, nullptr);
+    map->AddItem(item, mpos {20, 20}, mdir {}, nullptr);
     server->EntityMngr.MakePersistent(item, true, true);
     map->SetItemIds({});
 
@@ -3260,7 +3301,7 @@ TEST_CASE("HolderRestoreIndexCallbackRelocatesPersistentItem", "[persistence][en
     REQUIRE(target);
     auto item {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
     ident_t id {item->GetId()};
-    source->AddItem(item, mpos {20, 20}, nullptr);
+    source->AddItem(item, mpos {20, 20}, mdir {}, nullptr);
     server->EntityMngr.MakePersistent(source_loc, true, true);
     server->EntityMngr.MakePersistent(target_loc, true, true);
     server->EntityMngr.MakePersistent(item, true, true);
@@ -3272,7 +3313,7 @@ TEST_CASE("HolderRestoreIndexCallbackRelocatesPersistentItem", "[persistence][en
         if (entity == source && !callback_fired) {
             callback_fired = true;
             source->RemoveItem(id);
-            target->AddItem(item, mpos {30, 30}, nullptr);
+            target->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
         }
     });
 
@@ -3315,7 +3356,7 @@ TEST_CASE("HolderRestoreIndexCallbackRelocatesInventoryItem", "[persistence][ent
         if (entity == cr && !callback_fired) {
             callback_fired = true;
             server_ptr->CrMngr.RemoveItemFromCritter(cr, item, false);
-            map->AddItem(item, mpos {30, 30}, nullptr);
+            map->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
         }
     });
 
@@ -3344,7 +3385,7 @@ TEST_CASE("HolderRestoreIndexCallbackRelocatesContainedItem", "[persistence][ent
     auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
     auto container {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
-    map->AddItem(container, mpos {20, 20}, nullptr);
+    map->AddItem(container, mpos {20, 20}, mdir {}, nullptr);
     auto item {container->AddItemToContainer(server->ItemMngr.CreateItem(hash("TestItem"), nullptr), {})};
     ident_t id {item->GetId()};
     server->EntityMngr.MakePersistent(loc, true, true);
@@ -3357,7 +3398,7 @@ TEST_CASE("HolderRestoreIndexCallbackRelocatesContainedItem", "[persistence][ent
         if (entity == container && !callback_fired) {
             callback_fired = true;
             container->RemoveItemFromContainer(item);
-            map->AddItem(item, mpos {30, 30}, nullptr);
+            map->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
         }
     });
 

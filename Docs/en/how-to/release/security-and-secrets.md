@@ -83,7 +83,7 @@ Do not pass a secret as a command-line setting. `Common.SecretSettingTokens` mas
 
 ## Understand redaction limits
 
-The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password`, and `apikey`. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
+The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password`, `apikey`, and `dbstorage`. `Server.DbStorage` command-line override logs are always masked, even when a project replaces that list, because Mongo connection values may contain credentials. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
 
 The Engine does **not** infer a credential type, encrypt settings, zero memory, rotate values, or guarantee redaction outside that one command-line override log. In particular:
 
@@ -123,6 +123,8 @@ Signing does not prove that an artifact is secret-free or that the correct bytes
 3. scan the staged tree and archive members for forbidden files, private keys, config dumps, and synthetic canaries;
 4. hash final bytes and bind hashes to the source, Engine revision, toolchain, config, and package identity;
 5. publish immutable artifacts only after install/deploy and updater acceptance pass.
+
+Release jobs of projects that use the agent interface also run `BuildTools/agent_release_guard.py`, which fails a shipping client that carries the agent host and a server package whose roles differ from the declared ones; see [Keep the host out of shipping clients](../project/agent-host.md#keep-the-host-out-of-shipping-clients).
 
 Do not print a real value to search for it. Prefer forbidden-path and file-type rules, secret-scanning tools, entropy checks with reviewed allowlists, and synthetic canaries created solely for the test lane.
 
@@ -210,4 +212,5 @@ Use [Release Operations](operations.md) for target-host preflight, staged rollou
 - `BuildTools/package.py`
 - `BuildTools/android-project/app/build.gradle`
 - `BuildTools/tests/test_package_security.py`
+- `BuildTools/agent_release_guard.py`
 - `.github/workflows/validate.yml`

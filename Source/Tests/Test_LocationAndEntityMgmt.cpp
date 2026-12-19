@@ -349,7 +349,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();
@@ -410,7 +410,7 @@ TEST_CASE("LoadUnloadCritter")
 
         auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
         CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == mpos {20, 21});
+        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 21} : mpos {}));
         CHECK(loaded->GetCritter(cr_id) == loaded_cr);
 
         auto loaded_item {server->EntityMngr.GetItem(item_id)};
@@ -445,7 +445,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();
@@ -502,7 +502,7 @@ TEST_CASE("LoadUnloadCritter")
 
         auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
         CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == mpos {0, 199});
+        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {0, 199} : mpos {}));
         CHECK(loaded->GetCritter(cr_id) == loaded_cr);
 
         auto loaded_item {server->EntityMngr.GetItem(item_id)};
@@ -537,7 +537,7 @@ TEST_CASE("LoadUnloadCritter")
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
 
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, get_func("TestItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
         server->DbStorage.WaitCommitChanges();
@@ -744,7 +744,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
 
         refcount_ptr<ServerEngine> server {LocationAndEntityMgmtTests::MakeServerEngine(settings)};
-        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server.as_ptr())};
+        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server)};
         INFO(startup_error);
         REQUIRE(startup_error.empty());
 
@@ -779,7 +779,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
             });
         })};
 
-        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server.as_ptr())};
+        string startup_error {LocationAndEntityMgmtTests::WaitForStart(server)};
         INFO(startup_error);
         REQUIRE(startup_error.empty());
 
@@ -863,17 +863,6 @@ TEST_CASE("CritterCppApiAdvanced")
         server->CrMngr.DestroyCritter(cr3);
         server->CrMngr.DestroyCritter(cr2);
         server->CrMngr.DestroyCritter(cr1);
-    }
-
-    SECTION("CritterConditionCpp")
-    {
-        auto cr {server->CreateCritter(get_func("TestCritter"), false)};
-
-        CHECK(cr->IsAlive());
-        CHECK_FALSE(cr->IsDead());
-        CHECK_FALSE(cr->IsKnockout());
-
-        server->CrMngr.DestroyCritter(cr);
     }
 
     SECTION("CritterItemsCpp")
@@ -1222,7 +1211,7 @@ TEST_CASE("EntityManagerLoadDocumentDiagnostics")
         CHECK(loc->GetMapsCount() == 0);
         CHECK(loc->GetMapIds().empty());
 
-        server->MapMngr.DestroyLocation(loc.as_ptr());
+        server->MapMngr.DestroyLocation(loc);
     }
 
     ignore_unused(maps_collection, items_collection);

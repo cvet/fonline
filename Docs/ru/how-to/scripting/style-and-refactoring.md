@@ -5,7 +5,7 @@ locale: ru
 document_id: angelscript-style
 permalink: /Docs/ru/how-to/scripting/style-and-refactoring.html
 ---
-<!-- docs-translation: {"document_id":"angelscript-style","locale":"ru","source_path":"Docs/en/how-to/scripting/style-and-refactoring.md","source_sha256":"b8fc012465bd54e140773eda22c25855e3da1b7fd94b79958639aaad9d158a3e"} -->
+<!-- docs-translation: {"document_id":"angelscript-style","locale":"ru","source_path":"Docs/en/how-to/scripting/style-and-refactoring.md","source_sha256":"82ed0578aa4c08eb2a3b6899a6e52fe9935bd8673275068134e8f9c64c1916fd"} -->
 # Стиль AngelScript и рефакторинг
 
 > Документация движка. Это руководство определяет переиспользуемый контракт исходного кода, форматирования, модулей и рефакторинга AngelScript, поддержанный текущими compiler, formatter wrapper, публичными examples и тестами FOnline. Проект игры владеет своей предметной лексикой, каталогом модулей, конкретным formatter layout, генерируемыми форматами проекта, игровой архитектурой и политикой миграций.
@@ -202,7 +202,7 @@ Attributes являются контрактами compiler и dispatcher, а н
 
 ### Блокировка прямых вызовов
 
-Встроенный direct-call-blocking набор включает `Event`, `TimeEvent`, `AnimCallback`, `PropertyGetter`, `PropertySetter`, `PropertyMigrator`, `ProtoMigrator`, `ServerRemoteCall`, `ClientRemoteCall`, `AdminRemoteCall`, `ItemTrigger`, `ItemStatic`, `ModuleInit` и `InvokeEntry`. Script function с одним из этих attributes должна вызываться через владеющий dispatcher или API, а не как обычный helper.
+Встроенный direct-call-blocking набор включает `Event`, `TimeEvent`, `PropertyGetter`, `PropertySetter`, `PropertyMigrator`, `ProtoMigrator`, `ServerRemoteCall`, `ClientRemoteCall`, `AdminRemoteCall`, `ItemTrigger`, `ItemStatic`, `ModuleInit` и `InvokeEntry`. Script function с одним из этих attributes должна вызываться через владеющий dispatcher или API, а не как обычный helper.
 
 Проекты могут добавлять dispatcher-owned attributes через `AngelScript.ExtraDirectCallBlockingAttributes`. `AngelScript.AttributedFunctionDirectCallAllowedNamespaces` может по префиксу освободить caller namespaces ради совместимости. Сохраняйте оба списка узкими и временными; когда поведению действительно нужны direct и dispatched entry, предпочтительнее выделить обычный helper.
 

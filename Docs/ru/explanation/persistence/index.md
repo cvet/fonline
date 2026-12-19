@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/persistence/
 ---
 
 # Сохранение данных
-<!-- docs-translation: {"document_id":"persistence","locale":"ru","source_path":"Docs/en/explanation/persistence/index.md","source_sha256":"11498c0877840b0d35207f6e8b7a7d51b1f315426c5e1e1925940dbed8965e5c"} -->
+<!-- docs-translation: {"document_id":"persistence","locale":"ru","source_path":"Docs/en/explanation/persistence/index.md","source_sha256":"ab43c353045216c4f0cce6512c5d52a35d57ae1cc5a97d21ad8f0a682ce3ac9b"} -->
 Этот документ описывает серверную абстракцию базы данных, модель коллекций и ключей, очередь commit, согласованные с backend снимки, журналы восстановления и реализации backend.
 
 Используйте его при изменении `Source/Server/DataBase.*`, настроек базы данных, кода загрузки и сохранения сущностей или тестов persistence.
@@ -36,7 +36,7 @@ permalink: /Docs/ru/explanation/persistence/
 - снимок backend: `CreateSnapshot()` и `RestoreSnapshot(bytes)`;
 - отладочный интерфейс: `DrawGui()`.
 
-`ConnectToDataBase()` создаёт фасад из настроек, данных подключения, схем коллекций и panic callback. JSON и `DbSQLite` используют весь остаток строки после имени провайдера, убирая внешние пробелы, как каталог хранилища: `JSON C:/Game Data/world` и `DbSQLite C:/Game Data/world` сохраняют внутренние пробелы. Не добавляйте к этому остатку буквальные кавычки. Пустой каталог отклоняется; Memory и Mongo сохраняют грамматику токенов.
+`ConnectToDataBase()` создаёт фасад из настроек, данных подключения, схем коллекций и panic callback. JSON и `SQLite` используют весь остаток строки после имени провайдера, убирая внешние пробелы, как каталог хранилища: `JSON C:/Game Data/world` и `SQLite C:/Game Data/world` сохраняют внутренние пробелы. Не добавляйте к этому остатку буквальные кавычки. Пустой каталог отклоняется; Memory и Mongo сохраняют грамматику токенов.
 
 `GetMany(collection, ids)` читает несколько записей одной коллекции одним backend-вызовом `GetRecords()` и возвращает документы в порядке запрошенных ids: отсутствующей записи соответствует пустой документ, повторному id — тот же результат. Каждый документ следует контракту `Get()`: сначала накладывается неподтверждённый суффикс журнала, затем ожидающие операции commit. Конфликтующий pending insert сообщает об ошибке вместо замены несвязанной записи. Изменение любого из журналов во время чтения вызывает повтор; запись, commit которой завершился во время batch read, перечитывается. Сам `Get()` использует тот же путь для одного id.
 

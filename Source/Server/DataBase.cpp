@@ -1401,7 +1401,7 @@ void DataBaseImpl::WaitCommitChanges()
 
     while (!_pendingCommitOperations.empty()) {
         if (!InValidState()) {
-            logging::write("Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
+            logging::write(logging::type::error, "Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
             break;
         }
 
@@ -1994,7 +1994,7 @@ void DataBaseImpl::StartPanic(string_view message)
 
 void DataBaseImpl::DeliverPanic(string_view message)
 {
-    logging::write("Critical database failure: {}", message);
+    logging::write(logging::type::error, "Critical database failure: {}", message);
 
     if (_panicCallback) {
         safe_call([this] { _panicCallback(); });
@@ -2431,43 +2431,48 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
     connection_info = strvex(connection_info).trim();
 
     if (auto options {strvex(connection_info).split(' ')}; !options.empty()) {
-        logging::write("Connect to {} data base", options.front());
-        string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(options.front().size())).trim())};
+        string_view provider {options.front()};
+
+        if (provider == "JSON" || provider == "SQLite" || provider == "Mongo" || provider == "Memory") {
+            logging::write("Connect to {} data base", provider);
+        }
+
+        string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(provider.size())).trim())};
         ignore_unused(storage_dir);
 
 #if FO_DATABASE_JSON
-        if (options.front() == "JSON" && !storage_dir.empty()) {
+        if (provider == "JSON" && !storage_dir.empty()) {
             return finish_connect(DataBaseJson::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
 #else
-        if (options.front() == "JSON") {
+        if (provider == "JSON") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_JSON");
         }
 #endif
 #if FO_DATABASE_SQLITE
-        if (options.front() == "DbSQLite" && !storage_dir.empty()) {
+        if (provider == "SQLite" && !storage_dir.empty()) {
             return finish_connect(DataBaseSQLite::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
 #else
-        if (options.front() == "DbSQLite") {
+        if (provider == "SQLite") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_SQLITE");
         }
 #endif
 #if FO_DATABASE_MONGO
-        if (options.front() == "Mongo" && options.size() == 3) {
+        if (provider == "Mongo" && options.size() == 3) {
             return finish_connect(DataBaseMongo::Create(db_settings, options[1], options[2], std::move(panic_callback)));
         }
 #else
-        if (options.front() == "Mongo") {
+        if (provider == "Mongo") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_MONGO");
         }
 #endif
-        if (options.front() == "Memory" && options.size() == 1) {
+        if (provider == "Memory" && options.size() == 1) {
             return finish_connect(DataBaseMemory::Create(db_settings, std::move(panic_callback)));
         }
     }
 
-    throw DataBaseException("Wrong storage options", connection_info);
+    throw DataBaseException("Wrong storage options");
 }
 
 static void ValidateFiniteAnyValue(const AnyData::Value& value)

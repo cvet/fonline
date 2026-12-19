@@ -75,6 +75,14 @@ Read this together with:
 - `CollectContent` preserves section content for consumers that need raw block text.
 - `SkipNestedSections` parses only anchor sections and skips nested (`/`-addressed) section bodies —
   cheap header enumeration on files with large nested payloads (map files).
+- `CollectEntries` also records every logical line of a kept section in file order;
+  `GetEntries()` returns these `ConfigFileEntry` records (`Section`, `Key`, `Value`, `Line`,
+  `Kind`) and throws unless the option is set. Unlike the key maps, entries keep every repeated
+  key and mark `key += value` as `AppendValue`. A line without a key and `=`, or a header without
+  `]` or with an empty name, is `Malformed`: its key is empty and its value is the whole trimmed
+  line. `Line` is the first physical line of a continued line; comment-only lines are not entries
+  and lines of skipped nested sections are dropped. Raw `.fotxt` text packs read their entries
+  this way, so a repeated key stays a variant.
 - Nested sections: a section name containing `/` is nested. `ConfigFile` recognizes only the
   syntax - names are stored **verbatim** and no prefix is ever resolved, so what a prefix means
   belongs to the consuming format. `GetOrderedSections()` exposes sections in file order, which is
@@ -203,7 +211,10 @@ Do not document one embedding project's `.fomain` contents as universal engine b
 
 `Baking.BakeLanguages` is an ordered content contract, not an unordered locale
 allowlist: text baking uses the first value as the normalization base.
-`Client.Language` selects the initial client text pack. Exact `.fotxt`, `$Text`,
+`Client.Language` selects the initial client text pack. `Baking.ProtoTextPacks`
+maps each prototype type to its text pack as `Type:Pack`. Which raw entries are
+prototype texts and which written entries a pack leaves out is decided by the
+project's text baking rules in code, not by settings. Exact `.fotxt`, `$Text`,
 fallback, and runtime lookup behavior belongs to
 [Text and Localization](../../how-to/content/text-and-localization.md).
 
@@ -221,7 +232,7 @@ An empty generated assignment is a no-op and preserves the resolved value;
 the ordinary CLI pass also leaves it unchanged. These checks precede setting
 substitution and append parsing.
 
-The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey`) are logged as `Set <name> to ***`. This is not general credential protection: raw process arguments and setting values remain available, and other logs, settings UI, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
+The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey dbstorage`) are logged as `Set <name> to ***`. `Server.DbStorage` remains masked even if a project replaces the token list. This is not general credential protection: raw process arguments and setting values remain available, and other logs, settings UI, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
 
 The leading `+` selects append before `$FILE`, `$ENV`, `$TARGET_FILE` or `$TARGET_ENV` substitution; it is not part of the value being substituted. A plus supplied by the substituted value remains literal data. The early cache and resource directory resolution uses the same ordering as the settings pass.
 
@@ -342,9 +353,9 @@ An entry is stored as one plain file named after the entry, with path separators
 
 ## Settings store
 
-`Source/Common/SettingsStorage.*` persists small per-user tool/editor preferences (ImGui window layout, view options, last selection) behind `GetString()`/`SetString()`, typed `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, `HasKey()`, and `Remove()`. It is scoped by an application name passed to the constructor so different tools never collide. The backend is platform-specific through a pimpl: on `FO_WINDOWS` the values are `REG_SZ` entries under `HKCU\Software\FOnline\<app_name>` (Win32 headers are confined to the `.cpp` behind `WIN32_LEAN_AND_MEAN` + `WinApiUndef.inc`, using the explicit `*A` registry entry points); on other platforms it is a per-application `CacheStorage` under `platform::get_user_data_base()/FOnline/<app_name>`. Every value is stored as a string (the typed accessors serialize through it), so both backends behave identically, and the multi-line ImGui `imgui.ini` blob round-trips verbatim. Persistence is **best-effort**: a backend failure is logged, never thrown, so a tool never dies because its settings could not be written. It differs from `CacheStorage` in intent (durable user preferences vs. regenerable cache artifacts) and, on Windows, in medium (registry vs. files).
+`Source/Common/SettingsStorage.*` persists small per-user tool/editor preferences (ImGui window layout, view options, last selection) behind `GetString()`/`SetString()`, typed `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, `HasKey()`, and `Remove()`. It is scoped by an application name passed to the constructor so different tools never collide. While unit tests run, the name gets a `.Tests` suffix (`<app_name>.Tests`), so a test run never overwrites what the tools of a developer saved. The backend is platform-specific through a pimpl: on `FO_WINDOWS` the values are `REG_SZ` entries under `HKCU\Software\FOnline\<app_name>` (Win32 headers are confined to the `.cpp` behind `WIN32_LEAN_AND_MEAN` + `WinApiUndef.inc`, using the explicit `*A` registry entry points); on other platforms it is a per-application `CacheStorage` under `platform::get_user_data_base()/FOnline/<app_name>`. Every value is stored as a string (the typed accessors serialize through it), so both backends behave identically, and the multi-line ImGui `imgui.ini` blob round-trips verbatim. Persistence is **best-effort**: a backend failure is logged, never thrown, so a tool never dies because its settings could not be written. It differs from `CacheStorage` in intent (durable user preferences vs. regenerable cache artifacts) and, on Windows, in medium (registry vs. files).
 
-Only the GUI tools reference it (Mapper `MapperEngine::_uiSettings`, migrated from the resource `Cache`; standalone AnimationViewer / ParticleViewer, each loading in its constructor and saving on shutdown). It lives in `CommonLib` for simplicity, but because the client and server reference no `SettingsStorage` symbol, the linker (`/OPT:REF` plus on-demand static-library inclusion) drops the object from the shipped client/server binaries — so the Windows registry calls never land where antivirus heuristics might flag them. ImGui's own `imgui.ini` autosave stays disabled (`Application.cpp`), so all layout persistence flows through this store.
+Only the GUI tools reference it (Mapper `MapperEngine::_uiSettings`, migrated from the resource `Cache`; standalone AnimationViewer / ParticleViewer / GeometryViewer, each loading in its constructor and saving on shutdown). It lives in `CommonLib` for simplicity, but because the client and server reference no `SettingsStorage` symbol, the linker (`/OPT:REF` plus on-demand static-library inclusion) drops the object from the shipped client/server binaries — so the Windows registry calls never land where antivirus heuristics might flag them. ImGui's own `imgui.ini` autosave stays disabled (`Application.cpp`), so all layout persistence flows through this store.
 
 ## Build and package routing
 

@@ -14,7 +14,8 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr timespan LOCAL_MAP_PREPARE_REFRESH_INTERVAL {std::chrono::milliseconds {1000}};
+static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>;
+
 static constexpr timespan FRAME_HEALTH_REPORT_INTERVAL {std::chrono::seconds {1}};
 
 void ClientInitHook(ptr<ClientEngine>);
@@ -71,11 +72,11 @@ auto GetClientResources(const ClientSettings& settings) -> FileSystem
     return resources;
 }
 
-ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window) :
+ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, ClientAgentRole agent_role) :
     BaseEngine(settings, std::move(resources), [&] { RegisterClientMetadata(this, &resources); }),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -127,6 +128,19 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _curLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
 
+    // Project hooks and scripts register their agent tools while the modules initialize; a viewer starts its own host later
+#if FO_HAVE_AGENT_CLIENT
+    if (agent_role == ClientAgentRole::Client) {
+        CreateAgentHost("Client", static_cast<AgentScope>(FO_AGENT_CLIENT_SCOPES));
+        RegisterClientAgentTools(true);
+    }
+#else
+    // A host that is enabled but silently absent would leave agents waiting for an endpoint that never appears
+    if (agent_role == ClientAgentRole::Client && Settings->Agent.Enabled) {
+        throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the client role");
+    }
+#endif
+
     // Modules initialization
     ClientInitHook(this);
 
@@ -142,7 +156,6 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _conn.AddMessageHandler(NetMessage::AddCritter, [this]() FO_DEFERRED { Net_OnAddCritter(); });
     _conn.AddMessageHandler(NetMessage::RemoveCritter, [this]() FO_DEFERRED { Net_OnRemoveCritter(); });
     _conn.AddMessageHandler(NetMessage::CritterVisibilityMode, [this]() FO_DEFERRED { Net_OnCritterVisibilityMode(); });
-    _conn.AddMessageHandler(NetMessage::CritterAction, [this]() FO_DEFERRED { Net_OnCritterAction(); });
     _conn.AddMessageHandler(NetMessage::CritterMoveItem, [this]() FO_DEFERRED { Net_OnCritterMoveItem(); });
     _conn.AddMessageHandler(NetMessage::CritterTeleport, [this]() FO_DEFERRED { Net_OnCritterTeleport(); });
     _conn.AddMessageHandler(NetMessage::CritterMove, [this]() FO_DEFERRED { Net_OnCritterMove(); });
@@ -249,6 +262,12 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
     _eventUnsubscriber += (*window->GetOnScreenSizeChanged()) += [this]() FO_DEFERRED { OnScreenSizeChanged.Fire(); };
 
+    VerifyInboundRemoteCallLimits();
+
+#if FO_HAVE_AGENT_CLIENT
+    StartAgentHost();
+#endif
+
     FinishStartingUp();
 }
 
@@ -256,7 +275,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     BaseEngine(settings, std::move(resources), mapper_registrar),
     EffectMngr(Settings, make_ptr(&Resources), window->GetRender()),
     SprMngr(Settings, window, make_ptr(&GameTime), make_ptr(&EffectMngr), make_ptr(&Hashes)),
-    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr)),
+    ResMngr(make_ptr(&Resources), make_ptr(&SprMngr), make_nptr(static_cast<const EngineMetadata*>(this))),
     CritterFrames(this),
     FontMngr(make_ptr(&SprMngr), make_ptr(&ResMngr)),
     AudioMngr(Settings, make_ptr(&Resources), window->GetAudio()),
@@ -274,6 +293,16 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
         OnSetCritterDrawFlatten(entity, prop);
     });
+
+    // The mapper body registers its tools while its modules initialize and starts the host when it is running
+#if FO_HAVE_AGENT_MAPPER
+    CreateAgentHost("Mapper", static_cast<AgentScope>(FO_AGENT_MAPPER_SCOPES));
+    RegisterClientAgentTools(false);
+#else
+    if (Settings->Agent.Enabled) {
+        throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the mapper role");
+    }
+#endif
 
     // Start-up is not finished here: the mapper builds on this constructor and keeps coming up through
     // its own body, so MapperEngine is what declares itself running
@@ -297,8 +326,8 @@ void ClientEngine::Shutdown()
 
     ProcessDeferredTeardown();
 
-#if FO_HAVE_AI_CONTROL
-    _aiControl.reset();
+#if FO_HAVE_AGENT_CLIENT
+    _agentHost.reset();
 #endif
 
     _eventUnsubscriber.Unsubscribe();
@@ -317,6 +346,8 @@ void ClientEngine::Shutdown()
     ResMngr.UnsubscribeEvents();
 
     _chosen.reset();
+
+    DestroyDepartedMap();
 
     if (_curMap) {
         auto map {GetCurMap()};
@@ -339,11 +370,11 @@ void ClientEngine::Shutdown()
         _curPlayer.reset();
     }
 
-    for (size_t i {0}; i < _globalMapCritters.size(); i++) {
-        _globalMapCritters[i]->DestroySelf();
+    for (size_t i {0}; i < _offMapCritters.size(); i++) {
+        _offMapCritters[i]->DestroySelf();
     }
 
-    _globalMapCritters.clear();
+    _offMapCritters.clear();
     _scheduledCallbacks.clear();
 
     DestroyInnerEntities();
@@ -470,10 +501,10 @@ auto ClientEngine::GetMapChosen() noexcept -> nptr<CritterHexView>
     return chosen.dyn_cast<CritterHexView>();
 }
 
-auto ClientEngine::GetGlobalMapCritter(ident_t cr_id) -> nptr<CritterView>
+auto ClientEngine::GetOffMapCritter(ident_t cr_id) -> nptr<CritterView>
 {
-    for (size_t i {0}; i < _globalMapCritters.size(); i++) {
-        auto cr {_globalMapCritters[i].as_ptr()};
+    for (size_t i {0}; i < _offMapCritters.size(); i++) {
+        auto cr {_offMapCritters[i].as_ptr()};
 
         if (cr->GetId() == cr_id) {
             return cr;
@@ -509,7 +540,16 @@ void ClientEngine::MainLoop()
         Net_SendLanguage();
     }
 
+    nanotime network_start {nanotime::now()};
+    bool arriving {_mapArriving};
+
+    if (arriving) {
+        ContinueMapArrival();
+    }
+
     _conn.Process();
+
+    _mapArrivalFrameWork = arriving || _mapArriving ? nanotime::now() - network_start : timespan {};
     ProcessInputEvents();
     ProcessScheduledCallbacks();
     TimeEventMngr.ProcessTimeEvents();
@@ -520,9 +560,9 @@ void ClientEngine::MainLoop()
         OnScriptOverrun.Fire(overrun.Entry, overrun.MaxExecution, overrun.MaxLockWait, overrun.Count);
     }
 
-#if FO_HAVE_AI_CONTROL
-    if (_aiControl) {
-        _aiControl->DispatchCommands();
+#if FO_HAVE_AGENT_CLIENT
+    if (_agentHost) {
+        _agentHost->DispatchMainLoop();
     }
 #endif
 
@@ -532,6 +572,17 @@ void ClientEngine::MainLoop()
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
         map->Process();
+    }
+
+    // The departed map lives until the next one has had its time to take over
+    if (_departedMap && _departedMapReleaseTime && GameTime.GetFrameTime() >= _departedMapReleaseTime.value()) {
+        DestroyDepartedMap();
+    }
+
+    if (_departedMap) {
+        auto departed {GetDepartedMap()};
+        FO_VERIFY_AND_THROW(departed, "Departed map is null");
+        departed->Process();
     }
 
     ProcessDirectMove();
@@ -580,6 +631,65 @@ void ClientEngine::MainLoop()
         SprMngr.EndScene();
         abort_scene_on_fail.release();
     }
+}
+
+auto ClientEngine::CaptureScreen(int32_t max_side, isize32& size) -> vector<ucolor>
+{
+    FO_TRACE_ZONE(Engine);
+
+    auto main_rt {SprMngr.GetMainRenderTarget()};
+
+    if (!main_rt) {
+        throw GenericException("SpriteManager has no main render target (FO_DIRECT_SPRITES_DRAW build?)");
+    }
+
+    return CaptureTexture(main_rt->GetTexture(), max_side, size);
+}
+
+auto ClientEngine::CaptureTexture(ptr<const RenderTexture> texture, int32_t max_side, isize32& size) const -> vector<ucolor>
+{
+    FO_TRACE_ZONE(Engine);
+
+    if (max_side < 0) {
+        throw GenericException("Negative capture side limit", max_side);
+    }
+
+    isize32 texture_size {texture->Size};
+    auto pixels {texture->GetTextureRegion({0, 0}, texture_size)};
+
+    if (texture->FlippedHeight) {
+        auto width {numeric_cast<size_t>(texture_size.width)};
+
+        if (width != 0) {
+            vector<ucolor> row_buf {vector<ucolor>(width)};
+            size_t row_bytes {width * sizeof(ucolor)};
+
+            auto row_buf_data {make_nptr(row_buf.data())};
+            FO_VERIFY_AND_THROW(row_buf_data, "Row buffer data is null");
+            auto pixels_data {make_nptr(pixels.data())};
+            FO_VERIFY_AND_THROW(pixels_data, "Pixel data is null");
+
+            for (int32_t y {0}; y < texture_size.height / 2; y++) {
+                auto top {numeric_cast<size_t>(y) * width};
+                auto bottom {numeric_cast<size_t>(texture_size.height - 1 - y) * width};
+                memory::copy(row_buf_data, pixels_data.get() + top, row_bytes);
+                memory::copy(pixels_data.get() + top, pixels_data.get() + bottom, row_bytes);
+                memory::copy(pixels_data.get() + bottom, row_buf_data, row_bytes);
+            }
+        }
+    }
+
+    int32_t longest_side {std::max(texture_size.width, texture_size.height)};
+
+    if (max_side != 0 && longest_side > max_side) {
+        int32_t factor {(longest_side + max_side - 1) / max_side};
+        isize32 scaled_size {(texture_size.width + factor - 1) / factor, (texture_size.height + factor - 1) / factor};
+        size = scaled_size;
+        return DownscalePixels(pixels, texture_size, factor, scaled_size);
+    }
+
+    size = texture_size;
+    return pixels;
 }
 
 void ClientEngine::ProcessInputEvents()
@@ -725,7 +835,7 @@ void ClientEngine::Net_OnDisconnect()
 {
     FO_TRACE_ZONE(Engine);
 
-    UnloadMap();
+    UnloadMap(false);
 
     if (_curPlayer) {
         auto player {GetCurPlayer()};
@@ -743,10 +853,11 @@ void ClientEngine::Net_OnDisconnect()
     OnDisconnected.Fire();
 }
 
-void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     ignore_unused(caller);
 
+    FO_VERIFY_AND_THROW(audience == RemoteCallAudience::Owner, "Client remote calls go to the server only", name);
     FO_VERIFY_AND_THROW(_conn.IsConnected(), "Remote call requires an established client connection", name);
 
     _conn.QueueRemoteCall(name, data.data(), data.size());
@@ -1056,9 +1167,7 @@ void ClientEngine::Net_OnAddCritter()
     auto hex {_conn.InBuf->Read<mpos>()};
     auto hex_offset {_conn.InBuf->Read<ipos16>()};
     auto dir {_conn.InBuf->Read<mdir>()};
-    auto cond {_conn.InBuf->Read<CritterCondition>()};
     bool is_controlled_by_player {_conn.InBuf->Read<bool>()};
-    bool is_player_offline {_conn.InBuf->Read<bool>()};
     bool is_chosen {_conn.InBuf->Read<bool>()};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
@@ -1076,35 +1185,33 @@ void ClientEngine::Net_OnAddCritter()
         auto proto {GetProtoCritter(pid)};
         FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-        size_t erase_index {_globalMapCritters.size()};
+        size_t erase_index {_offMapCritters.size()};
 
-        for (size_t i {0}; i < _globalMapCritters.size(); i++) {
-            if (_globalMapCritters[i]->GetId() == cr_id) {
+        for (size_t i {0}; i < _offMapCritters.size(); i++) {
+            if (_offMapCritters[i]->GetId() == cr_id) {
                 erase_index = i;
                 break;
             }
         }
 
-        if (erase_index != _globalMapCritters.size()) {
+        if (erase_index != _offMapCritters.size()) {
             break_into_debugger();
-            _globalMapCritters[erase_index]->MarkAsDestroyed();
-            _globalMapCritters.erase(_globalMapCritters.begin() + numeric_cast<ptrdiff_t>(erase_index));
+            _offMapCritters[erase_index]->MarkAsDestroyed();
+            _offMapCritters.erase(_offMapCritters.begin() + numeric_cast<ptrdiff_t>(erase_index));
         }
 
-        auto global_cr {safe_alloc::make_refcounted<CritterView>(this, cr_id, proto)};
-        global_cr->RestoreData(_tempPropertiesData);
-        _globalMapCritters.emplace_back(global_cr);
+        auto off_map_cr {safe_alloc::make_refcounted<CritterView>(this, cr_id, proto)};
+        off_map_cr->RestoreData(_tempPropertiesData);
+        _offMapCritters.emplace_back(off_map_cr);
 
-        return global_cr;
+        return off_map_cr;
     }()};
 
     ReceiveCustomEntities(cr);
 
     cr->SetHexOffset(hex_offset);
-    cr->SetCondition(cond);
     cr->SetControlledByPlayer(is_controlled_by_player);
     cr->SetIsChosen(is_chosen);
-    cr->SetIsPlayerOffline(is_player_offline);
 
     // Initial items
     auto items_count {_conn.InBuf->Read<uint32_t>()};
@@ -1123,7 +1230,7 @@ void ClientEngine::Net_OnAddCritter()
         ReceiveCustomEntities(item);
     }
 
-    // Visibility mode (sent regardless of context; default Full for global map)
+    // Visibility mode (sent regardless of context; default Full off the map)
     auto vis_mode {_conn.InBuf->Read<CritterVisibilityMode>()};
     cr->SetVisibilityMode(vis_mode);
 
@@ -1249,24 +1356,24 @@ void ClientEngine::Net_OnRemoveCritter()
         }
     }
     else {
-        size_t erase_index {_globalMapCritters.size()};
+        size_t erase_index {_offMapCritters.size()};
 
-        for (size_t i {0}; i < _globalMapCritters.size(); i++) {
-            if (_globalMapCritters[i]->GetId() == cr_id) {
+        for (size_t i {0}; i < _offMapCritters.size(); i++) {
+            if (_offMapCritters[i]->GetId() == cr_id) {
                 erase_index = i;
                 break;
             }
         }
 
-        if (erase_index == _globalMapCritters.size()) {
+        if (erase_index == _offMapCritters.size()) {
             break_into_debugger();
             return;
         }
 
-        auto cr {copy(_globalMapCritters[erase_index])};
+        auto cr {copy(_offMapCritters[erase_index])};
 
         OnCritterOut.Fire(cr);
-        _globalMapCritters.erase(_globalMapCritters.begin() + numeric_cast<ptrdiff_t>(erase_index));
+        _offMapCritters.erase(_offMapCritters.begin() + numeric_cast<ptrdiff_t>(erase_index));
 
         if (GetChosen() == cr) {
             _chosen.reset();
@@ -1398,56 +1505,14 @@ void ClientEngine::Net_OnCritterMoveSpeed()
     cr->RefreshView();
 }
 
-void ClientEngine::Net_OnCritterAction()
-{
-    FO_TRACE_ZONE(Map);
-
-    auto cr_id {_conn.InBuf->Read<ident_t>()};
-    auto action {_conn.InBuf->Read<CritterAction>()};
-    int32_t action_ext {_conn.InBuf->Read<int32_t>()};
-    bool is_context_item {_conn.InBuf->Read<bool>()};
-
-    refcount_nptr<ItemView> context_item {};
-
-    if (is_context_item) {
-        context_item = ReceiveDetachedItem();
-    }
-
-    if (!_curMap) {
-        return;
-    }
-
-    auto map {GetCurMap()};
-    FO_VERIFY_AND_THROW(map, "Map is null");
-    auto cr {map->GetCritter(cr_id)};
-
-    if (!cr) {
-        break_into_debugger();
-        return;
-    }
-
-    cr->Action(action, action_ext, context_item, false);
-
-    if (context_item) {
-        context_item->MarkAsDestroyed();
-    }
-}
-
 void ClientEngine::Net_OnCritterMoveItem()
 {
     FO_TRACE_ZONE(Entity);
 
     auto cr_id {_conn.InBuf->Read<ident_t>()};
-    auto action {_conn.InBuf->Read<CritterAction>()};
     auto prev_slot {_conn.InBuf->Read<CritterItemSlot>()};
     auto cur_slot {_conn.InBuf->Read<CritterItemSlot>()};
-    bool is_moved_item {_conn.InBuf->Read<bool>()};
-
-    refcount_nptr<ItemView> moved_item {};
-
-    if (is_moved_item) {
-        moved_item = ReceiveDetachedItem();
-    }
+    auto moved_item_id {_conn.InBuf->Read<ident_t>()};
 
     nptr<CritterView> cr {};
 
@@ -1457,7 +1522,7 @@ void ClientEngine::Net_OnCritterMoveItem()
         cr = map->GetCritter(cr_id);
     }
     else {
-        cr = GetGlobalMapCritter(cr_id);
+        cr = GetOffMapCritter(cr_id);
     }
 
     if (!cr) {
@@ -1500,23 +1565,34 @@ void ClientEngine::Net_OnCritterMoveItem()
         }
     }
 
+    // An unchanged slot only refreshes the public inventory
+    bool slot_moved {prev_slot != cur_slot};
+
     // Apply authoritative slots before the view refresh and script callbacks inspect the inventory
-    if (moved_item && cur_slot != prev_slot && cr->GetIsChosen()) {
-        cr->ApplyAuthoritativeItemSlotMove(moved_item->GetId(), prev_slot, cur_slot);
+    if (slot_moved && moved_item_id && cr->GetIsChosen()) {
+        cr->ApplyAuthoritativeItemSlotMove(moved_item_id, prev_slot, cur_slot);
     }
 
-    if (auto hex_cr {cr.dyn_cast<CritterHexView>()}) {
+    auto hex_cr {cr.dyn_cast<CritterHexView>()};
+
+    if (hex_cr) {
         hex_cr->RefreshView();
-        hex_cr->Action(action, static_cast<int32_t>(prev_slot), moved_item, false);
     }
 
-    if (_curMap) {
+    // Handlers see the refreshed view and may start an animation, which the second refresh takes into account
+    if (slot_moved) {
+        nptr<ItemView> moved_item {moved_item_id ? cr->GetInvItem(moved_item_id) : nullptr};
+        OnCritterItemMoved.Fire(cr, moved_item, prev_slot, cur_slot, false);
+
+        if (hex_cr) {
+            hex_cr->RefreshView();
+        }
+    }
+
+    if (hex_cr && _curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
-
-        if (auto hex_cr {cr.dyn_cast<CritterHexView>()}) {
-            map->UpdateCritterLightSource(hex_cr);
-        }
+        map->UpdateCritterLightSource(hex_cr);
     }
 }
 
@@ -1723,7 +1799,7 @@ void ClientEngine::Net_OnCritterAttachments()
         }
     }
     else {
-        auto cr {GetGlobalMapCritter(cr_id)};
+        auto cr {GetOffMapCritter(cr_id)};
 
         if (!cr) {
             break_into_debugger();
@@ -1824,6 +1900,7 @@ void ClientEngine::Net_OnAddItemOnMap()
     FO_TRACE_ZONE(Entity);
 
     auto hex {_conn.InBuf->Read<mpos>()};
+    auto dir {_conn.InBuf->Read<mdir>()};
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
@@ -1839,7 +1916,7 @@ void ClientEngine::Net_OnAddItemOnMap()
 
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
-    auto item {map->AddReceivedItem(item_id, item_pid, hex, _tempPropertiesData, _mapLoaded)};
+    auto item {map->AddReceivedItem(item_id, item_pid, hex, dir, _tempPropertiesData, _mapLoaded)};
 
     ReceiveCustomEntities(item);
 
@@ -1878,6 +1955,12 @@ void ClientEngine::Net_OnPlaceToGameComplete()
     FO_TRACE_ZONE(Map);
 
     _mapLoaded = true;
+    _mapArriving = false;
+    _conn.SetInboundDeadline(std::nullopt);
+
+    if (_departedMap && !_departedMapReleaseTime) {
+        _departedMapReleaseTime = GameTime.GetFrameTime() + std::chrono::milliseconds {Settings->View.DepartedMapRetainTime};
+    }
 
     auto chosen {GetChosen()};
 
@@ -1896,7 +1979,13 @@ void ClientEngine::Net_OnPlaceToGameComplete()
 
     OnMapLoaded.Fire();
 
-    logging::write("Map loaded");
+    // The map names the load that ended, so a run stopped on a loading screen is read against its start line
+    if (_curMap) {
+        logging::write("Map loaded {} {}", _curMap->GetProtoId(), _curMap->GetId());
+    }
+    else {
+        logging::write("Map loaded");
+    }
 }
 
 void ClientEngine::Net_OnProperty()
@@ -2051,7 +2140,7 @@ void ClientEngine::Net_OnLoadMap()
         _conn.InBuf->ReadPropsData(_tempPropertiesDataExt);
     }
 
-    UnloadMap();
+    UnloadMap(true);
 
     _curMapLocPid = loc_pid;
     _curMapIndexInLoc = map_index_in_loc;
@@ -2074,18 +2163,50 @@ void ClientEngine::Net_OnLoadMap()
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
         map->RestoreData(_tempPropertiesData);
-        map->LoadStaticData();
+        map->StartStaticDataLoading();
 
         ReceiveCustomEntities(location);
         ReceiveCustomEntities(map);
-
-        logging::write("Start load map");
     }
     else {
-        logging::write("Start load global map");
+        logging::write("Start load off-map context");
+        OnMapLoad.Fire();
     }
 
-    OnMapLoad.Fire();
+    _mapArriving = true;
+    ContinueMapArrival();
+}
+
+void ClientEngine::ContinueMapArrival()
+{
+    FO_TRACE_ZONE(Map);
+
+    optional<nanotime> deadline {};
+
+    // A slow frame gives the arrival as long as the rest of the frame took, so a low frame rate does not stretch it out
+    if (Settings->View.MapArrivalFrameBudget > 0) {
+        timespan budget {std::chrono::milliseconds {Settings->View.MapArrivalFrameBudget}};
+        timespan frame_rest {GameTime.GetFrameDeltaTime() - _mapArrivalFrameWork};
+        deadline = nanotime::now() + std::max(budget, frame_rest);
+    }
+
+    // Messages after the map change need its static items, so they wait until the map holds all of them
+    if (_curMap) {
+        auto map {GetCurMap()};
+        FO_VERIFY_AND_THROW(map, "Map is null");
+
+        if (map->IsStaticDataLoading()) {
+            if (!map->ContinueStaticDataLoading(deadline)) {
+                _conn.SetInboundDeadline(nanotime::zero);
+                return;
+            }
+
+            logging::write("Start load map {} {}", map->GetProtoId(), map->GetId());
+            OnMapLoad.Fire();
+        }
+    }
+
+    _conn.SetInboundDeadline(deadline);
 }
 
 void ClientEngine::Net_OnSomeItems()
@@ -2212,8 +2333,7 @@ auto ClientEngine::ReceiveDetachedItem() -> refcount_ptr<ItemView>
 {
     FO_TRACE_ZONE(Entity);
 
-    // A static item carries no entity id, and it reaches this side as the context of a critter
-    // action, so an empty id is a valid state here rather than a broken message
+    // A static item carries no entity id, so an empty id is a valid state here rather than a broken message
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring pid {_conn.InBuf->Read<hstring>(Hashes)};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
@@ -2479,7 +2599,25 @@ void ClientEngine::UnregisterEntity(ptr<ClientEntity> entity)
 
 auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 {
-    if (auto it {_ifaceAnimationsCache.find({name, atlas_type})}; it != _ifaceAnimationsCache.end()) {
+    return AnimLoadResolved(name, atlas_type, mdir {}, -1, ipos32 {});
+}
+
+auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t
+{
+    nptr<const SpriteGeometry> geometry {GetSpriteGeometry(name)};
+
+    if (!geometry) {
+        return AnimLoadResolved(name, atlas_type, dir, -1, ipos32 {});
+    }
+
+    size_t angle_index {SpriteGeometryHelper::ResolveAngleIndex(*geometry, dir)};
+
+    return AnimLoadResolved(name, atlas_type, dir, numeric_cast<int32_t>(angle_index), geometry->Angles[angle_index].ScreenShift);
+}
+
+auto ClientEngine::AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t
+{
+    if (auto it {_ifaceAnimationsCache.find({name, atlas_type, direction})}; it != _ifaceAnimationsCache.end()) {
         auto& cached_anim {it->second};
 
         cached_anim->Anim->PlayDefault();
@@ -2490,7 +2628,7 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
         return _ifaceAnimCounter;
     }
 
-    auto anim {ResMngr.LoadSprite(name, atlas_type)};
+    auto anim {ResMngr.LoadSprite(name, atlas_type, dir)};
 
     if (!anim) {
         return 0;
@@ -2502,6 +2640,8 @@ auto ClientEngine::AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t
 
     iface_anim->Name = name;
     iface_anim->Atlas = atlas_type;
+    iface_anim->Direction = direction;
+    iface_anim->ScreenShift = screen_shift;
     iface_anim->Anim = anim;
 
     _ifaceAnimations.emplace(++_ifaceAnimCounter, std::move(iface_anim));
@@ -2529,7 +2669,7 @@ void ClientEngine::AnimFree(uint32_t anim_id)
         iface_anim->Anim->Stop();
 
         if (iface_anim->Name) {
-            _ifaceAnimationsCache.emplace(pair {iface_anim->Name, iface_anim->Atlas}, std::move(iface_anim));
+            _ifaceAnimationsCache.emplace(tuple {iface_anim->Name, iface_anim->Atlas, iface_anim->Direction}, std::move(iface_anim));
         }
     }
 }
@@ -2545,6 +2685,15 @@ auto ClientEngine::AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>
     }
 
     return nullptr;
+}
+
+auto ClientEngine::AnimGetScreenShift(uint32_t anim_id) const -> ipos32
+{
+    if (auto it {_ifaceAnimations.find(anim_id)}; it != _ifaceAnimations.end()) {
+        return it->second->ScreenShift;
+    }
+
+    return ipos32 {};
 }
 
 void ClientEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)
@@ -2625,7 +2774,7 @@ void ClientEngine::OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop)
                 cr = map->GetCritter(item->GetCritterId());
             }
             else {
-                cr = GetGlobalMapCritter(item->GetCritterId());
+                cr = GetOffMapCritter(item->GetCritterId());
             }
 
             if (cr) {
@@ -2733,7 +2882,7 @@ void ClientEngine::OnSetCritterModelName(ptr<Entity> entity, ptr<const Property>
         }
 #endif
 
-        cr->Action(CritterAction::Refresh, 0, nullptr, false);
+        cr->RefreshView();
     }
 }
 
@@ -2742,7 +2891,11 @@ void ClientEngine::OnSetCritterHideSprite(ptr<Entity> entity, ptr<const Property
     ignore_unused(prop);
 
     if (auto cr {entity.dyn_cast<CritterHexView>()}) {
+#if FO_ENABLE_3D
+        cr->SetSpriteVisiblity(!cr->GetHideSprite() && !cr->IsMounted());
+#else
         cr->SetSpriteVisiblity(!cr->GetHideSprite());
+#endif
     }
 }
 
@@ -2847,6 +3000,9 @@ void ClientEngine::OnSetItemPicMap(ptr<Entity> entity, ptr<const Property> prop)
 
     if (auto item {entity.dyn_cast<ItemHexView>()}) {
         item->RefreshAnim();
+
+        // The sprite geometry selects the footprint, so the field entries are built again
+        item->GetMap()->RefreshItem(item);
     }
 }
 
@@ -2939,7 +3095,7 @@ auto ClientEngine::GetLangPack(string_view lang_name) -> const TextPack&
     return cached_pack;
 }
 
-void ClientEngine::UnloadMap()
+void ClientEngine::UnloadMap(bool keep_departed)
 {
     FO_TRACE_ZONE(Map);
 
@@ -2948,10 +3104,20 @@ void ClientEngine::UnloadMap()
     // A held direction belongs to the map it was given on; on the next one the input says again whether it is still held
     _directMove.reset();
 
+    // An earlier departure has served its transition; the map being left now takes its place
+    DestroyDepartedMap();
+
     if (_curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
-        map->DestroySelf();
+
+        if (keep_departed && Settings->View.DepartedMapRetainTime > 0) {
+            DepartMap(map);
+        }
+        else {
+            map->DestroySelf();
+        }
+
         _curMap.reset();
 
         CleanupSpriteCache();
@@ -2964,103 +3130,62 @@ void ClientEngine::UnloadMap()
         _curLocation.reset();
     }
 
-    for (size_t i {0}; i < _globalMapCritters.size(); i++) {
-        _globalMapCritters[i]->DestroySelf();
+    for (size_t i {0}; i < _offMapCritters.size(); i++) {
+        _offMapCritters[i]->DestroySelf();
     }
 
-    _globalMapCritters.clear();
+    _offMapCritters.clear();
 
     AudioMngr.StopSounds();
 
     _mapLoaded = false;
+    _mapArriving = false;
+    _conn.SetInboundDeadline(std::nullopt);
 }
 
-void ClientEngine::LmapPrepareMap()
+void ClientEngine::DepartMap(ptr<MapView> map)
 {
-    FO_TRACE_ZONE(Map);
+    _departedMap = _curMap;
+    _departedMapReleaseTime.reset();
+    map->MarkDeparted();
 
-    _lmapPrepPix.clear();
-
-    if (!_curMap) {
-        break_into_debugger();
-        return;
+    // The departing player sees its critter fade out the way the observers left on that map see it
+    if (auto chosen {GetMapChosen()}; chosen && chosen->GetMap() == map) {
+        chosen->Finish();
     }
 
-    auto map {GetCurMap()};
-    FO_VERIFY_AND_THROW(map, "Map is null");
-    auto chosen {GetMapChosen()};
+    _chosen.reset();
+}
 
-    if (!chosen) {
-        return;
+void ClientEngine::DestroyDepartedMap()
+{
+    refcount_nptr<MapView> departed {std::move(_departedMap)};
+    _departedMap.reset();
+    _departedMapReleaseTime.reset();
+
+    if (departed) {
+        departed->DestroySelf();
+        CleanupSpriteCache();
     }
+}
 
-    auto hex {chosen->GetHex()};
-    int32_t maxpixx {_lmapWMap.width / 2 / _lmapZoom};
-    int32_t maxpixy {_lmapWMap.height / 2 / _lmapZoom};
-    int32_t bx {hex.x - maxpixx};
-    int32_t by {hex.y - maxpixy};
-    int32_t ex {hex.x + maxpixx};
-    int32_t ey {hex.y + maxpixy};
-
-    int32_t vis {chosen->GetLookDistance()};
-    int32_t pix_x {_lmapWMap.width};
-    int32_t pix_y {0};
-
-    for (int32_t i1 {bx}; i1 < ex; i1++) {
-        for (int32_t i2 {by}; i2 < ey; i2++) {
-            pix_y += _lmapZoom;
-
-            if (!map->GetSize().is_valid_pos(i1, i2)) {
-                continue;
-            }
-
-            mpos hex2 {map->GetSize().from_raw_pos(i1, i2)};
-
-            bool is_far {false};
-            int32_t dist {GeometryHelper::GetDistance(hex.x, hex.y, i1, i2)};
-
-            if (dist > vis) {
-                is_far = true;
-            }
-
-            const auto& field {map->GetField(hex2)};
-            ucolor cur_color {};
-
-            if (auto cr {map->GetNonDeadCritter(hex2)}) {
-                cur_color = cr == chosen ? ucolor {0, 0, 255} : ucolor {255, 0, 0};
-                _lmapPrepPix.emplace_back(PrimitivePoint {.PointPos = {_lmapWMap.x + pix_x + (_lmapZoom - 1), _lmapWMap.y + pix_y}, .PointColor = cur_color});
-                _lmapPrepPix.emplace_back(PrimitivePoint {.PointPos = {_lmapWMap.x + pix_x, _lmapWMap.y + pix_y + (_lmapZoom - 1) / 2}, .PointColor = cur_color});
-            }
-            else if (field.HasWall || field.HasScenery) {
-                if (!_lmapSwitchHi && !field.HasWall) {
-                    continue;
-                }
-
-                cur_color = ucolor {(field.HasWall ? ucolor {0, 255, 0, 255} : ucolor {0, 255, 0, 127})};
-            }
-            else {
-                continue;
-            }
-
-            if (is_far) {
-                cur_color.comp.a = 0x22;
-            }
-
-            _lmapPrepPix.emplace_back(PrimitivePoint {.PointPos = {_lmapWMap.x + pix_x, _lmapWMap.y + pix_y}, .PointColor = cur_color});
-            _lmapPrepPix.emplace_back(PrimitivePoint {.PointPos = {_lmapWMap.x + pix_x + (_lmapZoom - 1), _lmapWMap.y + pix_y + (_lmapZoom - 1) / 2}, .PointColor = cur_color});
-        }
-
-        pix_x -= _lmapZoom;
-        pix_y = 0;
+void ClientEngine::ReleaseDepartedMap()
+{
+    // Scripts may be inside an event of this map's entities, so the map is destroyed before its next processing
+    if (_departedMap) {
+        _departedMapReleaseTime = GameTime.GetFrameTime();
     }
-
-    _lmapPrepareNextTime = GameTime.GetFrameTime() + LOCAL_MAP_PREPARE_REFRESH_INTERVAL;
 }
 
 void ClientEngine::CleanupSpriteCache()
 {
     _ifaceAnimationsCache.clear();
-    CritterFrames.CleanupCritterFrames();
+
+    // Map critter views borrow their frames from this cache, so it is trimmed only while no map is alive
+    if (!_curMap && !_departedMap) {
+        CritterFrames.CleanupCritterFrames();
+    }
+
     ResMngr.CleanupSpriteCache();
 }
 
@@ -3081,23 +3206,6 @@ void ClientEngine::DestroyInnerEntities()
 
         ClearInnerEntities();
     }
-}
-
-void ClientEngine::DrawMiniMap(int32_t zoom, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    if (zoom != _lmapZoom || x != _lmapWMap.x || y != _lmapWMap.y || w != _lmapWMap.width || h != _lmapWMap.height) {
-        _lmapZoom = zoom;
-        _lmapWMap.x = x;
-        _lmapWMap.y = y;
-        _lmapWMap.width = w;
-        _lmapWMap.height = h;
-        LmapPrepareMap();
-    }
-    else if (GameTime.GetFrameTime() >= _lmapPrepareNextTime) {
-        LmapPrepareMap();
-    }
-
-    SprMngr.DrawPoints(_lmapPrepPix, RenderPrimitiveType::LineList);
 }
 
 void ClientEngine::Connect()
@@ -3412,6 +3520,11 @@ void ClientEngine::CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex)
     nptr<CritterHexView> reporting_cr {cr};
 
     if (!IsConnected()) {
+        return;
+    }
+
+    // A walk finishing on the departed map has no server counterpart: the server already moved the critter away
+    if (!_curMap || cr->GetMap() != _curMap) {
         return;
     }
 
@@ -3771,6 +3884,37 @@ auto ClientEngine::ResolveRequiredEffectScriptValueTarget(EffectType effectType,
     }
 
     return effect;
+}
+
+// Averages every factor x factor block into one pixel; edge blocks average only the pixels that exist
+static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>
+{
+    vector<ucolor> result {vector<ucolor>(numeric_cast<size_t>(result_size.width) * numeric_cast<size_t>(result_size.height))};
+
+    for (int32_t y {0}; y < result_size.height; y++) {
+        for (int32_t x {0}; x < result_size.width; x++) {
+            uint32_t r {0};
+            uint32_t g {0};
+            uint32_t b {0};
+            uint32_t a {0};
+            uint32_t count {0};
+
+            for (int32_t sy {y * factor}; sy < std::min((y + 1) * factor, size.height); sy++) {
+                for (int32_t sx {x * factor}; sx < std::min((x + 1) * factor, size.width); sx++) {
+                    ucolor pixel {pixels[numeric_cast<size_t>(sy) * numeric_cast<size_t>(size.width) + numeric_cast<size_t>(sx)]};
+                    r += pixel.comp.r;
+                    g += pixel.comp.g;
+                    b += pixel.comp.b;
+                    a += pixel.comp.a;
+                    count++;
+                }
+            }
+
+            result[numeric_cast<size_t>(y) * numeric_cast<size_t>(result_size.width) + numeric_cast<size_t>(x)] = ucolor {numeric_cast<uint8_t>(r / count), numeric_cast<uint8_t>(g / count), numeric_cast<uint8_t>(b / count), numeric_cast<uint8_t>(a / count)};
+        }
+    }
+
+    return result;
 }
 
 FO_END_NAMESPACE

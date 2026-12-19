@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/vscode-workspace.html
 ---
 
 # Настройка рабочей области VS Code для проекта FOnline
-<!-- docs-translation: {"document_id":"project-vscode-workspace","locale":"ru","source_path":"Docs/en/how-to/project/vscode-workspace.md","source_sha256":"fe6a517a0bdbe56a5a7ade06671c8edb87151dfa7a44884e7c470c872e352c8c"} -->
+<!-- docs-translation: {"document_id":"project-vscode-workspace","locale":"ru","source_path":"Docs/en/how-to/project/vscode-workspace.md","source_sha256":"fe1616d11f27cdc8be42efcf9bda67d8709db4d86003195b2ff5589be0ebf5c9"} -->
 Это руководство показывает, как настроить Visual Studio Code для встраивающего
 игрового проекта, который использует расширения, принадлежащие движку: FOnline
 Tools и отладчик AngelScript. Оно описывает грамматику меток задач и запусков,
@@ -594,8 +594,8 @@ BuildTools предлагает `buildtools.py host-check {linux,macos,windows}`
 
 Предлагаемые настройки. Первый блок сопоставляет текстовые форматы FOnline,
 использующие общий синтаксис конфигурации (`.fomain`, прототипы `.fopro`, карты
-`.fomap`, комментарии `#`), с режимом INI в VS Code. Не сопоставляйте `.fotxt` -
-формат с фигурными скобками без синтаксиса комментариев. Не переназначайте `.fos`,
+`.fomap` и текстовые пакеты `.fotxt`, которые являются config-файлами без секций;
+все с комментариями `#`), с режимом INI в VS Code. Не переназначайте `.fos`,
 который занимает расширение AngelScript. Списки исключений повторяют
 сгенерированные деревья, которые минимальный проект игнорирует в Git.
 `cmake.useCMakePresets` - настройка CMake Tools; поведение этого расширения в
@@ -606,7 +606,8 @@ BuildTools предлагает `buildtools.py host-check {linux,macos,windows}`
   "files.associations": {
     "*.fomain": "ini",
     "*.fopro": "ini",
-    "*.fomap": "ini"
+    "*.fomap": "ini",
+    "*.fotxt": "ini"
   },
   "files.watcherExclude": {
     "**/Build/**": true,

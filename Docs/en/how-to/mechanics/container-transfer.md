@@ -76,9 +76,9 @@ Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/ContainerTransfer.fos` hold
 ///@ Property Item Common int32 ContainerCapacity
 ///@ Property Item Common int32 StorageSection
 
-///@ RemoteCall Server TransferItem(ident containerId, ident itemId, bool put) MaxBytes 17
-///@ RemoteCall Server OpenContainer(ident containerId) MaxBytes 8
-///@ RemoteCall Client ContainerResult(ident containerId, bool accepted) MaxBytes 9
+///@ RemoteCall Server TransferItem(ident containerId, ident itemId, bool put)
+///@ RemoteCall Server OpenContainer(ident containerId)
+///@ RemoteCall Client ContainerResult(ident containerId, bool accepted)
 ```
 
 A chest and a bag differ only in data:

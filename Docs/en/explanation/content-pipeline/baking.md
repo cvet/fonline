@@ -48,6 +48,10 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tools/AudioBaker.cpp`
 - `Source/Tools/ImageBaker.h`
 - `Source/Tools/ImageBaker.cpp`
+- `Source/Tools/SpriteGeometryBaker.h`
+- `Source/Tools/SpriteGeometryBaker.cpp`
+- `Source/Common/SpriteGeometry.h`
+- `Source/Common/SpriteGeometry.cpp`
 - `Source/Tools/SpriteMeshing.h`
 - `Source/Tools/SpriteMeshing.cpp`
 - `Source/Common/SpriteResource.h`
@@ -391,7 +395,7 @@ The top-level lifecycle fields are:
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
   `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
-  `Baking.ServerTextCollections` in `Resources.content-selection`; a different selection on the next run, such
+  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
   as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
   look current, and a text collection moved between sides would keep its output under the other extension.
 
@@ -549,7 +553,7 @@ Mature projects and the independent TLA codebase converge on a few useful practi
 
 `Baking.IgnoreInputDirs` (`string[]`, empty by default) removes input directories from baking. `Settings.inc` defines it as "Resource pack input directories left out of every pack, relative to the config declaring the pack; each must be an input of some pack". Each entry resolves against every pack's `ConfigDir` and removes an identical `InputDirs` entry; it does not filter a subdirectory of another listed input, because input directories are mounted recursively. Set it in a shipping sub-config to keep a separate directory, for example test scripts, out of shipping packs. An entry that is no pack's input fails settings application with a `SettingsException`, so a misspelled entry cannot ship the directory silently. `Source/Tests/Test_Settings.cpp` pins both behaviors; [Project Tests](../../how-to/project/project-tests.md#keep-test-sources-out-of-shipping-packs) shows the setup.
 
-`Baking.ExcludeContent` (`string[]`, empty by default) selects content per profile at file granularity. Each entry is a resource glob (`*`, `**`, `?`) matched against an input file's path relative to the declaring pack's `ConfigDir`, such as `Maps/Dev/**` or `Quests/Test_*.foinfo`. A matched file is left out of every pack and every side before any baker runs, so neither server nor client receives an output of it, and `Baking.FilterResources` drops the resources only it referenced. An entry that matches no input file fails the bake with `Excluded content pattern matches no resource pack input file`. After the bakers finish, `MasterBaker` checks that the remaining content does not depend on what was excluded: it names every excluded file by its stem and every prototype section of an excluded prototype file by its `$Name`, splits each string of the baked server proto and map packs at characters other than letters, digits, `_`, `.`, `-` and `/`, and fails with `Included content references content the profile excludes`, logging each referencing pack and the excluded source, when a token equals such a name. The server packs carry every authored string of the bake, server-only values included, so typed references and composite ids alike are seen. Strings composed by scripts are not, and stay the responsibility of the profile's gameplay tests. `BakerMasterExcludedContent` in `Source/Tests/Test_BakerSetup.cpp` pins exclusion, the unmatched-pattern failure and the closure failure.
+`Baking.ExcludeContent` (`string[]`, empty by default) selects content per profile at file granularity. Each entry is a resource glob (`*`, `**`, `?`) matched against an input file's path relative to the declaring pack's `ConfigDir`, such as `Maps/Dev/**` or `Quests/Test_*.foinfo`. A matched file is left out of every pack and every side before any baker runs, so neither server nor client receives an output of it, and `Baking.FilterResources` drops the resources only it referenced. An entry that matches no input file fails the bake with `Excluded content pattern matches no resource pack input file`. After the bakers finish, `MasterBaker` checks that the remaining content does not depend on what was excluded: it names every excluded file by its stem and every prototype section of an excluded prototype file by its `$Name`, splits each string of the baked server proto and map packs at characters other than letters, digits, `_`, `.`, `-` and `/`, and fails with `Included content references content the profile excludes`, logging each referencing pack and the excluded source, when a token equals such a name. The server packs carry every authored string of the bake, server-only values included, so typed references and composite ids alike are seen. Strings composed by scripts are not, and stay the responsibility of the profile's gameplay tests. `BakerMasterExcludedContent` in `Source/Tests/Test_BakerSetup.cpp` pins exclusion, the unmatched-pattern failure and the closure failure. The text bakers read the same excluded content: a raw entry that the project's text rules bind to an excluded prototype is left out of every text pack without a bake error, and the project's text filters receive the excluded content with every written pack; see [Text and Localization](../../how-to/content/text-and-localization.md#excluded-content-and-text-filters).
 
 For the exact project-configuration grammar and precedence rules, see [Configure a Game Project](../../how-to/build/project-configuration.md). For generated-source ownership and recovery order, see [Generated Content Workflow](../../how-to/build/generated-content.md).
 
@@ -565,6 +569,7 @@ For the exact project-configuration grammar and precedence rules, see [Configure
 | `RawCopy` | `RawCopyBaker` | 4 | always |
 | `Audio` | `AudioBaker` | 4 | always |
 | `Image` | `ImageBaker` | 4 | always |
+| `SpriteGeometry` | `SpriteGeometryBaker` | 4 | always |
 | `Effect` | `EffectBaker` | 4 | always |
 | `Text` | `TextBaker` | 4 | always |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
@@ -597,6 +602,82 @@ When an image conversion fails, the diagnostic names its source resource path
 alongside the underlying error. All scheduled conversions are still awaited;
 any conversion failure fails the pack rather than accepting incomplete output.
 
+### Sprite geometry index
+
+`SpriteGeometryBaker` (config name `SpriteGeometry`, order 4) turns the object
+boxes declared by `.fofrm` descriptors into placement data, so the server, the
+client and the Mapper derive the same map footprint without decoding pixels. Any
+pack can select it; behavior never branches on `PackName`. It parses every
+`.fofrm` in its pack and skips descriptors without `GeometryBox`; the box yaw, when given, is
+added to the angle of every section. For each `[DirAngle N]`
+section it searches shifts of the box base inside the origin cell, relative to
+the main hex: the cell centre, the cell vertices, the midpoints of the edges the
+cell shares with a neighbour, and a grid with a step of one eighth of
+`GameSettings::MAP_HEX_WIDTH`. For one shift it measures the fraction of each
+nearby cell that the base covers. The origin hex is always claimed, whatever its
+coverage; any other cell is claimed when at least `Baking.FootprintCoverage`
+percent of it is covered (default `50`, valid `1..100`, anything else fails the
+bake). A shift qualifies only when the claimed cells are connected. Among
+qualifying shifts the winner has the highest intersection over union of the base
+and the claimed cells, then the largest margin from the coverage threshold of
+the most contested cell the base touches, then the shortest shift, and finally
+the earliest candidate. Each criterion keeps every shift within its tolerance of
+the best value, `0.0001` for the two ratios and `0.001` ground units for the
+shift length, so near-equal shifts fall through to the next criterion and the
+choice does not depend on the order of comparison. A descriptor with no
+qualifying shift fails the bake.
+
+The result is one `SpriteGeometry/<PackName>.foinfo` index per pack, with one
+section per boxed descriptor named by its resource path, sorted by that path.
+Each section stores `SourcePath`, `GeometryVersion` (currently `1`),
+`FootprintCoverage`, `GeometryBox` and parallel per-angle arrays in ascending angle
+order. `GeometryBox` is `Width Depth Height`, followed by the normalized `Yaw` only when it
+is not `0`, so an index of unyawed boxes is identical to one written before the yaw
+existed and the reader accepts either form. The base of every angle is turned by
+the angle plus the box yaw. `DirAngles`, `GroundShifts` and `ScreenShifts` give each angle and the
+placement of the box relative to the main hex, as ground units and as a sprite
+pixel shift. `LineCounts` and `Lines` carry the angle's `MultihexLines`, the
+footprint relative to the main hex. `StripCounts`, `StripCuts` and `StripHexes`
+describe the vertical screen strips and the footprint hex each strip belongs to.
+`StripCuts` are ascending screen X offsets from the main hex centre, and
+`StripHexes` index the first-visit walk of `Lines` from the main hex, which is
+index `0`. The client reads them through `ItemFootprint::GetStrips` to draw a
+standing item as clipped strips, as
+[the rendering guide](../rendering/index.md#strips-of-items-with-sprite-geometry)
+describes. A pack without boxed descriptors publishes an empty index. The writer
+and the reader reject a `Lines` direction that is not below
+`GameSettings::MAP_DIR_COUNT` and a `StripHexes` value that is not below the
+length of that walk: the number of distinct hexes the lines visit, counting the
+main hex and the hexes that a placement leaves outside the map.
+
+The incremental rule rewrites the index when any `.fofrm` of the pack is newer
+than it. It also rewrites it when the previous index was written for another
+`GeometryVersion` or `Baking.FootprintCoverage`, or when its set of boxed
+descriptors differs from the current one, so a changed setting or a removed
+`GeometryBox` never leaves stale geometry beside the sprite. The baking report counts
+`spriteGeometries` and `spriteGeometryAngles`.
+
+`EngineMetadata` reads every mounted `SpriteGeometry/*.foinfo` at startup and
+keys the records by resource name, like the animation indexes. When several
+packs carry the same resource, the most recently mounted (highest-priority) pack
+wins, as for `SpriteInfo`. The geometry only describes a sprite, so put the pack
+that runs the baker on every runtime side that needs it: the server for
+footprints, blocking and distances, the client for angle selection and the same
+footprint, and the Mapper. The index may come from a separate pack over the same
+inputs, like `ModelInfo`, but every side that loads a boxed `.fofrm` must have
+it: without an index the loader reads the sprite whole, so an angle count other
+than `1` or `GameSettings::MAP_DIR_COUNT` fails at load with
+`Sprite file direction count is unsupported` and exactly
+`GameSettings::MAP_DIR_COUNT` angles load silently as hex directions. All sides
+must load indexes from the same bake, because a footprint computed from
+different data desyncs blocking between server and client. Loading rejects an
+index written for an unsupported `GeometryVersion`, so a layout change needs
+matching binaries and a full rebake. See
+[maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
+for how the footprint is resolved and
+[the rendering guide](../rendering/index.md#single-angle-sprite-loading) for the
+client side.
+
 ### Shared animation metadata
 
 Shared animation metadata uses `AnimationInfo` as the aggregate record. The generic
@@ -609,7 +690,7 @@ header and frame table. For metadata queries that must not load pixel payloads,
 `SpriteInfo/<PackName>.foinfo` index per resource pack. The index is an
 aggregate over published roots, with independent direction counts and per-frame
 durations. Packs without roots publish an empty index before dependent bakers,
-preventing stale metadata after last-root removal. Successful snapshots retain entries: full/lazy baking
+preventing stale metadata after last-root removal. An empty index is registered under `NO_SOURCES_INPUT_WRITE_TIME`, the earliest valid write time, because `BakerDataSource` rejects `0` as an unavailable write time. Successful snapshots retain entries: full/lazy baking
 can restore a missing index without decoding unchanged pixels. Consumed inputs and
 intermediate FOFRM are absent. Pack-local outputs remain distinct from cross-pack
 resource winners. Sprite schema changes require matching binaries and a full rebake. The
@@ -759,7 +840,7 @@ For `.fomap` section order, placement IDs, ownership references, static/dynamic 
 
 `ModelMeshBaker` imports current `.fbx` / `.obj` inputs before `ModelInfoBaker` validates and emits concrete `.fo3d` descriptions. For lexical syntax, includes, layers, attachments, transforms, materials, cuts, runtime composition, and validation, use [Model Format](../../how-to/content/model-format.md) and its generated reference. For animation tuples, `AnimSpeed`, one-step `StateAnimEqual` / `ActionAnimEqual` semantics, `ModelAnimationInfo.foinfo`, runtime distribution, and missing-data behavior, use [Model Animation](../../how-to/content/model-animation.md). Baked mesh/description/config layouts are private baker/runtime contracts and must not be parsed by embedding-project scripts.
 
-`TextBaker` parses `<TextPack>.<Language>.fotxt`, completes changed pack language sets, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields and emits the five Engine-generated prototype text packs. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
+`TextBaker` parses `<TextPack>.<Language>.fotxt`, completes changed pack language sets, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the entries of every raw `<Pack>.<Language>.fotxt` file that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the packs `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those raw packs and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
 
 `ImageBaker` imports PNG/TGA and ten legacy/descriptor extensions, composes FOFRM sequences/directions/options, and writes the private RGBA sprite container consumed by the stock client. Use [Image And Sprite Formats](../../how-to/content/image-format.md) and its generated [image-format reference](../../reference/image-format/index.md) for exact source support, FOFRM grammar, legacy selectors, output naming, runtime factory coverage, atlas/cache behavior, and validation. Signed per-frame `Motion` then enters the narrower movement-driven presentation contract in [Sprite Root Motion](../../how-to/content/sprite-root-motion.md).
 
@@ -947,7 +1028,7 @@ that an existing image output was baked with the same mesh settings.
 Both blobs start with `BAKED_MAP_FILE_MAGIC` and
 `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` validates this header before
-`MapManager::LoadStaticMaps` or `MapView::LoadStaticData` reads the payload.
+`MapManager::LoadStaticMaps` or `MapView::StartStaticDataLoading` reads the payload.
 The hash table uses the paired `DataWriter::WriteString` and
 `DataReader::ReadString` contract, and every remaining count or byte size is
 preflighted with `DataReader::VerifyPayloadCount` before it drives an

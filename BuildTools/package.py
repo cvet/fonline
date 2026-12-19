@@ -34,7 +34,7 @@ import resource_pack_hash
 import resource_usage
 
 
-TARGET_CHOICES = ['Server', 'Client', 'Mapper', 'Baker', 'AnimationViewer', 'ParticleViewer']
+TARGET_CHOICES = ['Server', 'Client', 'Mapper', 'Baker', 'AnimationViewer', 'ParticleViewer', 'GeometryViewer']
 PLATFORM_CHOICES = ['Windows', 'Linux', 'Android', 'macOS', 'iOS', 'Web']
 # Mirrors CanSelfUpdateNativeModules() in Source/Client/Updater.cpp: only these clients fetch native
 # modules from the server. Every platform still receives its target-specific managed class libraries

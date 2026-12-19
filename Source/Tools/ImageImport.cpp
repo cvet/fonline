@@ -11,6 +11,7 @@ FO_BEGIN_NAMESPACE
 auto ImageImport::GetDirectionCount(const FrameCollection& collection) -> uint8_t
 {
     FO_VERIFY_AND_THROW(!collection.Main.Frames.empty(), "Image collection requires a main sequence");
+    FO_VERIFY_AND_THROW(collection.Dirs.size() <= size_t {254}, "Image collection exceeds the direction limit", collection.Dirs.size());
 
     uint8_t count {1};
     bool gap {false};
@@ -25,7 +26,8 @@ auto ImageImport::GetDirectionCount(const FrameCollection& collection) -> uint8_
         }
     }
 
-    FO_VERIFY_AND_THROW(count == 1 || count == GameSettings::MAP_DIR_COUNT, "Image collection direction count is unsupported", count);
+    FO_VERIFY_AND_THROW(collection.Angular || count == 1 || count == GameSettings::MAP_DIR_COUNT, "Image collection direction count is unsupported", count);
+
     return count;
 }
 

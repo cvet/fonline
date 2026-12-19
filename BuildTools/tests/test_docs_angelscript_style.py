@@ -117,7 +117,6 @@ class AngelScriptStyleDocumentationTests(unittest.TestCase):
         for name in (
             "Event",
             "TimeEvent",
-            "AnimCallback",
             "PropertyGetter",
             "PropertySetter",
             "ServerRemoteCall",
@@ -130,6 +129,7 @@ class AngelScriptStyleDocumentationTests(unittest.TestCase):
         ):
             self.assertIn(f'string_view {{"{name}"}}', attributes)
 
+        self.assertNotIn('string_view {"AnimCallback"}', attributes)
         self.assertIn("caller must carry the same marker", attributes)
         self.assertIn("MakeMarkerPropagationError", attributes)
         self.assertIn("AttributedFunctionDirectCallAllowedNamespaces", settings)

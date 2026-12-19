@@ -711,16 +711,36 @@ namespace MapOpsTest
         Critter cr = map.AddCritter("TestCritter".hstr(), hex, mdir(0));
         if (cr is null) return -3;
 
-        Critter? exact = map.GetCritterOnHex(cr.Hex);
-        if (exact is null) return -4;
+        // An NPC matches the Any and Npc lookups only
+        Critter? anyNpc = map.GetCritterOnHex(cr.Hex, CritterFindType::Any);
+        if (anyNpc is null) return -4;
+        if (anyNpc.Id != cr.Id) return -5;
 
-        cr.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
-        Critter? deadExact = map.GetCritterOnHex(cr.Hex);
-        if (deadExact is null) return -5;
+        Critter? npc = map.GetCritterOnHex(cr.Hex, CritterFindType::NonPlayers);
+        if (npc is null) return -6;
+        if (npc.Id != cr.Id) return -7;
+        if (map.GetCritterOnHex(cr.Hex, CritterFindType::Players) !is null) return -8;
+
+        // A player-controlled critter matches the Any and Players lookups only
+        cr.MakeControllable(true);
+
+        Critter? anyPlayer = map.GetCritterOnHex(cr.Hex, CritterFindType::Any);
+        if (anyPlayer is null) return -9;
+        if (anyPlayer.Id != cr.Id) return -10;
+
+        Critter? playerCr = map.GetCritterOnHex(cr.Hex, CritterFindType::Players);
+        if (playerCr is null) return -11;
+        if (playerCr.Id != cr.Id) return -12;
+        if (map.GetCritterOnHex(cr.Hex, CritterFindType::NonPlayers) !is null) return -13;
+
+        cr.MakeControllable(false);
+
+        // A hex without critters matches no lookup
+        if (map.GetCritterOnHex(mpos(60, 60), CritterFindType::Any) !is null) return -14;
 
         // Spawn may relocate to a nearby free hex, so validate lookup from the requested area
         array<Critter> nearby = map.GetCrittersInRadius(hex, 2, CritterFindType::Any);
-        if (nearby.length() < 1) return -6;
+        if (nearby.length() < 1) return -15;
 
         bool found = false;
         for (uint i = 0; i < nearby.length(); i++) {
@@ -729,7 +749,7 @@ namespace MapOpsTest
                 break;
             }
         }
-        if (!found) return -7;
+        if (!found) return -16;
 
         Game.DestroyLocation(loc);
         return 0;
@@ -749,7 +769,7 @@ namespace MapOpsTest
             return;
         }
 
-        map.GetCritterOnHex(mpos(-1, -1));
+        map.GetCritterOnHex(mpos(-1, -1), CritterFindType::Any);
     }
 
     int TestMapGetCrittersByFindType()
@@ -770,20 +790,22 @@ namespace MapOpsTest
         array<Critter> all = map.GetCritters(CritterFindType::Any);
         if (all.length() < 2) return -4;
 
-        // Get non-dead critters
-        array<Critter> alive = map.GetCritters(CritterFindType::NonDead);
-        if (alive.length() < 2) return -5;
+        // Without player-controlled critters every critter is an NPC
+        array<Critter> npcs = map.GetCritters(CritterFindType::NonPlayers);
+        if (npcs.length() != all.length()) return -5;
 
-        // Kill one critter
-        cr1.SetCondition(CritterCondition::Dead, CritterActionAnim::None, null);
+        // Make one critter player-controlled
+        cr1.MakeControllable(true);
 
-        // Get dead critters
-        array<Critter> dead = map.GetCritters(CritterFindType::Dead);
-        if (dead.isEmpty()) return -6;
+        // Get player-controlled critters
+        array<Critter> players = map.GetCritters(CritterFindType::Players);
+        if (players.length() != 1 || players[0].Id != cr1.Id) return -6;
 
-        // Get non-dead should be fewer
-        array<Critter> aliveNow = map.GetCritters(CritterFindType::NonDead);
-        if (aliveNow.length() >= all.length()) return -7;
+        // Get NPCs should be fewer
+        array<Critter> npcsNow = map.GetCritters(CritterFindType::NonPlayers);
+        if (npcsNow.length() >= all.length()) return -7;
+
+        cr1.MakeControllable(false);
 
         // Get by pid and find type
         array<Critter> byPid = map.GetCritters("TestCritter".hstr(), CritterFindType::Any);
@@ -1135,7 +1157,8 @@ namespace MapOpsTest
         ProtoItem? proto = Game.GetProtoItem("TestItem".hstr());
         if (proto is null) return -10;
 
-        if (!map.CheckPlaceForItem(hex, proto)) return -11;
+        array<mpos> footprint = map.GetItemFootprintHexes(proto, hex, proto.Dir);
+        if (footprint.length() < 1 || footprint[0] != hex) return -11;
 
         Game.DestroyLocation(loc);
         return 0;
@@ -1254,36 +1277,6 @@ namespace MapOpsTest
 
         Game.DestroyLocation(loc);
         return 0;
-    }
-
-    int TestMapCheckPlaceForItem()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) return -1;
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) return -2;
-
-        mpos hex(25, 25);
-        bool canPlace = map.CheckPlaceForItem(hex, "TestItem".hstr());
-
-        Game.DestroyLocation(loc);
-        return 0;
-    }
-
-    void TestMapCheckPlaceForItemInvalidPidThrows()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) {
-            return;
-        }
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) {
-            return;
-        }
-
-        map.CheckPlaceForItem(mpos(25, 25), "MissingItem".hstr());
     }
 
     // ========== Map Path Operations ==========
@@ -2438,6 +2431,9 @@ namespace MapOpsTest
 
     // ========== Reentrant map events ==========
 
+    // The engine names only the Inventory and Outside slots; the default slot settings enable single-item slot 1
+    const CritterItemSlot TestMainSlot = CritterItemSlot(1);
+
     int ReentrantEventMode = 0;
     ident ReentrantTargetCrId = ZERO_IDENT;
     ident ReentrantOtherCrId = ZERO_IDENT;
@@ -2445,10 +2441,11 @@ namespace MapOpsTest
     ident ReentrantOtherItemId = ZERO_IDENT;
     ident ReentrantTargetMapId = ZERO_IDENT;
     ident ReentrantTargetLocId = ZERO_IDENT;
+    uint64 ReentrantOffMapRevision = 0;
     int ReentrantMapOutCalls = 0;
     int ReentrantMapInCalls = 0;
-    int ReentrantGlobalOutCalls = 0;
-    int ReentrantGlobalInCalls = 0;
+    int ReentrantOffMapOutCalls = 0;
+    int ReentrantOffMapInCalls = 0;
     int ReentrantCritterTransferCalls = 0;
     int ReentrantOtherCritterTransferCalls = 0;
     int ReentrantInitialInfoCalls = 0;
@@ -2461,9 +2458,6 @@ namespace MapOpsTest
     int ReentrantNestedDestroyCaught = 0;
     int ReentrantCritterAppearedCalls = 0;
     int ReentrantCritterDisappearedCalls = 0;
-    int ReentrantCritterAppearedDist1Calls = 0;
-    int ReentrantCritterAppearedDist2Calls = 0;
-    int ReentrantCritterDisappearedDist1Calls = 0;
     int ReentrantItemAppearedCalls = 0;
     int ReentrantItemDisappearedCalls = 0;
     int ReentrantItemChangedCalls = 0;
@@ -2475,7 +2469,7 @@ namespace MapOpsTest
     int ReentrantNestedTransferCaught = 0;
     bool ReentrantMapOutSawOnMap = false;
     bool ReentrantMapInSawAttached = false;
-    bool ReentrantGlobalOutSawTrip = false;
+    bool ReentrantOffMapOutSawGroup = false;
     bool ReentrantCritterAppearedSawOnMap = false;
     bool ReentrantCritterDisappearedSawOnMap = false;
     bool ReentrantItemAppearedSawOnMap = false;
@@ -2491,10 +2485,11 @@ namespace MapOpsTest
         ReentrantOtherItemId = ZERO_IDENT;
         ReentrantTargetMapId = ZERO_IDENT;
         ReentrantTargetLocId = ZERO_IDENT;
+        ReentrantOffMapRevision = 0;
         ReentrantMapOutCalls = 0;
         ReentrantMapInCalls = 0;
-        ReentrantGlobalOutCalls = 0;
-        ReentrantGlobalInCalls = 0;
+        ReentrantOffMapOutCalls = 0;
+        ReentrantOffMapInCalls = 0;
         ReentrantCritterTransferCalls = 0;
         ReentrantOtherCritterTransferCalls = 0;
         ReentrantInitialInfoCalls = 0;
@@ -2507,9 +2502,6 @@ namespace MapOpsTest
         ReentrantNestedDestroyCaught = 0;
         ReentrantCritterAppearedCalls = 0;
         ReentrantCritterDisappearedCalls = 0;
-        ReentrantCritterAppearedDist1Calls = 0;
-        ReentrantCritterAppearedDist2Calls = 0;
-        ReentrantCritterDisappearedDist1Calls = 0;
         ReentrantItemAppearedCalls = 0;
         ReentrantItemDisappearedCalls = 0;
         ReentrantItemChangedCalls = 0;
@@ -2521,12 +2513,25 @@ namespace MapOpsTest
         ReentrantNestedTransferCaught = 0;
         ReentrantMapOutSawOnMap = false;
         ReentrantMapInSawAttached = false;
-        ReentrantGlobalOutSawTrip = false;
+        ReentrantOffMapOutSawGroup = false;
         ReentrantCritterAppearedSawOnMap = false;
         ReentrantCritterDisappearedSawOnMap = false;
         ReentrantItemAppearedSawOnMap = false;
         ReentrantItemDisappearedSawDetached = false;
         ReentrantItemChangedSawOnMap = false;
+    }
+
+    // Revision of the off-map group the critter is alone in, or 0 when it is on a map or shares its group
+    uint64 GetOwnOffMapGroupRevision(Critter cr)
+    {
+        uint64 revision = 0;
+        array<ident> groupIds = cr.GetOffMapGroupIds(revision);
+
+        if (groupIds.length() != 1 || groupIds[0] != cr.Id) {
+            return 0;
+        }
+
+        return revision;
     }
 
  )" + R"(
@@ -2598,7 +2603,7 @@ namespace MapOpsTest
     }
 
     [[Event]]
-    void OnReentrantGlobalMapCritterIn(Critter cr)
+    void OnReentrantOffMapCritterIn(Critter cr)
     {
         if (ReentrantTargetCrId == ZERO_IDENT) {
             ReentrantTargetCrId = cr.Id;
@@ -2607,7 +2612,7 @@ namespace MapOpsTest
             return;
         }
 
-        ReentrantGlobalInCalls++;
+        ReentrantOffMapInCalls++;
 
         if (ReentrantEventMode == 19) {
             Game.DestroyCritter(cr);
@@ -2638,16 +2643,16 @@ namespace MapOpsTest
     }
 
     [[Event]]
-    void OnReentrantGlobalMapCritterOut(Critter cr)
+    void OnReentrantOffMapCritterOut(Critter cr)
     {
         if (cr.Id != ReentrantTargetCrId) {
             return;
         }
 
-        ReentrantGlobalOutCalls++;
+        ReentrantOffMapOutCalls++;
 
         if (ReentrantEventMode == 4) {
-            ReentrantGlobalOutSawTrip = cr.GlobalMapTripId != 0;
+            ReentrantOffMapOutSawGroup = GetOwnOffMapGroupRevision(cr) == ReentrantOffMapRevision;
         }
         else if (ReentrantEventMode == 8) {
             Game.DestroyCritter(cr);
@@ -2830,45 +2835,7 @@ namespace MapOpsTest
         }
     }
 
-    [[Event]]
-    void OnReentrantCritterAppearedDist1(Critter observer, Critter cr)
-    {
-        if (cr.Id != ReentrantTargetCrId) {
-            return;
-        }
-
-        ReentrantCritterAppearedDist1Calls++;
-
-        if (ReentrantEventMode == 16) {
-            Map? targetMap = Game.GetMap(ReentrantTargetMapId);
-
-            if (targetMap !is null) {
-                cr.TransferToMap(targetMap, mpos(60, 60), mdir(0));
-            }
-        }
-    }
-
-    [[Event]]
-    void OnReentrantCritterAppearedDist2(Critter observer, Critter cr)
-    {
-        if (cr.Id != ReentrantTargetCrId) {
-            return;
-        }
-
-        ReentrantCritterAppearedDist2Calls++;
-    }
-
  )" + R"(
-    [[Event]]
-    void OnReentrantCritterDisappearedDist1(Critter observer, Critter cr)
-    {
-        if (cr.Id != ReentrantTargetCrId) {
-            return;
-        }
-
-        ReentrantCritterDisappearedDist1Calls++;
-    }
-
     [[Event]]
     void OnReentrantItemOnMapAppeared(Critter observer, Item item, Critter dropper)
     {
@@ -2954,7 +2921,7 @@ namespace MapOpsTest
                 if (fromSlot == CritterItemSlot::Inventory) {
                     ReentrantOtherCritterItemMovedFromInventoryCalls++;
                 }
-                else if (fromSlot == CritterItemSlot::Main) {
+                else if (fromSlot == TestMainSlot) {
                     ReentrantOtherCritterItemMovedFromMainCalls++;
                 }
             }
@@ -3085,12 +3052,12 @@ namespace MapOpsTest
 
         Game.OnMapCritterOut.Subscribe(OnReentrantMapCritterOut);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
         if (ReentrantMapOutCalls != 1) return -4;
         if (!ReentrantMapOutSawOnMap) return -5;
         if (cr.MapId != ZERO_IDENT) return -6;
-        if (cr.GlobalMapTripId == 0) return -7;
+        if (GetOwnOffMapGroupRevision(cr) == 0) return -7;
 
         Game.DestroyCritter(cr);
         Game.DestroyLocation(loc);
@@ -3116,7 +3083,7 @@ namespace MapOpsTest
 
         Game.OnMapCritterOut.Subscribe(OnReentrantMapCritterOut);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
         if (Game.GetCritter(crId) !is null) return -4;
 
@@ -3145,12 +3112,12 @@ namespace MapOpsTest
 
         Game.OnMapCritterOut.Subscribe(OnReentrantMapCritterOut);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
         if (ReentrantMapOutCalls != 1) return -4;
         if (ReentrantNestedTransferCaught != 1) return -5;
         if (cr.MapId != ZERO_IDENT) return -6;
-        if (cr.GlobalMapTripId == 0) return -7;
+        if (GetOwnOffMapGroupRevision(cr) == 0) return -7;
         if (map2.GetCritter(cr.Id) !is null) return -8;
 
         Game.DestroyCritter(cr);
@@ -3191,12 +3158,12 @@ namespace MapOpsTest
 
         observer.OnCritterDisappeared.Subscribe(OnReentrantCritterDisappeared);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
         if (ReentrantCritterDisappearedCalls != 1) return -5;
         if (!ReentrantCritterDisappearedSawOnMap) return -6;
         if (cr.MapId != ZERO_IDENT) return -7;
-        if (cr.GlobalMapTripId == 0) return -8;
+        if (GetOwnOffMapGroupRevision(cr) == 0) return -8;
 
         Game.DestroyCritter(cr);
         Game.DestroyLocation(loc);
@@ -3224,7 +3191,7 @@ namespace MapOpsTest
 
         observer.OnCritterDisappeared.Subscribe(OnReentrantCritterDisappeared);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
         if (Game.GetCritter(crId) !is null) return -4;
 
@@ -3526,7 +3493,7 @@ namespace MapOpsTest
         return 0;
     }
 
-    int TestGlobalMapCritterOutEventKeepsTrip()
+    int TestOffMapCritterOutEventKeepsGroup()
     {
         ResetReentrantEventState();
 
@@ -3539,26 +3506,28 @@ namespace MapOpsTest
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0));
         if (cr is null) return -3;
 
-        cr.TransferToGlobal();
-        if (cr.GlobalMapTripId == 0) return -4;
+        cr.TransferOffMap();
+        ReentrantOffMapRevision = GetOwnOffMapGroupRevision(cr);
+        if (ReentrantOffMapRevision == 0) return -4;
 
         ident crId = cr.Id;
         ReentrantTargetCrId = crId;
         ReentrantEventMode = 4;
 
-        Game.OnGlobalMapCritterOut.Subscribe(OnReentrantGlobalMapCritterOut);
+        Game.OnOffMapCritterOut.Subscribe(OnReentrantOffMapCritterOut);
 
         cr.TransferToMap(map, mpos(60, 60), mdir(0));
 
-        if (ReentrantGlobalOutCalls != 1) return -5;
-        if (!ReentrantGlobalOutSawTrip) return -6;
+        if (ReentrantOffMapOutCalls != 1) return -5;
+        if (!ReentrantOffMapOutSawGroup) return -6;
         if (cr.MapId != map.Id) return -7;
+        if (GetOwnOffMapGroupRevision(cr) != 0) return -8;
 
         Game.DestroyLocation(loc);
         return 0;
     }
 
-    int TestGlobalMapCritterOutEventMayDestroyCritter()
+    int TestOffMapCritterOutEventMayDestroyCritter()
     {
         ResetReentrantEventState();
 
@@ -3571,14 +3540,14 @@ namespace MapOpsTest
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0));
         if (cr is null) return -3;
 
-        cr.TransferToGlobal();
-        if (cr.GlobalMapTripId == 0) return -4;
+        cr.TransferOffMap();
+        if (GetOwnOffMapGroupRevision(cr) == 0) return -4;
 
         ident crId = cr.Id;
         ReentrantTargetCrId = crId;
         ReentrantEventMode = 8;
 
-        Game.OnGlobalMapCritterOut.Subscribe(OnReentrantGlobalMapCritterOut);
+        Game.OnOffMapCritterOut.Subscribe(OnReentrantOffMapCritterOut);
 
         cr.TransferToMap(map, mpos(60, 60), mdir(0));
 
@@ -3589,7 +3558,7 @@ namespace MapOpsTest
     }
 
  )" + R"(
-    int TestGlobalMapCritterInEventMayDestroyBeforeInitialInfo()
+    int TestOffMapCritterInEventMayDestroyBeforeInitialInfo()
     {
         ResetReentrantEventState();
 
@@ -3606,12 +3575,12 @@ namespace MapOpsTest
         ReentrantTargetCrId = crId;
         ReentrantEventMode = 19;
 
-        Game.OnGlobalMapCritterIn.Subscribe(OnReentrantGlobalMapCritterIn);
+        Game.OnOffMapCritterIn.Subscribe(OnReentrantOffMapCritterIn);
         Game.OnCritterSendInitialInfo.Subscribe(OnReentrantCritterSendInitialInfo);
 
-        cr.TransferToGlobal();
+        cr.TransferOffMap();
 
-        if (ReentrantGlobalInCalls != 1) return -4;
+        if (ReentrantOffMapInCalls != 1) return -4;
         if (ReentrantInitialInfoCalls != 0) return -5;
         if (Game.GetCritter(crId) !is null) return -6;
 
@@ -3619,13 +3588,13 @@ namespace MapOpsTest
         return 0;
     }
 
-    int TestGlobalMapAddCritterEventMayDestroyCritterThrows()
+    int TestOffMapAddCritterEventMayDestroyCritterThrows()
     {
         ResetReentrantEventState();
 
         ReentrantEventMode = 19;
 
-        Game.OnGlobalMapCritterIn.Subscribe(OnReentrantGlobalMapCritterIn);
+        Game.OnOffMapCritterIn.Subscribe(OnReentrantOffMapCritterIn);
 
         bool caught = false;
 
@@ -3637,14 +3606,14 @@ namespace MapOpsTest
         }
 
         if (!caught) return -1;
-        if (ReentrantGlobalInCalls != 1) return -2;
+        if (ReentrantOffMapInCalls != 1) return -2;
         if (ReentrantTargetCrId == ZERO_IDENT) return -3;
         if (Game.GetCritter(ReentrantTargetCrId) !is null) return -4;
 
         return 0;
     }
 
-    int TestGlobalMapLoadCritterEventMayDestroyBeforeCritterLoad()
+    int TestOffMapLoadCritterEventMayDestroyBeforeCritterLoad()
     {
         ResetReentrantEventState();
 
@@ -3660,7 +3629,7 @@ namespace MapOpsTest
         ReentrantTargetCrId = crId;
         ReentrantEventMode = 38;
 
-        Game.OnGlobalMapCritterIn.Subscribe(OnReentrantGlobalMapCritterIn);
+        Game.OnOffMapCritterIn.Subscribe(OnReentrantOffMapCritterIn);
         Game.OnCritterLoad.Subscribe(OnReentrantCritterLoad);
 
         bool caught = false;
@@ -3673,7 +3642,7 @@ namespace MapOpsTest
         }
 
         if (!caught) return -2;
-        if (ReentrantGlobalInCalls != 1) return -3;
+        if (ReentrantOffMapInCalls != 1) return -3;
         if (ReentrantCritterLoadCalls != 0) return -4;
         if (Game.GetCritter(crId) !is null) return -5;
 
@@ -3749,7 +3718,7 @@ namespace MapOpsTest
     }
 
  )" + R"(
-    int TestCritterAppearedEventStopsDistanceGroupsAfterTransfer()
+    int TestCritterAppearedEventMayTransferTarget()
     {
         ResetReentrantEventState();
 
@@ -3761,10 +3730,9 @@ namespace MapOpsTest
         Map map2 = loc2.GetMapByIndex(0);
         if (map1 is null || map2 is null) return -2;
 
-        dict<CritterProperty, int> observerProps = {{CritterProperty::LookDistance, 0}, {CritterProperty::ShowCritterDist1, 10}};
-        dict<CritterProperty, int> targetProps = {{CritterProperty::LookDistance, 0}};
-        Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), observerProps);
-        Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), targetProps);
+        dict<CritterProperty, int> hiddenProps = {{CritterProperty::LookDistance, 0}};
+        Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), hiddenProps);
+        Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), hiddenProps);
         if (observer is null || cr is null) return -3;
 
         ident crId = cr.Id;
@@ -3773,21 +3741,20 @@ namespace MapOpsTest
         ReentrantEventMode = 15;
 
         observer.OnCritterAppeared.Subscribe(OnReentrantCritterAppeared);
-        observer.OnCritterAppearedDist1.Subscribe(OnReentrantCritterAppearedDist1);
 
         observer.LookDistance = 10;
 
         if (ReentrantCritterAppearedCalls != 1) return -4;
-        if (ReentrantCritterAppearedDist1Calls != 0) return -5;
-        if (Game.GetCritter(crId) is null) return -6;
-        if (cr.MapId != map2.Id) return -7;
+        if (Game.GetCritter(crId) is null) return -5;
+        if (cr.MapId != map2.Id) return -6;
+        if (map1.GetCritter(crId) !is null) return -7;
 
         Game.DestroyLocation(loc1);
         Game.DestroyLocation(loc2);
         return 0;
     }
 
-    int TestCritterAppearedDistEventStopsNextDistanceGroupsAfterTransfer()
+    int TestCritterDisappearedEventMayTransferTarget()
     {
         ResetReentrantEventState();
 
@@ -3799,45 +3766,7 @@ namespace MapOpsTest
         Map map2 = loc2.GetMapByIndex(0);
         if (map1 is null || map2 is null) return -2;
 
-        dict<CritterProperty, int> observerProps = {{CritterProperty::LookDistance, 0}, {CritterProperty::ShowCritterDist1, 10}, {CritterProperty::ShowCritterDist2, 10}};
-        dict<CritterProperty, int> targetProps = {{CritterProperty::LookDistance, 0}};
-        Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), observerProps);
-        Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), targetProps);
-        if (observer is null || cr is null) return -3;
-
-        ident crId = cr.Id;
-        ReentrantTargetCrId = crId;
-        ReentrantTargetMapId = map2.Id;
-        ReentrantEventMode = 16;
-
-        observer.OnCritterAppearedDist1.Subscribe(OnReentrantCritterAppearedDist1);
-        observer.OnCritterAppearedDist2.Subscribe(OnReentrantCritterAppearedDist2);
-
-        observer.LookDistance = 10;
-
-        if (ReentrantCritterAppearedDist1Calls != 1) return -4;
-        if (ReentrantCritterAppearedDist2Calls != 0) return -5;
-        if (Game.GetCritter(crId) is null) return -6;
-        if (cr.MapId != map2.Id) return -7;
-
-        Game.DestroyLocation(loc1);
-        Game.DestroyLocation(loc2);
-        return 0;
-    }
-
-    int TestCritterDisappearedEventStopsDistanceGroupsAfterTransfer()
-    {
-        ResetReentrantEventState();
-
-        Location loc1 = CreateTestLocation();
-        Location loc2 = CreateTestLocation();
-        if (loc1 is null || loc2 is null) return -1;
-
-        Map map1 = loc1.GetMapByIndex(0);
-        Map map2 = loc2.GetMapByIndex(0);
-        if (map1 is null || map2 is null) return -2;
-
-        dict<CritterProperty, int> observerProps = {{CritterProperty::LookDistance, 10}, {CritterProperty::ShowCritterDist1, 10}};
+        dict<CritterProperty, int> observerProps = {{CritterProperty::LookDistance, 10}};
         dict<CritterProperty, int> targetProps = {{CritterProperty::LookDistance, 0}};
         Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), observerProps);
         Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), targetProps);
@@ -3859,14 +3788,13 @@ namespace MapOpsTest
         ReentrantEventMode = 17;
 
         observer.OnCritterDisappeared.Subscribe(OnReentrantCritterDisappeared);
-        observer.OnCritterDisappearedDist1.Subscribe(OnReentrantCritterDisappearedDist1);
 
         observer.LookDistance = 0;
 
         if (ReentrantCritterDisappearedCalls != 1) return -5;
-        if (ReentrantCritterDisappearedDist1Calls != 0) return -6;
-        if (Game.GetCritter(crId) is null) return -7;
-        if (cr.MapId != map2.Id) return -8;
+        if (Game.GetCritter(crId) is null) return -6;
+        if (cr.MapId != map2.Id) return -7;
+        if (map1.GetCritter(crId) !is null) return -8;
 
         Game.DestroyLocation(loc1);
         Game.DestroyLocation(loc2);
@@ -4266,8 +4194,8 @@ namespace MapOpsTest
         Item moving = cr.AddItem("TestItem2".hstr());
         if (equipped is null || moving is null) return -4;
 
-        cr.ChangeItemSlot(equipped.Id, CritterItemSlot::Main);
-        if (equipped.CritterSlot != CritterItemSlot::Main) return -5;
+        cr.ChangeItemSlot(equipped.Id, TestMainSlot);
+        if (equipped.CritterSlot != TestMainSlot) return -5;
         if (moving.CritterSlot != CritterItemSlot::Inventory) return -6;
 
         ident equippedId = equipped.Id;
@@ -4279,7 +4207,7 @@ namespace MapOpsTest
 
         Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
 
-        cr.ChangeItemSlot(moving.Id, CritterItemSlot::Main);
+        cr.ChangeItemSlot(moving.Id, TestMainSlot);
 
         if (ReentrantCritterItemMovedCalls != 1) return -7;
         if (ReentrantOtherCritterItemMovedFromMainCalls != 1) return -8;
@@ -4309,8 +4237,8 @@ namespace MapOpsTest
         Item moving = cr.AddItem("TestItem2".hstr());
         if (equipped is null || moving is null) return -4;
 
-        cr.ChangeItemSlot(equipped.Id, CritterItemSlot::Main);
-        if (equipped.CritterSlot != CritterItemSlot::Main) return -5;
+        cr.ChangeItemSlot(equipped.Id, TestMainSlot);
+        if (equipped.CritterSlot != TestMainSlot) return -5;
         if (moving.CritterSlot != CritterItemSlot::Inventory) return -6;
 
         ident equippedId = equipped.Id;
@@ -4321,7 +4249,7 @@ namespace MapOpsTest
 
         Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
 
-        cr.ChangeItemSlot(moving.Id, CritterItemSlot::Main);
+        cr.ChangeItemSlot(moving.Id, TestMainSlot);
 
         if (ReentrantCritterItemMovedCalls != 1) return -7;
         if (ReentrantOtherCritterItemMovedFromInventoryCalls != 1) return -8;
@@ -5110,6 +5038,94 @@ namespace MapOpsTest
         return std::move(rig.Outputs.at("ContentMap.fomap-bin-server"));
     }
 
+    // Sprite geometry of Test/Bench.fofrm: a box two hex steps wide and one row deep at angles 0 and 60
+    inline auto MakeGeometryIndex() -> string
+    {
+        float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = "Test/Bench.fofrm";
+        entry.ResourcePath = "Test/Bench.fofrm";
+        entry.Geometry.Box = {2.0f * hex_step, row_spacing, 20.0f};
+        entry.Geometry.FootprintCoverage = 55;
+
+        for (int16_t angle : {int16_t {0}, int16_t {60}}) {
+            entry.Geometry.Angles.emplace_back(SpriteGeometryHelper::ComputeAngle(entry.Geometry.Box, angle, entry.Geometry.FootprintCoverage));
+        }
+
+        return SpriteGeometryHelper::WriteFile({entry});
+    }
+
+    inline auto MakeGeometryItemProtoBlob(EngineMetadata& proto_engine, hstring type_name) -> vector<uint8_t>
+    {
+        hstring pic_map {proto_engine.Hashes.to_hashed_string("Test/Bench.fofrm")};
+        vector<pair<string, function<void(ProtoItem&)>>> item_protos {};
+
+        item_protos.emplace_back("TestGeometryItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        item_protos.emplace_back("TestGeometryOverrideItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetMultihexLines({5, 1});
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        item_protos.emplace_back("TestGeometryStaticItem", [pic_map](ProtoItem& proto) {
+            proto.SetPicMap(pic_map);
+            proto.SetStatic(true);
+            proto.SetNoBlock(false);
+            proto.SetShootThru(false);
+        });
+
+        return BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, type_name, item_protos);
+    }
+
+    // A 50x50 map with the geometry-only static item 41 at 20 20 facing 60
+    inline auto MakeGeometryStaticMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
+    {
+        BakerTests::TestRig rig {};
+        BakerTests::OverrideSetting(rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
+        rig.AddBakedFile("Metadata.fometa-server", metadata_blob);
+        rig.AddBakedFile("Metadata.fometa-client", metadata_blob);
+        rig.AddBakedFile("Test/Bench.fofrm", BakerTests::MakeMinimalBakedSprite(5, 3));
+        rig.AddBakedFile("GeometryMapItems.fopro-bin-server", server_item_blob);
+        rig.AddBakedFile("GeometryMapItems.fopro-bin-client", client_item_blob);
+        rig.AddBakedFile("GeometryMap.fopro-bin-server", server_map_blob);
+        rig.AddBakedFile("GeometryMap.fopro-bin-client", client_map_blob);
+
+#if FO_ANGELSCRIPT_SCRIPTING
+        BakerServerEngine script_engine {rig.BakedFiles};
+        vector<uint8_t> script_blob {BakerTests::CompileInlineScripts(&script_engine, "GeometryMapScripts", {{"Scripts/GeometryMapScripts.fos", "namespace GeometryMapScripts\n{\nvoid Dummy()\n{\n}\n}\n"}}, [](string_view message) {
+            string message_str {string(message)};
+
+            if (message_str.find("error") != string::npos || message_str.find("Error") != string::npos || message_str.find("fatal") != string::npos || message_str.find("Fatal") != string::npos) {
+                throw ScriptSystemException(message_str);
+            }
+        })};
+
+        rig.AddBakedFile("GeometryMapScripts.fos-bin-server", script_blob);
+#endif
+        rig.AddSourceFile("GeometryMap.fomap",
+            "[ProtoMap]\n"
+            "$Name = GeometryMap\n"
+            "[$Name/Item]\n"
+            "$Id = 41\n"
+            "$Proto = TestGeometryStaticItem\n"
+            "Hex = 20 20\n"
+            "Dir = 60\n");
+
+        MapBaker baker {rig.MakeContext("Maps")};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "GeometryMap.fomap-bin-server");
+
+        FO_VERIFY_AND_THROW(rig.Outputs.contains("GeometryMap.fomap-bin-server"), "Geometry map was not baked");
+        return std::move(rig.Outputs.at("GeometryMap.fomap-bin-server"));
+    }
+
     inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
@@ -5154,6 +5170,8 @@ namespace MapOpsTest
             proto.SetShootThru(true);
         });
         auto multihex_item_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, multihex_items)};
+        auto geometry_item_blob {MakeGeometryItemProtoBlob(proto_engine, item_type)};
+        auto geometry_item_client_blob {MakeGeometryItemProtoBlob(client_proto_engine, client_item_type)};
         auto static_item_blob {MakeStaticItemProtoBlob(proto_engine, item_type, true)};
         auto static_item_client_blob {MakeStaticItemProtoBlob(client_proto_engine, client_item_type, false)};
         auto location_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoLocation>(proto_engine, location_type, "TestLocation")};
@@ -5177,6 +5195,9 @@ namespace MapOpsTest
             trigger_bench_fomap_blob = MakeTriggerBenchMapBlob(metadata_blob, static_item_blob, static_item_client_blob, trigger_bench_proto_blob, trigger_bench_client_proto_blob);
         }
         auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob)};
+        auto geometry_map_proto_blob {MakeMapProtoBlob(proto_engine, map_type, "GeometryMap", msize {50, 50})};
+        auto geometry_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "GeometryMap", msize {50, 50})};
+        auto geometry_fomap_blob {MakeGeometryStaticMapBlob(metadata_blob, geometry_item_blob, geometry_item_client_blob, geometry_map_proto_blob, geometry_map_client_proto_blob)};
 #if FO_ANGELSCRIPT_SCRIPTING
         auto script_blob {MakeScriptBinary(compiler_resources)};
 #endif
@@ -5188,6 +5209,8 @@ namespace MapOpsTest
         runtime_source->AddFile("MapOpsItem.fopro-bin-server", item_blob);
         runtime_source->AddFile("MapOpsItem2.fopro-bin-server", item2_blob);
         runtime_source->AddFile("MapOpsMultihexItems.fopro-bin-server", multihex_item_blob);
+        runtime_source->AddFile("MapOpsGeometryItems.fopro-bin-server", geometry_item_blob);
+        runtime_source->AddFile(strex("{}/Test.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), MakeGeometryIndex());
         runtime_source->AddFile("MapOpsStaticItems.fopro-bin-server", static_item_blob);
         runtime_source->AddFile("MapOpsLocation.fopro-bin-server", location_blob);
         runtime_source->AddFile("TestMap.fopro-bin-server", map_blob);
@@ -5203,6 +5226,8 @@ namespace MapOpsTest
             runtime_source->AddFile("TriggerBench.fomap-bin-server", trigger_bench_fomap_blob);
         }
         runtime_source->AddFile("ContentMap.fomap-bin-server", content_fomap_blob);
+        runtime_source->AddFile("GeometryMap.fopro-bin-server", geometry_map_proto_blob);
+        runtime_source->AddFile("GeometryMap.fomap-bin-server", geometry_fomap_blob);
 #if FO_ANGELSCRIPT_SCRIPTING
         runtime_source->AddFile("MapOpsTest.fos-bin-server", script_blob);
 #endif

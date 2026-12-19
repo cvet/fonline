@@ -40,8 +40,7 @@ TEST_CASE("ProtoBaker")
     CHECK_NOTHROW(bakers.front()->BakeFiles(TestRig::MakeEmptyFiles(), "skip.bin"));
     CHECK_NOTHROW(bakers.front()->BakeFiles(TestRig::MakeEmptyFiles(), ""));
 
-    auto add_server_metadata {[](TestRig& local_rig) { local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeEmptyMetadataBlob()); }};
-    // A client bake parses the server side too, for the strings the server pack carries, so it needs server metadata
+    // The section filter reads the metadata of every side, so a bake of one side still needs all three
     auto add_client_mapper_metadata {[](TestRig& local_rig) {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
         local_rig.AddBakedFile("Metadata.fometa-server", metadata_blob);
@@ -54,6 +53,28 @@ TEST_CASE("ProtoBaker")
         local_rig.AddBakedFile("Metadata.fometa-client", metadata_blob);
         local_rig.AddBakedFile("Metadata.fometa-mapper", metadata_blob);
     }};
+
+#if FO_ANGELSCRIPT_SCRIPTING
+    auto make_script_blob {[](string_view script_source) {
+        auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
+
+        auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ProtoBakerCompilerResources")};
+        compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
+
+        FileSystem compiler_resources {};
+        compiler_resources.AddCustomSource(std::move(compiler_resources_source));
+
+        BakerServerEngine compiler_engine {compiler_resources};
+
+        return BakerTests::CompileInlineScripts(&compiler_engine, "ProtoBakerScripts", {{"Scripts/TestItemCallbacks.fos", string(script_source)}}, [](string_view message) {
+            string message_str {string(message)};
+
+            if (message_str.find("error") != string::npos || message_str.find("Error") != string::npos || message_str.find("fatal") != string::npos || message_str.find("Fatal") != string::npos) {
+                throw ScriptSystemException(message_str);
+            }
+        });
+    }};
+#endif
 
     auto server_only_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-server"); }};
     auto client_mapper_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-client") || path.ends_with(".fopro-bin-mapper"); }};
@@ -412,6 +433,9 @@ $Name = VaultDoorBlueprint
         local_rig.AddBakedFile("Metadata.fometa-server", declared_blob);
         local_rig.AddBakedFile("Metadata.fometa-client", undeclared_blob);
         local_rig.AddBakedFile("Metadata.fometa-mapper", undeclared_blob);
+#if FO_ANGELSCRIPT_SCRIPTING
+        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob("namespace TestItemCallbacks\n{\nvoid OnNothing()\n{\n}\n}"));
+#endif
 
         auto all_sides_bake {[](string_view path, uint64_t) { return path.find(".fopro-bin-") != string_view::npos; }};
         ProtoBaker baker {local_rig.MakeContext("ProtoPackSided", all_sides_bake)};
@@ -555,26 +579,6 @@ $Parent = SharedBase
     }
 
 #if FO_ANGELSCRIPT_SCRIPTING
-    auto make_script_blob {[](string_view script_source) {
-        auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
-
-        auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ProtoBakerCompilerResources")};
-        compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
-
-        FileSystem compiler_resources {};
-        compiler_resources.AddCustomSource(std::move(compiler_resources_source));
-
-        BakerServerEngine compiler_engine {compiler_resources};
-
-        return BakerTests::CompileInlineScripts(&compiler_engine, "ProtoBakerScripts", {{"Scripts/TestItemCallbacks.fos", string(script_source)}}, [](string_view message) {
-            string message_str {string(message)};
-
-            if (message_str.find("error") != string::npos || message_str.find("Error") != string::npos || message_str.find("fatal") != string::npos || message_str.find("Fatal") != string::npos) {
-                throw ScriptSystemException(message_str);
-            }
-        });
-    }};
-
     static constexpr string_view ProtoFile {R"([ProtoItem]
 $Name = TestItem
 StaticScript = TestItemCallbacks::OnStatic
@@ -664,7 +668,7 @@ bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
         TestRig local_rig {};
         local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
 
-        add_server_metadata(local_rig);
+        add_client_mapper_metadata(local_rig);
         local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(ValidScript));
 
         ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};
@@ -677,7 +681,7 @@ bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
         TestRig local_rig {};
         local_rig.AddSourceFile("Protos/InitScripts.fopro", InitProtoFile);
 
-        add_server_metadata(local_rig);
+        add_client_mapper_metadata(local_rig);
         local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(ValidInitScript));
 
         ProtoBaker baker {local_rig.MakeContext("ProtoPackInit", server_only_bake)};
@@ -690,7 +694,7 @@ bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
         TestRig local_rig {};
         local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
 
-        add_server_metadata(local_rig);
+        add_client_mapper_metadata(local_rig);
         local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(LegacyAttributeScript));
 
         ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};
@@ -702,7 +706,7 @@ bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
         TestRig local_rig {};
         local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
 
-        add_server_metadata(local_rig);
+        add_client_mapper_metadata(local_rig);
         local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(WrongSignatureScript));
 
         ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};

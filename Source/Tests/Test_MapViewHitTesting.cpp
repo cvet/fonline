@@ -8,6 +8,7 @@
 #include "Application.h"
 #include "Client.h"
 #include "CritterHexView.h"
+#include "ItemFootprint.h"
 #include "MapView.h"
 #include "Test_BakerHelpers.h"
 
@@ -19,6 +20,8 @@ auto Client_Map_GetItems(ptr<MapView> self) -> vector<ptr<ItemView>>;
 auto Client_Map_GetItem(ptr<MapView> self, ident_t item_id) -> nptr<ItemView>;
 auto Client_Map_GetVisibleItemOnHex(ptr<MapView> self, ident_t item_id, mpos hex) -> nptr<ItemView>;
 auto Client_Map_GetItemsOnHex(ptr<MapView> self, mpos hex) -> vector<ptr<ItemView>>;
+auto Client_Map_GetCritterAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange) -> nptr<CritterView>;
+auto Client_Map_GetCrittersAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange) -> vector<ptr<CritterView>>;
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
 
 namespace
@@ -74,9 +77,32 @@ namespace
             proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png"));
         });
         items.emplace_back("HitTestStanding", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png")); });
+        items.emplace_back("HitTestAngleItem", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH));
+            proto.SetDir(mdir {150});
+            proto.SetOffset(ipos16 {3, 5});
+        });
+        items.emplace_back("HitTestAngleMover", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH));
+            proto.SetDir(mdir {150});
+        });
+        items.emplace_back("HitTestStripBench", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH)); });
+        items.emplace_back("HitTestStripWideBench", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::WIDE_STRIP_SPRITE_PATH)); });
+        items.emplace_back("HitTestStripBenchSouthEast", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH));
+            proto.SetDir(mdir {60});
+        });
         source->AddFile("HitTestItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), items));
         source->AddFile("HitTest.png", BakerTests::MakeMinimalBakedSprite(32, 16));
         source->AddDefaultFont();
+
+        for (auto& [path, data] : BakerTests::MakeAngleSpriteResources()) {
+            source->AddFile(path, std::move(data));
+        }
+
+        for (auto& [path, data] : BakerTests::MakeStripSpriteResources()) {
+            source->AddFile(path, std::move(data));
+        }
 
         for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Test_ItemEffect"}) {
             source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
@@ -314,6 +340,404 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
     }
 }
 
+TEST_CASE("MapViewItemHitTestingHonoursTheHorizontalClip")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    ptr<ItemHexView> wall {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestWall"), mpos {8, 8}, nullptr)};
+    map->InstantScrollTo(mpos {8, 8});
+    map->RebuildMap();
+    REQUIRE(wall->IsMapSpriteVisible());
+
+    ptr<MapSprite> wall_sprite {wall->GetMapSprite()};
+    irect32 rect {wall_sprite->GetDrawRect()};
+    int32_t center_x {wall_sprite->GetHexOffset().x + wall_sprite->GetPHexOffset()->x};
+    int32_t row_y {rect.y + rect.height / 2};
+    ipos32 left_pixel {map->MapToScreenPos({center_x - 4, row_y})};
+    ipos32 right_pixel {map->MapToScreenPos({center_x + 4, row_y})};
+    ipos32 edge_pixel {map->MapToScreenPos({center_x, row_y})};
+    bool item_egg {false};
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first == wall);
+    }
+
+    wall_sprite->SetClipX(0, std::numeric_limits<int32_t>::max());
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK_FALSE(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first);
+        CHECK(map->GetItemAtScreen(edge_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first == wall);
+    }
+
+    wall_sprite->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+
+    for (bool check_transparent : {false, true}) {
+        CAPTURE(check_transparent);
+        CHECK(map->GetItemAtScreen(left_pixel, item_egg, 0, check_transparent).first == wall);
+        CHECK_FALSE(map->GetItemAtScreen(edge_pixel, item_egg, 0, check_transparent).first);
+        CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 0, check_transparent).first);
+    }
+
+    // The click tolerance widens the full sprite rectangle only, never the strip
+    CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 8, true).first);
+    CHECK_FALSE(map->GetItemAtScreen(right_pixel, item_egg, 8, false).first);
+    CHECK(map->GetItemAtScreen(left_pixel, item_egg, 8, true).first == wall);
+
+    wall_sprite->ResetClipX();
+    CHECK(map->GetItemAtScreen(right_pixel, item_egg, 0, true).first == wall);
+}
+
+TEST_CASE("MapViewGeometryItemShiftsOnlyItsSpriteOffset")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    // The authored shift of angle 150 is {-4, 6}
+    constexpr ipos32 screen_shift {-4, 6};
+
+    SECTION("StaticItemShiftsTheSpriteButNotTheDepthRoot")
+    {
+        ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleItem"), mpos {8, 8}, nullptr)};
+        map->InstantScrollTo(mpos {8, 8});
+        map->RebuildMap();
+        REQUIRE(item->IsMapSpriteVisible());
+
+        CHECK(item->GetSpriteOffset() == ipos32 {3 + screen_shift.x, 5 + screen_shift.y});
+        CHECK(item->GetMapSprite()->GetRootOffset() == ipos32 {3, 5});
+    }
+
+    SECTION("MovingItemAppliesTheShiftOnceAndEndsLikeALegacyItem")
+    {
+        ptr<ItemHexView> moving {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleMover"), mpos {8, 8}, nullptr)};
+        ptr<ItemHexView> legacy {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), mpos {8, 8}, nullptr)};
+        map->InstantScrollTo(mpos {8, 8});
+        map->RebuildMap();
+        REQUIRE(moving->GetSpriteOffset() == screen_shift);
+        REQUIRE(legacy->GetSpriteOffset() == ipos32 {});
+
+        moving->MoveToHex(mpos {10, 8}, 100000.0f);
+        legacy->MoveToHex(mpos {10, 8}, 100000.0f);
+        REQUIRE(moving->IsMoving());
+        REQUIRE(legacy->IsMoving());
+        moving->RefreshOffs();
+        CHECK(moving->GetSpriteOffset() == screen_shift);
+
+        // One frame covers the whole path, so both items take the ordinary end-of-move path on the same final step
+        coarse_sleep(std::chrono::milliseconds {1});
+        client->GameTime.FrameAdvance(false);
+        moving->Process();
+        legacy->Process();
+
+        REQUIRE_FALSE(moving->IsMoving());
+        REQUIRE_FALSE(legacy->IsMoving());
+        REQUIRE(moving->GetHex() == mpos {10, 8});
+        REQUIRE(legacy->GetHex() == mpos {10, 8});
+
+        ptr<ItemHexView> fresh {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestAngleMover"), mpos {10, 8}, nullptr)};
+        ptr<ItemHexView> fresh_legacy {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), mpos {10, 8}, nullptr)};
+        CHECK(legacy->GetSpriteOffset() == fresh_legacy->GetSpriteOffset());
+        CHECK(moving->GetSpriteOffset() == fresh->GetSpriteOffset());
+        CHECK(moving->GetSpriteOffset().x - legacy->GetSpriteOffset().x == screen_shift.x);
+        CHECK(moving->GetSpriteOffset().y - legacy->GetSpriteOffset().y == screen_shift.y);
+    }
+}
+
+TEST_CASE("MapViewGeometryItemDrawsStrips")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        constexpr int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+        settings.ApplyAutoSettings({});
+        BakerTests::ApplySelfContainedClientSettings(settings);
+        BakerTests::OverrideSetting(settings.Common.Packaged, false);
+        BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+        auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+
+        mpos origin {8, 8};
+        mpos east {origin};
+        mpos south_east {origin};
+        REQUIRE(GeometryHelper::MoveHexByDir(east, mdir(hdir::East), map->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map->GetSize()));
+
+        // The strip sprites of an item: the primary one first, then the extra ones in creation order
+        auto get_strips {[](ptr<ItemHexView> item) {
+            vector<ptr<const MapSprite>> sprites {};
+
+            if (item->IsMapSpriteValid()) {
+                sprites.emplace_back(item->GetMapSprite());
+            }
+
+            if (auto extras {item->GetExtraMapSprites()}) {
+                for (auto&& [sprite, valid] : *extras) {
+                    if (valid) {
+                        sprites.emplace_back(sprite);
+                    }
+                }
+            }
+
+            return sprites;
+        }};
+
+        // A screen pixel inside the given strip on the sprite row middle, four pixels inside its left cut (before the right cut for the open first strip)
+        auto get_strip_pixel {[&map](const vector<ptr<const MapSprite>>& sprites, size_t index) {
+            irect32 rect {sprites[0]->GetDrawRect()};
+            int32_t center_x {sprites[0]->GetHexOffset().x + sprites[0]->GetPHexOffset()->x};
+            pair<int32_t, int32_t> clip {*sprites[index]->GetClipX()};
+            int32_t x {center_x + (clip.first == std::numeric_limits<int32_t>::min() ? clip.second - 4 : clip.first + 4)};
+
+            return map->MapToScreenPos({x, rect.y + rect.height / 2});
+        }};
+
+        SECTION("EveryStripIsPlacedAtTheOriginAndOrderedByItsOwnHex")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBenchSouthEast"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(item->IsMapSpriteVisible());
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 2);
+            CHECK(sprites[0]->GetHex() == origin);
+            CHECK(sprites[1]->GetHex() == south_east);
+            CHECK(sprites[0]->GetPHexOffset() == sprites[1]->GetPHexOffset());
+            CHECK(sprites[0]->GetHexOffset() == sprites[1]->GetHexOffset());
+            CHECK(*sprites[0]->GetPHexOffset() == map->GetField(origin).Offset);
+            CHECK(sprites[0]->GetSortValue() < sprites[1]->GetSortValue());
+            CHECK(sprites[0]->GetItemOwner() == item);
+            CHECK(sprites[1]->GetItemOwner() == item);
+
+            for (ptr<const MapSprite> sprite : sprites) {
+                CHECK_FALSE(sprite->IsHidden());
+                CHECK(sprite->GetDrawOrder() == DrawOrderType::Item);
+                REQUIRE(sprite->GetLight());
+                CHECK(sprite->GetLight() == &map->GetField(sprite->GetHex()).Light);
+            }
+
+            REQUIRE(sprites[0]->GetClipX().has_value());
+            REQUIRE(sprites[1]->GetClipX().has_value());
+            CHECK(sprites[0]->GetClipX()->first == std::numeric_limits<int32_t>::min());
+            CHECK(sprites[0]->GetClipX()->second == 0);
+            CHECK(sprites[1]->GetClipX()->first == 0);
+            CHECK(sprites[1]->GetClipX()->second == std::numeric_limits<int32_t>::max());
+        }
+
+        SECTION("ClickInTheSecondStripReturnsTheItemAndItsSprite")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(item->IsMapSpriteVisible());
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 2);
+            CHECK(sprites[0]->GetHex() == origin);
+            CHECK(sprites[1]->GetHex() == east);
+
+            irect32 rect {sprites[0]->GetDrawRect()};
+            int32_t center_x {sprites[0]->GetHexOffset().x + sprites[0]->GetPHexOffset()->x};
+            int32_t row_y {rect.y + rect.height / 2};
+            int32_t left_x {center_x - 4};
+            int32_t right_x {center_x + half_width + 4};
+            REQUIRE(left_x >= rect.x);
+            REQUIRE(right_x < rect.x + rect.width);
+
+            bool item_egg {false};
+            auto first_hit {map->GetItemAtScreen(map->MapToScreenPos({left_x, row_y}), item_egg, 0, true)};
+            auto second_hit {map->GetItemAtScreen(map->MapToScreenPos({right_x, row_y}), item_egg, 0, true)};
+
+            CHECK(first_hit.first == item);
+            CHECK(first_hit.second == sprites[0]);
+            REQUIRE(second_hit.first == item);
+            CHECK(second_hit.second == sprites[1]);
+            CHECK(second_hit.second->GetHex() == east);
+        }
+
+        SECTION("ItemWithoutGeometryKeepsOneSprite")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(item->IsMapSpriteVisible());
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 1);
+            CHECK(sprites[0]->GetHex() == origin);
+            CHECK_FALSE(sprites[0]->GetClipX().has_value());
+            CHECK_FALSE(item->HasExtraMapSprites());
+        }
+
+        SECTION("HidingTheSpriteHidesEveryStrip")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(get_strips(item).size() == 2);
+
+            ipos32 second_pixel {get_strip_pixel(get_strips(item), 1)};
+            bool item_egg {false};
+            REQUIRE(map->GetItemAtScreen(second_pixel, item_egg, 0, true).first == item);
+
+            item->SetHideSprite(true);
+
+            for (ptr<const MapSprite> sprite : get_strips(item)) {
+                CHECK(sprite->IsHidden());
+            }
+
+            // Strips follow the primary sprite policy, so a hidden item is not hit through any of them
+            CHECK_FALSE(map->GetItemAtScreen(second_pixel, item_egg, 0, true).first);
+            CHECK_FALSE(map->GetItemAtScreen(second_pixel, item_egg, 0, false).first);
+
+            item->SetHideSprite(false);
+
+            for (ptr<const MapSprite> sprite : get_strips(item)) {
+                CHECK_FALSE(sprite->IsHidden());
+            }
+
+            CHECK(map->GetItemAtScreen(second_pixel, item_egg, 0, true).first == item);
+        }
+
+        SECTION("StripHexesReportTheirVisibleSprite")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 2);
+            CHECK(item->IsMapSpriteVisibleAtHex(origin));
+            CHECK(item->IsMapSpriteVisibleAtHex(east));
+            CHECK(item->GetVisibleMapSpriteAtHex(origin) == sprites[0]);
+            CHECK(item->GetVisibleMapSpriteAtHex(east) == sprites[1]);
+            CHECK_FALSE(item->IsMapSpriteVisibleAtHex(south_east));
+
+            item->SetHideSprite(true);
+            CHECK_FALSE(item->IsMapSpriteVisibleAtHex(east));
+        }
+
+        SECTION("StripsAreCreatedAgainWhenTheOriginReturnsToView")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+
+            auto before {get_strips(item)};
+            REQUIRE(before.size() == 2);
+            vector<mpos> hexes {before[0]->GetHex(), before[1]->GetHex()};
+            vector<pair<int32_t, int32_t>> clips {*before[0]->GetClipX(), *before[1]->GetClipX()};
+
+            map->InstantScrollTo(mpos {18, 18});
+            map->RebuildMap();
+            REQUIRE_FALSE(map->IsHexToDraw(origin));
+            CHECK(get_strips(item).empty());
+
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(map->IsHexToDraw(origin));
+
+            auto after {get_strips(item)};
+            REQUIRE(after.size() == 2);
+
+            for (size_t i {0}; i < 2; i++) {
+                CHECK(after[i]->GetHex() == hexes[i]);
+                REQUIRE(after[i]->GetClipX().has_value());
+                CHECK(*after[i]->GetClipX() == clips[i]);
+                CHECK(*after[i]->GetPHexOffset() == map->GetField(origin).Offset);
+            }
+        }
+
+        SECTION("FirstStripOfAWideBenchIsNotTheOrigin")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripWideBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(item->IsMapSpriteVisible());
+
+            vector<ItemStrip> expected {ItemFootprint::GetStrips(*client, item->GetPicMap(), origin, item->GetDir(), map->GetSize())};
+            REQUIRE(expected.size() >= 3);
+            REQUIRE(expected.front().Hex != origin);
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == expected.size());
+            CHECK(sprites[0] == item->GetMapSprite());
+
+            for (size_t i {0}; i < sprites.size(); i++) {
+                CAPTURE(i);
+                CHECK(sprites[i]->GetHex() == expected[i].Hex);
+                REQUIRE(sprites[i]->GetClipX().has_value());
+                CHECK(sprites[i]->GetClipX()->first == expected[i].Left);
+                CHECK(sprites[i]->GetClipX()->second == expected[i].Right);
+                CHECK(*sprites[i]->GetPHexOffset() == map->GetField(origin).Offset);
+                CHECK(sprites[i]->GetItemOwner() == item);
+            }
+
+            // The strips tile the whole sprite without a gap or an overlap
+            CHECK(sprites.front()->GetClipX()->first == std::numeric_limits<int32_t>::min());
+            CHECK(sprites.back()->GetClipX()->second == std::numeric_limits<int32_t>::max());
+
+            for (size_t i {0}; i + 1 < sprites.size(); i++) {
+                CHECK(sprites[i]->GetClipX()->second == sprites[i + 1]->GetClipX()->first);
+            }
+
+            // A click left of the first cut lands in the first strip, whose hex is not the origin
+            bool item_egg {false};
+            auto hit {map->GetItemAtScreen(get_strip_pixel(sprites, 0), item_egg, 0, true)};
+            REQUIRE(hit.first == item);
+            CHECK(hit.second == sprites[0]);
+            CHECK(hit.second->GetHex() == expected.front().Hex);
+        }
+
+        SECTION("ChangingToASpriteWithoutGeometryRemovesTheStrips")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+            REQUIRE(get_strips(item).size() == 2);
+
+            // The property callback alone refreshes the item, without any map rebuild
+            item->SetPicMap(client->Hashes.to_hashed_string("HitTest.png"));
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 1);
+            CHECK_FALSE(sprites[0]->GetClipX().has_value());
+            CHECK_FALSE(item->HasExtraMapSprites());
+
+            item->SetPicMap(client->Hashes.to_hashed_string(BakerTests::STRIP_SPRITE_PATH));
+            sprites = get_strips(item);
+            REQUIRE(sprites.size() == 2);
+            CHECK(sprites[0]->GetClipX().has_value());
+            CHECK(sprites[1]->GetHex() == east);
+        }
+    }
+}
+
 TEST_CASE("MapViewMultihexSpriteVisibilityFixture")
 {
     GlobalSettings settings(false);
@@ -373,7 +797,7 @@ TEST_CASE("MapViewMultihexSpriteVisibilityFixture")
     ipos32 anchor_offset {1234, -5678};
     float32_t anchor_depth {64.0f};
     CHECK(Client_Item_GetSpriteMapAnchor(wall, contact, local_anchor, anchor_offset, anchor_depth));
-    optional<pair<ipos32, float32_t>> expected_anchor {client->SprMngr.GetMapSpritePointAnchor(contact_sprite.as_ptr(), local_anchor)};
+    optional<pair<ipos32, float32_t>> expected_anchor {client->SprMngr.GetMapSpritePointAnchor(contact_sprite, local_anchor)};
     REQUIRE(expected_anchor.has_value());
     CHECK(anchor_offset == expected_anchor->first);
     CHECK(is_float_equal(anchor_depth, expected_anchor->second));
@@ -547,8 +971,81 @@ TEST_CASE("MapViewPreLightSpritesTakeNoVertexLight")
     CHECK(flat->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemPreLight);
     CHECK_FALSE(flat->GetMapSprite()->GetLight());
     CHECK(standing->GetMapSprite()->GetLight());
-    CHECK(flat_after_light->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemAfterLight);
+    CHECK(flat_after_light->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundItem);
     CHECK(flat_after_light->GetMapSprite()->GetLight());
+}
+
+TEST_CASE("MapViewFlatDynamicItemIsDrawnAsGroundBands")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    ptr<ItemHexView> decal {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestFlatStatic"), mpos {8, 8}, nullptr)};
+    ptr<ItemHexView> loot {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestFlatStatic"), mpos {10, 8}, nullptr)};
+    decal->SetStatic(true);
+    loot->SetStatic(false);
+    map->InstantScrollTo(mpos {8, 8});
+    map->RebuildMap();
+    REQUIRE(decal->IsMapSpriteVisible());
+    REQUIRE(loot->IsMapSpriteVisible());
+
+    // A static decal is drawn under the light pass and stays whole
+    CHECK(decal->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatItemPreLight);
+    CHECK_FALSE(decal->GetMapSprite()->GetClipY().has_value());
+    CHECK_FALSE(decal->HasExtraMapSprites());
+
+    // The 16 pixels tall picture standing on the hex center reaches one row up, so the loot gets two bands
+    ptr<const MapSprite> origin {loot->GetMapSprite()};
+    REQUIRE(loot->GetExtraMapSprites());
+    REQUIRE(loot->GetExtraMapSprites()->size() == 1);
+    ptr<const MapSprite> upper {loot->GetExtraMapSprites()->front().first.as_ptr()};
+
+    for (ptr<const MapSprite> band : {origin, upper}) {
+        CHECK(band->GetDrawOrder() == DrawOrderType::GroundItem);
+        CHECK(band->GetHex() == mpos {10, 8});
+        CHECK(band->GetLight() == origin->GetLight());
+        CHECK(band->GetItemOwner() == loot);
+        REQUIRE(band->GetClipMapY().has_value());
+    }
+
+    CHECK(origin->IsClipYOrigin());
+    CHECK_FALSE(upper->IsClipYOrigin());
+    CHECK(upper->GetClipMapY()->first == std::numeric_limits<int32_t>::min());
+    CHECK(upper->GetClipMapY()->second == origin->GetClipMapY()->first);
+    CHECK(origin->GetClipMapY()->second == std::numeric_limits<int32_t>::max());
+
+    // A click resolves to the band drawn under the pointer
+    irect32 rect {origin->GetDrawRect()};
+    int32_t center_x {rect.x + rect.width / 2};
+    int32_t boundary {origin->GetClipMapY()->first};
+    bool item_egg {false};
+    auto upper_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary - 1}), item_egg, 0, false)};
+    auto origin_hit {map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary}), item_egg, 0, false)};
+    CHECK(upper_hit.first == loot);
+    CHECK(upper_hit.second == upper);
+    CHECK(origin_hit.first == loot);
+    CHECK(origin_hit.second == origin);
+
+    // Hiding the item hides every band, and the bands are created again with the map
+    loot->SetSpriteVisiblity(false);
+    CHECK(origin->IsHidden());
+    CHECK(upper->IsHidden());
+    CHECK_FALSE(map->GetItemAtScreen(map->MapToScreenPos({center_x, boundary - 1}), item_egg, 0, false).first);
+    loot->SetSpriteVisiblity(true);
+
+    map->RebuildMap();
+    REQUIRE(loot->GetExtraMapSprites());
+    CHECK(loot->GetExtraMapSprites()->size() == 1);
+    CHECK(loot->GetMapSprite()->GetClipY().has_value());
 }
 
 TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
@@ -568,12 +1065,14 @@ TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
     map->InstantScrollTo(mpos {8, 8});
     map->RebuildMap();
     REQUIRE(cr->IsMapSpriteValid());
-    cr->SetCondition(CritterCondition::Alive);
     cr->SetDrawFlatten(true);
-    CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::FlatCritter);
-    cr->SetCondition(CritterCondition::Dead);
+    CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundCritter);
+    CHECK(cr->GetMapSprite()->GetClipY().has_value());
+    CHECK(cr->GetMapSprite()->IsClipYOrigin());
     cr->SetDrawFlatten(false);
     CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::Critter);
+    CHECK_FALSE(cr->GetMapSprite()->GetClipY().has_value());
+    CHECK_FALSE(cr->HasExtraMapSprites());
 }
 
 TEST_CASE("MapViewPathfindingUsesProjectObstacleProperty")
@@ -614,16 +1113,114 @@ TEST_CASE("MapViewPathfindingUsesProjectObstacleProperty")
         CHECK(crossed == should_cross);
     }};
 
-    cr->SetCondition(CritterCondition::Alive);
     cr->SetPathfindingObstacle(false);
     check_path(true);
 
-    cr->SetCondition(CritterCondition::Dead);
     cr->SetPathfindingObstacle(true);
     check_path(false);
 
     cr->SetPathfindingObstacle(false);
     check_path(true);
+}
+
+TEST_CASE("MapViewCritterScreenPicking")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    // Model-less critters draw the stub sprite, so an opaque sized stub gives each of them a rectangle to aim at
+    BakerTests::OverrideSetting(settings.Render.CritterStubSpriteName, string {"HitTest.png"});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    hstring critter_pid {client->Hashes.to_hashed_string("HitTestCritter")};
+    mpos stack_hex {8, 8};
+    mpos distant_hex {stack_hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(distant_hex, mdir(hdir::East), map->GetSize()));
+    REQUIRE(GeometryHelper::MoveHexByDir(distant_hex, mdir(hdir::East), map->GetSize()));
+
+    ptr<CritterHexView> first {map->AddMapperCritter(critter_pid, stack_hex, mdir {0}, nullptr)};
+    ptr<CritterHexView> second {map->AddMapperCritter(critter_pid, stack_hex, mdir {0}, nullptr)};
+    ptr<CritterHexView> distant {map->AddMapperCritter(critter_pid, distant_hex, mdir {0}, nullptr)};
+    map->InstantScrollTo(stack_hex);
+    map->RebuildMap();
+    REQUIRE(first->IsMapSpriteVisible());
+    REQUIRE(second->IsMapSpriteVisible());
+    REQUIRE(distant->IsMapSpriteVisible());
+
+    // The stacked critter with the higher sort value is the topmost one, and it is made the chosen critter
+    bool first_on_top {first->GetMapSprite()->GetSortValue() > second->GetMapSprite()->GetSortValue()};
+    ptr<CritterHexView> top {first_on_top ? first : second};
+    ptr<CritterHexView> bottom {first_on_top ? second : first};
+    top->SetIsChosen(true);
+
+    // One probe lies inside the shared stack rectangle, the other just right of it and within the extra range
+    constexpr int32_t extra_range {8};
+    irect32 draw_rect {top->GetMapSprite()->GetDrawRect()};
+    irect32 view_rect {top->GetMapSprite()->GetViewRect()};
+    REQUIRE(bottom->GetMapSprite()->GetViewRect() == view_rect);
+    ipos32 inside {map->MapToScreenPos({draw_rect.x + draw_rect.width / 2, draw_rect.y + draw_rect.height / 2})};
+    int32_t beside_x {std::max(draw_rect.x + draw_rect.width, view_rect.x + view_rect.width) + extra_range / 2};
+    ipos32 beside {map->MapToScreenPos({beside_x, view_rect.y + view_rect.height / 2})};
+    irect32 distant_rect {distant->GetMapSprite()->GetViewRect()};
+    REQUIRE(distant_rect.x > beside_x + extra_range);
+
+    SECTION("TheExpandedRetrySkipsOnlyTheChosenCritter")
+    {
+        // The exact pixel pass returns the topmost critter even when it is the chosen one
+        CHECK(Client_Map_GetCritterAtScreenPos(map, inside, 0) == top);
+        CHECK(Client_Map_GetCritterAtScreenPos(map, inside, extra_range) == top);
+
+        // Beside the stack only the retry can hit, and it passes over the chosen critter to the one below
+        CHECK_FALSE(Client_Map_GetCritterAtScreenPos(map, beside, 0));
+        CHECK(Client_Map_GetCritterAtScreenPos(map, beside, extra_range) == bottom);
+        CHECK(map->GetCritterAtScreen(beside, false, extra_range, false).first == top);
+        CHECK(map->GetCritterAtScreen(beside, true, extra_range, false).first == bottom);
+
+        top->SetIsChosen(false);
+        CHECK(Client_Map_GetCritterAtScreenPos(map, beside, extra_range) == top);
+
+        // With the chosen critter the only one left in range, the retry finds nothing
+        top->SetIsChosen(true);
+        bottom->SetSpriteVisiblity(false);
+        REQUIRE_FALSE(bottom->IsMapSpriteVisible());
+        CHECK_FALSE(Client_Map_GetCritterAtScreenPos(map, beside, extra_range));
+    }
+
+    SECTION("EveryVisibleHitIsListedTopmostFirst")
+    {
+        auto exact_hits {map->GetCrittersAtScreen(inside, 0)};
+        REQUIRE(exact_hits.size() == 2);
+        CHECK(exact_hits[0] == top);
+        CHECK(exact_hits[1] == bottom);
+
+        // The extra range widens every rectangle, while the distant critter stays out of reach
+        CHECK(map->GetCrittersAtScreen(beside, 0).empty());
+
+        auto widened_hits {Client_Map_GetCrittersAtScreenPos(map, beside, extra_range)};
+        REQUIRE(widened_hits.size() == 2);
+        CHECK(widened_hits[0] == top);
+        CHECK(widened_hits[1] == bottom);
+        CHECK_THROWS_AS(Client_Map_GetCrittersAtScreenPos(map, beside, -1), ScriptException);
+
+        ipos32 distant_pixel {map->MapToScreenPos({distant_rect.x + distant_rect.width / 2, distant_rect.y + distant_rect.height / 2})};
+        auto distant_hits {map->GetCrittersAtScreen(distant_pixel, 0)};
+        REQUIRE(distant_hits.size() == 1);
+        CHECK(distant_hits[0] == distant);
+
+        bottom->SetSpriteVisiblity(false);
+        REQUIRE_FALSE(bottom->IsMapSpriteVisible());
+
+        auto visible_hits {map->GetCrittersAtScreen(beside, extra_range)};
+        REQUIRE(visible_hits.size() == 1);
+        CHECK(visible_hits[0] == top);
+    }
 }
 
 TEST_CASE("MapViewDynamicRoofGroupsFollowCoverageChanges")

@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-maintenance
 permalink: /Docs/ru/contributing/documentation/
 ---
-<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"590ca0b9cda5d060f5d09e2f0fff63e835bf55509461f76d91989b58f73ff1a8"} -->
+<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"8a76ef1a9a3b203df97bd22919b38d777fffbb0e0766623a6e31b78588815743"} -->
 # Сопровождение документации
 
 > Документация движка. Эта страница объясняет, как сохранять документацию FOnline привязанной к исходному коду, удобной для навигации и отделённой от содержимого проектов, использующих движок.
@@ -69,14 +69,16 @@ permalink: /Docs/ru/contributing/documentation/
 - `Docs/generated/video.json`
 - `Docs/en/reference/video/*.md`
 
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/ai_control_client.py`
-- `BuildTools/docs_ai_control_protocol.py`
-- `BuildTools/tests/test_ai_control_protocol.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
-- `Examples/AiControlSample/`
-- `Docs/generated/ai-control-protocol.json`
-- `Docs/generated/ai-control-protocol/*.md`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/agent_client.py`
+- `BuildTools/docs_agent_protocol.py`
+- `BuildTools/tests/test_agent_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
+- `BuildTools/agent_mcp/`
+- `BuildTools/tests/test_agent_mcp.py`
+- `Examples/AgentSample/`
+- `Docs/generated/agent-protocol.json`
+- `Docs/generated/agent-protocol/*.md`
 - `Docs/generated/package.json`
 - `Docs/generated/package/*.md`
 - `Examples/PublicRepositories.json`
@@ -237,7 +239,7 @@ Markdown-ссылки документации движка должны раз�
 3. Напишите или обновите owning doc и раздел `Source paths inspected`.
 4. Отдавайте приоритет отношениям исходного кода и границам владения, а не длинным перечням API-мелочей.
 5. Добавляйте validation checklist в глубокие документы подсистем.
-6. При изменении генерируемой поверхности проверяйте owning structured contract. Для native API обновляйте `///@ ApiContract` и используйте `BuildTools/docs_api_diff.py`; для project-facing CMake меняйте `BuildTools/cmake/ProjectInterface.json`; для main BuildTools CLI сохраняйте `create_parser()` авторитетным; для helper CLI обновляйте `BuildTools/HelperCliInterface.json`; для native extensions - `BuildTools/NativeExtensionInterface.json`. Изменения prototype, map, model, text, effect, image, particle, font, audio, video и [AiControl](../../how-to/ai-control-protocol.md) требуют соответствующего `BuildTools/*Interface.json`, owning guide, генератора, focused tests и реального bake/runtime review подключаемого проекта. Для native GUI render/input primitives обновляйте [Frontend и рендеринг](../../explanation/rendering/) и [границу интеграции GUI](../../how-to/runtime/gui.md), generated script API, native tests и видимую проектную проверку; high-level GUI остаётся проектным. Изменения model animation также затрагивают [Model Animation](../../how-to/content/model-animation.md), sprite offsets и movement phase - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md), package grammar - `BuildTools/PackageInterface.json`, а public example portfolio - `Examples/PublicRepositories.json` и [PublicExampleRepositories.md](../../../PublicExampleRepositories.md). Перегенерируйте все затронутые runtime models, сравните все семнадцать generated contract domains через `BuildTools/docs_contract_diff.py`, обновите root contract index через `BuildTools/docs_public_api.py` и заполните dispositions из [управления изменениями контрактов](../contract-change-management.md) для baseline-public и model-contract breaks. Project-authored remote calls остаются ответственностью проекта: bake обеих сторон и их каталог выполняются там.
+6. При изменении генерируемой поверхности проверяйте owning structured contract. Для native API обновляйте `///@ ApiContract` и используйте `BuildTools/docs_api_diff.py`; для project-facing CMake меняйте `BuildTools/cmake/ProjectInterface.json`; для main BuildTools CLI сохраняйте `create_parser()` авторитетным; для helper CLI обновляйте `BuildTools/HelperCliInterface.json`; для native extensions - `BuildTools/NativeExtensionInterface.json`. Изменения prototype, map, model, text, effect, image, particle, font, audio, video и [Agent Protocol](../../how-to/agent-protocol.md) требуют соответствующего `BuildTools/*Interface.json`, owning guide, генератора, focused tests и реального bake/runtime review подключаемого проекта. Для native GUI render/input primitives обновляйте [Frontend и рендеринг](../../explanation/rendering/) и [границу интеграции GUI](../../how-to/runtime/gui.md), generated script API, native tests и видимую проектную проверку; high-level GUI остаётся проектным. Изменения model animation также затрагивают [Model Animation](../../how-to/content/model-animation.md), sprite offsets и movement phase - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md), package grammar - `BuildTools/PackageInterface.json`, а public example portfolio - `Examples/PublicRepositories.json` и [PublicExampleRepositories.md](../../../PublicExampleRepositories.md). Перегенерируйте все затронутые runtime models, сравните все семнадцать generated contract domains через `BuildTools/docs_contract_diff.py`, обновите root contract index через `BuildTools/docs_public_api.py` и заполните dispositions из [управления изменениями контрактов](../contract-change-management.md) для baseline-public и model-contract breaks. Project-authored remote calls остаются ответственностью проекта: bake обеих сторон и их каталог выполняются там.
    Для текущей 3D-подсистемы совладельцами двух bakers считаются `ModelSourceLoader`, `ModelAnimationConverter`, `ModelAnimationData`, `ModelMeshData`, `ModelManager`, `ModelInformation`, `ModelInstance` и `ModelAnimation`. Изменение parser, source, compatibility, mesh/rig wire, Ozz runtime или ownership требует обновления обоих model guides и structured contract, focused model/Ozz native suites, force rebake проекта, чистого следующего incremental bake и визуальной проверки pose/composition.
 7. Добавьте или обновите запись в `Docs/documentation-manifest.json`, сохраняйте stable ID и locale target авторитетными и назначьте каждую public current human top-level page ровно одной группе `site_delivery.navigation`. Сначала регенерируйте source-owned diagrams через `BuildTools/docs_diagrams.py`, затем переснимайте triggered screenshots и обновляйте `Docs/generated/screenshots.json` через `BuildTools/docs_screenshots.py`. После этого обновляйте `Docs/generated/snippets.json` через `BuildTools/docs_snippets.py`. После семнадцати source models и references регенерируйте канонические EN/RU индексы публичных контрактов и корневой legacy-маршрут. Затем обновляйте translation status; каждая существующая русская страница должна содержать новый normalized English hash. Далее `BuildTools/docs_site.py` создаёт `Docs/Site/Data/docs-site.json`, оба search indexes и `docs-manifest.json#/routing`. При изменении evaluation ownership/evidence или English search обновляйте `Docs/generated/ai-evaluation-report.json` через `BuildTools/docs_ai_eval.py`. В конце `BuildTools/docs_ai_delivery.py` создаёт `llms.txt`, `llms-full.txt` и `docs-manifest.json`. Public manifest хеширует diagram, screenshot, snippet, site и evaluation data; эти файлы нельзя редактировать вручную.
 8. При добавлении новой пользовательской страницы обновите [индекс документации](../../index.md).
@@ -306,7 +308,7 @@ git diff --stat <old-engine-sha>..<new-engine-sha>
 | Image formats, FOFRM, `ImageBaker`, sprite records/factories, atlas или caches `ResourceManager` | Обновить [Форматы изображений и спрайтов](../../how-to/content/image-format.md), model/reference, tests, bake и визуальные dimensions/alpha/directions/cadence/hit masks. |
 | Particle macros, SPARK/Effekseer sources/baking/rendering, Mapper tools, caches или model links | Обновить [формат и исполнение частиц](../../how-to/content/particle-format.md), model/reference, tests, bake и все enabled backends/integration paths. |
 | `MapperEngine`, штатные меню/окна/controls/hotkeys/history/layout Mapper, mapper-side exports, headless capture карты, TGA/atlas readback или свидетельства видимого окна | Обновить [интерактивное руководство по Mapper](../../how-to/tools/mapper-interactive.md) и [инструменты Mapper](../../how-to/tools/mapper.md), запустить `test_docs_mapper_tools.py` и проверить затронутый интерактивный или headless-путь на fixture движка. При изменении UI, захвата, fixture или recorded trigger заново снять точный screenshot, обновить provenance, собрать Jekyll и проверить desktop/mobile; изменения map format или particles также следуют их owning rows. |
-| `AnimationViewer`, `ParticleViewer`, их hosts/targets/packages, Mapper embedding или settings | Обновить [руководство по просмотру анимации и частиц](../../how-to/tools/animation-particle-viewers.md), focused test, affected binaries и visible workflow; также выполнить model/particle routes. |
+| `AnimationViewer`, `ParticleViewer`, `GeometryViewer`, их hosts/targets/packages, Mapper embedding или settings | Обновить [руководство по просмотру анимации и частиц](../../how-to/tools/animation-particle-viewers.md), focused test, affected binaries и visible workflow; также выполнить model/particle routes. |
 | Привязка TrueType-лиц, шрифт по умолчанию, цветные лица, конвертер bitmap-шрифтов (`BuildTools/bitmap_font_to_ttf.py`), raw-copy, `FontManager`, slots/flags, measurement, wrapping или colors | Обновить [форматы шрифтов и компоновку текста](../../how-to/content/font-format.md), model/reference, tests (включая `test_bitmap_font_to_ttf.py`), bake и visible text rendering. |
 | Sound indexing/decoding, playback methods, audio settings/mixing или raw-copy | Обновить [Audio.md](../../../Audio.md), model/reference, tests, bake и audible validation на каждой заявленной платформе. |
 | Ogg/Theora, fullscreen/embedded video, queue/input/music/drawing или raw-copy OGV | Обновить [Video.md](../../../Video.md), model/reference, tests, bake и visible first-frame/motion/completion/cleanup validation. |
@@ -369,7 +371,7 @@ Update не завершён, пока generator сообщает stale output, 
 python -m unittest discover -s BuildTools/tests -p "test_docs_*.py"
 python BuildTools/tests/test_gameplay_test_runner.py
 python BuildTools/tests/test_minimal_multiplayer_package.py
-python BuildTools/tests/test_ai_control_protocol.py
+python BuildTools/tests/test_agent_protocol.py
 python BuildTools/tests/test_package_security.py
 python BuildTools/tests/test_angelscript_cmake.py
 cmake -P BuildTools/tests/validate_project_interface.cmake

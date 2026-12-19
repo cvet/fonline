@@ -55,7 +55,6 @@ public:
     [[nodiscard]] auto GetItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
     [[nodiscard]] auto GetItemsInRadius(mpos hex, int32_t radius) -> vector<ptr<Item>>;
     [[nodiscard]] auto GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
-    [[nodiscard]] auto IsValidPlaceForItem(mpos hex, ptr<const ProtoItem> proto_item) const -> bool;
     [[nodiscard]] auto FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe) const -> optional<mpos>;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, CritterFindType find_type) const -> bool;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool;
@@ -91,6 +90,7 @@ public:
     [[nodiscard]] auto IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool;
     [[nodiscard]] auto HasRemovedStaticItems() const noexcept -> bool;
     [[nodiscard]] auto IsOutsideArea(mpos hex) const noexcept -> bool;
+    [[nodiscard]] auto IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool;
 
     void SetLocation(nptr<Location> loc) noexcept;
     auto RemoveStaticItem(ident_t static_item_id) -> bool;
@@ -99,6 +99,7 @@ public:
     void RefreshRemovedStaticItems();
     void AddCritter(ptr<Critter> cr);
     void RemoveCritter(ptr<Critter> cr);
+    void SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes);
     void RefreshCritterPlayerState(ptr<Critter> cr);
     void AddSpectatorPlayer(ptr<Player> player);
     void RemoveSpectatorPlayer(ptr<Player> player);
@@ -107,9 +108,10 @@ public:
     void RefreshAreaSpectators(ptr<const Critter> cr, bool removed = false);
     void RefreshAreaSpectators(ptr<const Item> item, bool removed = false);
     void ValidateCanAddItem(ptr<const Item> item, mpos hex) const;
-    void AddItem(ptr<Item> item, mpos hex, nptr<Critter> dropper);
+    void AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper);
     void SetItem(ptr<Item> item);
     void RemoveItem(ident_t item_id);
+    void RefreshItemFootprint(ptr<Item> item);
     void SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEntity> entity);
     void ChangeViewItem(ptr<Item> item);
     void SetHexManualBlock(mpos hex, bool enable, bool full);
@@ -162,6 +164,8 @@ private:
     auto GetStaticItemHexes(ptr<const StaticItem> item) const -> vector<mpos>;
     auto GetLinkedStaticTriggers(ptr<StaticItem> item) -> vector<ptr<StaticItem>>;
     auto GetLinkedItemTriggers(ptr<Item> item) -> vector<ptr<Item>>;
+    void RegisterItemFootprint(ptr<Item> item);
+    void UnregisterItemFootprint(ptr<Item> item);
     void RecacheHexFlags(ptr<Field> field);
     auto IsMapItemContextChanged(ptr<const Item> item, ident_t map_id, mpos hex) const -> bool;
     auto GetSpectatorAreas() -> vector<pair<refcount_ptr<Player>, shared_ptr<SpectatorArea>>>;
@@ -188,6 +192,10 @@ private:
     vector<ptr<StaticItem>> _visibleStaticItems {};
     unique_nptr<StaticMap> _runtimeStatics {};
     nptr<Location> _mapLocation {};
+    // Critters update their destinations under their own cover while other critters of the map are covered elsewhere
+    mutable shared_mutex _moveDestinationsLock {};
+    unordered_map<ident_t, small_vector<mpos, 2>> _critterMoveDestinations FO_TSA_GUARDED_BY(_moveDestinationsLock) {};
+    unordered_map<mpos, small_vector<ident_t, 2>> _moveDestinationCritters FO_TSA_GUARDED_BY(_moveDestinationsLock) {};
     shared_mutex _spectatorLock {};
     vector<ptr<Player>> _spectatorPlayers FO_TSA_GUARDED_BY(_spectatorLock) {};
     unordered_map<ident_t, shared_ptr<SpectatorArea>> _spectatorAreas FO_TSA_GUARDED_BY(_spectatorLock) {};

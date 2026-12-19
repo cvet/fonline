@@ -2902,7 +2902,7 @@ TEST_CASE("DataBaseRelatedFieldUpdateSurvivesReopen", "[database][migration]")
     providers.emplace_back("JSON");
 #endif
 #if FO_DATABASE_SQLITE
-    providers.emplace_back("DbSQLite");
+    providers.emplace_back("SQLite");
 #endif
 
     for (const string& provider : providers) {
@@ -5850,7 +5850,7 @@ TEST_CASE("DataBaseRecoveryAndMarkedCleanupSurviveRealBackendReopen", "[database
     providers.emplace_back("JSON");
 #endif
 #if FO_DATABASE_SQLITE
-    providers.emplace_back("DbSQLite");
+    providers.emplace_back("SQLite");
 #endif
 
     for (const string& provider : providers) {
@@ -5907,7 +5907,7 @@ TEST_CASE("DataBaseRestoreRejectsAmbiguousLegacyLogWithoutChangingRecords", "[da
     providers.emplace_back("JSON");
 #endif
 #if FO_DATABASE_SQLITE
-    providers.emplace_back("DbSQLite");
+    providers.emplace_back("SQLite");
 #endif
 
     for (const string& provider : providers) {
@@ -7312,6 +7312,33 @@ TEST_CASE("MemoryDataBaseBatchReadMatchesSingleReads")
     CheckBatchReadMatchesSingleReads(db, int_collection, string_collection, 1100);
 }
 
+TEST_CASE("DataBaseConnectionDiagnosticsDoNotExposeCredentials")
+{
+    GlobalSettings settings {false};
+    DataBaseCollectionSchemas schemas {};
+    string captured {};
+    logging::set_callback("database_connection_redaction_test", [&captured](logging::type, string_view message, nptr<const stack_trace::catched_data>) { captured += message; });
+    auto remove_callback {scope_exit([]() noexcept { logging::set_callback("database_connection_redaction_test", nullptr); })};
+    string_view secret {"database-password-canary"};
+    string connection_info {strex("mongodb://user:{}@database.invalid/test", secret).str()};
+
+    try {
+        (void)ConnectToDataBase(&settings, connection_info, schemas, {});
+        FAIL("Malformed database connection info must be rejected");
+    }
+    catch (const DataBaseException& ex) {
+        string_view message {ex.what()};
+        CHECK(message.find("Wrong storage options") != string_view::npos);
+        CHECK(message.find(secret) == string_view::npos);
+    }
+
+    CHECK(captured.find(secret) == string::npos);
+
+    auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+    CHECK(db.InValidState());
+    CHECK(captured.find("Connect to Memory data base") != string::npos);
+}
+
 #if FO_DATABASE_JSON
 TEST_CASE("JsonDataBaseBatchReadMatchesSingleReads")
 {
@@ -7368,7 +7395,7 @@ TEST_CASE("SQLiteDataBaseAcceptsStoragePathWithSpaces")
     hstring collection {hashes.to_hashed_string("test_collection")};
     hstring string_collection {hashes.to_hashed_string("test_strings")};
     auto collection_schemas {DataBaseCollectionSchemas {{collection, DataBaseKeyType::IntId}, {string_collection, DataBaseKeyType::String}}};
-    string connection_info {strex("  DbSQLite  {}  ", storage_dir).str()};
+    string connection_info {strex("  SQLite  {}  ", storage_dir).str()};
     ident_t record_id {ident_t {1001}};
 
     {
@@ -7399,7 +7426,7 @@ TEST_CASE("SQLiteDataBaseListingPreservesBackendFailure")
     string storage_dir {fs::path_to_string(*storage_dir_scope.Dir() / "storage")};
     hstring collection {hashes.to_hashed_string("test_collection")};
     auto schemas {DataBaseCollectionSchemas {{collection, DataBaseKeyType::IntId}}};
-    auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), schemas, {})};
+    auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), schemas, {})};
     db.StartCommitChanges();
     CHECK(db.GetAllIntIds(collection).empty());
 
@@ -7437,7 +7464,7 @@ TEST_CASE("SQLiteDataBaseRoundTripsDocumentsAndIds")
     auto collection_schemas {DataBaseCollectionSchemas {{collection, DataBaseKeyType::IntId}}};
     ident_t first_id {ident_t {1001}};
     ident_t second_id {ident_t {1002}};
-    auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), collection_schemas, {})};
+    auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), collection_schemas, {})};
 
     CHECK(db.InValidState());
     CHECK(db.GetAllIntIds(collection).empty());
@@ -7492,7 +7519,7 @@ TEST_CASE("SQLiteDataBasePersistsDocumentsAcrossReconnects")
     }};
     ident_t int_id {ident_t {1001}};
     DataBaseKey string_id {string("steam:user/Привет")};
-    string connection_info {strex("DbSQLite {}", storage_dir).str()};
+    string connection_info {strex("SQLite {}", storage_dir).str()};
 
     {
         auto db {ConnectToDataBase(&settings, connection_info, collection_schemas, {})};
@@ -7552,7 +7579,7 @@ TEST_CASE("SQLiteDataBaseSnapshotRoundTripsThroughBytes")
     hstring collection {hashes.to_hashed_string("test_collection")};
     auto collection_schemas {DataBaseCollectionSchemas {{collection, DataBaseKeyType::IntId}}};
     ident_t record_id {ident_t {1001}};
-    string source_connection {strex("DbSQLite {}", source_storage_dir).str()};
+    string source_connection {strex("SQLite {}", source_storage_dir).str()};
     vector<uint8_t> snapshot_data {};
 
     {
@@ -7598,7 +7625,7 @@ TEST_CASE("SQLiteDataBaseSnapshotRoundTripsThroughBytes")
     {
         // The same bytes load into an unrelated storage
         string other_storage_dir {fs::path_to_string(*storage_dir_scope.Dir() / "other")};
-        auto other {ConnectToDataBase(&settings, strex("DbSQLite {}", other_storage_dir).str(), collection_schemas, {})};
+        auto other {ConnectToDataBase(&settings, strex("SQLite {}", other_storage_dir).str(), collection_schemas, {})};
         other.RestoreSnapshot(snapshot_data);
 
         auto doc {other.Get(collection, record_id)};
@@ -7624,7 +7651,7 @@ TEST_CASE("SQLiteDataBaseRejectsCorruptedStoredKeys")
     {
         StoreRawSQLiteRecord(*storage_dir_scope.Dir() / "storage", "test_collection", vector<uint8_t> {1, 2, 3}, "payload");
 
-        auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), collection_schemas, {})};
+        auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), collection_schemas, {})};
 
         REQUIRE_THROWS_AS(db.GetAllIds(int_collection), DataBaseException);
     }
@@ -7634,7 +7661,7 @@ TEST_CASE("SQLiteDataBaseRejectsCorruptedStoredKeys")
         vector<uint8_t> zero_key {vector<uint8_t>(sizeof(int64_t))};
         StoreRawSQLiteRecord(*storage_dir_scope.Dir() / "storage", "test_collection", zero_key, "payload");
 
-        auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), collection_schemas, {})};
+        auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), collection_schemas, {})};
 
         REQUIRE_THROWS_AS(db.GetAllIds(int_collection), DataBaseException);
     }
@@ -7643,7 +7670,7 @@ TEST_CASE("SQLiteDataBaseRejectsCorruptedStoredKeys")
     {
         StoreRawSQLiteRecord(*storage_dir_scope.Dir() / "storage", "test_string_collection", vector<uint8_t> {'b', 'a', 'd'}, "payload");
 
-        auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), collection_schemas, {})};
+        auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), collection_schemas, {})};
 
         REQUIRE_THROWS_AS(db.GetAllStringIds(string_collection), DataBaseException);
     }
@@ -7659,7 +7686,7 @@ TEST_CASE("SQLiteDataBaseBatchReadMatchesSingleReads")
     hstring int_collection {hashes.to_hashed_string("test_collection")};
     hstring string_collection {hashes.to_hashed_string("test_string_collection")};
     auto collection_schemas {DataBaseCollectionSchemas {{int_collection, DataBaseKeyType::IntId}, {string_collection, DataBaseKeyType::String}}};
-    auto db {ConnectToDataBase(&settings, strex("DbSQLite {}", storage_dir).str(), collection_schemas, {})};
+    auto db {ConnectToDataBase(&settings, strex("SQLite {}", storage_dir).str(), collection_schemas, {})};
 
     db.StartCommitChanges();
     CheckBatchReadMatchesSingleReads(db, int_collection, string_collection, 1100);
@@ -7677,6 +7704,24 @@ TEST_CASE("MongoDataBaseCanBeCreatedAgainAfterAFailedStart")
 
     for (int32_t attempt {0}; attempt < 3; attempt++) {
         CHECK_THROWS_AS(DataBaseMongo::Create(db_settings, unreachable_uri, "lf_unit_tests", [] { }), DataBaseException);
+    }
+}
+
+TEST_CASE("MongoDataBaseParseErrorsDoNotExposeCredentials")
+{
+    GlobalSettings settings {false};
+    ptr<DataBaseSettings> db_settings {&settings};
+    string_view invalid_uri {"mongodb://user:mongo-userinfo-canary@localhost:not-a-port/test?authMechanismProperties=AWS_SESSION_TOKEN:mongo-query-canary"};
+
+    try {
+        (void)DataBaseMongo::Create(db_settings, invalid_uri, "lf_unit_tests", [] { });
+        FAIL("Malformed Mongo URI must be rejected");
+    }
+    catch (const DataBaseException& ex) {
+        string_view message {ex.what()};
+        CHECK(message.find("DbMongo Failed to parse URI") != string_view::npos);
+        CHECK(message.find("mongo-userinfo-canary") == string_view::npos);
+        CHECK(message.find("mongo-query-canary") == string_view::npos);
     }
 }
 #endif
@@ -7785,7 +7830,7 @@ TEST_CASE("DisabledDatabaseProvidersIdentifyTheirRequiredOptions")
     CHECK_THROWS_WITH(ConnectToDataBase(&settings, "JSON WorldData", schemas, {}), Catch::Matchers::ContainsSubstring("FO_DATABASE_JSON"));
 #endif
 #if !FO_DATABASE_SQLITE
-    CHECK_THROWS_WITH(ConnectToDataBase(&settings, "DbSQLite WorldData", schemas, {}), Catch::Matchers::ContainsSubstring("FO_DATABASE_SQLITE"));
+    CHECK_THROWS_WITH(ConnectToDataBase(&settings, "SQLite WorldData", schemas, {}), Catch::Matchers::ContainsSubstring("FO_DATABASE_SQLITE"));
 #endif
 #if !FO_DATABASE_MONGO
     CHECK_THROWS_WITH(ConnectToDataBase(&settings, "Mongo mongodb://127.0.0.1:1 test", schemas, {}), Catch::Matchers::ContainsSubstring("FO_DATABASE_MONGO"));

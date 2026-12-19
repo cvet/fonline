@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"65b6b60af1a1b68a4e7d8eedd37b516260b98741a689af862282bbf67f7f9c37"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"18660c0772962f037f02494b6a465b11a6d27fce951c2af62a2d945f28d44a75"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -52,7 +52,7 @@ matrix, release policy, signing credentials, distribution, acceptance, rollout
 release-signed artifact.
 
 Текущие допустимые targets: `Server`, `Client`, `Mapper`, `Baker`,
-`AnimationViewer` и `ParticleViewer`. Упаковка payload реализована для
+`AnimationViewer`, `ParticleViewer` и `GeometryViewer`. Упаковка payload реализована для
 `Windows`, `Linux`, `Android` и `Web`; `macOS` и `iOS` являются принимаемыми
 parser dimensions, package implementations которых имеют статус `unsupported`.
 Реализованные payloads: native PE с companion files, native ELF с companion

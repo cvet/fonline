@@ -45,6 +45,7 @@ OVERRIDES = {
     "Baking.RawCopyFileExtensions": "ttf acm ogg wav ogv json ini",
     "Baking.ProtoFileExtensions": "fopro fomap",
     "Baking.BakeLanguages": "engl russ",
+    "Baking.ClientTextCollections": "Items",
     "Baking.BakeOutput": "Baking",
     "Common.ResourcesPath": "Resources",
     "Common.PlatformBinariesPath": "PlatformBinaries",

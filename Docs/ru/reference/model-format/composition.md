@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-model-format-composition","locale":"ru","source_path":"Docs/en/reference/model-format/composition.md","source_sha256":"8616a1ad7c501209a1d02373d92ab895f0afa8112892ed92273bb247e166448a"} -->
+<!-- docs-translation: {"document_id":"generated-model-format-composition","locale":"ru","source_path":"Docs/en/reference/model-format/composition.md","source_sha256":"eed1384a804fb43e18d4dd906bc047c4ba01bd6f09d00d8caed5665c25901e42"} -->
 
 # Композиция моделей
 
@@ -45,6 +45,8 @@ Runtime-композиция начинается с default `Root`, затем 
 | <code>Texture</code> | <code>current link and Mesh selector</code> | Texture требует опубликованный выход SpriteInfo с одним направлением и одним кадром. Пути разрешаются относительно целевого меша. Parent[_mesh] наследует текущую статическую текстуру того же слота. | Статические текстуры сохраняют полный логический холст и UV; обрезанные sprite mesh восстанавливают холст перед загрузкой. FOFRM Size позволяет уменьшить запекаемую текстуру. Native GetMeshTexture доступен для инспекции, без script exports; шкалы анимации текстур нет. | [Source/Tools/ModelInfoBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/ModelInfoBaker.cpp), [Source/Client/ModelInstance.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ModelInstance.cpp), [Source/Tests/Test_ClientEngine.cpp](https://github.com/cvet/fonline/blob/master/Source/Tests/Test_ClientEngine.cpp) |
 | <code>Effect</code> | <code>current link and Mesh selector</code> | Переопределяет draw effect выбранного mesh или всех; Parent копирует active parent effect. | Meshes с разными effects не могут делить combined draw batch. | [Source/Tools/ModelInfoBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/ModelInfoBaker.cpp), [Source/Client/ModelInstance.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ModelInstance.cpp) |
 | <code>DisableShadow</code> | <code>description</code> | Отключает shadow rendering всех instances description. | Model-level flag объединяется с per-instance shadow toggle. | [Source/Tools/ModelInfoBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/ModelInfoBaker.cpp), [Source/Client/ModelInstance.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ModelInstance.cpp) |
+| <code>Seat</code> | <code>description</code> | Объявляет кость, на которую клиентский скрипт может посадить живую модель прикреплённого криттера. | Client Critter.MountCritter рисует собственную модель седока дочерней моделью этой модели с корнем на seat bone, в том же atlas frame и с той же тенью; седок сохраняет свою анимацию и слои. | [Source/Tools/ModelInfoBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/ModelInfoBaker.cpp), [Source/Client/ModelInstance.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ModelInstance.cpp) |
+| <code>SeatIk</code> | <code>description</code> | Тянет IkChain седока с этим именем к кости этой модели, пока седок сидит на объявленном seat. | После оценки позы посаженной модели её цепочка решается к текущей мировой позиции target bone; седок без такой цепочки сохраняет анимированную конечность. | [Source/Tools/ModelInfoBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/ModelInfoBaker.cpp), [Source/Client/ModelInstance.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ModelInstance.cpp) |
 
 ## Выбор attachment
 

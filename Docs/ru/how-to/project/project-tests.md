@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/project-tests.html
 ---
 
 # Добавление и запуск тестов в игровом проекте
-<!-- docs-translation: {"document_id":"project-tests","locale":"ru","source_path":"Docs/en/how-to/project/project-tests.md","source_sha256":"0268887e3b63f8c15471c7919f9849bee39468e1ddbd17ece9a0b2558f51b79a"} -->
+<!-- docs-translation: {"document_id":"project-tests","locale":"ru","source_path":"Docs/en/how-to/project/project-tests.md","source_sha256":"6044351cf9ce77f6c306884d1e395ec189a17f9c45a71c408f17fc3451d237f2"} -->
 Это руководство для игровой команды, которой нужны автоматические тесты сверх
 проверки «запускается». Оно показывает, как выбрать самую дешёвую границу теста,
 способную наблюдать изменение, как добавить нативные unit-тесты через роль
@@ -364,7 +364,7 @@ AddBakingTarget(Game_ShippingResources
   данные или сервисы.
 - Для тестов логики используйте `Server.DbStorage = Memory`. Тесту, который
   заявляет сохранность данных, нужны файловый каталог JSON или SQLite
-  (`JSON <directory>`, `DbSQLite <directory>`), остановка и перезапуск на том же
+  (`JSON <directory>`, `SQLite <directory>`), остановка и перезапуск на том же
   каталоге. Формы хранилища описаны на странице
   [Резервное копирование и восстановление](../release/backup-and-recovery.md).
 - Фиксируйте seed случайности или убирайте её и ограничивайте каждое ожидание.

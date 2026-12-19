@@ -975,7 +975,7 @@ auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, i
 
         auto migrate_document {[&](optional<AnyData::Value> prototype = std::nullopt) {
             AnyData::Document updates {};
-            (void)PropertiesSerializer::MigrateDocument(registrar.as_ptr(), doc, &updates, std::move(prototype));
+            (void)PropertiesSerializer::MigrateDocument(registrar, doc, &updates, std::move(prototype));
 
             if (!updates.Empty()) {
                 _engine->DbStorage.UpdateFields(collection_name, id, updates);
@@ -1748,7 +1748,7 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
     }
 }
 
-// The holder whose stored ID list restores the entity; locations, global-map and player-controlled critters have none
+// The holder whose stored ID list restores the entity; locations, off-map and player-controlled critters have none
 auto EntityManager::GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>
 {
     if (auto custom_entity {entity.dyn_cast<CustomEntity>()}) {

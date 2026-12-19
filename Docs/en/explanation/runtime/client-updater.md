@@ -354,6 +354,10 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 The server caps each portion by `Network.UpdateFileMaxPortionSize` (default 1,000,000 bytes). It rejects invalid bounds, a mismatched advertised artifact hash, and failed reads. The client requests the remainder of a bounded range, so complete-file downloads resume from the temporary file on reconnect without server-side state. Resource ranges select catalogs or complete encoded resources rather than binary deltas within a resource.
 
+Within that cap the server sizes each response from the delivery of the previous one, `ServerConnection::TakeUpdatePortionSize()`. A server ping shares the queue with updater responses and must be answered before the next ping is due (see the [ping watchdog](../authority-and-networking/index.md#server-connection-abstraction)), so a response is sized to drain within a quarter of `ServerNetwork.ClientPingTime` at the measured rate. The client asks for the next portion only after the previous one has arrived, which makes the time from queuing a response to the next request an upper bound of its delivery. The first response of a connection probes the link with `ServerConnection::UPDATE_PORTION_PROBE_SIZE` (16 KiB), and the size limit never drops below it. A full-size response adjusts the size in either direction; a shorter tail only shrinks it, and only when it arrived late. A connection keeps its size across files. A client that requested more simply asks for the rest, so this needs no protocol change.
+
+When the first `UpdateFileData` is queued, the server freezes that pre-login connection's plaintext output ceiling at the bytes already waiting plus one maximum response and a small reserve (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) for the ping answers and time syncs that share the queue. The transport may retain one sealed batch while that bounded plaintext queue waits, but another updater response that does not fit closes the connection with `UpdaterError`. A successful login removes the updater-only ceiling before normal player state is sent.
+
 The updater connection also participates in the shared connection-stage protocol. After `InitData`, a
 server may send `NetMessage::HashList` (message id 122) to teach clients strings that were previously
 reported as unresolved runtime hashes. The updater consumes that message and records the strings in its
@@ -367,6 +371,7 @@ Server-side validation (in [Server/UpdaterBackend.cpp](../../../../Source/Server
 - `update_file_max_portion_size <= 0` (misconfiguration) → `LogType::Warning` + `HardDisconnect`.
 - Disk-mode read failure → `LogType::Warning` + `HardDisconnect`.
 - Disk-mode size drift against the announced descriptor entry → `LogType::Warning` + `HardDisconnect`. With `ServerNetwork.UpdateFilesInMemory = False`, the descriptor is a start-time snapshot while bytes are read on demand; replacing a pack under a live server must not deliver new bytes under the old hash.
+- An `UpdateFileData` that would exceed the frozen pre-login output ceiling → `LogType::Warning` + `HardDisconnect` with `UpdaterError`.
 
 For native files, the updater retains whole-file temporary downloads and verifies the streamed FNV-1a hash before promotion. For `.fores`, it compares the selected base/patch pair's logical `ContentHash` with the descriptor, fetches the current catalog, reuses local decoded content by hash and size, and requests only missing encoded resources. An append publishes a complete catalog and footer after verified payloads; interrupted tails can resume their already verified payloads. If the resulting patch would reach or exceed the advertised full pack's size, or if the base is missing or unusable, it downloads and verifies a full replacement base instead. See [Resource Pack Format](../../../ResourcePackFormat.md) for binding, byte layout, and crash recovery.
 
@@ -404,7 +409,7 @@ owned by the backend; callers must not retain it beyond that storage's lifetime.
 
 | Setting | Where | Purpose |
 |---------|-------|---------|
-| `Network.UpdateFileMaxPortionSize` | top-level | Maximum bytes per `UpdateFileData` response. Drives both transfer throughput and per-message memory pressure. Engine default: 1,000,000 bytes. |
+| `Network.UpdateFileMaxPortionSize` | top-level | Maximum bytes per `UpdateFileData` response; a slower link receives smaller responses, sized to `ServerNetwork.ClientPingTime`. Drives both transfer throughput and per-message memory pressure. Engine default: 1,000,000 bytes. |
 | `ServerNetwork.UpdateFilesInMemory` | top-level + `[SubConfig]` | `True` keeps every packaged update file in RAM (low CPU under load). `False` serves from disk on demand (low RAM, more I/O). Engine default: `False`; each project chooses overrides for its deployment profiles. |
 | `Network.ForceMetadataVersion` | top-level | Testing only: overrides the metadata version reported by the client, allowing a mismatch to be simulated without a second bake. Keep empty in shipped configurations. |
 | `Common.PlatformBinariesPath` | top-level | Directory the server reads per-target client runtime libraries from, and the packager writes them to. Default `PlatformBinaries`, resolved relative to the server's working directory / package root. |

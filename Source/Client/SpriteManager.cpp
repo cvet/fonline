@@ -435,14 +435,14 @@ auto SpriteManager::AcquireSceneBackground() -> nptr<const RenderTexture>
         _rtSceneBackground = _rtMngr.CreateRenderTarget(false, current_rt->GetSize(), true);
     }
     else if (_rtSceneBackground->GetSize() != current_rt->GetSize()) {
-        _rtMngr.ResizeRenderTarget(_rtSceneBackground.as_ptr(), current_rt->GetSize());
+        _rtMngr.ResizeRenderTarget(_rtSceneBackground, current_rt->GetSize());
     }
 
     // Reading the target that is currently bound is not allowed, so the scene is copied out of it first. The copy is a
     // plain opaque blit: the refracting draw wants the colours behind it, not another blend of them
-    _rtMngr.PushRenderTarget(_rtSceneBackground.as_ptr());
+    _rtMngr.PushRenderTarget(_rtSceneBackground);
     _rtMngr.ClearCurrentRenderTarget(ucolor::clear);
-    DrawRenderTarget(current_rt.as_ptr(), false);
+    DrawRenderTarget(current_rt, false);
     Flush();
     _rtMngr.PopRenderTarget();
 
@@ -743,13 +743,7 @@ void SpriteManager::DrawSpriteSizeUnblended(ptr<const Sprite> spr, ipos32 pos, i
 
 auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 uv1, fpos32 pos, fsize32 size, ucolor color) -> bool
 {
-    auto source_spr {spr};
-
-    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
-        source_spr = sheet->GetCurrentSprite();
-    }
-
-    auto atlas_spr {source_spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
 
     if (!atlas_spr) {
         return false;
@@ -944,7 +938,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         return GeometryHelper::GetHexMapDepth(ipos32(mspr->GetHex()), mspr->GetMapRootOffset(), elevation, depth_origin_y) + mspr->GetDepthOffset();
     }};
     auto is_standing_sprite {[](DrawOrderType draw_order) -> bool { //
-        return draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd;
+        return draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd && !MapSpriteList::IsGroundBandDrawOrder(draw_order);
     }};
 
     _directDrawSprites.clear();
@@ -966,6 +960,19 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         auto spr {mspr->GetSprite()};
         FO_VERIFY_AND_THROW(spr, "Missing required sprite");
         irect32 mspr_rect {*visible_rect};
+        optional<pair<int32_t, int32_t>> clip_x {mspr->GetClipMapX()};
+        optional<pair<int32_t, int32_t>> clip_y {mspr->GetClipMapY()};
+        nptr<const AtlasSprite> clip_atlas {};
+
+        if (clip_x || clip_y) {
+            // Only a bitmap frame can be cut, any other sprite draws whole
+            clip_atlas = AtlasSprite::FindRegionDrawable(spr);
+        }
+
+        // Ground bands of a picture that cannot be cut would repeat it, so only the band at the hex center draws it
+        if (clip_y && !clip_atlas && !mspr->IsClipYOrigin()) {
+            continue;
+        }
 
         if (spr->IsDirectDraw()) {
             // Only a tiny ground separation, because inheriting the direct-draw draw-order bias would pull
@@ -1041,7 +1048,44 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         float32_t hf {numeric_cast<float32_t>(spr->GetSize().height)};
         size_t start_vpos {_spritesDrawBuf->VertCount};
         size_t start_ipos {_spritesDrawBuf->IndCount};
-        size_t ind_count {spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r})};
+        size_t ind_count {0};
+        nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
+
+        if (clip_atlas) {
+            int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
+            int64_t rect_right {rect_left + numeric_cast<int64_t>(mspr_rect.width)};
+            int64_t rect_top {numeric_cast<int64_t>(mspr_rect.y)};
+            int64_t rect_bottom {rect_top + numeric_cast<int64_t>(mspr_rect.height)};
+            int64_t edge_left {rect_left};
+            int64_t edge_right {rect_right};
+            int64_t edge_top {rect_top};
+            int64_t edge_bottom {rect_bottom};
+
+            if (clip_x) {
+                edge_left = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->first) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
+                edge_right = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->second) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
+            }
+            if (clip_y) {
+                edge_top = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->first) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
+                edge_bottom = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->second) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
+            }
+
+            if (edge_right > edge_left && edge_bottom > edge_top) {
+                float32_t region_left {numeric_cast<float32_t>(edge_left)};
+                float32_t region_right {numeric_cast<float32_t>(edge_right)};
+                float32_t region_top {numeric_cast<float32_t>(edge_top)};
+                float32_t region_bottom {numeric_cast<float32_t>(edge_bottom)};
+                fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
+                fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
+
+                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, {color_l, color_r});
+            }
+
+            batch_texture = clip_atlas->GetBatchTexture();
+        }
+        else {
+            ind_count = spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r});
+        }
 
         auto& vbuf {_spritesDrawBuf->Vertices};
         bool standing_sprite {is_standing_sprite(draw_order)};
@@ -1089,8 +1133,8 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 QueueSpriteWireframe(start_ipos, ind_count);
             }
 
-            if (_dipQueue.empty() || _dipQueue.back().MainTexture != spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
-                _dipQueue.emplace_back(DipData {.MainTexture = spr->GetBatchTexture(), .SourceEffect = effect, .IndicesCount = ind_count});
+            if (_dipQueue.empty() || _dipQueue.back().MainTexture != batch_texture || _dipQueue.back().SourceEffect != effect) {
+                _dipQueue.emplace_back(DipData {.MainTexture = batch_texture, .SourceEffect = effect, .IndicesCount = ind_count});
             }
             else {
                 _dipQueue.back().IndicesCount += ind_count;

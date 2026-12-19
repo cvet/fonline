@@ -67,6 +67,24 @@ TEST_CASE("SettingsStorage")
         CHECK(store.GetFloat("missing", 1.5) == 1.5);
     }
 
+#if FO_WINDOWS
+    SECTION("ATestRunKeepsItsOwnStore")
+    {
+        REQUIRE(IsTestingInProgress);
+
+        string tool_key {strex("Software\\{}\\Test_SettingsStorage", FO_NICE_NAME).str()};
+        string test_key {tool_key + ".Tests"};
+
+        store.SetString("str", "scoped");
+
+        // The value lands in the store of the test run, not in the store a tool of the same name would read
+        CHECK(winapi::registry_read_value(test_key, "str") == optional<string> {"scoped"});
+        CHECK_FALSE(winapi::registry_read_value(tool_key, "str").has_value());
+
+        store.Remove("str");
+    }
+#endif
+
     SECTION("RemoveClearsKey")
     {
         store.SetString("str", "temp");

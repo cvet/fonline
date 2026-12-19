@@ -5,6 +5,7 @@
 
 #include "Client.h"
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "ScriptSystem.h"
 
@@ -21,7 +22,15 @@ FO_SCRIPT_API void Client_Map_DrawMap(ptr<MapView> self)
     self->DrawMap();
 }
 
-// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present.
+///@ ApiContract script.method.client.Map.IsDeparted experimental Since=2026.1.220-dev
+// Returns whether this is the departed map the player has left, still processed until the engine ends its retention
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Map_IsDeparted(ptr<MapView> self)
+{
+    return self->IsDeparted();
+}
+
+// Adds a holder-defined sprite to this map draw, applying item-prototype rendering rules when present and, for a sprite loaded with a direction, the screen shift of its angle on top of the holder offset.
 // Rejects a non-finite DepthOffset before processing the holder; otherwise skips invalid, offscreen or unresolved sprites
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr)
@@ -69,8 +78,12 @@ FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHold
         egg_structure = proto->GetIsWall() || is_roof;
     }
 
+    // The shift places the picture inside the hex exactly as ItemHexView does for a placed item
+    ipos32 screen_shift {engine->AnimGetScreenShift(mapSpr->SprId)};
+    ipos32 offset {checked_add(mapSpr->Offset.x, screen_shift.x), checked_add(mapSpr->Offset.y, screen_shift.y)};
+
     auto mspr {self->AddMapSprite(anim, mapSpr->Hex, draw_order, draw_order_sub_layer, //
-        mapSpr->Offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
+        offset, mapSpr->IsTweakOffs ? &mapSpr->TweakOffset : nullptr, //
         mapSpr->IsTweakAlpha ? &mapSpr->TweakAlpha : nullptr, &mapSpr->Valid)};
 
     mapSpr->MSpr = mspr;
@@ -872,7 +885,7 @@ FO_SCRIPT_API nptr<ItemView> Client_Map_GetItemAtScreenPos(ptr<MapView> self, ip
     return item;
 }
 
-// Returns the pixel-precise critter hit at a screen position, optionally retrying with an expanded range when the exact lookup finds none
+// Returns the pixel-precise critter hit at a screen position, optionally retrying with an expanded range that skips the chosen critter when the exact lookup finds none
 ///@ ExportMethod
 FO_SCRIPT_API nptr<CritterView> Client_Map_GetCritterAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange = 0)
 {
@@ -883,6 +896,23 @@ FO_SCRIPT_API nptr<CritterView> Client_Map_GetCritterAtScreenPos(ptr<MapView> se
     }
 
     return cr;
+}
+
+// Returns every visible critter whose view rectangle expanded by extraRange contains a screen position, topmost first and including the chosen critter
+///@ ExportMethod
+FO_SCRIPT_API vector<ptr<CritterView>> Client_Map_GetCrittersAtScreenPos(ptr<MapView> self, ipos32 pos, int32_t extraRange)
+{
+    if (extraRange < 0) {
+        throw ScriptException("Extra range arg is negative", extraRange);
+    }
+
+    vector<ptr<CritterView>> critters {};
+
+    for (ptr<CritterHexView> cr : self->GetCrittersAtScreen(pos, extraRange)) {
+        critters.emplace_back(cr);
+    }
+
+    return critters;
 }
 
 // Returns the top selectable client entity at a screen position using pixel-precise hit testing, or null when none is hit
@@ -898,6 +928,17 @@ FO_SCRIPT_API nptr<ClientEntity> Client_Map_GetEntityAtScreenPos(ptr<MapView> se
 FO_SCRIPT_API bool Client_Map_IsHexValid(ptr<MapView> self, mpos hex)
 {
     return self->GetSize().is_valid_pos(hex);
+}
+
+// Returns the hexes a prototype item would cover if placed on a valid hex facing the given direction, origin first
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Client_Map_GetItemFootprintHexes(ptr<MapView> self, ptr<ProtoItem> proto, mpos hex, mdir dir)
+{
+    if (!self->GetSize().is_valid_pos(hex)) {
+        throw ScriptException("Invalid hex arg");
+    }
+
+    return ItemFootprint::GetHexes(*self->GetEngine(), *proto, hex, dir, self->GetSize());
 }
 
 // Returns every map hex currently selected for drawing by this view

@@ -231,16 +231,18 @@ FO_SCRIPT_API void Mapper_Game_SelectEntity(ptr<MapperEngine> mapper, ptr<Client
 ///@ ExportMethod
 FO_SCRIPT_API void Mapper_Game_SelectEntities(ptr<MapperEngine> mapper, readonly_vector<nptr<ClientEntity>> entities, bool set)
 {
-    for (nptr<ClientEntity> entity : entities) {
-        if (entity) {
-            if (set) {
-                mapper->SelectAdd(entity);
-            }
-            else {
-                mapper->SelectRemove(entity);
+    mapper->RunSelectionBatch([&] {
+        for (nptr<ClientEntity> entity : entities) {
+            if (entity) {
+                if (set) {
+                    mapper->SelectAdd(entity);
+                }
+                else {
+                    mapper->SelectRemove(entity);
+                }
             }
         }
-    }
+    });
 }
 
 // Returns the first selected Mapper entity, or null when the selection is empty
@@ -284,6 +286,21 @@ FO_SCRIPT_API bool Mapper_Game_SetEntityProperty(ptr<MapperEngine> mapper, ptr<C
     }
 
     return mapper->ApplyEntityPropertyText(entity, prop, valueText);
+}
+
+// Returns a named property value of an editable entity in the text form that SetEntityProperty accepts and map files store; an unknown property name throws
+///@ ExportMethod
+FO_SCRIPT_API string Mapper_Game_GetEntityProperty(ptr<MapperEngine> mapper, ptr<ClientEntity> entity, string_view propName)
+{
+    ignore_unused(mapper);
+
+    auto prop {entity->GetProperties()->GetRegistrar()->FindProperty(propName)};
+
+    if (!prop) {
+        throw ScriptException("Unknown property", propName);
+    }
+
+    return entity->GetProperties()->SavePropertyToText(prop);
 }
 
 // Adds an editable floor or roof tile of a known item prototype to a valid current-map hex, clamping its layer to the supported zero-through-four range
@@ -830,6 +847,19 @@ FO_SCRIPT_API void Mapper_Game_SetMapperHiddenSpritesVisible(ptr<MapperEngine> m
     auto map {RequireCurMapperMap(mapper)};
 
     map->SetShowMapperHiddenSprites(visible);
+}
+
+// Returns whether the currently displayed Mapper map shows sprites marked as hidden, or false when no map is shown
+///@ ExportMethod
+FO_SCRIPT_API bool Mapper_Game_IsMapperHiddenSpritesVisible(ptr<MapperEngine> mapper)
+{
+    auto map {mapper->GetCurMap()};
+
+    if (!map) {
+        return false;
+    }
+
+    return map->IsShowMapperHiddenSprites();
 }
 
 // Adds item prototype ids to the current map's Mapper ignore set and rebuilds the map view so the filtering takes effect

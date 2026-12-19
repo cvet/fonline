@@ -75,6 +75,10 @@ public:
     virtual void Prewarm() { }
     virtual void SetPhase(float32_t normalized_phase) { ignore_unused(normalized_phase); }
     virtual void SetDirection(mdir dir) { ignore_unused(dir); }
+    // Playback rate multiplier for the current and later clips: 1 keeps the authored timing, 0 holds the pose
+    virtual void SetSpeed(float32_t speed) { ignore_unused(speed); }
+    // Share of the clip pose over the rest pose in 0..1, for sprites with a skeletal rest pose
+    virtual void SetWeight(float32_t weight) { ignore_unused(weight); }
     virtual void PlayDefault() { Play({}, true, false); }
     virtual void Play(hstring anim_name, bool looped, bool reversed) { ignore_unused(anim_name, looped, reversed); }
     virtual void Stop() { }

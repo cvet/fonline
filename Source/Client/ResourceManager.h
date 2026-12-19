@@ -10,6 +10,7 @@
 
 FO_BEGIN_NAMESPACE
 
+class EngineMetadata;
 class SpriteSheet;
 
 class SpriteFactory
@@ -35,7 +36,7 @@ class ResourceManager final
 {
 public:
     ResourceManager() = delete;
-    ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr);
+    ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr, nptr<const EngineMetadata> metadata);
     ResourceManager(const ResourceManager&) = delete;
     ResourceManager(ResourceManager&&) noexcept = delete;
     auto operator=(const ResourceManager&) = delete;
@@ -46,10 +47,12 @@ public:
     [[nodiscard]] auto GetItemDefaultSpr() -> shared_ptr<Sprite>;
     [[nodiscard]] auto GetCritterDummyFrames() -> ptr<const SpriteSheet>;
     [[nodiscard]] auto GetSpriteFactory(std::type_index ti) -> nptr<SpriteFactory>;
+    [[nodiscard]] auto GetCachedSpriteCount() const noexcept -> size_t { return _copyableSpriteCache.size(); }
 
     void RegisterSpriteFactory(unique_ptr<SpriteFactory> factory);
     auto LoadSprite(string_view path, AtlasType atlas_type, bool no_warn_if_not_exists = false) -> shared_ptr<Sprite>;
     auto LoadSprite(hstring path, AtlasType atlas_type, bool no_warn_if_not_exists = false) -> shared_ptr<Sprite>;
+    auto LoadSprite(hstring path, AtlasType atlas_type, mdir dir, bool no_warn_if_not_exists = false) -> shared_ptr<Sprite>;
     auto LoadSpriteAsQuad(hstring path, AtlasType atlas_type) -> shared_ptr<AtlasSprite>;
     auto CreateQuadSprite(AtlasType atlas_type, isize32 size, const_span<ucolor> pixels) -> shared_ptr<AtlasSprite>;
     void LoadDefaultSprites(const RenderSettings& settings);
@@ -64,10 +67,12 @@ private:
 
     ptr<FileSystem> _resources;
     ptr<SpriteManager> _sprMngr;
+    nptr<const EngineMetadata> _metadata;
     vector<unique_ptr<SpriteFactory>> _spriteFactories {};
     unordered_map<string, ptr<SpriteFactory>> _spriteFactoryMap {};
     unordered_set<hstring> _nonFoundSprites {};
-    unordered_map<pair<hstring, AtlasType>, shared_ptr<Sprite>> _copyableSpriteCache {};
+    // Direction is the baked direction index of a sprite with geometry; -1 is the whole sprite
+    unordered_map<tuple<hstring, AtlasType, int32_t>, shared_ptr<Sprite>> _copyableSpriteCache {};
     shared_ptr<SpriteSheet> _critterDummyAnimFrames {};
     shared_ptr<Sprite> _itemHexDummyAnim {};
     EventUnsubscriber _eventUnsubscriber {};

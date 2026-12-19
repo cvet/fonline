@@ -35,8 +35,11 @@ private:
 
 SettingsStorageImpl::SettingsStorageImpl(string_view app_name)
 {
+    // A unit test run has stores of its own, so it never overwrites what the tools of a developer saved
+    string store_name {IsTestingInProgress ? strex("{}.Tests", app_name).str() : string {app_name}};
+
 #if FO_WINDOWS
-    _subKey = strex("Software\\{}\\{}", FO_NICE_NAME, app_name).str();
+    _subKey = strex("Software\\{}\\{}", FO_NICE_NAME, store_name).str();
 
 #else
     // The one place that names the product without settings, because this layer has none: tool preferences
@@ -45,7 +48,7 @@ SettingsStorageImpl::SettingsStorageImpl(string_view app_name)
 
     // No user data base (unusual sandbox): keep the tool running without persistence rather than write next to the binary
     if (!base.empty()) {
-        string dir {strex(base).combine_path(FO_NICE_NAME).combine_path(app_name).str()};
+        string dir {strex(base).combine_path(FO_NICE_NAME).combine_path(store_name).str()};
         _cache = safe_alloc::make_unique<CacheStorage>(dir);
     }
 #endif

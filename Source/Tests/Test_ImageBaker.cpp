@@ -891,6 +891,7 @@ static auto BakeAlphaMask(BakerTests::TestRig& rig, const vector<string>& rows, 
             ignore_unused(fname, opt, reader, files);
 
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};
@@ -1290,7 +1291,12 @@ TEST_CASE("ImageBakerRejectsInvalidCustomLoaderCollectionsBeforeOutput")
         invalid.emplace_back(std::move(collection));
     }
 
+    auto unsupported_count {make_valid()};
+    unsupported_count.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
+    unsupported_count.Dirs[0] = unsupported_count.Main;
+    invalid.emplace_back(std::move(unsupported_count));
     auto gap {make_valid()};
+    gap.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
     gap.Dirs[1] = gap.Main;
     invalid.emplace_back(std::move(gap));
     auto incomplete_pixels {make_valid()};
@@ -1536,6 +1542,7 @@ TEST_CASE("ImageBakerForwardsAliasOptionsThroughRegisteredLoader")
                 observed_name = fname;
                 observed_options = opt;
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2482,6 +2489,7 @@ TEST_CASE("ImageBakerSpriteMeshSharedFrameHasNoDuplicatePayload")
                 ignore_unused(fname, opt, reader, files);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2570,6 +2578,7 @@ TEST_CASE("ImageBakerSpriteMeshRejectsInvalidSettings")
                 ignore_unused(fname, opt, reader, files);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2631,6 +2640,7 @@ TEST_CASE("ImageBakerRejectsCustomLoaderFrameSizeAndMotionOutsideSerializedRange
                     ignore_unused(fname, opt, reader, files);
 
                     ImageImport::FrameCollection collection {};
+                    collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
 
                     if (shared_motion) {
                         collection.Main.Frames = {
@@ -3684,6 +3694,167 @@ TEST_CASE("ImageBakerRejectsExplicitlyEmptySecondDirectionFrames")
     }
 }
 
+TEST_CASE("ImageBakerFofrmAngles")
+{
+    using namespace BakerTests;
+
+    auto add_angle_frames {[](TestRig& rig) {
+        AddSourceBinaryFile(rig, "gfx/a.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
+        AddSourceBinaryFile(rig, "gfx/b.tga", MakeRawTga(2, 1, 24, {0, 255, 0, 0, 255, 0}));
+        AddSourceBinaryFile(rig, "gfx/c.tga", MakeRawTga(3, 1, 24, {255, 0, 0, 255, 0, 0, 255, 0, 0}));
+    }};
+
+    SECTION("BakesDirAngleSectionsAsAscendingDirections")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 150]\nFrame = c.tga\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        REQUIRE(rig.Outputs.contains("gfx/bench.fofrm"));
+        auto sprite {ReadSpriteResource(rig.Outputs.at("gfx/bench.fofrm"))};
+        REQUIRE(sprite.Directions.size() == 3);
+
+        for (size_t dir {0}; dir < 3; dir++) {
+            REQUIRE(sprite.Directions[dir].Frames.size() == 1);
+            CHECK(sprite.Directions[dir].Frames.front().Size == isize32 {numeric_cast<int32_t>(dir) + 1, 1});
+        }
+
+        REQUIRE(rig.Outputs.contains("SpriteInfo/TestPack.foinfo"));
+        const vector<uint8_t>& sprite_info_data {rig.Outputs.at("SpriteInfo/TestPack.foinfo")};
+        vector<SpriteInfoFileEntry> entries {ReadSpriteInfoFile("SpriteInfo/TestPack.foinfo", string(sprite_info_data.begin(), sprite_info_data.end()))};
+        auto bench {std::ranges::find_if(entries, [](const SpriteInfoFileEntry& entry) { return entry.ResourcePath == "gfx/bench.fofrm"; })};
+        REQUIRE(bench != entries.end());
+        REQUIRE(bench->Info.Directions.size() == 3);
+
+        for (size_t dir {0}; dir < 3; dir++) {
+            REQUIRE(bench->Info.Directions[dir].Frames.size() == 1);
+            CHECK(bench->Info.Directions[dir].Frames.front().Size == isize32 {numeric_cast<int32_t>(dir) + 1, 1});
+        }
+    }
+
+    SECTION("ReadsOnlyTheRequestedAngle")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n[DirAngle 150]\nFrame = c.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        const vector<uint8_t>& data {rig.Outputs.at("gfx/bench.fofrm")};
+        auto sprite {ReadSpriteResourceDirection(data, 1)};
+        REQUIRE(sprite.Directions.size() == 1);
+        REQUIRE(sprite.Animation.Sprite.has_value());
+        REQUIRE(sprite.Animation.Sprite->Directions.size() == 1);
+        REQUIRE(sprite.Directions.front().Frames.size() == 1);
+        CHECK(sprite.Directions.front().Frames.front().Size == isize32 {2, 1});
+        CHECK(sprite.Directions.front().Frames.front().Pixels.size() == 2);
+
+        auto first {ReadSpriteResourceDirection(data, 0)};
+        REQUIRE(first.Directions.size() == 1);
+        CHECK(first.Directions.front().Frames.front().Size == isize32 {1, 1});
+
+        auto last {ReadSpriteResourceDirection(data, 2)};
+        REQUIRE(last.Directions.size() == 1);
+        CHECK(last.Directions.front().Frames.front().Size == isize32 {3, 1});
+
+        for (int32_t direction : {3, 4, -1}) {
+            CAPTURE(direction);
+            CHECK_THROWS_WITH(ReadSpriteResourceDirection(data, direction), Catch::Matchers::ContainsSubstring("Sprite resource direction is out of range"));
+        }
+
+        // Directions that are skipped are still validated
+        vector<uint8_t> trailing {data};
+        trailing.emplace_back(uint8_t {0});
+        CHECK_THROWS_WITH(ReadSpriteResourceDirection(trailing, 0), Catch::Matchers::ContainsSubstring("Sprite resource contains trailing data"));
+
+        vector<uint8_t> truncated {data.begin(), data.end() - 6};
+        CHECK_THROWS(ReadSpriteResourceDirection(truncated, 0));
+    }
+
+    SECTION("DirAngleOffsetDefaultsToRootOffset")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\nOffset = 4 -2\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\nOffset = 1 3\n[DirAngle 150]\nFrame = c.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bench.fofrm");
+
+        auto sprite {ReadSpriteResource(rig.Outputs.at("gfx/bench.fofrm"))};
+        REQUIRE(sprite.Directions.size() == 3);
+        CHECK(sprite.Directions[0].Frames.front().Offset == ipos32 {4, -2});
+        CHECK(sprite.Directions[1].Frames.front().Offset == ipos32 {1, 3});
+        CHECK(sprite.Directions[2].Frames.front().Offset == ipos32 {4, -2});
+    }
+
+    SECTION("RejectsSourceForwardingADirAngleDescriptor")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/forward.fofrm", "Source = bench.fofrm\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/forward.fofrm"), Catch::Matchers::ContainsSubstring("FOFRM Source cannot forward a DirAngle descriptor"));
+        CHECK_FALSE(rig.Outputs.contains("gfx/forward.fofrm"));
+    }
+
+    SECTION("RejectsFrameReferencingADirAngleDescriptor")
+    {
+        for (string_view key : {"Frame", "Frames"}) {
+            CAPTURE(key);
+            TestRig rig {};
+            add_angle_frames(rig);
+            rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+            rig.AddSourceFile("gfx/reference.fofrm", strex("{} = bench.fofrm\n", key).str());
+
+            ImageBaker baker {rig.MakeContext()};
+            CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/reference.fofrm"), Catch::Matchers::ContainsSubstring("FOFRM Frame cannot reference a DirAngle descriptor"));
+            CHECK_FALSE(rig.Outputs.contains("gfx/reference.fofrm"));
+        }
+    }
+
+    SECTION("RejectsInvalidDirAngleDescriptors")
+    {
+        string direction_section {strex("[{} 1]\nFrame = a.tga\n", fofrm_direction_prefix).str()};
+        const vector<pair<string, string_view>> cases {
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n", "FOFRM GeometryBox requires at least one DirAngle section"},
+            {"[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections require GeometryBox"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n", "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index"},
+            {"GeometryBox = 64 28 20\n[DirAngle 360]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle 030]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle -1]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n" + direction_section, "FOFRM DirAngle sections cannot be combined with direction sections"},
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections replace root frames and Source"},
+            {"GeometryBox = 64 28 20\nSource = a.tga\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections replace root frames and Source"},
+            {"GeometryBox = 0 10 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 -1 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 nan 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\nGeometryBox = 64 28 20\n", "FOFRM GeometryBox is allowed only in the unnamed section"},
+            {"Box = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\nBox = 64 28 20\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 30]\nFrame = b.tga\n", "FOFRM DirAngle sections require unique angles"},
+            {"GeometryBox = 64 28 20\nFrameDurations = 100\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices"},
+            {"GeometryBox = 64 28 20\nFrameIndices = 0\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices"},
+        };
+
+        for (const auto& [descriptor, message] : cases) {
+            CAPTURE(descriptor);
+            TestRig rig {};
+            add_angle_frames(rig);
+            rig.AddSourceFile("gfx/bad.fofrm", descriptor);
+            ImageBaker baker {rig.MakeContext()};
+            CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bad.fofrm"), Catch::Matchers::ContainsSubstring(std::string {message}));
+            CHECK(rig.Outputs.empty());
+        }
+    }
+}
+
 TEST_CASE("ImageBakerRejectsRetiredFofrmFieldsBeforeAlias")
 {
     using namespace BakerTests;
@@ -3921,6 +4092,7 @@ Frame = dir1.tga
 
                     string fname_str {fname};
                     ImageImport::FrameCollection collection {};
+                    collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                     [[maybe_unused]] uint16_t sequence_size {};
                     uint32_t duration_ms {100};
                     bool have_dirs {};
@@ -4069,6 +4241,7 @@ TEST_CASE("ImageBakerCustomLoaderBakesDirsSharedFramesAndNewName")
                 CHECK(reader.GetSize() == 7);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -4550,6 +4723,7 @@ TEST_CASE("FofrmResizing")
             [](string_view fname, string_view opt, FileReader reader, const ImageImport::Context& context) {
                 ignore_unused(fname, opt, reader, context);
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -4700,6 +4874,7 @@ TEST_CASE("FofrmSourceCollection")
     baker.AddLoader(
         [](string_view, string_view, FileReader, const ImageImport::Context&) {
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};
@@ -4775,6 +4950,7 @@ TEST_CASE("FofrmFlattenedDefaultTimingUsesFinalFrames")
     baker.AddLoader(
         [](string_view, string_view, FileReader, const ImageImport::Context&) {
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};

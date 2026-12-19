@@ -19,6 +19,22 @@ struct BakeLanguageConfig
     map<string, string> Fallbacks {};
 };
 
+// One entry of a raw `.fotxt` file: unused key parts are empty, the value is already unescaped; a pack entry has at
+// most three parts, and a fourth is for a project text binder that reads the entry as a prototype text
+struct FotxtEntry
+{
+    string Key1 {};
+    string Key2 {};
+    string Key3 {};
+    string Key4 {};
+    string Value {};
+    int32_t Line {};
+};
+
+// Reads the source as a section-less ConfigFile; entries come in file order and repeated keys stay as separate
+// variants; malformed input throws TextPackException
+auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntry>;
+
 // Hashed name that identifies a text-pack collection
 // Name: Hashed text-pack collection name
 ///@ ExportValueType Layout = hstring-Name
@@ -116,12 +132,15 @@ public:
     [[nodiscard]] auto GetBinaryData() -> vector<uint8_t>;
 
     auto LoadFromBinaryData(const_span<uint8_t> data, string_view collection = {}) -> bool;
-    auto LoadFromString(const string& str, string_view collection = {}) -> bool;
+    void LoadFromFotxt(string_view source, string_view collection, string_view source_name);
+    void LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view collection, string_view source_name);
     void LoadFromMap(const map<string, string>& kv, string_view collection = {});
     void LoadFromResources(FileSystem& resources, string_view language = {}, string_view extension = ResourceExtensions::FotxtBin);
     void AddStr(TextPackKey key, string_view str);
     void AddStr(TextPackKey key, string&& str);
     void EraseStr(TextPackKey key);
+    // Removes every variant the predicate accepts and returns how many it removed
+    auto EraseIf(const function<bool(TextPackKey, string_view)>& predicate) -> size_t;
     void Merge(const TextPack& other);
     void FixStr(TextPack& base_pack);
     void Clear();

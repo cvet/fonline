@@ -22,9 +22,6 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1"></a>
 - [`symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1)
 
-<a id="symbol-script-event-client-game-oncritteraction-786f365adb"></a>
-- [`symbol-script-event-client-game-oncritteraction-786f365adb`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteraction-786f365adb)
-
 <a id="symbol-script-event-client-game-oncritteranimationevent-c0962a3bda"></a>
 - [`symbol-script-event-client-game-oncritteranimationevent-c0962a3bda`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteranimationevent-c0962a3bda)
 
@@ -42,6 +39,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 
 <a id="symbol-script-event-client-game-oncritterin-e1b8a98004"></a>
 - [`symbol-script-event-client-game-oncritterin-e1b8a98004`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritterin-e1b8a98004)
+
+<a id="symbol-script-event-client-game-oncritteritemmoved-98f670de0d"></a>
+- [`symbol-script-event-client-game-oncritteritemmoved-98f670de0d`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteritemmoved-98f670de0d)
 
 <a id="symbol-script-event-client-game-oncritterout-b3f3a0aa5e"></a>
 - [`symbol-script-event-client-game-oncritterout-b3f3a0aa5e`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritterout-b3f3a0aa5e)
@@ -228,26 +228,8 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-critter-oncritterappeared-500b0c9202"></a>
 - [`symbol-script-event-server-critter-oncritterappeared-500b0c9202`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterappeared-500b0c9202)
 
-<a id="symbol-script-event-server-critter-oncritterappeareddist1-685243ef2a"></a>
-- [`symbol-script-event-server-critter-oncritterappeareddist1-685243ef2a`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterappeareddist1-685243ef2a)
-
-<a id="symbol-script-event-server-critter-oncritterappeareddist2-c79ebef10a"></a>
-- [`symbol-script-event-server-critter-oncritterappeareddist2-c79ebef10a`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterappeareddist2-c79ebef10a)
-
-<a id="symbol-script-event-server-critter-oncritterappeareddist3-5ee12d245d"></a>
-- [`symbol-script-event-server-critter-oncritterappeareddist3-5ee12d245d`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterappeareddist3-5ee12d245d)
-
 <a id="symbol-script-event-server-critter-oncritterdisappeared-29acb35bbb"></a>
 - [`symbol-script-event-server-critter-oncritterdisappeared-29acb35bbb`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterdisappeared-29acb35bbb)
-
-<a id="symbol-script-event-server-critter-oncritterdisappeareddist1-fb913c29c3"></a>
-- [`symbol-script-event-server-critter-oncritterdisappeareddist1-fb913c29c3`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterdisappeareddist1-fb913c29c3)
-
-<a id="symbol-script-event-server-critter-oncritterdisappeareddist2-6034a3f362"></a>
-- [`symbol-script-event-server-critter-oncritterdisappeareddist2-6034a3f362`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterdisappeareddist2-6034a3f362)
-
-<a id="symbol-script-event-server-critter-oncritterdisappeareddist3-ef1ed7ca0a"></a>
-- [`symbol-script-event-server-critter-oncritterdisappeareddist3-ef1ed7ca0a`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncritterdisappeareddist3-ef1ed7ca0a)
 
 <a id="symbol-script-event-server-critter-oncrittervisibilitymodechanged-becfb88bc9"></a>
 - [`symbol-script-event-server-critter-oncrittervisibilitymodechanged-becfb88bc9`](../../en/reference/script-api/events.md#symbol-script-event-server-critter-oncrittervisibilitymodechanged-becfb88bc9)
@@ -310,12 +292,6 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-game-ongenerateworld-dcedb49e02"></a>
 - [`symbol-script-event-server-game-ongenerateworld-dcedb49e02`](../../en/reference/script-api/events.md#symbol-script-event-server-game-ongenerateworld-dcedb49e02)
 
-<a id="symbol-script-event-server-game-onglobalmapcritterin-0d069886ff"></a>
-- [`symbol-script-event-server-game-onglobalmapcritterin-0d069886ff`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onglobalmapcritterin-0d069886ff)
-
-<a id="symbol-script-event-server-game-onglobalmapcritterout-87d12a9e8a"></a>
-- [`symbol-script-event-server-game-onglobalmapcritterout-87d12a9e8a`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onglobalmapcritterout-87d12a9e8a)
-
 <a id="symbol-script-event-server-game-oninit-a47fba48dd"></a>
 - [`symbol-script-event-server-game-oninit-a47fba48dd`](../../en/reference/script-api/events.md#symbol-script-event-server-game-oninit-a47fba48dd)
 
@@ -342,6 +318,12 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 
 <a id="symbol-script-event-server-game-onmapinit-a5149bbdd8"></a>
 - [`symbol-script-event-server-game-onmapinit-a5149bbdd8`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onmapinit-a5149bbdd8)
+
+<a id="symbol-script-event-server-game-onoffmapcritterin-0ffab9587a"></a>
+- [`symbol-script-event-server-game-onoffmapcritterin-0ffab9587a`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onoffmapcritterin-0ffab9587a)
+
+<a id="symbol-script-event-server-game-onoffmapcritterout-ac16bad26b"></a>
+- [`symbol-script-event-server-game-onoffmapcritterout-ac16bad26b`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onoffmapcritterout-ac16bad26b)
 
 <a id="symbol-script-event-server-game-onplayercritterswitched-f55489ed2e"></a>
 - [`symbol-script-event-server-game-onplayercritterswitched-f55489ed2e`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onplayercritterswitched-f55489ed2e)

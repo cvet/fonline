@@ -13,6 +13,8 @@
 
 FO_BEGIN_NAMESPACE
 
+class AgentHost;
+
 #if FO_ENABLE_3D
 struct ModelBone;
 struct ModelAttachPoint;
@@ -44,6 +46,13 @@ public:
     // settings store. Loaded in the constructor (the ImGui layout applies lazily on the first Draw); a host calls SaveSettings() before teardown
     void SaveSettings();
 
+#if FO_HAVE_AGENT_VIEWERS
+    // viewer.state and viewer.select of a standalone viewer host; the handlers run in the viewer frame
+    void RegisterAgentTools(AgentHost& host);
+    // The preview target frontend.capture reads; null until the first preview frame
+    [[nodiscard]] auto GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>;
+#endif
+
     // Row order of the animation list as indices into the label table: rows whose lower-case label contains the
     // search text, in table order or sorted by label
     static auto MakeAnimationListOrder(const vector<string>& lower_labels, bool sort_by_name, string_view search) -> vector<int32_t>;
@@ -56,6 +65,9 @@ private:
         string Label {};
     };
 
+#if FO_HAVE_AGENT_VIEWERS
+    auto BuildAgentStateJson(bool include_list) const -> string;
+#endif
     void DrawCritterList();
     void DrawPreview();
     void DrawDebugToggles();
@@ -70,7 +82,6 @@ private:
 
     void LoadSettings();
     void SelectCritter(hstring proto_id);
-    void CollectModelLayers(ptr<const ProtoCritter> proto);
     void ApplyDir();
     void CollectAnimations();
     void PlayAnimation(const AnimationEntry& entry, bool looped, bool instant = false);

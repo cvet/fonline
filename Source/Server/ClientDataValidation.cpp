@@ -9,7 +9,9 @@
 
 FO_BEGIN_NAMESPACE
 
-static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, size_t max_collection_size, data_reader& reader, const EngineMetadata& meta);
+static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const RemoteCallArgBounds& bounds, data_reader& reader, const EngineMetadata& meta);
+static auto ReadInboundRemoteCallCount(const ComplexTypeDesc& type, string_view node, size_t max_count, data_reader& reader) -> int32_t;
+static void ValidateInboundRemoteCallNodeData(const BaseTypeDesc& type, string_view node, size_t max_bytes, data_reader& reader, const EngineMetadata& meta);
 static void ValidateInboundSimpleRemoteCallData(const BaseTypeDesc& type, data_reader& reader, const EngineMetadata& meta);
 static void ValidateInboundRefTypeRawData(string_view owner_name, const BaseTypeDesc& ref_type, span<const uint8_t> raw_data, const EngineMetadata& meta);
 static void ValidateInboundPlainData(const BaseTypeDesc& type, const_span<uint8_t> data, const EngineMetadata& meta);
@@ -67,19 +69,35 @@ static void SkipAlignmentPadding(string_view owner_name, const_span<uint8_t> dat
     offset = aligned_offset;
 }
 
-void ValidateInboundRemoteCallData(const RemoteCallDesc& inbound_call, const_span<uint8_t> data, const EngineMetadata& meta)
+void ValidateInboundRemoteCallData(const RemoteCallDesc& inbound_call, const_span<uint8_t> data, const EngineMetadata& meta, const GlobalSettings& settings)
 {
     FO_TRACE_ZONE(Network);
 
-    try {
-        if (inbound_call.MaxPayloadSize != 0 && data.size() > inbound_call.MaxPayloadSize) {
-            throw ClientDataValidationException("Remote call payload exceeds structural limit", inbound_call.Name, data.size(), inbound_call.MaxPayloadSize);
-        }
+    FO_VERIFY_AND_THROW(inbound_call.ArgLimits.size() == inbound_call.Args.size(), "Remote call limits do not cover every argument", inbound_call.Name, inbound_call.ArgLimits.size(), inbound_call.Args.size());
 
+    // Limits resolve before the payload is read, so a configuration fault is never blamed on the peer
+    small_vector<RemoteCallArgBounds, 16> arg_bounds {};
+    arg_bounds.reserve(inbound_call.ArgLimits.size());
+
+    for (const auto& limits : inbound_call.ArgLimits) {
+        arg_bounds.emplace_back(RemoteCall::ResolveArgLimits(limits, settings));
+    }
+
+    try {
         data_reader reader {data};
 
-        for (const auto& arg : inbound_call.Args) {
-            ValidateInboundRemoteCallArgData(arg.Type, inbound_call.MaxCollectionSize, reader, meta);
+        for (size_t i {0}; i < inbound_call.Args.size(); i++) {
+            const auto& arg {inbound_call.Args[i]};
+            const auto& bounds {arg_bounds[i]};
+            size_t unread_before {reader.get_unread_size()};
+
+            ValidateInboundRemoteCallArgData(arg.Type, bounds, reader, meta);
+
+            size_t arg_size {unread_before - reader.get_unread_size()};
+
+            if (bounds.Arg.MaxBytes != 0 && arg_size > bounds.Arg.MaxBytes) {
+                throw ClientDataValidationException("Remote call argument exceeds structural size limit", inbound_call.Name, arg.Name, arg_size, bounds.Arg.MaxBytes);
+            }
         }
 
         reader.verify_end();
@@ -146,83 +164,88 @@ void ValidateInboundPropertyData(ptr<const Property> prop, const_span<uint8_t> d
     throw ClientDataValidationException("Unsupported property layout", prop->GetName());
 }
 
-static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, size_t max_collection_size, data_reader& reader, const EngineMetadata& meta)
+static void ValidateInboundRemoteCallArgData(const ComplexTypeDesc& type, const RemoteCallArgBounds& bounds, data_reader& reader, const EngineMetadata& meta)
 {
     if (type.Kind == ComplexTypeKind::Simple) {
         ValidateInboundSimpleRemoteCallData(type.BaseType, reader, meta);
     }
     else if (type.Kind == ComplexTypeKind::Array) {
-        int32_t arr_size {reader.read<int32_t>()};
-
-        if (arr_size < 0) {
-            throw ClientDataValidationException("Negative array size", type.BaseType.Name, arr_size);
-        }
-        if (max_collection_size != 0 && numeric_cast<size_t>(arr_size) > max_collection_size) {
-            throw ClientDataValidationException("Array size exceeds structural remote-call limit", type.BaseType.Name, arr_size, max_collection_size);
-        }
-
-        reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(type.BaseType));
+        int32_t arr_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
+        reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(type.BaseType));
 
         for (int32_t i {0}; i < arr_size; i++) {
-            ValidateInboundSimpleRemoteCallData(type.BaseType, reader, meta);
+            ValidateInboundRemoteCallNodeData(type.BaseType, "Item", bounds.Item.MaxBytes, reader, meta);
         }
     }
     else if (type.Kind == ComplexTypeKind::Dict) {
-        int32_t dict_size {reader.read<int32_t>()};
+        int32_t dict_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
 
-        if (dict_size < 0) {
-            throw ClientDataValidationException("Negative dict size", type.BaseType.Name, dict_size);
-        }
-        if (max_collection_size != 0 && numeric_cast<size_t>(dict_size) > max_collection_size) {
-            throw ClientDataValidationException("Dict size exceeds structural remote-call limit", type.BaseType.Name, dict_size, max_collection_size);
-        }
-
-        size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(type.KeyType.value())};
-        size_t value_min_size {GetRemoteCallSimpleValueMinWireSize(type.BaseType)};
+        size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(type.KeyType.value())};
+        size_t value_min_size {RemoteCall::GetSimpleValueMinWireSize(type.BaseType)};
         FO_VERIFY_AND_THROW(value_min_size <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict entry minimum serialized size overflows", type.BaseType.Name);
         reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + value_min_size);
 
         for (int32_t i {0}; i < dict_size; i++) {
-            ValidateInboundSimpleRemoteCallData(type.KeyType.value(), reader, meta);
-            ValidateInboundSimpleRemoteCallData(type.BaseType, reader, meta);
+            ValidateInboundRemoteCallNodeData(type.KeyType.value(), "Key", bounds.Key.MaxBytes, reader, meta);
+            ValidateInboundRemoteCallNodeData(type.BaseType, "Value", bounds.Value.MaxBytes, reader, meta);
         }
     }
     else if (type.Kind == ComplexTypeKind::DictOfArray) {
-        int32_t dict_size {reader.read<int32_t>()};
+        int32_t dict_size {ReadInboundRemoteCallCount(type, "", bounds.Arg.MaxCount, reader)};
 
-        if (dict_size < 0) {
-            throw ClientDataValidationException("Negative dict size", type.BaseType.Name, dict_size);
-        }
-        if (max_collection_size != 0 && numeric_cast<size_t>(dict_size) > max_collection_size) {
-            throw ClientDataValidationException("Dict-of-array size exceeds structural remote-call limit", type.BaseType.Name, dict_size, max_collection_size);
-        }
-
-        size_t key_min_size {GetRemoteCallSimpleValueMinWireSize(type.KeyType.value())};
+        size_t key_min_size {RemoteCall::GetSimpleValueMinWireSize(type.KeyType.value())};
         FO_VERIFY_AND_THROW(sizeof(int32_t) <= std::numeric_limits<size_t>::max() - key_min_size, "Remote call dict-of-array entry minimum serialized size overflows", type.BaseType.Name);
         reader.verify_payload_count(numeric_cast<size_t>(dict_size), key_min_size + sizeof(int32_t));
 
         for (int32_t i {0}; i < dict_size; i++) {
-            ValidateInboundSimpleRemoteCallData(type.KeyType.value(), reader, meta);
+            ValidateInboundRemoteCallNodeData(type.KeyType.value(), "Key", bounds.Key.MaxBytes, reader, meta);
 
-            int32_t arr_size {reader.read<int32_t>()};
-
-            if (arr_size < 0) {
-                throw ClientDataValidationException("Negative array size", type.BaseType.Name, arr_size);
-            }
-            if (max_collection_size != 0 && numeric_cast<size_t>(arr_size) > max_collection_size) {
-                throw ClientDataValidationException("Nested array size exceeds structural remote-call limit", type.BaseType.Name, arr_size, max_collection_size);
-            }
-
-            reader.verify_payload_count(numeric_cast<size_t>(arr_size), GetRemoteCallSimpleValueMinWireSize(type.BaseType));
+            size_t unread_before {reader.get_unread_size()};
+            int32_t arr_size {ReadInboundRemoteCallCount(type, "Value", bounds.Value.MaxCount, reader)};
+            reader.verify_payload_count(numeric_cast<size_t>(arr_size), RemoteCall::GetSimpleValueMinWireSize(type.BaseType));
 
             for (int32_t j {0}; j < arr_size; j++) {
-                ValidateInboundSimpleRemoteCallData(type.BaseType, reader, meta);
+                ValidateInboundRemoteCallNodeData(type.BaseType, "Value.Item", bounds.Item.MaxBytes, reader, meta);
+            }
+
+            size_t nested_size {unread_before - reader.get_unread_size()};
+
+            if (bounds.Value.MaxBytes != 0 && nested_size > bounds.Value.MaxBytes) {
+                throw ClientDataValidationException("Nested array exceeds structural remote-call size limit", type.BaseType.Name, nested_size, bounds.Value.MaxBytes);
             }
         }
     }
     else {
         int32_t type_kind {static_cast<int32_t>(type.Kind)};
         throw ClientDataValidationException("Unsupported remote call container type", type_kind);
+    }
+}
+
+// The node names the declaration selector whose MaxCount applies: empty for the argument itself, Value for a nested array
+static auto ReadInboundRemoteCallCount(const ComplexTypeDesc& type, string_view node, size_t max_count, data_reader& reader) -> int32_t
+{
+    int32_t count {reader.read<int32_t>()};
+
+    if (count < 0) {
+        throw ClientDataValidationException("Negative collection size", type.BaseType.Name, node, count);
+    }
+    if (max_count != 0 && numeric_cast<size_t>(count) > max_count) {
+        throw ClientDataValidationException("Collection size exceeds structural remote-call limit", type.BaseType.Name, node, count, max_count);
+    }
+
+    return count;
+}
+
+static void ValidateInboundRemoteCallNodeData(const BaseTypeDesc& type, string_view node, size_t max_bytes, data_reader& reader, const EngineMetadata& meta)
+{
+    size_t unread_before {reader.get_unread_size()};
+
+    ValidateInboundSimpleRemoteCallData(type, reader, meta);
+
+    size_t node_size {unread_before - reader.get_unread_size()};
+
+    if (max_bytes != 0 && node_size > max_bytes) {
+        throw ClientDataValidationException("Remote call value exceeds structural size limit", type.Name, node, node_size, max_bytes);
     }
 }
 

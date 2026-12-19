@@ -28,18 +28,18 @@
     "declared interface default"
   ],
   "summary": {
-    "option_count": 64,
+    "option_count": 65,
     "required_option_count": 8,
-    "optional_option_count": 56,
+    "optional_option_count": 57,
     "options_by_cache_type": {
       "BOOL": 38,
-      "STRING": 26
+      "STRING": 27
     },
     "options_by_category": {
       "capacity": 3,
       "dependency": 17,
       "diagnostics": 1,
-      "feature": 4,
+      "feature": 5,
       "geometry": 6,
       "model-shape": 4,
       "native-interface": 1,
@@ -316,6 +316,17 @@
       "id": "cmake.option.FO_MAX_CALL_ARGS"
     },
     {
+      "name": "FO_AGENT_INTERFACE_ROLES",
+      "cache_type": "STRING",
+      "value_kind": "string",
+      "required": false,
+      "default": "",
+      "category": "feature",
+      "description": "Compile the agent interface into the listed Windows, Linux, and macOS roles as Role[:scopes] entries; leave Client out of shipping clients.",
+      "affects_baking": false,
+      "id": "cmake.option.FO_AGENT_INTERFACE_ROLES"
+    },
+    {
       "name": "FO_TRACE_CATEGORIES",
       "cache_type": "STRING",
       "value_kind": "string",
@@ -503,6 +514,17 @@
       "id": "cmake.option.FO_DATABASE_MONGO"
     },
     {
+      "name": "FO_PERSISTENT_CRITTER_POSITION",
+      "cache_type": "BOOL",
+      "value_kind": "boolean",
+      "required": false,
+      "default": "ON",
+      "category": "feature",
+      "description": "Store critter Hex, HexOffset, Elevation and Dir in the server database; turn it OFF when maps are recreated instead of restored, so movement does not write a database update on every step.",
+      "affects_baking": false,
+      "id": "cmake.option.FO_PERSISTENT_CRITTER_POSITION"
+    },
+    {
       "name": "FO_IMAGE_FRM",
       "cache_type": "BOOL",
       "value_kind": "boolean",
@@ -600,17 +622,6 @@
       "description": "Enable the ACM audio importer.",
       "affects_baking": true,
       "id": "cmake.option.FO_AUDIO_ACM"
-    },
-    {
-      "name": "FO_AI_CONTROL",
-      "cache_type": "BOOL",
-      "value_kind": "boolean",
-      "required": false,
-      "default": "OFF",
-      "category": "feature",
-      "description": "Compile the development AiControl listener into Windows, Linux, and macOS clients; keep it OFF for shipping builds.",
-      "affects_baking": false,
-      "id": "cmake.option.FO_AI_CONTROL"
     },
     {
       "name": "FO_DISABLE_ASIO",

@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"9419a3d92d6eaa0ce4a3551d156b4db8022a3c947b6e049331c4dbd16570cbcd"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"1f4a20458adb51920d529ab8ef4f94d0f5bc606706ae2244e62a9b0783372dc2"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -29,10 +29,14 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/*Baker.cpp`
 - `Source/Tools/Mapper.h`
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/AnimationViewer.h`
 - `Source/Tools/AnimationViewer.cpp`
 - `Source/Tools/ParticleViewer.h`
 - `Source/Tools/ParticleViewer.cpp`
+- `Source/Tools/GeometryViewer.h`
+- `Source/Tools/GeometryViewer.cpp`
 - `Source/Tools/SparkParticleEditor.h`
 - `Source/Tools/SparkParticleEditor.cpp`
 - `Source/Applications/BakerApp.cpp`
@@ -40,6 +44,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/AnimationViewerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/TestingApp.cpp`
 - `BuildTools/EffekseerEditor/build.ps1`
 - `BuildTools/buildtools.py`
@@ -98,6 +103,7 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/RawCopyBaker.*` - копирует выбранные resources без преобразования;
 - `Source/Tools/AudioBaker.*` - проверяет Ogg/Vorbis и преобразует поддерживаемые WAV inputs в общий runtime Vorbis payload, сохраняя authored paths;
 - `Source/Tools/ImageBaker.*` - импортирует image/sprite/frame formats, включая классические Fallout formats и PNG/TGA;
+- `Source/Tools/SpriteGeometryBaker.*` - выпекает `GeometryBox` и секции `[DirAngle N]` геометрии спрайтов `.fofrm` в футпринты по ракурсам и вертикальные полосы; см. [Форматы изображений и спрайтов](../../how-to/content/image-format.md).
 - `Source/Tools/EffectBaker.*` - выпекает shader/effect sources и shader stages;
 - `Source/Tools/ParticleBaker.*` - преобразует native SPARK XML `.spark` в загружаемый из memory `.spk` и компилирует Effekseer XML `.efkproj` в проверенные raw `.efk` (`SKFE`) resources. Авторские runtime binaries `.spk`/`.efk` отклоняются;
 - `Source/Tools/ProtoBaker.*` - выпекает prototype files с metadata/script-aware validation;
@@ -122,6 +128,7 @@ Video также полагается на внешние authoring tools. `RawC
 ### Mapper
 
 `Source/Tools/Mapper.h` и `.cpp` реализуют `MapperEngine`, mapper-specific client-like runtime для редактирования maps и map entities. Он наследуется через client/view side движка, регистрирует mapper metadata, настраивает sprite factories, обрабатывает input, рисует map/editor UI frames, загружает и сохраняет maps, а также предоставляет scripts вспомогательные средства mapper automation.
+`Source/Client/SpriteGeometryOverlay.h` и `.cpp` (клиентская библиотека) строят экранные примитивы, подписи, предупреждения и строки Inspector слоёв геометрии спрайтов, ничего не рисуя; рисует их `MapperEngine`. Построители угла картинки и прототипа не требуют ни предмета, ни карты.
 
 Основные области в `Mapper.cpp`:
 
@@ -134,17 +141,19 @@ Video также полагается на внешние authoring tools. `RawC
 
 Меню, windows, editing, history, save discipline и диагностика ошибок описаны в [интерактивном руководстве Mapper](../../how-to/tools/mapper-interactive.md). Lifecycle, extension points и automation/headless-render workflows описаны в [инструментах Mapper](../../how-to/tools/mapper.md).
 
-### Отдельные viewers анимаций и частиц
+### Отдельные viewers анимаций, частиц и геометрии
 
-`Source/Applications/AnimationViewerApp.cpp` и `ParticleViewerApp.cpp` являются сфокусированными hosts client content, которые создаются вместе с Mapper при включенном `FO_BUILD_MAPPER`. Они создают client-side resource services, но не запускают networking, login, maps и обычный client main loop. Каждое приложение открывает одно tool window на весь viewport, продвигает render-side managers и сохраняет пользовательский layout и controls при shutdown.
+`Source/Applications/AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp` являются сфокусированными hosts client content, которые создаются вместе с Mapper при включенном `FO_BUILD_MAPPER`. Они создают client-side resource services, но не запускают networking, login, maps и обычный client main loop. Каждое приложение открывает одно tool window на весь viewport, продвигает render-side managers и сохраняет пользовательский layout и controls при shutdown.
 
 `AnimationViewer` перечисляет загруженные critter prototypes и пары animations, предоставляемые каждым 2D или 3D critter. Он показывает direction, scale, overlays, hierarchy, model layers и one-shot/idle transitions в игровом размере.
 
 `ParticleViewer` перечисляет baked extensions, объявленные `ParticleSpriteFactory`, показывает `.spk` и `.efk` через игровой runtime и предоставляет проверку deterministic seed, direction, scale, prewarm, root и draw frame. Это только viewer: `.spark` редактируется в Mapper, а `.efkproj` - в Effekseer Editor.
 
-Точные build/launch commands, controls AnimationViewer и ParticleViewer, persisted settings, review workflows, диагностика ошибок и provenance screenshots приведены в [инструментах просмотра](../../how-to/tools/animation-particle-viewers.md). В текущем движке нет generic приложения Editor или AssetExplorer.
+`GeometryViewer` (`Source/Tools/GeometryViewer.*`) перечисляет картинки с геометрией спрайтов и использующие их прототипы предметов и рисует бокс, гексы футпринта с их покрытием, полосы и предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с Mapper. Режим примерки пересчитывает углы для другого бокса и порога покрытия алгоритмом baker, показывает разницу футпринта и печатает строку `GeometryBox`; файлы он не пишет. Mapper содержит то же окно и передаёт в него прототип из палитры или выбранный предмет.
 
-Package interface содержит явные binary roles `AnimationViewer` и `ParticleViewer` для native Windows/Linux developer artifacts. Оба являются package targets без ресурсов (`NoRes`); при запуске предоставьте обычные настроенные data sources или developer bundle встраивающего проекта. Generic role `Editor` отсутствует.
+Точные build/launch commands, controls AnimationViewer, ParticleViewer и GeometryViewer, persisted settings, review workflows, диагностика ошибок и provenance screenshots приведены в [инструментах просмотра](../../how-to/tools/animation-particle-viewers.md). В текущем движке нет generic приложения Editor или AssetExplorer.
+
+Package interface содержит явные binary roles `AnimationViewer`, `ParticleViewer` и `GeometryViewer` для native Windows/Linux developer artifacts. Все они являются package targets без ресурсов (`NoRes`); при запуске предоставьте обычные настроенные data sources или developer bundle встраивающего проекта. Generic role `Editor` отсутствует.
 
 ### Редактор частиц SPARK
 
@@ -219,7 +228,7 @@ Editor не имеет Engine CMake option или target и не являетс�
 - Boundary particle editor и preview: `Source/Tools/ParticleEditor.*`; Mapper вызывает только neutral lifecycle и drawing hooks.
 - Реализация SPARK particle editor: `Source/Tools/SparkParticleEditor.*`, собранная за neutral particle-editor boundary.
 - Сборка/staging Effekseer authoring tool и optional generic package include: `BuildTools/buildtools.py`, `BuildTools/EffekseerEditor/build.ps1`, `ThirdParty/Effekseer/Dev/Editor/` и [конвейер BuildTools](../cmake-and-buildtools/pipeline.md).
-- Оболочки standalone animation/particle viewers: `Source/Tools/AnimationViewer.*`, `Source/Tools/ParticleViewer.*`, `Source/Applications/AnimationViewerApp.cpp`, `Source/Applications/ParticleViewerApp.cpp` и [инструменты просмотра](../../how-to/tools/animation-particle-viewers.md).
+- Оболочки standalone animation/particle/geometry viewers: `Source/Tools/AnimationViewer.*`, `Source/Tools/ParticleViewer.*`, `Source/Tools/GeometryViewer.*`, `Source/Applications/AnimationViewerApp.cpp`, `Source/Applications/ParticleViewerApp.cpp`, `Source/Applications/GeometryViewerApp.cpp` и [инструменты просмотра](../../how-to/tools/animation-particle-viewers.md).
 - Particle source formats, baking и runtime factories: `Source/Tools/ParticleEditor.*`, [Формат и runtime частиц](../../how-to/content/particle-format.md).
 - Particle Preview, SPARK editor, закрепленный Effekseer editor и visible review: [Инструменты создания частиц](../../how-to/tools/particle-authoring.md).
 - Создание font faces и runtime binding: `BuildTools/bitmap_font_to_ttf.py`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md).

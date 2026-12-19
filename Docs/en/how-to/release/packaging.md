@@ -50,7 +50,7 @@ Gradle `assembleDebug`, whose development artifact is signed with the Gradle
 debug key; it is debug-signed, not unsigned and not production release-signed.
 
 The current accepted targets are `Server`, `Client`, `Mapper`, `Baker`,
-`AnimationViewer`, and `ParticleViewer`. Payload packaging is implemented for
+`AnimationViewer`, `ParticleViewer`, and `GeometryViewer`. Payload packaging is implemented for
 `Windows`, `Linux`, `Android`, and `Web`; `macOS` and `iOS` are accepted parser
 dimensions whose package implementations are `unsupported`. The implemented
 payloads are native PE plus companion files, native ELF plus companion files,

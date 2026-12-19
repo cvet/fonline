@@ -6,6 +6,7 @@
 
 #include "Common.h"
 
+#include "AgentHost.h"
 #include "Application.h"
 #include "Baker.h"
 #include "Client.h"
@@ -52,6 +53,13 @@ static void DrawViewerFrame()
     engine->EffectMngr.UpdateEffects(engine->GameTime);
     engine->FontMngr.FrameUpdate();
 
+    // Agent calls run between frames, before the viewer draws, as in the client main loop
+#if FO_HAVE_AGENT_VIEWERS
+    if (auto agent_host {engine->GetAgentHost()}) {
+        agent_host->DispatchMainLoop();
+    }
+#endif
+
     engine->SprMngr.BeginScene();
 
     // EndScene must balance BeginScene even if Draw throws, or the scene render target stays bound
@@ -75,7 +83,15 @@ static void ParticleViewerEntry([[maybe_unused]] void* data)
         if (!Data->Engine) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
-                Data->Engine = safe_alloc::make_refcounted<ClientEngine>(settings, GetViewerResources(*settings), &GetApp()->MainWindow);
+
+#if !FO_HAVE_AGENT_VIEWERS
+                // A host that is enabled but silently absent would leave agents waiting for an endpoint that never appears
+                if (settings->Agent.Enabled) {
+                    throw AgentInterfaceException("Agent.Enabled is set, but this build does not compile the agent interface into the viewers role");
+                }
+#endif
+
+                Data->Engine = safe_alloc::make_refcounted<ClientEngine>(settings, GetViewerResources(*settings), &GetApp()->MainWindow, ClientAgentRole::Viewer);
 
                 auto engine {GetEngine()};
                 Data->Viewer = safe_alloc::make_unique<ParticleViewer>(engine, &engine->SprMngr, &engine->ResMngr);
@@ -84,6 +100,10 @@ static void ParticleViewerEntry([[maybe_unused]] void* data)
                 // fills the viewport instead of floating inside an empty frame
                 Data->Viewer->SetVisible(true);
                 Data->Viewer->SetFillViewport(true);
+
+#if FO_HAVE_AGENT_VIEWERS
+                engine->StartViewerAgentHost([](AgentHost& host) { GetViewer()->RegisterAgentTools(host); }, [] { return GetViewer()->GetAgentCaptureTexture(); });
+#endif
             }
             catch (const std::exception& ex) {
                 exceptions::report_and_continue(ex);

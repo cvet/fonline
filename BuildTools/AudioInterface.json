@@ -10,7 +10,7 @@
       "WAV authoring and Ogg Vorbis native resource inputs accepted by AudioBaker",
       "AudioBaker delivery and AudioManager resource-path indexing",
       "AudioManager decoding, conversion, streaming, mixing, placement, repeat, and stop behavior",
-      "Game.PlaySound, Game.UpdateSound, and Game.PlayMusic client script entry points",
+      "Client script playback, lifetime and placement methods for sounds and music",
       "Audio settings, headless behavior, diagnostics, and project validation boundaries"
     ],
     "excluded": [
@@ -405,6 +405,40 @@
       ]
     },
     {
+      "id": "audio.playback.loop-and-stop",
+      "name": "Looping sound handles",
+      "stability": "experimental",
+      "requirement": "Use Game.PlaySoundLoop to repeat an effect seamlessly on the sound channel. Retain its handle for Game.UpdateSound or Game.StopSound.",
+      "rationale": "The effect remains in the same mixer entry across repeat boundaries. Stopping a handle removes only that effect and reports whether it was live.",
+      "source": [
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": ["Client_Game_PlaySoundLoop", "Client_Game_StopSound"]
+        },
+        {
+          "path": "Source/Client/AudioManager.cpp",
+          "anchors": ["auto AudioManager::PlaySoundLoop", "auto AudioManager::StopSound"]
+        }
+      ]
+    },
+    {
+      "id": "audio.playback.music-state",
+      "name": "Game.IsMusicPlaying",
+      "stability": "experimental",
+      "requirement": "Query Game.IsMusicPlaying for the lifetime of the music track independently of the music volume setting.",
+      "rationale": "The audio-device lock protects the query from removal of finished sounds by the mixer.",
+      "source": [
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": ["Client_Game_IsMusicPlaying"]
+        },
+        {
+          "path": "Source/Client/AudioManager.cpp",
+          "anchors": ["auto AudioManager::IsMusicPlaying", "_audio->LockDevice()"]
+        }
+      ]
+    },
+    {
       "id": "audio.playback.music-api",
       "name": "Game.PlayMusic",
       "stability": "experimental",
@@ -435,11 +469,11 @@
       "name": "Repeat interval",
       "stability": "experimental",
       "requirement": "Pass a nonzero repeatTime to replay after completion; values at or below one millisecond repeat immediately, and larger values insert that delay.",
-      "rationale": "ProcessSound schedules NextPlayTime using a one-millisecond threshold and rewinds retained Ogg streams before replay.",
+      "rationale": "ProcessSound schedules delays using a one-millisecond threshold. Immediate repeats fill the same mixer buffer and rewind retained Vorbis streams to the first PCM frame.",
       "source": [
         {
           "path": "Source/Client/AudioManager.cpp",
-          "anchors": ["sound->RepeatTime", "std::chrono::milliseconds {1}", "ov_raw_seek", "NextPlayTime"]
+          "anchors": ["sound->RepeatTime", "std::chrono::milliseconds {1}", "ov_pcm_seek", "NextPlayTime"]
         }
       ]
     },

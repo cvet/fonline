@@ -88,6 +88,7 @@ static_assert(sizeof(FoPalette) == 1024);
         FO_VERIFY_AND_THROW(frm_count > 0, "Frame count must be positive", frm_count);
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};
@@ -377,6 +378,7 @@ static_assert(sizeof(FoPalette) == 1024);
         FO_VERIFY_AND_THROW(frm_count > 0, "Frame count must be positive", frm_count);
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};

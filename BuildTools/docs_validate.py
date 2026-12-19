@@ -7,9 +7,9 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
+import docs_agent_protocol
 import docs_api
 import docs_api_diff
-import docs_ai_control_protocol
 import docs_ai_delivery
 import docs_ai_eval
 import docs_audio
@@ -83,6 +83,7 @@ PAGES_README_PERMALINKS = {
     "Docs/README.md": "/Docs/README.html",
     "Examples/MinimalProject/README.md": "/Examples/MinimalProject/README.html",
     "Examples/MinimalMultiplayer/README.md": "/Examples/MinimalMultiplayer/README.html",
+    "Examples/AgentSample/README.md": "/Examples/AgentSample/README.html",
     "Examples/AiControlSample/README.md": "/Examples/AiControlSample/README.html",
     "Source/README.md": "/Source/README.html",
     "Source/Tests/README.md": "/Source/Tests/README.html",
@@ -1260,87 +1261,77 @@ def _validate_generated_artifacts(
             if marker not in workflow_text:
                 errors.append(f"documentation video workflow is missing: {marker}")
 
-    ai_control_protocol_reference = generated_artifacts.get(
-        "ai_control_protocol_reference"
-    )
-    if not isinstance(ai_control_protocol_reference, dict):
+    agent_protocol_reference = generated_artifacts.get("agent_protocol_reference")
+    if not isinstance(agent_protocol_reference, dict):
         errors.append(
             "documentation manifest must declare "
-            "generated_artifacts.ai_control_protocol_reference"
+            "generated_artifacts.agent_protocol_reference"
         )
         return
 
-    expected_ai_control_protocol_reference = {
-        "source_manifest": docs_ai_control_protocol.DEFAULT_MANIFEST,
-        "model": docs_ai_control_protocol.DEFAULT_MODEL,
-        "generator": "BuildTools/docs_ai_control_protocol.py",
-        "schema_version": docs_ai_control_protocol.SCHEMA_VERSION,
-        "directory": docs_ai_control_protocol.DEFAULT_OUTPUT_DIR,
-        "paths": list(docs_ai_control_protocol.OUTPUT_PATHS),
-        "reference_client": "BuildTools/ai_control_client.py",
-        "sample": "Examples/AiControlSample",
-        "smoke": "Examples/AiControlSample/run_protocol_smoke.py",
+    expected_agent_protocol_reference = {
+        "source_manifest": docs_agent_protocol.DEFAULT_MANIFEST,
+        "model": docs_agent_protocol.DEFAULT_MODEL,
+        "generator": "BuildTools/docs_agent_protocol.py",
+        "schema_version": docs_agent_protocol.SCHEMA_VERSION,
+        "directory": docs_agent_protocol.DEFAULT_OUTPUT_DIR,
+        "paths": list(docs_agent_protocol.OUTPUT_PATHS),
+        "reference_client": "BuildTools/agent_client.py",
+        "gateway": "BuildTools/agent_mcp",
+        "sample": "Examples/AgentSample",
+        "smoke": "Examples/AgentSample/run_smoke.py",
     }
-    for field, expected in expected_ai_control_protocol_reference.items():
-        if ai_control_protocol_reference.get(field) != expected:
+    for field, expected in expected_agent_protocol_reference.items():
+        if agent_protocol_reference.get(field) != expected:
             errors.append(
-                f"documentation AiControl protocol reference {field} must be {expected}"
+                f"documentation agent protocol reference {field} must be {expected}"
             )
 
     try:
-        rendered_ai_control_protocol_model = (
-            docs_ai_control_protocol.render_ai_control_protocol_model(root)
-        )
-        ai_control_protocol_model = json.loads(rendered_ai_control_protocol_model)
-        rendered_ai_control_protocol_pages = (
-            docs_ai_control_protocol.render_reference_pages(root)
-        )
+        rendered_agent_protocol_model = docs_agent_protocol.render_agent_protocol_model(root)
+        rendered_agent_protocol_pages = docs_agent_protocol.render_reference_pages(root)
     except (OSError, ImportError, json.JSONDecodeError, ValueError) as exception:
         errors.append(
-            "unable to render generated AiControl protocol documentation: "
+            "unable to render generated agent protocol documentation: "
             f"{exception}"
         )
     else:
-        ai_control_protocol_model_path = (
-            root / docs_ai_control_protocol.DEFAULT_MODEL
-        )
-        if not ai_control_protocol_model_path.is_file():
+        agent_protocol_model_path = root / docs_agent_protocol.DEFAULT_MODEL
+        if not agent_protocol_model_path.is_file():
             errors.append(
-                "generated documentation AiControl protocol model is missing: "
-                + docs_ai_control_protocol.DEFAULT_MODEL
+                "generated documentation agent protocol model is missing: "
+                + docs_agent_protocol.DEFAULT_MODEL
             )
-        elif (
-            ai_control_protocol_model_path.read_text(encoding="utf-8")
-            != rendered_ai_control_protocol_model
-        ):
+        elif agent_protocol_model_path.read_text(encoding="utf-8") != rendered_agent_protocol_model:
             errors.append(
-                "generated documentation AiControl protocol model is stale; "
-                "run python BuildTools/docs_ai_control_protocol.py --write"
+                "generated documentation agent protocol model is stale; "
+                "run python BuildTools/docs_agent_protocol.py --write"
             )
-        for page_path, rendered_page in rendered_ai_control_protocol_pages.items():
+        for page_path, rendered_page in rendered_agent_protocol_pages.items():
             output_path = root / page_path
             if not output_path.is_file():
                 errors.append(
-                    "generated documentation AiControl protocol page is missing: "
+                    "generated documentation agent protocol page is missing: "
                     + page_path
                 )
             elif output_path.read_text(encoding="utf-8") != rendered_page:
                 errors.append(
-                    "generated documentation AiControl protocol page is stale: "
+                    "generated documentation agent protocol page is stale: "
                     f"{page_path}; run python "
-                    "BuildTools/docs_ai_control_protocol.py --write"
+                    "BuildTools/docs_agent_protocol.py --write"
                 )
 
     if workflow_path.is_file():
         workflow_text = workflow_path.read_text(encoding="utf-8")
         for marker in (
-            "BuildTools/tests/test_ai_control_protocol.py",
-            "BuildTools/tests/test_docs_ai_control_protocol.py",
-            "BuildTools/docs_ai_control_protocol.py --check",
+            "BuildTools/tests/test_agent_protocol.py",
+            "BuildTools/tests/test_docs_agent_protocol.py",
+            "BuildTools/tests/test_agent_mcp.py",
+            "BuildTools/docs_agent_protocol.py --check",
         ):
             if marker not in workflow_text:
                 errors.append(
-                    "documentation AiControl protocol workflow is missing: "
+                    "documentation agent protocol workflow is missing: "
                     + marker
                 )
 
@@ -2107,7 +2098,7 @@ def _validate_generated_artifacts(
             "font-format": "BuildTools/docs_contract_diff.py",
             "audio": "BuildTools/docs_contract_diff.py",
             "video": "BuildTools/docs_contract_diff.py",
-            "ai-control-protocol": "BuildTools/docs_contract_diff.py",
+            "agent-protocol": "BuildTools/docs_contract_diff.py",
         },
         "source_models": {
             "api": docs_api.DEFAULT_OUTPUT,
@@ -2126,7 +2117,7 @@ def _validate_generated_artifacts(
             "font-format": docs_font_format.DEFAULT_MODEL,
             "audio": docs_audio.DEFAULT_MODEL,
             "video": docs_video.DEFAULT_MODEL,
-            "ai-control-protocol": docs_ai_control_protocol.DEFAULT_MODEL,
+            "agent-protocol": docs_agent_protocol.DEFAULT_MODEL,
         },
         "dispositions": docs_contract_diff.DEFAULT_DISPOSITIONS,
         "schema_version": docs_contract_diff.SCHEMA_VERSION,

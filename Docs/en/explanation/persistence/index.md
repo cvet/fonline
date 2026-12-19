@@ -36,7 +36,7 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
 
-`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `DbSQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `DbSQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
+`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `SQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `SQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
 
 `GetMany(collection, ids)` reads several records of one collection through one backend `GetRecords()` request and returns documents aligned with the requested ids: a missing record produces an empty document and a repeated id repeats the same result. Each document follows the `Get()` contract, with the uncommitted journal suffix and then pending commit operations overlaid. A conflicting pending insert is reported rather than replacing an unrelated stored document. Changes to either journal during the read cause a retry; a record committed during the batch read is fetched again. `Get()` itself uses the same path for one id.
 

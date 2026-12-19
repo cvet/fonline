@@ -58,6 +58,8 @@ struct SpriteResourceImageData
 };
 
 auto ReadSpriteResource(const_span<uint8_t> data) -> SpriteResourceData;
+// Validates the whole container but decodes only one direction; the result then holds that direction alone
+auto ReadSpriteResourceDirection(const_span<uint8_t> data, int32_t direction) -> SpriteResourceData;
 auto ExtractSpriteResourceFrameImage(SpriteResourceFrameData frame) -> SpriteResourceImageData;
 
 FO_END_NAMESPACE

@@ -32,7 +32,7 @@ public class Critter : Entity
     public Map? Map { get; set; }
     public ident? MapIdOverride { get; set; }
     public ident MapId => MapIdOverride ?? Map?.Id ?? new ident(0);
-    public uint GlobalMapTripId { get; set; }
+    public ulong GroupRevision { get; set; }
     public bool IsAttached { get; set; }
     public ident AttachMaster { get; set; }
     public Player? Player { get; set; }
@@ -40,7 +40,11 @@ public class Critter : Entity
     public List<Critter> Attached { get; set; } = new();
     public Map? GetMap() => Map;
     public Player? GetPlayer() => Player;
-    public List<ident> GetGlobalMapCritterIds(ref ulong revision) => new(Members);
+    public List<ident> GetOffMapGroupIds(ref ulong revision)
+    {
+        revision = GroupRevision;
+        return new(Members);
+    }
     public List<Critter> GetAttachedCritters() => new(Attached);
     public Func<hstring, List<Item>>? OnGetItems { get; set; }
     public List<Item> GetItems(hstring protoId) => OnGetItems?.Invoke(protoId) ?? throw new NotSupportedException();

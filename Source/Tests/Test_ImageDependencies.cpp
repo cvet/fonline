@@ -210,6 +210,7 @@ TEST_CASE("ImageDependencySnapshots")
         [&decodes](string_view path, string_view, FileReader reader, const ImageImport::Context&) {
             decodes[string {path}]++;
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};

@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id": "testing", "locale": "ru", "source_path": "Docs/en/contributing/testing/index.md", "source_sha256": "ea93a2deca5a048dbf66345e9542c9c779de645a46a0b64d0a93af4ad8037eea"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"e452eb541ba0bb809d6c5c58fb818f91052139c131b5ad69f746f9486c2e9fe6"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -289,7 +289,10 @@ diagnostic evidence, а cleanup ограничен artifacts с доказанн
 
 При любом generator `RunUnitTests` запускает test executable через
 `BuildTools/cmake/RunTestExecutable.cmake`. Скрипт запускает executable в
-каталоге исходников проекта, пишет его stdout и stderr в
+каталоге исходников проекта с `XDG_DATA_HOME`, указывающим на
+`<build-dir>/Testing/UserData`, поэтому одновременные прогоны одного
+пользователя на одном хосте не делят пользовательские хранилища настроек
+инструментов, пишет его stdout и stderr в
 `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log` и считает запуск
 успешным, только если процесс завершился с кодом 0, а output содержит сводку
 Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Output уходит
@@ -417,7 +420,7 @@ Coverage зависит от platform и environment. Sources, не скомпи
 - **Crash reporting:** non-terminating crash stream проверяется через private log file с последующим возвратом на `NUL` или `/dev/null`. Terminating reporters запускаются вне процесса через `DiagnosticSelfTest`; `main_basic_strong_assert`, `main_fatal_exit` и `main_failure_exit` различают ранний fatal report и raw status-only exit.
 - **Fonts без assets:** предоставьте TrueType-фикстуру в памяти (`BakerTests::MakeDefaultTestFont`, прямоугольники из `BuildTools/generate_test_fonts.py`), добавьте её как `FontDefaults::Default` через `AddDefaultFont()`, чтобы стенды client, Mapper и updater могли привязать шрифт по умолчанию, а другие лица привязывайте перегрузкой `Game.BindFont` со списком лиц. `SplitLines` выдаёт pages размером с rect, поэтому для нескольких outputs нужен короткий rectangle.
 - **Logged-in client/server:** login remote calls объявляются в обоих metadata blobs в противоположных направлениях с правильным subsystem/namespace. До login insertion добавьте хотя бы одно project-owned persistent `Player` property, затем создайте и переключите critter и перенесите его в location/map. Оба `.fomap-bin-*` blob начинаются с `BAKED_MAP_FILE_MAGIC` и `BAKED_MAP_FILE_VERSION`; после header client layout заканчивается после counts hash table и static items.
-- **World reload:** используйте file-backed JSON, отметьте ожидаемые entities persistent, остановите один server и запустите второй на том же каталоге. Critter восстанавливается через owning map или global-map membership; off-map runtime critter не reload-ится.
+- **World reload:** используйте file-backed JSON, отметьте ожидаемые entities persistent, остановите один server и запустите второй на том же каталоге. Critter восстанавливается через owning map или членство в группе вне карты; runtime critter вне обоих не reload-ится.
 - **Headless 3D:** запеките недегенеративный triangle, создайте description настоящим `ModelInfoBaker`, предоставьте source и baked mesh, `Metadata.fometa-client` и `ModelAnimationInfo.foinfo`, затем создайте instance через null renderer. Fixture metadata создавайте через `BakerTests::MakeMetadataBlob` или `MakeEmptyMetadataBlob`: registration отклоняет blob без обязательной metadata version.
 - **Static maps и disk writes Mapper:** сначала запишите baked-map format header, затем настоящий payload `Properties::StoreAllData()` для server map records; zero length недопустим. Server payload продолжается hashes, critters и items, а более короткий client payload содержит hashes и static items. Mapper save tests требуют настоящий Maps root через `InputDirs` с reference `.fomap`; предпочитайте `SaveMapToDir`, потому что plain `SaveMap` иначе может записать в working directory процесса. Удаление статического предмета на карте наблюдаемо от начала до конца только тогда, когда *один и тот же* id статического предмета есть в обоих payload — серверу он нужен в `StaticItemsById`, чтобы удалить, а клиенту нужен построенный из него view, чтобы убрать, — поэтому `Test_ClientServerIntegration` держит такой предмет в обоих map blobs.
 
@@ -457,6 +460,7 @@ location/entity management.
 
 ### Scripting и script-visible API
 
+- `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, ресурс и события, зарегистрированные из AngelScript на работающем агентском host сервера и клиента и вызванные через протокол.
 - `Source/Tests/Test_AngelScriptDocumentMigrations.cpp` — миграции документов через скомпилированный байткод на настоящем сервере: отклонение сигнатур, типизированные отделённые значения/контекст, условные домены имён, идемпотентность, атомарность при исключении и цепочки/значения прототипов.
 
 AngelScript compiler/runtime, bytecode, calls, attributes, builtins, entities и native script methods покрывают `Test_AngelScript*`, `Test_AngelScriptBuiltins`, `Test_AngelScriptEntityOps`, `Test_AngelScriptCommonScriptMethods` и `Test_AngelScriptServerScriptMethods`.

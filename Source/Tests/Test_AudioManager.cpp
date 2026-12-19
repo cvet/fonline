@@ -137,11 +137,11 @@ namespace AudioManagerDynamicTests
 
     // A tenth of a second of stereo tone, the same in both channels, so a lean to one side reads as one
     // channel falling quiet while the other keeps its energy
-    static auto MakeStereoToneWav() -> vector<uint8_t>
+    static auto MakeStereoToneWav(size_t frame_count = FRAME_COUNT) -> vector<uint8_t>
     {
         vector<uint8_t> samples {};
 
-        for (size_t frame {0}; frame < FRAME_COUNT; frame++) {
+        for (size_t frame {0}; frame < frame_count; frame++) {
             float64_t phase {2.0 * std::numbers::pi * 440.0 * numeric_cast<float64_t>(frame) / numeric_cast<float64_t>(SAMPLE_RATE)};
             int16_t value {numeric_cast<int16_t>(iround<int32_t>(std::sin(phase) * 20000.0))};
 
@@ -314,6 +314,79 @@ TEST_CASE("AudioManagerDynamicPlacement")
     {
         CHECK(!audio.UpdateSound(sound_id + 1, 1.0f, 0.0f));
         CHECK(!audio.UpdateSound(0, 1.0f, 0.0f));
+    }
+
+    SECTION("ALoopedEffectStaysLiveUntilStoppedByItsHandle")
+    {
+        REQUIRE(audio.StopSound(sound_id));
+        uint32_t loop_id {audio.PlaySoundLoop("Sfx/Test_Tone.wav")};
+        REQUIRE(loop_id != 0);
+
+        for (int32_t i {0}; i < 5; i++) {
+            auto mixed {device.PullMixedBuffer()};
+            REQUIRE(mixed.size() == MIX_BUFFER_SIZE);
+            CHECK(device.MixedVolume == audio.GetSoundVolume());
+        }
+
+        CHECK(!audio.IsMusicPlaying());
+        CHECK(!audio.StopSound(sound_id));
+        CHECK(audio.UpdateSound(loop_id, 0.5f, 0.0f));
+        CHECK(audio.StopSound(loop_id));
+        CHECK(!audio.UpdateSound(loop_id, 1.0f, 0.0f));
+        CHECK(device.PullMixedBuffer().empty());
+    }
+}
+
+TEST_CASE("AudioManagerGaplessRepeat")
+{
+    using namespace AudioManagerDynamicTests;
+
+    size_t frame_count {FRAME_COUNT};
+    SECTION("BufferedVorbis")
+    {
+    }
+    SECTION("StreamedVorbis")
+    {
+        frame_count *= 9;
+    }
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+
+    FileSystem resources {};
+    auto content {safe_alloc::make_unique<BakerTests::MemoryDataSource>("AudioManagerResources")};
+    string_view path {"Sfx/Test_Tone.wav"};
+    content->AddFile(path, BakeToVorbis(MakeStereoToneWav(frame_count)));
+    resources.AddCustomSource(std::move(content));
+
+    TestAudioDevice device {};
+    AudioManager audio {&settings, &resources, &device};
+    REQUIRE(audio.PlayMusic(path, timespan::zero));
+    audio.SetMusicVolume(0);
+    CHECK(audio.IsMusicPlaying());
+
+    size_t clip_size {frame_count * 2 * sizeof(int16_t)};
+    vector<uint8_t> reference {};
+    while (reference.size() < clip_size) {
+        auto buffer {device.PullMixedBuffer()};
+        REQUIRE(buffer.size() == MIX_BUFFER_SIZE);
+        reference.insert(reference.end(), buffer.begin(), buffer.end());
+    }
+    reference.resize(clip_size);
+    CHECK(device.PullMixedBuffer().empty());
+    CHECK(!audio.IsMusicPlaying());
+
+    REQUIRE(audio.PlayMusic(path, timespan {std::chrono::milliseconds {1}}));
+    for (size_t offset {}; offset < clip_size * 2; offset += MIX_BUFFER_SIZE) {
+        auto buffer {device.PullMixedBuffer()};
+        REQUIRE(buffer.size() == MIX_BUFFER_SIZE);
+
+        size_t first_part {std::min(MIX_BUFFER_SIZE, clip_size - offset % clip_size)};
+        CAPTURE(offset, clip_size);
+        CHECK(std::equal(buffer.begin(), buffer.begin() + first_part, reference.begin() + offset % clip_size));
+        if (first_part < MIX_BUFFER_SIZE) {
+            CHECK(std::equal(buffer.begin() + first_part, buffer.end(), reference.begin()));
+        }
     }
 }
 

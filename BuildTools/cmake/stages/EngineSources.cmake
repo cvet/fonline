@@ -92,6 +92,10 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/ModelBounds.h"
     "${FO_ENGINE_ROOT}/Source/Common/AnimationInfo.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/AnimationInfo.h"
+    "${FO_ENGINE_ROOT}/Source/Common/ItemFootprint.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/ItemFootprint.h"
+    "${FO_ENGINE_ROOT}/Source/Common/SpriteGeometry.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/SpriteGeometry.h"
     "${FO_ENGINE_ROOT}/Source/Common/SpriteResource.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/SpriteResource.h"
     "${FO_ENGINE_ROOT}/Source/Common/WebRelated.cpp"
@@ -162,8 +166,8 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/PropertiesSerializer.h"
     "${FO_ENGINE_ROOT}/Source/Common/ProtoManager.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/ProtoManager.h"
-    "${FO_ENGINE_ROOT}/Source/Common/RemoteCallWire.cpp"
-    "${FO_ENGINE_ROOT}/Source/Common/RemoteCallWire.h"
+    "${FO_ENGINE_ROOT}/Source/Common/RemoteCall.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/RemoteCall.h"
     "${FO_ENGINE_ROOT}/Source/Common/ResourceDefaults.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/ResourceDefaults.h"
     "${FO_ENGINE_ROOT}/Source/Common/ScriptSystem.cpp"
@@ -216,6 +220,11 @@ if(FO_MANAGED_SCRIPTING)
         "${FO_ENGINE_ROOT}/Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs")
 endif()
 
+# Agent interface core; AgentLib is linked only into roles listed in FO_AGENT_INTERFACE_ROLES
+AppendList(FO_AGENT_SOURCE
+    "${FO_ENGINE_ROOT}/Source/Common/AgentHost.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/AgentHost.h")
+
 AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.h"
@@ -259,6 +268,7 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/OutboundHashes.h"
     "${FO_ENGINE_ROOT}/Source/Server/Player.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Player.h"
+    "${FO_ENGINE_ROOT}/Source/Server/Server-Agent.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Server.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Server.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerConnection.cpp"
@@ -282,10 +292,9 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Scripting/ServerLocationScriptMethods.cpp")
 
 AppendList(FO_CLIENT_BASE_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Client/AiControlListener.cpp"
-    "${FO_ENGINE_ROOT}/Source/Client/AiControlListener.h"
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.h"
+    "${FO_ENGINE_ROOT}/Source/Client/Client-Agent.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/Client.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/Client.h"
     "${FO_ENGINE_ROOT}/Source/Client/ClientConnection.cpp"
@@ -300,6 +309,8 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/CritterFramesCache.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterHexView.h"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/CritterPreviewSprite.h"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/CritterView.h"
     "${FO_ENGINE_ROOT}/Source/Client/DefaultSprites.cpp"
@@ -363,6 +374,8 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/AudioManager.h"
     "${FO_ENGINE_ROOT}/Source/Client/SparkExtension.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/SparkExtension.h"
+    "${FO_ENGINE_ROOT}/Source/Client/SpriteGeometryOverlay.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/SpriteGeometryOverlay.h"
     "${FO_ENGINE_ROOT}/Source/Client/SpriteManager.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/SpriteManager.h"
     "${FO_ENGINE_ROOT}/Source/Client/TextureAtlas.cpp"
@@ -398,9 +411,14 @@ AppendList(FO_PARTICLE_VIEWER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleViewer.cpp")
 
+AppendList(FO_GEOMETRY_VIEWER_SOURCE
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/GeometryViewer.cpp")
+
 AppendList(FO_MAPPER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/Mapper-Agent.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleEditor.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ParticleEditor.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/SparkParticleEditor.h"
@@ -413,12 +431,18 @@ AppendList(FO_BAKER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/AngelScriptBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/Baker.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Baker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/BatchAppAgent.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/BatchAppAgent.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ResourceUsage.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ResourceUsage.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingContext.h"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingContext.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingReport.h"
     "${FO_ENGINE_ROOT}/Source/Tools/BakingReport.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/ExcludedContent.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/ExcludedContent.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/TextBakingRules.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/TextBakingRules.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker.h"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/AudioBaker-Acm.h"
@@ -467,6 +491,8 @@ AppendList(FO_BAKER_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyGraph.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyCache.h"
     "${FO_ENGINE_ROOT}/Source/Tools/ImageDependencyCache.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tools/SpriteGeometryBaker.h"
+    "${FO_ENGINE_ROOT}/Source/Tools/SpriteGeometryBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/SpriteMeshing.h"
     "${FO_ENGINE_ROOT}/Source/Tools/SpriteMeshing.cpp"
     "${FO_ENGINE_ROOT}/Source/Tools/MapBaker.h"
@@ -560,7 +586,7 @@ AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Scripting/CommonGlobalScriptMethods.cpp")
 
 AppendList(FO_TESTS_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_AiControlListener.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_AgentHost.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AnyData.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ApplicationHeadless.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AudioBaker.cpp"
@@ -651,6 +677,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_RandomGenerator.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Platform.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_RawCopyBaker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_RemoteCall.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ClientDataValidation.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_OutboundHashes.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ClientEntityLifetime.cpp"
@@ -664,6 +691,8 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerImage.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_StrongType.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_StringUtils.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteGeometry.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteGeometryBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_SpriteSheet.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_TextBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_TextPack.cpp"
@@ -683,6 +712,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptAttributes.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptBuiltins.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptAgentTools.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptBytecode.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptCall.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptDocumentMigrations.cpp"
@@ -708,6 +738,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_LocationAndEntityMgmt.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptRuntime.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptBaker.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_GeometryViewer.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Mapper.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"

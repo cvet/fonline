@@ -114,6 +114,7 @@ public:
     void ChangeTexts(shared_ptr<const TextPack> texts);
 
     void ResetBuf() noexcept override;
+    void SetMaxBufLen(size_t len) noexcept { _maxBufLen = len; }
     void Push(const_span<uint8_t> buf);
     void Push(nptr<const void> buf, size_t len);
     void DiscardWriteBuf(size_t len);
@@ -149,6 +150,7 @@ public:
     void AbortMsg() noexcept;
 
 private:
+    void ValidateWriteSize(size_t len) const;
     void WriteHashedString(hstring value);
     void FinishMsgLength();
     void PrependTextList(const vector<TextPackKey>& keys);
@@ -157,6 +159,7 @@ private:
 
     bool _msgStarted {};
     size_t _startedBufPos {};
+    size_t _maxBufLen {};
     unique_nptr<NetHashDelivery> _hashDelivery {};
     unique_nptr<NetTextDelivery> _textDelivery {};
 };
@@ -185,6 +188,7 @@ public:
     [[nodiscard]] auto GetBufferedUnreadSize() const noexcept -> size_t { return _bufEndPos - _bufReadPos; }
     [[nodiscard]] auto NeedProcess() -> bool;
     [[nodiscard]] auto PeekQueuedMessage() const -> optional<QueuedMessage>;
+    [[nodiscard]] auto PromoteQueuedPing() -> bool;
 
     void SetMaxMsgLen(size_t len) noexcept { _maxMsgLen = len; }
     void SetMaxBufLen(size_t len) noexcept { _maxBufLen = len; }
@@ -236,12 +240,14 @@ public:
     auto ReadMsg() -> NetMessage;
 
 private:
+    auto PeekFrame(size_t begin) const -> optional<pair<NetMessage, size_t>>;
     auto ReadHashedString(const hash_resolver& hashes) -> hstring;
     auto GetReadLimit() const noexcept -> size_t { return _msgEndPos != 0 ? _msgEndPos : _bufEndPos; }
     void FinishMessageRead();
 
     size_t _bufReadPos {};
     size_t _msgEndPos {};
+    size_t _pingScanPos {};
     size_t _maxMsgLen {};
     size_t _maxBufLen {};
 };

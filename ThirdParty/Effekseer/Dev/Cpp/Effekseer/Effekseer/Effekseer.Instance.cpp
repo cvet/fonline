@@ -868,6 +868,21 @@ void Instance::UpdateTransform(float deltaFrame)
 		bool recalculate_matrix = false;
 		SIMD::Vec3f acc_global_sum = SIMD::Vec3f(0, 0, 0);
 
+		// (FOnline Patch) External velocity drifts particles that do not follow their parent; children bound to it
+		// always already follow its drift. The accumulated offset stays applied after the velocity returns to zero
+		SIMD::Vec3f external_drift = SIMD::Vec3f(0, 0, 0);
+		const TranslationParentBindType translation_bind = m_pEffectNode->CommonValues.TranslationBindType;
+
+		if (translation_bind == TranslationParentBindType::NotBind || translation_bind == TranslationParentBindType::NotBind_Root || translation_bind == TranslationParentBindType::WhenCreating)
+		{
+			external_drift = m_pContainer->GetRootInstance()->GetExternalVelocity() * deltaFrame;
+		}
+
+		if (!external_drift.IsZero() || !location_modify_global_.IsZero())
+		{
+			recalculate_matrix = true;
+		}
+
 		if (m_pEffectNode->LocalForceField.IsGlobalEnabled)
 		{
 			recalculate_matrix = true;
@@ -921,6 +936,7 @@ void Instance::UpdateTransform(float deltaFrame)
 		if (recalculate_matrix)
 		{
 			location_modify_global_ += velocity_modify_global_ * deltaFrame + acc_global_sum * acceraration_delta;
+			location_modify_global_ += external_drift;
 			velocity_modify_global_ += acc_global_sum;
 
 			SIMD::Mat43f mat_location_global = SIMD::Mat43f::Translation(location_modify_global_);

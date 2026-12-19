@@ -24,6 +24,7 @@ namespace ImageBakerSpr
         ignore_unused(context);
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};

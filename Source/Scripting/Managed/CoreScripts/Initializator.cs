@@ -102,6 +102,9 @@ public static partial class Initializator
             }
         }
 
+        // Declarations are checked before any module starts, the tools are offered once modules are ready to serve them
+        List<AgentTools.DeclaredTool> agentTools = AgentTools.CollectDeclaredTools(assembly);
+
         foreach (Tuple<int, MethodInfo> moduleInit in moduleInits.OrderBy(entry => entry.Item1)) {
             MethodInfo method = moduleInit.Item2;
             object? result = Invoke(method, "ModuleInit");
@@ -119,6 +122,7 @@ public static partial class Initializator
             context.Wait(task);
         }
 
+        AgentTools.RegisterDeclaredTools(agentTools);
         RunStartupProbes();
     }
 

@@ -19,12 +19,25 @@ FO_DECLARE_EXCEPTION(ResourceBakingException);
 inline constexpr string_view BAKER_CACHE_DIR {".baker-cache"};
 inline constexpr string_view REPORT_FILE_SUFFIX {".report.json"};
 inline constexpr uint64_t ALWAYS_STALE_INPUT_WRITE_TIME {std::numeric_limits<uint64_t>::max()};
+// Zero marks an output without a write time, so an output with no source inputs registers the earliest valid one
+inline constexpr uint64_t NO_SOURCES_INPUT_WRITE_TIME {1};
 
 class Properties;
 class ScriptSystem;
 struct ImageDependencyGraph;
 
 using ResourceProviderCallback = function<vector<ptr<const FileSystem>>(string_view)>;
+
+// Stage of a running bake: preparation, pack baking per order, then validation and output sweeps
+struct MasterBakerProgress
+{
+    string Stage {};
+    int32_t Order {};
+    size_t PacksDone {};
+    size_t PacksTotal {};
+};
+
+using MasterBakerProgressCallback = function<void(const MasterBakerProgress&)>;
 
 class BaseBaker
 {
@@ -42,6 +55,7 @@ public:
     virtual auto CollectResourceDependencies(const FileCollection& files, string_view path, const ResourceProviderCallback& providers = {}) const -> vector<string>;
     virtual void BakeFiles(const FileCollection& files, string_view target_path = "") const = 0;
     void SetImageDependencies(shared_ptr<const ImageDependencyGraph> graph) { _context->SetImageDependencies(std::move(graph)); }
+    void SetExcludedContent(shared_ptr<const ExcludedContent> content) { _context->SetExcludedContent(std::move(content)); }
 
     static auto SetupBakers(span<const string> request_bakers, const string& pack_name, const BakingSettings& settings, const BakeCheckerCallback& bake_checker, const AsyncWriteDataCallback& write_data, ptr<const FileSystem> baked_files, shared_ptr<BakingReport> report = nullptr, bool output_discovery = false, nptr<const FileSystem> pack_baked_files = nullptr, shared_ptr<ResourceUsage> usage = nullptr) -> vector<unique_ptr<BaseBaker>>;
 
@@ -54,6 +68,7 @@ protected:
 
     void AddBakingReportCounter(string_view name, uint64_t value = 1) const;
     void AddBakingReportHistogramValue(string_view name, string_view value, uint64_t count = 1) const;
+    void ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const;
     void RecordSpriteMeshBakingSettings(const SpriteMeshBakingReportSettings& settings) const;
     void RecordSpriteMeshBakingFrame(const SpriteMeshBakingFrameReport& frame) const;
     void RecordSharedSpriteMeshBakingFrames(uint64_t count) const;
@@ -70,12 +85,18 @@ class MasterBaker final
 public:
     explicit MasterBaker(ptr<BakingSettings> settings) noexcept;
     MasterBaker(const MasterBaker&) = delete;
-    MasterBaker(MasterBaker&&) noexcept = default;
+    MasterBaker(MasterBaker&&) noexcept = delete;
     auto operator=(const MasterBaker&) = delete;
     auto operator=(MasterBaker&&) noexcept = delete;
     ~MasterBaker() = default;
 
     auto BakeAll() noexcept -> bool;
+    [[nodiscard]] auto GetFailureMessage() const noexcept -> const string& { return _failureMessage; }
+
+    // Both run on the thread of BakeAll: progress on every stage change, poll about every 100 ms while packs bake
+    void SetProgressCallback(MasterBakerProgressCallback progress, function<void()> poll);
+    // Thread-safe; the bake stops with a failure at the next stage or bake order boundary
+    void RequestCancel() noexcept;
 
 private:
     // Per-pack baking state, and the two views of "what this run produced" that the output sweeps consume.
@@ -102,10 +123,17 @@ private:
     void SweepOutdatedBakerCache(const ExpectedOutputs& expected);
 
     static void BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_order);
+    void ReportProgress(string_view stage, int32_t order, size_t packs_done, size_t packs_total);
+    void VerifyNotCancelled() const;
 
     ptr<BakingSettings> _settings;
     shared_ptr<BakingReport> _report {};
     shared_ptr<ResourceUsage> _resourceUsage {};
+    shared_ptr<const ExcludedContent> _excludedContent {};
+    MasterBakerProgressCallback _progressCallback {};
+    function<void()> _pollCallback {};
+    std::atomic_bool _cancelRequested {};
+    string _failureMessage {};
 };
 
 class BakerDataSource final : public DataSource

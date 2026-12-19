@@ -9,6 +9,9 @@ constexpr uint32_t UDP_PACKET_MAGIC {0x31445055};
 constexpr uint16_t UDP_PACKET_VERSION {2};
 constexpr size_t UDP_PACKET_HEADER_SIZE {sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint16_t)};
 
+// Before the first round-trip sample a packet waits as long as RFC 6298 advises
+constexpr timespan UDP_INITIAL_RESEND_TIMEOUT {std::chrono::seconds {1}};
+
 static auto MakeRawPacket(UdpPacketType type, uint32_t session_id, uint32_t sequence, uint32_t ack_sequence, uint32_t ack_bits, uint32_t value, const_span<uint8_t> payload) -> vector<uint8_t>
 {
     vector<uint8_t> data {};
@@ -41,6 +44,9 @@ static auto MakeRawPacket(UdpPacketType type, uint32_t session_id, uint32_t sequ
 UdpOrderedChannel::UdpOrderedChannel(UdpTransportOptions options) :
     _options {options}
 {
+    ValidateUdpTransportOptions(_options);
+
+    _resendTimeout = GetInitialResendTimeout();
 }
 
 void UdpOrderedChannel::Reset() noexcept
@@ -52,6 +58,10 @@ void UdpOrderedChannel::Reset() noexcept
     _ackPending = false;
     _pendingBytes = 0;
     _pendingPackets.clear();
+    _hasRoundTripSample = false;
+    _smoothedRoundTrip = timespan::zero;
+    _roundTripVariation = timespan::zero;
+    _resendTimeout = GetInitialResendTimeout();
     _receivedPackets.clear();
     _readyData.clear();
 }
@@ -88,7 +98,7 @@ auto UdpOrderedChannel::NeedSend(nanotime now) const noexcept -> bool
     }
 
     for (const auto& packet : _pendingPackets) {
-        if (packet.SendCount == 0 || now - packet.LastSend >= _options.ResendTimeout) {
+        if (IsPacketResendDue(packet, now)) {
             return true;
         }
     }
@@ -103,7 +113,7 @@ auto UdpOrderedChannel::PrepareOutput(const_span<uint8_t> new_data, vector<vecto
     size_t consumed {0};
 
     for (auto& packet : _pendingPackets) {
-        if (packet.SendCount == 0 || now - packet.LastSend >= _options.ResendTimeout) {
+        if (IsPacketResendDue(packet, now)) {
             packet.LastSend = now;
             packet.SendCount++;
             EmitPendingPacket(packet, packets);
@@ -147,9 +157,9 @@ auto UdpOrderedChannel::PrepareOutput(const_span<uint8_t> new_data, vector<vecto
     return consumed;
 }
 
-void UdpOrderedChannel::HandleIncomingPayload(const UdpPacketInfo& packet)
+void UdpOrderedChannel::HandleIncomingPayload(const UdpPacketInfo& packet, nanotime now)
 {
-    ApplyAcknowledgements(packet.AckSequence, packet.AckBits);
+    ApplyAcknowledgements(packet.AckSequence, packet.AckBits, now);
 
     if (packet.Type != UdpPacketType::Payload || packet.Payload.empty()) {
         return;
@@ -207,11 +217,20 @@ auto UdpOrderedChannel::MakeDisconnectPacket() const -> vector<uint8_t>
     return MakePacket(UdpPacketType::Disconnect, 0, {});
 }
 
-void UdpOrderedChannel::ApplyAcknowledgements(uint32_t ack_sequence, uint32_t ack_bits)
+void UdpOrderedChannel::ApplyAcknowledgements(uint32_t ack_sequence, uint32_t ack_bits, nanotime now)
 {
+    optional<timespan> round_trip {};
+
     for (auto it {_pendingPackets.begin()}; it != _pendingPackets.end();) {
         if (IsPacketAcknowledged(it->Sequence, ack_sequence, ack_bits)) {
             FO_VERIFY_AND_THROW(_pendingBytes >= it->Payload.size(), "UDP ordered channel pending byte counter is smaller than an acknowledged packet payload", _pendingBytes, it->Payload.size(), it->Sequence, ack_sequence, ack_bits);
+
+            // An acknowledged resent packet cannot tell which copy arrived (Karn's rule).
+            // The newest packet sent once waited least for this cumulative acknowledgement
+            if (it->SendCount == 1) {
+                round_trip = now - it->LastSend;
+            }
+
             _pendingBytes -= it->Payload.size();
             it = _pendingPackets.erase(it);
         }
@@ -219,6 +238,32 @@ void UdpOrderedChannel::ApplyAcknowledgements(uint32_t ack_sequence, uint32_t ac
             ++it;
         }
     }
+
+    if (round_trip) {
+        SampleRoundTrip(*round_trip);
+    }
+}
+
+void UdpOrderedChannel::SampleRoundTrip(timespan round_trip) noexcept
+{
+    // A stall beyond the cap tells nothing finer about the link and must not overflow the smoothing
+    int64_t sample {std::clamp(round_trip, timespan::zero, _options.MaxResendTimeout).nanoseconds()};
+
+    // RFC 6298 smoothing with gains 1/8 for the round trip and 1/4 for its variation
+    if (!_hasRoundTripSample) {
+        _smoothedRoundTrip = timespan {sample};
+        _roundTripVariation = timespan {sample / 2};
+        _hasRoundTripSample = true;
+    }
+    else {
+        int64_t deviation {std::abs(_smoothedRoundTrip.nanoseconds() - sample)};
+        _roundTripVariation = timespan {(_roundTripVariation.nanoseconds() * 3 + deviation) / 4};
+        _smoothedRoundTrip = timespan {(_smoothedRoundTrip.nanoseconds() * 7 + sample) / 8};
+    }
+
+    // The margin floor keeps a steady queue, whose variation decays, from timing out its own packets
+    timespan margin {std::max(timespan {_roundTripVariation.nanoseconds() * 4}, _options.ResendMargin)};
+    _resendTimeout = std::min(_smoothedRoundTrip + margin, _options.MaxResendTimeout);
 }
 
 void UdpOrderedChannel::EmitPendingPacket(const PendingPacket& packet, vector<vector<uint8_t>>& packets) const
@@ -276,9 +321,37 @@ auto UdpOrderedChannel::IsPacketAcknowledged(uint32_t sequence, uint32_t ack_seq
     return diff < 32U && (ack_bits & (1U << diff)) != 0;
 }
 
+auto UdpOrderedChannel::IsPacketResendDue(const PendingPacket& packet, nanotime now) const noexcept -> bool
+{
+    if (packet.SendCount == 0) {
+        return true;
+    }
+
+    timespan timeout {_resendTimeout};
+
+    // Every resend of the same packet doubles its wait, so a stalled link is not flooded with its copies
+    for (uint32_t resends {1}; resends < packet.SendCount && timeout < _options.MaxResendTimeout; resends++) {
+        timeout = timeout + timeout;
+    }
+
+    return now - packet.LastSend >= std::min(timeout, _options.MaxResendTimeout);
+}
+
+auto UdpOrderedChannel::GetInitialResendTimeout() const noexcept -> timespan
+{
+    return std::clamp(UDP_INITIAL_RESEND_TIMEOUT, _options.ResendMargin, _options.MaxResendTimeout);
+}
+
 auto UdpOrderedChannel::MakePacket(UdpPacketType type, uint32_t sequence, const_span<uint8_t> payload, uint32_t value) const -> vector<uint8_t>
 {
     return MakeRawPacket(type, _sessionId, sequence, _nextIncomingSequence != 0 ? _nextIncomingSequence - 1 : 0U, _ackBits, value, payload);
+}
+
+void ValidateUdpTransportOptions(const UdpTransportOptions& options)
+{
+    if (options.ResendMargin <= timespan::zero || options.MaxResendTimeout < options.ResendMargin) {
+        throw NetworkUdpException("UDP resend margin must be positive and not exceed the maximum resend timeout", options.ResendMargin, options.MaxResendTimeout);
+    }
 }
 
 auto MakeUdpConnectPacket(uint32_t client_salt, const_span<uint8_t> cookie) -> vector<uint8_t>

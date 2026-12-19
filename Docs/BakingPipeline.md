@@ -98,6 +98,10 @@ Continue with the [canonical English explanation](en/explanation/content-pipelin
 
 Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#image-conversion-failures).
 
+### Sprite geometry index
+
+Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#sprite-geometry-index).
+
 ### Shared animation metadata
 
 Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#shared-animation-metadata).

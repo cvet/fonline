@@ -9,8 +9,8 @@ using FOnline;
 ///@ Property Item Server ident DeviceOwnerId Mutable Persistent
 ///@ Property Item Common int32 DeviceActivations Mutable Persistent PublicSync
 
-///@ RemoteCall Server ActivateDevice(ident deviceId) MaxBytes 8
-///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted) MaxBytes 9
+///@ RemoteCall Server ActivateDevice(ident deviceId)
+///@ RemoteCall Client DeviceActivationResult(ident deviceId, bool accepted)
 
 public static class ValidatedAction
 {

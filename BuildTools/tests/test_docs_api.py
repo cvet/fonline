@@ -417,12 +417,12 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         self.assertEqual(model["summary"]["missing_description_count"], 0)
         critter_property = next(
-            symbol for symbol in model["symbols"] if symbol["id"] == "script.property.Critter.Condition"
+            symbol for symbol in model["symbols"] if symbol["id"] == "script.property.Critter.MapId"
         )
         critter_property_id = next(
             symbol
             for symbol in model["symbols"]
-            if symbol["id"] == "script.enum-value.CritterProperty.Condition"
+            if symbol["id"] == "script.enum-value.CritterProperty.MapId"
         )
         self.assertEqual(critter_property_id["description"], critter_property["description"])
         self.assertEqual(critter_property_id["source"], critter_property["source"])
@@ -433,12 +433,12 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 9)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2650)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 19)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2648)
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2649, "internal": 1},
+            {"experimental": 2647, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -471,11 +471,38 @@ class DocumentationApiModelTests(unittest.TestCase):
             "script.property.Map.ManualScroll",
             "script.property.Map.ManualScrollSpeed",
         }
+        item_anim_ids = {
+            "script.method.client.Item.SetAnimSpeed",
+            "script.method.client.Item.SetAnimWeight",
+        }
+        move_destination_ids = {
+            "script.method.server.Critter.ClearMoveDestinationReservation",
+            "script.method.server.Critter.ReserveMoveDestination",
+            "script.method.server.Map.IsMoveDestination",
+        }
+        departed_map_ids = {
+            "script.method.client.Critter.IsOnDepartedMap",
+            "script.method.client.Game.DepartedMap",
+            "script.method.client.Game.HasDepartedMap",
+            "script.method.client.Game.ReleaseDepartedMap",
+            "script.method.client.Map.IsDeparted",
+        }
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
-                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | {persistence_id, attachment_id, mouse_grab_id}))
+                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
+                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id}))
+        self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
+                            for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
+        self.assertEqual(
+            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.215-dev"},
+            move_destination_ids,
+        )
+        self.assertEqual(
+            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.220-dev"},
+            departed_map_ids,
+        )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
-                            for symbol in experimental_symbols if symbol["id"] in view_refresh_ids))
+                            for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids))
         attachment_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == attachment_id)
         self.assertEqual(attachment_symbol["since"], "2026.1.120-dev")
         self.assertEqual(attachment_symbol["signature"], "ident[] Critter.GetAttachedCritterIds()")
@@ -501,7 +528,8 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertIn("whole-process memory contract", allocator_symbol["contract"]["notes"])
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
-                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id}))
+                            if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
+                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

@@ -34,7 +34,8 @@ match decl(
         parmVarDecl(hasType(pointerType())).bind("rawPointerDecl"),
         functionDecl(returns(pointerType())).bind("rawPointerDecl")
     ),
-    unless(isExpansionInSystemHeader())
+    unless(isExpansionInSystemHeader()),
+    unless(isImplicit())
 )
 '''
 MESSAGE = 'New raw pointer declaration found by clang-query; use ptr/nptr/unique/refcount spelling or add a reviewed FO_RAW_POINTER_ALLOWLIST marker at an ABI boundary.'

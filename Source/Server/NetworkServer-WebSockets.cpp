@@ -408,7 +408,16 @@ auto NetworkServer_WebSockets<Secured>::OnValidate(const websocketpp::connection
         connection->set_max_message_size(numeric_cast<size_t>(_settings->ServerNetwork.MaxBufferedInputSize));
     }
 
-    connection->select_subprotocol("binary");
+    websocketpp::lib::error_code subprotocol_error {};
+    connection->select_subprotocol("binary", subprotocol_error);
+
+    if (subprotocol_error) {
+        // A client that did not request the subprotocol is rejected here: a throw would unwind the whole io loop
+        auto remote_endpoint {connection->get_remote_endpoint()};
+        logging::write(logging::type::warning, "WebSocket handshake rejected from {}: {}", string_view(remote_endpoint), GetAsioErrorText(subprotocol_error));
+        return false;
+    }
+
     return true;
 }
 

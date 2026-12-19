@@ -115,9 +115,13 @@ The shared native script methods validate important integer arithmetic before us
 
 AngelScript is therefore used in two modes: compile-time tooling mode and runtime mode. The same metadata and type registration code must remain compatible with both.
 
-Runtime overrun diagnostics use `Script.OverrunReportTime` as an independent threshold for two measurements. `Script execution overrun` reports wall time after subtracting the server synchronization context's accumulated entity-lock wait, while `Script lock wait overrun` reports the contention component itself. Both messages include execution, lock-wait, and total wall durations, so a compute-heavy function and a wait-heavy function stay separately searchable without losing the full latency picture. Non-server engines return zero lock wait. A value of zero still disables both diagnostics, and an attached debugger still suppresses them.
+Runtime overrun diagnostics use `AngelScript.OverrunReportTime` as an independent threshold for two measurements. `Script execution overrun` reports wall time after subtracting the server synchronization context's accumulated entity-lock wait, while `Script lock wait overrun` reports the contention component itself. Both messages include execution, lock-wait, and total wall durations, so a compute-heavy function and a wait-heavy function stay separately searchable without losing the full latency picture. Non-server engines return zero lock wait. A value of zero still disables both diagnostics, and an attached debugger still suppresses them.
 
 Managed entries use the matching `ManagedScript.OverrunReportTime` threshold and the same two message shapes. Both backends suppress these diagnostics while `BaseEngine::IsStartingUp()` is true. Every Engine starts in that state and calls `FinishStartingUp()` exactly once when it begins serving: the server at the end of `InitDoneJob`, the client at the end of `ClientEngine` construction, and Mapper at the end of `MapperEngine` construction because it continues initialization after the shared client constructor. There is no setter or transition back to start-up; a second finish is a duplicated start path and throws. One-time shader, font, GUI, model, or similar loading during construction is therefore not reported as a responsiveness failure before anything can be waiting on a frame.
+
+The first overrun of an entry is logged at once. Its repeats are counted and logged as one `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)` line when their window closes; a window starts at one minute and doubles after each summary of an entry that keeps overrunning, up to fifteen minutes, and a window without repeats returns the entry to immediate reporting. A summary carries the maxima of the repeats it counts, so the lines around an entry that overruns every frame stay readable.
+
+The log tracks up to 256 distinct entries per Engine. Each minute it releases entries with no pending repeats. Additional entries are logged individually while the table is full. On normal shutdown the Engine writes pending summaries once, including elapsed whole seconds in each unfinished window. These log windows are independent of the client event buffer.
 
 Profiling builds also expose Managed C# method and JIT zones through Mono. See [Managed C# diagnostics](../../how-to/scripting/managed-csharp.md#diagnostics-and-debugging) for the instrumentation contract and [Profiling](../../how-to/quality/profiling.md#managed-script-zones) for capture interpretation.
 
@@ -162,7 +166,7 @@ The sole opt-out is `///@ ExportMethod ... AllowDestroyedEntityArgs`, emitted as
 
 - nullable `T?` suffix stripping and propagation into metadata;
 - `///@ Event` declarations and matching `[[Event]]` handlers;
-- `///@ RemoteCall` declarations, optional structural `MaxBytes N` / `MaxCollectionSize N` limits, and matching `[[ServerRemoteCall]]` or `[[ClientRemoteCall]]` implementations;
+- `///@ RemoteCall` declarations, per-argument limits such as `[MaxCount N, Item.MaxBytes N]` whose values may name an integer setting, and matching `[[ServerRemoteCall]]` or `[[ClientRemoteCall]]` implementations;
 - the separate `[[AdminRemoteCall]]` command entry point;
 - module/init-function priorities;
 - callback attribute validation rules;
@@ -193,7 +197,7 @@ Use [Entity Model](../entity-and-property-model/) for entity/property/prototype 
 - client-side runtime receives server-originated remote calls and dispatches client script handlers;
 - admin remote calls use the `CallAdminFunc()` path and require the `AdminRemoteCall` attribute.
 
-For an untrusted client-to-server call, author `MaxBytes` as the largest legitimate serialized payload and `MaxCollectionSize` as the largest legitimate declared collection. The server resolves the descriptor before body allocation, and native validation plus AngelScript decoding enforce the collection limit before reserve or construction, including nested dictionary arrays. The server-wide `ServerNetwork.MaxRemoteCallPayloadSize` remains a separate hostile-input ceiling. See [Remote Calls](../../reference/scripting/remote-calls.md) for the declaration, baked-metadata, and compatibility contract.
+For an untrusted client-to-server call, author `MaxCount` as the largest legitimate count of each collection and `MaxBytes` as the largest legitimate serialized size of each string or ref-type value, prefixed with `Key.`, `Value.`, `Item.` or `Value.Item.` when it bounds each key, value or item. The server resolves the descriptor before body allocation, and native validation plus AngelScript decoding enforce each count before reserve or construction, including nested dictionary arrays. The server-wide `ServerNetwork.MaxRemoteCallPayloadSize` remains a separate hostile-input ceiling. See [Remote Calls](../../reference/scripting/remote-calls.md) for the declaration, baked-metadata, and compatibility contract.
 
 Events and remote calls are intentionally separate concepts. Events describe engine/runtime lifecycle and gameplay notifications; remote calls describe network-addressable script entry points. Both rely on metadata signatures, nullability contracts, and generated descriptors.
 

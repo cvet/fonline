@@ -112,7 +112,7 @@ namespace AngelScriptDocumentMigrations
                     continue;
                 }
 
-                auto function {FindMigrator(module.as_ptr(), prop->GetMigratorName(), "PropertyMigrator", MakeScriptPropertyName(prop))};
+                auto function {FindMigrator(module, prop->GetMigratorName(), "PropertyMigrator", MakeScriptPropertyName(prop))};
 
                 prop->SetMigrator([backend, engine, as_engine, registrar, prop, function](const AnyData::Value& value, const AnyData::Document& document) mutable -> optional<AnyData::Value> FO_DEFERRED {
                     PropertyRawData raw {};
@@ -141,7 +141,7 @@ namespace AngelScriptDocumentMigrations
             FO_VERIFY_AND_THROW(registrar, "Prototype migrator owner does not exist", owner);
 
             for (const auto& [source, migrator] : functions) {
-                auto function {FindMigrator(module.as_ptr(), migrator.Name, "ProtoMigrator", "hstring")};
+                auto function {FindMigrator(module, migrator.Name, "ProtoMigrator", "hstring")};
 
                 engine->BindProtoMigrator(owner, source, [backend, as_engine, registrar = registrar.as_ptr(), function](hstring value, const AnyData::Document& document) -> optional<hstring> FO_DEFERRED {
                     ScriptDatabaseDocument context {as_engine, registrar, document};
@@ -180,7 +180,7 @@ namespace AngelScriptDocumentMigrations
 
         auto prop {_registrar->FindProperty(key)};
         FO_VERIFY_AND_THROW(prop, "Database document property does not exist", _registrar->GetTypeName(), key);
-        string expected_type {MakeScriptPropertyName(prop.as_ptr())};
+        string expected_type {MakeScriptPropertyName(prop)};
         FO_VERIFY_AND_THROW(output_type_id == _asEngine->GetTypeIdByDecl(expected_type.c_str()), "Database document output type does not match property", key, output_type);
 
         nptr<const AnyData::Value> selected {};
@@ -203,7 +203,7 @@ namespace AngelScriptDocumentMigrations
         PropertyRawData raw {};
 
         if (selected) {
-            PropertiesSerializer::LoadPropertyFromValue(prop.as_ptr(), *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, engine->Hashes, *engine);
+            PropertiesSerializer::LoadPropertyFromValue(prop, *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, engine->Hashes, *engine);
         }
         else if (_document->Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
             const auto& proto_value {(*_document)[PropertiesSerializer::PROTO_DOCUMENT_KEY]};
@@ -215,16 +215,16 @@ namespace AngelScriptDocumentMigrations
                 return false;
             }
 
-            raw.Pass(proto->GetProperties()->GetRawData(prop.as_ptr()));
+            raw.Pass(proto->GetProperties()->GetRawData(prop));
         }
         else {
             return false;
         }
 
         PropertyRawData storage {};
-        auto address {storage.Alloc(CalcConstructAddrSpace(prop.as_ptr()))};
-        ConvertPropsToScriptObject(prop.as_ptr(), raw, address, _asEngine);
-        auto free_value {scope_exit([prop, address]() noexcept { safe_call([&] { FreeConstructAddrSpace(prop.as_ptr(), address); }); })};
+        auto address {storage.Alloc(CalcConstructAddrSpace(prop))};
+        ConvertPropsToScriptObject(prop, raw, address, _asEngine);
+        auto free_value {scope_exit([prop, address]() noexcept { safe_call([&] { FreeConstructAddrSpace(prop, address); }); })};
 
         if ((output_type_id & AngelScript::asTYPEID_OBJHANDLE) != 0) {
             auto type_info {_asEngine->GetTypeInfoById(output_type_id)};
@@ -247,7 +247,7 @@ namespace AngelScriptDocumentMigrations
             FO_AS_VERIFY(as_engine->AssignScriptObject(output.get(), source.get(), type_info));
         }
         else {
-            memory::copy(output, address, CalcConstructAddrSpace(prop.as_ptr()));
+            memory::copy(output, address, CalcConstructAddrSpace(prop));
         }
 
         return true;
@@ -290,8 +290,8 @@ namespace AngelScriptDocumentMigrations
         }
 
         FO_VERIFY_AND_THROW(selected, "Document migrator function does not exist", name);
-        FO_VERIFY_AND_THROW(selected->GetObjectType() == nullptr && selected->GetFuncType() == AngelScript::asFUNC_SCRIPT && HasFunctionAttribute(selected.as_ptr(), attribute), "Document migrator must be an attributed global script function", name, attribute);
-        FO_VERIFY_AND_THROW(!HasFunctionAttribute(selected.as_ptr(), "Async"), "Document migrator must be synchronous", name);
+        FO_VERIFY_AND_THROW(selected->GetObjectType() == nullptr && selected->GetFuncType() == AngelScript::asFUNC_SCRIPT && HasFunctionAttribute(selected, attribute), "Document migrator must be an attributed global script function", name, attribute);
+        FO_VERIFY_AND_THROW(!HasFunctionAttribute(selected, "Async"), "Document migrator must be synchronous", name);
         FO_VERIFY_AND_THROW(selected->GetParamCount() == 2 && selected->GetReturnTypeId() == AngelScript::asTYPEID_BOOL, "Document migrator must return bool and take two arguments", name);
 
         int32_t type_id {0};
@@ -307,7 +307,7 @@ namespace AngelScriptDocumentMigrations
         auto document_type {module->GetEngine()->GetTypeInfoByDecl("DatabaseDocument")};
         FO_VERIFY_AND_THROW(context_type && context_type == document_type && flags == (AngelScript::asTM_INOUTREF | AngelScript::asTM_CONST), "Document migrator requires const DatabaseDocument&inout", name);
 
-        return selected.as_ptr();
+        return selected;
     }
 
     static auto RunMigrator(ptr<AngelScriptBackend> backend, ptr<AngelScript::asIScriptFunction> function, ptr<void> value, ScriptDatabaseDocument& document) -> bool

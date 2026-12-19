@@ -115,6 +115,123 @@ TEST_CASE("ScriptOverrunsAreBoundedAndEngineLocal")
     CHECK(records[0].Count == 1);
 }
 
+TEST_CASE("ScriptOverrunLogReportsFirstAndSummarisesRepeats")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FramePumpTestEngine engine {&settings, EngineSideKind::ClientSide};
+
+    // A callback receives what every thread logs, with the time stamp of the file line, so the test keeps the
+    // overrun reports of its own entry
+    vector<string> lines {};
+    string_view callback_key {"script-overrun-log-test"};
+    logging::set_callback(callback_key, [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("Entry (") != string_view::npos) {
+            lines.emplace_back(message);
+        }
+    });
+    auto restore_logger {scope_exit([callback_key]() noexcept { logging::set_callback(callback_key, {}); })};
+    auto is_line = [&lines](size_t index, string_view expected) {
+        string_view text {lines[index]};
+
+        return text.length() > expected.length() && text.back() == '\n' && text.substr(text.length() - expected.length() - 1, expected.length()) == expected;
+    };
+
+    timespan report_time {std::chrono::milliseconds {50}};
+    timespan first_execution {std::chrono::milliseconds {120}};
+    timespan first_lock_wait {std::chrono::milliseconds {5}};
+    timespan worst_execution {std::chrono::milliseconds {200}};
+    timespan worst_lock_wait {std::chrono::milliseconds {90}};
+    timespan worst_total {std::chrono::milliseconds {280}};
+
+    // Wall time alone must not trigger either threshold
+    timespan below {std::chrono::milliseconds {40}};
+    engine.ReportScriptOverrun("Entry", below, below, below + below, report_time);
+    CHECK(engine.TakeScriptOverruns().empty());
+    CHECK(lines.empty());
+
+    // Only the first overrun of an entry is a line of its own, one per kind
+    engine.ReportScriptOverrun("Entry", first_execution, first_lock_wait, first_execution + first_lock_wait, report_time);
+    engine.ReportScriptOverrun("Entry", worst_execution, timespan {std::chrono::milliseconds {80}}, worst_total, report_time);
+    engine.ReportScriptOverrun("Entry", timespan {std::chrono::milliseconds {10}}, worst_lock_wait, timespan {std::chrono::milliseconds {100}}, report_time);
+
+    REQUIRE(lines.size() == 1);
+    CHECK(is_line(0, strex(strex::safe_format, "Script execution overrun: Entry (execution: {}, lock wait: {}, total: {})", first_execution, first_lock_wait, first_execution + first_lock_wait).str()));
+
+    // The buffer reported onwards still counts every overrun
+    auto records {engine.TakeScriptOverruns()};
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].Count == 3);
+
+    engine.FlushScriptOverrunLog();
+
+    REQUIRE(lines.size() == 2);
+    CHECK(is_line(1, strex(strex::safe_format, "Script overrun repeats: Entry (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", 2, 60, 1, 2, worst_execution, worst_lock_wait, worst_total).str()));
+
+    // The window of an entry that keeps overrunning doubles, so its next summary waits two ticks
+    timespan later_execution {std::chrono::milliseconds {60}};
+
+    engine.ReportScriptOverrun("Entry", later_execution, {}, later_execution, report_time);
+    engine.FlushScriptOverrunLog();
+    CHECK(lines.size() == 2);
+
+    engine.FlushScriptOverrunLog();
+    REQUIRE(lines.size() == 3);
+    CHECK(is_line(2, strex(strex::safe_format, "Script overrun repeats: Entry (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", 1, 120, 1, 0, later_execution, timespan {}, later_execution).str()));
+
+    // A window without repeats makes the next overrun of the entry a line of its own again
+    engine.FlushScriptOverrunLog();
+    CHECK(lines.size() == 3);
+
+    engine.ReportScriptOverrun("Entry", later_execution, {}, later_execution, report_time);
+    REQUIRE(lines.size() == 4);
+    CHECK(is_line(3, strex(strex::safe_format, "Script execution overrun: Entry (execution: {}, lock wait: {}, total: {})", later_execution, timespan {}, later_execution).str()));
+}
+
+TEST_CASE("ScriptOverrunLogReusesQuietSlotsAndDrainsAtShutdown")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+
+    vector<string> lines {};
+    string_view callback_key {"script-overrun-drain-test"};
+    logging::set_callback(callback_key, [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("DrainProbe (") != string_view::npos) {
+            lines.emplace_back(message);
+        }
+    });
+    auto restore_logger {scope_exit([callback_key]() noexcept { logging::set_callback(callback_key, {}); })};
+
+    {
+        FramePumpTestEngine engine {&settings, EngineSideKind::ServerSide};
+        timespan threshold {std::chrono::milliseconds {50}};
+
+        // Fill every slot with a one-off entry. A new entry must be compacted after the quiet tick
+        for (int32_t i {0}; i < 256; i++) {
+            engine.ReportScriptOverrun(strex("Quiet{}", i), threshold, {}, threshold, threshold);
+        }
+
+        engine.FlushScriptOverrunLog();
+        engine.ReportScriptOverrun("DrainProbe", threshold, {}, threshold, threshold);
+        engine.ReportScriptOverrun("DrainProbe", {}, threshold, threshold, threshold);
+        REQUIRE(lines.size() == 1);
+        CHECK(lines[0].find("Script execution overrun: DrainProbe") != string::npos);
+
+        engine.FlushScriptOverrunLog();
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[1].find("repeats: 1 in 60 sec, execution overruns: 0, lock wait overruns: 1") != string::npos);
+
+        // A two-tick window is still pending when the engine stops
+        engine.ReportScriptOverrun("DrainProbe", threshold, threshold, threshold + threshold, threshold);
+        engine.FlushScriptOverrunLog();
+        CHECK(lines.size() == 2);
+    }
+
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[2].find("Script overrun repeats: DrainProbe (repeats: 1 in ") != string::npos);
+    CHECK(lines[2].find("sec, execution overruns: 1, lock wait overruns: 1") != string::npos);
+}
+
 TEST_CASE("CommonEvents")
 {
     SECTION("DispatchAndManualUnsubscribe")
@@ -325,73 +442,6 @@ TEST_CASE("CommonFrameBalancer")
         FrameBalancer balancer {true, 200, 1000};
 
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {100}});
-    }
-}
-
-TEST_CASE("CommonRemoteCallWireSizes")
-{
-    auto make_primitive {[](string_view name, size_t size) {
-        BaseTypeDesc type {};
-        type.Name = string {name};
-        type.Size = size;
-        type.IsPrimitive = true;
-        return type;
-    }};
-
-    SECTION("PlainAndReferenceTypesReportTheirMinimumSize")
-    {
-        CHECK(GetRemoteCallSimpleValueMinWireSize(make_primitive("int32", sizeof(int32_t))) == sizeof(int32_t));
-        CHECK(GetRemoteCallSimpleValueMinWireSize(make_primitive("int64", sizeof(int64_t))) == sizeof(int64_t));
-
-        BaseTypeDesc enum_type {};
-        enum_type.Name = "TestEnum";
-        enum_type.Size = sizeof(uint16_t);
-        enum_type.IsEnum = true;
-        CHECK(GetRemoteCallSimpleValueMinWireSize(enum_type) == sizeof(uint16_t));
-
-        // A string only has to carry its length prefix to be well formed
-        BaseTypeDesc string_type {};
-        string_type.Name = "string";
-        string_type.IsString = true;
-        CHECK(GetRemoteCallSimpleValueMinWireSize(string_type) == sizeof(uint32_t));
-
-        BaseTypeDesc hash_type {};
-        hash_type.Name = "hstring";
-        hash_type.IsHashedString = true;
-        CHECK(GetRemoteCallSimpleValueMinWireSize(hash_type) == sizeof(hstring::hash_t));
-    }
-
-    SECTION("StructSizesAreTheSumOfTheirFields")
-    {
-        auto layout {safe_alloc::make_shared<StructLayoutDesc>()};
-        layout->Fields.emplace_back();
-        layout->Fields.back().Type = make_primitive("int32", sizeof(int32_t));
-        layout->Fields.emplace_back();
-        layout->Fields.back().Type = make_primitive("int16", sizeof(int16_t));
-
-        BaseTypeDesc struct_type {};
-        struct_type.Name = "TestStruct";
-        struct_type.IsStruct = true;
-        struct_type.StructLayout = layout;
-
-        CHECK(GetRemoteCallSimpleValueMinWireSize(struct_type) == sizeof(int32_t) + sizeof(int16_t));
-    }
-
-    SECTION("UnsupportedAndMalformedTypesAreRejected")
-    {
-        BaseTypeDesc zero_sized {};
-        zero_sized.Name = "BadPrimitive";
-        zero_sized.IsPrimitive = true;
-        CHECK_THROWS_AS(GetRemoteCallSimpleValueMinWireSize(zero_sized), VerificationException);
-
-        BaseTypeDesc no_layout {};
-        no_layout.Name = "BadStruct";
-        no_layout.IsStruct = true;
-        CHECK_THROWS_AS(GetRemoteCallSimpleValueMinWireSize(no_layout), VerificationException);
-
-        BaseTypeDesc unsupported {};
-        unsupported.Name = "Unsupported";
-        CHECK_THROWS_AS(GetRemoteCallSimpleValueMinWireSize(unsupported), NotSupportedException);
     }
 }
 

@@ -342,23 +342,23 @@ public static class ManagedRuntimeProbe
     }
 
     [CallableFromNative]
-    internal static int RegistryAnyUncovered(long playerId, long npcId, long deadNpcId)
+    internal static int RegistryAnyUncovered(long playerId, long npcId, long otherNpcId)
     {
         Critter? player = Game.GetCritter(new ident(playerId));
         Critter? npc = Game.GetCritter(new ident(npcId));
-        Critter? deadNpc = Game.GetCritter(new ident(deadNpcId));
-        if (player == null || npc == null || deadNpc == null) {
+        Critter? otherNpc = Game.GetCritter(new ident(otherNpcId));
+        if (player == null || npc == null || otherNpc == null) {
             return -1;
         }
-        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(deadNpc)) {
+        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(otherNpc)) {
             return -2;
         }
 
         List<Critter> values = Game.GetCritters(CritterFindType.Any);
-        if (values.Count != 3 || !values.Contains(player) || !values.Contains(npc) || !values.Contains(deadNpc)) {
+        if (values.Count != 3 || !values.Contains(player) || !values.Contains(npc) || !values.Contains(otherNpc)) {
             return -3;
         }
-        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(deadNpc)) {
+        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(otherNpc)) {
             return -4;
         }
         return 0;
@@ -395,14 +395,10 @@ public static class ManagedRuntimeProbe
     private static List<Critter> RegistrySelectedCritters(int query) => query switch {
         0 => Game.GetCritters(CritterFindType.Any),
         1 => Game.GetCritters(CritterFindType.Players),
-        2 => Game.GetCritters(CritterFindType.Npc),
-        3 => Game.GetCritters(CritterFindType.Dead),
-        4 => Game.GetCritters(CritterFindType.NonDeadNpc),
-        5 => Game.GetCritters(CritterFindType.DeadPlayers),
-        6 => Game.GetCritters(CritterFindType.NonDeadPlayers),
-        7 => Game.GetAllNpc(),
-        8 => Game.GetAllNpc("UnitTestRat".hstr()),
-        9 => Game.GetAllNpc(Game.GetProtoCritter("UnitTestRat".hstr())),
+        2 => Game.GetCritters(CritterFindType.NonPlayers),
+        3 => Game.GetAllNpc(),
+        4 => Game.GetAllNpc("UnitTestRat".hstr()),
+        5 => Game.GetAllNpc(Game.GetProtoCritter("UnitTestRat".hstr())),
         _ => throw new InvalidOperationException("Unknown registry fixture query"),
     };
 

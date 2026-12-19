@@ -179,7 +179,7 @@ Use [Nullability](../../../Nullability.md) when changing nullable script/native 
 
 Developer and build-time tools. Current tool files include baker classes,
 config/effect/image/map/model/proto/text bakers, Mapper, AnimationViewer,
-ParticleViewer, and the Mapper-hosted SPARK particle editor. The current tree
+ParticleViewer, GeometryViewer, and the Mapper-hosted SPARK particle editor. The current tree
 has no generic Editor or AssetExplorer implementation.
 
 Cross-baker reporting is owned by `BakingReport.*`. Polygonal 2D geometry is

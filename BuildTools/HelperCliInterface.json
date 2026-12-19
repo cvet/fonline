@@ -66,15 +66,15 @@
       "description": "Run ordered multi-process gameplay smoke scenarios with readiness, marker, deadline, cleanup, and JSON-report contracts."
     },
     {
-      "id": "helper-cli.ai-control-client",
-      "name": "AiControl protocol client",
-      "source": "BuildTools/ai_control_client.py",
+      "id": "helper-cli.agent-client",
+      "name": "Agent protocol client",
+      "source": "BuildTools/agent_client.py",
       "factory": "create_parser",
-      "program": "ai_control_client.py",
+      "program": "agent_client.py",
       "owner": "tooling",
       "audiences": ["game-developer", "engine-contributor", "tool-developer", "ci-maintainer"],
-      "invocation_owner": "embedding-project AI adapters, protocol smoke tests, and direct developer diagnostics",
-      "description": "Call an Engine-compatible project AiControl bridge through the versioned NDJSON/TCP envelope without exposing shared tokens on the command line."
+      "invocation_owner": "embedding-project automation, the agent MCP gateway, protocol smoke tests, and direct developer diagnostics",
+      "description": "Discover agent hosts and call their tools, operations, resources, and events through the versioned NDJSON JSON-RPC protocol without exposing tokens on the command line."
     },
     {
       "id": "helper-cli.format-content",
@@ -110,15 +110,26 @@
       "description": "Require a MigrationRule for every removed or renamed prototype, property and enum value and refuse reuse of retired identifiers against a committed manifest."
     },
     {
-      "id": "helper-cli.ai-control-mcp",
-      "name": "AiControl MCP adapter",
-      "source": "BuildTools/ai_control_mcp/cli.py",
+      "id": "helper-cli.agent-mcp",
+      "name": "Agent MCP gateway",
+      "source": "BuildTools/agent_mcp/cli.py",
       "factory": "create_parser",
-      "program": "ai_control_mcp",
+      "program": "agent_mcp",
       "owner": "tooling",
       "audiences": ["game-developer", "tool-developer", "ci-maintainer"],
-      "invocation_owner": "embedding-project MCP client configurations, project tool modules, and AI playtest runners",
-      "description": "Serve an AiControl bridge to an MCP client over stdio with generic protocol, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped."
+      "invocation_owner": "embedding-project MCP client configurations, project tool modules, operations sessions, and AI playtest runners",
+      "description": "Serve agent hosts to an MCP client over stdio with one generated tool per application tool, operation, event, resource, endpoint, readiness, and owned-process tools plus project-registered tools; a development tool, never shipped."
+    },
+    {
+      "id": "helper-cli.agent-release-guard",
+      "name": "Agent interface release guard",
+      "source": "BuildTools/agent_release_guard.py",
+      "factory": "create_parser",
+      "program": "agent_release_guard.py",
+      "owner": "build-release",
+      "audiences": ["release-operator", "ci-maintainer"],
+      "invocation_owner": "embedding-project release and package jobs before the build and after packaging",
+      "description": "Refuse a configuration whose FO_AGENT_INTERFACE_ROLES exceeds the allowed roles and packaged binaries whose agent build marker differs from the expected roles, including any agent host in a shipping client."
     },
     {
       "id": "helper-cli.windows7-import-check",
@@ -295,6 +306,17 @@
       "audiences": ["game-developer", "embedding-project-build-system", "ci-maintainer"],
       "invocation_owner": "embedding-project localization tasks and CI content gates",
       "description": "Check raw .fotxt packs for parse errors, duplicate variants, wrong-script text and language key parity before baking."
+    },
+    {
+      "id": "helper-cli.convert-fotxt-syntax",
+      "name": "Text pack syntax converter",
+      "source": "BuildTools/convert_fotxt_syntax.py",
+      "factory": "create_parser",
+      "program": "convert_fotxt_syntax.py",
+      "owner": "localization",
+      "audiences": ["game-developer", "embedding-project-build-system", "ci-maintainer"],
+      "invocation_owner": "embedding-project text migrations and CI checks for the removed brace syntax",
+      "description": "Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = \"Text\" entries with \\n line breaks, or report unconverted files with --check."
     },
     {
       "id": "helper-cli.mechanics-recipes",

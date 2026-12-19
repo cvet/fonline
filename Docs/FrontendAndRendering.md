@@ -177,3 +177,15 @@ Continue with the [canonical English reference](en/explanation/rendering/#bounde
 ## Resource ownership
 
 Continue with the [canonical English explanation](en/explanation/rendering/#resource-ownership).
+
+### Single-angle sprite loading
+
+Continue with the [canonical English explanation](en/explanation/rendering/#single-angle-sprite-loading).
+
+### Strips of items with sprite geometry
+
+Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-items-with-sprite-geometry).
+
+### Ground bands of flattened sprites
+
+Continue with the [canonical English explanation](en/explanation/rendering/#ground-bands-of-flattened-sprites).

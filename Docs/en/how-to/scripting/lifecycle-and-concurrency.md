@@ -225,7 +225,7 @@ retrying; a retained handle is not proof that the original entity graph survived
 
 ### Persistence preload boundary
 
-`Game.OnCritterPreLoad` is the server-side migration hook for an existing persisted critter. It fires once after the critter properties, inventory, and inner entities have been restored and the critter has been registered, but before map or global-map entry, visibility processing, `OnCritterInit(critter, false)`, and `OnCritterLoad`. Newly created critters do not receive this event.
+`Game.OnCritterPreLoad` is the server-side migration hook for an existing persisted critter. It fires once after the critter properties, inventory, and inner entities have been restored and the critter has been registered, but before map or off-map group entry, visibility processing, `OnCritterInit(critter, false)`, and `OnCritterLoad`. Newly created critters do not receive this event.
 
 The callback runs with map transfers locked. Limit it to normalizing the critter's own persisted properties and inventory: the rest of the world may still be only partially restored, and resolving, loading, or relocating other persisted entities is not supported at this phase. A handler may explicitly destroy the critter to drop a stale persisted graph. Throwing or stopping the event chain instead marks the load as failed and leaves the persisted record available for diagnosis. See [Server Runtime](../../explanation/runtime/server.md) for the full load order and player-bound behavior.
 
@@ -368,7 +368,7 @@ or change the existing access requirements of their filters.
 
 Other `Game.GetCritters` filters and all `Game.GetAllNpc` overloads inspect mutable
 candidate state. The caller must already cover every critter in the registry
-snapshot, including candidates excluded by the role, condition or prototype
+snapshot, including candidates excluded by the player-ownership or prototype
 filter. Missing cover raises an ordinary script exception before a protected
 native property read; the scan never acquires a missing lock. For selective work,
 start with `Any`, acquire the intended entities explicitly, and filter only while
@@ -388,9 +388,9 @@ For an inbound server remote call, `Process_RemoteCall()` syncs its `Player` arg
 - the existing live `Player`;
 - its controlled `Critter`, when present;
 - the current `Map` and `Location` when the critter is mapped;
-- every current global-map group member when the critter is on the global map.
+- every current off-map group member when the critter is off the map.
 
-The Player/Critter auto-widen pair does not cover the critter's parent map or the map's parent location. Likewise, covering the group leader does not cover sibling global-map members. The complete graph is needed because reconnect dispatches `OnPlayerLogin` and sends critter initial information without narrowing the caller's cover; local-map initial info reads the map/location and global-map initial info serializes the group members.
+The Player/Critter auto-widen pair does not cover the critter's parent map or the map's parent location. Likewise, covering the group leader does not cover sibling off-map group members. The complete graph is needed because reconnect dispatches `OnPlayerLogin` and sends critter initial information without narrowing the caller's cover; local-map initial info reads the map/location and off-map initial info serializes the group members.
 
 A typical project flow first resolves the optional live player with `Game.GetPlayer(playerId)`, synchronizes the incoming and live players, discovers the covered controlled critter, then acquires and revalidates the relevant map/location or global-group graph. Because every later `Game.Sync(...)` replaces the previous set, all required entities must be present in the final request. The helper and every direct caller must carry `[[Async]]`.
 

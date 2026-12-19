@@ -5,7 +5,7 @@
 
 #include "Common.h"
 
-#include "AiControlListener.h"
+#include "AgentHost.h"
 #include "Application.h"
 #include "AudioManager.h"
 #include "CacheStorage.h"
@@ -58,13 +58,20 @@ public:
 auto GetClientResources(const ClientSettings& settings) -> FileSystem;
 auto GetClientResourceIndexPath(const ClientSettings& settings) -> string;
 
+// Application an engine reports to agents: the standalone viewers run on the client constructor for content services only
+enum class ClientAgentRole : uint8_t
+{
+    Client,
+    Viewer,
+};
+
 class ClientEngine : public BaseEngine, public AnimationResolver
 {
     friend class ClientScriptSystem;
     friend class ClientEntity;
 
 public:
-    explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window); // For client
+    explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, ClientAgentRole agent_role = ClientAgentRole::Client); // For client and viewers
     explicit ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources, ptr<IAppWindow> window, const MetadataRegistrar& mapper_registrar); // For mapper
     ClientEngine(const ClientEngine&) = delete;
     ClientEngine(ClientEngine&&) noexcept = delete;
@@ -78,9 +85,9 @@ public:
     [[nodiscard]] auto GetConnection() noexcept -> ptr<ClientConnection> { return &_conn; }
     [[nodiscard]] auto GetChosen() noexcept -> nptr<CritterView>;
     [[nodiscard]] auto GetMapChosen() noexcept -> nptr<CritterHexView>;
-    [[nodiscard]] auto GetGlobalMapCritter(ident_t cr_id) -> nptr<CritterView>;
-    [[nodiscard]] auto GetGlobalMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _globalMapCritters; }
-    [[nodiscard]] auto GetGlobalMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _globalMapCritters; }
+    [[nodiscard]] auto GetOffMapCritter(ident_t cr_id) -> nptr<CritterView>;
+    [[nodiscard]] auto GetOffMapCritters() const noexcept -> const_span<refcount_ptr<CritterView>> { return _offMapCritters; }
+    [[nodiscard]] auto GetOffMapCritters() noexcept -> span<refcount_ptr<CritterView>> { return _offMapCritters; }
     [[nodiscard]] auto GetCurLang() const noexcept -> const TextPack& { return _curLang; }
     [[nodiscard]] auto GetDeliveredTexts() const noexcept -> const TextPack& { return _deliveredTexts; }
     [[nodiscard]] auto GetCurLangPack(TextPackKey key) const -> const TextPack&;
@@ -90,8 +97,14 @@ public:
     [[nodiscard]] auto GetCurLocation() noexcept -> nptr<LocationView> { return _curLocation; }
     [[nodiscard]] auto GetCurMap() noexcept -> nptr<MapView> { return _curMap; }
     [[nodiscard]] auto GetCurMap() const noexcept -> nptr<const MapView> { return _curMap; }
-#if FO_HAVE_AI_CONTROL
-    [[nodiscard]] auto GetAiControl() noexcept -> nptr<AiControlListener> { return _aiControl; }
+    [[nodiscard]] auto GetDepartedMap() noexcept -> nptr<MapView> { return _departedMap; }
+#if FO_HAVE_AGENT_CLIENT
+    [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
+#endif
+#if FO_HAVE_AGENT_VIEWERS
+    // A viewer host appears after the engine scripts initialized, so it carries only engine and viewer tools;
+    // the viewer dispatches main-loop calls in its own frame, and frontend.capture reads its preview target
+    void StartViewerAgentHost(const function<void(AgentHost&)>& register_tools, function<nptr<const RenderTexture>()> capture_source);
 #endif
 
     auto ResolveCritterAnimationSprite(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim) -> shared_ptr<SpriteSheet> override;
@@ -106,6 +119,9 @@ public:
     void MainLoop();
     void ChangeLanguage(string_view lang_name);
     void ProcessInputEvent(const InputEvent& ev);
+    // Last complete frame of the main render target with rows top to bottom, averaged down to max_side when positive
+    auto CaptureScreen(int32_t max_side, isize32& size) -> vector<ucolor>;
+    auto CaptureTexture(ptr<const RenderTexture> texture, int32_t max_side, isize32& size) const -> vector<ucolor>;
     void SetEffect(EffectType effectType, int64_t effectSubtype, string_view effectPath);
     void SetEffectScriptValue(EffectType effectType, int64_t effectSubtype, int32_t valueIndex, float32_t value);
     void SetEffectScriptValues(EffectType effectType, int64_t effectSubtype, int32_t valueStartIndex, const_span<float32_t> values, int32_t valuesOffset = 0, int32_t valuesCount = -1);
@@ -113,13 +129,17 @@ public:
     auto GetOffscreenEffect(int32_t effectSubtype) -> ptr<RenderEffect>;
 
     auto AnimLoad(hstring name, AtlasType atlas_type) -> uint32_t;
+    auto AnimLoad(hstring name, AtlasType atlas_type, mdir dir) -> uint32_t;
     auto AnimAdd(shared_ptr<Sprite> sprite) -> uint32_t;
     void AnimFree(uint32_t anim_id);
     auto AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>;
+    auto AnimGetScreenShift(uint32_t anim_id) const -> ipos32;
 
     void Connect();
     void Disconnect();
     void RequestDisconnect();
+    // Ends the retention of the departed map; it is destroyed before its next processing
+    void ReleaseDepartedMap();
 
     // A direction is held until a stop or another order and is walked as short plans extended on the fly, not as a
     // path to a point far ahead; see ProcessDirectMove
@@ -134,8 +154,6 @@ public:
     auto GetEntity(ident_t id) -> refcount_nptr<ClientEntity>;
     void RegisterEntity(ptr<ClientEntity> entity);
     void UnregisterEntity(ptr<ClientEntity> entity);
-
-    void DrawMiniMap(int32_t zoom, int32_t x, int32_t y, int32_t w, int32_t h);
 
     void Shutdown() override;
 
@@ -290,7 +308,7 @@ public:
     // Runs before a local map view is created; handlers may replace `screenSize` for that map
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnPreLoadMap, hstring /*locPid*/, hstring /*mapPid*/, isize32& /*screenSize*/);
-    // Runs after a local or global map-load message has established the new client map context
+    // Runs after a map or off-map load message has established the new client map context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnMapLoad);
     // Runs when the server confirms map placement and the client marks the map fully loaded
@@ -302,9 +320,9 @@ public:
     // Runs for a server-delivered item batch reconstructed as detached client item views with project-defined context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnReceiveItems, vector<ptr<ItemView>> /*items*/, any_t /*contextParam*/);
-    // Runs before the client applies a critter action; `localCall` distinguishes local initiation from server delivery
+    // Runs after an item of a critter moves between slots, `Outside` meaning a local drop; the item is null where this client cannot see it, and `localCall` marks a local prediction
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterAction, bool /*localCall*/, ptr<CritterView> /*cr*/, CritterAction /*action*/, int32_t /*actionData*/, nptr<AbstractItem> /*contextItem*/);
+    FO_ENTITY_EVENT(OnCritterItemMoved, ptr<CritterView> /*cr*/, nptr<ItemView> /*item*/, CritterItemSlot /*fromSlot*/, CritterItemSlot /*toSlot*/, bool /*localCall*/);
     // Selects project animation identifiers and playback for a context and effective movement speed; normalizedPosition is a mode-dependent 2D frame position/phase or 3D clip start in [0,1], speed must be finite and positive
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationPlaybackInit, ptr<CritterView> /*cr*/, CritterStateAnim& /*stateAnim*/, CritterActionAnim& /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, CritterAnimationContext /*context*/, int32_t /*movingSpeed*/, CritterAnimationFlags& /*flags*/, float32_t& /*normalizedPosition*/, float32_t& /*speed*/);
@@ -356,10 +374,13 @@ public:
 #endif
 
 protected:
+    // Direction is the baked angle index of a directed geometry load, or -1 for every other load
     struct IfaceAnim
     {
         hstring Name {};
         AtlasType Atlas {};
+        int32_t Direction {-1};
+        ipos32 ScreenShift {};
         shared_ptr<Sprite> Anim {};
     };
 
@@ -388,7 +409,13 @@ protected:
     void ProcessDirectMove();
     void PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run);
     void TraceFrameHealth();
+#if FO_HAVE_AGENT_CLIENT
+    void CreateAgentHost(string_view app_role, AgentScope build_scope_cap);
+    void RegisterClientAgentTools(bool with_input);
+    void StartAgentHost();
+#endif
 
+    auto AnimLoadResolved(hstring name, AtlasType atlas_type, mdir dir, int32_t direction, ipos32 screen_shift) -> uint32_t;
     void CleanupSpriteCache();
     void DestroyInnerEntities();
 
@@ -396,12 +423,14 @@ protected:
     void ProcessVideo();
     void ReleaseAbandonedOffscreenSurfaces() noexcept;
 
-    void UnloadMap();
-    void LmapPrepareMap();
+    void UnloadMap(bool keep_departed);
+    void DepartMap(ptr<MapView> map);
+    void DestroyDepartedMap();
+    void ContinueMapArrival();
     auto ResolveEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> nptr<RenderEffect>;
     auto ResolveRequiredEffectScriptValueTarget(EffectType effectType, int64_t effectSubtype) -> ptr<RenderEffect>;
 
-    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) override;
+    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) override;
     void HandleUnresolvedHash(hstring::hash_t hash);
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
@@ -429,7 +458,6 @@ protected:
     void Net_OnCritterDir();
     void Net_OnCritterMove();
     void Net_OnCritterMoveSpeed();
-    void Net_OnCritterAction();
     void Net_OnCritterMoveItem();
     void Net_OnCritterTeleport();
     void Net_OnCritterPos();
@@ -486,10 +514,13 @@ protected:
     atomic_mutex _allEntitiesLocker {};
     unordered_map<ident_t, ptr<ClientEntity>> _allEntities FO_TSA_GUARDED_BY(_allEntitiesLocker) {};
     std::atomic<int32_t> _liveEntityCount {};
-    vector<refcount_ptr<CritterView>> _globalMapCritters {};
+    vector<refcount_ptr<CritterView>> _offMapCritters {};
     refcount_nptr<PlayerView> _curPlayer {};
     refcount_nptr<LocationView> _curLocation {};
     refcount_nptr<MapView> _curMap {};
+    // The map the player has just left, still processed so a transition can show it living
+    refcount_nptr<MapView> _departedMap {};
+    optional<nanotime> _departedMapReleaseTime {};
     refcount_nptr<CritterView> _chosen {};
     optional<DirectMoveIntent> _directMove {};
     uint32_t _directPlanSeq {};
@@ -502,6 +533,8 @@ protected:
     hstring _curMapLocPid {};
     int32_t _curMapIndexInLoc {};
     bool _mapLoaded {};
+    bool _mapArriving {};
+    timespan _mapArrivalFrameWork {};
 
     nptr<const Entity> _sendIgnoreEntity {};
     nptr<const Property> _sendIgnoreProperty {};
@@ -515,13 +548,7 @@ protected:
 
     uint32_t _ifaceAnimCounter {};
     unordered_map<uint32_t, unique_ptr<IfaceAnim>> _ifaceAnimations {};
-    unordered_multimap<pair<hstring, AtlasType>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
-
-    vector<PrimitivePoint> _lmapPrepPix {};
-    irect32 _lmapWMap {};
-    int32_t _lmapZoom {2};
-    bool _lmapSwitchHi {};
-    nanotime _lmapPrepareNextTime {};
+    unordered_multimap<tuple<hstring, AtlasType, int32_t>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
 
     struct ActiveVideoPlayback
     {
@@ -543,9 +570,11 @@ protected:
     vector<ScheduledCallback> _scheduledCallbacks {};
     vector<function<void()>> _deferredTeardown {};
 
-#if FO_HAVE_AI_CONTROL
-    // Released on shutdown after OnFinish so project command handlers never outlive the engine state they borrow
-    unique_nptr<AiControlListener> _aiControl {safe_alloc::make_unique<AiControlListener>()};
+#if FO_HAVE_AGENT_CLIENT
+    // Exists only when Agent.Enabled; released on shutdown after OnFinish so tool handlers never outlive the state they borrow
+    unique_nptr<AgentHost> _agentHost {};
+    string _agentRole {};
+    function<nptr<const RenderTexture>()> _agentCaptureSource {};
 #endif
 };
 

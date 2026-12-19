@@ -29,6 +29,7 @@ final target names.
 - `Source/Applications/BakerLib.cpp`
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
@@ -55,6 +56,8 @@ final target names.
   preview host.
 - `Source/Applications/ParticleViewerApp.cpp` - standalone baked-particle
   preview host.
+- `Source/Applications/GeometryViewerApp.cpp` - standalone sprite-geometry
+  preview host.
 - `Source/Applications/BakerApp.cpp` - build/resource baking entry point.
 - `Source/Applications/BakerLib.cpp` - baking library entry point when baking
   is composed as a library.
@@ -75,8 +78,8 @@ Observed wiring patterns include:
   are enabled.
 - Headless variants use headless frontend libraries where applicable.
 - Server variants are selected by server/platform/service options.
-- Mapper, AnimationViewer, and ParticleViewer are created together when
-  `FO_BUILD_MAPPER` is enabled. The viewers reuse client and baker services but
+- Mapper, AnimationViewer, ParticleViewer, and GeometryViewer are created
+  together when `FO_BUILD_MAPPER` is enabled. The viewers reuse client and baker services but
   do not run Mapper or the networked client loop.
 - Test applications are marked as testing apps so they can be treated
   differently from product runtime apps.
@@ -95,14 +98,15 @@ immediately before client construction:
   runtime library) call it for the standalone client with `clientIndex = 1` and
   `embedded = false`.
 - `ServerApp.cpp` calls it for each GUI embedded client after copying app
-  settings into a client-owned `GlobalSettings`.
+  settings into a client-owned `GlobalSettings` and setting its
+  `Agent.EmbeddedIndex`.
 - `ServerHeadlessApp.cpp` calls it for each headless embedded client after
-  copying app settings into a client-owned `GlobalSettings`.
+  copying app settings into a client-owned `GlobalSettings` and setting its
+  `Agent.EmbeddedIndex`.
 
 Server-hosted embedded clients keep separate settings objects alive for the
 lifetime of their `ClientEngine`. This lets an embedding project adjust
-per-client settings such as auth identity, AI-control ports, diagnostics, or
-transport toggles without mutating the server's `App->Settings` or other
+per-client settings such as auth identity, diagnostics, or transport toggles without mutating the server's `App->Settings` or other
 already-created clients. The hook is for startup-time configuration only;
 after `ClientEngine` construction, normal client/server authority and
 script-visible settings rules still apply.
@@ -111,6 +115,35 @@ The standalone animation and particle viewers also construct `ClientEngine`,
 but they intentionally use their application settings directly and do not call
 the gameplay startup hook: they have no account, network session, or embedded
 client index.
+
+## Agent host per application
+
+Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started with
+`Agent.Enabled` run an [agent host](../how-to/project/agent-host.md):
+
+- `ClientApp.cpp` and `ClientLib.cpp`: the client host, created before the client
+  modules initialize and started after them; main-loop calls run once per frame
+  before `OnLoop`.
+- `ServerApp.cpp`, `ServerHeadlessApp.cpp`, `ServerDaemonApp.cpp` and
+  `ServerServiceApp.cpp`: the server host, created by `ServerEngine` and started in
+  its last start-up job; main-loop calls run in a worker pool job that keeps running
+  while the simulation is paused.
+- Embedded clients of `ServerApp.cpp` and `ServerHeadlessApp.cpp`: a client host per
+  client. The server sets the one-based `Agent.EmbeddedIndex` before
+  `ClientStartupSettingsHook`, and a fixed `Agent.Port` is offset by
+  `Agent.EmbeddedIndex * Agent.PortStride`.
+- `MapperApp.cpp`: a host with the `Mapper` role; main-loop calls run once per frame
+  before `OnLoop`.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` and `GeometryViewerApp.cpp`: a host
+  with the `Viewers` role, started through `ClientEngine::StartViewerAgentHost` after the
+  viewer registers `viewer.state` and `viewer.select`; main-loop calls run once per frame
+  before drawing. Without that role they throw
+  `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`)
+  before creating their `ClientEngine` when `Agent.Enabled` is set.
+- `BakerApp.cpp`: a host with the `Baker` role when `Agent.Enabled` is set, with
+  `baker.status`, `baker.cancel` and `baker.progress` events; it and the script
+  compilers `ASCompilerApp.cpp` and `ManagedScriptBakerApp.cpp` write a run report to
+  `Agent.ReportFile`. See [batch applications](../how-to/project/agent-host.md#batch-applications).
 
 ## Which entry point should I inspect?
 
@@ -127,6 +160,9 @@ client index.
 - Particle inspection: `ParticleViewerApp.cpp`,
   `Source/Tools/ParticleViewer.*`, [Viewer Tools](../how-to/tools/animation-particle-viewers.md), and
   [Particle Format](../how-to/content/particle-format.md).
+- Sprite-geometry inspection: `GeometryViewerApp.cpp`,
+  `Source/Tools/GeometryViewer.*`, [Viewer Tools](../how-to/tools/animation-particle-viewers.md#geometry-review-workflow), and
+  [Image Format](../how-to/content/image-format.md#object-geometry-and-angles).
 - Tests: `TestingApp.cpp`, [Source/Tests README](../../../Source/Tests/README.md),
   and [Testing](../../Testing.md).
 

@@ -13,8 +13,9 @@ SETTING(string, Common, UnpackagedSubConfig); // Config applied in unpackaged bu
 SETTING(bool, Common, Packaged); // If yes, then the packaging was done (read only)
 SETTING(bool, Common, AsyncLogWrite, false); // If true, log messages are written to file and console from a dedicated background thread
 SETTING(bool, Common, NonInteractive, false); // If true, system error dialogs log the error and request a failed exit without waiting for user input
-SETTING(bool, Common, FatalOnReportedError, false); // If true, an unattended process requests a failed exit on any reported error, as automated test and AI-control runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit
-SETTING(vector<string>, Common, SecretSettingTokens, "secret", "token", "password", "apikey"); // Case-insensitive substrings that mark a setting name as a credential whose value is masked as "***" in command-line override logs
+SETTING(bool, Common, FatalOnReportedError, false); // If true, an unattended process requests a failed exit on any reported error, as automated test and agent-driven runs need; if false it only logs a reported non-fatal error and keeps serving other clients, a fatal error always requests a failed exit
+SETTING(bool, Common, ReportedErrorDialog, true); // If false, a running interactive application logs non-fatal reports without opening the system error dialog. Fatal and startup reports keep their usual dialog policy
+SETTING(vector<string>, Common, SecretSettingTokens, "secret", "token", "password", "apikey", "dbstorage"); // Case-insensitive substrings that mark a setting name as a credential whose value is masked as "***" in command-line override logs
 SETTING(string, Common, UserWritablePath); // Read only. Writable data root for everything written at runtime - log, cache, resource overlay, self-updated binaries, server database. Resolved at startup before anything is read from disk and therefore NOT settable from a config file: the command line names it, otherwise an INSTALLED marker beside the executable selects the per-OS user data dir plus the project name (Windows %LOCALAPPDATA% else %APPDATA%; macOS/iOS ~/Library/Application Support; Linux/Android $XDG_DATA_HOME else ~/.local/share), and without a marker everything stays relative to the working directory. Read-only base resources stay where they are with this dir layered on top
 SETTING(string, Common, ResourcesPath, "Resources"); // Application resources directory; server client-distribution packs use its Client subdirectory
 SETTING(string, Common, CachePath, "Cache"); // Cache directory
@@ -66,7 +67,8 @@ SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
 SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
-SETTING(int32_t, Network, UdpResendTimeout, 150); // UDP packet resend timeout in milliseconds
+SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
+SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds
@@ -96,8 +98,9 @@ SETTING(bool, ServerNetwork, EnableUdp, false); // If true, UDP listener is enab
 SETTING(bool, ServerNetwork, RejectUdpConnections, false); // If true, UDP listener silently drops incoming Connect packets so clients fall back to TCP (debug aid)
 SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater files are served from memory, otherwise from disk
 SETTING(int32_t, ServerNetwork, ClientPingTime, 10000); // Client ping time in milliseconds
-SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 0); // Inactivity disconnect time in milliseconds
-SETTING(int32_t, ServerNetwork, LoginTimeout, 0); // Maximum pre-login connection lifetime without handshake/auth/update progress in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, InactivityDisconnectTime, 60000); // Inactivity disconnect time in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, HandshakeTimeout, 15000); // Absolute time from transport creation through secure/application handshake in milliseconds (0 = unlimited)
+SETTING(int32_t, ServerNetwork, LoginTimeout, 300000); // Maximum pre-login connection lifetime without a handshake or newly served update-file bytes in milliseconds (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxMessageSize, 1048576); // Max single inbound message size in bytes (0 = unlimited); rejected at the header
 SETTING(int32_t, ServerNetwork, MaxBufferedInputSize, 4194304); // Max total unread input bytes retained per connection (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxRemoteCallPayloadSize, 1048576); // Runtime cap for a decoded remote-call payload (0 = structural per-call cap only)
@@ -108,9 +111,10 @@ SETTING(int32_t, ServerNetwork, RemoteCallDisconnectTimeMs, 30000); // Disconnec
 SETTING(int32_t, ServerNetwork, RemoteCallWarningIntervalMs, 10000); // Repeat warning interval per connection (0 = once per violating episode)
 SETTING(int32_t, ServerNetwork, MaxPendingRemoteCalls, 256); // Concurrent accepted RPC handlers per connection; the next call disconnects (0 = unlimited)
 SETTING(int32_t, ServerNetwork, MaxUdpReorderAhead, 1024); // Max UDP packets buffered ahead of the next expected sequence (0 = unlimited)
-SETTING(int32_t, ServerNetwork, MaxConnections, 0); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, MaxPlayers, 0); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
-SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 0); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
+SETTING(int32_t, ServerNetwork, MaxConnections, 1000); // Max simultaneous connections incl. unlogined (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, MaxPreLoginConnections, 100); // Max simultaneous connections that have not logged in (0 = unlimited); over this, new connections are rejected before session allocation
+SETTING(int32_t, ServerNetwork, MaxPlayers, 900); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
+SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 20); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
 SETTING(int32_t, ServerNetwork, ListenRetryTime, 30000); // Time in milliseconds to keep retrying a listener whose port is still held by the previous process (0 = do not retry)
 SETTING(int32_t, ServerNetwork, ListenRetryDelay, 500); // Delay in milliseconds between listener bind attempts
 SETTING(string, ServerNetwork, WssPrivateKey, ""); // WebSocket Secure private key
@@ -152,6 +156,8 @@ SETTING(int32_t, View, MonitorWidth); // Monitor width (read only)
 SETTING(int32_t, View, MonitorHeight); // Monitor height (read only)
 SETTING(bool, View, HideNativeCursor, false); // If true, native cursor is hidden
 SETTING(int32_t, View, FadingDuration, 1000); // Fading duration in milliseconds
+SETTING(int32_t, View, DepartedMapRetainTime, 0); // Milliseconds the client keeps processing a map it has left once the next map is placed, so scripts can draw a live departure; 0 destroys the map at once
+SETTING(int32_t, View, MapArrivalFrameBudget, 0); // Least milliseconds per frame the client spends on an arriving map (its static items and the messages up to its placement), or as long as the rest of a slower frame took, so the departed map and the interface keep animating; 0 does the whole arrival in one frame
 SETTING(bool, View, MapZoomEnabled); // Map view zooming
 SETTING(bool, View, MapDirectDraw); // Draw map directly to main framebuffer (speed up rendering but disables zooming and make scrolling jumpy)
 SETTING(float32_t, View, MapRenderTargetScale, 1.0f); // Fixed map/light/indoor-mask render-target scale relative to the logical screen; clamped to the device texture limit
@@ -233,6 +239,7 @@ SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction o
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
+SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind
 SETTING(bool, Render, RecreateClientOnError, false); // If true, client is recreated on error
 SETTING(string, Render, ImGuiColorStyle); // ImGui theme: Light, Classic, Dark
 SETTING(string, Render, ImGuiDefaultEffect, "Effects/ImGui_Default.fofx"); // Shader effect for ImGui
@@ -297,12 +304,14 @@ SETTING(bool, Baking, PreciseModelBounds, false); // If true, model bounds measu
 SETTING(float32_t, Baking, ModelAttachmentMinExtent, 0.01f); // Smallest world extent a directly attached model may reach; below it the export sits in a smaller unit space than the engine
 SETTING(float32_t, Baking, ModelAttachmentMaxExtent, 50.0f); // Largest world extent a directly attached model may reach; above it the export sits in a larger unit space and the client cannot build its sprite frame
 SETTING(vector<string>, Baking, RawCopyFileExtensions, "ttf", "ogv", "json", "ini"); // Raw copy file extensions
+SETTING(int32_t, Baking, FootprintCoverage, 50); // Percent of a map cell an object's base must cover for the cell to join its footprint (1-100)
 SETTING(float32_t, Baking, AudioVorbisQuality, 0.5f); // Vorbis VBR quality audio baking encodes with, from -0.1 (smallest) to 1.0 (largest)
 SETTING(bool, Baking, Direct3DLevel9Shaders, false); // If true, Direct3D effects other than model ones also carry level 9.3 code and a build without 3D accepts feature level 9.3 devices; an effect that does not fit level 9.3 fails the bake
 SETTING(vector<string>, Baking, ProtoFileExtensions, "fopro"); // Authored proto container extensions
 SETTING(bool, Baking, AllowRepeatedProtoParents, true); // If false, a prototype reaching one ancestor through several $Parent entries fails baking; when allowed, a repeated ancestor contributes its fields only where it is first reached
 SETTING(vector<string>, Baking, BakeLanguages, "engl"); // Bake languages
-SETTING(vector<string>, Baking, ServerTextCollections); // Text collections baked for the server alone; the server delivers their entries to each client, in its language, ahead of the first message that carries their key
+SETTING(vector<string>, Baking, ProtoTextPacks, "Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations"); // Text pack of each prototype type as Type:Pack: its `$Text` fields and the raw .fotxt entries the project text rules bind to its prototypes bake there
+SETTING(vector<string>, Baking, ClientTextCollections); // Text collections baked into the client packs; every other collection is baked for the server alone, which delivers its entries to each client, in its language, ahead of the first message that carries their key
 SETTING(string, Baking, BakeOutput, "Baking"); // Bake output directory
 SETTING(int32_t, Baking, ResourcePackCompressLevel, 1); // Compression level of the resource packs, on the zlib scale whatever the codec: 0 stores, 9 is the strongest
 SETTING(int32_t, Baking, ResourcePackMinCompressGain, 5); // Percent a blob must give back before it is deflated rather than stored as it is
@@ -344,6 +353,26 @@ SETTING(string, DataBase, MongoEscapeChar, ":"); // Single character used to rep
 SETTING(vector<string>, DataBase, CustomCollections); // Space-separated user-defined database collections in format CollectionName:Int or CollectionName:Str
 SETTING_GROUP_END(DataBase);
 
+///@ ExportSettings Common
+SETTING_GROUP(Agent, virtual BaseSettings)
+SETTING(bool, Agent, Enabled, false); // If true and this build compiles the agent interface into the application role, the application starts its agent host
+SETTING(string, Agent, Host, "127.0.0.1"); // Agent host bind address; an address beyond loopback requires Agent.Tokens
+SETTING(int32_t, Agent, Port, 0); // Agent host port, 0 selects a free port reported through the endpoint file
+SETTING(int32_t, Agent, PortStride, 1); // With a fixed Agent.Port, embedded client N of a server listens on Port + N * PortStride
+SETTING(int32_t, Agent, EmbeddedIndex, 0); // Read only. One-based index a server gives each of its embedded clients, 0 for every other application
+SETTING(string, Agent, EndpointDir); // Directory for the endpoint file of each running host, named after its role and process; empty writes none
+SETTING(vector<string>, Agent, Tokens); // Access tokens as 'label:scope,scope:secret' entries; keep secrets in $TARGET_ENV or $TARGET_FILE references. Empty admits loopback peers with the whole scope cap
+SETTING(vector<string>, Agent, Scopes, "observe", "control", "develop", "operate"); // Runtime scope cap of the host, which only narrows the scopes the build compiled into the role
+SETTING(string, Agent, AuditFile); // Append-only JSON lines journal of audited calls; empty keeps audit records in the log and events only
+SETTING(bool, Agent, AuditEveryCall, false); // If true, every tool call is audited, not only develop and operate calls; production servers with the operate scope should enable it
+SETTING(int32_t, Agent, OperateCallsPerMinute, 30); // Operate tool calls each token label may start per minute, dry runs included; 0 removes the limit
+SETTING(int32_t, Agent, MaxConnections, 4); // Simultaneous agent connections the host serves
+SETTING(int32_t, Agent, MaxQueuedOperations, 64); // Tool calls waiting for the main loop or the worker before new ones are rejected
+SETTING(int32_t, Agent, MaxRunningOperations, 32); // Started and unfinished operations, such as asynchronous script tools, at which new main-loop and worker calls are rejected
+SETTING(int32_t, Agent, MaxEvents, 2048); // Events the host retains for events/read cursors
+SETTING(string, Agent, ReportFile); // Batch applications (Baker, script compilers) write their JSON lines run report here; empty writes none
+SETTING_GROUP_END(Agent);
+
 ///@ ExportSettings Client
 SETTING_GROUP(Input, virtual BaseSettings)
 SETTING(bool, Input, DisableGamepad, false); // If true, gamepad support is disabled
@@ -363,7 +392,7 @@ SETTING(string, Mapper, SparkEditorSource, ""); // Raw .spark source opened dire
 SETTING_GROUP_END(Mapper);
 
 ///@ ExportSettings Client
-SETTING_GROUP(Client, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ClientNetworkSettings, virtual AudioSettings, virtual ViewSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual HexSettings, virtual InputSettings, virtual CritterViewSettings, virtual MapperSettings, virtual WebSettings)
+SETTING_GROUP(Client, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ClientNetworkSettings, virtual AudioSettings, virtual ViewSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual HexSettings, virtual InputSettings, virtual CritterViewSettings, virtual MapperSettings, virtual WebSettings, virtual AgentSettings)
 SETTING(int32_t, Client, UpdaterInfoDelay, 1000); // Updater info delay in milliseconds
 SETTING(int32_t, Client, UpdaterInfoPos, 0); // Updater info position (<1 - top, 0 - center, >1 - bottom)
 SETTING(string, Client, DefaultSplash); // Default splash screen
@@ -384,7 +413,7 @@ SETTING(int32_t, Client, MoveCatchUpSmoothMaxMs, 1500); // Largest lateness in m
 SETTING_GROUP_END(Client);
 
 ///@ ExportSettings Server
-SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual CritterSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings)
+SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual CritterSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
 SETTING(string, Server, DbStorage, "Memory"); // Database storage type
 SETTING(bool, Server, ServerPropertiesPackData, true); // If true, server entities with prototypes use overlay property storage
 SETTING(bool, Server, NoStart, false); // If true, server start is disabled

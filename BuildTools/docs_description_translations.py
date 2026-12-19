@@ -18,7 +18,7 @@ DEFAULT_OUTPUT = "Docs/generated/description-translation-status.json"
 GENERATED_BY = "BuildTools/docs_description_translations.py"
 VALID_ENFORCEMENT = {"registered-translations-current", "complete"}
 MODEL_PATHS = {
-    "ai-control-protocol": "Docs/generated/ai-control-protocol.json",
+    "agent-protocol": "Docs/generated/agent-protocol.json",
     "api": "Docs/generated/api.json",
     "audio": "Docs/generated/audio.json",
     "cli": "Docs/generated/cli.json",
@@ -67,7 +67,7 @@ DOMAIN_STRING_FIELDS = {
     "text-format": {"behavior", "missing_behavior"},
 }
 DOMAIN_LIST_FIELDS = {
-    "ai-control-protocol": {"excluded", "included"},
+    "agent-protocol": {"excluded", "included"},
     "audio": {"excluded", "included"},
     "cli": {"excluded", "included"},
     "cmake": {"excluded", "included", "option_override_precedence"},
@@ -213,7 +213,7 @@ def _is_translatable(domain: str, path: tuple[str, ...], field: str, value: obje
         ):
             return True
         if (
-            domain == "ai-control-protocol"
+            domain == "agent-protocol"
             and path
             and path[0]
             in {

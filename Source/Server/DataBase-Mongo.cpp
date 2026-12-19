@@ -52,7 +52,8 @@ public:
         auto mongo_uri {make_nptr(mongoc_uri_new_with_error(uri_ptr.get(), &error))};
 
         if (!mongo_uri) {
-            throw DataBaseException("DbMongo Failed to parse URI", uri, error.message);
+            // The driver message may quote the URI with its credentials, so only the error identity leaves
+            throw DataBaseException("DbMongo Failed to parse URI", error.domain, error.code);
         }
 
         auto client {make_nptr(mongoc_client_new_from_uri(mongo_uri.get()))};

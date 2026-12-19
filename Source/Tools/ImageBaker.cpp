@@ -161,7 +161,7 @@ void ImageBaker::BakeFiles(const FileCollection& files, string_view target_path)
 
     vector<ImageWork> work {};
     set<string> current_sprite_sources {};
-    uint64_t maximum_source_write_time {0};
+    uint64_t maximum_source_write_time {NO_SOURCES_INPUT_WRITE_TIME};
 
     for (const auto& output : root_outputs) {
         current_sprite_sources.emplace(output.Source.Path);

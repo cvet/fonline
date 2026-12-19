@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"f379f427d7f215929caa61d238be33c5dd6d263d159b17965aeade3323529944"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"50c06b4f558c1d360da71ddabfc489b27f61683eacaebc035edf1fd0f7a98a3e"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -228,7 +228,7 @@ parent links и необходимый cover; удерживаемый handle н
 
 ### Граница preload персистентности
 
-`Game.OnCritterPreLoad` является серверным migration hook для существующего сохранённого существа. Он срабатывает один раз после восстановления свойств существа, инвентаря и вложенных сущностей и после регистрации существа, но до входа на карту или глобальную карту, обработки видимости, `OnCritterInit(critter, false)` и `OnCritterLoad`. Новые существа это событие не получают.
+`Game.OnCritterPreLoad` является серверным migration hook для существующего сохранённого существа. Он срабатывает один раз после восстановления свойств существа, инвентаря и вложенных сущностей и после регистрации существа, но до входа на карту или в группу вне карты, обработки видимости, `OnCritterInit(critter, false)` и `OnCritterLoad`. Новые существа это событие не получают.
 
 Callback выполняется при заблокированных map transfers. Ограничьте его нормализацией собственных сохранённых свойств и инвентаря существа: остальной мир может быть восстановлен лишь частично, а разрешение, загрузка или перемещение других сохранённых сущностей на этой фазе не поддерживаются. Handler может явно уничтожить существо, чтобы отбросить устаревший сохранённый граф. Исключение или остановка цепочки событий вместо этого помечает загрузку неуспешной и оставляет сохранённую запись для диагностики. Полный порядок загрузки и поведение player-bound описаны в [серверном runtime](../../explanation/runtime/server.md).
 
@@ -373,7 +373,7 @@ acquisition возвращённый handle уже может относитьс
 
 Другие фильтры `Game.GetCritters` и все перегрузки `Game.GetAllNpc` читают mutable
 состояние кандидатов. Вызывающий должен заранее покрыть каждого криттера в snapshot
-реестра, включая исключённых фильтром роли, состояния или prototype кандидатов.
+реестра, включая исключённых фильтром принадлежности игроку или prototype кандидатов.
 Отсутствие cover вызывает обычное script exception до защищённого native property
 read; scan не получает отсутствующий lock. Для выборочной работы начните с `Any`,
 явно получите cover нужных сущностей и фильтруйте только при удержании необходимого
@@ -393,9 +393,9 @@ read; scan не получает отсутствующий lock. Для выб�
 - существующий live `Player`;
 - его controlled `Critter`, если он есть;
 - текущие `Map` и `Location`, если critter находится на карте;
-- каждого участника текущей global-map group, если critter находится на глобальной карте.
+- каждого участника текущей группы вне карты, если critter находится вне карты.
 
-Auto-widen пары Player/Critter не покрывает parent map существа или parent location карты. Аналогично, cover лидера группы не покрывает остальных участников global-map group. Полный граф нужен, потому что reconnect вызывает `OnPlayerLogin` и отправляет initial information существа без сужения caller cover; initial info локальной карты читает map/location, а initial info глобальной карты сериализует участников группы.
+Auto-widen пары Player/Critter не покрывает parent map существа или parent location карты. Аналогично, cover лидера группы не покрывает остальных участников группы вне карты. Полный граф нужен, потому что reconnect вызывает `OnPlayerLogin` и отправляет initial information существа без сужения caller cover; initial info локальной карты читает map/location, а initial info вне карты сериализует участников группы.
 
 Типичный проектный поток сначала разрешает необязательного live player через `Game.GetPlayer(playerId)`, синхронизирует входящего и live players, обнаруживает covered controlled critter, затем получает и повторно проверяет map/location или global-group graph. Каждый последующий `Game.Sync(...)` заменяет предыдущий набор, поэтому все требуемые сущности должны присутствовать в финальном запросе. Helper и каждый прямой caller должны иметь `[[Async]]`.
 

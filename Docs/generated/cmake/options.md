@@ -75,6 +75,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-cmake-option-fo-max-call-args-ab5f6fd626"></a>
 - [`entry-cmake-option-fo-max-call-args-ab5f6fd626`](../../en/reference/cmake/options.md#entry-cmake-option-fo-max-call-args-ab5f6fd626)
 
+<a id="entry-cmake-option-fo-agent-interface-roles-ddb6dc8307"></a>
+- [`entry-cmake-option-fo-agent-interface-roles-ddb6dc8307`](../../en/reference/cmake/options.md#entry-cmake-option-fo-agent-interface-roles-ddb6dc8307)
+
 <a id="entry-cmake-option-fo-trace-categories-728085cc69"></a>
 - [`entry-cmake-option-fo-trace-categories-728085cc69`](../../en/reference/cmake/options.md#entry-cmake-option-fo-trace-categories-728085cc69)
 
@@ -126,6 +129,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-cmake-option-fo-database-mongo-14a49240d3"></a>
 - [`entry-cmake-option-fo-database-mongo-14a49240d3`](../../en/reference/cmake/options.md#entry-cmake-option-fo-database-mongo-14a49240d3)
 
+<a id="entry-cmake-option-fo-persistent-critter-position-0083e0fe2e"></a>
+- [`entry-cmake-option-fo-persistent-critter-position-0083e0fe2e`](../../en/reference/cmake/options.md#entry-cmake-option-fo-persistent-critter-position-0083e0fe2e)
+
 <a id="entry-cmake-option-fo-image-frm-1dfd9fbf0c"></a>
 - [`entry-cmake-option-fo-image-frm-1dfd9fbf0c`](../../en/reference/cmake/options.md#entry-cmake-option-fo-image-frm-1dfd9fbf0c)
 
@@ -152,9 +158,6 @@ The canonical generated reference moved to locale-specific paths.
 
 <a id="entry-cmake-option-fo-audio-acm-582880f030"></a>
 - [`entry-cmake-option-fo-audio-acm-582880f030`](../../en/reference/cmake/options.md#entry-cmake-option-fo-audio-acm-582880f030)
-
-<a id="entry-cmake-option-fo-ai-control-66ee210114"></a>
-- [`entry-cmake-option-fo-ai-control-66ee210114`](../../en/reference/cmake/options.md#entry-cmake-option-fo-ai-control-66ee210114)
 
 <a id="entry-cmake-option-fo-disable-asio-849d7e6a1f"></a>
 - [`entry-cmake-option-fo-disable-asio-849d7e6a1f`](../../en/reference/cmake/options.md#entry-cmake-option-fo-disable-asio-849d7e6a1f)

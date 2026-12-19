@@ -164,10 +164,10 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - `[PropertyGetter]` and `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]`, and `[AdminRemoteCall]`;
 - `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
-- `[AnimCallback]` and project-registered marker attributes;
+- project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
-Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required.
+Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required. The sync-cover analyzer applies the cover attributes of the declaration, including those on its `this` parameter and return value, to the `receiver.Method()` form as well ([the two attributes](https://github.com/cvet/fonline/blob/master/Docs/SyncCoverAnalysis.md#the-two-attributes)).
 
 Generated event wrappers reject a handler without `[Event]` before creating the native subscription. Named calls are likewise deny-by-default: `Game.Invoke` and administrative dispatch accept only explicitly marked functions and the applicable allowlist.
 
@@ -412,7 +412,9 @@ A managed event handler that throws is reported once by `Native.InvokeEvent` or 
 
 `ScriptExceptions.OpenCaptureScope()` lets a harness exercise deliberately reported failures without native error notification or unattended application shutdown. Reports still log their exception text and increment every enclosing scope and `GlobalCount`; the harness must assert and acknowledge the exact observed failures. Capture follows only its logical async flow, ends on disposal even for a retained child flow, and never captures deferred Task faults. Ordinary `OpenScope()` and uncaptured reporting keep their behavior.
 
-Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; server and mapper do not publish the event in their loops. An overrun caused by a subscriber waits for the next drain. The usual threshold/debugger suppression still applies.
+Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; the server drains it on every synchronization tick and, with an agent host, publishes each record as the `server.script_overrun` agent event (see [agent host](../project/agent-host.md)) instead of a script event; the mapper does not drain. An overrun caused by a subscriber waits for the next drain. The usual threshold/debugger suppression still applies. The log reports an overrun the same way: the first overrun of an entry is written at once and its repeats become one summary line per window.
+
+The Managed backend resolves the entry name through Mono only when execution or lock wait reaches the reporting threshold.
 
 `InteropProbe` compares runtime invoke, classic thunk, and `UnmanagedCallersOnly` transports where the runtime supplies them, then measures production dispatch and its synchronization, attachment, and overrun-report components. Each series verifies delivery and arguments and reports GC handles, metadata lookups, managed objects, wrapper construction, and—under Tracy—native allocations per call. Counters are thread-local and disabled outside a measured stretch. Latency is evidence for a quiet-host comparison, not a shared-CI threshold; allocation and delivery counts are hard assertions.
 

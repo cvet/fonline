@@ -707,6 +707,18 @@ public:
         return nullptr;
     }
 
+    // The child window behind a window interface, or null for the main window and foreign windows
+    [[nodiscard]] auto FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
+    {
+        for (unique_ptr<AppWindow>& child : _childWindows) {
+            if (window == child.get()) {
+                return child;
+            }
+        }
+
+        return nullptr;
+    }
+
     [[nodiscard]] auto TranslateHostPosToActiveWindow(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto TranslateActiveWindowPosToHost(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto ScaleHostDeltaToActiveWindow(ipos32 delta) const -> ipos32;
@@ -873,6 +885,8 @@ inline auto AppWindow::GetWindowHandleForInput() const -> nptr<WindowInternalHan
 
 auto IsAppInitialized() noexcept -> bool;
 auto IsNonInteractiveMode() -> bool;
+// An absent setting denotes startup, when even a non-fatal report follows the fatal dialog policy
+auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool;
 auto GetApp() noexcept -> ptr<Application>;
 void ResetApp() noexcept;
 auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None) -> GlobalSettings;

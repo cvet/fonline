@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Триггер, отправляющий персонажа на другую карту
-<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"d28be8227cc2b85dd417e2a6dc23a7c548e9ab8b2c9b04f00342efacf76a13ca"} -->
+<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"97bd6a85795031fcd598613ddc94400a887d3578279ef484c278a03ceb18c915"} -->
 Этот рецепт строит площадку выхода: статический предмет на полу одной карты, который отправляет каждое наступившее на него существо на гекс другой карты. Площадка несёт пункт назначения как данные, а ключ может её запирать. Перенос нельзя выполнять внутри callback триггера: движок вызывает триггер, когда покрыта только карта, по которой идёт существо; рецепт запускает time event с нулевой задержкой, который покрывает существо, обе карты и локацию назначения и только потом вызывает `TransferToMap`. Песочница хранит вариант с переносом внутри триггера как отрицательный контроль и показывает его сбой.
 
 | Backend | Статус |
@@ -16,7 +16,7 @@ recipe_kind: primitive
 | AngelScript | `runtime-verified` |
 | Managed C# | `shape` |
 
-`runtime-verified` здесь означает, что сценарий `map-transition` внутри процесса, сценарий с настоящим клиентом `map-transition-client` и двухфазные сценарии перезапуска `map-transition-restart-write` и `map-transition-restart-verify` прошли на собранной песочнице после сборки ресурсов на хосте Windows. Не проверены: компиляция и запуск Managed C#, динамические (не статические) предметы-триггеры, переносы на глобальную карту и пункт назначения, выбираемый среди нескольких экземпляров одного прототипа карты.
+`runtime-verified` здесь означает, что сценарий `map-transition` внутри процесса, сценарий с настоящим клиентом `map-transition-client` и двухфазные сценарии перезапуска `map-transition-restart-write` и `map-transition-restart-verify` прошли на собранной песочнице после сборки ресурсов на хосте Windows. Не проверены: компиляция и запуск Managed C#, динамические (не статические) предметы-триггеры, переносы вне карты и пункт назначения, выбираемый среди нескольких экземпляров одного прототипа карты.
 
 ## Проверенные исходные пути
 
@@ -58,7 +58,7 @@ recipe_kind: primitive
 | `script.event.server.Game.OnCritterTransfer` | сервер | Вызывается один раз после завершённого переноса с предыдущей картой |
 | `script.method.server.Entity.MakePersistent` | сервер | Даёт тестовому существу или локации собственную запись |
 | `script.method.server.Entity.IsPersistent` | сервер | Тест читает, сохранило ли существо свою запись |
-| `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | сервер | `LoadCritter(ident crId, bool forPlayer)` восстанавливает запись на глобальную карту |
+| `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | сервер | `LoadCritter(ident crId, bool forPlayer)` восстанавливает запись вне карты, в новую группу вне карты |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | сервер | `LoadCritter(ident crId, bool forPlayer, Map map)` восстанавливает её на карту |
 
 `[[ItemTrigger]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` и `ZERO_TIMESPAN` — встроенные средства backend, а строки `///@ Property` — метаданные проекта.
@@ -209,7 +209,7 @@ void CompleteExit(Critter cr, any[] data)
 | --- | --- | --- |
 | Вошёл в сохраняемый зал | `IsPersistent()` равно true | Восстановлен вместе с залом |
 | Вошёл во временный подвал | `IsPersistent()` равно false | Записи нет: `Game.LoadCritter(id, false)` выбрасывает `Critter data base loading error` |
-| Явно сделан сохраняемым, затем вошёл в подвал | `IsPersistent()` равно true | Не размещён при восстановлении мира, потому что его карта не сохранялась; загрузка на другую карту отклоняется как `Cannot restore critter on stored map`, а `Game.LoadCritter(id, false)` загружает его на глобальную карту |
+| Явно сделан сохраняемым, затем вошёл в подвал | `IsPersistent()` равно true | Не размещён при восстановлении мира, потому что его карта не сохранялась; загрузка на другую карту отклоняется как `Cannot restore critter on stored map`, а `Game.LoadCritter(id, false)` загружает его вне карты, в новую группу вне карты |
 
 Проверки, на которых держатся первые две строки:
 
