@@ -7574,6 +7574,10 @@
           "source_sha256": "de72385516e35cf6449c3401e8b030bd069d0d876777f59f239a836650000565",
           "translation": "Переносит существо с заданным направлением точно на указанный гекс или с поиском места в радиусе двух; для другой карты нужна покрытая location этой карты"
         },
+        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
+          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
+          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
+        },
         "/symbols/@id=script.method.server.Critter.TransferToOffMapGroup/description": {
           "source_sha256": "70da1da22db5b307d78298360316166f2732633fc50e97c9d7ba12d32b37516b",
           "translation": "Присоединяет это существо к группе существа вне карты, перенося его за пределы карты, если оно на карте"

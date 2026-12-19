@@ -22188,6 +22188,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current, Added and Migration.",
       "compatibility": "Strict API-model consumers adopt the regenerated inventory. Engine binaries, generated metadata and baked configs update together; no network compatibility marker or persisted data change.",
       "owner": "runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.5629bd8ffb7a0d94",
+      "baseline_contract_sha256": "9e6b5c95b9f09c93c191c8b1a62cba00570dc22bb3f33ef7f6abbb0f2c459c89",
+      "current_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "classification": "breaking",
+      "rationale": "The native inventory gains one server method, Critter.LeaveOffMapGroup, so an off-map member can start a separate group without transferring through a map.",
+      "migration": "Regenerate bindings, rebuild the server and bake resources together. Existing callers need no changes. See Docs/en/explanation/runtime/server.md for coverage and event ordering.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.233-dev, Added and Migration.",
+      "compatibility": "The inventory digest changes. No existing script signature, saved data layout or network message changes. New callers require the matching server and generated script API.",
+      "owner": "server-runtime"
     }
   ]
 }

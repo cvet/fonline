@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-18
+## Current - 2026-12-19
+
+### Added
+
+- Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
+
+### Migration
+
+- No existing call or saved data changes. Regenerate the script bindings and rebuild the server before using the new method. Projects that track trips separately must register the new trip after the split.
+
+## 2026.1.232-dev - 2026-12-18
 
 ### Added
 

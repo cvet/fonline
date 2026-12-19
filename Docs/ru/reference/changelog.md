@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"de7b66067242cfdde262f12b55e28389fd27056b5db26cdc28d309ea163e2ec6"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a72ab1717b85eabbf05ba7c3de9d41aaf974d5b3ba3ebe883c51bb31528b936f"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-18
+## Current - 2026-12-19
+
+### Добавлено
+
+- Серверный метод `Critter.LeaveOffMapGroup()` выделяет существо вне карты в отдельную группу. Нужно покрыть всю исходную группу. Одиночка остаётся в своей группе. При отделении срабатывает `OnOffMapCritterOut` без нового входа на карту, а клиент перестаёт видеть бывших участников.
+
+### Миграция
+
+- Менять существующие вызовы и сохранения не нужно. Перед использованием нового метода обновите привязки скриптов и пересоберите сервер. Если проект ведёт отдельный учёт поездок, после отделения зарегистрируйте новую поездку.
+
+## 2026.1.232-dev - 2026-12-18
 
 ### Добавлено
 

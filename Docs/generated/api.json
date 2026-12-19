@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2647,
-      "inventory_sha256": "253bf988b86f9bb5f5dc55bc23911578d0ab366eba6ecbd03b7345c7e8dbb936",
+      "symbol_count": 2648,
+      "inventory_sha256": "82f82dfa6e1d4a7a3604bb4e6677700322f0dab4c3b096038306cfca54338cc2",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -72,13 +72,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2647,
+    "symbol_count": 2648,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 59,
       "enum-value": 709,
       "event": 113,
-      "method": 1104,
+      "method": 1105,
       "migration-rule": 26,
       "property": 126,
       "ref-field": 43,
@@ -89,17 +89,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2646,
+      "experimental": 2647,
       "internal": 1
     },
     "explicit_contract_declaration_count": 18,
-    "explicit_contract_symbol_count": 2647,
+    "explicit_contract_symbol_count": 2648,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2646,
+      "experimental": 2647,
       "internal": 1
     },
-    "described_symbol_count": 2647,
+    "described_symbol_count": 2648,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -74708,6 +74708,45 @@
           "default": null
         }
       ]
+    },
+    {
+      "id": "script.method.server.Critter.LeaveOffMapGroup",
+      "family_id": "script.method.server.Critter.LeaveOffMapGroup",
+      "kind": "method",
+      "name": "LeaveOffMapGroup",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Critter",
+      "signature": "void Critter.LeaveOffMapGroup()",
+      "description": "Move this off-map critter into a new group of its own unless it is already alone",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "line": 916
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": []
     },
     {
       "id": "script.method.server.Critter.MakeControllable",
