@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a72ab1717b85eabbf05ba7c3de9d41aaf974d5b3ba3ebe883c51bb31528b936f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"95cc72b157e56c87d099765df9174fdcca9379e8b98ff60e33cb3dd50d1af5bf"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-19
+
+### Исправлено
+
+- Agent host: соединение, закрытое пиром, сразу освобождает своё место в `Agent.MaxConnections`. Раньше оно занимало место, пока цикл приёма в следующий раз не убирал завершённые соединения, поэтому клиент, который закрывал одно соединение и сразу открывал следующее, например шлюз с короткими чтениями, получал `-32002` `Too many agent connections`, хотя открытых соединений было меньше лимита. На лимите host теперь до 500 мс ждёт закрывающееся соединение и лишь затем отказывает; `status.connections` считает только открытые соединения.
+
+### Миграция
+
+- Миграция проекта не требуется: настройки, сообщения протокола и коды ошибок не меняются. Клиенты, которые повторяли попытку после `Too many agent connections` при переподключении, могут убрать этот повтор.
+
+## 2026.1.233-dev - 2026-12-19
 
 ### Добавлено
 
