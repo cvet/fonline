@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"a993ef51cc377f5c671f6ed9a2cf54030049f2a29d6c26253483f67f6c69e033"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"18254652e1a8245d19627048332b07c8d0ba319d0a15529fb5eb2eeadd4cca0b"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -136,6 +136,7 @@ overlay inputs делают captures сравнимыми, но не обеща�
 | `Game.GetSelectedEntity`, `Game.GetSelectedEntities` | Прочитать выделение редактора. |
 | `Game.FindEntityById` | Найти загруженную сущность Mapper по id. |
 | `Game.SetEntityProperty` | Применить свойство по имени и тексту через тот же путь разбора и обновления, что использует Inspector. |
+| `Game.GetEntityProperty` | Прочитать свойство по имени в текстовой форме, которую принимает `SetEntityProperty` и хранят файлы карт. |
 
 Размещение возвращает живое представление, чтобы скрипт мог сразу назначить
 направление и поля экземпляра. `SetEntityProperty` является универсальным
@@ -281,6 +282,7 @@ Mapper, и предлагает примерку другого бокса и п
 | `Game.SetMapperOverlayVisible(visible)` | Одновременно переключить только mapper-оверлеи треков и границы прокрутки. |
 | `Game.SetMapperHexOverlayVisible(visible)` | Переключить оверлей гексовой сетки. |
 | `Game.SetMapperHiddenSpritesVisible(visible)` | Включить или скрыть спрайты, помеченные как скрытые при обычном клиентском рендере. |
+| `Game.IsMapperHiddenSpritesVisible()` | Сообщить, показывает ли текущая карта спрайты, помеченные как скрытые; без показанной карты — `false`. |
 | `Game.AddMapperIgnoredItemPids(pids)` | Добавить id прототипов предметов в список игнорирования текущей карты и пересобрать её. |
 | `Game.SetMapperScrollCheckEnabled(enabled)` | Включить или выключить ограничение камеры авторскими границами прокрутки. |
 | `Game.SaveMapperScreenshot(path)` | Перерисовать и синхронно сохранить render target карты в PNG через тот же encoder движка, который используется для клиентских снимков; окна ImGui уровня приложения не включаются. |

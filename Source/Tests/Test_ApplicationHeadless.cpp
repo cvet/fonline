@@ -196,6 +196,30 @@ TEST_CASE("ApplicationChildWindowLifecycle")
         app->DestroyChildWindow(second);
     }
 
+    SECTION("ChildWindowIsFoundByItsInterfaceAndTakesFocusWhenActivated")
+    {
+        nptr<AppWindow> first {app->CreateChildWindow(isize32 {200, 150}, "first")};
+        nptr<AppWindow> second {app->CreateChildWindow(isize32 {400, 300}, "second")};
+        REQUIRE(first);
+        REQUIRE(second);
+        CHECK_FALSE(first->IsFocused());
+        CHECK(second->IsFocused());
+
+        ptr<const IAppWindow> first_interface {first.get()};
+        nptr<AppWindow> found {app->FindChildWindow(first_interface)};
+        CHECK(found == first);
+        CHECK_FALSE(app->FindChildWindow(&app->MainWindow));
+
+        app->SetActiveWindow(found);
+        CHECK(first->IsFocused());
+        CHECK_FALSE(second->IsFocused());
+
+        app->DestroyChildWindow(first);
+        CHECK_FALSE(app->FindChildWindow(first_interface));
+        CHECK(app->FindChildWindow(second.get()) == second);
+        app->DestroyChildWindow(second);
+    }
+
     SECTION("DestroyingNothingIsANoOp")
     {
         REQUIRE_NOTHROW(app->DestroyChildWindow(nullptr));

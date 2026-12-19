@@ -214,6 +214,12 @@ class AgentClient:
     def limits(self) -> dict[str, Any]:
         return dict(self._require_session()["limits"])
 
+    @property
+    def capabilities(self) -> dict[str, Any]:
+        """Optional protocol features the host announced at initialize; a host without the field announces none."""
+        capabilities = self._require_session().get("capabilities")
+        return dict(capabilities) if isinstance(capabilities, dict) else {}
+
     def connect(self) -> dict[str, Any]:
         if self._socket is not None and self.session is not None:
             return self.session
@@ -352,11 +358,34 @@ class AgentClient:
     def list_resources(self) -> list[dict[str, Any]]:
         return self._list_result("resources/list", {}, "resources")
 
-    def read_resource(self, uri: str) -> dict[str, Any]:
+    def read_resource(self, uri: str, *, after_seq: int | None = None, wait_ms: int | None = None) -> dict[str, Any]:
+        """Read a resource; with after_seq, a host announcing resourceWait waits up to wait_ms for a newer seq."""
         if not isinstance(uri, str) or not uri:
             raise ValueError("resource uri must be a non-empty string")
 
-        result = self._object_result("resources/read", {"uri": uri})
+        params: dict[str, Any] = {"uri": uri}
+        effective_wait = 0
+
+        if after_seq is not None:
+            if not _is_int(after_seq) or after_seq < 0:
+                raise ValueError("after_seq must be a non-negative integer")
+
+            self.connect()
+
+            # An older host would ignore the version and answer at once, which a caller would take for an update
+            if not self.capabilities.get("resourceWait"):
+                raise ProtocolError("the agent host does not support waiting for a resource version")
+
+            params["afterSeq"] = after_seq
+
+        if wait_ms is not None:
+            if after_seq is None:
+                raise ValueError("wait_ms requires after_seq")
+
+            effective_wait = _wait_ms(wait_ms)
+            params["waitMs"] = effective_wait
+
+        result = self._object_result("resources/read", params, effective_wait)
 
         if result.get("uri") != uri or not _is_int(result.get("seq")) or "json" not in result:
             raise ProtocolError("resources/read result must echo the uri and carry an integer seq and json")

@@ -7,6 +7,7 @@
 
 #include "ManagedScriptBackend.h"
 #include "ManagedScriptBaker.h"
+#include "Test_AgentHostHelpers.h"
 #include "Test_ClientEngineHelpers.h"
 #include "Test_MapperHelpers.h"
 #include "Test_ServerEngineHelpers.h"
@@ -836,6 +837,166 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
     client->TimeEventMngr.StopTimeEvent(client, {}, client_id);
     client_event.reset();
 }
+
+#if FO_HAVE_AGENT_CLIENT && (FO_AGENT_CLIENT_SCOPES & 2) == 2
+TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]")
+{
+    using namespace AgentHostTests;
+
+    ManagedRuntimeTestResources assemblies {};
+    auto client_settings {ClientEngineTests::MakeClientTestSettings()};
+    BakerTests::OverrideSetting(client_settings.Agent.Enabled, true);
+    auto client_resources {ClientEngineTests::MakeClientTestResources()};
+    assemblies.AddTo(client_resources);
+    auto client {ClientEngineTests::MakeClientEngine(client_settings, std::move(client_resources))};
+    auto shutdown_client {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto name {[&client](string_view method) { return client->Hashes.to_hashed_string(strex("AgentToolRuntimeProbe::{}", method).str()); }};
+    auto set_ready {client->FindFunc<void, bool>(name("SetReady"))};
+    REQUIRE(set_ready);
+    REQUIRE(set_ready.Call(false));
+
+    nptr<AgentHost> host {client->GetAgentHost()};
+    REQUIRE(host);
+
+    AgentTestClient agent {host->GetPort()};
+    GetAgentTestResult(agent.Initialize());
+
+    vector<string> names {ListToolNames(GetAgentTestResult(agent.Call("tools/list", nlohmann::json::object())))};
+    CHECK(std::ranges::find(names, "probe.wait_ready") != names.end());
+    CHECK(std::ranges::find(names, "probe.await_event") != names.end());
+    CHECK(std::ranges::find(names, "probe.mapper_echo") == names.end());
+
+    auto start {[&agent](string_view tool, const nlohmann::json& arguments) -> uint64_t {
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(agent.Call("tools/call", {{"name", tool}, {"arguments", arguments}, {"waitMs", 0}}));
+        REQUIRE(queued["status"] == "queued");
+        return queued["operationId"].get<uint64_t>();
+    }};
+    auto get {[&agent](uint64_t operation_id) { return GetAgentTestResult(agent.Call("operations/get", {{"operationId", operation_id}})); }};
+    auto cancel {[&agent](uint64_t operation_id) { CHECK(GetAgentTestResult(agent.Call("operations/cancel", {{"operationId", operation_id}}))["cancelRequested"] == true); }};
+
+    // The client dispatches agent calls after the frame pumped the script continuations, so each await takes a frame
+    auto run_until_finished {[&client, &get](uint64_t operation_id) {
+        nlohmann::json operation {};
+        operation = get(operation_id);
+
+        for (int32_t frame {0}; frame < 16 && (operation["status"] == "queued" || operation["status"] == "running"); frame++) {
+            client->MainLoop();
+            operation = get(operation_id);
+        }
+
+        INFO(operation.dump());
+        REQUIRE((operation["status"] != "queued" && operation["status"] != "running"));
+        return operation;
+    }};
+
+    // A wait resumes frame by frame and completes once its condition holds
+    {
+        uint64_t operation_id {start("probe.wait_ready", {{"timeoutMs", 60000}})};
+        client->MainLoop();
+        client->MainLoop();
+
+        nlohmann::json running {};
+        running = get(operation_id);
+        CHECK(running["status"] == "running");
+        CHECK(running["message"] == "Waiting for the probe");
+        REQUIRE(set_ready.Call(true));
+
+        nlohmann::json completed {};
+        completed = run_until_finished(operation_id);
+        CHECK(completed["status"] == "completed");
+        CHECK(completed["result"].get<int32_t>() >= 3);
+    }
+
+    // A cancel request ends the wait as cancelled
+    {
+        REQUIRE(set_ready.Call(false));
+
+        uint64_t operation_id {start("probe.wait_ready", {{"timeoutMs", 60000}})};
+        client->MainLoop();
+        cancel(operation_id);
+
+        nlohmann::json cancelled {};
+        cancelled = run_until_finished(operation_id);
+        CHECK(cancelled["status"] == "cancelled");
+    }
+
+    // The call token stops an awaited event, which otherwise completes the call
+    {
+        uint64_t cancelled_id {start("probe.await_event", nlohmann::json::object())};
+        client->MainLoop();
+        client->MainLoop();
+        CHECK(get(cancelled_id)["status"] == "running");
+        cancel(cancelled_id);
+        CHECK(run_until_finished(cancelled_id)["status"] == "cancelled");
+
+        uint64_t completed_id {start("probe.await_event", nlohmann::json::object())};
+        client->MainLoop();
+
+        auto fire {client->FindFunc<void, int32_t>(name("FireEvent"))};
+        REQUIRE(fire);
+        REQUIRE(fire.Call(7));
+
+        nlohmann::json completed {};
+        completed = run_until_finished(completed_id);
+        CHECK(completed["status"] == "completed");
+        CHECK(completed["result"] == 7);
+    }
+
+    // A target changed during an await fails the call
+    {
+        uint64_t operation_id {start("probe.revalidate", nlohmann::json::object())};
+        client->MainLoop();
+        REQUIRE(get(operation_id)["status"] == "running");
+
+        auto change {client->FindFunc<void>(name("ChangeTarget"))};
+        REQUIRE(change);
+        REQUIRE(change.Call());
+
+        nlohmann::json failed {};
+        failed = run_until_finished(operation_id);
+        CHECK(failed["status"] == "failed");
+        CHECK(failed["error"] == "Target changed while waiting");
+    }
+}
+#endif
+
+#if FO_HAVE_AGENT_MAPPER && (FO_AGENT_MAPPER_SCOPES & 2) == 2
+TEST_CASE("ManagedAgentToolsRegisterInTheMapper", "[managed][scripting][agent]")
+{
+    using namespace AgentHostTests;
+
+    ManagedRuntimeTestResources assemblies {};
+    auto mapper_settings {MapperTests::MakeMapperTestSettings()};
+    BakerTests::OverrideSetting(mapper_settings.Agent.Enabled, true);
+    auto mapper_resources {MapperTests::MakeMapperTestResources()};
+    assemblies.AddTo(mapper_resources);
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&mapper_settings, std::move(mapper_resources), &GetApp()->MainWindow)};
+    auto shutdown_mapper {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    nptr<AgentHost> host {mapper->GetAgentHost()};
+    REQUIRE(host);
+
+    AgentTestClient agent {host->GetPort()};
+    GetAgentTestResult(agent.Initialize());
+
+    vector<string> names {ListToolNames(GetAgentTestResult(agent.Call("tools/list", nlohmann::json::object())))};
+    CHECK(std::ranges::find(names, "probe.mapper_echo") != names.end());
+    CHECK(std::ranges::find(names, "probe.wait_ready") == names.end());
+
+    nlohmann::json queued {};
+    queued = GetAgentTestResult(agent.Call("tools/call", {{"name", "probe.mapper_echo"}, {"arguments", {{"text", "hi"}}}, {"waitMs", 0}}));
+    REQUIRE(queued["status"] == "queued");
+
+    // The mapper loop dispatches agent calls the same way once its frame has advanced
+    host->DispatchMainLoop();
+
+    nlohmann::json completed {};
+    completed = GetAgentTestResult(agent.Call("operations/get", {{"operationId", queued["operationId"]}}));
+    CHECK(completed["status"] == "completed");
+    CHECK(completed["result"] == "mapper:hi");
+}
+#endif
 
 #if FO_DATABASE_SQLITE
 TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][scripting][snapshot]")

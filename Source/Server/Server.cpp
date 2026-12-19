@@ -935,6 +935,7 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     _stats.Uptime = cur_time - _stats.ServerStartTime;
     UpdateJobStats(cur_time);
     UpdateCpuStats(cur_time);
+    ReportScriptOverruns();
 
 #if FO_HAVE_AGENT_SERVER
     UpdateAgentStatus(cur_time);
@@ -970,6 +971,19 @@ auto ServerEngine::FastUpdaterJob() -> std::optional<timespan>
     _fastUpdateServer->Poll();
 
     return std::chrono::milliseconds {1};
+}
+
+// The engine already logs overruns with repeat summaries; the server drains the records so that an agent watching the
+// event stream sees them, since nothing else drains them on the server
+void ServerEngine::ReportScriptOverruns()
+{
+    vector<ScriptOverrunRecord> overruns {TakeScriptOverruns()};
+
+#if FO_HAVE_AGENT_SERVER
+    for (const ScriptOverrunRecord& overrun : overruns) {
+        PublishAgentScriptOverrun(overrun);
+    }
+#endif
 }
 
 void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)

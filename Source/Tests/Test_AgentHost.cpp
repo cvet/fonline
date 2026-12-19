@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "BakingReport.h"
 #include "BatchAppAgent.h"
 #include "ConfigFile.h"
 #include "Test_AgentHostHelpers.h"
@@ -519,19 +520,76 @@ TEST_CASE("AgentHostOperations")
         CHECK(running["progress"] == 0.5);
         CHECK(running["message"] == "half");
         CHECK_FALSE(host.IsCancelRequested(operation_id));
+        CHECK_THROWS_AS(host.CancelOperation(operation_id, "gave up"), AgentInterfaceException);
 
         CHECK(GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}))["cancelRequested"] == true);
         CHECK(host.IsCancelRequested(operation_id));
 
-        host.CompleteOperation(operation_id, AgentToolResult {.Success = false, .ResultJson = {}, .Error = "stopped on request"});
+        host.CancelOperation(operation_id, "stopped on request");
+
+        nlohmann::json cancelled {};
+        cancelled = GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}));
+        CHECK(cancelled["status"] == "cancelled");
+        CHECK(cancelled["error"] == "stopped on request");
+
+        nlohmann::json events {};
+        events = GetAgentTestResult(client.Call("events/read", {{"topics", {"operation"}}}));
+        REQUIRE_FALSE(events["events"].empty());
+        CHECK(events["events"].back()["data"]["status"] == "cancelled");
+
+        CHECK_THROWS_AS(host.CancelOperation(operation_id, "again"), AgentInterfaceException);
+        CHECK_THROWS_AS(host.CompleteOperation(operation_id, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
+        CHECK_THROWS_AS(host.CompleteOperation(operation_id + 100, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
+        CHECK_THROWS_AS(host.CancelOperation(operation_id + 100, "unknown"), AgentInterfaceException);
+    }
+
+    SECTION("FailingAfterACancelRequestStaysFailed")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.async", AgentScope::Control, AgentExecution::MainLoop), [](const AgentCall&) -> optional<AgentToolResult> { return std::nullopt; });
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        uint64_t operation_id {GetAgentTestResult(client.Call("tools/call", {{"name", "test.async"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}}))["operationId"].get<uint64_t>()};
+        host.DispatchMainLoop();
+        GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}));
+        host.CompleteOperation(operation_id, AgentToolResult {.Success = false, .ResultJson = {}, .Error = "broke while stopping"});
 
         nlohmann::json failed {};
         failed = GetAgentTestResult(client.Call("operations/get", {{"operationId", operation_id}}));
         CHECK(failed["status"] == "failed");
-        CHECK(failed["error"] == "stopped on request");
+        CHECK(failed["error"] == "broke while stopping");
+    }
 
-        CHECK_THROWS_AS(host.CompleteOperation(operation_id, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
-        CHECK_THROWS_AS(host.CompleteOperation(operation_id + 100, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}}), AgentInterfaceException);
+    SECTION("RunningLimitRejectsAsynchronousCalls")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterTool(MakeEchoTool("test.async", AgentScope::Control, AgentExecution::MainLoop), [](const AgentCall&) -> optional<AgentToolResult> { return std::nullopt; });
+        host.RegisterTool(MakeEchoTool("test.now", AgentScope::Observe, AgentExecution::Immediate), EchoHandler);
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.MaxRunningOperations = 2;
+        host.Start(config);
+
+        AgentTestClient client {host.GetPort()};
+        GetAgentTestResult(client.Initialize());
+
+        nlohmann::json params {{"name", "test.async"}, {"arguments", {{"text", "x"}}}, {"waitMs", 0}};
+        uint64_t first_id {GetAgentTestResult(client.Call("tools/call", params))["operationId"].get<uint64_t>()};
+        GetAgentTestResult(client.Call("tools/call", params));
+        host.DispatchMainLoop();
+        host.DispatchMainLoop();
+
+        nlohmann::json rejected {};
+        rejected = client.Call("tools/call", params);
+        CHECK(GetAgentTestErrorCode(rejected) == -32002);
+        CHECK(rejected["error"]["message"].get<string>().find("Too many running operations") != string::npos);
+        CHECK(GetAgentTestResult(client.Call("tools/call", {{"name", "test.now"}, {"arguments", {{"text", "now"}}}}))["status"] == "completed");
+        CHECK(GetAgentTestResult(client.Call("status", nlohmann::json::object()))["maxRunningOperations"] == 2);
+
+        host.CompleteOperation(first_id, AgentToolResult {.Success = true, .ResultJson = {}, .Error = {}});
+        CHECK(GetAgentTestResult(client.Call("tools/call", params))["status"] == "queued");
     }
 
     SECTION("QueuedOperationsCanBeCancelled")
@@ -869,6 +927,48 @@ TEST_CASE("AgentHostResourcesAndEvents")
         CHECK(GetAgentTestErrorCode(client.Call("resources/read", {{"uri", "fo://test/secret"}})) == -32004);
     }
 
+    SECTION("ResourceReadsWaitForANewerVersion")
+    {
+        AgentHost host {AgentScope::All};
+        host.RegisterResource(AgentResourceDesc {.Uri = "fo://test/state", .Name = "State", .Description = "Test state", .Scope = AgentScope::Observe});
+        host.Start(MakeAgentTestConfig());
+
+        AgentTestClient client {host.GetPort()};
+        CHECK(GetAgentTestResult(client.Initialize())["capabilities"]["resourceWait"] == true);
+
+        host.PublishResource("fo://test/state", R"({"hp":1})");
+
+        nlohmann::json current {};
+        current = GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}, {"afterSeq", 0}, {"waitMs", 5000}}));
+        CHECK(current["seq"] == 1);
+        CHECK(current["timedOut"] == false);
+
+        thread publisher {run_thread("AgentTestPublisher", [&host] {
+            coarse_sleep(std::chrono::milliseconds(200));
+            host.PublishResource("fo://test/state", R"({"hp":2})");
+        })};
+        auto join_publisher {scope_exit([&publisher]() noexcept { safe_call([&publisher] { publisher.join(); }); })};
+
+        nanotime start {nanotime::now()};
+        nlohmann::json waited {};
+        waited = GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}, {"afterSeq", 1}, {"waitMs", 5000}}));
+        CHECK(waited["seq"] == 2);
+        CHECK(waited["json"]["hp"] == 2);
+        CHECK(waited["timedOut"] == false);
+        CHECK((nanotime::now() - start) < AGENT_TEST_TIMEOUT);
+
+        nlohmann::json timed_out {};
+        timed_out = GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}, {"afterSeq", 2}, {"waitMs", 100}}));
+        CHECK(timed_out["seq"] == 2);
+        CHECK(timed_out["json"]["hp"] == 2);
+        CHECK(timed_out["timedOut"] == true);
+
+        CHECK(GetAgentTestResult(client.Call("resources/read", {{"uri", "fo://test/state"}}))["timedOut"] == false);
+        CHECK(GetAgentTestErrorCode(client.Call("resources/read", {{"uri", "fo://test/state"}, {"waitMs", 100}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("resources/read", {{"uri", "fo://test/state"}, {"afterSeq", -1}})) == -32602);
+        CHECK(GetAgentTestErrorCode(client.Call("resources/read", {{"uri", "fo://test/state"}, {"afterSeq", 1}, {"waitMs", "long"}})) == -32602);
+    }
+
     SECTION("EventsSupportCursorsFiltersAndLongPoll")
     {
         AgentHost host {AgentScope::All};
@@ -1093,6 +1193,10 @@ TEST_CASE("AgentReport")
         CHECK(warning_json["file"] == "Data/a.cs");
         CHECK(warning_json["column"] == 0);
 
+        optional<string> tagged {ParseAgentDiagnostic("[15/12/26] [22:54:21] [Worker] Data/b.fopro(9): error B1: tagged")};
+        REQUIRE(tagged.has_value());
+        CHECK(nlohmann::json::parse(*tagged)["file"] == "Data/b.fopro");
+
         CHECK_FALSE(ParseAgentDiagnostic("Baking complete!").has_value());
         CHECK_FALSE(ParseAgentDiagnostic("Bake order (pack): started").has_value());
         CHECK_FALSE(ParseAgentDiagnostic("a.cs(x,1): error : bad position").has_value());
@@ -1166,6 +1270,26 @@ TEST_CASE("BatchAppAgent")
     logging::write("Scripts/Broken.cs(4,2): error CS1002: ; expected");
     logging::write("Scripts/Broken.cs(4,2): error CS1002: ; expected");
 
+    // A project baker reports through its context, which counts the diagnostic in the baking report as well
+    auto baking_report {safe_alloc::make_shared<BakingReport>(&settings)};
+    BakingContextOptions baking_options {};
+    baking_options.Settings = &settings;
+    baking_options.PackName = "Probe";
+    baking_options.Report = baking_report;
+    BakingContext baking_context {std::move(baking_options)};
+
+    baking_context.ReportDiagnostic("Protos/Probe.fopro", 12, BakingDiagnosticSeverity::Error, "PROBE1", "Unknown proto reference");
+    baking_context.ReportDiagnostic("Protos/Probe.fopro", 0, BakingDiagnosticSeverity::Warning, {}, "Whole file is unused");
+    CHECK_THROWS(baking_context.ReportDiagnostic({}, 1, BakingDiagnosticSeverity::Error, "PROBE2", "No file"));
+    CHECK_THROWS(baking_context.ReportDiagnostic("a.fopro", -1, BakingDiagnosticSeverity::Error, "PROBE2", "Negative line"));
+    CHECK_THROWS(baking_context.ReportDiagnostic("a.fopro", 1, BakingDiagnosticSeverity::Error, "PROBE 2", "Spaced code"));
+    CHECK_THROWS(baking_context.ReportDiagnostic("a.fopro", 1, BakingDiagnosticSeverity::Error, "PROBE2", "Two\nlines"));
+    CHECK_THROWS(baking_context.ReportDiagnostic("a.fopro", 1, BakingDiagnosticSeverity::Error, "PROBE2", {}));
+
+    string baking_report_json {baking_report->Serialize()};
+    CHECK(baking_report_json.find("Diagnostics.Errors") != string::npos);
+    CHECK(baking_report_json.find("Diagnostics.Warnings") != string::npos);
+
     {
         AgentTestClient client {agent.GetHostPort()};
         GetAgentTestResult(client.Initialize());
@@ -1201,12 +1325,23 @@ TEST_CASE("BatchAppAgent")
     CHECK(lines.front()["app"]["name"] == "Baker");
 
     int32_t diagnostics {};
+    int32_t baker_diagnostics {};
     bool finished_event {};
 
     for (const nlohmann::json& line : lines) {
         if (line["type"] == "event" && line["topic"] == "diagnostic") {
+            const nlohmann::json& data {line["data"]};
             diagnostics++;
-            CHECK(line["data"]["code"] == "CS1002");
+
+            if (data["file"] == "Protos/Probe.fopro") {
+                baker_diagnostics++;
+                CHECK(data["severity"] == (data["line"] == 12 ? "error" : "warning"));
+                CHECK(data["code"] == (data["line"] == 12 ? "PROBE1" : ""));
+                CHECK(data["message"] == (data["line"] == 12 ? "Unknown proto reference" : "Whole file is unused"));
+            }
+            else {
+                CHECK(data["code"] == "CS1002");
+            }
         }
 
         if (line["type"] == "event" && line["topic"] == "baker.finished") {
@@ -1215,12 +1350,48 @@ TEST_CASE("BatchAppAgent")
         }
     }
 
-    CHECK(diagnostics == 1);
+    CHECK(diagnostics == 3);
+    CHECK(baker_diagnostics == 2);
     CHECK(finished_event);
     CHECK(lines.back()["type"] == "result");
     CHECK(lines.back()["status"] == "cancelled");
-    CHECK(lines.back()["diagnostics"]["errors"] == 1);
+    CHECK(lines.back()["diagnostics"]["errors"] == 2);
+    CHECK(lines.back()["diagnostics"]["warnings"] == 1);
     CHECK(lines.back()["summary"]["bakingReport"].is_string());
+
+    CHECK(fs::remove_dir_tree(dir));
+}
+
+TEST_CASE("BatchAppAgentReportsTheStagesOfAnApplicationWithoutMasterBaker")
+{
+    string dir {MakeAgentTestDir("batch-stages")};
+    string report_path {strex(dir).combine_path("scripts.jsonl").str()};
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.SetSettingValue(SettingNames::Agent_ReportFile, report_path);
+
+    {
+        BatchAppAgent agent {&settings, "ManagedScriptBaker", false};
+        CHECK(agent.GetHostPort() == 0);
+
+        agent.ReportProgress(MasterBakerProgress {.Stage = "scripts", .Order = 3, .PacksDone = 0, .PacksTotal = 1});
+        agent.ReportProgress(MasterBakerProgress {.Stage = "compile Client", .Order = 3, .PacksDone = 0, .PacksTotal = 1});
+        agent.Finish(true, {});
+    }
+
+    vector<string> stages {};
+
+    for (const nlohmann::json& line : ReadAgentTestJsonLines(report_path)) {
+        if (line["type"] == "event" && line["topic"] == "baker.progress") {
+            stages.emplace_back(line["data"]["stage"].get<string>());
+            CHECK(line["data"]["order"] == 3);
+            CHECK(line["data"]["packsDone"] == 0);
+            CHECK(line["data"]["packsTotal"] == 1);
+        }
+    }
+
+    CHECK(stages == vector<string> {"scripts", "compile Client"});
 
     CHECK(fs::remove_dir_tree(dir));
 }

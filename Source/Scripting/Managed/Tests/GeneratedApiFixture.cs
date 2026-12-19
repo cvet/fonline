@@ -223,9 +223,17 @@ public static partial class Game
                                                                                                  resultJson);
     public static void AgentFailOperation(ulong operationId, string error) => FailedAgentOperations.Add(operationId,
                                                                                                         error);
+    public static readonly System.Collections.Generic.Dictionary<ulong, string> CancelledAgentOperations = new();
+    public static readonly System.Collections.Generic.HashSet<ulong> CancelRequestedAgentOperations = new();
+    public static readonly System.Collections.Generic
+        .List<(ulong OperationId, float Progress, string Message)> AgentProgress = new();
+    internal static long PrecisionTimeNs;
+    public static void AgentCancelOperation(ulong operationId,
+                                            string message) => CancelledAgentOperations.Add(operationId, message);
     public static string AgentGetCallInfo(ulong operationId) => AgentCallInfo;
-    public static bool AgentIsCancelRequested(ulong operationId) => false;
-    public static void AgentReportProgress(ulong operationId, float progress, string message)
-    {
-    }
+    public static bool
+    AgentIsCancelRequested(ulong operationId) => CancelRequestedAgentOperations.Contains(operationId);
+    public static nanotime GetPrecisionTime() => new nanotime(PrecisionTimeNs);
+    public static void AgentReportProgress(ulong operationId, float progress,
+                                           string message) => AgentProgress.Add((operationId, progress, message));
 }

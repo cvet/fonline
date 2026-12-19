@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-agent-protocol-index","locale":"ru","source_path":"Docs/en/reference/agent-protocol/index.md","source_sha256":"6ea7c3dfc389331adb72a97d447dc27f57af50ac737bd6f9b5ec8c63be507736"} -->
+<!-- docs-translation: {"document_id":"generated-agent-protocol-index","locale":"ru","source_path":"Docs/en/reference/agent-protocol/index.md","source_sha256":"ef044d9dcfea3231664e034aacd0bd852e687fb652a5e1fce23e0b1cf7a2e44d"} -->
 
 # Сгенерированный справочник Agent Protocol
 
@@ -27,9 +27,9 @@ generated: true
 | Максимальная строка | <code>1048576</code> |
 | Ожидание вызова | <code>10000 / 60000 ms</code> |
 | Страница событий | <code>100 / 500</code> |
-| Элементы | 69 |
+| Элементы | 70 |
 | Манифест-источник | [BuildTools/AgentProtocol.json](https://github.com/cvet/fonline/blob/master/BuildTools/AgentProtocol.json) |
-| Digest контракта | <code>d1d52ec76ddb10335320855d58a97e69a89c66b453cf66c6edff8dabfebc86c2</code> |
+| Digest контракта | <code>aaba4024949a3a2b4613aec97060f334fbb1abbe633ac2d452f376b272680818</code> |
 
 | Справочник | Назначение |
 | --- | --- |

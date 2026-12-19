@@ -640,7 +640,7 @@
     {
       "id": "text-format.proto.raw-text-binder",
       "name": "Raw text binder",
-      "requirement": "The Engine reads no key convention of raw entries: an entry belongs to the pack its file names unless the raw text binder a project set with TextBakingRules::SetRawTextBinder binds it to a prototype or drops it. Every bake context of a resource pack shares one TextBakingRules, so TextBaker and ProtoTextBaker ask the same binder with the entry and its pack, language, and file. A dropped entry enters no pack.",
+      "requirement": "The Engine reads no key convention of raw entries: an entry belongs to the pack its file names unless the raw text binder a project set with TextBakingRules::SetRawTextBinder binds it to a prototype or drops it. Every bake context of a resource pack shares one TextBakingRules, so TextBaker and ProtoTextBaker ask the same binder with the entry and its pack, language, and file, together with the context of the baker reading the file, through which the binder reports a content finding at the entry with BakingContext::ReportDiagnostic. A dropped entry enters no pack.",
       "rationale": "Which raw entries are prototype texts is a project convention; the bakers keep one answer for every entry by asking one binder.",
       "stability": "experimental",
       "source": [
@@ -649,6 +649,12 @@
           "anchors": [
             "if (!_rawTextBinder) {",
             "return RawTextBinding {.Kind = RawTextKind::PackText};"
+          ]
+        },
+        {
+          "path": "Source/Tools/TextBakingRules.h",
+          "anchors": [
+            "nptr<const BakingContext> Context {};"
           ]
         },
         {
@@ -666,7 +672,8 @@
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "KeepsEveryRawEntryInItsPackWithoutBinder"
+            "KeepsEveryRawEntryInItsPackWithoutBinder",
+            "GivesTheBinderTheContextOfTheReadingBaker"
           ]
         },
         {
@@ -688,7 +695,7 @@
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
             "if (strex(file_header.GetNameNoExt()).split('.').size() == 2) {",
-            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath()})};",
+            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};",
             "pid = engine.CheckMigrationRule(proto_rule_name, type_name, pid).value_or(pid);",
             "auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};"
           ]
@@ -781,7 +788,7 @@
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
             "bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};",
-            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath()})};"
+            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};"
           ]
         },
         {

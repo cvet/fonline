@@ -51,5 +51,8 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/scopes
 <a id="entry-agent-protocol-event-baker-finished-386734d513"></a>
 - [`entry-agent-protocol-event-baker-finished-386734d513`](../../en/reference/agent-protocol/scopes-events.md#entry-agent-protocol-event-baker-finished-386734d513)
 
+<a id="entry-agent-protocol-event-server-script-overrun-e31d7a7636"></a>
+- [`entry-agent-protocol-event-server-script-overrun-e31d7a7636`](../../en/reference/agent-protocol/scopes-events.md#entry-agent-protocol-event-server-script-overrun-e31d7a7636)
+
 <a id="entry-agent-protocol-event-diagnostic-7e3a1bd1c9"></a>
 - [`entry-agent-protocol-event-diagnostic-7e3a1bd1c9`](../../en/reference/agent-protocol/scopes-events.md#entry-agent-protocol-event-diagnostic-7e3a1bd1c9)

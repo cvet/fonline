@@ -149,7 +149,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
                 // An entry the rules bind to a prototype is a prototype text, which ProtoTextBaker bakes; the text of an
                 // excluded prototype belongs to no pack
                 for (auto& entry : entries) {
-                    RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath()})};
+                    RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};
 
                     if (binding.Kind == RawTextKind::PackText) {
                         pack_entries.emplace_back(std::move(entry));

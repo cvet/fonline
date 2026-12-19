@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"74ce535b114c47b9f61a6be6e6e7305230ee91d3fbe645daa743ff75b03f365b"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"abbeb79114a82ddec70890d64b676a116ad092d51e1047c86c20803677dbef8d"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -416,7 +416,7 @@ Managed-обработчик события, который бросает ис�
 
 `ScriptExceptions.OpenCaptureScope()` позволяет harness проверять намеренно зарегистрированные ошибки без native-уведомления и завершения unattended-приложения. Текст исключения по-прежнему записывается в лог; все охватывающие scope и `GlobalCount` учитывают ошибку. Harness обязан проверить и подтвердить точное число наблюдаемых ошибок. Перехват действует только в своём логическом async-потоке, прекращается при Dispose даже у сохранившего его дочернего потока и не перехватывает отложенные ошибки Task. Обычный `OpenScope()` и регистрация вне перехвата сохраняют поведение.
 
-Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server и mapper не публикуют event в своих циклах. Overrun из subscriber попадёт в следующую отправку. Прежние suppression по threshold и debugger сохраняются. Лог сообщает о превышении так же: первое превышение entry записывается сразу, а его повторы становятся одной строкой сводки на окно.
+Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server забирает буфер на каждом такте синхронизации и, если есть agent host, публикует каждую запись agent-событием `server.script_overrun` (см. [agent host](../project/agent-host.md)) вместо script event; mapper буфер не забирает. Overrun из subscriber попадёт в следующую отправку. Прежние suppression по threshold и debugger сохраняются. Лог сообщает о превышении так же: первое превышение entry записывается сразу, а его повторы становятся одной строкой сводки на окно.
 
 Управляемая среда запрашивает имя обработчика через Mono только при достижении порога времени выполнения или ожидания блокировки.
 

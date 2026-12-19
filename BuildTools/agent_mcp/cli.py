@@ -102,7 +102,7 @@ def build_server(args: argparse.Namespace, token: str) -> tuple[McpServer, Orche
     if not project_root.is_dir():
         raise ValueError(f"project root is not a directory: {project_root}")
 
-    registry = ToolRegistry(prefix=args.tool_prefix, app_prefix=args.app_tool_prefix)
+    registry = ToolRegistry(prefix=args.tool_prefix, app_prefix=args.app_tool_prefix, project_root=project_root)
     register_core_tools(registry)
     search_paths = [Path(path) for path in args.module_path]
 
@@ -167,6 +167,7 @@ def _actor(text: str | None) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_stderr()
     args = create_parser().parse_args(argv)
 
     if args.max_message_bytes < MIN_MESSAGE_BYTES:
@@ -201,6 +202,14 @@ def main(argv: list[str] | None = None) -> int:
         stop_owned_processes(orchestrator)
 
     return EXIT_OK
+
+
+def configure_stderr() -> None:
+    """Diagnostics may quote non-ASCII tool names, paths and host messages; a legacy console code page must not fail them."""
+    reconfigure = getattr(sys.stderr, "reconfigure", None)
+
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 def install_shutdown_handlers() -> None:

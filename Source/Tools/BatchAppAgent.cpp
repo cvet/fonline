@@ -73,7 +73,7 @@ void BatchAppAgent::AttachBaker(ptr<MasterBaker> baker)
         poll = [this] { _host->DispatchMainLoop(); };
     }
 
-    baker->SetProgressCallback([this](const MasterBakerProgress& progress) { HandleProgress(progress); }, std::move(poll));
+    baker->SetProgressCallback([this](const MasterBakerProgress& progress) { ReportProgress(progress); }, std::move(poll));
 }
 
 void BatchAppAgent::Finish(bool success, string_view failure_message)
@@ -198,8 +198,10 @@ void BatchAppAgent::HandleLogMessage(logging::type type, string_view message)
     }
 }
 
-void BatchAppAgent::HandleProgress(const MasterBakerProgress& progress)
+void BatchAppAgent::ReportProgress(const MasterBakerProgress& progress)
 {
+    FO_TRACE_ZONE(Baking);
+
     {
         scoped_lock locker {_locker};
 

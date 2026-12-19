@@ -62,6 +62,9 @@ namespace FOnline
     [System.AttributeUsage(System.AttributeTargets.Method)]
     public sealed class ProtoMigratorAttribute : System.Attribute { }
 
+    [System.AttributeUsage(System.AttributeTargets.Method)]
+    public sealed class AgentToolAttribute : System.Attribute { }
+
     public sealed class DatabaseDocument { }
 
     public readonly struct hstring
@@ -369,6 +372,7 @@ namespace Sample
                                              "CallableByEngine",
                                              "ModuleInit",
                                              "ScriptFuncRegistrar",
+                                             "AgentTool",
                                              "Demand" }) {
             string snippet = $@"
 namespace Sample

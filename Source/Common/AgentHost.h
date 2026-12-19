@@ -71,6 +71,7 @@ struct AgentHostConfig
     vector<string> SecretKeyTokens {}; // Case-insensitive key substrings whose argument values the audit masks
     int32_t MaxConnections {4};
     int32_t MaxQueuedOperations {64};
+    int32_t MaxRunningOperations {32}; // Started and unfinished operations at which further main-loop and worker calls are refused
     int32_t MaxEvents {1024};
     int32_t MaxRetainedOperations {256};
     int32_t OperateCallsPerMinute {30}; // Operate calls one token label may start per minute, dry runs included; 0 removes the limit
@@ -189,6 +190,8 @@ public:
     void PushEvent(string_view topic, string_view data_json);
     void ReportProgress(uint64_t operation_id, float64_t progress, string_view message);
     void CompleteOperation(uint64_t operation_id, AgentToolResult result);
+    // Ends a running operation as cancelled; only an operation the peer asked to cancel may end so
+    void CancelOperation(uint64_t operation_id, string_view message);
     void DispatchMainLoop();
     void Stop();
 

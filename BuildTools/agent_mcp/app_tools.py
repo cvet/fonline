@@ -11,9 +11,9 @@ import copy
 from typing import Any
 from urllib.parse import quote, unquote
 
-from agent_client import MAX_WAIT_MS as HOST_MAX_WAIT_MS
 from agent_mcp.context import ToolContext
 from agent_mcp.registry import InvalidArguments, Tool, ToolRegistry, ToolResult
+from agent_mcp.schemas import wait_properties
 from agent_mcp.session import Endpoint
 
 
@@ -76,18 +76,14 @@ def _app_tool(registry: ToolRegistry, app_name: str, mcp_name: str, offers: list
             + ", ".join(endpoint_ids),
         },
         "reason": {"type": "string", "maxLength": 1024, "description": "Recorded in the audit" + ("; required." if scope == "operate" else ".")},
-        "waitMs": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": HOST_MAX_WAIT_MS,
-            "description": "Host-side wait for a terminal status; default 10000. A running operation is returned as is.",
-        },
+        **wait_properties(),
     }
     validation: dict[str, Any] = {
         "arguments": {"type": "object"},
         "endpointId": properties["endpointId"],
         "reason": properties["reason"],
         "waitMs": properties["waitMs"],
+        "timeoutMs": properties["timeoutMs"],
     }
     required: list[str] = []
 
@@ -121,17 +117,16 @@ def _app_tool(registry: ToolRegistry, app_name: str, mcp_name: str, offers: list
     }
 
     def handler(context: ToolContext, arguments: dict[str, Any]) -> ToolResult:
-        endpoint = context.endpoint(arguments, tool=app_name)
-        operation = context.session.call_tool(
-            endpoint,
+        operation = context.call(
+            arguments,
             app_name,
             arguments.get("arguments"),
-            actor=context.actor,
             reason=arguments.get("reason"),
             dry_run=bool(arguments.get("dryRun", False)),
             wait_ms=arguments.get("waitMs"),
+            timeout_ms=arguments.get("timeoutMs"),
         )
-        return ToolResult.json({"endpointId": endpoint.endpoint_id, **operation}, is_error=operation.get("status") in FAILED_STATUSES)
+        return ToolResult.json(operation, is_error=operation.get("status") in FAILED_STATUSES)
 
     return Tool(mcp_name, description, input_schema, handler, annotations, APP_TOOL_GROUP, title, validation_schema)
 

@@ -228,15 +228,16 @@
       "name": "initialize",
       "stability": "experimental",
       "params": "{protocolVersion: \"fonline-agent/1\", token?: string, scopes?: string[]}",
-      "result": "{protocolVersion, app: identity, grantedScopes: string[], tokenLabel: string, limits: {maxLineBytes, maxWaitMs, maxEventLimit}}",
-      "requirement": "Start the session: verify the protocol version, match the token when the host has tokens, and grant the token scopes intersected with the runtime cap and the requested scopes.",
+      "result": "{protocolVersion, app: identity, grantedScopes: string[], tokenLabel: string, limits: {maxLineBytes, maxWaitMs, maxEventLimit}, capabilities: {resourceWait: boolean}}",
+      "requirement": "Start the session: verify the protocol version, match the token when the host has tokens, and grant the token scopes intersected with the runtime cap and the requested scopes; capabilities names the optional features of this host, which a peer checks before it relies on them.",
       "rationale": "One handshake reports identity, grant, and limits before any other call.",
       "source": [
         {
           "path": "Source/Common/AgentHost.cpp",
           "anchors": [
             "Unsupported protocol version, expected {}",
-            "result[\"grantedScopes\"]"
+            "result[\"grantedScopes\"]",
+            "capabilities[\"resourceWait\"] = true;"
           ]
         }
       ]
@@ -341,13 +342,14 @@
       "stability": "experimental",
       "params": "{operationId: integer}",
       "result": "operation",
-      "requirement": "Cancel a queued operation at once or set cancelRequested on a running one, which its handler observes and ends itself.",
+      "requirement": "Cancel a queued operation at once or set cancelRequested on a running one, which its handler observes and ends itself: as cancelled when it stops because of the request, as failed or completed otherwise.",
       "rationale": "Cancellation never interrupts a handler in an unknown state.",
       "source": [
         {
           "path": "Source/Common/AgentHost.cpp",
           "anchors": [
-            "\"Cancelled before start\""
+            "\"Cancelled before start\"",
+            "\"Agent operation was not asked to cancel\""
           ]
         }
       ]
@@ -373,15 +375,22 @@
       "id": "agent-protocol.method.resources-read",
       "name": "resources/read",
       "stability": "experimental",
-      "params": "{uri: string}",
-      "result": "{uri, mimeType, seq, json}",
-      "requirement": "Return the latest published JSON document of a resource; an unknown, hidden, or unpublished resource fails with -32004.",
-      "rationale": "Applications publish state from their own thread and readers never block it.",
+      "params": "{uri: string, afterSeq?: integer, waitMs?: integer}",
+      "result": "{uri, mimeType, seq, timedOut, json}",
+      "requirement": "Return the latest published JSON document of a resource; an unknown, hidden, or unpublished resource fails with -32004. With afterSeq the read first waits up to waitMs (default 0, at most 60000) for a seq above afterSeq and then returns the current document, with timedOut true when none arrived; waitMs without afterSeq fails with -32602.",
+      "rationale": "Applications publish state from their own thread and readers never block it, and a watcher waits for the next state without polling.",
       "source": [
         {
           "path": "BuildTools/agent_client.py",
           "anchors": [
             "resources/read result must echo the uri and carry an integer seq and json"
+          ]
+        },
+        {
+          "path": "Source/Common/AgentHost.cpp",
+          "anchors": [
+            "\"waitMs requires afterSeq\"",
+            "head[\"timedOut\"]"
           ]
         }
       ]
@@ -496,13 +505,14 @@
       "name": "Queue full",
       "code": -32002,
       "stability": "experimental",
-      "requirement": "The operation queue reached Agent.MaxQueuedOperations or the host reached Agent.MaxConnections.",
+      "requirement": "The operation queue reached Agent.MaxQueuedOperations, the started and unfinished operations reached Agent.MaxRunningOperations for a main-loop or worker tool, or the host reached Agent.MaxConnections.",
       "rationale": "Back pressure is explicit and retryable.",
       "source": [
         {
           "path": "Source/Common/AgentHost.cpp",
           "anchors": [
-            "static constexpr int32_t AGENT_ERROR_QUEUE_FULL {-32002};"
+            "static constexpr int32_t AGENT_ERROR_QUEUE_FULL {-32002};",
+            "\"Too many running operations\""
           ]
         }
       ]
@@ -872,16 +882,37 @@
       ]
     },
     {
+      "id": "agent-protocol.event.server-script-overrun",
+      "name": "server.script_overrun",
+      "stability": "experimental",
+      "requirement": "Published by a server for each script entry that overran its execution budget since the previous sync point, with entry, count, maxExecutionMs, maxLockWaitMs, and uptimeMs; server.status keeps the latest ones in recentScriptOverruns.",
+      "rationale": "Agents see slow script code as it happens instead of reading the server log.",
+      "source": [
+        {
+          "path": "Source/Server/Server-Agent.cpp",
+          "anchors": [
+            "\"server.script_overrun\""
+          ]
+        }
+      ]
+    },
+    {
       "id": "agent-protocol.event.diagnostic",
       "name": "diagnostic",
       "stability": "experimental",
-      "requirement": "Carries each distinct compiler or baker diagnostic of the form file(line[,column]): error|warning [code]: text once, as severity, file, line, column, code, and message.",
+      "requirement": "Carries each distinct compiler or baker diagnostic of the form file(line[,column]): error|warning [code]: text once, as severity, file, line, column, code, and message; native bakers, project bakers included, report theirs through BakingContext::ReportDiagnostic.",
       "rationale": "Agents go to the failing source line without parsing compiler output.",
       "source": [
         {
           "path": "Source/Common/AgentHost.h",
           "anchors": [
             "auto ParseAgentDiagnostic(string_view message) -> optional<string>;"
+          ]
+        },
+        {
+          "path": "Source/Tools/BakingContext.h",
+          "anchors": [
+            "void ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const;"
           ]
         }
       ]
@@ -1053,7 +1084,7 @@
       "id": "agent-protocol.integration.role-tools",
       "name": "Built-in tools",
       "stability": "experimental",
-      "requirement": "Every host offers app.info, app.status, and app.log; every application host adds app.settings, which masks secret settings, and app.quit when its quit scope fits the build cap, destructive with dryRun; client, mapper, and viewer hosts add frontend.capture, frontend.window, and frontend.window_set; the client and mapper roles add client.state and the client role frontend.input; the mapper role adds mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete, and mapper.save; the viewers role adds viewer.state and viewer.select; the baker role adds baker.status and baker.cancel, which stops the bake at the next stage boundary and supports dryRun; the server role adds server.status, server.players, server.maps, and server.entity, which never return connection addresses and mask properties named like Common.SecretSettingTokens.",
+      "requirement": "Every host offers app.info, app.status, and app.log; every application host adds app.settings, which masks secret settings, and app.quit when its quit scope fits the build cap, destructive with dryRun; client, mapper, and viewer hosts add frontend.capture, frontend.window, and frontend.window_set; the client and mapper roles add client.state and the client role frontend.input; the mapper role adds mapper.maps, mapper.open, mapper.select, mapper.place, mapper.delete, mapper.save, and mapper.export; the viewers role adds viewer.state and viewer.select; the baker role adds baker.status and baker.cancel, which stops the bake at the next stage boundary and supports dryRun; the server role adds server.status, server.players, server.maps, and server.entity, which never return connection addresses and mask properties named like Common.SecretSettingTokens.",
       "rationale": "Generic tooling works before a project registers anything.",
       "source": [
         {
@@ -1079,7 +1110,8 @@
           "path": "Source/Tools/Mapper-Agent.cpp",
           "anchors": [
             "MakeToolDesc(\"mapper.maps\"",
-            "MakeToolDesc(\"mapper.save\""
+            "MakeToolDesc(\"mapper.save\"",
+            "MakeToolDesc(\"mapper.export\""
           ]
         },
         {
@@ -1109,19 +1141,27 @@
       "id": "agent-protocol.integration.script-api",
       "name": "Script registration",
       "stability": "experimental",
-      "requirement": "Client and server scripts register tools and resources, publish state, push events, report progress, complete or fail operations, and set readiness through the Game.Agent* methods.",
+      "requirement": "Client and server scripts register tools and resources, publish state, push events, report progress, complete, fail, or cancel operations, and set readiness through the Game.Agent* methods; managed client, mapper, and server assemblies declare [AgentTool] methods instead.",
       "rationale": "Projects own their tool vocabulary without native code.",
       "source": [
         {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
           "anchors": [
-            "Client_Game_AgentRegisterTool("
+            "Client_Game_AgentRegisterTool(",
+            "Client_Game_AgentCancelOperation("
           ]
         },
         {
           "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
           "anchors": [
-            "Server_Game_AgentRegisterTool("
+            "Server_Game_AgentRegisterTool(",
+            "Server_Game_AgentCancelOperation("
+          ]
+        },
+        {
+          "path": "Source/Scripting/Managed/CoreScripts/AgentTools.cs",
+          "anchors": [
+            "public sealed class AgentToolCall"
           ]
         }
       ]
@@ -1317,19 +1357,19 @@
     }
   ],
   "summary": {
-    "entry_count": 69,
+    "entry_count": 70,
     "wire_rule_count": 8,
     "method_count": 10,
     "error_code_count": 10,
     "scope_count": 4,
     "shape_count": 6,
-    "event_topic_count": 8,
+    "event_topic_count": 9,
     "security_rule_count": 9,
     "integration_rule_count": 8,
     "validation_rule_count": 6,
     "entries_by_stability": {
-      "experimental": 69
+      "experimental": 70
     }
   },
-  "contract_digest": "d1d52ec76ddb10335320855d58a97e69a89c66b453cf66c6edff8dabfebc86c2"
+  "contract_digest": "aaba4024949a3a2b4613aec97060f334fbb1abbe633ac2d452f376b272680818"
 }

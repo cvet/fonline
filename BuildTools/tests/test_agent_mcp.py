@@ -27,10 +27,12 @@ GATEWAY = BUILD_TOOLS / "agent_mcp"
 sys.path.insert(0, str(BUILD_TOOLS))
 sys.path.insert(0, str(SAMPLE_DIR))
 
+import agent_client  # noqa: E402
 import agent_sample  # noqa: E402
 from agent_mcp import advisory, cli, process_owner, runner  # noqa: E402
 from agent_mcp.app_tools import parse_resource_uri, resource_uri  # noqa: E402
 from agent_mcp.context import ToolContext  # noqa: E402
+from agent_mcp.control import CallControl  # noqa: E402
 from agent_mcp.core_tools import register_core_tools  # noqa: E402
 from agent_mcp.launch import (  # noqa: E402
     LaunchProfileError,
@@ -38,6 +40,7 @@ from agent_mcp.launch import (  # noqa: E402
     expected_endpoints,
     format_setting_value,
     parse_launch_profile,
+    select_launched_endpoint,
 )
 from agent_mcp.registry import (  # noqa: E402
     InvalidArguments,
@@ -49,7 +52,7 @@ from agent_mcp.registry import (  # noqa: E402
     validate_arguments,
 )
 from agent_mcp.server import McpServer  # noqa: E402
-from agent_mcp.session import Session  # noqa: E402
+from agent_mcp.session import Endpoint, Session  # noqa: E402
 from agent_mcp.stdio import read_frame  # noqa: E402
 
 OWNERSHIP_PLATFORM = sys.platform == "win32" or sys.platform.startswith("linux")
@@ -85,7 +88,12 @@ class SampleHost:
 class ScriptedPeer:
     """A scripted agent host: initialize is answered with an identity, every other request by responder(request)."""
 
-    def __init__(self, responder: Callable[[dict[str, Any]], bytes | None], instance_id: Callable[[], str] = lambda: "0000000000000001") -> None:
+    def __init__(
+        self,
+        responder: Callable[[dict[str, Any]], bytes | None],
+        instance_id: Callable[[], str] = lambda: "0000000000000001",
+        capabilities: dict[str, Any] | None = None,
+    ) -> None:
         self.responder = responder
         self.requests: list[dict[str, Any]] = []
         peer = self
@@ -109,7 +117,7 @@ class ScriptedPeer:
                     peer.requests.append(request)
 
                     if request["method"] == "initialize":
-                        answer: bytes | None = reply(request, initialize_result(instance_id()))
+                        answer: bytes | None = reply(request, initialize_result(instance_id(), capabilities))
                     elif request["method"] == "tools/list":
                         answer = reply(request, {"tools": []})
                     else:
@@ -136,8 +144,8 @@ class ScriptedPeer:
         self.thread.join(timeout=5)
 
 
-def initialize_result(instance_id: str) -> dict[str, Any]:
-    return {
+def initialize_result(instance_id: str, capabilities: dict[str, Any] | None = None) -> dict[str, Any]:
+    result: dict[str, Any] = {
         "protocolVersion": "fonline-agent/1",
         "app": {
             "protocolVersion": "fonline-agent/1", "appRole": "Client", "appName": "Peer", "instanceId": instance_id, "pid": 1,
@@ -148,6 +156,11 @@ def initialize_result(instance_id: str) -> dict[str, Any]:
         "tokenLabel": "loopback",
         "limits": {"maxLineBytes": 1048576, "maxWaitMs": 60000, "maxEventLimit": 500},
     }
+
+    if capabilities is not None:
+        result["capabilities"] = capabilities
+
+    return result
 
 
 def reply(request: dict[str, Any], result: Any) -> bytes:
@@ -459,6 +472,25 @@ def test_app_tools_can_be_mapped_hidden_and_never_shadow_gateway_tools(tmp_path:
 
     with pytest.raises(ValueError, match="already mapped"):
         registry.map_app_tool("sample.count", "game_walk")
+
+
+def test_app_tool_namer_names_generated_tools_after_explicit_mappings(tmp_path: Path, host: SampleHost) -> None:
+    registry = ToolRegistry(prefix="fo_", project_root=tmp_path)
+    register_core_tools(registry)
+    registry.map_app_tool("sample.count", "game_count")
+    registry.set_app_tool_namer(lambda app_name: "game_" + app_name.split(".", 1)[1] if app_name.startswith("sample.") else None)
+    server = make_server(tmp_path, host.port, registry=registry)
+    names = tool_names(server)
+
+    assert registry.project_root == tmp_path
+    assert "game_move" in names and "fo_sample_move" not in names and "game_count" in names
+    assert "fo_app_status" in names
+    assert tool_ok(server, "game_move", {"arguments": {"x": 1, "y": 1}})["result"]["agent"] == {"x": 1, "y": 1}
+
+    registry.set_app_tool_namer(lambda app_name: "bad name")
+
+    with pytest.raises(ValueError, match="invalid MCP name"):
+        registry.app_tool_name("sample.move")
 
 
 def test_profiles_select_groups_scopes_and_app_tools(tmp_path: Path, host: SampleHost) -> None:
@@ -795,8 +827,10 @@ def test_restarted_host_resets_the_cursor_and_the_catalog(tmp_path: Path) -> Non
         server = make_server(tmp_path, peer.port)
         rpc(server, "tools/list")
         before = tool_ok(server, "fo_next_events")
+        named_before = server.context.next_events({}, "module")
         instance["id"] = "0000000000000002"
         restarted = tool_ok(server, "fo_next_events")
+        named_restarted = server.context.next_events({}, "module")
         after = tool_ok(server, "fo_next_events")
     finally:
         peer.close()
@@ -804,6 +838,8 @@ def test_restarted_host_resets_the_cursor_and_the_catalog(tmp_path: Path) -> Non
     assert before["cursor"] == 9 and before["historyReset"] is False
     assert restarted["historyReset"] is True and [entry["seq"] for entry in restarted["events"]] == [1, 2]
     assert after["events"] == [] and after["cursor"] == 2
+    assert named_before["cursor"] == 9 and named_before["historyReset"] is False
+    assert named_restarted["historyReset"] is True and [entry["seq"] for entry in named_restarted["events"]] == [1, 2]
     assert server.context.session.state(server.context.session.endpoint("default")).restarts == 1
 
 
@@ -1114,8 +1150,23 @@ def test_launch_recipes_merge_with_call_arguments(tmp_path: Path) -> None:
     merged = orchestrator.apply_recipe({"recipe": "qa", "settings": {"A.C": 3}, "clientCount": 2})
 
     assert merged == {"role": "client", "subConfigs": ["Qa"], "settings": {"A.B": 1, "A.C": 3}, "clientCount": 2}
+    assert orchestrator.apply_recipe({"recipe": "qa", "subConfigs": ["Extra", "Qa"]})["subConfigs"] == ["Qa", "Extra"]
     with pytest.raises(InvalidArguments, match="unknown launch recipe"):
         orchestrator.apply_recipe({"recipe": "missing"})
+
+
+def test_launch_selects_the_first_endpoint_of_the_requested_role() -> None:
+    endpoints = [
+        Endpoint("p1.server", "127.0.0.1", 1, process_id=1, role="server"),
+        Endpoint("p1.client.1", "127.0.0.1", 2, process_id=1, role="client", embedded_index=1),
+        Endpoint("p1.client.2", "127.0.0.1", 3, process_id=1, role="client", embedded_index=2),
+    ]
+
+    assert select_launched_endpoint(endpoints, None).endpoint_id == "p1.server"
+    assert select_launched_endpoint(endpoints, "client").endpoint_id == "p1.client.1"
+    assert select_launched_endpoint(endpoints, "Client").endpoint_id == "p1.client.1"
+    # A role the launch did not publish keeps the first endpoint selected
+    assert select_launched_endpoint(endpoints, "mapper").endpoint_id == "p1.server"
 
 
 def test_format_setting_value_keeps_engine_command_line_semantics() -> None:
@@ -1282,6 +1333,46 @@ def write_fake_game(root: Path, binary: str) -> Path:
         wrapper.chmod(0o755)
 
     return wrapper
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned launches are supported on Windows and Linux")
+def test_wait_ready_with_process_id_waits_for_endpoints_the_launch_did_not_wait_for(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    wrapper = write_fake_game(root, "G_ServerHeadless")
+    server = make_server(root, profile={"schemaVersion": 1, "devName": "G", "config": "G.fomain"})
+    rpc(server, "tools/list")
+
+    try:
+        launched = tool_ok(server, "fo_launch", {"role": "server_headless", "clientCount": 1, "binaryPath": str(wrapper.relative_to(root)),
+                                                 "waitForEndpoints": False})
+        ready = tool_ok(server, "fo_wait_ready", {"processId": launched["processId"], "timeoutMs": 30000})
+    finally:
+        tool_ok(server, "fo_stop_process", {"all": True})
+
+    assert launched["endpoints"] == [] and launched["wait"] is None
+    assert ready["ready"] is True, ready
+    assert [state["endpoint"]["endpointId"] for state in ready["endpoints"]] == [f"p{launched['processId']}.server", f"p{launched['processId']}.client.1"]
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned launches are supported on Windows and Linux")
+def test_wait_ready_with_process_id_reports_endpoints_that_were_never_published(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    wrapper = write_fake_game(root, "G_ServerHeadless")
+    server = make_server(root, profile={"schemaVersion": 1, "devName": "G", "config": "G.fomain"})
+    rpc(server, "tools/list")
+
+    try:
+        # The fake game publishes the server and one client, so the second expected client never appears
+        launched = tool_ok(server, "fo_launch", {"role": "server_headless", "clientCount": 1, "binaryPath": str(wrapper.relative_to(root)),
+                                                 "waitForEndpoints": False})
+        process = server.context.orchestrator.process(launched["processId"])
+        process.expected = [*process.expected, 2]
+        not_ready = tool_ok(server, "fo_wait_ready", {"processId": launched["processId"], "timeoutMs": 1500, "pollIntervalMs": 50})
+    finally:
+        tool_ok(server, "fo_stop_process", {"all": True})
+
+    assert not_ready["ready"] is False and not_ready["timedOut"] is True
+    assert not_ready["missingEndpoints"] == ["embedded-2"]
 
 
 @pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned launches are supported on Windows and Linux")
@@ -1655,6 +1746,9 @@ def test_mcp_process_keeps_notifications_and_discards_late_responses() -> None:
     with pytest.raises(runner.McpRunnerError, match="response timeout"):
         client.request("tools/call", {"name": "slow"})
 
+    sent = [json.loads(line) for line in FakeProcess.stdin.getvalue().splitlines()]
+    assert sent[-1]["method"] == "notifications/cancelled" and sent[-1]["params"]["requestId"] == 1
+
     client._stdout_lines.put(json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}) + "\n")
     client._stdout_lines.put(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"late": True}}) + "\n")
     client._stdout_lines.put(json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"ok": True}}) + "\n")
@@ -1667,6 +1761,65 @@ def test_mcp_process_keeps_notifications_and_discards_late_responses() -> None:
     client._stdout_lines.put(json.dumps({"jsonrpc": "2.0", "id": 99, "result": {}}) + "\n")
     with pytest.raises(runner.McpRunnerError, match="unexpected MCP response id"):
         client.request("ping", timeout=1.0)
+
+
+def make_fake_mcp_process(exit_after_polls: int | None) -> runner.McpProcess:
+    client = runner.McpProcess.__new__(runner.McpProcess)
+    client._next_id = 1
+    client._request_timeout = 0.001
+    client._abandoned_request_ids = set()
+    client._stdout_lines = queue.Queue()
+    client.notifications = []
+
+    class FakeProcess:
+        stdin = io.StringIO()
+        returncode: int | None = None
+        polls = 0
+
+        def poll(self) -> int | None:
+            self.polls += 1
+
+            if exit_after_polls is not None and self.polls > exit_after_polls:
+                self.returncode = 3
+
+            return self.returncode
+
+    client._process = FakeProcess()  # type: ignore[assignment]
+    return client
+
+
+def test_mcp_process_reports_a_gateway_that_exits_while_a_request_waits() -> None:
+    client = make_fake_mcp_process(exit_after_polls=1)
+
+    with pytest.raises(runner.McpRunnerError, match="gateway exited with code 3 while waiting for tools/call"):
+        client.request("tools/call", {"name": "slow"})
+
+    assert client._abandoned_request_ids == set()
+
+    with pytest.raises(runner.McpRunnerError, match=r"^gateway exited with code 3$"):
+        client.request("ping")
+
+
+def test_mcp_process_reports_stdout_closed_before_the_response() -> None:
+    client = make_fake_mcp_process(exit_after_polls=None)
+    client._stdout_lines.put(None)
+
+    with pytest.raises(runner.McpRunnerError, match="gateway closed stdout before returning a response"):
+        client.request("ping", timeout=1.0)
+
+
+@pytest.mark.parametrize("failure", [BrokenPipeError(32, "Broken pipe"), json.JSONDecodeError("Expecting value", "", 0)])
+def test_wait_ready_keeps_the_readiness_error_when_the_diagnosis_meets_a_dead_gateway(monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
+    def call_tool(client: object, name: str, arguments: dict[str, object] | None = None, **_: object) -> dict[str, object]:
+        if name == "fo_wait_ready":
+            return {"ready": False, "endpoints": [{"missing": ["inGame"]}]}
+
+        raise failure
+
+    monkeypatch.setattr(runner, "call_tool", call_tool)
+
+    with pytest.raises(runner.McpRunnerError, match=r"endpoint not ready: \[\['inGame'\]\].*process list unavailable: " + type(failure).__name__):
+        runner.wait_ready(object(), {"endpointId": "p1.client.1"}, timeout_ms=10)  # type: ignore[arg-type]
 
 
 def test_runner_drives_the_gateway_process_end_to_end(tmp_path: Path, host: SampleHost) -> None:
@@ -1702,6 +1855,45 @@ def test_report_writer_replaces_files_atomically(tmp_path: Path) -> None:
     assert [path.name for path in target.parent.iterdir()] == ["run.json"]
 
 
+def test_report_writer_retries_while_a_reader_holds_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "run.json"
+    real_replace = os.replace
+    attempts: list[str] = []
+
+    def replace(source: Path, destination: Path) -> None:
+        attempts.append(Path(source).name)
+
+        if len(attempts) < 3:
+            raise PermissionError(13, "The process cannot access the file")
+
+        real_replace(source, destination)
+
+    monkeypatch.setattr(runner.os, "replace", replace)
+    monkeypatch.setattr(runner, "REPORT_WRITE_RETRY_DELAY_SECONDS", 0.0)
+    runner.write_text_report(target, "report\n")
+
+    assert len(attempts) == 3
+    assert target.read_text(encoding="utf-8") == "report\n"
+    assert [path.name for path in tmp_path.iterdir()] == ["run.json"]
+
+
+def test_report_writer_gives_up_after_the_retries_and_removes_the_temporary_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts: list[int] = []
+
+    def replace(source: Path, destination: Path) -> None:
+        attempts.append(1)
+        raise PermissionError(13, "The process cannot access the file")
+
+    monkeypatch.setattr(runner.os, "replace", replace)
+    monkeypatch.setattr(runner, "REPORT_WRITE_RETRY_DELAY_SECONDS", 0.0)
+
+    with pytest.raises(PermissionError):
+        runner.write_text_report(tmp_path / "run.json", "report\n")
+
+    assert len(attempts) == runner.REPORT_WRITE_RETRY_ATTEMPTS
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_call_args_and_operation_verification() -> None:
     arguments = runner.call_args({"endpointId": "p1.client", "role": "client"}, {"x": 1}, reason="qa", dry_run=True, wait_ms=0)
 
@@ -1726,3 +1918,562 @@ def test_advisory_helpers_rank_and_bound_options() -> None:
     assert advisory.clamp_score("x") == 0 and advisory.clamp_score(-5) == 0
     assert advisory.int_or_default(True, 3) == 3 and advisory.int_or_default("7") == 7
     assert advisory.result_limit({"maxResults": 1000}) == 100 and advisory.result_limit({"maxResults": 0}) == 1
+
+
+# Concurrency, progress, cancellation, deadlines, commands and observers
+
+
+class LineFeed:
+    """A blocking stdin stand-in: the test feeds lines while the gateway serves; None ends the input."""
+
+    def __init__(self) -> None:
+        self.lines: queue.Queue[bytes | None] = queue.Queue()
+
+    def send(self, message: dict[str, Any]) -> None:
+        self.lines.put(json.dumps(message).encode("utf-8") + b"\n")
+
+    def close(self) -> None:
+        self.lines.put(None)
+
+    def readline(self, limit: int = -1) -> bytes:
+        line = self.lines.get()
+        return b"" if line is None else line
+
+
+class Capture:
+    """A stdout stand-in that records whole messages and lets the test wait for one."""
+
+    def __init__(self) -> None:
+        self.buffer = bytearray()
+        self.changed = threading.Condition()
+
+    def write(self, data: bytes) -> int:
+        with self.changed:
+            self.buffer.extend(data)
+            self.changed.notify_all()
+
+        return len(data)
+
+    def flush(self) -> None:
+        pass
+
+    def messages(self) -> list[dict[str, Any]]:
+        with self.changed:
+            return [json.loads(line) for line in bytes(self.buffer).splitlines()]
+
+    def wait_for(self, predicate: Callable[[dict[str, Any]], bool], timeout: float = 15.0) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+
+        with self.changed:
+            while True:
+                for line in bytes(self.buffer).splitlines():
+                    message = json.loads(line)
+
+                    if predicate(message):
+                        return message
+
+                remaining = deadline - time.monotonic()
+                assert remaining > 0, f"no matching message in {bytes(self.buffer)!r}"
+                self.changed.wait(remaining)
+
+
+def call_message(request_id: int, name: str, arguments: dict[str, Any] | None = None, token: str | None = None) -> dict[str, Any]:
+    params: dict[str, Any] = {"name": name, "arguments": arguments or {}}
+
+    if token is not None:
+        params["_meta"] = {"progressToken": token}
+
+    return {"jsonrpc": "2.0", "id": request_id, "method": "tools/call", "params": params}
+
+
+def cancel_message(request_id: int) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": request_id, "reason": "test"}}
+
+
+def run_in_thread(target: Callable[[], Any]) -> tuple[threading.Thread, list[Any]]:
+    outcome: list[Any] = []
+    thread = threading.Thread(target=lambda: outcome.append(target()), daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def wait_until(predicate: Callable[[], bool], timeout: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout
+
+    while not predicate():
+        assert time.monotonic() < deadline, "condition not reached"
+        time.sleep(0.02)
+
+
+def operation_outcomes(server: McpServer, tool_name: str) -> list[dict[str, Any]]:
+    events = tool_ok(server, "fo_events", {"topics": ["operation.completed"], "limit": 500})["events"]
+    return [event["data"] for event in events if event["data"]["tool"] == tool_name]
+
+
+def test_serve_answers_ping_and_cancels_a_running_tool_without_a_response(tmp_path: Path) -> None:
+    started = threading.Event()
+    stopped = threading.Event()
+    records: list[Any] = []
+    registry = ToolRegistry(prefix="fo_")
+    registry.add_call_observer(records.append)
+
+    def slow(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
+        started.set()
+
+        try:
+            step = 0
+
+            while True:
+                step += 1
+                context.report_progress(step, None, f"step {step}")
+                context.sleep(0.02)
+        finally:
+            stopped.set()
+
+    registry.add_tool("slow", slow, description="Runs until cancelled")
+    server = make_server(tmp_path, registry=registry)
+    feed, output = LineFeed(), Capture()
+    serving = threading.Thread(target=server.serve, args=(feed, output, 65536), daemon=True)
+    serving.start()
+
+    try:
+        feed.send(call_message(1, "slow", token="slow-1"))
+        assert started.wait(10)
+        output.wait_for(lambda message: message.get("method") == "notifications/progress")
+        feed.send({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+        pong = output.wait_for(lambda message: message.get("id") == 2)
+        feed.send(cancel_message(1))
+        assert stopped.wait(10)
+        feed.send({"jsonrpc": "2.0", "id": 3, "method": "ping"})
+        output.wait_for(lambda message: message.get("id") == 3)
+    finally:
+        feed.close()
+        serving.join(15)
+
+    progress = [message["params"] for message in output.messages() if message.get("method") == "notifications/progress"]
+
+    assert not serving.is_alive()
+    assert pong["result"] == {}
+    assert all(message.get("id") != 1 for message in output.messages())
+    assert progress and all(entry["progressToken"] == "slow-1" for entry in progress)
+    assert [entry["progress"] for entry in progress] == sorted({entry["progress"] for entry in progress})
+    assert records[0].tool == "slow" and records[0].cancelled is True and records[0].response is None
+
+
+def test_serve_executes_requests_in_order_and_drains_them_at_end_of_input(tmp_path: Path) -> None:
+    registry = ToolRegistry(prefix="fo_")
+    order: list[int] = []
+
+    def record(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
+        context.sleep(0.05)
+        order.append(arguments["n"])
+        return {"n": arguments["n"]}
+
+    registry.add_tool("record", record, description="Records its call order", input_schema=object_schema({"n": {"type": "integer"}}, ["n"]))
+    server = make_server(tmp_path, registry=registry)
+    stream = io.BytesIO(b"".join(json.dumps(call_message(n, "record", {"n": n})).encode() + b"\n" for n in (1, 2, 3)))
+    output = Capture()
+
+    server.serve(stream, output, 65536)
+
+    assert order == [1, 2, 3]
+    assert [message.get("id") for message in output.messages()] == [1, 2, 3]
+
+
+def test_a_queued_request_cancelled_before_it_starts_never_runs(tmp_path: Path) -> None:
+    release = threading.Event()
+    calls: list[str] = []
+    registry = ToolRegistry(prefix="fo_")
+
+    def block(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
+        calls.append("block")
+        release.wait(10)
+        return {}
+
+    registry.add_tool("block", block, description="Blocks until released")
+    registry.add_tool("later", lambda context, arguments: calls.append("later") or {}, description="Runs after block")
+    server = make_server(tmp_path, registry=registry)
+    feed, output = LineFeed(), Capture()
+    serving = threading.Thread(target=server.serve, args=(feed, output, 65536), daemon=True)
+    serving.start()
+
+    try:
+        feed.send(call_message(1, "block"))
+        wait_until(lambda: calls == ["block"])
+        feed.send(call_message(2, "later"))
+        feed.send(cancel_message(2))
+        feed.send({"jsonrpc": "2.0", "id": 3, "method": "ping"})
+        output.wait_for(lambda message: message.get("id") == 3)
+        release.set()
+        output.wait_for(lambda message: message.get("id") == 1)
+    finally:
+        release.set()
+        feed.close()
+        serving.join(15)
+
+    assert calls == ["block"]
+    assert [message.get("id") for message in output.messages()] == [3, 1]
+
+
+def test_generated_tools_wait_with_timeout_ms_and_forward_progress(tmp_path: Path, host: SampleHost) -> None:
+    server = make_server(tmp_path, host.port)
+    notifications: list[dict[str, Any]] = []
+    server.notify = notifications.append
+    rpc(server, "tools/list")
+
+    completed = server.handle(call_message(5, "fo_sample_count", {"arguments": {"to": 60, "delayMs": 50}, "timeoutMs": 20000}, token="count"))
+    timed_out, timed_out_error = tool(server, "fo_sample_count", {"arguments": {"to": 100, "delayMs": 50}, "timeoutMs": 300})
+    tool_ok(server, "fo_cancel_operation", {"operationId": timed_out["operationId"]})
+    both = rpc(server, "tools/call", {"name": "fo_sample_count", "arguments": {"arguments": {"to": 1}, "waitMs": 10, "timeoutMs": 10}})
+    schema = next(entry for entry in rpc(server, "tools/list")["result"]["tools"] if entry["name"] == "fo_sample_count")["inputSchema"]
+
+    assert completed is not None
+    payload = json.loads(completed["result"]["content"][0]["text"])
+    progress = [message["params"] for message in notifications if message["params"]["progressToken"] == "count"]
+
+    assert payload["status"] == "completed" and payload["timedOut"] is False and payload["result"] == {"counted": 60}
+    assert len(progress) >= 2 and all(entry["total"] == 1.0 for entry in progress)
+    assert [entry["progress"] for entry in progress] == sorted(entry["progress"] for entry in progress)
+    assert not timed_out_error and timed_out["status"] == "running" and timed_out["timedOut"] is True
+    assert both["error"]["code"] == -32602 and "at most one" in both["error"]["message"]
+    assert schema["properties"]["timeoutMs"]["maximum"] == 600000
+
+
+def test_cancelling_a_generated_tool_call_cancels_the_host_operation(tmp_path: Path, host: SampleHost) -> None:
+    server = make_server(tmp_path, host.port)
+    notifications: list[dict[str, Any]] = []
+    server.notify = notifications.append
+    rpc(server, "tools/list")
+    message = call_message(9, "fo_sample_count", {"arguments": {"to": 400, "delayMs": 25}, "timeoutMs": 60000}, token="long")
+
+    thread, outcome = run_in_thread(lambda: server.handle(message))
+    wait_until(lambda: bool(notifications))
+    server.handle(cancel_message(9))
+    thread.join(15)
+    wait_until(lambda: bool(operation_outcomes(server, "sample.count")))
+
+    assert not thread.is_alive() and outcome == [None]
+    assert "Cancelled at" in operation_outcomes(server, "sample.count")[0]["error"]
+
+
+def test_call_result_honors_the_tool_deadline_and_its_own_timeout(tmp_path: Path, host: SampleHost) -> None:
+    registry = ToolRegistry(prefix="fo_")
+    register_core_tools(registry)
+    seen: dict[str, Any] = {}
+
+    def bounded(context: ToolContext, arguments: dict[str, Any]) -> Any:
+        seen["deadline"] = context.deadline
+        return context.call_result(arguments, "sample.count", {"to": 400, "delayMs": 25})
+
+    def short(context: ToolContext, arguments: dict[str, Any]) -> Any:
+        return context.call_result(arguments, "sample.count", {"to": 400, "delayMs": 25}, timeout_ms=200)
+
+    registry.add_tool("bounded", bounded, description="Counts under a deadline", timeout_ms=300)
+    registry.add_tool("short", short, description="Counts with a short wait")
+    server = make_server(tmp_path, host.port, registry=registry)
+    rpc(server, "tools/list")
+
+    started = time.monotonic()
+    expired, expired_error = tool(server, "bounded")
+    elapsed = time.monotonic() - started
+    waited, waited_error = tool(server, "short")
+    wait_until(lambda: len(operation_outcomes(server, "sample.count")) == 2)
+
+    assert expired_error and expired["error"] == "call deadline exceeded" and expired["operation"]["cancelRequested"] is True
+    assert elapsed < 5.0 and seen["deadline"] is not None
+    assert waited_error and waited["operation"]["timedOut"] is True and waited["operation"]["cancelRequested"] is True
+    assert all("Cancelled at" in outcome["error"] for outcome in operation_outcomes(server, "sample.count"))
+
+    with pytest.raises(ValueError, match="timeout_ms"):
+        registry.add_tool("bad", bounded, description="Bad timeout", timeout_ms=0)
+
+
+def test_module_tools_read_events_with_their_own_named_cursor(tmp_path: Path, host: SampleHost) -> None:
+    registry = ToolRegistry(prefix="fo_")
+    register_core_tools(registry)
+    registry.add_tool(
+        "moves",
+        lambda context, arguments: context.next_events(arguments, "moves", topics=["sample"], wait_ms=int(arguments.get("waitMs", 0))),
+        description="Sample events after the module cursor",
+        input_schema=object_schema({"waitMs": {"type": "integer"}}),
+    )
+    server = make_server(tmp_path, host.port, registry=registry)
+
+    tool_ok(server, "fo_sample_move", {"arguments": {"x": 1, "y": 2}})
+    first = tool_ok(server, "moves")
+    again = tool_ok(server, "moves")
+    gateway = tool_ok(server, "fo_next_events", {"topics": ["sample"]})
+    thread, outcome = run_in_thread(lambda: tool_ok(server, "moves", {"waitMs": 5000}))
+    time.sleep(0.2)
+    tool_ok(server, "fo_sample_move", {"arguments": {"x": 3, "y": 4}})
+    thread.join(10)
+    summary = tool_ok(server, "fo_endpoints")["endpoints"][0]
+
+    assert [event["topic"] for event in first["events"]] == ["sample.moved"]
+    assert again["events"] == [] and again["cursor"] >= first["cursor"]
+    assert [event["topic"] for event in gateway["events"]] == ["sample.moved"]
+    assert [event["data"] for event in outcome[0]["events"]] == [{"x": 3, "y": 4}]
+    assert summary["namedCursors"]["moves"] == outcome[0]["cursor"]
+
+    with pytest.raises(InvalidArguments, match="event cursor name"):
+        server.context.next_events({}, "bad name")
+
+
+def test_call_observers_see_every_tool_call_and_cannot_break_it(tmp_path: Path, host: SampleHost) -> None:
+    registry = ToolRegistry(prefix="fo_")
+    register_core_tools(registry)
+    records: list[Any] = []
+    registry.add_call_observer(records.append)
+    registry.add_call_observer(lambda record: 1 / 0)
+    server = make_server(tmp_path, host.port, registry=registry)
+
+    with patch("sys.stderr", io.StringIO()) as stderr:
+        pinged = tool_ok(server, "fo_ping")
+        failed, failed_error = tool(server, "fo_sample_fail")
+        unknown = rpc(server, "tools/call", {"name": "fo_missing"})
+
+    assert pinged["ok"] is True and failed_error and "error" in unknown
+    assert [record.tool for record in records] == ["fo_ping", "fo_sample_fail", "fo_missing"]
+    assert records[0].endpoint_ids == ("default",) and records[0].payload()["ok"] is True and not records[0].is_error
+    assert records[1].is_error and records[1].error is None and records[1].duration_ms >= 0
+    assert records[2].is_error and records[2].error["code"] == -32602
+    assert set(records[1].annotations) >= {"readOnlyHint", "destructiveHint", "idempotentHint"} and records[2].annotations == {}
+    assert "call observer failed for fo_ping: ZeroDivisionError" in stderr.getvalue()
+
+    with pytest.raises(ValueError, match="callable"):
+        registry.add_call_observer("not callable")  # type: ignore[arg-type]
+
+
+def test_log_directory_follows_the_native_writable_root_rule(tmp_path: Path) -> None:
+    from agent_mcp.launch import log_directory
+
+    binary = tmp_path / "bin" / "Game.exe"
+    binary.parent.mkdir()
+
+    assert log_directory([str(binary)], tmp_path, binary) == tmp_path.resolve()
+    assert log_directory([str(binary), "--Common.UserWritablePath", "data"], tmp_path, binary) == (tmp_path / "data").resolve()
+    assert log_directory([str(binary), "-Common.UserWritablePath", " ", "--Common.UserWritablePath", str(tmp_path / "w")], tmp_path, binary) == (
+        tmp_path / "w"
+    ).resolve()
+    assert log_directory([str(binary), "--Common.UserWritablePath", "--Other.Setting", "1"], tmp_path, binary) == tmp_path.resolve()
+
+    with pytest.raises(InvalidArguments, match="per-user writable directory"):
+        log_directory([str(binary), "--Common.UserWritablePath", "*"], tmp_path, binary)
+
+    (binary.parent / "INSTALLED").write_text("", encoding="utf-8")
+
+    with pytest.raises(InvalidArguments, match="per-user writable directory"):
+        log_directory([str(binary)], tmp_path, binary)
+
+
+def test_logs_and_stop_use_the_writable_root_and_return_the_final_log(tmp_path: Path) -> None:
+    from agent_mcp.launch import ManagedProcess
+
+    root = tmp_path.resolve()
+    server = make_server(root)
+    orchestrator = server.context.orchestrator
+    writable = root / "Writable"
+    writable.mkdir()
+    (writable / "Game.log").write_text("\n".join(f"line {index}" for index in range(100)) + "\n", encoding="utf-8")
+
+    class Exited:
+        pid = 4242
+
+        def poll(self) -> int:
+            return 0
+
+    command = [str(root / "Game.exe"), "--Common.UserWritablePath", "Writable"]
+    orchestrator.processes[7] = ManagedProcess(7, "client", root / "Game.exe", command, root, Exited(), 0.0, None, [])
+
+    tail = tool_ok(server, "fo_logs", {"processId": 7, "lines": 5})
+    stopped = tool_ok(server, "fo_stop_process", {"processId": 7, "logLines": 3})
+
+    assert tail["path"] == str(writable / "Game.log") and tail["text"].splitlines() == [f"line {index}" for index in range(95, 100)]
+    assert stopped["stopped"][0]["finalLog"]["text"].splitlines() == ["line 97", "line 98", "line 99"]
+    assert tool_ok(server, "fo_processes")["processes"] == []
+
+
+PRINTING_COMMAND = "import sys; print('вывод'); sys.stderr.write('ошибка\\n'); sys.exit(3)"
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned commands are supported on Windows and Linux")
+def test_run_command_captures_output_exit_code_and_timeout(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    context = server.context.for_call(CallControl())
+
+    finished = context.run_command([sys.executable, "-c", PRINTING_COMMAND], output="Logs/print.log")
+    slow = context.run_command([sys.executable, "-c", "import time; time.sleep(60)"], timeout_ms=300)
+
+    assert finished["returnCode"] == 3 and finished["timedOut"] is False
+    assert "вывод" in finished["output"] and "ошибка" in finished["output"]
+    assert Path(finished["outputPath"]) == (tmp_path / "Logs" / "print.log").resolve()
+    assert slow["timedOut"] is True and slow["returnCode"] is not None and slow["durationMs"] < 10000
+    assert server.context.orchestrator.list_processes() == []
+
+    with pytest.raises(InvalidArguments, match="non-empty list"):
+        context.run_command("python")  # type: ignore[arg-type]
+    with pytest.raises(InvalidArguments, match="project root"):
+        context.run_command([sys.executable, "-c", "pass"], cwd=str(tmp_path.parent))
+
+
+NESTED_PRINTING_COMMAND = (
+    "import subprocess, sys; "
+    "child = subprocess.run([sys.executable, '-c', \"print('внук')\"], capture_output=True, text=True, check=True); "
+    "print('сын ' + child.stdout.strip())"
+)
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned commands are supported on Windows and Linux")
+def test_run_command_captures_python_output_as_utf8_without_an_encoding_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A Windows Python writes redirected output in the locale code page; the gateway environment must not rely on the
+    # caller or the inherited environment to ask for UTF-8
+    monkeypatch.delenv("PYTHONUTF8", raising=False)
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    server = make_server(tmp_path)
+    context = server.context.for_call(CallControl())
+
+    nested = context.run_command([sys.executable, "-c", NESTED_PRINTING_COMMAND], output="Logs/nested.log")
+    overridden = context.run_command([sys.executable, "-c", "print('вывод')"], env={"PYTHONIOENCODING": "cp1251"}, output="Logs/cp1251.log")
+
+    assert nested["returnCode"] == 0 and nested["output"] == "сын внук"
+    assert Path(nested["outputPath"]).read_bytes().decode("utf-8").strip() == "сын внук"
+    assert Path(overridden["outputPath"]).read_bytes().strip() == "вывод".encode("cp1251")
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned commands are supported on Windows and Linux")
+def test_run_command_is_cancelled_and_bounded_by_the_call(tmp_path: Path) -> None:
+    registry = ToolRegistry(prefix="fo_")
+    register_core_tools(registry)
+    marker = tmp_path / "started.txt"
+    sleeper = [sys.executable, "-c", f"import pathlib, time; pathlib.Path({str(marker)!r}).write_text('x'); time.sleep(60)"]
+    registry.add_tool("sleep", lambda context, arguments: context.run_command(sleeper), description="Sleeps in a child")
+    registry.add_tool("bounded", lambda context, arguments: context.run_command(sleeper), description="Sleeps under a deadline", timeout_ms=500)
+    server = make_server(tmp_path, registry=registry)
+
+    thread, outcome = run_in_thread(lambda: server.handle(call_message(4, "sleep")))
+    wait_until(marker.is_file)
+    server.handle(cancel_message(4))
+    thread.join(15)
+    expired, expired_error = tool(server, "bounded")
+
+    assert not thread.is_alive() and outcome == [None]
+    assert expired_error and expired["error"] == "call deadline exceeded" and expired["command"]["timedOut"] is True
+    assert server.context.orchestrator.list_processes() == []
+
+
+@pytest.mark.skipif(not OWNERSHIP_PLATFORM, reason="owned commands are supported on Windows and Linux")
+def test_background_commands_are_listed_logged_and_stopped(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    context = server.context.for_call(CallControl())
+    code = "import sys, time; print('ready', flush=True); time.sleep(60)"
+
+    started = context.run_command([sys.executable, "-c", code], background=True, label="analysis")
+    wait_until(lambda: "ready" in tool_ok(server, "fo_logs", {"processId": started["processId"]})["text"])
+    listed = tool_ok(server, "fo_processes")["processes"]
+    stopped = tool_ok(server, "fo_stop_process", {"processId": started["processId"]})
+
+    assert started["background"] is True and started["running"] is True
+    assert listed[0]["role"] == "analysis" and listed[0]["outputPath"] == started["outputPath"]
+    assert stopped["stopped"][0]["finalLog"]["text"] == "ready"
+    assert tool_ok(server, "fo_processes")["processes"] == []
+
+    server.context.orchestrator.stop_all_for_exit()
+    assert not Path(started["outputPath"]).exists()
+
+
+def test_runner_forwards_progress_to_a_callback(tmp_path: Path, host: SampleHost) -> None:
+    command = runner.build_gateway_command(["--port", str(host.port), "--project-root", str(tmp_path)])
+    client = runner.McpProcess(command, request_timeout=30.0)
+    progress: list[dict[str, Any]] = []
+
+    try:
+        runner.initialize_client(client, "runner-progress")
+        endpoint = {"endpointId": "default"}
+        payload = runner.call_tool(client, "fo_sample_count", runner.call_args(endpoint, {"to": 60, "delayMs": 50}, timeout_ms=20000), progress=progress.append)
+
+        with pytest.raises(runner.McpRunnerError, match="response timeout"):
+            runner.call_tool(client, "fo_sample_count", runner.call_args(endpoint, {"to": 400, "delayMs": 25}, timeout_ms=60000), request_timeout=0.5)
+
+        outcomes: list[dict[str, Any]] = []
+
+        def cancelled_on_host() -> bool:
+            events = runner.call_tool(client, "fo_events", {"topics": ["operation.completed"], "limit": 500})["events"]
+            outcomes[:] = [event["data"] for event in events if event["data"]["tool"] == "sample.count"]
+            return len(outcomes) == 2
+
+        wait_until(cancelled_on_host)
+        pong = client.request("ping", timeout=5.0)
+    finally:
+        exit_code = client.close()
+
+    assert runner.verify_operation(payload, "count") == {"counted": 60}
+    assert progress and all(entry["progressToken"].startswith("runner-") for entry in progress)
+    assert "Cancelled at" in outcomes[1]["error"]
+    assert pong["result"] == {}
+    assert exit_code == 0
+
+
+def test_cli_writes_utf8_diagnostics_on_a_legacy_console(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.py"
+    broken.write_text("def register(registry):\n    raise ValueError('модуль сломан')\n", encoding="utf-8")
+
+    completed = run_cli(["--list-tools", "--project-module", str(broken)], {"PYTHONIOENCODING": "cp1252"})
+
+    assert completed.returncode == 2
+    assert "модуль сломан" in completed.stderr
+
+
+def resource_peer(capabilities: dict[str, Any] | None) -> tuple[ScriptedPeer, dict[str, int]]:
+    """A host whose resource fo://peer/state gets a new version after its third read."""
+    state = {"seq": 4, "reads": 0}
+
+    def respond(request: dict[str, Any]) -> bytes:
+        params = request["params"]
+        state["reads"] += 1
+
+        if state["reads"] >= 3:
+            state["seq"] = 5
+
+        timed_out = "afterSeq" in params and state["seq"] <= params["afterSeq"]
+
+        if timed_out:
+            time.sleep(min(params.get("waitMs", 0), 200) / 1000.0)
+
+        return reply(request, {"uri": params["uri"], "mimeType": "application/json", "seq": state["seq"], "timedOut": timed_out, "json": {"v": state["seq"]}})
+
+    return ScriptedPeer(respond, capabilities=capabilities), state
+
+
+def test_read_resource_waits_for_a_newer_version_on_hosts_that_support_it(tmp_path: Path) -> None:
+    peer, state = resource_peer({"resourceWait": True})
+    legacy, _ = resource_peer(None)
+
+    try:
+        server = make_server(tmp_path, peer.port)
+        newer = tool_ok(server, "fo_read_resource", {"uri": "fo://peer/state", "afterSeq": 4, "waitMs": 20000})
+        stale = tool_ok(server, "fo_read_resource", {"uri": "fo://peer/state", "afterSeq": 5, "waitMs": 300})
+        plain = tool_ok(server, "fo_read_resource", {"uri": "fo://peer/state"})
+        lone_wait = rpc(server, "tools/call", {"name": "fo_read_resource", "arguments": {"uri": "fo://peer/state", "waitMs": 10}})
+        waits = [request["params"] for request in peer.requests if request["method"] == "resources/read"]
+        unsupported = rpc(make_server(tmp_path, legacy.port), "tools/call", {"name": "fo_read_resource", "arguments": {"uri": "fo://peer/state", "afterSeq": 1}})
+        info = tool_ok(server, "fo_info")
+
+        with agent_client.AgentClient(port=peer.port) as direct:
+            direct_newer = direct.read_resource("fo://peer/state", after_seq=4, wait_ms=100)
+        with agent_client.AgentClient(port=legacy.port) as direct, pytest.raises(agent_client.ProtocolError, match="does not support waiting"):
+            direct.read_resource("fo://peer/state", after_seq=4)
+        with pytest.raises(ValueError, match="requires after_seq"):
+            agent_client.AgentClient(port=peer.port).read_resource("fo://peer/state", wait_ms=10)
+    finally:
+        peer.close()
+        legacy.close()
+
+    assert direct_newer["seq"] == 5
+
+    assert newer["seq"] == 5 and newer["json"] == {"v": 5} and newer["timedOut"] is False
+    assert all(entry["afterSeq"] == 4 and 0 < entry["waitMs"] <= 1000 for entry in waits[:3])
+    assert stale["timedOut"] is True and stale["seq"] == 5
+    assert "afterSeq" not in waits[-1] and plain["seq"] == 5
+    assert lone_wait["error"]["code"] == -32602 and "requires afterSeq" in lone_wait["error"]["message"]
+    assert unsupported["error"]["code"] == -32602 and "does not support waiting" in unsupported["error"]["message"]
+    assert info["capabilities"] == {"resourceWait": True}

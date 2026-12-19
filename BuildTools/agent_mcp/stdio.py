@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, BinaryIO
 
 
@@ -69,6 +70,18 @@ def write_frame(stream: BinaryIO, message: dict[str, Any]) -> None:
     payload = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     stream.write(payload + b"\n")
     stream.flush()
+
+
+class FrameWriter:
+    """Serializes whole-message writes from the dispatcher and executor threads onto one stream."""
+
+    def __init__(self, stream: BinaryIO) -> None:
+        self._stream = stream
+        self._lock = threading.Lock()
+
+    def write(self, message: dict[str, Any]) -> None:
+        with self._lock:
+            write_frame(self._stream, message)
 
 
 def result_message(request_id: Any, result: dict[str, Any]) -> dict[str, Any]:

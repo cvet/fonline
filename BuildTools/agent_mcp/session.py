@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,11 +27,13 @@ from agent_mcp.registry import InvalidArguments
 
 
 MAX_WAIT_MS = 600000
+DEFAULT_READY_TIMEOUT_MS = 60000
 MAX_POLL_INTERVAL_MS = 5000
 MAX_EVENT_PAGE = 500
 PROBE_TIMEOUT_SECONDS = 1.0
 CATALOG_RETRY_SECONDS = 5.0
 REMOTE_SCOPES = ("observe", "operate")
+CURSOR_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 ClientFactory = Callable[..., AgentClient]
 ProcessExitCheck = Callable[["Endpoint"], "dict[str, Any] | None"]
@@ -65,16 +69,26 @@ class Endpoint:
 
 
 @dataclass
+class EventCursor:
+    """A named event cursor a project tool owns; independent of the gateway cursor."""
+
+    cursor: int = 0
+    history_reset: bool = False
+
+
+@dataclass
 class EndpointState:
     cursor: int = 0
     instance_id: str | None = None
     app: dict[str, Any] | None = None
     granted_scopes: tuple[str, ...] = ()
+    capabilities: dict[str, Any] = field(default_factory=dict)
     tools: list[dict[str, Any]] | None = None
     catalog_failed_at: float = 0.0
     history_reset: bool = False
     restarts: int = 0
     last_error: str = ""
+    named_cursors: dict[str, EventCursor] = field(default_factory=dict)
 
 
 @dataclass
@@ -82,7 +96,8 @@ class Session:
     """Owns the gateway's endpoints, their identities, tool catalogs and event cursors.
 
     Every request opens its own connection and performs initialize: a host serves a bounded number of
-    connections, and a held one would lock out probes, diagnostics and other gateways.
+    connections, and a held one would lock out probes, diagnostics and other gateways. The registry, states
+    and cursors are guarded by one lock that is never held across network I/O.
     """
 
     token: str
@@ -94,6 +109,7 @@ class Session:
     _states: dict[str, EndpointState] = field(default_factory=dict)
     selected_id: str | None = None
     revision: int = 0
+    _lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
     # Endpoint registry
 
@@ -126,14 +142,15 @@ class Session:
         self.check_host(host)
         identifier = endpoint_id or f"{host}:{port}"
         endpoint = Endpoint(identifier, host, port, process_id, role, embedded_index, pid, endpoint_file, source)
-        previous = self._endpoints.get(identifier)
 
-        if previous != endpoint:
-            # A new address is a different host: its catalog and cursor do not carry over
-            self._states[identifier] = EndpointState()
-            self.revision += 1
+        with self._lock:
+            if self._endpoints.get(identifier) != endpoint:
+                # A new address is a different host: its catalog and cursor do not carry over
+                self._states[identifier] = EndpointState()
+                self.revision += 1
 
-        self._endpoints[identifier] = endpoint
+            self._endpoints[identifier] = endpoint
+
         return endpoint
 
     def add_endpoint_info(self, info: EndpointInfo, *, endpoint_id: str, process_id: int | None = None, source: str) -> Endpoint:
@@ -150,78 +167,90 @@ class Session:
         )
 
     def remove_endpoint(self, endpoint_id: str) -> None:
-        if self._endpoints.pop(endpoint_id, None) is None:
-            return
+        with self._lock:
+            if self._endpoints.pop(endpoint_id, None) is None:
+                return
 
-        self._states.pop(endpoint_id, None)
-        self.revision += 1
+            self._states.pop(endpoint_id, None)
+            self.revision += 1
 
-        if self.selected_id == endpoint_id:
-            self.selected_id = None
+            if self.selected_id == endpoint_id:
+                self.selected_id = None
 
     def remove_process_endpoints(self, process_id: int) -> None:
-        for endpoint_id in [key for key, value in self._endpoints.items() if value.process_id == process_id]:
-            self.remove_endpoint(endpoint_id)
+        with self._lock:
+            for endpoint_id in [key for key, value in self._endpoints.items() if value.process_id == process_id]:
+                self.remove_endpoint(endpoint_id)
 
     def endpoints(self) -> list[Endpoint]:
-        return list(self._endpoints.values())
+        with self._lock:
+            return list(self._endpoints.values())
 
     def endpoint(self, endpoint_id: str) -> Endpoint:
-        endpoint = self._endpoints.get(endpoint_id)
+        with self._lock:
+            endpoint = self._endpoints.get(endpoint_id)
 
-        if endpoint is None:
-            known = ", ".join(self._endpoints) or "none"
-            raise InvalidArguments(f"unknown endpointId: {endpoint_id}; registered: {known}")
+            if endpoint is None:
+                known = ", ".join(self._endpoints) or "none"
+                raise InvalidArguments(f"unknown endpointId: {endpoint_id}; registered: {known}")
 
-        return endpoint
+            return endpoint
 
     def state(self, endpoint: Endpoint) -> EndpointState:
-        return self._states.setdefault(endpoint.endpoint_id, EndpointState())
+        with self._lock:
+            return self._states.setdefault(endpoint.endpoint_id, EndpointState())
 
     def resolve(self, arguments: dict[str, Any], *, tool: str | None = None) -> Endpoint:
         """The named endpoint, else the selected one, else the only one; with a tool, only endpoints offering it."""
         if "endpointId" in arguments:
             return self.endpoint(str(arguments["endpointId"]))
 
-        if tool is not None:
-            offering = [endpoint for endpoint in self._endpoints.values() if tool in self.cached_tool_names(endpoint)]
-            selected = self._endpoints.get(self.selected_id or "")
+        with self._lock:
+            if tool is not None:
+                offering = [endpoint for endpoint in self._endpoints.values() if tool in self.cached_tool_names(endpoint)]
+                selected = self._endpoints.get(self.selected_id or "")
 
-            if selected is not None and selected in offering:
-                return selected
-            if len(offering) == 1:
-                return offering[0]
-            if len(offering) > 1:
-                names = ", ".join(endpoint.endpoint_id for endpoint in offering)
-                raise InvalidArguments(f"several endpoints offer {tool}; pass endpointId: {names}")
+                if selected is not None and selected in offering:
+                    return selected
+                if len(offering) == 1:
+                    return offering[0]
+                if len(offering) > 1:
+                    names = ", ".join(endpoint.endpoint_id for endpoint in offering)
+                    raise InvalidArguments(f"several endpoints offer {tool}; pass endpointId: {names}")
 
-        if self.selected_id is not None and self.selected_id in self._endpoints:
-            return self._endpoints[self.selected_id]
-        if len(self._endpoints) == 1:
-            return next(iter(self._endpoints.values()))
-        if not self._endpoints:
-            raise InvalidArguments("no endpoint is registered; connect, discover or launch one first")
+            if self.selected_id is not None and self.selected_id in self._endpoints:
+                return self._endpoints[self.selected_id]
+            if len(self._endpoints) == 1:
+                return next(iter(self._endpoints.values()))
+            if not self._endpoints:
+                raise InvalidArguments("no endpoint is registered; connect, discover or launch one first")
 
-        raise InvalidArguments(f"pass endpointId; registered: {', '.join(self._endpoints)}")
+            raise InvalidArguments(f"pass endpointId; registered: {', '.join(self._endpoints)}")
 
     def select(self, endpoint: Endpoint) -> Endpoint:
-        self.selected_id = endpoint.endpoint_id
+        with self._lock:
+            self.selected_id = endpoint.endpoint_id
+
         return endpoint
 
     def summary(self, probe: bool = False) -> dict[str, Any]:
         entries: list[dict[str, Any]] = []
 
-        for endpoint in self._endpoints.values():
-            state = self.state(endpoint)
-            entry = endpoint.public()
-            entry["selected"] = endpoint.endpoint_id == self.selected_id
-            entry["cursor"] = state.cursor
-            entry["instanceId"] = state.instance_id
-            entry["grantedScopes"] = list(state.granted_scopes)
-            entry["tools"] = None if state.tools is None else len(state.tools)
+        for endpoint in self.endpoints():
+            with self._lock:
+                state = self.state(endpoint)
+                entry = endpoint.public()
+                entry["selected"] = endpoint.endpoint_id == self.selected_id
+                entry["cursor"] = state.cursor
+                entry["instanceId"] = state.instance_id
+                entry["grantedScopes"] = list(state.granted_scopes)
+                entry["tools"] = None if state.tools is None else len(state.tools)
 
-            if state.last_error:
-                entry["lastError"] = state.last_error
+                if state.named_cursors:
+                    entry["namedCursors"] = {name: named.cursor for name, named in sorted(state.named_cursors.items())}
+
+                if state.last_error:
+                    entry["lastError"] = state.last_error
 
             if probe:
                 entry["reachable"] = self.probe(endpoint)
@@ -257,7 +286,9 @@ class Session:
                 self._observe_session(endpoint, client)
                 return client.request(method, params or {}, wait_ms=wait_ms)
         except (AgentError, OSError) as error:
-            self.state(endpoint).last_error = str(error)
+            with self._lock:
+                self.state(endpoint).last_error = str(error)
+
             raise
 
     def initialize(self, endpoint: Endpoint, timeout: float | None = None) -> dict[str, Any]:
@@ -270,7 +301,9 @@ class Session:
                 assert client.session is not None
                 return dict(client.session)
         except (AgentError, OSError) as error:
-            self.state(endpoint).last_error = str(error)
+            with self._lock:
+                self.state(endpoint).last_error = str(error)
+
             raise
 
     def probe(self, endpoint: Endpoint, timeout: float = PROBE_TIMEOUT_SECONDS) -> bool:
@@ -281,44 +314,63 @@ class Session:
             return False
 
     def _observe_session(self, endpoint: Endpoint, client: AgentClient) -> None:
-        state = self.state(endpoint)
         app = client.app
         instance_id = str(app["instanceId"])
-        state.last_error = ""
 
-        if state.instance_id != instance_id:
-            if state.instance_id is not None:
-                # A restarted application numbers events from one again; an old cursor would hide all of them
-                state.history_reset = True
-                state.restarts += 1
+        with self._lock:
+            state = self.state(endpoint)
+            state.last_error = ""
 
-            state.instance_id = instance_id
-            state.cursor = 0
-            state.tools = None
+            if state.instance_id != instance_id:
+                if state.instance_id is not None:
+                    # A restarted application numbers events from one again; an old cursor would hide all of them
+                    state.history_reset = True
+                    state.restarts += 1
 
-        state.app = app
-        state.granted_scopes = client.granted_scopes
+                    for named in state.named_cursors.values():
+                        named.cursor = 0
+                        named.history_reset = True
 
-        if state.tools is None:
-            state.tools = client.list_tools()
-            state.catalog_failed_at = 0.0
-            self.revision += 1
+                state.instance_id = instance_id
+                state.cursor = 0
+                state.tools = None
+
+            state.app = app
+            state.granted_scopes = client.granted_scopes
+            state.capabilities = client.capabilities
+
+            if state.tools is not None:
+                return
+
+        tools = client.list_tools()
+
+        with self._lock:
+            # Another thread may have stored the catalog or seen a newer instance meanwhile
+            if state.instance_id == instance_id and state.tools is None:
+                state.tools = tools
+                state.catalog_failed_at = 0.0
+                self.revision += 1
 
     # Catalogs
 
     def cached_tools(self, endpoint: Endpoint) -> list[dict[str, Any]]:
-        return list(self.state(endpoint).tools or [])
+        with self._lock:
+            return list(self.state(endpoint).tools or [])
 
     def cached_tool_names(self, endpoint: Endpoint) -> set[str]:
-        return {str(tool.get("name")) for tool in self.state(endpoint).tools or []}
+        with self._lock:
+            return {str(tool.get("name")) for tool in self.state(endpoint).tools or []}
 
     def app_tools(self, endpoint: Endpoint, *, refresh: bool = False) -> list[dict[str, Any]]:
-        state = self.state(endpoint)
+        with self._lock:
+            state = self.state(endpoint)
 
-        if refresh:
-            state.tools = None
+            if refresh:
+                state.tools = None
 
-        if state.tools is None:
+            missing = state.tools is None
+
+        if missing:
             self.initialize(endpoint)
 
         return self.cached_tools(endpoint)
@@ -328,20 +380,23 @@ class Session:
         now = time.monotonic()
 
         for endpoint in self.endpoints():
-            state = self.state(endpoint)
+            with self._lock:
+                state = self.state(endpoint)
 
-            if state.tools is not None or now - state.catalog_failed_at < CATALOG_RETRY_SECONDS:
-                continue
+                if state.tools is not None or now - state.catalog_failed_at < CATALOG_RETRY_SECONDS:
+                    continue
 
             try:
                 self.initialize(endpoint, PROBE_TIMEOUT_SECONDS)
             except (AgentError, OSError):
-                state.catalog_failed_at = now
+                with self._lock:
+                    state.catalog_failed_at = now
 
     def catalog_signature(self) -> tuple[Any, ...]:
-        return tuple(
-            (endpoint.endpoint_id, self.state(endpoint).instance_id, self.state(endpoint).tools is not None) for endpoint in self.endpoints()
-        )
+        with self._lock:
+            return tuple(
+                (endpoint.endpoint_id, self.state(endpoint).instance_id, self.state(endpoint).tools is not None) for endpoint in self.endpoints()
+            )
 
     # Protocol methods
 
@@ -448,22 +503,30 @@ class Session:
         wait_ms: int = 0,
         reset: bool = False,
         seek_latest: bool = False,
+        cursor_name: str | None = None,
     ) -> dict[str, Any]:
-        """Events after this endpoint's cursor; the cursor moves past every returned event."""
-        state = self.state(endpoint)
+        """Events after this endpoint's cursor, or after its named cursor; the cursor moves past every returned event."""
+        state = self._cursor_state(endpoint, cursor_name)
 
         if reset:
-            state.cursor = 0
+            with self._lock:
+                state.cursor = 0
 
         if seek_latest:
             status = self.object_request(endpoint, "status")
-            history_reset = self._take_history_reset(state)
-            state.cursor = int(status.get("latestEventSeq", 0))
-            return {"latestSeq": state.cursor, "events": [], "cursor": state.cursor, "historyReset": history_reset}
 
-        cursor = state.cursor
+            with self._lock:
+                history_reset = self._take_history_reset(state)
+                state.cursor = int(status.get("latestEventSeq", 0))
+                return {"latestSeq": state.cursor, "events": [], "cursor": state.cursor, "historyReset": history_reset}
+
+        with self._lock:
+            cursor = state.cursor
+
         result = self.events(endpoint, cursor, limit=limit, topics=topics, wait_ms=wait_ms)
-        history_reset = self._take_history_reset(state)
+
+        with self._lock:
+            history_reset = self._take_history_reset(state)
 
         # The request itself may have observed a restart and moved the cursor to zero
         if history_reset and cursor != 0:
@@ -480,20 +543,40 @@ class Session:
             result = self.events(endpoint, 0, limit=limit, topics=topics)
             entries = result["events"]
 
-        # A partial or filtered page continues after its last event; an empty one has scanned up to latestSeq
-        state.cursor = max(cursor, int(entries[-1]["seq"]) if entries else latest)
+        with self._lock:
+            # A partial or filtered page continues after its last event; an empty one has scanned up to latestSeq
+            state.cursor = max(cursor, int(entries[-1]["seq"]) if entries else latest)
+            new_cursor = state.cursor
+
         # Events between the cursor and the oldest retained one were evicted before this read
         dropped = max(oldest - cursor - 1, 0) if oldest else 0
         return {
             "latestSeq": latest,
             "oldestSeq": oldest,
             "events": entries,
-            "cursor": state.cursor,
+            "cursor": new_cursor,
             "historyReset": history_reset,
             "eventsDropped": dropped,
         }
 
-    def _take_history_reset(self, state: EndpointState) -> bool:
+    def _cursor_state(self, endpoint: Endpoint, cursor_name: str | None) -> EndpointState | EventCursor:
+        if cursor_name is None:
+            return self.state(endpoint)
+
+        if not isinstance(cursor_name, str) or not CURSOR_NAME_PATTERN.fullmatch(cursor_name):
+            raise InvalidArguments(f"event cursor name must match {CURSOR_NAME_PATTERN.pattern}: {cursor_name!r}")
+
+        with self._lock:
+            state = self.state(endpoint)
+            named = state.named_cursors.get(cursor_name)
+
+            if named is None:
+                # A new cursor starts at the oldest retained event, as the gateway cursor does
+                named = state.named_cursors[cursor_name] = EventCursor()
+
+            return named
+
+    def _take_history_reset(self, state: EndpointState | EventCursor) -> bool:
         history_reset = state.history_reset
         state.history_reset = False
         return history_reset
@@ -505,10 +588,35 @@ class Session:
             self._observe_session(endpoint, client)
             return client.list_resources()
 
-    def read_resource(self, endpoint: Endpoint, uri: str) -> dict[str, Any]:
-        result = self.object_request(endpoint, "resources/read", {"uri": uri})
+    def read_resource(self, endpoint: Endpoint, uri: str, *, after_seq: int | None = None, wait_ms: int = 0) -> dict[str, Any]:
+        """Read a resource; with after_seq the host waits up to wait_ms for a newer seq and reports timedOut."""
+        params: dict[str, Any] = {"uri": uri}
+        wait_ms = clamp(wait_ms, 0, HOST_MAX_WAIT_MS)
 
-        if result.get("uri") != uri or not _is_int(result.get("seq")) or "json" not in result:
+        if after_seq is not None:
+            params["afterSeq"] = max(int(after_seq), 0)
+
+            if wait_ms:
+                params["waitMs"] = wait_ms
+
+        client = self.client(endpoint)
+
+        try:
+            with client:
+                self._observe_session(endpoint, client)
+
+                # An older host would ignore the version and answer at once, which a caller would take for an update
+                if after_seq is not None and not client.capabilities.get("resourceWait"):
+                    raise InvalidArguments(f"endpoint {endpoint.endpoint_id} does not support waiting for a resource version")
+
+                result = client.request("resources/read", params, wait_ms=wait_ms)
+        except (AgentError, OSError) as error:
+            with self._lock:
+                self.state(endpoint).last_error = str(error)
+
+            raise
+
+        if not isinstance(result, dict) or result.get("uri") != uri or not _is_int(result.get("seq")) or "json" not in result:
             raise ProtocolError("resources/read result must echo the uri and carry an integer seq and json")
 
         return result
@@ -561,6 +669,7 @@ class Session:
         if prune:
             root = str(Path(directory).resolve())
 
+            # endpoints() is a snapshot; removing from it while iterating is safe
             for endpoint in self.endpoints():
                 in_directory = endpoint.endpoint_file is not None and str(Path(endpoint.endpoint_file).resolve().parent) == root
 
@@ -572,9 +681,15 @@ class Session:
     # Readiness
 
     def wait_ready(
-        self, endpoints: list[Endpoint], arguments: dict[str, Any], readiness: ReadinessProbe, process_exit: ProcessExitCheck
+        self,
+        endpoints: list[Endpoint],
+        arguments: dict[str, Any],
+        readiness: ReadinessProbe,
+        process_exit: ProcessExitCheck,
+        stop: threading.Event | None = None,
     ) -> dict[str, Any]:
-        timeout_ms = clamp(int(arguments.get("timeoutMs", 60000)), 0, MAX_WAIT_MS)
+        """Poll until every endpoint is ready, one fails, timeoutMs ends or stop is set; stopped reports a set stop."""
+        timeout_ms = clamp(int(arguments.get("timeoutMs", DEFAULT_READY_TIMEOUT_MS)), 0, MAX_WAIT_MS)
         poll_interval_ms = clamp(int(arguments.get("pollIntervalMs", 250)), 0, MAX_POLL_INTERVAL_MS)
         deadline = time.monotonic() + timeout_ms / 1000.0
         states = {endpoint.endpoint_id: {"endpoint": endpoint.public(), "ready": False, "attempts": 0} for endpoint in endpoints}
@@ -600,12 +715,21 @@ class Session:
                 failed = failed or terminal or exit_state is not None
 
             ready = all(state["ready"] for state in states.values())
+            stopped = stop is not None and stop.is_set()
 
-            if ready or failed or time.monotonic() >= deadline:
-                return {"ready": ready, "timedOut": not ready and not failed, "endpoints": list(states.values())}
+            if ready or failed or stopped or time.monotonic() >= deadline:
+                result = {"ready": ready, "timedOut": not ready and not failed and not stopped, "endpoints": list(states.values())}
+
+                if stopped and not ready:
+                    result["stopped"] = True
+
+                return result
 
             if poll_interval_ms > 0:
-                time.sleep(poll_interval_ms / 1000.0)
+                if stop is not None:
+                    stop.wait(poll_interval_ms / 1000.0)
+                else:
+                    time.sleep(poll_interval_ms / 1000.0)
 
     def poll_ready(self, endpoint: Endpoint, arguments: dict[str, Any], readiness: ReadinessProbe) -> dict[str, Any]:
         try:
