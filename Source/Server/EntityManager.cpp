@@ -1084,6 +1084,8 @@ void EntityManager::CallInit(ptr<Map> map, bool first_time)
 
     map->SetInitCalled();
 
+    _engine->RecordMapSceneBoundary(map, MapSceneMoment::Create);
+
     _engine->OnMapInit.Fire(map, first_time);
 
     if (!map->IsDestroyed()) {

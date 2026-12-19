@@ -152,10 +152,42 @@ Built-in tools by host:
 | `frontend.window`, `frontend.window_set` | Client, mapper and viewers | `observe`, `control` | Window size, screen size, position, focus and fullscreen state; resize, move, fullscreen or minimize. |
 | `frontend.input` | Client roles, embedded clients included | `control` | Up to 64 `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (a `KeyCode` name) and `text` events fed in order to `ClientEngine::ProcessInputEvent`, so they work in unfocused and embedded windows. Input to an embedded client first makes its window the active one, as a player's click on its tab does; otherwise the client would drop its GUI focus and held input on the next frame. |
 | `client.state` | Client and mapper | `observe` | Connection, current map, chosen critter and screen. |
+| `client.render_scene` | Standalone client with `ClientNetwork.RequireInterthreadTransport` | `develop` | Draw a detached scene from baked resources without connecting, entering a map or drawing the interface. |
 | `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save`, `mapper.export` | Mapper | `observe`, `control` (`save`, `export`: `develop`) | Loaded maps and selection (`includeFiles` lists every declared map); show or load a map by name; set, extend, reduce or clear the selection by ids; place an item, critter or tile from a prototype; delete by ids or the selection; save the shown map, optionally under a new name; export the shown map's text, normalized as a save writes it, to a relative `path` with a map file extension under `Common.UserWritablePath`, leaving the map's file, name and unsaved state unchanged. |
 | `viewer.state`, `viewer.select` | Animation, particle and geometry viewers | `observe`, `control` | The viewer's selection and view options; select a critter and an animation, a particle resource, or a picture, or a prototype with a map direction index (`dir`, below the map's direction count) and an angle index; the geometry viewer's state reports the direction in degrees. |
 | `server.status`, `server.players`, `server.maps`, `server.entity` | Server | `observe` | See below. |
 | `baker.status`, `baker.cancel` | Baker | `observe`, `control` | State of the run (`running`, `succeeded`, `failed`, `cancelled`), stage, bake order, finished packs and report file; cancel stops the bake with a failure at the next stage or bake order boundary, is destructive and supports `dryRun`. |
+
+For `client.render_scene`, start a separate client with a real renderer, a private
+`Common.UserWritablePath` and no automatic login. The tool refuses a pending or active
+connection, a loaded world and the null renderer. It accepts a `frame` number (0–999999)
+and a `scene` object. The main loop draws that scene, writes `scene-<frame>.png` under
+the writable directory and returns `frame`, `width`, `height` and `path`. Use a new
+number per capture. The detached view is destroyed before the call completes.
+
+- Set `proto` to a baked map name, `center` to a pair of hex coordinates and `zoom`
+  to 600–5000 per mille. Supply the removed static item IDs in `removed`. The client
+  loads the remaining static objects and hides roofs and editor overlays.
+- Optional `lighting` contains `map` and `global` arrays. Each holds red, green and
+  blue (0–255) followed by light capacity (0–100), as passed to `MapView::SetDayColors`.
+- Supply visible `items` and `critters` as arrays. Each entry has a prototype name
+  `proto`, a `hex` pair, an `offset` pair in pixels and a facing `dir` in degrees.
+  Items add the boolean `static` and the picture name `pic`. For an animated sprite
+  sheet, an optional `phase` selects a position in thousandths (0–999) for its
+  direction. Other sprite types reject this field.
+- Critters add `model`, boolean `player`, `elevation`, `scale` in per mille (zero uses
+  the default), `speed` in model space (negative for backward motion) and `phase`
+  in thousandths of the animation cycle (0–999). The usual animation resolver selects
+  the pose and may prescribe a fixed position of its own. Use an empty image or model
+  name for the prototype default. Overrides must already occur on baked prototypes.
+- Set a critter's optional `animation` object to sample a one-shot action at `phase`.
+  Use the project's `CritterStateAnim` number for `state` (zero lets the project select
+  it) and a nonzero `CritterActionAnim` number for `action`. This takes priority over
+  the movement pose. Unknown enum values fail the call.
+- A critter's `equipment` array contains `slot` and `proto` pairs. Its `traits` object
+  maps public synchronized or immutable common enum and boolean property names to
+  integers (0 or 1 for booleans). Send only the data authorized for the picture.
+  Development calls are audited. Do not pass account information or private inventory.
 
 The mapper and the viewers expose editing through their semantic tools instead of
 `frontend.input`, because their ImGui panels read the platform input directly.

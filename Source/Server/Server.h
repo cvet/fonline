@@ -18,6 +18,7 @@
 #include "Location.h"
 #include "Map.h"
 #include "MapManager.h"
+#include "MapScene.h"
 #include "NetworkServer.h"
 #include "OutboundHashes.h"
 #include "Player.h"
@@ -35,8 +36,6 @@ FO_BEGIN_NAMESPACE
 FO_DECLARE_EXCEPTION(ServerInitException);
 FO_DECLARE_EXCEPTION(ServerQuiescenceException);
 FO_DECLARE_EXCEPTION(ServerSnapshotException);
-
-struct MapSceneFrame;
 
 auto GetServerResources(GlobalSettings& settings) -> FileSystem;
 
@@ -194,7 +193,8 @@ public:
     // Structural restore preflight without a world; compatibility and content identity remain the caller's checks
     static void ValidateServerSnapshotState(const ServerSnapshotState& state);
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
-    void StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume);
+    void StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options = {});
+    void RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
     void PauseSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     void ResumeSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     bool HoldSimulation(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);
@@ -511,6 +511,7 @@ private:
     mutex _rpcStatesLocker {};
     vector<weak_ptr<ServerConnection::RuntimeState>> _rpcStates FO_TSA_GUARDED_BY(_rpcStatesLocker) {};
     string _healthFileName {};
+    optional<MapSceneRecorder> _mapSceneRecorder {};
     optional<WorkerPool> _workerPool {};
     std::atomic<uint64_t> _completedServerStatsJobs {};
     std::atomic<uint64_t> _revisionCounter {};

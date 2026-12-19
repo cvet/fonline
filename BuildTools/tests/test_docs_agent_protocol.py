@@ -116,6 +116,8 @@ class AgentProtocolDocumentationTests(unittest.TestCase):
         self.assertIn("agent-protocol.event.app-audit", pages["Docs/en/reference/agent-protocol/scopes-events.md"])
         self.assertIn("FO_AGENT_INTERFACE_ROLES", pages["Docs/en/reference/agent-protocol/security.md"])
         self.assertIn("server.status", pages["Docs/en/reference/agent-protocol/integration-validation.md"])
+        for language in ("en", "ru"):
+            self.assertIn("client.render_scene", pages[f"Docs/{language}/reference/agent-protocol/integration-validation.md"])
         self.assertIn("Сгенерированный справочник Agent Protocol", pages["Docs/ru/reference/agent-protocol/index.md"])
         self.assertIn("Очередь заполнена", pages["Docs/ru/reference/agent-protocol/wire.md"])
         self.assertNotIn("Back pressure is explicit and retryable.", pages["Docs/ru/reference/agent-protocol/wire.md"])

@@ -33,9 +33,9 @@ revision and treat every enabled host as a security-sensitive surface.
   the destructive `app.quit` with `dryRun` on every application host;
   `frontend.capture`, `frontend.window`, and `frontend.window_set` on client,
   mapper, and viewer hosts; `client.state` on clients and the mapper;
-  `frontend.input` on clients; `mapper.*` map editing on the mapper;
-  `viewer.state` and `viewer.select` on the viewers; and `server.status` on the
-  server. `server.status` returns
+  `frontend.input` on clients and `client.render_scene` on isolated standalone
+  clients with the `develop` scope. The mapper offers `mapper.*` map editing.
+  Viewers offer `viewer.state` and `viewer.select`. On the server, `server.status` returns
   `sessionState`, `simulationPaused`, and `stats` (online and peak connections,
   entity counts, job throughput, database load, and CPU), sampled once a second.
   `server.players`, `server.maps`, and `server.entity` read players, maps, and one

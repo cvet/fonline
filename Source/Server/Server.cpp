@@ -249,40 +249,33 @@ void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body
     });
 }
 
-void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume)
+void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options)
 {
     FO_VERIFY_AND_THROW(_workerPool && !_started && !_shutdownInProgress, "Register map scene capture during server initialization");
     FO_VERIFY_AND_THROW(interval > timespan::zero && consume, "Map scene capture requires a positive interval and a consumer");
 
     WorkerJobKey key {WorkerJobType::MapScene, 0};
-    FO_VERIFY_AND_THROW(!_workerPool->IsKeyActive(key), "Map scene capture is already registered");
+    FO_VERIFY_AND_THROW(!_mapSceneRecorder && !_workerPool->IsKeyActive(key), "Map scene capture is already registered");
 
-    _workerPool->Submit(key, [this, interval, consume = std::move(consume)]() mutable -> optional<timespan> {
+    _mapSceneRecorder.emplace(std::move(options), std::move(consume));
+    scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
+
+    _workerPool->Submit(key, [this, interval]() -> optional<timespan> {
         for (refcount_ptr<Map>& map : EntityMngr.GetMaps()) {
-            if (IsShutdownInProgress()) {
-                return std::nullopt;
-            }
-
-            MapSceneFrame frame {};
-            {
-                // Release this map before handing the frame to the consumer or locking another map
-                ScopedSyncContext sync {};
-                sync.Sync(map.as_ptr());
-
-                if (map->IsDestroyed() || map->IsDestroying()) {
-                    continue;
-                }
-
-                frame = CaptureMapScene(map.as_ptr());
-            }
-
-            if (!consume(std::move(frame))) {
+            if (IsShutdownInProgress() || !_mapSceneRecorder->Sample(map.as_ptr())) {
                 return std::nullopt;
             }
         }
 
         return interval;
     });
+}
+
+void ServerEngine::RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept
+{
+    if (_mapSceneRecorder) {
+        _mapSceneRecorder->RecordBoundary(map, moment);
+    }
 }
 
 auto ServerEngine::InitHealthFileJob() -> std::optional<timespan>
@@ -1442,6 +1435,16 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: OnFinish.Fire");
     OnFinish.Fire();
+
+    if (_mapSceneRecorder && _mapSceneRecorder->IncludesBoundaries()) {
+        for (refcount_ptr<Map>& map : EntityMngr.GetMaps()) {
+            if (!map->IsDestroyed() && !map->IsDestroying()) {
+                RecordMapSceneBoundary(map.as_ptr(), MapSceneMoment::Final);
+            }
+        }
+    }
+
+    _mapSceneRecorder.reset();
 
     // Script tool handlers hold script functions, so the host goes before the script teardown
 #if FO_HAVE_AGENT_SERVER

@@ -9,6 +9,7 @@
 #include "MapView.h"
 #include "ParticleSprites.h"
 #include "SpriteGeometry.h"
+#include "Test_AgentHostHelpers.h"
 #include "Test_ClientEngineHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -6881,5 +6882,65 @@ TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
     CHECK_NOTHROW(target->AppendAnim(static_cast<CritterStateAnim>(401), static_cast<CritterActionAnim>(510)));
     CHECK(target->IsAnimPlaying());
 }
+
+#if FO_HAVE_AGENT_CLIENT && (FO_AGENT_CLIENT_SCOPES & 4) != 0
+TEST_CASE("ClientAgentSceneIsolation")
+{
+    using namespace AgentHostTests;
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Agent.Enabled, true);
+    BakerTests::OverrideSetting(settings.Agent.Port, 0);
+
+    SECTION("A network-capable client does not register scene rendering")
+    {
+        BakerTests::OverrideSetting(settings.ClientNetwork.RequireInterthreadTransport, false);
+
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
+        auto shutdown {scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); })};
+
+        auto host {client->GetAgentHost()};
+        REQUIRE(host);
+        AgentTestClient agent {host->GetPort()};
+        GetAgentTestResult(agent.Initialize());
+
+        vector<string> names {ListToolNames(GetAgentTestResult(agent.Call("tools/list", nlohmann::json::object())))};
+        CHECK(std::ranges::find(names, "client.render_scene") == names.end());
+    }
+
+    SECTION("A scene requires develop scope and a real renderer")
+    {
+        BakerTests::OverrideSetting(settings.ClientNetwork.RequireInterthreadTransport, true);
+
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
+        auto shutdown {scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); })};
+
+        auto host {client->GetAgentHost()};
+        REQUIRE(host);
+        AgentTestClient observer {host->GetPort()};
+        GetAgentTestResult(observer.Initialize({}, {"observe"}));
+
+        nlohmann::json params {};
+        params = {{"name", "client.render_scene"}, {"arguments", {{"frame", 0}, {"scene", nlohmann::json::object()}}}, {"waitMs", 0}};
+        CHECK(observer.Call("tools/call", params).contains("error"));
+
+        AgentTestClient developer {host->GetPort()};
+        GetAgentTestResult(developer.Initialize());
+
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(developer.Call("tools/call", params));
+        REQUIRE(queued["status"] == "queued");
+
+        client->MainLoop();
+
+        nlohmann::json terminal {};
+        terminal = GetAgentTestResult(developer.Call("operations/get", {{"operationId", queued["operationId"]}}));
+        CHECK(terminal["status"] == "failed");
+        CHECK(terminal["error"] == "The null renderer draws no frames to capture");
+        CHECK_FALSE(client->GetCurMap());
+        CHECK_FALSE(client->IsConnected());
+    }
+}
+#endif
 
 FO_END_NAMESPACE

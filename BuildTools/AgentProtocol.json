@@ -574,6 +574,14 @@
       "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["info.Name = \"app.info\";", "status.Name = \"app.status\";", "log.Name = \"app.log\";", "settings_desc.Name = \"app.settings\";", "quit_desc.Name = \"app.quit\";"]}, {"path": "Source/Client/Client-Agent.cpp", "anchors": ["state.Name = \"client.state\";", "capture.Name = \"frontend.capture\";", "window_set.Name = \"frontend.window_set\";", "input.Name = \"frontend.input\";"]}, {"path": "Source/Tools/Mapper-Agent.cpp", "anchors": ["MakeToolDesc(\"mapper.maps\"", "MakeToolDesc(\"mapper.save\"", "MakeToolDesc(\"mapper.export\""]}, {"path": "Source/Tools/AnimationViewer.cpp", "anchors": ["select.Name = \"viewer.select\";"]}, {"path": "Source/Server/Server-Agent.cpp", "anchors": ["status.Name = \"server.status\";", "MakeReadToolDesc(\"server.players\"", "MakeReadToolDesc(\"server.entity\""]}, {"path": "Source/Tools/BatchAppAgent.cpp", "anchors": ["status.Name = \"baker.status\";", "cancel.Name = \"baker.cancel\";"]}]
     },
     {
+      "id": "agent-protocol.integration.offline-scene",
+      "name": "Offline scene rendering",
+      "stability": "experimental",
+      "requirement": "Only a standalone client with ClientNetwork.RequireInterthreadTransport and the develop scope offers client.render_scene. The tool rejects pending or active connections, loaded worlds and null rendering. Given a scene and a frame number from 0 to 999999, it draws the baked map in a temporary view, writes scene-<frame>.png in Common.UserWritablePath and returns frame, width, height and path.",
+      "rationale": "A detached scene lets a development client render an approved snapshot without entering the live world.",
+      "source": [{"path": "Source/Client/Client-Agent.cpp", "anchors": ["render.Name = \"client.render_scene\";", "render.Scope = AgentScope::Develop;", "Settings->ClientNetwork.RequireInterthreadTransport"]}]
+    },
+    {
       "id": "agent-protocol.integration.script-api",
       "name": "Script registration",
       "stability": "experimental",

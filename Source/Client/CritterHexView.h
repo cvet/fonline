@@ -61,7 +61,7 @@ public:
     void ChangeMoveDir(mdir dir);
     void AppendAnim(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<Entity> context_item = nullptr);
     void StopAnim();
-    void RefreshView(bool no_smooth = false);
+    void RefreshView(bool no_smooth = false, optional<float32_t> fixed_phase = std::nullopt, int32_t signed_speed = 0, CritterStateAnim state = CritterStateAnim::None, CritterActionAnim action = CritterActionAnim::None);
     void Process();
     void SynchronizeMoving();
     void NormalizeHexOffset();

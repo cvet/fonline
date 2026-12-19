@@ -3,6 +3,7 @@
 
 #include "Common.h"
 
+#include "MapScene.h"
 #include "PropertiesSerializer.h"
 #include "Test_EntityLifecycleHelpers.h"
 
@@ -16,6 +17,77 @@ void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupC
 void Server_Critter_LeaveOffMapGroup(ptr<Critter> self);
 void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, ptr<Map> map);
 map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id);
+
+TEST_CASE("MapSceneRestrictsPlaybackToFullVisibilityAndOnlinePlayers")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ReplayViewer")};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto cr {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+    MapSceneOptions options {};
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+    MapSceneFrame offline {CaptureMapScene(map, options)};
+    REQUIRE(offline.HasView);
+    REQUIRE(offline.Critters.size() == 1);
+    CHECK(offline.Critters.front().Blocked);
+    CHECK(offline.Eyes.empty());
+
+    server->SwitchPlayerCritter(player, cr);
+    auto target {server->CrMngr.CreateCritterOnMap(fn("TestCritter"), nullptr, map, mpos {23, 20}, mdir {})};
+    auto item {server->ItemMngr.CreateItemOnHex(map, mpos {21, 21}, mdir {}, fn("TestItem"), nullptr)};
+    if (!target->AddVisibleCritter(cr, CritterVisibilityMode::Full)) {
+        cr->SetVisibleCritterMode(target->GetId(), CritterVisibilityMode::Full);
+    }
+
+    REQUIRE(cr->IsSeeCritter(target->GetId()));
+    (void)cr->AddVisibleItem(item->GetId());
+    MapSceneFrame visible {CaptureMapScene(map, options)};
+    REQUIRE(visible.Eyes.size() == 1);
+    CHECK(visible.Eyes.front().Id == cr->GetId());
+    CHECK(visible.Eyes.front().Critters.size() == 2);
+    REQUIRE(visible.Eyes.front().Items.size() == 1);
+    CHECK(visible.Eyes.front().Items.front() == item->GetId());
+
+    cr->SetVisibleCritterMode(target->GetId(), static_cast<CritterVisibilityMode>(2));
+    REQUIRE(cr->RemoveVisibleItem(item->GetId()));
+    MapSceneFrame partial {CaptureMapScene(map, options)};
+    REQUIRE(partial.Eyes.size() == 1);
+    REQUIRE(partial.Eyes.front().Critters.size() == 1);
+    CHECK(partial.Eyes.front().Critters.front() == cr->GetId());
+    CHECK(partial.Eyes.front().Items.empty());
+
+    cr->SetVisibleCritterMode(target->GetId(), CritterVisibilityMode::Full);
+    REQUIRE(cr->AddVisibleItem(item->GetId()));
+    options.AllowViewCritter = [id = target->GetId()](ptr<const Critter> actor) { return actor->GetId() != id; };
+    options.AllowViewItem = [](ptr<const Item>) { return false; };
+    MapSceneFrame private_target {CaptureMapScene(map, options)};
+    REQUIRE(private_target.Eyes.size() == 1);
+    CHECK(private_target.Eyes.front().Critters.size() == 1);
+    CHECK(private_target.Eyes.front().Items.empty());
+    CHECK(visible.Eyes.front().Critters.size() == 2);
+
+    options.AllowViewCritter = [](ptr<const Critter>) { return false; };
+    CHECK(CaptureMapScene(map, options).Eyes.empty());
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    server->SwitchPlayerCritter(player, nullptr);
+    CHECK(CaptureMapScene(map, options).Eyes.empty());
+    cr->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(cr);
+    server->MapMngr.DestroyLocation(loc);
+}
 
 TEST_CASE("EntityManagerCppApi")
 {

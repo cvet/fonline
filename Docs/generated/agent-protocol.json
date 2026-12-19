@@ -1138,6 +1138,23 @@
       ]
     },
     {
+      "id": "agent-protocol.integration.offline-scene",
+      "name": "Offline scene rendering",
+      "stability": "experimental",
+      "requirement": "Only a standalone client with ClientNetwork.RequireInterthreadTransport and the develop scope offers client.render_scene. The tool rejects pending or active connections, loaded worlds and null rendering. Given a scene and a frame number from 0 to 999999, it draws the baked map in a temporary view, writes scene-<frame>.png in Common.UserWritablePath and returns frame, width, height and path.",
+      "rationale": "A detached scene lets a development client render an approved snapshot without entering the live world.",
+      "source": [
+        {
+          "path": "Source/Client/Client-Agent.cpp",
+          "anchors": [
+            "render.Name = \"client.render_scene\";",
+            "render.Scope = AgentScope::Develop;",
+            "Settings->ClientNetwork.RequireInterthreadTransport"
+          ]
+        }
+      ]
+    },
+    {
       "id": "agent-protocol.integration.script-api",
       "name": "Script registration",
       "stability": "experimental",
@@ -1357,7 +1374,7 @@
     }
   ],
   "summary": {
-    "entry_count": 70,
+    "entry_count": 71,
     "wire_rule_count": 8,
     "method_count": 10,
     "error_code_count": 10,
@@ -1365,11 +1382,11 @@
     "shape_count": 6,
     "event_topic_count": 9,
     "security_rule_count": 9,
-    "integration_rule_count": 8,
+    "integration_rule_count": 9,
     "validation_rule_count": 6,
     "entries_by_stability": {
-      "experimental": 70
+      "experimental": 71
     }
   },
-  "contract_digest": "aaba4024949a3a2b4613aec97060f334fbb1abbe633ac2d452f376b272680818"
+  "contract_digest": "49a585b73b0c0d4faccd03da7b02f90196d1660024d9f3988d5c02308433f3f6"
 }

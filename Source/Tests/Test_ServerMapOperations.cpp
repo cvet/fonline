@@ -104,6 +104,83 @@ TEST_CASE("MapManagerLoadsStaticMapEntities")
     CHECK(hidden_field.ShootBlocked);
 }
 
+TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    cr->SetScaleFactor(1100);
+
+    MapSceneOptions options {};
+    options.IncludeBoundaries = true;
+    options.IncludePublicEquipment = true;
+    auto scale {server->GetPropertyRegistrar(Critter::ENTITY_TYPE_NAME)->FindProperty("ScaleFactor")};
+    REQUIRE(scale);
+    options.CritterVisuals.emplace_back(scale.as_ptr());
+
+    vector<MapSceneFrame> frames {};
+    MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
+        frames.emplace_back(std::move(frame));
+        return frames.size() < 3;
+    }};
+
+    observer.RecordBoundary(map, MapSceneMoment::Create);
+    constexpr CritterItemSlot public_slot {static_cast<CritterItemSlot>(1)};
+    item->SetCritterSlot(public_slot);
+    cr->SetScaleFactor(1200);
+    observer.RecordBoundary(map, MapSceneMoment::Destroy);
+
+    MapSceneFrame minimal {CaptureMapScene(map)};
+    REQUIRE(minimal.Critters.size() == 1);
+    CHECK(minimal.Critters.front().Equipment.empty());
+    CHECK(minimal.Critters.front().Visuals.empty());
+
+    item->SetHidden(true);
+    observer.RecordBoundary(map, MapSceneMoment::Final);
+    observer.RecordBoundary(map, MapSceneMoment::Create);
+    CHECK_FALSE(observer.IsActive());
+    REQUIRE(frames.size() == 3);
+    CHECK(frames[0].Moment == MapSceneMoment::Create);
+    CHECK(frames[1].Moment == MapSceneMoment::Destroy);
+    CHECK(frames[2].Moment == MapSceneMoment::Final);
+    CHECK(frames[0].Time <= frames[1].Time);
+    CHECK(frames[1].Time <= frames[2].Time);
+
+    for (const auto& frame : frames) {
+        REQUIRE(frame.Critters.size() == 1);
+        REQUIRE(frame.Critters.front().Visuals.size() == 1);
+    }
+
+    CHECK(frames[0].Critters.front().Visuals.front() == 1100);
+    CHECK(frames[0].Critters.front().Equipment.empty());
+    CHECK(frames[1].Critters.front().Visuals.front() == 1200);
+    REQUIRE(frames[1].Critters.front().Equipment.size() == 1);
+    CHECK(frames[1].Critters.front().Equipment.front().Slot == 1);
+    CHECK(frames[1].Critters.front().Equipment.front().Proto == item_pid);
+    CHECK(frames[2].Critters.front().Equipment.empty());
+}
+
 TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};
@@ -160,6 +237,28 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Items.front().Hidden);
     CHECK_FALSE(initial.Items.front().RuntimeStatic);
 
+    CHECK_FALSE(initial.HasView);
+    MapSceneOptions options {};
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+    cr->SetHideSprite(true);
+    MapSceneFrame hidden {CaptureMapScene(map, options)};
+    REQUIRE(hidden.HasView);
+    CHECK(hidden.Eyes.empty());
+    REQUIRE(hidden.Critters.size() == 1);
+    REQUIRE(hidden.Items.size() == 1);
+    CHECK(hidden.Critters.front().Blocked);
+    CHECK(hidden.Items.front().Blocked);
+
+    cr->SetHideSprite(false);
+    item->SetHidden(false);
+    options.AllowViewItem = [](ptr<const Item>) { return false; };
+    MapSceneFrame private_item {CaptureMapScene(map, options)};
+    REQUIRE(private_item.Critters.size() == 1);
+    REQUIRE(private_item.Items.size() == 1);
+    CHECK_FALSE(private_item.Critters.front().Blocked);
+    CHECK(private_item.Items.front().Blocked);
+
     server->MapMngr.TransferToMap(cr, destination, mpos {50, 50}, cr->GetDir(), 2);
     server->ItemMngr.DestroyItem(item);
 
@@ -175,8 +274,35 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Items.front().Hex == mpos {24, 21});
     CHECK(initial.Items.front().Offset == ipos16 {3, -5});
 
-    // A runtime placement and a baked removal can cancel out in the total static item count
+    // A private object in the client base layer must stay blocked even on a map without players
     REQUIRE(baked->GetStaticItems().size() == 2);
+    int32_t checks {};
+    options.IncludeBoundaries = true;
+    options.AllowViewItem = [&checks](ptr<const Item> subject) {
+        if (subject->GetId() == ident_t {21}) {
+            checks++;
+            return false;
+        }
+
+        return true;
+    };
+
+    MapSceneFrame projection {CaptureMapScene(baked, options)};
+    CHECK(projection.BlockedStaticItems == vector<ident_t> {ident_t {21}});
+    CHECK(checks == 1);
+
+    vector<MapSceneFrame> snapshots {};
+    MapSceneRecorder observer {std::move(options), [&snapshots](MapSceneFrame&& frame) {
+        snapshots.emplace_back(std::move(frame));
+        return true;
+    }};
+
+    observer.RecordBoundary(baked, MapSceneMoment::Create);
+    REQUIRE(snapshots.size() == 1);
+    CHECK(snapshots.front().BlockedStaticItems == projection.BlockedStaticItems);
+    CHECK(snapshots.front().RemovedStaticItems.empty());
+
+    // A runtime placement and a baked removal can cancel out in the total static item count
     auto content {server->GetProtoMap(server->Hashes.to_hashed_string("ContentMap"))};
     REQUIRE(content);
     vector<ident_t> runtime_ids {server->MapMngr.LoadRuntimeStaticItems(baked, content, mpos {30, 30}, mpos {2, 3}, msize {1, 1}, int64_t {1} << 50)};
@@ -184,7 +310,14 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     REQUIRE(baked->RemoveStaticItem(ident_t {21}));
     REQUIRE(baked->GetStaticItems().size() == 2);
 
+    observer.RecordBoundary(baked, MapSceneMoment::Final);
+    REQUIRE(snapshots.size() == 2);
+    CHECK(checks == 2);
+    CHECK(snapshots.back().BlockedStaticItems == snapshots.front().BlockedStaticItems);
+    CHECK(snapshots.back().RemovedStaticItems == vector<ident_t> {ident_t {21}});
+
     MapSceneFrame overlay {CaptureMapScene(baked)};
+    CHECK(overlay.BlockedStaticItems.empty());
     REQUIRE(overlay.RemovedStaticItems.size() == 1);
     CHECK(overlay.RemovedStaticItems.front() == ident_t {21});
     REQUIRE(overlay.Items.size() == baked->GetItems().size() + 1);

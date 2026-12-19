@@ -5,7 +5,11 @@
 
 #include "Application.h"
 #include "Client.h"
+#include "CritterHexView.h"
+#include "DefaultSprites.h"
 #include "ImageWriter.h"
+#include "ItemHexView.h"
+#include "MapView.h"
 
 #if FO_HAVE_AGENT_CLIENT
 
@@ -26,6 +30,12 @@ static constexpr string_view AGENT_INPUT_SCHEMA {R"({"type":"object","properties
 static auto BuildClientStateJson(ptr<ClientEngine> client) -> string;
 static auto BuildWindowJson(ptr<const IAppWindow> window) -> nlohmann::json;
 static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, nptr<const RenderTexture> source) -> AgentToolResult;
+static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args) -> refcount_ptr<MapView>;
+static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row);
+static void AddSceneItem(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row);
+static auto SceneHex(const nlohmann::json& point, msize size) -> mpos;
+static auto SceneOffset(const nlohmann::json& offset) -> ipos16;
+static auto SceneInteger(const nlohmann::json& value, int32_t minimum, int32_t maximum) -> int32_t;
 static auto SetWindowJson(ptr<IAppWindow> window, const AgentCall& call) -> AgentToolResult;
 static auto ParseInputEvents(ptr<ClientEngine> client, const AgentCall& call, vector<InputEvent>& events) -> string;
 static auto IsSafeRelativePath(string_view path) -> bool;
@@ -121,6 +131,56 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
     state.ReadOnly = true;
     state.Idempotent = true;
     _agentHost->RegisterTool(std::move(state), [this](const AgentCall&) -> optional<AgentToolResult> { return AgentToolResult {.Success = true, .ResultJson = BuildClientStateJson(this), .Error = {}}; });
+
+    if (_agentRole == "Client" && Settings->Agent.EmbeddedIndex == 0 && Settings->ClientNetwork.RequireInterthreadTransport && IsAgentScopeSubset(AgentScope::Develop, _agentHost->GetBuildScopeCap())) {
+        AgentToolDesc render {};
+        render.Name = "client.render_scene";
+        render.Title = "Render an offline scene";
+        render.Description = "Render a detached snapshot of a baked map with a fixed camera and animation poses. Writes scene-<frame>.png in the client writable directory.";
+        render.Group = "client";
+        render.InputSchemaJson = R"({"type":"object","properties":{"frame":{"type":"integer","minimum":0},"scene":{"type":"object"}},"required":["frame","scene"],"additionalProperties":false})";
+        render.Scope = AgentScope::Develop;
+        render.Execution = AgentExecution::MainLoop;
+
+        _agentHost->RegisterTool(std::move(render), [this](const AgentCall& call) -> optional<AgentToolResult> {
+            if (_connectionRequest || _conn.IsConnected() || _conn.IsConnecting() || _curPlayer || _curMap || _curLocation || _departedMap) {
+                return MakeFailure("Scene rendering requires a disconnected standalone client");
+            }
+
+            if (Settings->Render.NullRenderer) {
+                return MakeFailure("The null renderer draws no frames to capture");
+            }
+
+            nlohmann::json args {};
+            args = nlohmann::json::parse(call.ArgumentsJson);
+            int32_t frame {SceneInteger(args.at("frame"), 0, 999999)};
+            auto scene {CreateScene(this, args.at("scene"))};
+            auto release_scene {scope_exit([&]() noexcept { safe_call([&] { scene->DestroySelf(); }); })};
+
+            // Draw and read back in the same main-loop call, before the next interface pass can replace the frame
+            auto abort_on_fail {scope_fail([this]() noexcept {
+                SprMngr.AbortScene();
+                ReleaseAbandonedOffscreenSurfaces();
+            })};
+
+            EffectMngr.UpdateEffects(GameTime);
+            SprMngr.BeginScene();
+            CanDrawInScripts = true;
+            auto restore_draw_scope {scope_exit([this]() noexcept { CanDrawInScripts = false; })};
+
+            scene->DrawMap();
+            ReleaseAbandonedOffscreenSurfaces();
+            SprMngr.EndScene();
+            abort_on_fail.release();
+
+            isize32 size {};
+            vector<ucolor> pixels {CaptureScreen(0, size)};
+            string path {fs::make_writable_path(Settings->Common.UserWritablePath, strex("scene-{}.png", frame).str())};
+            ImageWriter::WritePng(path, size, pixels);
+
+            return MakeSuccess({{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}});
+        });
+    }
 
     if (!with_input || !IsAgentScopeSubset(AgentScope::Control, _agentHost->GetBuildScopeCap())) {
         return;
@@ -296,6 +356,187 @@ static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, n
     result["dataBase64"] = EncodeBase64(png);
 
     return MakeSuccess(result);
+}
+
+static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args) -> refcount_ptr<MapView>
+{
+    FO_TRACE_ZONE(Map);
+
+    auto proto {client->GetProtoMap(client->Hashes.to_hashed_string(args.at("proto").get<string>()))};
+    FO_VERIFY_AND_THROW(proto, "Unknown scene map prototype");
+    FO_VERIFY_AND_THROW(args.at("removed").is_array() && args.at("items").is_array() && args.at("critters").is_array(), "Invalid scene collections");
+
+    vector<ident_t> removed {};
+
+    for (const auto& entry : args.at("removed")) {
+        FO_VERIFY_AND_THROW(entry.is_number_unsigned(), "Invalid removed static id");
+        removed.emplace_back(numeric_cast<ident_t::underlying_type>(entry.get<uint64_t>()));
+    }
+
+    auto scene {safe_alloc::make_refcounted<MapView>(client, ident_t {}, proto, client->SprMngr.GetScreenSize())};
+    auto destroy_on_fail {scope_fail([&]() noexcept { safe_call([&] { scene->DestroySelf(); }); })};
+
+    // Use local entity ids and creation methods. Never assign this view to the client's current map
+    scene->EnableMapperMode();
+    scene->SetShowMapperOverlay(false);
+    scene->SetShowMapperHiddenSprites(false);
+    scene->SetVisibleLayers(exclude_enum(MapLayers::All, MapLayers::Roof));
+    scene->SetRemovedStaticItemIds(removed);
+    scene->StartStaticDataLoading();
+    bool loaded {scene->ContinueStaticDataLoading(std::nullopt)};
+    FO_VERIFY_AND_THROW(loaded, "Incomplete static scene load");
+
+    if (args.contains("lighting")) {
+        const auto& lighting {args.at("lighting")};
+        const auto& map_light {lighting.at("map")};
+        const auto& global_light {lighting.at("global")};
+        auto color {[](const nlohmann::json& values) -> ucolor {
+            FO_VERIFY_AND_THROW(values.is_array() && values.size() == 4, "Invalid scene lighting");
+            uint8_t red {numeric_cast<uint8_t>(SceneInteger(values.at(0), 0, 255))};
+            uint8_t green {numeric_cast<uint8_t>(SceneInteger(values.at(1), 0, 255))};
+            uint8_t blue {numeric_cast<uint8_t>(SceneInteger(values.at(2), 0, 255))};
+            return ucolor {red, green, blue, 255};
+        }};
+
+        ucolor map_color {color(map_light)};
+        ucolor global_color {color(global_light)};
+        scene->SetDayColors(map_color, SceneInteger(map_light.at(3), 0, 100), global_color, SceneInteger(global_light.at(3), 0, 100));
+    }
+
+    for (const auto& row : args.at("items")) {
+        AddSceneItem(client, scene, row);
+    }
+
+    for (const auto& row : args.at("critters")) {
+        AddSceneCritter(client, scene, row);
+    }
+
+    int32_t zoom {SceneInteger(args.at("zoom"), 600, 5000)};
+    scene->InstantZoom(numeric_cast<float32_t>(zoom) / 1000.0f, {0.5f, 0.5f});
+    scene->InstantScrollTo(SceneHex(args.at("center"), scene->GetSize()));
+    scene->RebuildMap();
+
+    return scene;
+}
+
+static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row)
+{
+    auto proto {client->GetProtoCritter(client->Hashes.to_hashed_string(row.at("proto").get<string>()))};
+    FO_VERIFY_AND_THROW(proto, "Unknown scene critter prototype");
+
+    auto props {proto->GetProperties()->Copy()};
+    CritterProperties actor {props};
+    actor.SetHexOffset(SceneOffset(row.at("offset")));
+    actor.SetScaleFactor(SceneInteger(row.at("scale"), 0, 10000));
+    actor.SetElevation(numeric_cast<int16_t>(SceneInteger(row.at("elevation"), -32768, 32767)));
+    actor.SetControlledByPlayer(row.at("player").get<bool>());
+
+    string model {row.at("model").get<string>()};
+
+    if (!model.empty() && actor.GetModelName().as_str() != model) {
+        hstring name {client->Hashes.to_hashed_string(model)};
+        bool known {std::ranges::any_of(client->GetProtoCritters() | std::views::values, [name](ptr<const ProtoCritter> entry) { return entry->GetModelName() == name; })};
+        FO_VERIFY_AND_THROW(known, "Unknown scene critter model");
+        actor.SetModelName(name);
+    }
+
+    FO_VERIFY_AND_THROW(actor.GetModelName(), "Missing scene critter model");
+    FO_VERIFY_AND_THROW(row.at("traits").is_object() && row.at("equipment").is_array(), "Invalid scene critter details");
+
+    // Apply public appearance enums and switches to detached properties, before any entity callbacks run
+    for (const auto& [key, value] : row.at("traits").items()) {
+        auto prop {props.GetRegistrar()->FindProperty(key)};
+        FO_VERIFY_AND_THROW(prop && !prop->IsDisabled() && !prop->IsServerOnly() && !prop->IsClientOnly() && (prop->IsPublicSync() || !prop->IsMutable()) && !prop->IsVirtual() && prop->IsPlainData() && (prop->IsBaseTypeEnum() || prop->IsBaseTypeBool()), "Invalid public scene trait");
+
+        int32_t number {SceneInteger(value, 0, prop->IsBaseTypeBool() ? 1 : 65535)};
+
+        if (props.GetValueAsInt(prop->GetRegIndex()) != number) {
+            // Authored poses may be immutable on live entities. Load only canonical enum names on this detached copy
+            string_view text {prop->IsBaseTypeBool() ? (number != 0 ? "True" : "False") : client->ResolveEnumValueName(prop->GetBaseTypeName(), number)};
+            props.ApplyPropertyFromText(prop, text);
+        }
+    }
+
+    mpos hex {SceneHex(row.at("hex"), scene->GetSize())};
+    mdir dir {SceneInteger(row.at("dir"), 0, 359)};
+    actor.SetDir(dir);
+    auto cr {scene->AddMapperCritter(proto->GetProtoId(), hex, dir, make_nptr(&props))};
+
+    for (const auto& item : row.at("equipment")) {
+        auto equipped {client->GetProtoItem(client->Hashes.to_hashed_string(item.at("proto").get<string>()))};
+        FO_VERIFY_AND_THROW(equipped, "Unknown equipped item prototype");
+
+        auto slot {static_cast<CritterItemSlot>(SceneInteger(item.at("slot"), 1, 255))};
+        cr->AddMapperInvItem(scene->GenTempEntityId(), equipped, slot, nullptr);
+    }
+
+    int32_t speed {SceneInteger(row.at("speed"), -32767, 32767)};
+    int32_t phase {SceneInteger(row.at("phase"), 0, 999)};
+    auto state {CritterStateAnim::None};
+    auto action {CritterActionAnim::None};
+
+    if (row.contains("animation")) {
+        const auto& animation {row.at("animation")};
+        int32_t state_id {SceneInteger(animation.at("state"), 0, 65535)};
+        int32_t action_id {SceneInteger(animation.at("action"), 1, 65535)};
+        (void)client->ResolveEnumValueName("CritterStateAnim", state_id);
+        (void)client->ResolveEnumValueName("CritterActionAnim", action_id);
+
+        state = static_cast<CritterStateAnim>(state_id);
+        action = static_cast<CritterActionAnim>(action_id);
+    }
+
+    cr->RefreshView(true, numeric_cast<float32_t>(phase) / 1000.0f, speed, state, action);
+}
+
+static void AddSceneItem(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row)
+{
+    auto proto {client->GetProtoItem(client->Hashes.to_hashed_string(row.at("proto").get<string>()))};
+    FO_VERIFY_AND_THROW(proto, "Unknown scene item prototype");
+
+    auto props {proto->GetProperties()->Copy()};
+    ItemProperties item {props};
+    item.SetOwnership(ItemOwnership::MapHex);
+    item.SetStatic(row.at("static").get<bool>());
+    item.SetOffset(SceneOffset(row.at("offset")));
+    item.SetDir(mdir {SceneInteger(row.at("dir"), 0, 359)});
+
+    string pic {row.at("pic").get<string>()};
+
+    if (!pic.empty() && item.GetPicMap().as_str() != pic) {
+        hstring name {client->Hashes.to_hashed_string(pic)};
+        bool known {std::ranges::any_of(client->GetProtoItems() | std::views::values, [name](ptr<const ProtoItem> entry) { return entry->GetPicMap() == name; })};
+        FO_VERIFY_AND_THROW(known, "Unknown scene item picture");
+        item.SetPicMap(name);
+    }
+
+    mpos hex {SceneHex(row.at("hex"), scene->GetSize())};
+    auto placed {scene->AddMapperItem(proto->GetProtoId(), hex, make_nptr(&props))};
+
+    if (row.contains("phase")) {
+        int32_t phase {SceneInteger(row.at("phase"), 0, 999)};
+        FO_VERIFY_AND_THROW(placed->GetAnim().dyn_cast<const SpriteSheet>(), "Scene phases require a sprite sheet");
+        placed->SetAnimDir(item.GetDir());
+        placed->SetAnimPhase(numeric_cast<float32_t>(phase) / 1000.0f);
+    }
+}
+
+static auto SceneHex(const nlohmann::json& point, msize size) -> mpos
+{
+    FO_VERIFY_AND_THROW(point.is_array() && point.size() == 2, "Invalid scene hex");
+    return {numeric_cast<mcoord_t>(SceneInteger(point.at(0), 0, size.width - 1)), numeric_cast<mcoord_t>(SceneInteger(point.at(1), 0, size.height - 1))};
+}
+
+static auto SceneOffset(const nlohmann::json& offset) -> ipos16
+{
+    FO_VERIFY_AND_THROW(offset.is_array() && offset.size() == 2, "Invalid scene offset");
+    return {numeric_cast<int16_t>(SceneInteger(offset.at(0), -32768, 32767)), numeric_cast<int16_t>(SceneInteger(offset.at(1), -32768, 32767))};
+}
+
+static auto SceneInteger(const nlohmann::json& value, int32_t minimum, int32_t maximum) -> int32_t
+{
+    FO_VERIFY_AND_THROW(value.is_number_integer() && value >= minimum && value <= maximum, "Scene integer out of range");
+    return value.get<int32_t>();
 }
 
 static auto SetWindowJson(ptr<IAppWindow> window, const AgentCall& call) -> AgentToolResult

@@ -9,7 +9,34 @@
 
 FO_BEGIN_NAMESPACE
 
+class Critter;
+class Item;
 class Map;
+class Property;
+
+enum class MapSceneMoment : uint8_t
+{
+    Sample,
+    Create,
+    Destroy,
+    Final,
+};
+
+struct MapSceneOptions
+{
+    bool IncludeBoundaries {};
+    bool IncludePublicEquipment {};
+    vector<ptr<const Property>> CritterVisuals {};
+    function<bool(ptr<const Critter>)> AllowViewCritter {};
+    function<bool(ptr<const Item>)> AllowViewItem {};
+    function<void()> OnFailure {};
+};
+
+struct MapSceneEquipment
+{
+    uint8_t Slot {};
+    hstring Proto {};
+};
 
 struct MapSceneCritter
 {
@@ -24,6 +51,9 @@ struct MapSceneCritter
     int32_t ScaleFactor {};
     bool HideSprite {};
     int32_t MovingSpeed {};
+    bool Blocked {true};
+    vector<MapSceneEquipment> Equipment {};
+    vector<int32_t> Visuals {};
 };
 
 struct MapSceneItem
@@ -38,6 +68,14 @@ struct MapSceneItem
     ipos16 Offset {};
     bool HideSprite {};
     bool AlwaysHideSprite {};
+    bool Blocked {true};
+};
+
+struct MapSceneEye
+{
+    ident_t Id {};
+    vector<ident_t> Critters {};
+    vector<ident_t> Items {};
 };
 
 struct MapSceneFrame
@@ -49,9 +87,39 @@ struct MapSceneFrame
     vector<MapSceneCritter> Critters {};
     vector<MapSceneItem> Items {};
     vector<ident_t> RemovedStaticItems {};
+    vector<ident_t> BlockedStaticItems {};
+    MapSceneMoment Moment {};
+    bool HasView {};
+    vector<MapSceneEye> Eyes {};
 };
 
 // The caller covers the live map. The frame holds no entities, but its hashes belong to the server's hash pool
-auto CaptureMapScene(ptr<const Map> map) -> MapSceneFrame;
+auto CaptureMapScene(ptr<const Map> map, const MapSceneOptions& options = {}) -> MapSceneFrame;
+
+// Boundary observers run under the existing map cover and may only hand off detached values.
+// Regular sampling without boundaries still releases the map before calling the consumer
+class MapSceneRecorder final
+{
+public:
+    MapSceneRecorder(MapSceneOptions options, function<bool(MapSceneFrame&&)> consume);
+
+    [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
+    [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
+
+    auto Sample(ptr<Map> map) noexcept -> bool;
+    void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
+
+private:
+    auto Capture(ptr<const Map> map) -> MapSceneFrame;
+    void RecordSample(ptr<Map> map);
+    void RecordCovered(ptr<const Map> map, MapSceneMoment moment);
+    void Fail() noexcept;
+
+    MapSceneOptions _options;
+    function<bool(MapSceneFrame&&)> _consume;
+    mutex _delivery {};
+    unordered_map<hstring, vector<ident_t>> _blockedStatic FO_TSA_GUARDED_BY(_delivery) {};
+    std::atomic_bool _active {true};
+};
 
 FO_END_NAMESPACE

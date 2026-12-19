@@ -322,7 +322,7 @@ void CritterHexView::UpdateAnimFrame(CritterAnim& anim)
     }
 }
 
-void CritterHexView::RefreshView(bool no_smooth)
+void CritterHexView::RefreshView(bool no_smooth, optional<float32_t> fixed_phase, int32_t signed_speed, CritterStateAnim state, CritterActionAnim action)
 {
     FO_STRONG_ASSERT(_viewRevision != std::numeric_limits<uint64_t>::max(), "Critter view revision overflow");
     uint64_t view_revision {++_viewRevision};
@@ -351,11 +351,30 @@ void CritterHexView::RefreshView(bool no_smooth)
     }
 #endif
 
+    // Sampled playback supplies speed in model space. Let the usual resolver select the pose and injury variants
+    if (fixed_phase.has_value() && signed_speed != 0) {
+        moving_speed = std::abs(signed_speed);
+        context = signed_speed < 0 ? CritterAnimationContext::MovingBack : CritterAnimationContext::Moving;
+    }
+
     CritterAnim selection {};
+
+    // Sample one-shot actions in their normal playback context, including hits and falls after a condition change
+    if (fixed_phase.has_value() && action != CritterActionAnim::None) {
+        context = CritterAnimationContext::Action;
+        selection.StateAnim = state;
+        selection.ActionAnim = action;
+    }
+
     PrepareAnim(selection, context, moving_speed);
 
     if (!is_current()) {
         return;
+    }
+
+    if (fixed_phase.has_value() && !is_enum_set(selection.Flags, CritterAnimationFlags::Freeze)) {
+        selection.Flags = combine_enum(selection.Flags, CritterAnimationFlags::Freeze);
+        selection.NormalizedPosition = fixed_phase.value();
     }
 
 #if FO_ENABLE_3D

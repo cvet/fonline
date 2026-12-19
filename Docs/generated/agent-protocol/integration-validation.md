@@ -13,6 +13,9 @@ Continue with the [canonical reference](../../en/reference/agent-protocol/integr
 <a id="entry-agent-protocol-integration-role-tools-5eab960add"></a>
 - [`entry-agent-protocol-integration-role-tools-5eab960add`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-role-tools-5eab960add)
 
+<a id="entry-agent-protocol-integration-offline-scene-441052685d"></a>
+- [`entry-agent-protocol-integration-offline-scene-441052685d`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-offline-scene-441052685d)
+
 <a id="entry-agent-protocol-integration-script-api-506b17c842"></a>
 - [`entry-agent-protocol-integration-script-api-506b17c842`](../../en/reference/agent-protocol/integration-validation.md#entry-agent-protocol-integration-script-api-506b17c842)
 

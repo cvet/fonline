@@ -795,6 +795,10 @@ void MapManager::RegenerateMap(ptr<Map> map)
 
     if (!map->IsDestroyed()) {
         GenerateMapContent(map);
+
+        if (!map->IsDestroyed()) {
+            _engine->RecordMapSceneBoundary(map, MapSceneMoment::Create);
+        }
     }
 }
 
@@ -931,6 +935,8 @@ void MapManager::DestroyMapInternal(ptr<Map> map)
     FO_TRACE_ZONE(Map);
 
     EnsureEntitySynced(map);
+
+    _engine->RecordMapSceneBoundary(map, MapSceneMoment::Destroy);
 
     // Eject spectators before destroying map content so each spectator gets a clean LoadMap(nullptr) and clears its ViewMap
     while (map->HasSpectatorPlayers()) {

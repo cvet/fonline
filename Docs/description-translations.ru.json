@@ -270,6 +270,18 @@
           "source_sha256": "021571b82849f9e1a30b61e2b5eef2c2098b450ce693b6c38a60ea3665e62e24",
           "translation": "status.ready сообщает то, что приложение установило последним: сервер устанавливает готовность после запуска и снимает её перед остановкой, а скрипты клиента устанавливают её, когда выполнены их собственные условия."
         },
+        "/integration_rules/@id=agent-protocol.integration.offline-scene/name": {
+          "source_sha256": "f52514a64ec4dddc767559ad22e69becd6155d222226df33ec20979f3ea8786f",
+          "translation": "Отрисовка сцены без подключения"
+        },
+        "/integration_rules/@id=agent-protocol.integration.offline-scene/rationale": {
+          "source_sha256": "5583bf5699fd91e99c4e2860c087733b0f7fcf02c2823bf3de2330fbd025c934",
+          "translation": "Отдельное представление позволяет клиенту разработчика отрисовать разрешённый снимок без входа в игровой мир."
+        },
+        "/integration_rules/@id=agent-protocol.integration.offline-scene/requirement": {
+          "source_sha256": "cb67f81aa6abdb0c1f1cf8786ba975714be433592dc44c6ed7ea89b4a63b9372",
+          "translation": "Инструмент client.render_scene доступен только на отдельном клиенте с ClientNetwork.RequireInterthreadTransport и правами develop. Он отклоняет вызов при подключении, активном соединении, загруженном мире или нулевом рендерере. По сцене и номеру кадра от 0 до 999999 он отрисовывает запечённую карту во временном представлении, записывает scene-<frame>.png в Common.UserWritablePath и возвращает frame, width, height и path."
+        },
         "/integration_rules/@id=agent-protocol.integration.role-tools/name": {
           "source_sha256": "f575ea148f895735e5961fec7f659df35a9c23a4c2d87d93f506503c2747a2cb",
           "translation": "Встроенные tools"

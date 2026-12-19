@@ -36,8 +36,9 @@ FOnline Agent Protocol позволяет инструментам разраб�
   деструктивный `app.quit` с `dryRun` в host каждого приложения;
   `frontend.capture`, `frontend.window` и `frontend.window_set` у клиента,
   mapper и viewers; `client.state` у клиентов и mapper; `frontend.input` у
-  клиентов; редактирование карт `mapper.*` у mapper; `viewer.state` и
-  `viewer.select` у viewers; `server.status` у сервера. `server.status` возвращает
+  клиентов и `client.render_scene` у изолированных самостоятельных клиентов
+  с правами `develop`. Для редактирования карт mapper предоставляет `mapper.*`.
+  В viewers доступны `viewer.state` и `viewer.select`. На сервере `server.status` возвращает
   `sessionState`, `simulationPaused` и `stats` (текущие и пиковые соединения,
   число сущностей, пропускную способность заданий, нагрузку на базу данных и CPU),
   которые обновляются раз в секунду. `server.players`, `server.maps` и
