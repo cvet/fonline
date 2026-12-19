@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2642 InventorySha256=cc6c17b34189d3308f94970d4528efdf608c9007a19958bb21afa4f712455f5b
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2680 InventorySha256=68a94084ba544e3d1b2797d12452df88875fc2a2aa3d1f4d0e3c10eb271c1f07
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 98
+///@ MigrationRule Version 0 0 99
 
 extern bool IsTestingInProgress;
 
@@ -432,7 +432,27 @@ enum class EngineInfoMessage : uint16_t
     NetLoginScriptFail = 1048, // Identifies authentication rejected because a project login script failed
 };
 
-static constexpr uint32_t FO_UPDATER_VERSION {5};
+static constexpr uint32_t FO_UPDATER_VERSION {6};
+
+#ifndef FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED
+#define FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED 0
+#endif
+
+#ifndef FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE
+#define FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE 1
+#endif
+
+#ifndef FO_UPDATE_MANIFEST_TRUSTED_PUBLIC_KEYS
+#define FO_UPDATE_MANIFEST_TRUSTED_PUBLIC_KEYS ""
+#endif
+
+#ifndef FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS
+#define FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS ""
+#endif
+
+#ifndef FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS
+#define FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS 0
+#endif
 
 enum class UpdatePlatform : uint8_t
 {
@@ -497,6 +517,7 @@ enum class NetMessage : uint8_t
     UnresolvedHash = 123,
     SendLanguage = 124,
     TextList = 125,
+    ReportUpdateSource = 126,
 };
 
 enum class EngineSideKind : uint8_t

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9d0b70bd3f32e9c140f885a9957796a7b5c2173f7a85f567e6791ac328057e76"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1f1fc896a5fbb4eb94c0270830fafca19d8eac89e0ba860bfe52e6f994446335"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-18
+## Current - 2026-12-19
+
+### Добавлено
+
+- Добавлены подписанные манифесты обновления содержимого, внешние источники артефактов и их серверный скриптовый API, расширяемый transport hook, быстрая загрузка по UDP, проверка целостности SHA-256 с возобновлением передачи и инкрементальные патчи ресурсов `.fores`. См. контракт [client updater](../../ClientUpdater.md).
+
+### Миграция
+
+- Для интеграции updater пересоберите все нативные роли и расширения, регенерируйте скриптовые привязки и выполните согласованный bake ресурсов. Протокол updater 6, формат манифеста 5 и `MigrationRule Version 0 0 99` требуют одновременного обновления клиента и сервера. Production-развёртывания с `Network.UpdateManifestSignatureRequired` должны настроить доверенные открытые ключи и серверный ключ подписи до раздачи обновлений. Миграция сохранённых данных сущностей не требуется.
+
+## 2026.1.231-dev - 2026-12-18
 
 ### Добавлено
 
