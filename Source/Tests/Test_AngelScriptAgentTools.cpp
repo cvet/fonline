@@ -84,6 +84,12 @@ namespace AgentToolsTest
         PendingOperation = 0;
     }
 
+    void UnitTestCancelDeferred()
+    {
+        Game.AgentCancelOperation(PendingOperation, "Stopped by script");
+        PendingOperation = 0;
+    }
+
     string UnitTestGetLastCallInfo()
     {
         return LastCallInfo;
@@ -256,6 +262,52 @@ TEST_CASE("AngelScriptAgentToolsOnServer")
         nlohmann::json finished {};
         finished = WaitForAgentOperation(client, operation_id, "completed");
         CHECK(finished["result"] == "finished");
+    }
+
+    SECTION("DeferredOperationEndsAsCancelledOnRequest")
+    {
+        nlohmann::json queued {};
+        queued = GetAgentTestResult(client.Call("tools/call", {{"name", "test.deferred"}, {"arguments", nlohmann::json::object()}, {"waitMs", 0}}));
+        uint64_t operation_id {queued["operationId"].get<uint64_t>()};
+        WaitForAgentOperation(client, operation_id, "running");
+
+        CHECK(GetAgentTestResult(client.Call("operations/cancel", {{"operationId", operation_id}}))["cancelRequested"] == true);
+        call_script_void("AgentToolsTest::UnitTestCancelDeferred");
+
+        nlohmann::json cancelled {};
+        cancelled = WaitForAgentOperation(client, operation_id, "cancelled");
+        CHECK(cancelled["error"] == "Stopped by script");
+    }
+
+    SECTION("ScriptOverrunsReachEventsAndStatus")
+    {
+        server->RegisterScriptOverrun("AgentToolsTest::Slow", timespan {std::chrono::milliseconds {250}}, timespan {std::chrono::milliseconds {3}});
+
+        nlohmann::json overrun {};
+        nanotime deadline {nanotime::now() + AGENT_TEST_LINE_TIMEOUT};
+
+        while (overrun.is_null()) {
+            nlohmann::json events {};
+            events = GetAgentTestResult(client.Call("events/read", {{"topics", {"server.script_overrun"}}}));
+
+            if (!events["events"].empty()) {
+                overrun = events["events"][0]["data"];
+            }
+            else {
+                REQUIRE(nanotime::now() < deadline);
+                std::this_thread::sleep_for(std::chrono::milliseconds {10});
+            }
+        }
+
+        CHECK(overrun["entry"] == "AgentToolsTest::Slow");
+        CHECK(overrun["count"] == 1);
+        CHECK(overrun["maxExecutionMs"] == 250);
+        CHECK(overrun["maxLockWaitMs"] == 3);
+
+        nlohmann::json status {};
+        status = GetAgentTestResult(client.Call("tools/call", {{"name", "server.status"}, {"arguments", nlohmann::json::object()}}))["result"];
+        REQUIRE(status["recentScriptOverruns"].size() == 1);
+        CHECK(status["recentScriptOverruns"][0]["entry"] == "AgentToolsTest::Slow");
     }
 
     SECTION("OperateCallInfoAndFailures")

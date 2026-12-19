@@ -109,6 +109,7 @@ Prefer `SaveMapToPath` for generated or sandboxed authoring because its destinat
 | `Game.GetSelectedEntity`, `Game.GetSelectedEntities` | Read editor selection. |
 | `Game.FindEntityById` | Resolve a loaded mapper entity by id. |
 | `Game.SetEntityProperty` | Apply a property by name and text through the same parser/refresh path as the inspector. |
+| `Game.GetEntityProperty` | Read a property by name in the text form that `SetEntityProperty` accepts and map files store. |
 
 Placement returns a live view so scripts can immediately apply direction and per-instance fields. `SetEntityProperty` is the generic route when a tool does not have a generated typed accessor; it returns `false` when the property name/value cannot be applied.
 
@@ -219,6 +220,7 @@ writes no file. See the
 | `Game.SetMapperOverlayVisible(visible)` | Toggle mapper-only track and scroll-border overlays together. |
 | `Game.SetMapperHexOverlayVisible(visible)` | Toggle the hex grid overlay. |
 | `Game.SetMapperHiddenSpritesVisible(visible)` | Include or suppress sprites marked as hidden during normal client rendering. |
+| `Game.IsMapperHiddenSpritesVisible()` | Report whether the shown map includes sprites marked as hidden; `false` without a shown map. |
 | `Game.AddMapperIgnoredItemPids(pids)` | Add item prototype ids to the current map's mapper ignore list and rebuild it. |
 | `Game.SetMapperScrollCheckEnabled(enabled)` | Enable or disable camera clamping to authored scroll bounds. |
 | `Game.SaveMapperScreenshot(path)` | Redraw and synchronously save the map render target as PNG through the same engine encoder used by client screenshots; application-level ImGui windows are not included. |

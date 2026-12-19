@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/mechanics/cover-transactions.html
 
 # Lock several entities for one action
 
-An action that reads one entity and changes another is correct only when its checks and its writes happen under one cover of every entity involved. This page works through one such transaction from `Examples/MechanicsSandbox`: a character hands an inventory item to the character next to it after a short delay. It starts from the acting entity, widens the cover to the partner, gives everything up across the delay, and commits under one fresh request.
+A gameplay action that reads one entity and changes another is correct only when its checks and its writes happen under one cover of every entity involved. This page works through one such transaction from `Examples/MechanicsSandbox`: a character hands an inventory item to the character next to it after a short delay. It starts from the acting entity, widens the cover to the partner, gives everything up across the delay, and commits under one fresh request.
 
 | Backend | Status |
 | --- | --- |

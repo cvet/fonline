@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,8 @@ from agent_mcp.context import ToolContext
 from agent_mcp.registry import InvalidArguments, ToolRegistry, ToolResult, object_schema
 from agent_mcp.reports import MAX_EVENT_LIMIT, ReportError, read_run_report
 from agent_mcp.schemas import call_properties, endpoint_property, event_properties, readiness_properties
-from agent_mcp.session import MAX_POLL_INTERVAL_MS, MAX_WAIT_MS
+from agent_mcp.launch import DEFAULT_FINAL_LOG_LINES
+from agent_mcp.session import DEFAULT_READY_TIMEOUT_MS, MAX_POLL_INTERVAL_MS, MAX_WAIT_MS
 
 
 READ_ONLY = {"readOnlyHint": True, "openWorldHint": False}
@@ -53,7 +55,8 @@ def register_core_tools(registry: ToolRegistry) -> None:
         {**target, "group": {"type": "string"}, "refresh": {"type": "boolean"}, "includeSchemas": {"type": "boolean"}},
         annotations=READ_ONLY)
     add("gateway", "wait_ready", tool_wait_ready,
-        "Poll endpoints until the readiness gate passes, a launched process exits, or the timeout ends; default all registered.",
+        "Poll endpoints until the readiness gate passes, a launched process exits, or the timeout ends; default all registered. "
+        "With processId it first waits for the endpoints that launch has not published yet.",
         {**target, "endpointIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
          "processId": {"type": "integer", "minimum": 1}, **readiness_properties()}, annotations=READ_ONLY)
     add("operations", "call", tool_call, "Call any application tool by its own name, including tools a profile hides from the tool list.",
@@ -74,8 +77,12 @@ def register_core_tools(registry: ToolRegistry) -> None:
         {**target, **event_properties(), "reset": {"type": "boolean"}, "seekLatest": {"type": "boolean"}})
     add("resources", "resources", tool_resources, "List the application resources of an endpoint with their MCP resource URIs.",
         target, annotations=READ_ONLY)
-    add("resources", "read_resource", tool_read_resource, "Read one application resource document and its sequence number.",
-        {**target, "uri": {"type": "string", "minLength": 1}}, ["uri"], annotations=READ_ONLY)
+    add("resources", "read_resource", tool_read_resource,
+        "Read one application resource document and its sequence number; afterSeq with waitMs waits for a newer version.",
+        {**target, "uri": {"type": "string", "minLength": 1},
+         "afterSeq": {"type": "integer", "minimum": 0, "description": "Return once seq exceeds this; needs a host with the resourceWait capability."},
+         "waitMs": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT_MS, "description": "Wait limit for afterSeq; default 0. The result reports timedOut."}},
+        ["uri"], annotations=READ_ONLY)
     add("launch", "launch_options", tool_launch_options, "Describe the launch profile: roles, binaries, recipes, sub-configs and agent wiring.",
         {}, annotations=READ_ONLY)
     add("launch", "launch", tool_launch,
@@ -85,12 +92,18 @@ def register_core_tools(registry: ToolRegistry) -> None:
          "clientCount": {"type": "integer", "minimum": 0}, "agent": {"type": "boolean", "description": "Enable the agent host; default true."},
          "agentHost": {"type": "string", "minLength": 1}, "binaryPath": {"type": "string"}, "workingDirectory": {"type": "string"},
          "waitForEndpoints": {"type": "boolean"}, "timeoutMs": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT_MS},
-         "probeIntervalMs": {"type": "integer", "minimum": 0, "maximum": MAX_POLL_INTERVAL_MS}, "selectFirstEndpoint": {"type": "boolean"}})
+         "probeIntervalMs": {"type": "integer", "minimum": 0, "maximum": MAX_POLL_INTERVAL_MS}, "selectFirstEndpoint": {"type": "boolean"},
+         "selectEndpoint": {"type": "string", "minLength": 1,
+                            "description": "Select the first launched endpoint of this application role, for example client; default the first endpoint."}})
     add("launch", "processes", tool_processes, "List processes this gateway started and still owns.", {}, annotations=READ_ONLY)
-    add("launch", "stop_process", tool_stop_process, "Stop one owned process tree, or all of them; never touches processes it did not start.",
+    add("launch", "stop_process", tool_stop_process,
+        "Stop one owned process tree, or all of them, and return each final log tail; never touches processes it did not start.",
         {"processId": {"type": "integer", "minimum": 1}, "all": {"type": "boolean"},
-         "timeoutMs": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT_MS}}, annotations={"destructiveHint": True, "openWorldHint": False})
-    add("launch", "logs", tool_logs, "Read the tail of an owned process log (default <binary>.log) or a named log file in the project root.",
+         "timeoutMs": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT_MS},
+         "logLines": {"type": "integer", "minimum": 0, "maximum": 2000, "description": "Final log lines per process; default 50, 0 omits the log."}},
+        annotations={"destructiveHint": True, "openWorldHint": False})
+    add("launch", "logs", tool_logs,
+        "Read the tail of an owned process log (<binary>.log in its writable root, or a command's captured output) or a named log file in the project root.",
         {"processId": {"type": "integer", "minimum": 1}, "logName": {"type": "string", "minLength": 1},
          "lines": {"type": "integer", "minimum": 1, "maximum": 2000}, "maxBytes": {"type": "integer", "minimum": 1024, "maximum": 1048576}},
         annotations=READ_ONLY)
@@ -205,7 +218,20 @@ def tool_wait_ready(context: ToolContext, arguments: dict[str, Any]) -> dict[str
     if "endpointIds" in arguments:
         endpoints = [context.session.endpoint(str(endpoint_id)) for endpoint_id in arguments["endpointIds"]]
     elif "processId" in arguments:
-        endpoints = list(context.orchestrator.process(int(arguments["processId"])).endpoints)
+        managed = context.orchestrator.process(int(arguments["processId"]))
+        timeout_ms = int(arguments.get("timeoutMs", DEFAULT_READY_TIMEOUT_MS))
+        started = time.monotonic()
+
+        # An application that prebakes its resources may publish its endpoints after fo_launch stopped waiting for them
+        published = context.orchestrator.wait_for_endpoints(managed, timeout_ms, int(arguments.get("pollIntervalMs", 250)), context.cancel_event)
+        context.raise_if_cancelled()
+
+        if published["missing"]:
+            not_published = {key: value for key, value in published.items() if key not in ("ready", "missing")}
+            return {**not_published, "ready": False, "missingEndpoints": published["missing"]}
+
+        endpoints = list(managed.endpoints)
+        arguments = {**arguments, "timeoutMs": max(timeout_ms - int((time.monotonic() - started) * 1000), 0)}
     elif "endpointId" in arguments:
         endpoints = [context.endpoint(arguments)]
     else:
@@ -214,7 +240,11 @@ def tool_wait_ready(context: ToolContext, arguments: dict[str, Any]) -> dict[str
     if not endpoints:
         raise InvalidArguments("no endpoints to wait for")
 
-    return context.session.wait_ready(endpoints, arguments, context.readiness_missing, context.orchestrator.endpoint_process_exit)
+    result = context.session.wait_ready(
+        endpoints, arguments, context.readiness_missing, context.orchestrator.endpoint_process_exit, context.cancel_event
+    )
+    context.raise_if_cancelled()
+    return result
 
 
 # Operations
@@ -228,6 +258,7 @@ def tool_call(context: ToolContext, arguments: dict[str, Any]) -> ToolResult:
         reason=arguments.get("reason"),
         dry_run=bool(arguments.get("dryRun", False)),
         wait_ms=arguments.get("waitMs"),
+        timeout_ms=arguments.get("timeoutMs"),
     )
     return ToolResult.json(operation, is_error=operation.get("status") in FAILED_STATUSES)
 
@@ -240,7 +271,9 @@ def tool_operation(context: ToolContext, arguments: dict[str, Any]) -> dict[str,
 
 def tool_wait_operation(context: ToolContext, arguments: dict[str, Any]) -> ToolResult:
     endpoint = context.endpoint(arguments)
-    operation = context.session.wait_operation(endpoint, int(arguments["operationId"]), int(arguments.get("timeoutMs", 60000)))
+    operation = context.session.get_operation(endpoint, int(arguments["operationId"]))
+    # Abandoning the wait leaves the operation alone: it was started by another request
+    operation = context.await_operation(endpoint, operation, int(arguments.get("timeoutMs", 60000)), cancel_on_abort=False)
     return ToolResult.json({"endpointId": endpoint.endpoint_id, **operation}, is_error=operation.get("status") in FAILED_STATUSES)
 
 
@@ -287,7 +320,15 @@ def tool_resources(context: ToolContext, arguments: dict[str, Any]) -> dict[str,
 
 def tool_read_resource(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
     endpoint = context.endpoint(arguments)
-    return {"endpointId": endpoint.endpoint_id, **context.session.read_resource(endpoint, str(arguments["uri"]))}
+
+    if "afterSeq" in arguments:
+        document = context.wait_resource(arguments, str(arguments["uri"]), int(arguments["afterSeq"]), int(arguments.get("waitMs", 0)))
+    elif "waitMs" in arguments:
+        raise InvalidArguments("waitMs requires afterSeq")
+    else:
+        document = context.session.read_resource(endpoint, str(arguments["uri"]))
+
+    return {"endpointId": endpoint.endpoint_id, **document}
 
 
 # Launch
@@ -298,7 +339,7 @@ def tool_launch_options(context: ToolContext, arguments: dict[str, Any]) -> dict
 
 
 def tool_launch(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
-    return context.orchestrator.launch(arguments)
+    return context.launch(arguments)
 
 
 def tool_processes(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -308,7 +349,10 @@ def tool_processes(context: ToolContext, arguments: dict[str, Any]) -> dict[str,
 def tool_stop_process(context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
     process_id = arguments.get("processId")
     return context.orchestrator.stop(
-        None if process_id is None else int(process_id), bool(arguments.get("all", False)), int(arguments.get("timeoutMs", 5000))
+        None if process_id is None else int(process_id),
+        bool(arguments.get("all", False)),
+        int(arguments.get("timeoutMs", 5000)),
+        log_lines=int(arguments.get("logLines", DEFAULT_FINAL_LOG_LINES)),
     )
 
 

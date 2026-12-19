@@ -1040,9 +1040,15 @@ TEST_CASE("ManagedScriptBaker")
     rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"Setting", {{"Android.GradleDependency.Sample", "string"}, {"Android.ManifestMetaData.class", "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
-    ManagedScriptBaker baker {rig.MakeContext()};
+    // The batch application shows these steps as its progress
+    vector<string> steps {};
+    BakingContextOptions context_options {rig.MakeContextOptions()};
+    context_options.Step = [&steps](string_view step) { steps.emplace_back(step); };
+
+    ManagedScriptBaker baker {safe_alloc::make_shared<BakingContext>(std::move(context_options))};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     CHECK(rig.Outputs.empty());
+    CHECK(steps.empty());
 
     int32_t blocked_output_path {GENERATE(0, 1, 2)};
     CAPTURE(blocked_output_path);
@@ -1065,6 +1071,7 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(rig.Outputs.contains("Assemblies/Assemblies-server/TestPack.Server.dll"));
     CHECK(rig.Outputs.contains("Assemblies/Assemblies-client/TestPack.Client.dll"));
     CHECK(rig.Outputs.contains("Assemblies/Assemblies-mapper/TestPack.Mapper.dll"));
+    CHECK(steps == vector<string> {"compile Server", "compile Client", "compile Mapper"});
 
     CHECK_FALSE(std::filesystem::exists(temp_dir.Path() / "UnitManaged.csproj"));
     CHECK_FALSE(std::filesystem::exists(temp_dir.Path() / "UnitManaged.Server.gen.csproj"));

@@ -170,6 +170,7 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
     config.SecretKeyTokens = settings.Common.SecretSettingTokens;
     config.MaxConnections = settings.Agent.MaxConnections;
     config.MaxQueuedOperations = settings.Agent.MaxQueuedOperations;
+    config.MaxRunningOperations = settings.Agent.MaxRunningOperations;
     config.MaxEvents = settings.Agent.MaxEvents;
     config.OperateCallsPerMinute = settings.Agent.OperateCallsPerMinute;
 
@@ -444,6 +445,7 @@ auto AgentHost::GetStatusJson() const -> string
     status["queuedWorker"] = _workerQueue.size();
     status["runningOperations"] = running_operations;
     status["maxQueuedOperations"] = _config.MaxQueuedOperations;
+    status["maxRunningOperations"] = _config.MaxRunningOperations;
     status["tools"] = _tools.size();
     status["resources"] = _resources.size();
     status["latestEventSeq"] = _nextEventSeq;
@@ -619,8 +621,8 @@ void AgentHost::Start(AgentHostConfig config)
         throw AgentInterfaceException("Agent embedded index must not be negative", config.EmbeddedIndex);
     }
 
-    if (config.MaxConnections <= 0 || config.MaxQueuedOperations <= 0 || config.MaxEvents <= 0 || config.MaxRetainedOperations <= 0) {
-        throw AgentInterfaceException("Agent host limits must be positive", config.MaxConnections, config.MaxQueuedOperations, config.MaxEvents, config.MaxRetainedOperations);
+    if (config.MaxConnections <= 0 || config.MaxQueuedOperations <= 0 || config.MaxRunningOperations <= 0 || config.MaxEvents <= 0 || config.MaxRetainedOperations <= 0) {
+        throw AgentInterfaceException("Agent host limits must be positive", config.MaxConnections, config.MaxQueuedOperations, config.MaxRunningOperations, config.MaxEvents, config.MaxRetainedOperations);
     }
 
     if (config.OperateCallsPerMinute < 0) {
@@ -722,17 +724,22 @@ void AgentHost::PublishResource(string_view uri, string_view json)
         throw AgentInterfaceException("Agent resource content exceeds the size limit", uri, compact.size());
     }
 
-    scoped_lock locker {_locker};
+    {
+        scoped_lock locker {_locker};
 
-    auto it {_resources.find(string {uri})};
+        auto it {_resources.find(string {uri})};
 
-    if (it == _resources.end()) {
-        throw AgentInterfaceException("Agent resource is not registered", uri);
+        if (it == _resources.end()) {
+            throw AgentInterfaceException("Agent resource is not registered", uri);
+        }
+
+        _nextResourceSeq++;
+        it->second->Seq = _nextResourceSeq;
+        it->second->Json = std::move(compact);
     }
 
-    _nextResourceSeq++;
-    it->second->Seq = _nextResourceSeq;
-    it->second->Json = std::move(compact);
+    // Readers waiting for a newer version of this resource wake on the shared signal
+    _signal.notify_all();
 }
 
 void AgentHost::PushEvent(string_view topic, string_view data_json)
@@ -801,6 +808,31 @@ void AgentHost::CompleteOperation(uint64_t operation_id, AgentToolResult result)
     bool finished {FinishOperation(operation_id, std::move(result), false)};
 
     // Only a stopping host ends a running operation on its own; otherwise a second completion is a caller bug
+    if (!finished && !_stopRequested.load(std::memory_order_acquire)) {
+        throw AgentInterfaceException("Agent operation is already finished", operation_id);
+    }
+}
+
+void AgentHost::CancelOperation(uint64_t operation_id, string_view message)
+{
+    {
+        scoped_lock locker {_locker};
+
+        if (operation_id == 0 || operation_id > _nextOperationId) {
+            throw AgentInterfaceException("Agent operation is unknown", operation_id);
+        }
+
+        auto it {_operations.find(operation_id)};
+        bool unrequested {it != _operations.end() && !IsTerminalStatus(it->second->Status) && !it->second->CancelRequested};
+
+        // Cancelled tells the peer its own request stopped the work, so a tool that gives up by itself fails instead
+        if (unrequested && !_stopRequested.load(std::memory_order_acquire)) {
+            throw AgentInterfaceException("Agent operation was not asked to cancel", operation_id);
+        }
+    }
+
+    bool finished {FinishOperation(operation_id, AgentToolResult {.Success = false, .ResultJson = {}, .Error = string {message}}, true)};
+
     if (!finished && !_stopRequested.load(std::memory_order_acquire)) {
         throw AgentInterfaceException("Agent operation is already finished", operation_id);
     }
@@ -1183,12 +1215,17 @@ auto AgentHost::HandleInitialize(const Request& request, Session& session) -> st
     limits["maxWaitMs"] = AGENT_MAX_WAIT_MS;
     limits["maxEventLimit"] = AGENT_MAX_EVENT_LIMIT;
 
+    // Optional protocol features a peer checks before it relies on them
+    nlohmann::json capabilities {};
+    capabilities["resourceWait"] = true;
+
     nlohmann::json result {};
     result["protocolVersion"] = PROTOCOL_VERSION;
     result["app"] = nlohmann::json::parse(BuildIdentityJson());
     result["grantedScopes"] = ScopesToJson(session.Scopes);
     result["tokenLabel"] = string_view {session.TokenLabel};
     result["limits"] = std::move(limits);
+    result["capabilities"] = std::move(capabilities);
 
     return MakeResult(request.Id, DumpJson(result));
 }
@@ -1383,15 +1420,26 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
         }
     }
 
-    bool queue_full {};
+    string queue_error {};
 
     {
         scoped_lock locker {_locker};
 
         size_t queued {desc.Execution == AgentExecution::MainLoop ? _mainLoopQueue.size() : _workerQueue.size()};
+        int32_t running {};
 
+        for (const auto& operation : _operations | std::views::values) {
+            if (operation->Status == AgentOperationStatus::Running) {
+                running++;
+            }
+        }
+
+        // Immediate tools stay callable, so status and log reads keep working while asynchronous operations pile up
         if (desc.Execution != AgentExecution::Immediate && numeric_cast<int32_t>(queued) >= _config.MaxQueuedOperations) {
-            queue_full = true;
+            queue_error = "Operation queue full";
+        }
+        else if (desc.Execution != AgentExecution::Immediate && running >= _config.MaxRunningOperations) {
+            queue_error = "Too many running operations";
         }
         else {
             auto operation {safe_alloc::make_unique<Operation>()};
@@ -1411,7 +1459,7 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
         }
     }
 
-    if (queue_full) {
+    if (!queue_error.empty()) {
         ReturnOperateCallSlot(call, desc);
 
         if (audited) {
@@ -1423,11 +1471,11 @@ auto AgentHost::HandleToolsCall(const Request& request, const Session& session) 
             record["operationId"] = call.OperationId;
             record["tool"] = string_view {tool_name};
             record["status"] = "rejected";
-            record["error"] = "Operation queue full";
+            record["error"] = string_view {queue_error};
             (void)WriteAudit(DumpJson(record));
         }
 
-        return MakeError(request.Id, AGENT_ERROR_QUEUE_FULL, "Operation queue full");
+        return MakeError(request.Id, AGENT_ERROR_QUEUE_FULL, queue_error);
     }
 
     _signal.notify_all();
@@ -1548,8 +1596,31 @@ auto AgentHost::HandleResourcesRead(const Request& request, const Session& sessi
     }
 
     string uri {JsonStringView(*uri_it)};
+    optional<uint64_t> after_seq {};
+    timespan wait {};
 
-    scoped_lock locker {_locker};
+    if (request.Params.contains("afterSeq")) {
+        uint64_t seq {};
+
+        if (!ReadUInt64(request.Params, "afterSeq", seq)) {
+            return MakeError(request.Id, AGENT_ERROR_INVALID_PARAMS, "Invalid afterSeq");
+        }
+
+        after_seq = seq;
+    }
+
+    if (!ReadWait(request.Params, wait)) {
+        return MakeError(request.Id, AGENT_ERROR_INVALID_PARAMS, "Invalid waitMs");
+    }
+
+    // Without a version to compare with there is nothing to wait for, so the wait is not silently ignored
+    if (!after_seq.has_value() && wait != timespan::zero) {
+        return MakeError(request.Id, AGENT_ERROR_INVALID_PARAMS, "waitMs requires afterSeq");
+    }
+
+    nanotime deadline {nanotime::now() + wait};
+
+    unique_lock locker {_locker};
 
     auto it {_resources.find(uri)};
 
@@ -1557,11 +1628,18 @@ auto AgentHost::HandleResourcesRead(const Request& request, const Session& sessi
         return MakeError(request.Id, AGENT_ERROR_NOT_FOUND, strex("Resource not found: {}", uri));
     }
 
+    // Entries are never removed while the host lives, so the reference survives the unlocked waits
     const ResourceEntry& resource {*it->second};
+
+    while (after_seq.has_value() && resource.Seq <= *after_seq && !_stopRequested.load(std::memory_order_acquire) && nanotime::now() < deadline) {
+        _signal.wait_until(locker, deadline.value());
+    }
+
     nlohmann::json head {};
     head["uri"] = string_view {resource.Desc.Uri};
     head["mimeType"] = "application/json";
     head["seq"] = resource.Seq;
+    head["timedOut"] = after_seq.has_value() && resource.Seq <= *after_seq;
 
     // The published document is embedded as is, so it is not parsed again on every read
     string head_json {DumpJson(head)};
@@ -2724,11 +2802,15 @@ auto ParseAgentDiagnostic(string_view message) -> optional<string>
 {
     string_view text {TrimText(message)};
 
-    // Log tags precede the text when the application keeps them
-    if (text.starts_with('[')) {
-        if (size_t tags_end {text.find("] ")}; tags_end != string_view::npos) {
-            text = TrimText(text.substr(tags_end + 2));
+    // Log tags (date, time, thread) precede the text when the application keeps them
+    while (text.starts_with('[')) {
+        size_t tag_end {text.find("] ")};
+
+        if (tag_end == string_view::npos) {
+            break;
         }
+
+        text = TrimText(text.substr(tag_end + 2));
     }
 
     size_t position_end {text.find("): ")};

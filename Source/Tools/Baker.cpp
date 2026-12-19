@@ -156,6 +156,11 @@ void BaseBaker::AddBakingReportHistogramValue(string_view name, string_view valu
     _context->AddBakingReportHistogramValue(name, value, count);
 }
 
+void BaseBaker::ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const
+{
+    _context->ReportDiagnostic(file, line, severity, code, text);
+}
+
 void BaseBaker::RecordSpriteMeshBakingSettings(const SpriteMeshBakingReportSettings& settings) const
 {
     _context->RecordSpriteMeshBakingSettings(settings);

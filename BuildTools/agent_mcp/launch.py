@@ -1,8 +1,9 @@
-"""Launch profiles and the orchestrator that starts, tracks and stops owned FOnline processes.
+"""Launch profiles and the orchestrator that starts, tracks and stops owned FOnline processes and commands.
 
 A launched application gets the Engine agent settings: Agent.Enabled, an ephemeral Agent.Port and a
 per-launch Agent.EndpointDir. The gateway registers every endpoint file that appears in that directory,
-so embedded clients and fixed ports need no port arithmetic on this side.
+so embedded clients and fixed ports need no port arithmetic on this side. Project commands run under the
+same process owners with their output captured to a file.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -21,6 +23,7 @@ from typing import Any
 import foconfig
 from agent_client import DEFAULT_HOST, scan_endpoints
 from agent_mcp import process_owner
+from agent_mcp.control import CallCancelled
 from agent_mcp.registry import InvalidArguments, ToolRegistry
 from agent_mcp.session import Endpoint, Session, clamp, endpoint_id_for
 
@@ -39,11 +42,23 @@ AGENT_TOKEN_LABEL = "agent-mcp"
 NON_INTERACTIVE_SETTING = "Common.NonInteractive"
 FATAL_ON_REPORTED_ERROR_SETTING = "Common.FatalOnReportedError"
 EMBEDDED_CLIENTS_SETTING = "Server.AutoStartClientOnServer"
+WRITABLE_ROOT_SETTING = "Common.UserWritablePath"
+# Beside an executable, this marker makes the Engine keep its log in a per-user directory
+INSTALLED_MARKER_NAME = "INSTALLED"
 GATEWAY_OWNED_SETTINGS = (AGENT_TOKENS_SETTING, AGENT_ENDPOINT_DIR_SETTING, "Agent.EmbeddedIndex")
 DEFAULT_SEARCH_DIRS = ("Binaries", "Build", "Workspace")
 EXIT_STOP_TIMEOUT_MS = 3000
 LOG_TAIL_MAX_LINES = 2000
 LOG_TAIL_MAX_BYTES = 1024 * 1024
+DEFAULT_FINAL_LOG_LINES = 50
+FINAL_LOG_MAX_BYTES = 256 * 1024
+DEFAULT_COMMAND_TIMEOUT_MS = 600000
+MAX_COMMAND_TIMEOUT_MS = 24 * 60 * 60 * 1000
+DEFAULT_COMMAND_OUTPUT_BYTES = 64 * 1024
+COMMAND_POLL_SECONDS = 0.05
+# A Python child writes redirected stdout in the locale code page unless told otherwise, and the captured file is
+# read as UTF-8; UTF-8 mode also keeps its own children's pipes on the same encoding
+COMMAND_UTF8_ENVIRONMENT = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 
 # Standard generated application targets named <FO_DEV_NAME>_<suffix>; a build whose FO_AGENT_INTERFACE_ROLES
 # leaves out Server publishes only embedded clients, so its profile sets the server roles to embedded-clients
@@ -264,6 +279,16 @@ def expected_endpoints(mode: str, client_count: int) -> list[int | None]:
     return expected
 
 
+def select_launched_endpoint(endpoints: list[Endpoint], role: Any) -> Endpoint:
+    """The first launched endpoint of the requested application role, else the first launched endpoint."""
+    if role is not None:
+        for endpoint in endpoints:
+            if endpoint.role == str(role).lower():
+                return endpoint
+
+    return endpoints[0]
+
+
 @dataclass
 class ManagedProcess:
     process_id: int
@@ -276,10 +301,12 @@ class ManagedProcess:
     endpoint_dir: Path | None
     expected: list[int | None]
     endpoints: list[Endpoint] = field(default_factory=list)
+    # Captured stdout and stderr of a command; launched applications write their own log instead
+    output: Path | None = None
 
     def public(self) -> dict[str, Any]:
         return_code = self.process.poll()
-        return {
+        result = {
             "processId": self.process_id,
             "osPid": self.process.pid,
             "role": self.role,
@@ -293,9 +320,17 @@ class ManagedProcess:
             "endpoints": [endpoint.public() for endpoint in self.endpoints],
         }
 
+        if self.output is not None:
+            result["outputPath"] = str(self.output)
+
+        return result
+
 
 class Orchestrator:
-    """Starts processes under independent owners and stops only the trees it started."""
+    """Starts processes under independent owners and stops only the trees it started.
+
+    The process table is guarded by a lock: gateway exit cleanup may stop trees while a request runs.
+    """
 
     def __init__(
         self,
@@ -317,7 +352,9 @@ class Orchestrator:
         self.processes: dict[int, ManagedProcess] = {}
         self._endpoint_root = None if endpoint_root is None else endpoint_root.resolve()
         self._owns_endpoint_root = False
+        self._output_root: Path | None = None
         self._next_process_id = 1
+        self._lock = threading.RLock()
 
     def require_profile(self) -> LaunchProfile:
         if self.profile is None:
@@ -326,13 +363,23 @@ class Orchestrator:
         return self.profile
 
     def endpoint_root(self) -> Path:
-        if self._endpoint_root is None:
-            self._endpoint_root = Path(tempfile.mkdtemp(prefix="agent_mcp_endpoints_")).resolve()
-            self._owns_endpoint_root = True
+        with self._lock:
+            if self._endpoint_root is None:
+                self._endpoint_root = Path(tempfile.mkdtemp(prefix="agent_mcp_endpoints_")).resolve()
+                self._owns_endpoint_root = True
 
-        return self._endpoint_root
+            return self._endpoint_root
 
-    def launch(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    def output_root(self) -> Path:
+        """Gateway-owned directory of command output files; removed when the gateway exits."""
+        with self._lock:
+            if self._output_root is None:
+                self._output_root = Path(tempfile.mkdtemp(prefix="agent_mcp_output_")).resolve()
+
+            return self._output_root
+
+    def launch(self, arguments: dict[str, Any], stop: threading.Event | None = None) -> dict[str, Any]:
+        """Launch a role or recipe; a set stop event ends the endpoint wait, stops the tree and raises CallCancelled."""
         profile = self.require_profile()
         arguments = self.apply_recipe(arguments)
         role_name = str(arguments.get("role", profile.default_role))
@@ -343,7 +390,7 @@ class Orchestrator:
 
         binary = self.resolve_binary(profile, role, arguments.get("binaryPath"))
         cwd = self.resolve_inside_root(arguments.get("workingDirectory"), "workingDirectory") if arguments.get("workingDirectory") else self.project_root
-        process_id = self._next_process_id
+        process_id = self._reserve_process_id()
         settings, expected, endpoint_dir = self.launch_settings(profile, role, arguments, process_id)
         command = [str(binary)]
 
@@ -362,28 +409,129 @@ class Orchestrator:
             endpoint_dir.mkdir(parents=True)
 
         process = process_owner.spawn_managed_process(command, str(cwd), self.keep_processes_on_exit, dict(os.environ))
-
-        try:
-            self._next_process_id += 1
-            managed = ManagedProcess(process_id, role.name, binary, command, cwd, process, time.time(), endpoint_dir, expected)
-            self.processes[process_id] = managed
-        except BaseException:
-            # The tree already belongs to an owner; registration failure must not leave it running
-            process.kill()
-            process.wait(timeout=EXIT_STOP_TIMEOUT_MS / 1000.0)
-            raise
-
+        managed = self._register(ManagedProcess(process_id, role.name, binary, command, cwd, process, time.time(), endpoint_dir, expected))
         wait_result: dict[str, Any] | None = None
 
         if expected and bool(arguments.get("waitForEndpoints", True)):
-            wait_result = self.wait_for_endpoints(managed, int(arguments.get("timeoutMs", 30000)), int(arguments.get("probeIntervalMs", 250)))
+            wait_result = self.wait_for_endpoints(
+                managed, int(arguments.get("timeoutMs", 30000)), int(arguments.get("probeIntervalMs", 250)), stop
+            )
+
+        if stop is not None and stop.is_set():
+            # The client never learns this processId, so the tree must not outlive the cancelled request
+            self.stop(process_id, False, EXIT_STOP_TIMEOUT_MS, log_lines=0)
+            raise CallCancelled("launch cancelled")
 
         selected: dict[str, Any] | None = None
 
         if managed.endpoints and bool(arguments.get("selectFirstEndpoint", True)):
-            selected = self.session.select(managed.endpoints[0]).public()
+            selected = self.session.select(select_launched_endpoint(managed.endpoints, arguments.get("selectEndpoint"))).public()
 
         return {**managed.public(), "binary": binary_build_stamp(binary), "selectedEndpoint": selected, "wait": wait_result}
+
+    def run_command(
+        self,
+        command: list[str],
+        *,
+        cwd: str | Path | None = None,
+        env: dict[str, str] | None = None,
+        timeout_ms: int | None = None,
+        output: str | Path | None = None,
+        background: bool = False,
+        max_output_bytes: int | None = None,
+        label: str = "command",
+        stop: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        """Run a command under an independent owner with stdout and stderr captured to one UTF-8 file.
+
+        Python children write UTF-8 through COMMAND_UTF8_ENVIRONMENT unless env sets those variables; other programs
+        must write UTF-8 themselves. A foreground run waits for exit, timeout_ms (default 600000; the tree is killed
+        and timedOut set) or a set stop event (the tree is killed and cancelled set), then forgets the process and
+        returns returnCode and the output tail. A background run stays in the process table for processes, logs and
+        stop_process.
+        """
+        if isinstance(command, (str, bytes)) or not command or any(not isinstance(part, str) or not part for part in command):
+            raise InvalidArguments("command must be a non-empty list of non-empty strings")
+        if env is not None and any(not isinstance(key, str) or not ENV_NAME_PATTERN.fullmatch(key) or not isinstance(value, str) for key, value in env.items()):
+            raise InvalidArguments("env must map environment variable names to strings")
+        if not isinstance(label, str) or not ROLE_NAME_PATTERN.fullmatch(label):
+            raise InvalidArguments(f"command label must match {ROLE_NAME_PATTERN.pattern}")
+
+        timeout = clamp(DEFAULT_COMMAND_TIMEOUT_MS if timeout_ms is None else timeout_ms, 0, MAX_COMMAND_TIMEOUT_MS) / 1000.0
+        output_bytes = clamp(DEFAULT_COMMAND_OUTPUT_BYTES if max_output_bytes is None else max_output_bytes, 1024, LOG_TAIL_MAX_BYTES)
+        work_dir = self.project_root if cwd is None else self.resolve_inside_root(str(cwd), "cwd")
+        process_id = self._reserve_process_id()
+
+        if output is None:
+            output_path = self.output_root() / f"g{os.getpid()}-p{process_id}-{label}.log"
+        else:
+            output_path = self.resolve_inside_root(str(output), "output")
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"")
+        environment = {**os.environ, **COMMAND_UTF8_ENVIRONMENT, **(env or {})}
+        process = process_owner.spawn_managed_process(list(command), str(work_dir), self.keep_processes_on_exit, environment, output=str(output_path))
+        started = time.monotonic()
+        managed = self._register(ManagedProcess(process_id, label, Path(command[0]), list(command), work_dir, process, time.time(), None, [], output=output_path))
+
+        if background:
+            return {**managed.public(), "background": True}
+
+        timed_out = False
+        cancelled = False
+
+        while process.poll() is None:
+            if stop is not None and stop.is_set():
+                cancelled = True
+            elif time.monotonic() - started >= timeout:
+                timed_out = True
+
+            if timed_out or cancelled:
+                process.kill()
+                process.wait(timeout=EXIT_STOP_TIMEOUT_MS / 1000.0)
+                break
+
+            if stop is not None:
+                stop.wait(COMMAND_POLL_SECONDS)
+            else:
+                time.sleep(COMMAND_POLL_SECONDS)
+
+        self._unregister(process_id)
+        text, truncated = read_tail(output_path, output_bytes, LOG_TAIL_MAX_LINES)
+        return {
+            "processId": process_id,
+            "command": list(command),
+            "cwd": str(work_dir),
+            "returnCode": process.poll(),
+            "timedOut": timed_out,
+            "cancelled": cancelled,
+            "durationMs": int((time.monotonic() - started) * 1000),
+            "outputPath": str(output_path),
+            "output": text,
+            "outputTruncated": truncated,
+        }
+
+    def _reserve_process_id(self) -> int:
+        with self._lock:
+            process_id = self._next_process_id
+            self._next_process_id += 1
+            return process_id
+
+    def _register(self, managed: ManagedProcess) -> ManagedProcess:
+        try:
+            with self._lock:
+                self.processes[managed.process_id] = managed
+        except BaseException:
+            # The tree already belongs to an owner; registration failure must not leave it running
+            managed.process.kill()
+            managed.process.wait(timeout=EXIT_STOP_TIMEOUT_MS / 1000.0)
+            raise
+
+        return managed
+
+    def _unregister(self, process_id: int) -> ManagedProcess | None:
+        with self._lock:
+            return self.processes.pop(process_id, None)
 
     def apply_recipe(self, arguments: dict[str, Any]) -> dict[str, Any]:
         name = arguments.get("recipe")
@@ -401,6 +549,10 @@ class Orchestrator:
 
         if "settings" in recipe.arguments and "settings" in arguments:
             merged["settings"] = {**recipe.arguments["settings"], **arguments["settings"]}
+
+        # Sub-configs of the call apply after the recipe's own, so a later one overrides an earlier one
+        if "subConfigs" in recipe.arguments and "subConfigs" in arguments:
+            merged["subConfigs"] = list(dict.fromkeys([*recipe.arguments["subConfigs"], *arguments["subConfigs"]]))
 
         return merged
 
@@ -520,7 +672,9 @@ class Orchestrator:
         managed.endpoints.sort(key=lambda endpoint: (endpoint.embedded_index or 0, endpoint.endpoint_id))
         return problems
 
-    def wait_for_endpoints(self, managed: ManagedProcess, timeout_ms: int, probe_interval_ms: int) -> dict[str, Any]:
+    def wait_for_endpoints(
+        self, managed: ManagedProcess, timeout_ms: int, probe_interval_ms: int, stop: threading.Event | None = None
+    ) -> dict[str, Any]:
         deadline = time.monotonic() + clamp(timeout_ms, 0, 600000) / 1000.0
         interval = max(clamp(probe_interval_ms, 0, 5000), 50) / 1000.0
         reachable: set[str] = set()
@@ -551,13 +705,20 @@ class Orchestrator:
             if time.monotonic() >= deadline:
                 return {"ready": False, "timedOut": True, **result}
 
-            time.sleep(interval)
+            if stop is None:
+                time.sleep(interval)
+            elif stop.wait(interval):
+                return {"ready": False, "timedOut": False, "stopped": True, **result}
 
     def list_processes(self) -> list[dict[str, Any]]:
-        return [managed.public() for managed in self.processes.values()]
+        with self._lock:
+            managed_list = list(self.processes.values())
+
+        return [managed.public() for managed in managed_list]
 
     def process(self, process_id: int) -> ManagedProcess:
-        managed = self.processes.get(process_id)
+        with self._lock:
+            managed = self.processes.get(process_id)
 
         if managed is None:
             raise InvalidArguments(f"unknown processId: {process_id}")
@@ -565,19 +726,24 @@ class Orchestrator:
         return managed
 
     def endpoint_process_exit(self, endpoint: Endpoint) -> dict[str, Any] | None:
-        if endpoint.process_id is None or endpoint.process_id not in self.processes:
+        with self._lock:
+            managed = None if endpoint.process_id is None else self.processes.get(endpoint.process_id)
+
+        if managed is None:
             return None
 
-        return_code = self.processes[endpoint.process_id].process.poll()
+        return_code = managed.process.poll()
 
         if return_code is None:
             return None
 
         return {"processExited": True, "processId": endpoint.process_id, "returnCode": return_code}
 
-    def stop(self, process_id: int | None, all_processes: bool, timeout_ms: int) -> dict[str, Any]:
+    def stop(self, process_id: int | None, all_processes: bool, timeout_ms: int, *, log_lines: int = 0) -> dict[str, Any]:
+        """Stop owned trees; with log_lines each entry carries finalLog, the tail of the process log after exit."""
         if all_processes:
-            targets = list(self.processes.values())
+            with self._lock:
+                targets = list(self.processes.values())
         elif process_id is not None:
             targets = [self.process(process_id)]
         else:
@@ -596,8 +762,13 @@ class Orchestrator:
                     managed.process.kill()
                     managed.process.wait(timeout=timeout if timeout > 0 else 5.0)
 
-            stopped.append({"processId": managed.process_id, "osPid": managed.process.pid, "returnCode": managed.process.poll()})
-            self.processes.pop(managed.process_id, None)
+            entry: dict[str, Any] = {"processId": managed.process_id, "osPid": managed.process.pid, "returnCode": managed.process.poll()}
+
+            if log_lines > 0:
+                entry["finalLog"] = self.final_log(managed, clamp(log_lines, 1, LOG_TAIL_MAX_LINES))
+
+            stopped.append(entry)
+            self._unregister(managed.process_id)
             self.session.remove_process_endpoints(managed.process_id)
 
             # A terminated host cannot remove its own endpoint file; the directory belongs to this launch
@@ -606,14 +777,32 @@ class Orchestrator:
 
         return {"stopped": stopped}
 
+    def final_log(self, managed: ManagedProcess, lines: int) -> dict[str, Any]:
+        try:
+            path = self.log_path(managed, None)
+        except InvalidArguments as error:
+            return {"error": str(error)}
+
+        text, truncated = read_tail(path, FINAL_LOG_MAX_BYTES, lines)
+        return {"path": str(path), "exists": path.is_file(), "text": text, "truncatedBytes": truncated}
+
     def stop_all_for_exit(self) -> dict[str, Any] | None:
         stopped = None
 
-        if not self.keep_processes_on_exit and self.processes:
+        with self._lock:
+            has_processes = bool(self.processes)
+
+        if not self.keep_processes_on_exit and has_processes:
             stopped = self.stop(None, True, EXIT_STOP_TIMEOUT_MS)
 
-        if self._owns_endpoint_root and self._endpoint_root is not None and not self.processes:
+        with self._lock:
+            has_processes = bool(self.processes)
+
+        if self._owns_endpoint_root and self._endpoint_root is not None and not has_processes:
             shutil.rmtree(self._endpoint_root, ignore_errors=True)
+
+        if self._output_root is not None and not has_processes:
+            shutil.rmtree(self._output_root, ignore_errors=True)
 
         return stopped
 
@@ -658,23 +847,16 @@ class Orchestrator:
 
     def log_tail(self, arguments: dict[str, Any]) -> dict[str, Any]:
         managed: ManagedProcess | None = None
-        cwd = self.project_root
         log_name = arguments.get("logName")
 
         if "processId" in arguments:
             managed = self.process(int(arguments["processId"]))
-            cwd = managed.cwd
-            log_name = log_name or managed.binary.stem + ".log"
+            path = self.log_path(managed, log_name)
+        else:
+            if not isinstance(log_name, str) or not log_name:
+                raise InvalidArguments("pass processId or logName")
 
-        if not isinstance(log_name, str) or not log_name:
-            raise InvalidArguments("pass processId or logName")
-        if PureWindowsPath(log_name).name != log_name or PurePosixPath(log_name).name != log_name:
-            raise InvalidArguments("logName must be a file name, not a path")
-
-        path = (cwd / log_name).resolve()
-
-        if not path.is_relative_to(self.project_root) and not path.is_relative_to(cwd.resolve()):
-            raise InvalidArguments("resolved log path is outside the project root and the process working directory")
+            path = self._named_log(self.project_root, [self.project_root], log_name)
 
         lines = clamp(int(arguments.get("lines", 200)), 1, LOG_TAIL_MAX_LINES)
         max_bytes = clamp(int(arguments.get("maxBytes", 262144)), 1024, LOG_TAIL_MAX_BYTES)
@@ -685,6 +867,68 @@ class Orchestrator:
             result["process"] = managed.public()
 
         return result
+
+    def log_path(self, managed: ManagedProcess, log_name: Any) -> Path:
+        """A command's captured output, or a log file in the application's writable root (by default <binary>.log)."""
+        if managed.output is not None and not log_name:
+            return managed.output
+
+        directory = log_directory(managed.command, managed.cwd, managed.binary)
+        return self._named_log(directory, [self.project_root, managed.cwd.resolve(), directory], log_name or managed.binary.stem + ".log")
+
+    def _named_log(self, directory: Path, allowed: list[Path], log_name: Any) -> Path:
+        if not isinstance(log_name, str) or not log_name:
+            raise InvalidArguments("logName must be a non-empty file name")
+        if PureWindowsPath(log_name).name != log_name or PurePosixPath(log_name).name != log_name:
+            raise InvalidArguments("logName must be a file name, not a path")
+
+        path = (directory / log_name).resolve()
+
+        if not any(path.is_relative_to(root) for root in allowed):
+            raise InvalidArguments("resolved log path is outside the project root, the process working directory and its writable root")
+
+        return path
+
+
+def log_directory(command: list[str], cwd: Path, binary: Path) -> Path:
+    """Where an Engine application writes its log: the first non-empty Common.UserWritablePath on its command line.
+
+    Mirrors the native writable-root rule, which reads only the command line. The per-user directory that "*" or
+    an INSTALLED marker beside the binary selects has no portable path, so it is rejected explicitly.
+    """
+    root = ""
+
+    for index, argument in enumerate(command[1:], start=1):
+        if not _is_engine_option(argument):
+            continue
+
+        name = argument[2:] if argument.startswith("--") else argument[1:]
+
+        if name.strip() != WRITABLE_ROOT_SETTING or index + 1 >= len(command) or _is_engine_option(command[index + 1]):
+            continue
+
+        value = command[index + 1].strip()
+
+        if value and not _is_engine_option(value):
+            root = value
+            break
+
+    if not root and (binary.parent / INSTALLED_MARKER_NAME).is_file():
+        root = "*"
+
+    if root == "*":
+        raise InvalidArguments(f"the process logs to the per-user writable directory; pass an explicit {WRITABLE_ROOT_SETTING} to read its log")
+
+    if not root:
+        return cwd.resolve()
+
+    path = Path(root)
+    return (path if path.is_absolute() else cwd / path).resolve()
+
+
+def _is_engine_option(argument: str) -> bool:
+    name = argument[2:] if argument.startswith("--") else argument[1:]
+    return argument.startswith("-") and bool(name) and name[0].isascii() and name[0].isalpha()
 
 
 def read_tail(path: Path, max_bytes: int, lines: int) -> tuple[str, bool]:

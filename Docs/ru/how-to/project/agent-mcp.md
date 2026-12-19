@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-mcp.html
 ---
 
 # Подключение ИИ-клиентов через MCP gateway агентов
-<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"a760edd6c445bd43c70376a603b9bd56384243bf4610f80d56d5cc14dc6e37d6"} -->
+<!-- docs-translation: {"document_id":"project-agent-mcp","locale":"ru","source_path":"Docs/en/how-to/project/agent-mcp.md","source_sha256":"02138af29a9f20480f0f92585614236ca98407c2951c83ce5860b78d83df248b"} -->
 `BuildTools/agent_mcp` — gateway движка для Model Context Protocol. Он общается
 с ИИ-клиентом по MCP через stdio, а с hosts работающих приложений — по
 [Agent Protocol](../agent-protocol.md) через TCP. Он превращает каждый tool
@@ -28,6 +28,8 @@ Gateway — инструмент разработки и эксплуатаци�
 - `BuildTools/agent_mcp/core_tools.py`
 - `BuildTools/agent_mcp/session.py`
 - `BuildTools/agent_mcp/context.py`
+- `BuildTools/agent_mcp/control.py`
+- `BuildTools/agent_mcp/stdio.py`
 - `BuildTools/agent_mcp/launch.py`
 - `BuildTools/agent_mcp/process_owner.py`
 - `BuildTools/agent_mcp/runner.py`
@@ -41,12 +43,12 @@ Gateway — инструмент разработки и эксплуатаци�
 
 | Уровень | Содержание |
 |---|---|
-| MCP stdio | Одно сообщение JSON-RPC 2.0 на строку: `initialize`, `ping`, `tools/*`, `resources/*`, `prompts/*`; `notifications/tools/list_changed` и `notifications/resources/list_changed` при изменении каталогов |
+| MCP stdio | Одно сообщение JSON-RPC 2.0 на строку: `initialize`, `ping`, `tools/*`, `resources/*`, `prompts/*`; `notifications/cancelled` от клиента; `notifications/progress`, `notifications/tools/list_changed` и `notifications/resources/list_changed` клиенту |
 | Tools приложений | Один MCP tool на каждый tool приложения, сгенерированный из `tools/list` с его input schema, scope и аннотациями |
 | Tools gateway | Endpoints и готовность, общие вызовы и операции, события, resources, запуски |
 | Сессия | Реестр endpoints, выбор, курсор событий для каждого endpoint, обнаружение перезапуска, кэш каталогов |
-| Процессы | Профиль запуска, поиск бинарников, параметры `Agent.*`, независимые владельцы процессов, хвосты журналов |
-| Проектный модуль | Составные tools, проверка готовности, профили, рецепты запуска, промпты, инструкции |
+| Процессы | Профиль запуска, поиск бинарников, параметры `Agent.*`, независимые владельцы процессов, команды проекта, хвосты журналов |
+| Проектный модуль | Составные tools, проверка готовности, профили, рецепты запуска, промпты, инструкции, наблюдатели вызовов |
 
 Каждый результат — компактный JSON-текст.
 
@@ -126,16 +128,47 @@ python3 Engine/BuildTools/agent_mcp --project-root . --discover Workspace/agent-
 исключение обработчика возвращает `-32603`. Точный текст справки записан в
 [справочнике helper CLI](../../reference/helper-cli/commands.md).
 
+## Запросы, ход и отмена
+
+Отдельный поток читает сообщения из stdin, пока выполняются запросы, поэтому
+gateway отвечает на `ping` и обрабатывает уведомления во время долгого вызова
+tool. Все остальные запросы выполняются в одном потоке-исполнителе, по одному и
+в порядке поступления; каждая запись в stdout — одно сообщение целиком.
+
+| Сообщение | Поведение |
+|---|---|
+| `notifications/cancelled {requestId}` | Запрос в очереди отбрасывается; выполняющийся останавливается и, как требует MCP, не получает ответа. Сгенерированный tool приложения или `call` сначала отменяет свою операцию на host; `launch` останавливает запущенное им дерево; команда проекта завершается вместе со своим деревом; tool проекта видит `context.cancelled`. Отмена `initialize` или неизвестного id игнорируется |
+| `params._meta.progressToken` в `tools/call` | Вызов шлёт `notifications/progress {progressToken, progress, total?, message?}`. Пока gateway ждёт операцию, он опрашивает host примерно раз в секунду и передаёт `progress` операции (`total` равен `1.0`) и её `message`; tool проекта сообщает свой ход сам. Значения только растут: значение, не превышающее последнее отправленное, отбрасывается |
+| Конец ввода | Gateway доделывает уже полученные запросы, затем останавливает собственные процессы |
+| Сигнал завершения | Выполняющийся запрос и запросы в очереди отменяются, затем собственные процессы останавливаются |
+
+Ожидания на стороне gateway — операции, готовности, endpoints запуска, команды
+или версии resource — проверяют отмену между опросами; опрос операции и
+resource длится не больше секунды. Одиночный long poll на стороне host у
+`operation` или `events` (`waitMs` до `60000`) сначала завершается.
+`wait_operation` только прекращает своё ожидание: операция принадлежит
+запросу, который её запустил.
+
 ## Tools приложений
 
 После регистрации host gateway выводит по одному MCP tool на каждое различное
 имя tool приложения. `sample.move` становится `fo_sample_move`; его input schema
-имеет вид `{arguments, endpointId, reason, waitMs, dryRun}`, где `arguments` —
+имеет вид `{arguments, endpointId, reason, waitMs, timeoutMs, dryRun}`, где `arguments` —
 input schema приложения, `reason` обязателен для tools с `operate`, а `dryRun`
 появляется, только если tool его поддерживает. Аннотации переносят
 `readOnlyHint`, `destructiveHint` и `idempotentHint` из дескриптора. Результат —
 операция вместе с её `endpointId`; неудачная или отменённая операция
 устанавливает `isError`.
+
+Вызов ждёт свою операцию одним из двух способов; передать оба — ошибка
+неверных аргументов:
+
+| Аргумент | Ожидание |
+|---|---|
+| `waitMs` (по умолчанию `10000`, не больше `60000`) | Возвращает операцию в том состоянии, в котором она была к концу ожидания; выполняющаяся сохраняет `status: "running"` |
+| `timeoutMs` (не больше `600000`) | Ждёт конечного статуса и передаёт ход. Результат дополняется `timedOut`; по истечении срока он равен `true`, операция всё ещё `running`, и её `operationId` можно продолжить через `wait_operation` или `cancel_operation` |
+
+В обоих случаях отмена запроса MCP отменяет операцию на host.
 
 Если tool предлагают несколько hosts, gateway вызывает endpoint из `endpointId`,
 иначе выбранный endpoint, если он предлагает tool, иначе единственный endpoint,
@@ -144,7 +177,8 @@ input schema приложения, `reason` обязателен для tools с
 обнаружение или перезапуск меняют сгенерированный набор.
 
 `fo_call` вызывает любой tool приложения по его собственному имени, включая
-tools, которые профиль или проект скрывает из списка.
+tools, которые профиль или проект скрывает из списка. Он принимает те же `waitMs`
+или `timeoutMs`.
 
 ## Tools gateway
 
@@ -159,17 +193,35 @@ tools, которые профиль или проект скрывает из �
 | `resources` | `resources`, `read_resource` |
 | `launch` | `launch_options`, `launch`, `processes`, `stop_process`, `logs`, `report` |
 
-- `wait_operation` ждёт до `timeoutMs` и сообщает `timedOut`.
+- `wait_operation` ждёт до `timeoutMs`, передаёт ход и сообщает `timedOut`.
 - `next_events` ждёт через long polling с `waitMs`, сообщает `historyReset`, если
   host перезапустился (изменился его `instanceId`), и `eventsDropped`, если журнал
   вытеснил события, которые курсор ещё не прочитал.
 - `wait_ready` опрашивает, пока проверка готовности не пройдёт для каждого
   запрошенного endpoint, запущенный процесс не завершится или не истечёт
   `timeoutMs`; каждый endpoint сообщает свои невыполненные условия в `missing`.
+  С `processId` он сначала ждёт в пределах того же `timeoutMs` endpoint, которые
+  запуск ещё не опубликовал, поэтому медленный старт (например, предварительное
+  запекание ресурсов), переживший ожидание `launch`, тоже доходит до готовности;
+  так и не опубликованные endpoint перечисляются в `missingEndpoints`.
 - `report {path}` читает отчёт о запуске, который пакетное приложение записало в
   `Agent.ReportFile` внутри корня проекта: идентичность приложения, `complete` (записана
   ли строка `result`), `result`, `diagnostics`, число событий по темам и `limit` новейших
   событий (по умолчанию 200), при необходимости только из `topics`.
+- `read_resource` с `afterSeq` возвращается, как только `seq` resource превысит
+  его, или через `waitMs` (по умолчанию `0`, не больше `600000`) с `timedOut: true`.
+  Ему нужен host, результат `initialize` которого объявляет
+  `capabilities.resourceWait`; со старым host, а также для `waitMs` без `afterSeq`
+  это ошибка неверных аргументов, а не молчаливое немедленное чтение. `info`
+  показывает `capabilities` host.
+- `logs {processId}` читает `<binary>.log` из каталога, который использует
+  нативный журнал: первый непустой `Common.UserWritablePath` в командной строке
+  процесса, иначе его рабочий каталог. Пользовательский каталог, который выбирают
+  `*` или маркер `INSTALLED` рядом с бинарником, даёт ошибку; чтобы прочитать
+  такой журнал, передайте явный путь. Для команды проекта читается её
+  захваченный вывод.
+- `stop_process` возвращает для каждого остановленного процесса хвост
+  `finalLog`; его ограничивает `logLines` (по умолчанию `50`, `0` его опускает).
 - MCP `resources/list` также перечисляет каждый resource приложения как
   `fonline-agent://<endpointId>/<uri>`, доступный для чтения через `resources/read`.
 
@@ -226,6 +278,11 @@ Gateway сам задаёт `Agent.Enabled`, `Agent.Host`, `Agent.Port 0`, но�
 endpoints называются `p<processId>.server` и `p<processId>.client.<index>`. Если
 сборка компилирует host только в клиентов, задайте серверным ролям `endpoints`
 равным `embedded-clients`.
+Запуск выбирает свой первый endpoint для вызовов без `endpointId`;
+`selectEndpoint` называет роль приложения, например `client`, и тогда выбирается
+её первый endpoint, а `selectFirstEndpoint: false` не выбирает ничего. Рецепт
+клиентского сценария задаёт `selectEndpoint`, чтобы хостовые инструменты, которые
+есть и у сервера, и у его клиентов, по умолчанию доходили до клиента.
 
 Владение процессами обеспечивает независимый guardian для каждого запуска:
 job object с kill-on-close в Windows и child subreaper в Linux. Конец ввода,
@@ -263,20 +320,101 @@ def register(registry):
 
 | Вызов | Действие |
 |---|---|
-| `add_tool(name, handler, ...)` или `@registry.tool(...)` | Составной или локальный tool в группе `project`, если `group=` не указывает другую |
+| `add_tool(name, handler, ...)` или `@registry.tool(...)` | Составной или локальный tool в группе `project`, если `group=` не указывает другую; `timeout_ms=` задаёт срок каждого вызова |
 | `map_app_tool(app_name, mcp_name)`, `hide_app_tool(app_name)` | Переименовать или скрыть сгенерированный tool приложения; скрытый остаётся доступным через `call` |
+| `set_app_tool_namer(namer)` | Называть сгенерированные tools приложений по правилу: `namer(app_name)` возвращает имя MCP или `None` для имени по умолчанию; явные сопоставления и скрытые tools важнее правила, а недопустимое возвращённое имя проваливает каталог |
+| `registry.project_root` | Каталог `--project-root`, заданный до вызова `register(registry)` |
 | `add_profile(name, description=, groups=, scopes=, app_tools=, app_groups=)` | Профиль проекта, выбираемый через `--profile` |
 | `set_readiness(check=None, fields=(), resource=None)` | Проверка готовности: `check(context, endpoint, arguments)` возвращает невыполненные условия, либо поля `fields` должны быть истинными в `resource` или по умолчанию в `status` |
-| `add_launch_recipe(name, description=, arguments=)`, `set_launch_profile(profile)` | Именованные аргументы запуска, поверх которых применяются аргументы вызова, и профиль запуска |
+| `add_launch_recipe(name, description=, arguments=)`, `set_launch_profile(profile)` | Именованные аргументы запуска, поверх которых применяются аргументы вызова (`settings` объединяются по ключам, `subConfigs` вызова идут после подконфигов рецепта), и профиль запуска |
 | `add_resource`, `add_prompt`, `set_instructions`, `set_actor` | MCP resources, промпты, инструкции `initialize` и поля инициатора |
+| `add_call_observer(observer)` | `observer(record)` после каждого `tools/call`, например для журнала сеанса |
 
-Обработчик получает `ToolContext`: `endpoint`, `request`, `call` (возвращает
-операцию), `call_result` (ждёт и завершает tool ошибкой, если операция не
-выполнена успешно), `read_resource`, `events` и `orchestrator` для запусков.
-Вызывайте `InvalidArguments` для ошибок вызывающего и `ToolFailure` для tool,
-который выполнился неудачно; ошибки host автоматически становятся ошибками tool.
-Input schemas используют проверяемое подмножество JSON Schema; схема с
-неподдерживаемым ключевым словом отклоняется при регистрации.
+Регистрация происходит до того, как gateway начинает обслуживание; после этого
+реестр только читается. Вызывайте `InvalidArguments` для ошибок вызывающего и
+`ToolFailure` для tool, который выполнился неудачно; ошибки host автоматически
+становятся ошибками tool. Input schemas используют проверяемое подмножество JSON
+Schema; схема с неподдерживаемым ключевым словом отклоняется при регистрации.
+
+### Контекст tool
+
+Обработчик получает `ToolContext` своего запроса:
+
+| Член | Назначение |
+|---|---|
+| `endpoint(arguments, tool=)`, `request(arguments, method, params)` | Определить целевой endpoint; отправить запрос протокола как есть |
+| `call(arguments, tool, tool_arguments, reason=, dry_run=, wait_ms=, timeout_ms=)` | Запустить tool приложения и вернуть его операцию, ожидая так же, как сгенерированные tools |
+| `call_result(arguments, tool, tool_arguments, timeout_ms=60000, cancel_on_timeout=True, forward_progress=True)` | Дождаться результата; любой другой исход — `ToolFailure`. По истечении `timeout_ms` операция отменяется на host, если `cancel_on_timeout` не равен false |
+| `start_operation(endpoint, tool, ...)`, `await_operation(endpoint, operation, timeout_ms, forward_progress=, cancel_on_abort=)` | Две половины `call` для tools, которые чередуют её с другой работой |
+| `read_resource(arguments, uri)`, `wait_resource(arguments, uri, after_seq, timeout_ms)` | Документ resource; версия новее `after_seq` в виде `{uri, seq, json, timedOut}` |
+| `events(arguments, after_seq, ...)`, `next_events(arguments, cursor, topics=, limit=, wait_ms=, reset=, seek_latest=)` | События после явного номера; события после именованного курсора, которым владеет tool |
+| `launch(arguments)`, `run_command(command, ...)`, `orchestrator` | Запуск с отменой; запуск команды проекта; таблица запусков и процессов |
+| `cancelled`, `cancel_event`, `raise_if_cancelled()`, `sleep(seconds)` | Наблюдение за отменой: флаг, `threading.Event` для ожидания и проверки, которые бросают исключение |
+| `deadline`, `remaining_ms(default=)`, `limit_deadline(timeout_ms)` | Срок вызова из `timeout_ms=` или приближенный самим tool, например к его собственному аргументу `timeoutMs` |
+| `report_progress(progress, total=None, message=None)` | `notifications/progress`, если клиент запросил ход; возвращает, было ли уведомление отправлено |
+
+Отмена и сроки кооперативны. `raise_if_cancelled` и `sleep` бросают
+`CallCancelled` после отмены — на такой запрос gateway не отвечает — и
+`DeadlineExceeded` после истечения срока; это `ToolFailure` с полезной нагрузкой
+`{"error": "call deadline exceeded", ...}`. Каждый помощник ожидания выше
+проверяет и то и другое и сначала отменяет то, чего ждёт: операцию на host или
+дерево процессов команды.
+
+`next_events` с именем курсора хранит по одному курсору на endpoint и имя. Он
+начинается с самого старого сохранённого события, никогда не сдвигает курсор
+gateway у `next_events`, после перезапуска приложения начинается с нуля и
+сообщает `historyReset`, а также сообщает `eventsDropped`. `endpoints` выводит
+именованные курсоры как `namedCursors`.
+
+### Команды проекта
+
+`run_command(command, cwd=None, env=None, timeout_ms=None, output=None,
+background=False, max_output_bytes=None, label="command")` выполняет список
+аргументов под тем же независимым владельцем процессов, что и запуски, и
+захватывает stdout и stderr в один файл:
+
+- `cwd` и `output` должны оставаться внутри корня проекта; файл вывода по
+  умолчанию лежит во временном каталоге gateway, который удаляется при выходе
+  gateway. Записи `env` добавляются к окружению gateway.
+- Вывод читается как UTF-8. Окружение команды задаёт `PYTHONUTF8=1` и
+  `PYTHONIOENCODING=utf-8`, если `env` их не задаёт: иначе дочерний Python в
+  Windows пишет перенаправленный вывод в кодовой странице локали. Режим UTF-8
+  держит в UTF-8 и каналы его собственных дочерних процессов. Остальные программы
+  должны писать UTF-8 сами.
+- Выполнение на переднем плане ждёт завершения, `timeout_ms` (по умолчанию
+  `600000`) или срока вызова. Истечение `timeout_ms` завершает дерево и
+  устанавливает `timedOut`; истечение срока бросает `DeadlineExceeded`, а отмена
+  завершает дерево и бросает `CallCancelled`. Результат содержит `returnCode`,
+  `timedOut`, `durationMs`, `outputPath` и хвост `output` в UTF-8 не больше
+  `max_output_bytes` (по умолчанию 64 KiB).
+- Фоновое выполнение сразу возвращает `processId`. Процесс выводится в
+  `processes` с `label` в качестве `role` и своим `outputPath`, читается через
+  `logs` и останавливается через `stop_process` или вместе с остальными
+  собственными деревьями при выходе gateway.
+
+Gateway не предоставляет MCP tool, который выполнял бы произвольные команды:
+какую команду выполнить, решает tool проекта.
+
+### Наблюдатели вызовов
+
+Наблюдатель получает `CallRecord`: `request_id`, `tool`, `arguments`, ответ
+JSON-RPC `response` (`None` для отменённого запроса), `endpoint_ids`, которые
+определил вызов, `started_at` (время Unix), `duration_ms`, `cancelled`,
+`annotations` (аннотации MCP известного tool, пустые для неизвестного), `is_error` (ошибка JSON-RPC или результат tool с `isError`), `error` (ошибка
+JSON-RPC) и `payload()` — разобранный JSON первого текстового содержимого.
+Наблюдатели выполняются после записи ответа; исключение в одном из них
+сообщается в stderr и никогда не меняет ответ.
+
+```python
+def register(registry):
+    journal = []
+    registry.add_call_observer(lambda record: journal.append({"tool": record.tool, "error": record.is_error, "ms": record.duration_ms}))
+
+    @registry.tool("mygame_unit_tests", description="Run the unit tests and return their exit code and output tail.", timeout_ms=1800000)
+    def unit_tests(context, arguments):
+        result = context.run_command([str(context.project_root / "Binaries" / "MyGame_UnitTests")], output="Workspace/agent/unit-tests.log")
+        return {"passed": result["returnCode"] == 0, "output": result["output"]}
+```
 
 Каждый вызов объявляет инициатора: `{"via": "agent_mcp", "client": <MCP client name>}`
 вместе с полями из `set_actor` и `--actor-json`. Hosts записывают его в журнал
@@ -285,7 +423,11 @@ Input schemas используют проверяемое подмножеств
 ## Сценарные прогоны
 
 `agent_mcp.runner` управляет gateway из тестового скрипта и атомарно записывает
-отчёты:
+отчёты. `McpProcess.request` и `call_tool` принимают `progress=callback`: запрос
+несёт токен хода, а callback получает параметры каждого подходящего
+`notifications/progress`. Когда у запроса истекает срок на стороне клиента,
+runner отправляет для него `notifications/cancelled`, и gateway останавливает
+вызов. `call_args` принимает `timeout_ms`:
 
 ```python
 import sys
@@ -319,4 +461,7 @@ finally:
    проекта.
 4. Закрытие stdin останавливает каждое запущенное дерево; после этого
    `processes` пуст.
-5. Gateway и проектные модули отсутствуют в выпускных пакетах.
+5. Во время долгого вызова gateway отвечает на `ping`; `notifications/cancelled`
+   останавливает вызов без ответа и отменяет его операцию на host; вызов с токеном
+   хода получает растущие `notifications/progress`.
+6. Gateway и проектные модули отсутствуют в выпускных пакетах.

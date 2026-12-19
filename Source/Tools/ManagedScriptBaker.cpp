@@ -350,6 +350,8 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
         }
 
         string_view target {static_cast<string_view>(task.Target)};
+        _context->ReportStep(strex("compile {}", target));
+
         string assembly_file_name {MakeManagedAssemblyFileName(managed_pack_name, target)};
 
         if (dry_run) {

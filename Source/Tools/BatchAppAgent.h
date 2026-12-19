@@ -29,12 +29,13 @@ public:
 
     // Reports the stages of the bake and serves host calls while it runs; the baker must outlive Finish
     void AttachBaker(ptr<MasterBaker> baker);
+    // A batch application without a MasterBaker publishes its own stages as baker.progress the same way
+    void ReportProgress(const MasterBakerProgress& progress);
     void Finish(bool success, string_view failure_message);
 
 private:
     void RegisterTools();
     void HandleLogMessage(logging::type type, string_view message);
-    void HandleProgress(const MasterBakerProgress& progress);
     void PushEvent(string_view topic, string_view data_json, bool to_host);
     auto BuildStatusJson() const -> string;
     void Shutdown() noexcept;
@@ -62,6 +63,7 @@ public:
     BatchAppAgent(ptr<const GlobalSettings> settings, string_view app_name, bool live_host);
 
     void AttachBaker(ptr<MasterBaker> baker) { ignore_unused(baker); }
+    void ReportProgress(const MasterBakerProgress& progress) { ignore_unused(progress); }
     void Finish(bool success, string_view failure_message) { ignore_unused(success, failure_message); }
 };
 

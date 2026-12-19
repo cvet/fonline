@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-agent-protocol-wire","locale":"ru","source_path":"Docs/en/reference/agent-protocol/wire.md","source_sha256":"b31ff36d7c78a5cf10f17a6db5217d08cb0538a130e133c8c4b00d2b68b90b09"} -->
+<!-- docs-translation: {"document_id":"generated-agent-protocol-wire","locale":"ru","source_path":"Docs/en/reference/agent-protocol/wire.md","source_sha256":"8d1a2371b9d6ff62e66cdf4e0a7745b7548212ae6b895c1cbb1e948358e5defa"} -->
 
 # Wire-контракт Agent Protocol
 
@@ -33,7 +33,7 @@ generated: true
 | <a id="entry-agent-protocol-error-method-not-found-14a4897d68"></a><code>agent-protocol.error.method-not-found</code> | <code>-32601</code> | Метод не найден | Метод не входит в число методов протокола. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-error-invalid-params-2359fe7e91"></a><code>agent-protocol.error.invalid-params</code> | <code>-32602</code> | Неверные параметры | Отклонены параметры, аргументы tool, отсутствующая причина operate-вызова или неподдерживаемый dryRun; сообщение называет поле. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-error-unauthorized-dbe543e965"></a><code>agent-protocol.error.unauthorized</code> | <code>-32001</code> | Не авторизован | initialize не предъявил подходящий token, или другой метод вызван до initialize. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
-| <a id="entry-agent-protocol-error-queue-full-63b20ba3a3"></a><code>agent-protocol.error.queue-full</code> | <code>-32002</code> | Очередь заполнена | Очередь операций достигла Agent.MaxQueuedOperations или host достиг Agent.MaxConnections. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
+| <a id="entry-agent-protocol-error-queue-full-63b20ba3a3"></a><code>agent-protocol.error.queue-full</code> | <code>-32002</code> | Очередь заполнена | Очередь операций достигла Agent.MaxQueuedOperations, начатые и незавершённые операции достигли Agent.MaxRunningOperations для tool главного цикла или worker либо host достиг Agent.MaxConnections. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-error-forbidden-9bd5209157"></a><code>agent-protocol.error.forbidden</code> | <code>-32003</code> | Запрещено | Tool существует, но требует scope, который сессии не выдан, или политика вызовов приложения отклонила вызов; сообщение содержит причину политики. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-error-not-found-451e2a765f"></a><code>agent-protocol.error.not-found</code> | <code>-32004</code> | Не найдено | Tool, операция или resource не существует либо не виден сессии. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |
 | <a id="entry-agent-protocol-error-audit-failed-7fa7d490a4"></a><code>agent-protocol.error.audit-failed</code> | <code>-32005</code> | Сбой аудита | Аудируемый вызов отклонён, потому что его запись аудита не удалось сохранить; tool не выполнялся. | [Source/Common/AgentHost.cpp](https://github.com/cvet/fonline/blob/master/Source/Common/AgentHost.cpp) |

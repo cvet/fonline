@@ -615,6 +615,8 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         // Nearest filtering, because ImGui presents the target scaled by the display's DPI scale and a
         // linear target would blur the magnified sprite
         _renderTarget = GetApp()->Render.CreateTexture(PREVIEW_SIZE, false, true);
+        // The target records its orientation, so the preview and a frontend.capture of it read it the same way
+        _renderTarget->FlippedHeight = GetApp()->Render.IsRenderTargetFlipped();
         _renderTargetSize = PREVIEW_SIZE;
     }
 
@@ -706,7 +708,7 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         DrawRootCrosshair(image_pos, anchor);
     }
 
-    if (GetApp()->Render.IsRenderTargetFlipped()) {
+    if (_renderTarget->FlippedHeight) {
         draw_list->AddImage(_renderTarget.get(), corner, end, {0.0f, 1.0f}, {1.0f, 0.0f});
     }
     else {

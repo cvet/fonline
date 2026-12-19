@@ -517,6 +517,15 @@ def test_smart_pointer_ast_reports_raw_declarations_and_honours_markers(tmp_path
     assert 'Native/raw.cpp:3:' not in output and 'Native/raw.cpp:4:' not in output
 
 
+def test_smart_pointer_ast_ignores_the_implicit_members_of_lambdas(tmp_path: Path, clang_query: Path, compiler: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # A captureless lambda converts to a function pointer and a lambda capturing this keeps it in a field; neither is written
+    source = 'struct Owner {\n    int Value = 1;\n    int Read() { auto read = [this]() { return Value; }; return read(); }\n};\nint Plain() { auto twice = [](int value) { return value * 2; }; return twice(1); }\n'
+    context = make_project(tmp_path, compiler, {'Native/lambdas.cpp': source}, ['Native'])
+
+    assert cli.run(['smart-pointer-ast', '--root', str(context.root), '--scope', 'Native', '--compilation-database', '.', '--jobs', '1', '--batch-size', '1', '--all']) == 0
+    assert 'NewRawPointerDecl' not in capsys.readouterr().out
+
+
 def test_smart_pointer_ast_diff_mode_checks_only_added_lines(tmp_path: Path, clang_query: Path, compiler: Path) -> None:
     if shutil.which('git') is None:
         pytest.skip('git is not installed')

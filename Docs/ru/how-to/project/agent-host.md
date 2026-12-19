@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"4bda0778ed9cdaeac4a56cc46a3cdcfefe9fadbfef56b96535730bf7c1872551"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"a8ad0ad480eceb234ed5e54c0ff07c0380b10804b8f078655abff135442c376f"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -80,8 +80,8 @@ operate `8`) для `CLIENT`, `SERVER`, `MAPPER`, `VIEWERS` и `BAKER`. Native-�
 Ограничение сборки — гарантия для релиза: роль не регистрирует tool или resource,
 чей scope выходит за её скомпилированную маску, а настройки времени выполнения могут
 её только сузить. `Mapper` и `Viewers` требуют роли `Client`, чья библиотека несёт host.
-Запись `Baker` принимается, устанавливает свои определения и линкует библиотеку в baker,
-но код приложений её пока не использует: baker host не запускает.
+Запись `Baker` устанавливает свои определения и линкует библиотеку в пакетные
+приложения, см. [Пакетные приложения](#пакетные-приложения).
 
 ## Настройка через `Agent.*`
 
@@ -104,6 +104,7 @@ Agent.AuditEveryCall = False
 Agent.OperateCallsPerMinute = 30
 Agent.MaxConnections = 4
 Agent.MaxQueuedOperations = 64
+Agent.MaxRunningOperations = 32
 Agent.MaxEvents = 2048
 Agent.ReportFile =
 ```
@@ -121,6 +122,7 @@ Agent.ReportFile =
 | `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
 | `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
 | `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
+| `Agent.MaxRunningOperations` | Положительный лимит начатых и незавершённых операций, например асинхронных tools скриптов. На лимите новый вызов `MainLoop` или `Worker` завершается ошибкой `-32002` (`Too many running operations`), а tools `Immediate`, такие как `app.status` и `app.log`, остаются доступны. |
 | `Agent.ReportFile` | Отчёт о запуске пакетных приложений роли `Baker`; пустое значение ничего не пишет. См. [Пакетные приложения](#пакетные-приложения). |
 
 Относительные пути `Agent.EndpointDir`, `Agent.AuditFile` и `Agent.ReportFile` разрешаются от
@@ -146,12 +148,12 @@ Agent.ReportFile =
 | `app.log` | Каждый host | `observe` | До 256 последних строк лога с запуска host; `limit` и минимальный `level` (`info`, `warning`, `error`). |
 | `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `Server.DbStorage` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
 | `app.quit` | Клиент, mapper и viewers (`control`, кроме встроенных клиентов); сервер (`operate`) | `control`/`operate` | Запрашивает обычное завершение; деструктивный и поддерживает `dryRun`. Роль, чья маска сборки не содержит scope, не получает tool. |
-| `frontend.capture` | Клиент, mapper и viewers | `observe` | Последний завершённый кадр цели отрисовки сцены в PNG (во viewers — цель предпросмотра; панели ImGui в снимок не входят), усреднённый до `maxSide` (по умолчанию 1024, `0` сохраняет размер); inline как `dataBase64` до 600 KiB или в относительный `.png` `path` под `Common.UserWritablePath`. |
+| `frontend.capture` | Клиент, mapper и viewers | `observe` | Последний завершённый кадр цели отрисовки сцены в PNG (во viewers — цель предпросмотра; панели ImGui в снимок не входят), усреднённый до `maxSide` (по умолчанию 1024, `0` сохраняет размер); inline как `dataBase64` до 600 KiB или в относительный `.png` `path` под `Common.UserWritablePath`. Отказывает при null-рендерере (`Render.NullRenderer`, его headless-сервер задаёт своим встроенным клиентам): его цели остаются пустыми. |
 | `frontend.window`, `frontend.window_set` | Клиент, mapper и viewers | `observe`, `control` | Размер окна и экрана, позиция, фокус и полноэкранный режим; изменение размера, перемещение, полноэкранный режим или сворачивание. |
-| `frontend.input` | Роли клиента, включая встроенные клиенты | `control` | До 64 событий `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (имя `KeyCode`) и `text`, по порядку переданных в `ClientEngine::ProcessInputEvent`, поэтому они работают в окнах без фокуса и во встроенных клиентах. |
+| `frontend.input` | Роли клиента, включая встроенные клиенты | `control` | До 64 событий `mouseMove`, `mouseDown`, `mouseUp`, `click`, `wheel`, `keyDown`, `keyUp`, `key` (имя `KeyCode`) и `text`, по порядку переданных в `ClientEngine::ProcessInputEvent`, поэтому они работают в окнах без фокуса и во встроенных клиентах. Ввод во встроенный клиент сначала делает его окно активным, как щелчок игрока по его вкладке; иначе клиент на следующем кадре сбросил бы фокус GUI и удерживаемый ввод. |
 | `client.state` | Клиент и mapper | `observe` | Соединение, текущая карта, выбранный криттер и экран. |
-| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save` | Mapper | `observe`, `control` (`save`: `develop`) | Загруженные карты и выделение (`includeFiles` перечисляет все объявленные карты); показать или загрузить карту по имени; задать, расширить, сузить или снять выделение по id; поставить предмет, криттера или тайл из proto; удалить по id или выделение; сохранить показанную карту, при необходимости под новым именем. |
-| `viewer.state`, `viewer.select` | Viewers анимаций, частиц и геометрии | `observe`, `control` | Выбор и параметры отображения viewer; выбрать криттера и анимацию, ресурс частиц или картинку либо proto с направлением и углом. |
+| `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete`, `mapper.save`, `mapper.export` | Mapper | `observe`, `control` (`save`, `export`: `develop`) | Загруженные карты и выделение (`includeFiles` перечисляет все объявленные карты); показать или загрузить карту по имени; задать, расширить, сузить или снять выделение по id; поставить предмет, криттера или тайл из proto; удалить по id или выделение; сохранить показанную карту, при необходимости под новым именем; выгрузить текст показанной карты, нормализованный так же, как при сохранении, в относительный `path` с расширением файла карт под `Common.UserWritablePath`, не меняя файл карты, её имя и признак несохранённых изменений. |
+| `viewer.state`, `viewer.select` | Viewers анимаций, частиц и геометрии | `observe`, `control` | Выбор и параметры отображения viewer; выбрать криттера и анимацию, ресурс частиц или картинку либо proto с индексом направления карты (`dir`, меньше числа направлений карты) и индексом угла; состояние viewer геометрии сообщает направление в градусах. |
 | `server.status`, `server.players`, `server.maps`, `server.entity` | Сервер | `observe` | См. ниже. |
 | `baker.status`, `baker.cancel` | Baker | `observe`, `control` | Состояние запуска (`running`, `succeeded`, `failed`, `cancelled`), этап, порядок запекания, готовые пакеты и файл отчёта; отмена останавливает запекание с ошибкой на ближайшей границе этапа или порядка запекания, разрушительна и поддерживает `dryRun`. |
 
@@ -168,6 +170,15 @@ Mapper и viewers дают редактирование через свои см
 сущность завершает операцию ошибкой. Между остановкой и освобождением
 серверный host не принимает вызовы, но обработчики `OnFinish` ещё могут публиковать
 в него resources и события.
+
+`server.status` возвращает `sessionState`, `simulationPaused`, `stats` (обновляются раз в
+секунду, `null` до первой точки синхронизации) и `recentScriptOverruns`. В каждой точке
+синхронизации сервер забирает превышения бюджета скриптов, записанные его бэкендами,
+и, если host есть, публикует событие `server.script_overrun` с `entry`, `count`,
+`maxExecutionMs`, `maxLockWaitMs` и `uptimeMs`. Лог сообщает о тех же превышениях
+независимо, сводя повторы в одну строку за окно
+(см. [Managed C#](../scripting/managed-csharp.md)). `recentScriptOverruns` хранит последние
+16 таких объектов, от старых к новым.
 
 Если `Agent.Enabled` установлен, а сборка не содержит роли, клиент и mapper выбрасывают
 `AgentInterfaceException` при запуске
@@ -196,6 +207,16 @@ Baker, ASCompiler и ManagedScriptBaker относятся к роли `Baker`. 
   компиляторы скриптов и компилятор C#, становятся событиями `diagnostic`, каждая
   отдельная диагностика — один раз; остальные предупреждения и ошибки становятся
   событиями `app.log`.
+- Нативный запекатель, в том числе проектный, созданный в `SetupBakersHook`, сообщает
+  собственную находку через `BakingContext::ReportDiagnostic(file, line, severity, code, text)`
+  (`BaseBaker::ReportDiagnostic` в классе запекателя). Метод пишет строку этого вида в лог
+  с уровнем `warning` или `error`, поэтому она становится событием `diagnostic` и входит
+  в счётчики результата, и добавляет к отчёту о запекании счётчик запекателя
+  `Diagnostics.Warnings` или `Diagnostics.Errors`. `line`, равный `0`, обозначает весь файл,
+  `code` может быть пустым; файл или текст с переводом строки, отрицательная строка или
+  код с пробелами или двоеточиями выбрасывают исключение. Сообщённая ошибка не
+  останавливает запекание: запекатель по-прежнему выбрасывает исключение, если не может
+  создать свой результат.
 - Baker с `Agent.Enabled` также поднимает живой host с `baker.status`, `baker.cancel`,
   `app.log` и `app.settings`, публикует `baker.progress` на каждом этапе (`prepare`,
   `bake` для каждого порядка, `validate`, `finalize`) и `baker.finished` в конце.
@@ -203,7 +224,12 @@ Baker, ASCompiler и ManagedScriptBaker относятся к роли `Baker`. 
   владельца, пока асинхронные пакеты запекаются, поэтому вызовы главного цикла продолжают
   исполняться; отменённое запекание падает до записи `Resources.build-hash`, поэтому
   следующее запекание повторяет работу.
-  Компиляторы скриптов завершаются за секунды и только пишут отчёт.
+- Компиляторы скриптов только пишут отчёт. ManagedScriptBaker, чья компиляция занимает
+  минуты, записывает туда свои этапы как `baker.progress` через
+  `BatchAppAgent::ReportProgress`: `metadata` и `scripts` для каждого пакета, затем
+  `compile Server`, `compile Client` и `compile Mapper` для каждой пересобираемой цели.
+  Запекатель называет такой долгий шаг через `BakingContext::ReportStep(step)`; контекст
+  передаёт его функции `Step` из `BakingContextOptions`, а без неё пропускает.
 - Сборка без роли `Baker` выбрасывает `AgentInterfaceException`, если задан
   `Agent.ReportFile`, а в Baker — и если установлен `Agent.Enabled`.
 
@@ -286,6 +312,7 @@ FO_END_NAMESPACE
 | `PushEvent(topic, dataJson)` | Добавляет в журнал одно событие с JSON-данными. |
 | `ReportProgress(operationId, progress, message)` | Обновляет выполняющуюся операцию. |
 | `CompleteOperation(operationId, result)` | Завершает выполняющуюся операцию ровно один раз; повторное завершение выбрасывает исключение. |
+| `CancelOperation(operationId, message)` | Завершает выполняющуюся операцию как `cancelled` с сообщением в качестве ошибки. Так может завершиться только операция, которую peer попросил отменить; без такого запроса метод выбрасывает исключение, а обработчик, бросивший работу сам, завершает операцию ошибкой. |
 | `IsCancelRequested(operationId)`, `GetCallInfoJson(operationId)` | Позволяют долгому обработчику остановиться раньше и прочитать обслуживаемый вызов. |
 | `SetReady(ready, detail)` | Сообщается через `app.status` и события `app.lifecycle`. |
 | `SetAuditHandler(handler)`, `SetCallPolicy(policy)`, `SetMainLoopWakeup(wakeup)` | Только до `Start`; после него каждый выбрасывает исключение. Обработчик аудита получает каждую запись аудита в потоке владельца. Политика вызовов выполняется в потоке соединения для каждого проверенного вызова и возвращает пустую строку, чтобы допустить его, или причину отказа, см. [Токены и аудит](#токены-и-аудит). |
@@ -309,6 +336,7 @@ void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, str
 void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message);
 void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson);
 void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error);
+void Client_Game_AgentCancelOperation(ptr<ClientEngine> client, uint64_t operationId, string_view message);
 bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId);
 string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId);
 void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail);
@@ -329,6 +357,10 @@ string Client_Game_AgentGetStatus(ptr<ClientEngine> client);
   должен завершить операцию через `Game.AgentCompleteOperation` или
   `Game.AgentFailOperation` в том же вызове или позже. Обработчик, выбросивший
   исключение, завершает операцию ошибкой `Script tool handler failed`.
+- Обработчик, который увидел `Game.AgentIsCancelRequested` и остановился из-за этого,
+  завершает операцию через `Game.AgentCancelOperation`, и peer видит `cancelled`. Для
+  операции без запроса отмены метод выбрасывает исключение, поэтому ошибка никогда не
+  выдаётся за отмену.
 - `Game.AgentGetCallInfo` возвращает `operationId`, `tool`, `arguments`, `actor`,
   `reason`, `token` (метку) и `dryRun`.
 - Сервер сообщает о готовности сам при запуске. Клиентские скрипты вызывают
@@ -358,8 +390,9 @@ void OnAgentPing(uint64 operationId, string argumentsJson)
 ## Объявление tools атрибутами в Managed C#
 
 Статический метод managed-сборки роли становится tool через `[AgentTool]`. Роль —
-это сборка, в которую компилируется метод, поэтому её выбирают `#if CLIENT` или
-`#if SERVER`. `Initializator.Initialize` проверяет каждое объявление до запуска
+это сборка, в которую компилируется метод, поэтому её выбирают `#if CLIENT`,
+`#if MAPPER` или `#if SERVER`; объявление вне этих блоков становится tool каждой роли,
+у которой запущен host. `Initializator.Initialize` проверяет каждое объявление до запуска
 инициализаторов модулей, в том числе в сборках без host, и регистрирует tools после
 них, если `Game.AgentAvailable` равно `true`.
 
@@ -401,14 +434,36 @@ public static class ProjectAgentTools
   необязателен, прочие аргументы отклоняются. `[AgentToolArg(description)]` добавляет
   описание и может сузить `Minimum`/`Maximum` внутри диапазона типа.
 - Параметр типа `AgentToolCall` получает вызов вместо аргумента: `OperationId`,
-  `Reason`, `TokenLabel`, `DryRun`, `ActorJson`, `IsCancelRequested` и
-  `ReportProgress`.
+  `Reason`, `TokenLabel`, `DryRun`, `ActorJson`, `IsCancelRequested`,
+  `ReportProgress`, `CancellationToken`, `ThrowIfCancelRequested` и `WaitUntilAsync`.
+- `AgentToolCall.CreateDetached(dryRun, reason)` создаёт вызов, за которым нет операции
+  host, поэтому игровой тест или tool, составленный из других tools, запускает метод
+  tool в процессе, в том числе там, где host не работает. `RequestCancel()` просит его
+  остановиться, как это делает запрос отмены от собеседника, и сразу сигналит его
+  `CancellationToken`; принимает его только отсоединённый вызов. Его `ReportProgress`
+  лишь записывает `Progress` и `ProgressMessage`, которые хранит каждый вызов, а
+  `IsDetached` различает эти два вида.
 - Возвращаемое значение сериализуется через `System.Text.Json` с именами членов в
   camelCase, как во всём протоколе; `void` даёт `null`.
-  `Task` или `Task<T>` держит операцию выполняющейся до своего завершения.
+  `Task` или `Task<T>` держит операцию выполняющейся до своего завершения, а каждый
+  уступающий `await` продолжается на одном из следующих кадров движка.
 - `AgentToolException` завершает операцию ошибкой с её сообщением как ожидаемый
-  исход. Любое другое исключение тоже завершает её своим сообщением и попадает в отчёт
-  об ошибках скриптов.
+  исход. `OperationCanceledException` после запроса отмены завершает её как
+  `cancelled`. Любое другое исключение, в том числе выброшенное при сериализации
+  результата, тоже завершает её своим сообщением и один раз попадает в отчёт об ошибках
+  скриптов — и в синхронном, и в асинхронном пути.
+- `CancellationToken` срабатывает на первом кадре, который видит запрос отмены, поэтому
+  `await task.WaitAsync(call.CancellationToken)` останавливает вместе с ним ожидание
+  события движка. `ThrowIfCancelRequested()` проверяет запрос сразу.
+- `WaitUntilAsync(condition, timeoutMs, progressMessage)` проверяет условие сразу, а затем
+  раз в кадр — одинаково на клиенте, в mapper и на сервере. Он выбрасывает
+  `OperationCanceledException` при запросе отмены и `AgentToolException`
+  (`Timed out after <timeoutMs> ms[: <progressMessage>]`) по истечении времени, а пока ждёт,
+  сообщает сообщение прогресса не чаще раза в секунду. Внутри синхронного обратного
+  вызова скрипта он работать не может.
+- Состояние игры может измениться во время любого `await`: tool заново читает свои цели
+  после каждого `await` и завершается `AgentToolException`, если цель исчезла или
+  изменилась, вместо того чтобы действовать с устаревшей или уничтоженной сущностью.
 - Объявления у экземплярных, обобщённых методов и с параметрами по ссылке, другие
   типы параметров, `ValueTask`, границы вне диапазона типа и повторные имена
   останавливают инициализацию с `InvalidOperationException`, называющим метод.

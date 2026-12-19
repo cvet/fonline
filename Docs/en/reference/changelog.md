@@ -16,6 +16,48 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Agent host: `resources/read` accepts `afterSeq` and `waitMs` (at most 60000 ms), waits for a newer resource version and reports `timedOut`; `initialize` reports `capabilities.resourceWait`.
+- Agent host: setting `Agent.MaxRunningOperations` (default 32) limits running main-loop and worker operations (`-32002`); `AgentHost::CancelOperation` and `Game.AgentCancelOperation` end an operation as `cancelled`.
+- Managed agent tools: `AgentToolCall.CancellationToken`, `ThrowIfCancelRequested()` and `WaitUntilAsync(condition, timeoutMs, progressMessage)` for tools that complete on an observed effect on the client, mapper and server; `[AgentTool]` is documented and tested in the mapper assembly.
+- Managed agent tools: `AgentToolCall.CreateDetached(dryRun, reason)` runs a tool method in-process without a host operation, for gameplay tests and tools that compose other tools; `RequestCancel()` cancels such a call, and every call keeps its last `Progress` and `ProgressMessage`.
+- `BakingContext::ReportDiagnostic(file, line, severity, code, text)` gives native and project bakers structured diagnostics: a `diagnostic` agent event, report counts and `Diagnostics.Errors`/`Diagnostics.Warnings` in the baking report.
+- `BakingContext::ReportStep(step)` names a long step of a baker for the batch application that runs it, through the new `Step` callback of `BakingContextOptions`; a context without one ignores the step. `BatchAppAgent::ReportProgress` publishes `baker.progress` for a batch application without a `MasterBaker`.
+- Text baking rules: `RawTextSource.Context` gives a raw text binder the context of the baker reading the file, so the binder reports a content finding at the entry with `BakingContext::ReportDiagnostic`.
+- The server drains script overruns at every sync point, publishes `server.script_overrun` and keeps the latest 16 in `server.status` as `recentScriptOverruns`; the log keeps reporting them through the aggregated overrun lines.
+- Agent MCP gateway: concurrent request handling with `notifications/cancelled` and `notifications/progress`; `timeoutMs` on generated application tools and `fo_call`; `read_resource` waits for a newer version when the host advertises `resourceWait`.
+- Agent MCP gateway project modules: `ToolContext` time limits, cancellation and progress (`deadline`, `raise_if_cancelled`, `report_progress`), `start_operation`/`await_operation`, owned project commands with captured output (`run_command`), named per-endpoint event cursors (`next_events`), `wait_resource`, per-tool `timeout_ms`, call observers for session journals with tool annotations, `set_app_tool_namer` for rule-based application tool names and `registry.project_root`; `agent_mcp.runner` progress callbacks and cancel on timeout; `AgentClient.capabilities`.
+- Mapper agent host: `mapper.export {path}` (scope `develop`) writes the shown map's text, normalized as a save writes it, to a relative path with a map file extension under `Common.UserWritablePath`, without changing the map's file, name or unsaved state. Mapper scripts read a property's text form with `Game.GetEntityProperty(entity, propName)`, the counterpart of `Game.SetEntityProperty`, and the hidden-sprite view with `Game.IsMapperHiddenSpritesVisible()`.
+- Agent MCP gateway: `fo_launch` accepts `selectEndpoint` with an application role, such as `client`, and selects the first launched endpoint of that role instead of the first endpoint; a client scenario recipe sets it so that host tools offered by the server and its clients reach the client by default.
+
+### Changed
+
+- Agent MCP gateway: a recipe launch keeps the recipe's `subConfigs` and applies the call's `subConfigs` after them, as it already merged `settings` by key; previously the call's list replaced the recipe's.
+- Captures: `frontend.capture` fails under the null renderer instead of returning a blank image, and a headless server sets `Render.NullRenderer` for its embedded clients, which draw with it, so their scripts can tell that no frame exists. `Game.SaveScreenshot` and `Game.CaptureScreenshot` keep returning the blank target there, so game code that attaches a capture still runs.
+- An operation whose peer requested cancellation ends as `cancelled` instead of `failed`; a managed tool whose result cannot be serialized now fails its operation instead of staying `running`.
+- Gateway logs follow the native writable-root rule (`Common.UserWritablePath`); `stop_process` returns `finalLog`; the gateway CLI writes UTF-8 to stderr.
+- `FOENTRY002` treats `[AgentTool]` as a registered attribute, so an agent tool method must be declared `internal`, like the other methods the engine finds by reflection.
+
+### Fixed
+
+- Agent diagnostics parsing strips every leading log tag, so file paths no longer keep the time prefix when log tags are enabled.
+- GeometryViewer `viewer.select` reads `dir` as a map direction index, bounded in its schema by the map's direction count, and selects the prototype at that direction. It used to pass the index on as degrees, so every index selected the angle nearest to 0 degrees.
+- The animation, particle and geometry viewers mark their preview target with the renderer's orientation (`RenderTexture::FlippedHeight`) and present it by that flag. `frontend.capture` of a viewer on a bottom-up renderer such as OpenGL used to return the preview upside down.
+- Agent MCP runner: `wait_ready` keeps its `endpoint not ready` error when the gateway dies during the readiness diagnosis. A broken pipe or a torn JSON line from the gateway used to replace that error; the diagnosis now reports `process list unavailable` with the error type.
+- Agent MCP gateway `run_command` sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` for the command unless `env` gives them. A Python child on Windows used to write redirected output in the locale code page, so the UTF-8 `output` tail garbled non-ASCII text.
+- Agent MCP gateway `wait_ready {processId}` first waits, within its `timeoutMs`, for the endpoints the launch has not published yet and lists the ones never published in `missingEndpoints`. A process whose start outlasted the `launch` wait, such as a viewer prebaking its resources, used to fail with `no endpoints to wait for`.
+- `frontend.input` to an embedded client makes its window the active one (`Application::FindChildWindow` finds the child window behind a window interface). An embedded client that was not the active window used to fire `OnInputLost` on the next frame, so a text field lost the focus a click had given it and typed text went nowhere.
+- ManagedScriptBaker records its stages in the run report as `baker.progress`: `metadata` and `scripts` for each pack, then `compile Server`, `compile Client` and `compile Mapper` for each target it rebuilds. Its report used to carry no progress, so a client following a script compilation of several minutes saw no stage.
+- The `smart-pointer-ast` native audit no longer reports compiler-generated declarations as new raw pointers: the field that keeps `this` in a lambda capturing it and the function-pointer conversion of a captureless lambda used to fail `--diff-base` for every such lambda a change added.
+
+### Migration
+
+- Main configs that list the `Agent` group explicitly add `Agent.MaxRunningOperations`; the shipped examples list it with the default `32`.
+- A gateway project module that waited on host progress or cancellation through its own polling can use the `ToolContext` time limit, cancellation and progress API instead; existing module code keeps working.
+
+## 2026.1.231-dev - 2026-12-18
+
+### Added
+
 - `Common.ReportedErrorDialog` (`bool`, default `true`) lets a running interactive application suppress the system dialog for non-fatal reports while preserving logging and exception callbacks. With the default, the dialog still requires `AppInitFlags::ShowMessageOnException`. Fatal and startup reports keep the existing policy (flag enabled or unpackaged application). Unattended processes and direct calls to `Application::ShowErrorMessage` are unaffected.
 
 ### Migration

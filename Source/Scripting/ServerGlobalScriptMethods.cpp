@@ -2294,6 +2294,18 @@ FO_SCRIPT_API void Server_Game_AgentFailOperation(ptr<ServerEngine> server, uint
 #endif
 }
 
+// Ends a running operation the agent asked to cancel as cancelled with a short message; an operation without such a request throws
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentCancelOperation(ptr<ServerEngine> server, uint64_t operationId, string_view message)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CancelOperation(operationId, message);
+#else
+    ignore_unused(server, operationId, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
 // Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_AgentIsCancelRequested(ptr<ServerEngine> server, uint64_t operationId)

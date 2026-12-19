@@ -234,7 +234,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         vector<FotxtEntry> unbound_entries {};
 
         for (auto& entry : entries) {
-            RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath()})};
+            RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};
 
             if (binding.Kind == RawTextKind::Dropped) {
                 continue;

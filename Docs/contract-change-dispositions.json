@@ -22022,6 +22022,114 @@
       "owner": "build-release"
     },
     {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.af7a44b994548f2b",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "queue-full now also covers Agent.MaxRunningOperations, which bounds started and unfinished main-loop and worker operations such as asynchronous script tools; Immediate tools stay callable.",
+      "migration": "Not required: the error code and its retry semantics are unchanged; a peer that retries -32002 keeps working, and projects whose main config lists the Agent group add Agent.MaxRunningOperations.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Same code -32002 with the message Too many running operations; no compatibility marker changes.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.ed6118eff1576588",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "Native and project bakers gain BakingContext::ReportDiagnostic, which writes the existing diagnostic line form, so the event shape is unchanged and only its producers grow.",
+      "migration": "Not required: the event payload is unchanged.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Additive for peers; no compatibility marker changes.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.0d938eb67960e6f6",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "Scripts gain Game.AgentCancelOperation and managed assemblies, the mapper one included, declare [AgentTool] methods; the requirement now names both.",
+      "migration": "Not required: existing script registration and completion calls are unchanged.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Additive script API; no compatibility marker changes.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.af8b8b4a3f462907",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "initialize adds capabilities, starting with resourceWait, so a peer can check an optional feature before it relies on it.",
+      "migration": "Not required: the new field is additive and older peers ignore it; a peer that needs resourceWait checks the capability.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Additive result field; the protocol version stays fonline-agent/1.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.e32cbbb3a95891d3",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "A running operation that stops because of the peer's cancel request now ends as cancelled instead of failed, so peers can tell a requested stop from a failure.",
+      "migration": "Peers that treated failed after their own cancel request as the cancel outcome also accept cancelled, which is already a listed terminal status.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Status value already part of the operation shape; no compatibility marker changes.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.d9c1a4a9ee1aea6c",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "resources/read accepts afterSeq and waitMs to wait for a newer resource version and reports timedOut, so watchers stop polling.",
+      "migration": "Not required: a read with only uri behaves as before apart from the additive timedOut field; waiting peers check the resourceWait capability.",
+      "release_note": "Proposed for the Engine changelog under Current (Changed, agent host); the changelog owner records it.",
+      "compatibility": "Additive parameters and result field; the protocol version stays fonline-agent/1.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.347b8a1d2f9013dc",
+      "baseline_contract_sha256": "0f5973a5d8b87c584def1ffa133531d2f56cd078215b2bb03218f53dd02824d7",
+      "current_contract_sha256": "646a835c989e689fe20d4527bc2da63217e94504c173a2507ebcd7b5b9907bb9",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory changes from 2633 to 2638 symbols: the client and server Game.AgentCancelOperation script methods, the Agent.MaxRunningOperations setting and the Mapper Game.GetEntityProperty and Game.IsMapperHiddenSpritesVisible script methods are added.",
+      "migration": "Regenerate the API model and script references, rebuild every role and rebake; a project main config that lists the Agent group adds Agent.MaxRunningOperations.",
+      "release_note": "Proposed for the Engine changelog under Current (Added, agent host); the changelog owner records it.",
+      "compatibility": "Strict API-model consumers adopt the regenerated inventory. Engine binaries, generated metadata and baked configs update together; no network compatibility marker or persisted data change.",
+      "owner": "runtime"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.f4335fcdb6e43c40",
+      "baseline_contract_sha256": "73d0cac64f9675135b67b4d4f631629dff3c2b651a591ee5cc7d4aff857879f1",
+      "current_contract_sha256": "91742b41a708e75566a0db79d1af9dc6bc721513da6ed7fa6e0b4f0d8acfdb94",
+      "classification": "breaking",
+      "rationale": "The mapper role adds mapper.export, a develop tool that writes the text of the shown map to a relative path under Common.UserWritablePath without changing its file, name or unsaved state, so a map can be checked before it is saved.",
+      "migration": "Not required: the existing mapper tools are unchanged and older peers ignore the new tool.",
+      "release_note": "Recorded under Current - 2026-12-15 (Added) in Docs/en/reference/changelog.md and its Russian mirror.",
+      "compatibility": "Additive tool in the develop scope; no compatibility marker changes.",
+      "owner": "agent-interface"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.7b37bc37546d2672",
+      "baseline_contract_sha256": "a3924e057cc252e43e06a4d4639e0ad2bdec7571c1d936c71f2d49c2b761daa6",
+      "current_contract_sha256": "5bd2c3dc7176aa1bde551074df8fb469f6956342592dc32e2917442fb420df69",
+      "classification": "breaking",
+      "rationale": "The raw text binder also receives the context of the baker reading the file in RawTextSource.Context, so a binder reports a content finding at its entry with BakingContext::ReportDiagnostic instead of only throwing.",
+      "migration": "Not required: the field is added to RawTextSource with a default, and an existing binder that ignores it keeps working.",
+      "release_note": "Proposed for the Engine changelog under Current (Added, text baking rules); the changelog owner records it.",
+      "compatibility": "Additive field of a baker-side struct; no content, baked format or compatibility marker changes.",
+      "owner": "localization"
+    },
+    {
       "domain": "api",
       "change_id": "api-change.model-scope.1f82594343664598",
       "baseline_contract_sha256": "0f5973a5d8b87c584def1ffa133531d2f56cd078215b2bb03218f53dd02824d7",
@@ -22068,6 +22176,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.230-dev, Added and Migration.",
       "compatibility": "Existing API signatures, the runtime migration marker, ABI, persisted data and resource formats are preserved. Setting Common.ReportedErrorDialog to False suppresses the dialog for non-fatal reports in a running interactive application. The default preserves the application flag. Fatal reports, startup reports and direct ShowErrorMessage calls retain their existing policy. The generated API inventory is pinned to the updated revision.",
       "owner": "frontend-startup"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.d9146f3d21e081b6",
+      "baseline_contract_sha256": "bee48d6189b378c842056e5a5e6454fb1de26724e67148a9f183e6e120bc721e",
+      "current_contract_sha256": "9e6b5c95b9f09c93c191c8b1a62cba00570dc22bb3f33ef7f6abbb0f2c459c89",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory changes from 2642 to 2647 symbols when the agent interface extension meets the current master: the client and server Game.AgentCancelOperation script methods, the Agent.MaxRunningOperations setting and the Mapper Game.GetEntityProperty and Game.IsMapperHiddenSpritesVisible script methods are added.",
+      "migration": "Regenerate the API model and script references, rebuild every role and rebake; a project main config that lists the Agent group adds Agent.MaxRunningOperations.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current, Added and Migration.",
+      "compatibility": "Strict API-model consumers adopt the regenerated inventory. Engine binaries, generated metadata and baked configs update together; no network compatibility marker or persisted data change.",
+      "owner": "runtime"
     }
   ]
 }

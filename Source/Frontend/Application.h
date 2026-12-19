@@ -707,6 +707,18 @@ public:
         return nullptr;
     }
 
+    // The child window behind a window interface, or null for the main window and foreign windows
+    [[nodiscard]] auto FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
+    {
+        for (unique_ptr<AppWindow>& child : _childWindows) {
+            if (window == child.get()) {
+                return child;
+            }
+        }
+
+        return nullptr;
+    }
+
     [[nodiscard]] auto TranslateHostPosToActiveWindow(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto TranslateActiveWindowPosToHost(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto ScaleHostDeltaToActiveWindow(ipos32 delta) const -> ipos32;

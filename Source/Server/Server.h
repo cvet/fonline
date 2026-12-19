@@ -471,10 +471,12 @@ private:
     void StartAgentHost();
     void StopAgentHost();
     void UpdateAgentStatus(nanotime cur_time);
+    void PublishAgentScriptOverrun(const ScriptOverrunRecord& overrun);
     auto AgentDispatchJob() -> std::optional<timespan>;
 #endif
     auto SyncPointJob() -> std::optional<timespan>;
     auto FrameTimeJob() -> std::optional<timespan>;
+    void ReportScriptOverruns();
     void UpdateJobStats(nanotime cur_time);
     void UpdateCpuStats(nanotime cur_time);
     auto CalculateBusyCpuLoad(uint64_t previous_idle, uint64_t current_idle, uint64_t previous_total, uint64_t current_total) noexcept -> float32_t;
@@ -552,6 +554,8 @@ private:
     // Built by the main worker with the sync point stats, read by server.status on host threads
     mutable mutex _agentStatusLocker {};
     string _agentStatusJson FO_TSA_GUARDED_BY(_agentStatusLocker) {};
+    // Latest drained script overruns as JSON objects, oldest first, for server.status
+    deque<string> _agentRecentOverruns FO_TSA_GUARDED_BY(_agentStatusLocker) {};
     nanotime _agentStatusTime {};
 #endif
 

@@ -7,12 +7,54 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9d0b70bd3f32e9c140f885a9957796a7b5c2173f7a85f567e6791ac328057e76"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"de7b66067242cfdde262f12b55e28389fd27056b5db26cdc28d309ea163e2ec6"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-18
+
+### Добавлено
+
+- Agent host: `resources/read` принимает `afterSeq` и `waitMs` (не больше 60000 мс), ждёт более новой версии ресурса и сообщает `timedOut`; `initialize` сообщает `capabilities.resourceWait`.
+- Agent host: настройка `Agent.MaxRunningOperations` (по умолчанию 32) ограничивает число выполняющихся операций основного цикла и рабочего потока (`-32002`); `AgentHost::CancelOperation` и `Game.AgentCancelOperation` завершают операцию статусом `cancelled`.
+- Managed agent tools: `AgentToolCall.CancellationToken`, `ThrowIfCancelRequested()` и `WaitUntilAsync(condition, timeoutMs, progressMessage)` для инструментов, которые завершаются по наблюдаемому эффекту на клиенте, в mapper и на сервере; `[AgentTool]` в сборке mapper задокументирован и покрыт тестом.
+- Managed agent tools: `AgentToolCall.CreateDetached(dryRun, reason)` запускает метод tool в процессе без операции host — для игровых тестов и tools, составленных из других tools; `RequestCancel()` отменяет такой вызов, а каждый вызов хранит свои последние `Progress` и `ProgressMessage`.
+- `BakingContext::ReportDiagnostic(file, line, severity, code, text)` даёт нативным и проектным запекателям структурированные диагностики: событие агента `diagnostic`, счётчики отчёта и `Diagnostics.Errors`/`Diagnostics.Warnings` в отчёте запекания.
+- `BakingContext::ReportStep(step)` называет долгий шаг запекателя для пакетного приложения, которое его запускает, через новую функцию `Step` из `BakingContextOptions`; контекст без неё пропускает шаг. `BatchAppAgent::ReportProgress` публикует `baker.progress` для пакетного приложения без `MasterBaker`.
+- Правила запекания текстов: `RawTextSource.Context` передаёт привязчику исходных текстов контекст запекателя, который читает файл, и привязчик сообщает о находке в содержимом у самой записи через `BakingContext::ReportDiagnostic`.
+- Сервер в каждой точке синхронизации забирает перерасходы скриптов, публикует `server.script_overrun` и хранит последние 16 в `server.status` как `recentScriptOverruns`; лог по-прежнему сообщает о них агрегированными строками о превышениях.
+- Agent MCP gateway: параллельная обработка запросов с `notifications/cancelled` и `notifications/progress`; `timeoutMs` у сгенерированных инструментов приложений и `fo_call`; `read_resource` ждёт более новой версии, когда host сообщает `resourceWait`.
+- Проектные модули Agent MCP gateway: сроки, отмена и ход в `ToolContext` (`deadline`, `raise_if_cancelled`, `report_progress`), `start_operation`/`await_operation`, проектные команды под владением шлюза с захватом вывода (`run_command`), именованные курсоры событий по эндпоинтам (`next_events`), `wait_resource`, `timeout_ms` у инструмента, наблюдатели вызовов для журналов сеанса с аннотациями инструмента, `set_app_tool_namer` для имён инструментов приложений по правилу и `registry.project_root`; обратные вызовы хода и отмена по тайм-ауту в `agent_mcp.runner`; `AgentClient.capabilities`.
+- Agent host Mapper: `mapper.export {path}` (scope `develop`) записывает текст показанной карты, нормализованный так же, как при сохранении, в относительный путь с расширением файла карт под `Common.UserWritablePath`, не меняя файл карты, её имя и признак несохранённых изменений. Скрипты Mapper читают текстовую форму свойства через `Game.GetEntityProperty(entity, propName)`, парный к `Game.SetEntityProperty`, и показ скрытых спрайтов через `Game.IsMapperHiddenSpritesVisible()`.
+- Agent MCP gateway: `fo_launch` принимает `selectEndpoint` с ролью приложения, например `client`, и выбирает первый запущенный endpoint этой роли вместо первого endpoint; рецепт клиентского сценария задаёт его, чтобы хостовые инструменты, которые есть и у сервера, и у его клиентов, по умолчанию доходили до клиента.
+
+### Изменено
+
+- Agent MCP gateway: запуск по рецепту сохраняет `subConfigs` рецепта и применяет `subConfigs` вызова после них, как уже объединял `settings` по ключам; раньше список вызова заменял список рецепта.
+- Снимки: `frontend.capture` при null-рендерере отказывает, а не возвращает пустое изображение; headless-сервер задаёт `Render.NullRenderer` своим встроенным клиентам, которые им и рисуют, чтобы их скрипты знали, что кадров нет. `Game.SaveScreenshot` и `Game.CaptureScreenshot` там по-прежнему возвращают пустую цель, поэтому игровой код, прикладывающий снимок, работает.
+- Операция, отмену которой запросил собеседник, завершается статусом `cancelled`, а не `failed`; managed-инструмент, результат которого не сериализуется, теперь проваливает операцию, а не остаётся `running`.
+- Логи шлюза следуют нативному правилу записываемого корня (`Common.UserWritablePath`); `stop_process` возвращает `finalLog`; CLI шлюза пишет в stderr в UTF-8.
+- `FOENTRY002` относит `[AgentTool]` к атрибутам регистрации: метод инструмента агента должен быть объявлен `internal`, как и другие методы, которые движок находит через отражение.
+
+### Исправлено
+
+- Разбор диагностик агента снимает все ведущие теги лога, поэтому путь файла больше не сохраняет префикс времени при включённых тегах.
+- `viewer.select` в GeometryViewer читает `dir` как индекс направления карты, который схема ограничивает числом направлений карты, и выбирает прототип в этом направлении. Раньше индекс передавался дальше как градусы, и любой индекс выбирал угол, ближайший к 0 градусов.
+- Вьюеры анимаций, частиц и геометрии отмечают цель предпросмотра ориентацией рендерера (`RenderTexture::FlippedHeight`) и показывают её по этому флагу. `frontend.capture` вьюера на рендерере с перевёрнутой по вертикали целью, например OpenGL, возвращал предпросмотр вверх ногами.
+- Agent MCP runner: `wait_ready` сохраняет свою ошибку `endpoint not ready`, когда шлюз умирает во время диагностики готовности. Раньше разорванный канал или оборванная строка JSON от шлюза подменяли эту ошибку; теперь диагностика сообщает `process list unavailable` с типом ошибки.
+- `run_command` в Agent MCP gateway задаёт команде `PYTHONUTF8=1` и `PYTHONIOENCODING=utf-8`, если `env` их не задаёт. Дочерний Python в Windows писал перенаправленный вывод в кодовой странице локали, и хвост `output` в UTF-8 искажал текст вне ASCII.
+- `wait_ready {processId}` в Agent MCP gateway сначала ждёт в пределах своего `timeoutMs` endpoint, которые запуск ещё не опубликовал, и перечисляет так и не опубликованные в `missingEndpoints`. Процесс, чей старт пережил ожидание `launch`, например вьюер с предварительным запеканием ресурсов, получал отказ `no endpoints to wait for`.
+- `frontend.input` во встроенный клиент делает его окно активным (`Application::FindChildWindow` находит дочернее окно по интерфейсу окна). Встроенный клиент, чьё окно не было активным, на следующем кадре вызывал `OnInputLost`, поэтому текстовое поле теряло фокус, полученный щелчком, и набранный текст никуда не попадал.
+- ManagedScriptBaker записывает свои этапы в отчёт о запуске как `baker.progress`: `metadata` и `scripts` для каждого пакета, затем `compile Server`, `compile Client` и `compile Mapper` для каждой пересобираемой цели. Раньше в его отчёте не было хода, и клиент, следивший за многоминутной компиляцией скриптов, не видел ни одного этапа.
+- Нативный аудит `smart-pointer-ast` больше не считает новыми сырыми указателями объявления, которые порождает компилятор: поле, хранящее `this` в лямбде с его захватом, и преобразование лямбды без захвата в указатель на функцию раньше валили `--diff-base` на каждой такой лямбде, добавленной изменением.
+
+### Миграция
+
+- Основные конфиги, которые перечисляют группу `Agent` явно, добавляют `Agent.MaxRunningOperations`; примеры движка перечисляют её со значением по умолчанию `32`.
+- Проектный модуль шлюза, который ждал хода или отмены операции хоста собственным опросом, может перейти на API сроков, отмены и хода `ToolContext`; прежний код модуля продолжает работать.
+
+## 2026.1.231-dev - 2026-12-18
 
 ### Добавлено
 

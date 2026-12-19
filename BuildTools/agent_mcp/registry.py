@@ -2,8 +2,9 @@
 
 A game project extends the gateway with a Python module that defines ``register(registry)``. The module
 receives a ``ToolRegistry`` and adds composite tools, resources, prompts, profiles, app tool mappings, a
-readiness gate, launch recipes and a launch profile. The tools an application registers through its
-agent host reach MCP without project code: the gateway generates them from the host catalog.
+readiness gate, launch recipes, call observers and a launch profile. The tools an application registers
+through its agent host reach MCP without project code: the gateway generates them from the host catalog.
+Registration happens before the gateway serves; afterwards the registry is only read.
 """
 
 from __future__ import annotations
@@ -36,8 +37,11 @@ CORE_GROUPS = ("gateway", "operations", "events", "resources", "launch")
 PROJECT_GROUP = "project"
 DEFAULT_PROFILE = "full"
 
+MAX_TOOL_TIMEOUT_MS = 24 * 60 * 60 * 1000
+
 ToolHandler = Callable[["ToolContext", dict[str, Any]], Any]
 ReadinessCheck = Callable[["ToolContext", "Endpoint", dict[str, Any]], list[str]]
+CallObserver = Callable[["CallRecord"], None]
 
 
 class InvalidArguments(ValueError):
@@ -86,6 +90,8 @@ class Tool:
     title: str | None = None
     # Schema the gateway enforces before the handler runs; generated app tools leave argument checks to the host
     validation_schema: dict[str, Any] | None = None
+    # Deadline of every call in milliseconds; handlers honor it through their ToolContext
+    timeout_ms: int | None = None
 
     def to_mcp(self) -> dict[str, Any]:
         result: dict[str, Any] = {"name": self.name, "description": self.description, "inputSchema": self.input_schema}
@@ -100,6 +106,48 @@ class Tool:
 
     def enforced_schema(self) -> dict[str, Any]:
         return self.input_schema if self.validation_schema is None else self.validation_schema
+
+
+@dataclass(frozen=True)
+class CallRecord:
+    """One finished tools/call request as observers see it; response is None when the client cancelled it."""
+
+    request_id: Any
+    tool: str
+    arguments: dict[str, Any]
+    response: dict[str, Any] | None
+    endpoint_ids: tuple[str, ...]
+    started_at: float
+    duration_ms: int
+    cancelled: bool
+    annotations: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_error(self) -> bool:
+        """A JSON-RPC error or a tool result with isError set."""
+        if self.response is None:
+            return False
+
+        result = self.response.get("result")
+        return "error" in self.response or (isinstance(result, dict) and bool(result.get("isError")))
+
+    @property
+    def error(self) -> dict[str, Any] | None:
+        """The JSON-RPC error object, if the request failed before or around the tool."""
+        return None if self.response is None else self.response.get("error")
+
+    def payload(self) -> Any:
+        """The decoded JSON of the first text content, or None without a JSON text result."""
+        result = None if self.response is None else self.response.get("result")
+        content = result.get("content") if isinstance(result, dict) else None
+
+        if not isinstance(content, list) or not content or not isinstance(content[0], dict):
+            return None
+
+        try:
+            return json.loads(str(content[0].get("text", "")))
+        except json.JSONDecodeError:
+            return None
 
 
 @dataclass(frozen=True)
@@ -185,8 +233,11 @@ class ToolRegistry:
     _prompts: dict[str, Prompt] = field(default_factory=dict)
     _profiles: dict[str, ToolProfile] = field(default_factory=dict)
     _recipes: dict[str, LaunchRecipe] = field(default_factory=dict)
+    project_root: Path | None = None
     _app_tool_names: dict[str, str] = field(default_factory=dict)
+    _app_tool_namer: Callable[[str], str | None] | None = None
     _hidden_app_tools: set[str] = field(default_factory=set)
+    _call_observers: list[CallObserver] = field(default_factory=list)
     _active: ToolProfile | None = None
 
     def __post_init__(self) -> None:
@@ -217,6 +268,7 @@ class ToolRegistry:
         group: str = PROJECT_GROUP,
         title: str | None = None,
         replace: bool = False,
+        timeout_ms: int | None = None,
     ) -> Tool:
         if not TOOL_NAME_PATTERN.fullmatch(name):
             raise ValueError(f"tool name must match {TOOL_NAME_PATTERN.pattern}: {name!r}")
@@ -230,10 +282,12 @@ class ToolRegistry:
             raise ValueError(f"tool {name} cannot replace a tool that is not registered")
         if not replace and name in self._tools:
             raise ValueError(f"tool {name} is already registered; pass replace=True to override it explicitly")
+        if timeout_ms is not None and (isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or not 1 <= timeout_ms <= MAX_TOOL_TIMEOUT_MS):
+            raise ValueError(f"tool {name} timeout_ms must be an integer between 1 and {MAX_TOOL_TIMEOUT_MS}")
 
         schema = object_schema({}) if input_schema is None else input_schema
         check_schema(schema, f"tool {name} inputSchema")
-        tool = Tool(name, description.strip(), schema, handler, annotations, group, title)
+        tool = Tool(name, description.strip(), schema, handler, annotations, group, title, timeout_ms=timeout_ms)
         self._tools[name] = tool
         return tool
 
@@ -247,6 +301,7 @@ class ToolRegistry:
         group: str = PROJECT_GROUP,
         title: str | None = None,
         replace: bool = False,
+        timeout_ms: int | None = None,
     ) -> Callable[[ToolHandler], ToolHandler]:
         def decorator(handler: ToolHandler) -> ToolHandler:
             self.add_tool(
@@ -258,6 +313,7 @@ class ToolRegistry:
                 group=group,
                 title=title,
                 replace=replace,
+                timeout_ms=timeout_ms,
             )
             return handler
 
@@ -303,6 +359,13 @@ class ToolRegistry:
 
         self._app_tool_names[app_name] = mcp_name
 
+    def set_app_tool_namer(self, namer: Callable[[str], str | None] | None) -> None:
+        """Name generated application tools by a rule: namer returns the MCP name, or None for the default name.
+
+        An explicit map_app_tool mapping and hide_app_tool take precedence over the rule.
+        """
+        self._app_tool_namer = namer
+
     def hide_app_tool(self, app_name: str) -> None:
         """Keep an application tool out of the generated MCP tools; the generic call tool can still reach it."""
         if not TOOL_NAME_PATTERN.fullmatch(app_name):
@@ -315,7 +378,21 @@ class ToolRegistry:
         if app_name in self._hidden_app_tools:
             return None
 
-        return self._app_tool_names.get(app_name, self.app_tool_prefix + app_name.replace(".", "_").replace("-", "_"))
+        mapped = self._app_tool_names.get(app_name)
+
+        if mapped is not None:
+            return mapped
+
+        if self._app_tool_namer is not None:
+            named = self._app_tool_namer(app_name)
+
+            if named is not None:
+                if not TOOL_NAME_PATTERN.fullmatch(named):
+                    raise ValueError(f"app tool namer returned an invalid MCP name for {app_name}: {named!r}")
+
+                return named
+
+        return self.app_tool_prefix + app_name.replace(".", "_").replace("-", "_")
 
     # Profiles
 
@@ -420,6 +497,20 @@ class ToolRegistry:
 
     def set_instructions(self, text: str) -> None:
         self.instructions = str(text)
+
+    def add_call_observer(self, observer: CallObserver) -> None:
+        """Call observer(record) after every tools/call, for example to keep a session journal.
+
+        Observers run on the request thread after the response is decided; an exception is reported on stderr
+        and never changes the response.
+        """
+        if not callable(observer):
+            raise ValueError("call observer must be callable")
+
+        self._call_observers.append(observer)
+
+    def call_observers(self) -> list[CallObserver]:
+        return list(self._call_observers)
 
     # Lookup
 
