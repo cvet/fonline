@@ -9,6 +9,7 @@
 #include "CritterHexView.h"
 #include "EntityProperties.h"
 #include "EntityProtos.h"
+#include "FileSystem.h"
 #include "FogOfWar.h"
 #include "Geometry.h"
 #include "ItemHexView.h"
@@ -178,6 +179,8 @@ public:
     [[nodiscard]] auto IsShowMapperOverlay() const noexcept -> bool { return _isShowMapperOverlay; }
     [[nodiscard]] auto IsShowMapperHiddenSprites() const noexcept -> bool { return _isShowMapperHiddenSprites; }
     [[nodiscard]] auto IsScrollCheck() const noexcept -> bool { return _scrollCheckEnabled; }
+    [[nodiscard]] auto IsDeparted() const noexcept -> bool { return _departed; }
+    [[nodiscard]] auto IsStaticDataLoading() const noexcept -> bool { return _staticDataReader.has_value(); }
     [[nodiscard]] auto GetScreenSize() const noexcept -> isize32 { return _screenSize; }
     [[nodiscard]] auto GetField(mpos hex) noexcept -> const Field& { return _hexField->GetCellForReading(hex); }
     [[nodiscard]] auto IsHexToDraw(mpos hex) const noexcept -> bool { return _hexField->GetCellForReading(hex).IsView; }
@@ -199,8 +202,11 @@ public:
 
     void EnableMapperMode();
     void SetScrollCheck(bool enabled);
+    void MarkDeparted();
     void LoadFromFile(string_view map_name, string_view file_name, const string& str);
-    void LoadStaticData();
+    void StartStaticDataLoading();
+    // Creates static items until the deadline passes, at least one per call; true once the map holds all of them
+    auto ContinueStaticDataLoading(optional<nanotime> deadline) -> bool;
     void ApplyStaticItemRemovals();
     auto LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, int64_t id_offset) -> vector<ident_t>;
     auto LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, mpos source_hex, msize source_size, int64_t id_offset) -> vector<ident_t>;
@@ -391,7 +397,12 @@ private:
     EventUnsubscriber _eventUnsubscriber {};
 
     bool _mapperMode {};
+    bool _departed {};
     bool _mapLoading {};
+    File _staticDataFile {};
+    optional<data_reader> _staticDataReader {};
+    uint32_t _staticItemsLeft {};
+    unordered_set<ident_t> _removedStaticItemIds {};
     msize _mapSize {};
     ident_t _workEntityId {};
     map<string, string> _headerExtraFields {};

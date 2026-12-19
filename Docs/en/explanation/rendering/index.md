@@ -163,9 +163,20 @@ reported error. `False`, the default for a process that serves players, logs the
 stack, keeps the process running, and a non-fatal report such as an exception that
 `report_and_continue` logged for a failed script handler ends only the action that raised it;
 a fatal error (`report_and_exit`, `FO_STRONG_ASSERT`, a failed startup) still requests the
-failed exit. `True` is for automated test and AI-control runs: any report requests a failed
+failed exit. `True` is for automated test and agent-driven runs: any report requests a failed
 exit, so a run cannot pass over an error. The setting has no effect on a process that is not
 unattended, and before the application exists every error exits.
+
+For interactive applications, `Common.ReportedErrorDialog` defaults to `True`. Once the application
+exists, a non-fatal report opens a system dialog only if both this setting and
+`AppInitFlags::ShowMessageOnException` are enabled. The dialog blocks the reporting thread until
+the user responds. Set the option to `False` to keep logging and forwarding reports through the
+exception callback without waiting for input.
+
+Fatal reports and reports before application creation ignore this setting. They open a dialog
+when the flag is enabled or the application is unpackaged. A headless window clears the flag
+after settings load. Unattended processes never show a dialog. Direct calls to
+`Application::ShowErrorMessage` bypass this setting. See `IsErrorDialogWanted()` in `ApplicationInit.cpp`.
 
 `IsNonInteractiveMode()` is a free function declared in `Application.h`, available
 before and after application creation. The headless frontend always returns `true`,

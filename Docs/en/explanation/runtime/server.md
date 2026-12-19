@@ -190,6 +190,16 @@ worker. Time events, connection processing, and critter movement use keyed,
 self-rescheduling `WorkerPool` jobs; data-arrival callbacks wake the associated
 connection key without restoring aggregate per-frame polling.
 
+A periodic time event whose callback throws is not armed again: it is removed
+until its owner registers it once more, and the log carries the warning
+`Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`.
+A remote-call handler that throws keeps the server running; the error line
+`Remote call '<name>' handler failed for caller '<caller>': <exception>` is followed
+by the handler's stack trace and is not passed to the exception callback. When a
+player's connection is closed, `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)`
+names the player, the disconnect reason and the address that joins the connection's own
+`Closed connection` line.
+
 Startup runs on `_starter`, so mandatory job failures surface asynchronously: the exception handler reports the fault, sets `IsStartingError()` and clears the remaining startup jobs; `IsStarted()` stays false. Host apps wait for quit or startup error and request a non-success quit on failure. Resources already initialized at the failure point still exist. `Shutdown()` therefore accepts partial startup, joins the starter and gates worker drain and database/time flushing on actual pool presence. The pool is created in `InitGameLogicJob()` after loading globals and reserving the entity-id boundary, before initialization callbacks. `ServerEngineShutdownIsSafeAfterStartupFailure` covers failure before that phase.
 
 The graphical server (`Source/Applications/ServerApp.cpp`) keeps its log buffer
@@ -313,6 +323,8 @@ A player record stores the player's name as `_Name` beside its persistent proper
 `MapManager::Transfer()` emits `OnCritterTransfer` only after the critter transfer, attached-critter transfers, and final visibility refresh finish. Nested event paths may destroy the transferred critter or previous-map argument before that final notification attempt; `ValidateEntityAccess()` accepts that state and event dispatch suppresses script callbacks whose entity arguments are already destroyed. While the transfer lock is held, the critter's target map/global ownership remains an asserted invariant rather than a recoverable branch.
 
 For a transfer between maps, exit events run while the source still owns the critter. After the events, the transfer validates the destination map before searching it for a safe hex, or resolves the destination off-map group: the group of the named group critter, or a new group. If that preparation throws, the source still owns the critter. Earlier movement changes, detachment of attached critters and callback effects can remain.
+
+`Critter.LeaveOffMapGroup()` splits an off-map critter into its own group. Cover all members first with `Sync.WidenCritterWithOffMapGroup`. A mapped critter or a locked transfer raises a script exception. A lone member retains its group and revision without an event. Otherwise `OnOffMapCritterOut` sees the original group, both groups get fresh revisions and each side loses visibility of the other. There is no map load or `OnOffMapCritterIn`. The caller owns any project-specific trip registration and movement state. The native `MapManager::RegroupOffMap` uses an empty target ID for this split. A missing nonzero target still leaves the group intact.
 
 When the critter is already off the map, `Critter.TransferToOffMapGroup(groupCr)` regroups it without a transfer. `OnOffMapCritterOut` sees the original group; the target group is resolved only after that event. If the callbacks destroyed the group critter, moved it onto a map or already merged the two groups, the critter keeps its group. Otherwise it leaves its group and joins the group critter's group, and both groups take new revisions. As before, it sends group membership updates without firing `OnOffMapCritterIn`. Like a transfer, it rejects a critter whose map transfers are locked. `CritterTransferKeepsSourceWhenDestinationPreparationFails` and `CritterRegroupKeepsGroupWhenExitChangesLeader` cover both paths, and `OffMapGroupRevisionsChangeWithMembershipAndNeverRepeat` covers the revision contract.
 

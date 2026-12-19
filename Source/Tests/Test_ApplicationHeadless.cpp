@@ -120,6 +120,27 @@ TEST_CASE("ApplicationReportedErrorKeepsRunningByDefault", "[.][ApplicationNonIn
     CHECK(app->GetRequestedQuitSuccess());
 }
 
+TEST_CASE("ApplicationReportedErrorDialogFollowsSetting")
+{
+    REQUIRE(GetApp()->Settings.Common.ReportedErrorDialog);
+
+    for (bool packaged : {false, true}) {
+        for (bool show_message : {false, true}) {
+            CAPTURE(packaged, show_message);
+
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, true) == show_message);
+            CHECK_FALSE(IsErrorDialogWanted(show_message, packaged, false, false));
+
+            // Startup and fatal reports keep the unpackaged fallback even without the application flag
+            bool expected {show_message || !packaged};
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, true) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, false) == expected);
+        }
+    }
+}
+
 TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][ApplicationNonInteractiveErrors]")
 {
     ptr<Application> app {GetApp()};
@@ -172,6 +193,30 @@ TEST_CASE("ApplicationChildWindowLifecycle")
         app->SetActiveWindow(&app->MainWindow);
 
         app->DestroyChildWindow(first);
+        app->DestroyChildWindow(second);
+    }
+
+    SECTION("ChildWindowIsFoundByItsInterfaceAndTakesFocusWhenActivated")
+    {
+        nptr<AppWindow> first {app->CreateChildWindow(isize32 {200, 150}, "first")};
+        nptr<AppWindow> second {app->CreateChildWindow(isize32 {400, 300}, "second")};
+        REQUIRE(first);
+        REQUIRE(second);
+        CHECK_FALSE(first->IsFocused());
+        CHECK(second->IsFocused());
+
+        ptr<const IAppWindow> first_interface {first.get()};
+        nptr<AppWindow> found {app->FindChildWindow(first_interface)};
+        CHECK(found == first);
+        CHECK_FALSE(app->FindChildWindow(&app->MainWindow));
+
+        app->SetActiveWindow(found);
+        CHECK(first->IsFocused());
+        CHECK_FALSE(second->IsFocused());
+
+        app->DestroyChildWindow(first);
+        CHECK_FALSE(app->FindChildWindow(first_interface));
+        CHECK(app->FindChildWindow(second.get()) == second);
         app->DestroyChildWindow(second);
     }
 

@@ -36,6 +36,12 @@ size into an element. Construct the intended value explicitly and use it as the
 braced initializer. Use `auto value {expression};` for retained deduction;
 `auto value = {expression};` deduces an initializer list.
 
+Never brace-initialize an `nlohmann::json` (or a container of it) from another JSON
+value: on Clang 20 and later `nlohmann::json schema {nlohmann::json::object()};`
+selects the `initializer_list` constructor and the value becomes a one-element
+array. Declare it with empty braces and assign:
+`nlohmann::json schema {}; schema = nlohmann::json::object();`.
+
 Construct a named scoped guard directly when its constructor carries Clang Thread
 Safety Analysis acquisition annotations: `scoped_lock locker {bufferMutex};` or
 `ServerConnection::OutBufAccessor output {connection, NetMessage::Ping};`.

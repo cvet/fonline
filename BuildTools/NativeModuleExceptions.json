@@ -17,7 +17,8 @@
     "Source/Common/ImGuiExt/ImGuiConfig.h": "Dear ImGui configuration header; preprocessor settings only.",
     "Source/Scripting/Native/Sdk/NativeScriptAbi.h": "C boundary of native script libraries; compiled by script libraries without engine headers.",
     "Source/Scripting/Native/Sdk/NativeScriptSdk.h": "Library-side runtime of native script libraries; compiled into the generated script module.",
-    "Source/Scripting/Native/Sdk/NativeScriptSdkDeps.h": "Standard library dependencies of the native script SDK for the generated module fragment."
+    "Source/Scripting/Native/Sdk/NativeScriptSdkDeps.h": "Standard library dependencies of the native script SDK for the generated module fragment.",
+    "Source/Tests/Test_AgentHostHelpers.h": "Shared test fixture utility; no independent runtime module."
   },
   "ImplementationOnly": {
     "Source/Applications/TestingApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",

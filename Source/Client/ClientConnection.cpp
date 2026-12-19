@@ -198,6 +198,11 @@ void ClientConnection::ProcessConnection()
 
     if (!IsInboundLagged()) {
         while (_netIn.NeedProcess()) {
+            // Map arrival can outlast the peer's ping interval. Only pings are independent of the pending map state
+            if (_inboundDeadline && nanotime::now() >= _inboundDeadline.value() && (!_wasHandshake || !_netIn.PromoteQueuedPing())) {
+                break;
+            }
+
             auto msg {_netIn.ReadMsg()};
 
 #if FO_DEBUG
@@ -326,6 +331,7 @@ void ClientConnection::ResetConnectionState() noexcept
     _lastReceiveTime = nanotime::zero;
     _artificalInboundLagTime.reset();
     _artificalOutboundLagTime.reset();
+    _inboundDeadline.reset();
     _netIn.ResetBuf();
     _netOut.ResetBuf();
     _decompressor.reset();

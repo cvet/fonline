@@ -130,6 +130,8 @@ namespace BakerTests
             "TestLegacyRefType",
             "TestRefTypeFlags",
             "TestValueTypePropertyOwner",
+            "AgentToolsTest",
+            "AgentToolsClientTest",
         };
     }
 

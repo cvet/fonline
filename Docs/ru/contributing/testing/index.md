@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"54948b34557fd11f576808ac8189f74e10aef425481ad923511753a08489da8a"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"48aea367d01fbb27c13053b654c7cc3cd5b3b686ab59388cd86b6d088191a3dc"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -289,7 +289,10 @@ diagnostic evidence, а cleanup ограничен artifacts с доказанн
 
 При любом generator `RunUnitTests` запускает test executable через
 `BuildTools/cmake/RunTestExecutable.cmake`. Скрипт запускает executable в
-каталоге исходников проекта, пишет его stdout и stderr в
+каталоге исходников проекта с `XDG_DATA_HOME`, указывающим на
+`<build-dir>/Testing/UserData`, поэтому одновременные прогоны одного
+пользователя на одном хосте не делят пользовательские хранилища настроек
+инструментов, пишет его stdout и stderr в
 `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log` и считает запуск
 успешным, только если процесс завершился с кодом 0, а output содержит сводку
 Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Output уходит
@@ -455,6 +458,7 @@ location/entity management.
 
 ### Scripting и script-visible API
 
+- `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, ресурс и события, зарегистрированные из AngelScript на работающем агентском host сервера и клиента и вызванные через протокол.
 - `Source/Tests/Test_AngelScriptDocumentMigrations.cpp` — миграции документов через скомпилированный байткод на настоящем сервере: отклонение сигнатур, типизированные отделённые значения/контекст, условные домены имён, идемпотентность, атомарность при исключении и цепочки/значения прототипов.
 
 AngelScript compiler/runtime, bytecode, calls, attributes, builtins, entities и native script methods покрывают `Test_AngelScript*`, `Test_AngelScriptBuiltins`, `Test_AngelScriptEntityOps`, `Test_AngelScriptCommonScriptMethods` и `Test_AngelScriptServerScriptMethods`.

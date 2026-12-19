@@ -3,11 +3,18 @@
 
 #include "GeometryViewer.h"
 
+#include "AgentHost.h"
 #include "Application.h"
 #include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
 #include "EntityProtos.h"
 #include "ImGuiStuff.h"
+
+#if FO_HAVE_AGENT_VIEWERS
+FO_DISABLE_WARNINGS_PUSH()
+#include <json.hpp>
+FO_DISABLE_WARNINGS_POP()
+#endif
 
 FO_BEGIN_NAMESPACE
 
@@ -1537,7 +1544,7 @@ void GeometryViewer::DrawView()
     ImVec2 image_max {image_min.x + numeric_cast<float32_t>(VIEW_SIZE.width), image_min.y + numeric_cast<float32_t>(VIEW_SIZE.height)};
     auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
 
-    if (GetApp()->Render.IsRenderTargetFlipped()) {
+    if (_renderTarget->FlippedHeight) {
         draw_list->AddImage(_renderTarget.get(), image_min, image_max, {0.0f, 1.0f}, {1.0f, 0.0f});
     }
     else {
@@ -1747,6 +1754,8 @@ void GeometryViewer::RenderView()
     if (!_renderTarget) {
         // Nearest filtering, because ImGui presents the target scaled by the display's DPI scale
         _renderTarget = GetApp()->Render.CreateTexture(VIEW_SIZE, false, true);
+        // The target records its orientation, so the preview and a frontend.capture of it read it the same way
+        _renderTarget->FlippedHeight = GetApp()->Render.IsRenderTargetFlipped();
     }
 
     auto prev_rt {GetApp()->Render.GetRenderTarget()};
@@ -2210,5 +2219,133 @@ void GeometryViewer::DrawTryOn()
         }
     }
 }
+
+#if FO_HAVE_AGENT_VIEWERS
+auto GeometryViewer::GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>
+{
+    return _renderTarget.as_nptr();
+}
+
+void GeometryViewer::RegisterAgentTools(AgentHost& host)
+{
+    FO_TRACE_ZONE(Editor);
+
+    AgentToolDesc state {};
+    state.Name = "viewer.state";
+    state.Title = "Geometry viewer state";
+    state.Description = "Tab, selected picture, prototype, direction in degrees and angle index, layers, grid, zoom, footprint box line, info rows and warnings; includeLists adds the filtered picture and prototype names";
+    state.Group = "viewer";
+    state.InputSchemaJson = R"({"type":"object","properties":{"includeLists":{"type":"boolean"}},"additionalProperties":false})";
+    state.Scope = AgentScope::Observe;
+    state.Execution = AgentExecution::MainLoop;
+    state.ReadOnly = true;
+    state.Idempotent = true;
+
+    host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeLists", false)), .Error = {}};
+    });
+
+    if (!IsAgentScopeSubset(AgentScope::Control, host.GetBuildScopeCap())) {
+        return;
+    }
+
+    AgentToolDesc select {};
+    select.Name = "viewer.select";
+    select.Title = "Geometry viewer selection";
+    select.Description = "Selects a picture, or an item prototype with a map direction index, then an angle index, grid visibility and zoom";
+    select.Group = "viewer";
+    // A direction is an index of the map geometry's directions, six on hexagonal maps and eight on square ones
+    select.InputSchemaJson = strex(R"({{"type":"object","properties":{{"picture":{{"type":"string"}},"proto":{{"type":"string"}},"dir":{{"type":"integer","minimum":0,"maximum":{}}},"angle":{{"type":"integer","minimum":0}},"grid":{{"type":"boolean"}},"zoom":{{"type":"number","minimum":0.1}}}},"additionalProperties":false}})", GameSettings::MAP_DIR_COUNT - 1).str();
+    select.Scope = AgentScope::Control;
+    select.Execution = AgentExecution::MainLoop;
+    select.Idempotent = true;
+
+    host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+
+        if (args.contains("proto")) {
+            string proto_name {args["proto"].get<string>()};
+            hstring proto_id {_engine->Hashes.to_hashed_string(proto_name)};
+
+            if (std::ranges::find(_protos, proto_id) == _protos.end()) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Item prototype {} has no geometry to show", proto_name).str()};
+            }
+
+            Select(proto_id, mdir {hdir {args.value("dir", 0)}});
+        }
+        else if (args.contains("picture")) {
+            string picture_name {args["picture"].get<string>()};
+            hstring picture {_engine->Hashes.to_hashed_string(picture_name)};
+
+            if (std::ranges::find(_pictures, picture) == _pictures.end()) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Picture {} has no geometry to show", picture_name).str()};
+            }
+
+            Select(picture);
+        }
+
+        if (args.contains("angle")) {
+            SelectAngle(args["angle"].get<size_t>());
+        }
+
+        if (args.contains("grid")) {
+            SetGridVisible(args["grid"].get<bool>());
+        }
+
+        if (args.contains("zoom")) {
+            SetZoom(args["zoom"].get<float32_t>());
+        }
+
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(false), .Error = {}};
+    });
+}
+
+auto GeometryViewer::BuildAgentStateJson(bool include_list) const -> string
+{
+    nlohmann::json info {};
+    info = nlohmann::json::object();
+
+    for (const auto& [key, value] : _infoRows) {
+        info[key.c_str()] = value;
+    }
+
+    nlohmann::json result {};
+    result["viewer"] = "geometry";
+    result["tab"] = _tab == GeometryViewerTab::Pictures ? "pictures" : "prototypes";
+    result["picture"] = _picture ? nlohmann::json(string(_picture)) : nlohmann::json();
+    result["proto"] = _proto ? nlohmann::json(string(_proto)) : nlohmann::json();
+    result["dir"] = _dir;
+    result["angle"] = _angleIndex;
+    result["layers"] = _layers;
+    result["grid"] = _drawGrid;
+    result["zoom"] = _zoom;
+    result["box"] = GetBoxLine();
+    result["info"] = std::move(info);
+    result["warnings"] = _warnings;
+
+    if (include_list) {
+        nlohmann::json pictures {};
+        pictures = nlohmann::json::array();
+        nlohmann::json protos {};
+        protos = nlohmann::json::array();
+
+        for (hstring picture : _filteredPictures) {
+            pictures.emplace_back(string(picture));
+        }
+
+        for (hstring proto : _filteredProtos) {
+            protos.emplace_back(string(proto));
+        }
+
+        result["pictures"] = std::move(pictures);
+        result["protos"] = std::move(protos);
+    }
+
+    return string {result.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)};
+}
+#endif
 
 FO_END_NAMESPACE

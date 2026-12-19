@@ -69,7 +69,303 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Linux hosts that build Web or Android through BuildTools need Ninja. The `web-packages` and `android-packages` groups changed their version, so the next `prepare-host-workspace` run with either feature installs `ninja-build`; BuildTools resets a build directory configured with Unix Makefiles on its own.
 - The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. Native script libraries rebuild for ABI 12.
 
-## Current - 2026-12-12
+
+## Current - 2026-12-19
+
+### Added
+
+- Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
+
+### Migration
+
+- No existing call or saved data changes. Regenerate the script bindings and rebuild the server before using the new method. Projects that track trips separately must register the new trip after the split.
+
+## 2026.1.232-dev - 2026-12-18
+
+### Added
+
+- Agent host: `resources/read` accepts `afterSeq` and `waitMs` (at most 60000 ms), waits for a newer resource version and reports `timedOut`; `initialize` reports `capabilities.resourceWait`.
+- Agent host: setting `Agent.MaxRunningOperations` (default 32) limits running main-loop and worker operations (`-32002`); `AgentHost::CancelOperation` and `Game.AgentCancelOperation` end an operation as `cancelled`.
+- Managed agent tools: `AgentToolCall.CancellationToken`, `ThrowIfCancelRequested()` and `WaitUntilAsync(condition, timeoutMs, progressMessage)` for tools that complete on an observed effect on the client, mapper and server; `[AgentTool]` is documented and tested in the mapper assembly.
+- Managed agent tools: `AgentToolCall.CreateDetached(dryRun, reason)` runs a tool method in-process without a host operation, for gameplay tests and tools that compose other tools; `RequestCancel()` cancels such a call, and every call keeps its last `Progress` and `ProgressMessage`.
+- `BakingContext::ReportDiagnostic(file, line, severity, code, text)` gives native and project bakers structured diagnostics: a `diagnostic` agent event, report counts and `Diagnostics.Errors`/`Diagnostics.Warnings` in the baking report.
+- `BakingContext::ReportStep(step)` names a long step of a baker for the batch application that runs it, through the new `Step` callback of `BakingContextOptions`; a context without one ignores the step. `BatchAppAgent::ReportProgress` publishes `baker.progress` for a batch application without a `MasterBaker`.
+- Text baking rules: `RawTextSource.Context` gives a raw text binder the context of the baker reading the file, so the binder reports a content finding at the entry with `BakingContext::ReportDiagnostic`.
+- The server drains script overruns at every sync point, publishes `server.script_overrun` and keeps the latest 16 in `server.status` as `recentScriptOverruns`; the log keeps reporting them through the aggregated overrun lines.
+- Agent MCP gateway: concurrent request handling with `notifications/cancelled` and `notifications/progress`; `timeoutMs` on generated application tools and `fo_call`; `read_resource` waits for a newer version when the host advertises `resourceWait`.
+- Agent MCP gateway project modules: `ToolContext` time limits, cancellation and progress (`deadline`, `raise_if_cancelled`, `report_progress`), `start_operation`/`await_operation`, owned project commands with captured output (`run_command`), named per-endpoint event cursors (`next_events`), `wait_resource`, per-tool `timeout_ms`, call observers for session journals with tool annotations, `set_app_tool_namer` for rule-based application tool names and `registry.project_root`; `agent_mcp.runner` progress callbacks and cancel on timeout; `AgentClient.capabilities`.
+- Mapper agent host: `mapper.export {path}` (scope `develop`) writes the shown map's text, normalized as a save writes it, to a relative path with a map file extension under `Common.UserWritablePath`, without changing the map's file, name or unsaved state. Mapper scripts read a property's text form with `Game.GetEntityProperty(entity, propName)`, the counterpart of `Game.SetEntityProperty`, and the hidden-sprite view with `Game.IsMapperHiddenSpritesVisible()`.
+- Agent MCP gateway: `fo_launch` accepts `selectEndpoint` with an application role, such as `client`, and selects the first launched endpoint of that role instead of the first endpoint; a client scenario recipe sets it so that host tools offered by the server and its clients reach the client by default.
+
+### Changed
+
+- Agent MCP gateway: a recipe launch keeps the recipe's `subConfigs` and applies the call's `subConfigs` after them, as it already merged `settings` by key; previously the call's list replaced the recipe's.
+- Captures: `frontend.capture` fails under the null renderer instead of returning a blank image, and a headless server sets `Render.NullRenderer` for its embedded clients, which draw with it, so their scripts can tell that no frame exists. `Game.SaveScreenshot` and `Game.CaptureScreenshot` keep returning the blank target there, so game code that attaches a capture still runs.
+- An operation whose peer requested cancellation ends as `cancelled` instead of `failed`; a managed tool whose result cannot be serialized now fails its operation instead of staying `running`.
+- Gateway logs follow the native writable-root rule (`Common.UserWritablePath`); `stop_process` returns `finalLog`; the gateway CLI writes UTF-8 to stderr.
+- `FOENTRY002` treats `[AgentTool]` as a registered attribute, so an agent tool method must be declared `internal`, like the other methods the engine finds by reflection.
+
+### Fixed
+
+- Agent diagnostics parsing strips every leading log tag, so file paths no longer keep the time prefix when log tags are enabled.
+- GeometryViewer `viewer.select` reads `dir` as a map direction index, bounded in its schema by the map's direction count, and selects the prototype at that direction. It used to pass the index on as degrees, so every index selected the angle nearest to 0 degrees.
+- The animation, particle and geometry viewers mark their preview target with the renderer's orientation (`RenderTexture::FlippedHeight`) and present it by that flag. `frontend.capture` of a viewer on a bottom-up renderer such as OpenGL used to return the preview upside down.
+- Agent MCP runner: `wait_ready` keeps its `endpoint not ready` error when the gateway dies during the readiness diagnosis. A broken pipe or a torn JSON line from the gateway used to replace that error; the diagnosis now reports `process list unavailable` with the error type.
+- Agent MCP gateway `run_command` sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` for the command unless `env` gives them. A Python child on Windows used to write redirected output in the locale code page, so the UTF-8 `output` tail garbled non-ASCII text.
+- Agent MCP gateway `wait_ready {processId}` first waits, within its `timeoutMs`, for the endpoints the launch has not published yet and lists the ones never published in `missingEndpoints`. A process whose start outlasted the `launch` wait, such as a viewer prebaking its resources, used to fail with `no endpoints to wait for`.
+- `frontend.input` to an embedded client makes its window the active one (`Application::FindChildWindow` finds the child window behind a window interface). An embedded client that was not the active window used to fire `OnInputLost` on the next frame, so a text field lost the focus a click had given it and typed text went nowhere.
+- ManagedScriptBaker records its stages in the run report as `baker.progress`: `metadata` and `scripts` for each pack, then `compile Server`, `compile Client` and `compile Mapper` for each target it rebuilds. Its report used to carry no progress, so a client following a script compilation of several minutes saw no stage.
+- The `smart-pointer-ast` native audit no longer reports compiler-generated declarations as new raw pointers: the field that keeps `this` in a lambda capturing it and the function-pointer conversion of a captureless lambda used to fail `--diff-base` for every such lambda a change added.
+
+### Migration
+
+- Main configs that list the `Agent` group explicitly add `Agent.MaxRunningOperations`; the shipped examples list it with the default `32`.
+- A gateway project module that waited on host progress or cancellation through its own polling can use the `ToolContext` time limit, cancellation and progress API instead; existing module code keeps working.
+
+## 2026.1.231-dev - 2026-12-18
+
+### Added
+
+- `Common.ReportedErrorDialog` (`bool`, default `true`) lets a running interactive application suppress the system dialog for non-fatal reports while preserving logging and exception callbacks. With the default, the dialog still requires `AppInitFlags::ShowMessageOnException`. Fatal and startup reports keep the existing policy (flag enabled or unpackaged application). Unattended processes and direct calls to `Application::ShowErrorMessage` are unaffected.
+
+### Migration
+
+- Projects require no data or API migration. Every main config that lists the `Common` settings, as the shipped examples do, must add `Common.ReportedErrorDialog` after `Common.FatalOnReportedError`: the config baker rejects a config that leaves an exported setting uninitialized with `Uninitialized server setting Common.ReportedErrorDialog`. The default keeps the dialog for every application; a client that must not stop on a recovered error sets `Common.ReportedErrorDialog = False` in its shipped profile. The setting name enters the generated compatibility version, so a client built before this change is refused as outdated and takes the new build through the updater; the manual compatibility marker in `Common.h` does not change.
+
+## 2026.1.230-dev - 2026-12-17
+
+### Changed
+
+- Script overrun log lines are aggregated per entry. The first overrun of an entry is still written at once as `Script execution overrun` / `Script lock wait overrun`; its repeats are counted and written as one `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)` line when their window closes. A window starts at one minute and doubles after each summary of an entry that keeps overrunning, up to fifteen minutes, and a window without repeats returns the entry to immediate reporting. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` owns the log line for both script backends and `BaseEngine::FlushScriptOverrunLog()` advances the windows from `FrameAdvance`. The `OnScriptOverrun` buffer and event are unchanged.
+- A server remote-call handler that throws is logged with the handler's stack trace after the `Remote call '<name>' handler failed for caller '<caller>': <exception>` error line.
+- A periodic time event whose callback throws is logged as the warning `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; the event is still removed.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` carries the player id, the disconnect reason and the connection address.
+- Client map loading names the map: `Start load map <pid> <ident>` and `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` is written at warning level; `Critical database failure` and `Database is not in valid state ...` at error level.
+
+### Migration
+
+- A tool that counts overrun occurrences by log lines now sees the first occurrence and one summary line per window; add the `repeats:` value of `Script overrun repeats` lines to keep occurrence counts. A parser that expects the player name to end the `Disconnected player` line must ignore the appended parenthesised fields.
+
+## 2026.1.229-dev - 2026-12-17
+
+### Fixed
+
+- The Xcode build produces the LibreSSL archives. `libcrypto.a`, `libssl.a` and `libtls.a` are assembled only from object-library inputs, and the Xcode generator archives a static library only when its target compiles a source of its own, so a macOS server application (`LF_ServerDaemon`) failed to link with missing `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. With the Xcode generator `BuildTools/cmake/stages/ThirdParty.cmake` now gives each of the three targets a one-line anchor source in the build directory. Other generators are unchanged.
+
+### Migration
+
+- No project migration is required. Only the Xcode project generated for macOS and iOS server-library builds changes; nothing is written outside the build directory.
+
+## 2026.1.228-dev - 2026-12-17
+
+### Fixed
+
+- The unit-test runner gives each run its own per-user data root. `BuildTools/cmake/RunTestExecutable.cmake` points `XDG_DATA_HOME` at `<build-dir>/Testing/UserData` for the test executable, so the `<name>.Tests` settings stores (for example `GeometryViewer.Tests`) are no longer shared between concurrent test runs of one user on one host. Before, two sanitizer jobs on a self-hosted machine both rewrote `~/.local/share/<product>/GeometryViewer.Tests`, and `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` failed in either of them when its saved view was overwritten between save and restore. Windows keeps its registry store, which this change does not isolate.
+
+### Migration
+
+- No project migration is required. The change affects only how `RunUnitTests` starts the test executable; nothing is written outside the build directory, and data left in the old per-user test store stays unused.
+
+## 2026.1.227-dev - 2026-12-17
+
+### Fixed
+
+- The documentation tests expect the current inventory sizes: 2641 explicit contract symbols in the Engine model (`BuildTools/tests/test_docs_api.py`), 5557 generated descriptions in total and 2644 in the `api` domain (`BuildTools/tests/test_docs_description_translations.py`). The adaptive UDP resend replaced one setting with two and added their descriptions, so the documentation validation failed on the old counts. Tests only; no engine behavior changes.
+
+### Migration
+
+- No project migration is required. Only the documentation tests changed.
+
+## 2026.1.226-dev - 2026-12-16
+
+### Changed
+
+- The reliable UDP channel waits for a resend as long as the measured link needs instead of a fixed 150 ms. `UdpOrderedChannel` takes a round-trip sample from each acknowledgement that retires a packet sent once, skips resent packets (Karn's rule) and smooths the samples as in RFC 6298. A packet is resent after the smoothed round trip plus four variations, but at least `Network.UdpResendMargin` beyond the smoothed round trip and no later than `Network.UdpMaxResendTimeout`; every further resend of the same packet doubles its wait up to that cap, and the first wait before any sample is one second within the same bounds. Before, a link whose queue held the 64 KiB send window longer than 150 ms got every queued packet resent each 150 ms, and the copies kept the queue full. In the unit model of a 10 KB/s link with a 32-packet window, a 20 KB transfer took 33 times as many packets and 40.8 s instead of 2.0 s. `Network.UdpResendTimeout` is removed. Native: `UdpTransportOptions::ResendMargin` and `UdpTransportOptions::MaxResendTimeout` replace `ResendTimeout`, `UdpOrderedChannel::HandleIncomingPayload()` takes the arrival time, and `ValidateUdpTransportOptions()` rejects a margin that is not positive or exceeds the cap with `NetworkUdpException`; the UDP server checks the bounds before it listens.
+
+### Migration
+
+- **Introducing version and scope.** The adaptive UDP resend lands in the version that replaces this entry's `Current` heading, on top of `2026.1.225-dev`. It affects the common `UdpOrderedChannel`, `UdpTransportOptions` and `ValidateUdpTransportOptions()` (`Source/Common/NetworkUdp.h`), the UDP server (`Source/Server/NetworkServer-UdpSockets.cpp`) and the UDP client (`Source/Client/NetworkClient-UdpSockets.cpp`) on every platform that uses UDP, and the common settings `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout`, which replace `Network.UdpResendTimeout`. TCP, WebSockets and the interthread transport, the UDP handshake, the packet format and `UDP_PACKET_VERSION` 2, and the other UDP settings are unchanged.
+- **`Network.UdpResendTimeout`.** Old meaning: an `int32` number of milliseconds, default `150` (values below `1` counted as `1`), that every unacknowledged packet waited before each resend. New meaning: `Network.UdpResendMargin` (`int32`, milliseconds, default `150`) is the least wait beyond the smoothed round trip, and `Network.UdpMaxResendTimeout` (`int32`, milliseconds, default `5000`) caps every wait, including the doubled waits of a packet resent again and the one-second wait before the first sample. The unit, reliable ordering, the send window, `Network.UdpRedundancy` and the acknowledgement format keep their meaning. Equal values of the two settings pin every wait to that value, which is the old fixed timer.
+- **Detection.** A main config that initializes every exported setting, as the shipped examples do, fails the config bake with `Uninitialized server setting Network.UdpResendMargin`, the same line for `Network.UdpMaxResendTimeout` and the matching `Uninitialized client setting` lines. A leftover `Network.UdpResendTimeout` only appears in the bake log as `Unknown setting`, and native or script code that reads `Settings.Network.UdpResendTimeout` no longer compiles. A margin that is not positive or exceeds the cap stops the server start with `NetworkUdpException` (`UDP resend margin must be positive and not exceed the maximum resend timeout`); a client reports the same exception and connects over TCP instead. Search the main config, profiles, sub-configs, launcher command lines and scripts for `UdpResendTimeout` to prove that nothing else uses it.
+- **Steps.** In every config, profile, sub-config and command line that sets `Network.UdpResendTimeout = <value>`, write `Network.UdpResendMargin = <value>` and add `Network.UdpMaxResendTimeout = 5000`; a main config that kept the default writes `Network.UdpResendMargin = 150` and `Network.UdpMaxResendTimeout = 5000`, like the four example configs. To keep the old fixed timer, set both to the old value. Native code that builds `UdpTransportOptions` sets `ResendMargin` and `MaxResendTimeout` instead of `ResendTimeout` and passes the arrival time to `UdpOrderedChannel::HandleIncomingPayload()`. Rebuild the server and every client, then rebake the configs and resources so server and clients share the new compatibility version.
+- **Data, network and rollback.** No persisted data, `MigrationRule`, Managed ABI identity, updater protocol or resource format changes. The setting names enter the generated compatibility version, so a client built before this change is refused as outdated and takes the new build through the updater; the manual compatibility marker in `Common.h` is unchanged, because the UDP wire format did not change. Rolling back the Engine needs `Network.UdpResendTimeout` back in the configs in place of the two new settings.
+- **Acceptance.** `NetworkUdp::AdaptiveResend` checks the timeout after the first sample, the margin over a steady and a fast round trip, Karn's rule, the per-packet doubling up to the cap, the rejection of invalid bounds, and a bottleneck transfer that sends each packet once while equal bounds resend the queue. `NetworkUdp::OrderedChannel` covers the one-second wait before the first sample, and the UDP client and server integration tests run over the new settings.
+
+## 2026.1.225-dev - 2026-12-16
+
+### Fixed
+
+- The server sizes each updater response from how fast the previous one reached the client, so that a response drains within a quarter of `ServerNetwork.ClientPingTime`. Before, every response took the whole `Network.UpdateFileMaxPortionSize`; on a link that delivered less than one such response per ping interval, the server's ping waited behind it and the server dropped the downloading client with `PingTimeout`. The first response of a connection probes the link with 16 KiB (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), and the size limit stays between that size and `Network.UpdateFileMaxPortionSize`. Native: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Migration
+
+- No project migration is required. Wire messages and settings are unchanged, and a client already asks for the rest of a range after a shorter response, so installed clients download through an updated server without a client update. `Network.UpdateFileMaxPortionSize` stays the upper bound of a response; on a fast link responses reach it after a few requests.
+
+## 2026.1.224-dev - 2026-12-16
+
+### Fixed
+
+- During a budgeted map arrival the client now answers pings and processes ping replies even behind deferred gameplay messages. A load spanning several ping intervals no longer loses the connection while the client continues to pump the network.
+
+### Migration
+
+- No project migration is required. Wire frames, timeout settings and the order of game messages are unchanged.
+
+## 2026.1.223-dev - 2026-12-16
+
+### Fixed
+
+- A `Client.Language` saved in the local config (`LocalSettings.focfg`) is applied only when `Baking.BakeLanguages` declares it. Before, the client took any saved code without a check, so a code the build no longer carries (for example one renamed in the project) started the client with no texts at all. The client now logs `Saved language '<code>' is not baked, using '<code>'` and falls back to the first `Baking.BakeLanguages` language. A `--Client.Language` command-line value still overrides the local config and is not checked.
+
+### Migration
+
+- No project migration is required: a saved language the build bakes is applied as before. A project that renames or retires a language code still rewrites the saved code in its own startup hook to keep the player's choice; without it the player gets the first `Baking.BakeLanguages` language.
+
+## 2026.1.222-dev - 2026-12-16
+
+### Added
+
+- Client setting `View.DepartedMapRetainTime` (milliseconds, default `0`). When positive, a map change keeps the map being left as the departed map instead of destroying it: its entities go on moving along their received paths and playing animations, its camera stays where the player last saw it, `OnScreenScroll` is not raised for it, and the chosen critter on it starts the ordinary fade-out. The engine destroys it once the retain time has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown.
+- Client `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`. A handler tells the departed map and its critters from the current ones even when both share an entity ID, and a script draws the departed map with `Map.DrawMap()` for a live transition and may end the retention early; the map is destroyed before its next processing, outside any script call. Native: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` and `MapView::IsDeparted()`.
+- Client setting `View.MapArrivalFrameBudget` (milliseconds per frame, default `0`). When positive, the client creates an arriving map's static items and dispatches the messages up to its `PlaceToGameComplete` under that per-frame deadline, or for as long as the rest of a slower frame took, so a long map load spreads over several frames while the departed map and the interface keep animating. Messages after the map change wait until the map holds all its static items, and `OnMapLoad` fires once it does. Native: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` and `ClientConnection::SetInboundDeadline()`.
+- Documentation: the client runtime guide describes the [departed map](../explanation/runtime/client.md#departed-map) and the [map arrival budget](../explanation/runtime/client.md#map-arrival-budget).
+
+### Changed
+
+- `ClientEngine::CleanupSpriteCache()` trims `CritterFramesCache` only while neither a current nor a departed map is alive, because map critter views borrow their frames from it.
+- `MapView::LoadStaticData()` is replaced by `StartStaticDataLoading()` and `ContinueStaticDataLoading()`. `Net_OnLoadMap` now reads the custom entities of the location and the map before the static items are created, and `OnMapLoad` fires after the static items in every case.
+
+### Fixed
+
+- A walk that ends on the departed map no longer reports its arrival to the server. When the chosen critter was moving as it left a map for the global map, the end of that walk on the retained map raised `No current map` in `ClientEngine::Net_SendMoveFinished`; after a move to another map it named the departed critter on the new map.
+
+### Migration
+
+- No content, script or saved data change is required: with the default `View.DepartedMapRetainTime = 0` a map change destroys the map at once as before. A project that enables retention reviews its handlers of map render events, critter animation events and map entity callbacks, which now also run for the departed map and its critters while `Game.CurMap` is the new map; the departed copy of the chosen critter has the same entity ID as the new chosen critter.
+- Native code that called `MapView::LoadStaticData()` calls `StartStaticDataLoading()` and then `ContinueStaticDataLoading(std::nullopt)`. A project that enables `View.MapArrivalFrameBudget` reviews its per-frame handlers for `Game.CurMap` without a chosen critter and with part of its static items between `OnPreLoadMap` and `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
+
+### Fixed
+
+- The server agent progress test waits until the script has reported its progress, because an operation turns running slightly before the report and the check failed on a slow runner. The batch agent test declares an empty resource pack, because a build with AngelScript debug output reads the pack list before the first stage.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Fixed
+
+- The agent interface sources of `2026.1.218-dev` follow the repository formatting, so the formatting check passes.
+- JSON values built from another JSON value are declared with empty braces and assigned. A braced initialiser made a one-element array on Clang 20 and later, so `app.info` and the agent tool tests failed there. The managed build-tool probes stub `AgentTools`, and the viewer settings test guard also clears `ListWidth`.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.219-dev - 2026-12-15
+
+### Fixed
+
+- `AgentHost::RegisterTool` registers a tool without an input schema on every compiler. The default schema is an empty object that receives its `type` key; the previous brace initialisation produced an array on libstdc++ and rejected `app.info`.
+- The retired Russian route page `Examples/AiControlSample/README.ru.md` is removed, because its rendered language could not match the route locale and failed the rendered documentation check.
+
+### Migration
+
+- No project, content or saved data change is required.
+
+## 2026.1.218-dev - 2026-12-13
+
+### Added
+
+- Agent interface for every opted-in application role ([ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md)). The Engine-owned agent host (`Source/Common/AgentHost.h/.cpp`, class `AgentHost`) speaks the FOnline Agent Protocol `fonline-agent/1`: NDJSON JSON-RPC 2.0 over loopback TCP with the `initialize` handshake, `ping`, `status`, `tools/list`, `tools/call`, `operations/get`, `operations/cancel`, `resources/list`, `resources/read` and `events/read`. Tools declare one scope (`observe`, `control`, `develop`, `operate`) and an execution context (`Immediate`, `MainLoop`, `Worker`); calls become operations with progress, cancellation and completion events; `develop` and `operate` calls are audited before they run, `operate` calls need a reason and are rate limited per token label (`-32006`), and a native call policy (`AgentHost::SetCallPolicy`, type `AgentCallPolicy`) may refuse any call with a reason (`-32003`) before it is audited or runs. Built-in tools are `app.info`, `app.status` and `app.log` (the latest 256 log lines) on every host; `app.settings` (current values, `Server.DbStorage` and secret-looking names masked) and the destructive `app.quit` with `dryRun` on every application host, `control` on clients, the mapper and the viewers (not embedded clients) and `operate` on the server, left out when the build cap lacks that scope; `frontend.capture` (PNG of the scene render target, or of the preview target in the viewers, inline or under `Common.UserWritablePath`), `frontend.window` and `frontend.window_set` on client, mapper and viewer hosts; `client.state` on client and mapper hosts and `frontend.input` (ordered mouse, wheel, key and text events through `ClientEngine::ProcessInputEvent`) on client hosts; `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete` and `mapper.save` on the mapper; `viewer.state` and `viewer.select` on the animation, particle and geometry viewers; `baker.status` and `baker.cancel` on the Baker; and `server.status`, `server.players`, `server.maps` and `server.entity` on the server. The canonical contract is `BuildTools/AgentProtocol.json`, generated into the [Agent Protocol reference](agent-protocol/index.md) by `BuildTools/docs_agent_protocol.py`. Guides: [Agent Protocol](../how-to/agent-protocol.md), [Embed the Agent Host in Engine Applications](../how-to/project/agent-host.md) and [Connect AI Clients with the Agent MCP Gateway](../how-to/project/agent-mcp.md).
+- CMake option `FO_AGENT_INTERFACE_ROLES` (string, default empty) with space- or semicolon-separated `Role[:scopes]` entries over `Client`, `Server`, `Mapper`, `Viewers` and `Baker`. It sets `FO_HAVE_AGENT_INTERFACE`, `FO_HAVE_AGENT_<ROLE>` and `FO_AGENT_<ROLE>_SCOPES` (observe `1`, control `2`, develop `4`, operate `8`; `observe` is always added) on Windows, Linux and macOS and links the new `AgentLib` into the listed client, server and baker libraries. `Mapper` and `Viewers` require `Client`; an unknown role or scope, or a role listed twice, aborts configuration. `Baker` covers the Baker, ASCompiler and ManagedScriptBaker.
+- Settings group `Agent` in the client and server setting sets: `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.EmbeddedIndex` (read only), `Agent.EndpointDir`, `Agent.Tokens`, `Agent.Scopes`, `Agent.AuditFile`, `Agent.AuditEveryCall`, `Agent.OperateCallsPerMinute`, `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` and `Agent.ReportFile`.
+- Client and server script methods `Game.AgentAvailable`, `Game.AgentRegisterTool`, `Game.AgentRegisterResource`, `Game.AgentPublishResource`, `Game.AgentPushEvent`, `Game.AgentReportProgress`, `Game.AgentCompleteOperation`, `Game.AgentFailOperation`, `Game.AgentIsCancelRequested`, `Game.AgentGetCallInfo`, `Game.AgentSetReady` and `Game.AgentGetStatus` (`Client_Game_Agent*` and `Server_Game_Agent*`).
+- Server agent host: `ServerEngine::GetAgentHost()`, created in the constructor, started in `InitDoneJob`, stopped in `Shutdown` before `OnFinish` and released after it. Main-loop calls run in a worker pool job of the new `WorkerJobType::Agent`, which the pool never holds, so agents keep working while the simulation is paused. `server.status` returns `sessionState`, `simulationPaused` and stats sampled once a second; `server.players`, `server.maps` and `server.entity` read players without connection addresses, maps with their counts, and one entity's non-default text properties with values of properties named like `Common.SecretSettingTokens` masked, taking each entity's cover in the agent job.
+- Client agent host: `ClientEngine::GetAgentHost()`, created before the client modules initialize, started after them, dispatched once per frame before `OnLoop`, and released after `OnFinish`. The mapper creates its host with the `Mapper` role and dispatches main-loop calls in `MapperEngine::MapperMainLoop` before `OnLoop`. The animation, particle and geometry viewers construct their engine with the new `ClientAgentRole::Viewer`, so their scripts see no host, and start a `Viewers` host through `ClientEngine::StartViewerAgentHost` once the viewer exists; each frame dispatches main-loop calls before drawing. Without the `Viewers` role they throw `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`) at startup when `Agent.Enabled` is set. Server applications give each embedded client a one-based `Agent.EmbeddedIndex`; a fixed `Agent.Port` is offset by `Agent.EmbeddedIndex * Agent.PortStride`.
+- Managed C# declarative tools in CoreScripts (`Source/Scripting/Managed/CoreScripts/AgentTools.cs`): `AgentToolAttribute` and `AgentToolScope` turn a static method of a role assembly into a tool whose input schema comes from its parameters, `AgentToolArgAttribute` describes and narrows one argument, an `AgentToolCall` parameter receives the call, the return value is serialized with camelCase member names, and `AgentToolException` fails the operation as an expected outcome. `Initializator.Initialize` validates the declarations before the module initializers and registers them after them when `Game.AgentAvailable` is `true`; a wrong declaration stops initialization with `InvalidOperationException`. See [Declare tools with attributes in Managed C#](../how-to/project/agent-host.md#declare-tools-with-attributes-in-managed-c).
+- `RegisterAgentAppTools` (`AgentHost.h`) registers `app.settings` and `app.quit` on an application host; `GlobalSettings::IsSecretSettingName` is public and `GlobalSettings::CollectSettingTexts` returns every setting as text with secret values masked; `ClientEngine::CaptureScreen` returns the last complete frame, averaged down to a maximum side, and backs `Game.SaveScreenshot` and `Game.CaptureScreenshot`; `ClientEngine::CaptureTexture` does the same for any render texture.
+- Batch applications of the `Baker` role ([guide](../how-to/project/agent-host.md#batch-applications)): with `Agent.ReportFile` set, the Baker, ASCompiler and ManagedScriptBaker write a run report in JSON lines (a `report` header, `event` lines shaped like host events, one `result` line with `status` `succeeded`, `failed` or `cancelled`, diagnostic counts and a summary), flushed line by line; compiler lines of the form `file(line[,column]): error|warning [code]: text` become `diagnostic` events. The Baker with `Agent.Enabled` serves a live host with `baker.status`, `baker.cancel` (destructive, `dryRun`) and the `baker.progress` and `baker.finished` events. A build without the `Baker` role throws `AgentInterfaceException` when either setting asks for it. New native API: `AgentReport`, `ParseAgentDiagnostic` and `MakeAgentLogEvent` (`AgentHost.h`), `BatchAppAgent` (`Source/Tools/BatchAppAgent.h`), and `MasterBaker::SetProgressCallback` with `MasterBakerProgress`, `MasterBaker::RequestCancel` and `MasterBaker::GetFailureMessage`. The gateway adds `fo_report` for run reports and the standard launch role `baker`.
+- Release guard `BuildTools/agent_release_guard.py`: `config --cmake-cache <file> --allow <roles|none>` refuses a configuration whose `FO_AGENT_INTERFACE_ROLES` exceeds the allowed roles and scopes, and `binaries <paths> --expect <roles|none>` refuses packaged binaries whose agent build marker differs from the expected roles, or any host in a shipping client; paths without any binary fail as well. Every binary that links the host carries the marker `FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...;`, which the host identity also reports as `buildMarker`. See [Keep the host out of shipping clients](../how-to/project/agent-host.md#keep-the-host-out-of-shipping-clients).
+- `AgentInterfaceException`, declared in every build, and `tcp_server::local_port()`, which reports the bound port, including the system-chosen one after listening on port `0`.
+- `BuildTools/agent_client.py` (reference client), `BuildTools/agent_mcp` (MCP gateway that generates one MCP tool per application tool and launches every application role), `Examples/AgentSample` (project-neutral sample host and smoke), the `agent-protocol` contract-diff domain, and their tests.
+- [ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md) records the decision.
+
+### Changed
+
+- The server image reader (`Game.LoadImage`, `ServerImage.GetSize`, `ServerImage.GetColor`) is documented in [Read baked images on the server](../how-to/content/image-format.md#read-baked-images-on-the-server); its behavior is unchanged.
+- The `Common.FatalOnReportedError` description names agent-driven runs instead of AI-control runs; the setting is unchanged.
+- The native-codegen `ApiContract` inventory goes from `SymbolCount=2603` to `2633` with a new `InventorySha256` (24 agent script methods and 15 `Agent.*` settings added, 9 AiControl script methods removed).
+- `MasterBaker` is no longer move-constructible, because it holds its cancellation flag; construct it in place.
+
+### Fixed
+
+- The WebSocket server refuses a handshake whose client did not request the `binary` subprotocol. `NetworkServer_WebSockets::OnValidate` selects the subprotocol through the `error_code` overload and returns `false` with a warning naming the client address, so the client receives an HTTP 400 response and `OnFail` reports the rejected handshake. Before, the throwing overload raised `Selected subprotocol was not requested by the client` out of `_server.run()`, and `Run()` restarted the whole io loop through `report_and_continue` for each such client, without the client address in the log. Clients that request `binary` are accepted as before. The compatibility marker is unchanged: a conforming client behaves the same.
+
+### Removed
+
+- The AiControl client listener and protocol: CMake option `FO_AI_CONTROL`, compile definition `FO_HAVE_AI_CONTROL`, `Source/Client/AiControlListener.h/.cpp` (`AiControlListener`, `AiControlListenerConfig`, `AiControlCommand`, `AiControlCommandResult`, `AiControlCommandHandler`, `AiControlException`), `ClientEngine::GetAiControl()`, the client script methods `Game.AiControlAvailable`, `Game.AiControlStart`, `Game.AiControlStop`, `Game.AiControlIsRunning`, `Game.AiControlPullCommand`, `Game.AiControlSetObservation`, `Game.AiControlPushEvent`, `Game.AiControlCompleteCommand` and `Game.AiControlGetStatus`, and the unit tests `AiControlListener*`.
+- The AiControl tooling: `BuildTools/ai_control_client.py`, `BuildTools/ai_control_mcp`, `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py`, `Docs/generated/ai-control-protocol.json`, the `ai-control-protocol` contract-diff domain, and the runnable files of `Examples/AiControlSample`. The old documentation routes remain as legacy pointers.
+
+### Migration
+
+The records below apply to every project that used anything introduced with the AiControl listener in `2026.1.133-dev` or later, from that version up to this one. They replace the surface in one step: nothing keeps the old names, and every old use fails at configuration, compilation, baking or connection. No network compatibility marker changes (`FO_COMPATIBILITY_VERSION` is unchanged), no persisted data changes and no `MigrationRule` is needed, and no resource format changes; the metadata of every role changes, so rebuild all roles and rebake all resources and configs from one revision. A project that never used AiControl only has to declare the `Agent` settings group (record 5) and rebuild.
+
+- **1. CMake option `FO_AI_CONTROL` and define `FO_HAVE_AI_CONTROL` → `FO_AGENT_INTERFACE_ROLES` and the role defines.**
+  - Old: `FO_AI_CONTROL` (`BOOL`, default `OFF`) compiled the listener into Windows, Linux and macOS client and Mapper builds and set `FO_HAVE_AI_CONTROL=1`. New: `FO_AGENT_INTERFACE_ROLES` lists the roles; `FO_AI_CONTROL=ON` corresponds to `Client Mapper` with all scopes, and `OFF` to an empty value. Shipping clients still carry nothing: leave `Client` out of their value. The server and other roles are new choices, not a translation of the old option.
+  - Before: `SetOption(FO_AI_CONTROL ${PROJECT_AI_CONTROL})`. After: `if(PROJECT_AGENT_INTERFACE)` + `SetOption(FO_AGENT_INTERFACE_ROLES "Client Mapper Server")` + `endif()`, or a project string option passed through. Native guards change from `#if FO_HAVE_AI_CONTROL` to `#if FO_HAVE_AGENT_CLIENT` (or `FO_HAVE_AGENT_SERVER`, `FO_HAVE_AGENT_MAPPER`).
+  - Detection: `git grep -nE "FO_AI_CONTROL|FO_HAVE_AI_CONTROL"` over CMake files, presets, CI workflows and native sources. `SetOption` and `SetOptionValues` stop configuration with `SetOption: FO_AI_CONTROL was removed. List the roles that carry the agent host in FO_AGENT_INTERFACE_ROLES as Role[:scopes] entries, for example Client; leave Client out of shipping clients` (or the `SetOptionValues:` form). Do not list `Viewers` or `Baker` to replace anything: `Viewers` adds a host only to the viewers, and `Baker` only adds the batch run reports and the Baker host. A `-DFO_AI_CONTROL=ON` cache entry is not refused; CMake only lists it under `Manually-specified variables were not used by the project`. `#if FO_HAVE_AI_CONTROL` compiles silently as false because an undefined macro is `0`, so the grep is the only detection for it.
+- **2. Native listener API → `AgentHost`.**
+  - Old: `ClientEngine::GetAiControl()` returned the `AiControlListener`; `RegisterCommandHandler(type, handler)` with `AiControlCommand` slots (`TargetId`, `ItemId`, `AuxId`, `X`, `Y`, `ScreenX`, `ScreenY`, `IntArg`, `StringArg`, `Append`, `ParamsJson`) and `AiControlCommandResult {Success, Message}`; the empty type was a fallback; handlers ran once per frame before `OnLoop`. New: `ClientEngine::GetAgentHost()` or `ServerEngine::GetAgentHost()` returns `nptr<AgentHost>`, null while `Agent.Enabled` is off. Each command type becomes one tool: `AgentToolDesc` (name, title, description, group, JSON input schema, one scope, execution, flags) plus `AgentToolHandler` that receives `AgentCall` (`OperationId`, `ToolName`, `ArgumentsJson`, `ActorJson`, `Reason`, `TokenLabel`, `DryRun`) and returns `optional<AgentToolResult>` (`Success`, `ResultJson`, `Error`); an empty result keeps the operation running until `CompleteOperation`. There is no fallback tool: an unknown tool name is rejected by the host with `-32004` (`Tool not found: <name>`). `MainLoop` tools keep the old per-frame timing before `OnLoop`. `AiControlException` becomes `AgentInterfaceException`. The [agent host guide](../how-to/project/agent-host.md#register-tools-natively) has the complete `ClientInitHook` example.
+  - Detection: `git grep -nE "AiControl(Listener|ListenerConfig|Command|CommandResult|CommandHandler|Exception)|GetAiControl\(|AiControlListener\.h"` over `SourceExt/` and other native code. The compiler stops at the missing header `AiControlListener.h` or at the missing member `GetAiControl` (MSVC `C1083`/`C2039`, Clang `file not found`/`no member named 'GetAiControl'`).
+- **3. Client script methods `Game.AiControl*` → `Game.Agent*`.**
+  - `Game.AiControlAvailable` → `Game.AgentAvailable` (now `true` only when the role is compiled in and `Agent.Enabled` started the host, not merely when compiled). `Game.AiControlStart(host, port, token, maxQueuedCommands, maxEvents)` and `Game.AiControlStop()` → removed; the Engine starts and stops the host from the `Agent.*` settings (record 5). `Game.AiControlIsRunning()` → `Game.AgentAvailable`. `Game.AiControlSetObservation(json)` → `Game.AgentRegisterResource(uri, descriptorJson)` once, then `Game.AgentPublishResource(uri, json)` with the complete document. `Game.AiControlPushEvent(json)` → `Game.AgentPushEvent(topic, dataJson)` with an explicit dotted topic. `Game.AiControlPullCommand(...)` and `Game.AiControlCompleteCommand(commandSeq, success, message)` → one `Game.AgentRegisterTool(name, descriptorJson, handler)` per command type, whose `handler(uint64 operationId, string argumentsJson)` ends the call with `Game.AgentCompleteOperation(operationId, resultJson)` or `Game.AgentFailOperation(operationId, error)`. `Game.AiControlGetStatus()` → `Game.AgentGetStatus()`.
+  - Invariants: handlers still run on the client loop thread between script calls; observations and events are still JSON objects; every accepted command or call still ends exactly once. Changed: command slots are no longer decoded, so a tool declares its arguments in `inputSchema`, and the host validates them before the handler runs; the old `uint32` command sequence becomes a `uint64` operation id.
+  - The server role gains the same methods (`Server_Game_Agent*`).
+  - Detection: `git grep -nE "Game\.AiControl[A-Za-z]+"` over AngelScript and Managed C# scripts. AngelScript compilation stops with `No matching symbol '<name>'` or `'<name>' is not a member of '<type>'`; Managed C# with `CS0117` (`'Game' does not contain a definition for 'AiControlStart'`). The [agent host guide](../how-to/project/agent-host.md#register-tools-from-scripts) has a complete script tool.
+- **4. AiControl line protocol → `fonline-agent/1`.**
+  - Old methods → new: `auth` → `initialize` with `protocolVersion` `fonline-agent/1`, requested `scopes` and the secret in `params.token` (once per connection); `ping` → `ping`; `status` → `status` or the `app.status` tool; `observe` → `resources/read` of the project resource that replaced the observation; `events` → `events/read` with a sequence cursor, topic filters and `waitMs`; `act` → `tools/call` of the project tool that replaced the command type, followed by `operations/get` or `operation.*` events. `command_completed` events → operation results and `operation.completed`; `runtime_exception` events → `app.log`. The default port `43011` is gone: `Agent.Port = 0` selects a free port reported in the endpoint file of `Agent.EndpointDir`. There are no aliases: an old client gets JSON-RPC errors because `initialize` must come first.
+  - Detection: `git grep -nE "\"method\"\s*:\s*\"(auth|observe|act)\"|43011|FONLINE_AI_TOKEN"` over project tooling and tests. Generated wire details: [Agent Protocol methods](agent-protocol/methods.md).
+- **5. Project `AiControl.*` settings → the Engine `Agent` group.**
+  - Projects declared their own settings (`///@ Setting` with names such as `AiControl.Enabled`, `Host`, `Port`, `PortStride`, `Token`, `MaxQueuedCommands`, `MaxEvents`, `ObservationInterval`) and passed them to `Game.AiControlStart`. Map them to `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.Tokens` (`label:scope,scope:secret`; keep the secret in `$TARGET_ENV{NAME}` or `$TARGET_FILE{path}`), `Agent.MaxQueuedOperations` and `Agent.MaxEvents`; the observation interval remains a project choice of when to call `Game.AgentPublishResource`. Then delete the project declarations and their config keys.
+  - Every main config that lists settings must declare the whole group, with these defaults unless the project chooses others:
+
+    ```ini
+    Agent.Enabled = False
+    Agent.Host = 127.0.0.1
+    Agent.Port = 0
+    Agent.PortStride = 1
+    Agent.EmbeddedIndex = 0
+    Agent.EndpointDir =
+    Agent.Tokens =
+    Agent.Scopes = observe control develop operate
+    Agent.AuditFile =
+    Agent.AuditEveryCall = False
+    Agent.OperateCallsPerMinute = 30
+    Agent.MaxConnections = 4
+    Agent.MaxQueuedOperations = 64
+    Agent.MaxEvents = 2048
+    Agent.ReportFile =
+    ```
+
+  - Detection: the config baker logs `Uninitialized server setting Agent.<Name>` and `Uninitialized client setting Agent.<Name>` for every missing key and fails with `Main config baking error`. Leftover keys of a deleted project setting are logged as `Unknown setting AiControl.<Name> = <value>`; find them with `git grep -nE "^\s*AiControl\." -- "*.fomain"`.
+- **6. Embedded-client agent ports move into the Engine.**
+  - Old: a project `ClientStartupSettingsHook` computed a port per embedded client (for example a base port plus the client index) for `Game.AiControlStart`. New: the server sets the one-based `Agent.EmbeddedIndex` before the hook, and a fixed `Agent.Port` is offset by `Agent.EmbeddedIndex * Agent.PortStride`; with `Agent.Port = 0` each host writes `client-<pid>-<index>.json`. Delete the project port arithmetic; the hook must not write `Agent.EmbeddedIndex`. Keep `Agent.Enabled` off in the settings of the animation, particle and geometry viewers, which refuse it at startup. The settings and auth identity that the hook sets for other purposes are unaffected.
+  - Detection: review `ClientStartupSettingsHook` for port calculations from `client_index`.
+- **7. BuildTools and sample renames.**
+  - `BuildTools/ai_control_client.py` → `BuildTools/agent_client.py`: commands `ping`, `status`, `observe`, `events`, `act` → `ping`, `status`, `read <uri>`, `events`, `call <tool> --arguments <json>`, plus `endpoints`, `info`, `tools`, `operation`, `cancel` and `resources`; the token variable is `FONLINE_AGENT_TOKEN` (`--token-env` stays).
+  - `BuildTools/ai_control_mcp` → `BuildTools/agent_mcp`: run `python3 Engine/BuildTools/agent_mcp --project-root . ...`; project modules import `agent_mcp.registry` and `agent_mcp.schemas` instead of `ai_control_mcp.*`; `context.observe`/`context.act` become `context.read_resource`/`context.call`/`context.call_result`; application tools are generated from each host, and profiles, readiness and launch recipes are registry calls. See the [gateway guide](../how-to/project/agent-mcp.md#project-modules).
+  - `BuildTools/AiControlProtocol.json` → `BuildTools/AgentProtocol.json`; `BuildTools/docs_ai_control_protocol.py` → `BuildTools/docs_agent_protocol.py`; `Docs/generated/ai-control-protocol.json` → `Docs/generated/agent-protocol.json`; reference pages under `Docs/en/reference/agent-protocol/`; contract-diff domain `ai-control-protocol` → `agent-protocol`; `Examples/AiControlSample` → `Examples/AgentSample` (`agent_sample.py`, `run_smoke.py`, `validate.py`).
+  - Detection: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` over project tools, tasks and CI. Python fails with `No such file or directory` or `ModuleNotFoundError: No module named 'ai_control_mcp'`.
+- **8. Order and acceptance.** Update the CMake value (record 1), regenerate and rebuild every role, port native code (record 2) and scripts (record 3), declare the `Agent` group (record 5), rebake configs and resources, then move tooling (records 4 and 7). Accept when: a configure with `FO_AI_CONTROL` fails with the message above; the grep patterns find nothing; every role compiles and bakes; a development build answers `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` for each enabled role and each project tool; and a shipping client configuration without `Client` reports `Game.AgentAvailable == false`. Rollback is a full return to the previous Engine revision with its own configs and builds; mixed resource sets are not supported.
+- No project, content or saved data change is required. A custom WebSocket client must list `binary` among its requested subprotocols.
+
+
+## 2026.1.217-dev - 2026-12-12
 
 ### Changed
 

@@ -5,6 +5,7 @@
 
 #include "Common.h"
 
+#include "AgentHost.h"
 #include "Critter.h"
 #include "CritterManager.h"
 #include "DataBase.h"
@@ -155,6 +156,9 @@ public:
     [[nodiscard]] auto IsSimulationPaused() const noexcept -> bool { return _simulationPaused.load(std::memory_order_acquire); }
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
     [[nodiscard]] auto GetHealthInfo() const -> string;
+#if FO_HAVE_AGENT_SERVER
+    [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
+#endif
     [[nodiscard]] auto GetLangPack() const -> const TextPack& { return _defaultLang; }
     [[nodiscard]] auto FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>;
     [[nodiscard]] auto GetOutboundHashes() const -> const OutboundHashCollector&;
@@ -464,8 +468,17 @@ private:
     auto InitClientPacksJob() -> std::optional<timespan>;
     auto InitGameLogicJob() -> std::optional<timespan>;
     auto InitDoneJob() -> std::optional<timespan>;
+#if FO_HAVE_AGENT_SERVER
+    void CreateAgentHost();
+    void StartAgentHost();
+    void StopAgentHost();
+    void UpdateAgentStatus(nanotime cur_time);
+    void PublishAgentScriptOverrun(const ScriptOverrunRecord& overrun);
+    auto AgentDispatchJob() -> std::optional<timespan>;
+#endif
     auto SyncPointJob() -> std::optional<timespan>;
     auto FrameTimeJob() -> std::optional<timespan>;
+    void ReportScriptOverruns();
     void UpdateJobStats(nanotime cur_time);
     void UpdateCpuStats(nanotime cur_time);
     auto CalculateBusyCpuLoad(uint64_t previous_idle, uint64_t current_idle, uint64_t previous_total, uint64_t current_total) noexcept -> float32_t;
@@ -536,6 +549,17 @@ private:
     unique_nptr<OutboundHashCollector> _outboundHashes {};
     mutable mutex _reportedHashesLocker {};
     unordered_set<hstring::hash_t> _loggedUnsentHashes FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
+
+#if FO_HAVE_AGENT_SERVER
+    // Exists only when Agent.Enabled; stopped with the network listeners and released after OnFinish
+    unique_nptr<AgentHost> _agentHost {};
+    // Built by the main worker with the sync point stats, read by server.status on host threads
+    mutable mutex _agentStatusLocker {};
+    string _agentStatusJson FO_TSA_GUARDED_BY(_agentStatusLocker) {};
+    // Latest drained script overruns as JSON objects, oldest first, for server.status
+    deque<string> _agentRecentOverruns FO_TSA_GUARDED_BY(_agentStatusLocker) {};
+    nanotime _agentStatusTime {};
+#endif
 
     EventDispatcher<> _willFinishDispatcher {&OnWillFinish};
     EventDispatcher<> _didFinishDispatcher {&OnDidFinish};

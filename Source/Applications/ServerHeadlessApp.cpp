@@ -91,6 +91,10 @@ static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<Gl
                 settings->SetSettingValue(SettingNames::Common_ResourcesPath, strex(settings->Common.ResourcesPath).combine_path(CLIENT_RESOURCE_PACKS_SUBDIR).str());
             }
 
+            // The agent host of an embedded client reports its index and offsets a fixed port by it
+            settings->SetSettingValue(SettingNames::Agent_EmbeddedIndex, strex("{}", client_index).str());
+            // Embedded clients of a headless server draw with its null renderer; the setting tells their scripts and captures
+            settings->SetSettingValue(SettingNames::Render_NullRenderer, "True");
             ClientStartupSettingsHook(*settings, client_index, true);
 
             auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), &GetApp()->MainWindow)};

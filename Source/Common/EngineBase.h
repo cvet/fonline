@@ -166,6 +166,20 @@ struct ScriptOverrunRecord
     int32_t Count {};
 };
 
+// Repeats of one overrunning script entry that wait for its next summary line, with the worst of them kept
+struct ScriptOverrunLogRecord
+{
+    string Entry {};
+    timespan MaxExecution {};
+    timespan MaxLockWait {};
+    timespan MaxTotal {};
+    int32_t Repeats {};
+    int32_t ExecutionOverruns {};
+    int32_t LockWaitOverruns {};
+    int32_t WindowTicks {1};
+    int32_t TicksLeft {1};
+};
+
 class BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
 {
 public:
@@ -211,6 +225,11 @@ public:
     void RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait);
     auto TakeScriptOverruns() -> vector<ScriptOverrunRecord>;
 
+    // The first overrun of an entry is one line per kind at once; its repeats are counted and become one summary
+    // line when their window closes, so an entry that overruns every frame cannot bury the lines around it
+    void ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time);
+    void FlushScriptOverrunLog();
+
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
@@ -226,7 +245,7 @@ public:
 
 protected:
     explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar);
-    ~BaseEngine() override = default;
+    ~BaseEngine() override;
 
     virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
 
@@ -236,6 +255,9 @@ private:
     std::atomic_bool _startingUp {true};
     mutex _scriptOverrunLocker {};
     vector<ScriptOverrunRecord> _scriptOverruns FO_TSA_GUARDED_BY(_scriptOverrunLocker) {};
+    mutex _scriptOverrunLogLocker {};
+    vector<ScriptOverrunLogRecord> _scriptOverrunLog FO_TSA_GUARDED_BY(_scriptOverrunLogLocker) {};
+    time_meter _scriptOverrunLogTimer {};
     mutable mutex _randomGeneratorLocker {};
     mutable random_generator _randomGenerator FO_TSA_GUARDED_BY(_randomGeneratorLocker) {};
     unordered_map<hstring, RemoteCallHandler> _inboundRemoteCallHandlers {};

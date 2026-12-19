@@ -518,6 +518,7 @@ $Name = BoundItem
         ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
             CHECK(source.Pack == "Items");
             CHECK(source.Language == "engl");
+            CHECK(source.Context);
 
             if (entry.Key1 == "Own") {
                 return RawTextBinding {.Kind = RawTextKind::ProtoText, .ProtoType = "Item", .ProtoName = entry.Key2, .Key2 = entry.Key3};

@@ -398,6 +398,57 @@ TEST_CASE("ServerConnectionBoundsServedUpdateRanges")
     CHECK(connection->GetDiagnostics().LastLoginProgressTime == old_gap_replay);
 }
 
+TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    // A response is sized to drain within a quarter of the ping interval, one second here
+    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    constexpr uint64_t probe_size {ServerConnection::UPDATE_PORTION_PROBE_SIZE};
+    constexpr uint64_t max_size {64 * probe_size};
+    constexpr uint64_t file_size {1024 * probe_size};
+    nanotime time {timespan {std::chrono::seconds {10}}};
+
+    // The client asks again once the previous response has arrived, so the pause is its delivery time
+    auto request {[&](uint64_t requested_size, int32_t delivery_ms) {
+        time = time + std::chrono::milliseconds {delivery_ms};
+        return connection->TakeUpdatePortionSize(requested_size, max_size, time);
+    }};
+
+    // Nothing is known about the link yet
+    CHECK(request(file_size, 0) == probe_size);
+
+    // The probe took a quarter of the share, so four times as much fits, and a fast link reaches the maximum
+    CHECK(request(file_size, 250) == 4 * probe_size);
+    CHECK(request(file_size, 10) == max_size);
+    CHECK(request(file_size, 1000) == max_size);
+
+    // The link slows down: a response that took four times the share is followed by a quarter of it
+    CHECK(request(file_size, 4000) == max_size / 4);
+
+    // A short tail that arrives in time says nothing about the link
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 50) == max_size / 4);
+
+    // A late tail does, and the size never drops below the probe
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 2000) == probe_size);
+    CHECK(request(file_size, 8000) == probe_size);
+
+    // A request smaller than the limit is served whole, and an empty response measures nothing
+    CHECK(request(10, 500) == 10);
+    CHECK(request(0, 100) == 0);
+    CHECK(request(file_size, 60000) == 2 * probe_size);
+
+    // A configured maximum below the probe bounds the probe too
+    auto small_connection {safe_alloc::make_unique<ServerConnection>(&settings, safe_alloc::make_shared<SendProbeConnection>(&settings), identity)};
+    CHECK(small_connection->TakeUpdatePortionSize(file_size, 1000, time) == 1000);
+}
+
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -1285,6 +1336,94 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
     if (client_thread.joinable()) {
         client_thread.join();
     }
+}
+
+// A client that does not request the binary subprotocol must be refused with a handshake response, not by an
+// exception unwinding the server io loop, and must never reach the connection callback
+TEST_CASE("NetworkServerWebSocketsRejectsHandshakeWithoutRequestedSubprotocol")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+
+    std::atomic_int accepted_count {};
+
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+    string startup_error {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestServerPort.fetch_add(1);
+        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
+
+        try {
+            server = NetworkServer::StartWebSocketsServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) {
+                ignore_unused(conn);
+                accepted_count.fetch_add(1);
+            });
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    websocketpp::client<websocketpp::config::asio_client> client {};
+    client.clear_access_channels(websocketpp::log::alevel::all);
+    client.clear_error_channels(websocketpp::log::elevel::all);
+    client.init_asio();
+
+    std::atomic_int open_count {};
+    std::atomic_int fail_count {};
+    std::atomic_int response_code {};
+
+    client.set_open_handler([&open_count](const websocketpp::connection_hdl& hdl) {
+        ignore_unused(hdl);
+        open_count.fetch_add(1);
+    });
+    client.set_fail_handler([&client, &fail_count, &response_code](const websocketpp::connection_hdl& hdl) {
+        std::error_code get_error {};
+        auto failed_connection {client.get_con_from_hdl(hdl, get_error)};
+
+        if (!get_error) {
+            response_code.store(static_cast<int32_t>(failed_connection->get_response_code()));
+        }
+
+        fail_count.fetch_add(1);
+    });
+
+    std::error_code connect_error {};
+    auto connection {client.get_connection("ws://127.0.0.1:" + std::to_string(port), connect_error)};
+    REQUIRE_FALSE(connect_error);
+
+    client.connect(connection);
+
+    std::thread client_thread {[&client] {
+        try {
+            client.run();
+        }
+        catch (...) {
+        }
+    }};
+    auto stop_client {scope_exit([&client, &client_thread]() noexcept {
+        safe_call([&client] { client.stop(); });
+        safe_call([&client_thread] {
+            if (client_thread.joinable()) {
+                client_thread.join();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForCondition([&fail_count] { return fail_count.load() >= 1; }, std::chrono::milliseconds {5000}));
+
+    CHECK(response_code.load() == static_cast<int32_t>(websocketpp::http::status_code::bad_request));
+    CHECK(open_count.load() == 0);
+    CHECK(accepted_count.load() == 0);
 }
 
 // A real client abort overlapping repeated engine-thread teardown must report the disconnect exactly once, and a

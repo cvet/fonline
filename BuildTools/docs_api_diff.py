@@ -40,8 +40,9 @@ VALID_DOMAINS = {
     "font-format",
     "audio",
     "video",
-    # Retained for historical disposition records after the generated GUI
-    # contract domain was retired; aggregate diff no longer evaluates it
+    "agent-protocol",
+    # Retained for historical disposition records after the generated GUI and
+    # AiControl contract domains were retired; aggregate diff no longer evaluates them
     "gui-runtime",
     "ai-control-protocol",
 }
@@ -50,7 +51,7 @@ DOC_FIELDS = {"description", "examples"}
 POLICY_FIELDS = {"stability", "since", "deprecated", "contract"}
 IGNORED_SYMBOL_FIELDS = {"source"}
 CHANGE_ID_PATTERN = re.compile(
-    r"^(api|cmake|cli|package|helper-cli|native-extension|prototype-format|map-format|model-format|text-format|effect-format|image-format|particle-format|font-format|audio|video|gui-runtime|ai-control-protocol)-change\.[a-z-]+\.[0-9a-f]{16}$"
+    r"^(api|cmake|cli|package|helper-cli|native-extension|prototype-format|map-format|model-format|text-format|effect-format|image-format|particle-format|font-format|audio|video|agent-protocol|gui-runtime|ai-control-protocol)-change\.[a-z-]+\.[0-9a-f]{16}$"
 )
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 

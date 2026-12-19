@@ -912,4 +912,29 @@ FO_SCRIPT_API void Server_Critter_RefreshVisibility(ptr<Critter> self)
     map_mngr.ProcessVisibleItems(self);
 }
 
+// Move this off-map critter into a new group of its own unless it is already alone
+///@ ExportMethod
+FO_SCRIPT_API void Server_Critter_LeaveOffMapGroup(ptr<Critter> self)
+{
+    if (self->GetMapId()) {
+        throw ScriptException("Critter is on a map");
+    }
+
+    if (self->IsMapTransfersLocked()) {
+        throw ScriptException("Transfers locked");
+    }
+
+    auto members {self->GetOffMapGroup()};
+
+    if (members.size() == 1) {
+        return;
+    }
+
+    for (ptr<Critter> member : members) {
+        ValidateEntityAccess(member);
+    }
+
+    self->GetEngine()->MapMngr.RegroupOffMap(self, {});
+}
+
 FO_END_NAMESPACE

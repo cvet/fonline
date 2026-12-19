@@ -1195,10 +1195,19 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
     }
 
     // Exit callbacks may put the group critter on a map or merge the groups; the critter then keeps its group
-    auto target_group {FindOffMapGroup(cr, group_cr_id)};
+    auto target_group {group_cr_id ? FindOffMapGroup(cr, group_cr_id) : safe_alloc::make_shared<OffMapGroup>()};
 
     if (!target_group || target_group == cr->GetRawOffMapGroup()) {
         return;
+    }
+
+    // No map reload clears the departing client's view when it starts a group of its own
+    if (!group_cr_id) {
+        for (ptr<Critter> member : cr->GetOffMapGroup()) {
+            if (member != cr) {
+                cr->Send_RemoveCritter(member);
+            }
+        }
     }
 
     DetachCritterFromMap(cr, nullptr);

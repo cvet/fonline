@@ -1028,7 +1028,7 @@ that an existing image output was baked with the same mesh settings.
 Both blobs start with `BAKED_MAP_FILE_MAGIC` and
 `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` validates this header before
-`MapManager::LoadStaticMaps` or `MapView::LoadStaticData` reads the payload.
+`MapManager::LoadStaticMaps` or `MapView::StartStaticDataLoading` reads the payload.
 The hash table uses the paired `DataWriter::WriteString` and
 `DataReader::ReadString` contract, and every remaining count or byte size is
 preflighted with `DataReader::VerifyPayloadCount` before it drives an

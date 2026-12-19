@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "BakingReport.h"
 #include "ProtoTextBaker.h"
 #include "Test_BakerHelpers.h"
 #include "TextBaker.h"
@@ -270,6 +271,32 @@ TEST_CASE("TextBaker")
         baker.BakeFiles(rig.GetAllSourceFiles(), "");
 
         CHECK(LoadPackSize(rig, "CorePack.Game.engl.fotxt-bin", "Game") == 2);
+    }
+
+    SECTION("GivesTheBinderTheContextOfTheReadingBaker")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("Game.engl.fotxt", "1 = \"Hello wasteland\"\n", 7);
+
+        auto report {safe_alloc::make_shared<BakingReport>(&rig.Settings)};
+        auto options {rig.MakeContextOptions("CorePack")};
+        options.RequestedBakers = {string(TextBaker::NAME)};
+        options.Report = report;
+        auto ctx {safe_alloc::make_shared<BakingContext>(std::move(options))};
+
+        // A binder reports a content finding at its entry through the context of the baker reading the file, which
+        // the baker derives from the given one and which counts the finding in the same report
+        ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
+            REQUIRE(source.Context);
+            source.Context->ReportDiagnostic(source.Path, entry.Line, BakingDiagnosticSeverity::Warning, "BinderProbe", "Entry seen by the binder");
+            return RawTextBinding {.Kind = RawTextKind::PackText};
+        });
+
+        TextBaker baker {ctx};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        CHECK(LoadPackSize(rig, "CorePack.Game.engl.fotxt-bin", "Game") == 1);
+        CHECK(report->Serialize().find("Diagnostics.Warnings") != string::npos);
     }
 
     SECTION("BakesPrototypePackWithoutProtoTextBaker")

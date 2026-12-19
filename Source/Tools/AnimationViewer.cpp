@@ -3,6 +3,7 @@
 
 #include "AnimationViewer.h"
 
+#include "AgentHost.h"
 #include "Application.h"
 #include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
@@ -13,6 +14,12 @@
 #include "ModelInformation.h"
 #include "ModelInstance.h"
 #include "ModelSprites.h"
+
+#if FO_HAVE_AGENT_VIEWERS
+FO_DISABLE_WARNINGS_PUSH()
+#include <json.hpp>
+FO_DISABLE_WARNINGS_POP()
+#endif
 #endif
 
 FO_BEGIN_NAMESPACE
@@ -608,6 +615,8 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         // Nearest filtering, because ImGui presents the target scaled by the display's DPI scale and a
         // linear target would blur the magnified sprite
         _renderTarget = GetApp()->Render.CreateTexture(PREVIEW_SIZE, false, true);
+        // The target records its orientation, so the preview and a frontend.capture of it read it the same way
+        _renderTarget->FlippedHeight = GetApp()->Render.IsRenderTargetFlipped();
         _renderTargetSize = PREVIEW_SIZE;
     }
 
@@ -699,7 +708,7 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         DrawRootCrosshair(image_pos, anchor);
     }
 
-    if (GetApp()->Render.IsRenderTargetFlipped()) {
+    if (_renderTarget->FlippedHeight) {
         draw_list->AddImage(_renderTarget.get(), corner, end, {0.0f, 1.0f}, {1.0f, 0.0f});
     }
     else {
@@ -1145,5 +1154,129 @@ auto AnimationViewer::MakeAnimationLabel(CritterStateAnim state_anim, CritterAct
 
     return strex("{} / {}", state_label, action_label).str();
 }
+
+#if FO_HAVE_AGENT_VIEWERS
+auto AnimationViewer::GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>
+{
+    return _renderTarget.as_nptr();
+}
+
+void AnimationViewer::RegisterAgentTools(AgentHost& host)
+{
+    FO_TRACE_ZONE(Editor);
+
+    AgentToolDesc state {};
+    state.Name = "viewer.state";
+    state.Title = "Animation viewer state";
+    state.Description = "Selected critter prototype and model, its animation labels and the playing one, facing, zoom and loop mode; includeCritters adds every critter prototype";
+    state.Group = "viewer";
+    state.InputSchemaJson = R"({"type":"object","properties":{"includeCritters":{"type":"boolean"}},"additionalProperties":false})";
+    state.Scope = AgentScope::Observe;
+    state.Execution = AgentExecution::MainLoop;
+    state.ReadOnly = true;
+    state.Idempotent = true;
+
+    host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeCritters", false)), .Error = {}};
+    });
+
+    if (!IsAgentScopeSubset(AgentScope::Control, host.GetBuildScopeCap())) {
+        return;
+    }
+
+    AgentToolDesc select {};
+    select.Name = "viewer.select";
+    select.Title = "Animation viewer selection";
+    select.Description = "Selects a critter prototype, then applies facing (degrees, 210 faces front), zoom (0.25-8), loop mode and plays an animation by label or the idle pose";
+    select.Group = "viewer";
+    select.InputSchemaJson = R"({"type":"object","properties":{"critter":{"type":"string"},"dirAngle":{"type":"number"},"zoom":{"type":"number","minimum":0.25,"maximum":8},"looped":{"type":"boolean"},"animation":{"type":"string"},"idle":{"type":"boolean"}},"additionalProperties":false})";
+    select.Scope = AgentScope::Control;
+    select.Execution = AgentExecution::MainLoop;
+    select.Idempotent = true;
+
+    host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+
+        if (args.contains("critter")) {
+            string critter_name {args["critter"].get<string>()};
+            hstring proto_id {_engine->Hashes.to_hashed_string(critter_name)};
+
+            if (!_engine->GetProtoCritter(proto_id)) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Critter prototype {} is unknown", critter_name).str()};
+            }
+
+            SelectCritter(proto_id);
+        }
+
+        if (args.contains("dirAngle")) {
+            _dirAngle = NormalizeAngle(args["dirAngle"].get<float32_t>());
+            ApplyDir();
+        }
+
+        if (args.contains("zoom")) {
+            _zoom = std::clamp(args["zoom"].get<float32_t>(), MIN_ZOOM, MAX_ZOOM);
+        }
+
+        if (args.contains("looped")) {
+            _looped = args["looped"].get<bool>();
+        }
+
+        if (args.value("idle", false)) {
+            PlayIdle();
+        }
+
+        if (args.contains("animation")) {
+            string label {args["animation"].get<string>()};
+            auto it {std::ranges::find_if(_animations, [&](const AnimationEntry& entry) { return entry.Label == label; })};
+
+            if (it == _animations.end()) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Animation {} is not available for the selected critter", label).str()};
+            }
+
+            _playingIndex = numeric_cast<int32_t>(std::distance(_animations.begin(), it));
+            PlayAnimation(*it, _looped);
+        }
+
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(false), .Error = {}};
+    });
+}
+
+auto AnimationViewer::BuildAgentStateJson(bool include_list) const -> string
+{
+    nlohmann::json animations {};
+    animations = nlohmann::json::array();
+
+    for (const AnimationEntry& entry : _animations) {
+        animations.emplace_back(entry.Label);
+    }
+
+    nlohmann::json result {};
+    result["viewer"] = "animation";
+    result["critter"] = _selectedProtoId ? nlohmann::json(string(_selectedProtoId)) : nlohmann::json();
+    result["model"] = _selectedModelName;
+    result["error"] = _selectionError;
+    result["animations"] = std::move(animations);
+    result["playing"] = _playingIndex >= 0 ? nlohmann::json(_animations[numeric_cast<size_t>(_playingIndex)].Label) : nlohmann::json();
+    result["dirAngle"] = _dirAngle;
+    result["zoom"] = _zoom;
+    result["looped"] = _looped;
+
+    if (include_list) {
+        nlohmann::json critters {};
+        critters = nlohmann::json::array();
+
+        for (const auto& [proto_id, proto] : _engine->GetProtoCritters()) {
+            critters.emplace_back(string(proto_id));
+        }
+
+        result["critters"] = std::move(critters);
+    }
+
+    return string {result.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)};
+}
+#endif
 
 FO_END_NAMESPACE

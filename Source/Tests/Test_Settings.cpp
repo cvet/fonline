@@ -2336,6 +2336,40 @@ TEST_CASE("GameSettingsApplyPreservesNativeSaveMembership")
     CHECK(running.Client.Language.empty());
 }
 
+TEST_CASE("SavedLanguageNotBakedFallsBackToFirstBakeLanguage")
+{
+    string directory {MakeTempSettingsDir("settings_saved_language")};
+    auto cleanup {scope_exit([&directory]() noexcept { (void)fs::remove_dir_tree(directory); })};
+    string cache_dir {fs::make_writable_path(directory, "language-cache")};
+    CacheStorage cache {cache_dir};
+
+    auto load_language {[&](string_view local_config, vector<string> extra_args = {}) {
+        cache.SetString(LOCAL_CONFIG_NAME, local_config);
+
+        GlobalSettings settings {false};
+        settings.SetupResourceConfig("Client.Language=en\nBaking.BakeLanguages=ru ru18:ru en\n");
+        settings.ApplyWritableRoot(directory);
+
+        vector<string> values {"lf_tests", "--Common.CachePath", "language-cache"};
+        values.insert(values.end(), extra_args.begin(), extra_args.end());
+        vector<CommandLineArg> args {};
+
+        for (string& value : values) {
+            args.emplace_back(value.data());
+        }
+
+        ApplyAppSettingsOverrides(settings, CommandLineArgs {args});
+        return string(settings.Client.Language);
+    }};
+
+    CHECK(load_language("Client.Language=en\n") == "en");
+    CHECK(load_language("Client.Language=ru18\n") == "ru18");
+    CHECK(load_language("Render.Sleep=3\n") == "en");
+    CHECK(load_language("Client.Language=engl\n") == "ru");
+    CHECK(load_language("Client.Language=russ\nRender.Sleep=3\n") == "ru");
+    CHECK(load_language("Client.Language=engl\n", {"--Client.Language", "en"}) == "en");
+}
+
 TEST_CASE("AppSettingsRefreshRetainsPreferencesCliAndStartupState")
 {
     string directory {MakeTempSettingsDir("settings_refresh_overrides")};

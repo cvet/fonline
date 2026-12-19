@@ -908,7 +908,7 @@ void DataBaseImpl::WaitCommitChanges()
 
     while (!_pendingCommitOperations.empty()) {
         if (!InValidState()) {
-            logging::write("Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
+            logging::write(logging::type::error, "Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
             break;
         }
 
@@ -1400,7 +1400,7 @@ void DataBaseImpl::StartPanic(string_view message)
         return;
     }
 
-    logging::write("Critical database failure: {}", message);
+    logging::write(logging::type::error, "Critical database failure: {}", message);
     _panicStarted = true;
 
     if (_panicCallback) {

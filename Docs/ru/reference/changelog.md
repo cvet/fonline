@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"7a39c0005ebcb5cc105f501e84537445c0b47c92a9c38ffe031d97c7fd045946"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"81d95f178e6c12203b83b8712187ed56c207da19936cb9c93de51c264dd1b6aa"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -69,7 +69,303 @@ permalink: /Docs/ru/reference/changelog.html
 - Linux-хостам, собирающим Web или Android через BuildTools, нужен Ninja. Группы `web-packages` и `android-packages` сменили версию, поэтому следующий запуск `prepare-host-workspace` с любой из этих фич ставит `ninja-build`; каталог сборки, настроенный Unix Makefiles, BuildTools сбрасывает сам.
 - Хуки движка `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` и `CheckViewMapItemVisibilityHook` удалены, и codegen их отклоняет. Перенесите каждое правило в `ServerInitHook` как `server->Hooks.SetCritterVisibility(owner, fn)` и соседние вызовы, где `fn` принимает аргументы старого хука без сервера, или в нативный скриптовый модуль роли Server как `ctx.Set<Name>Hook(fn)`. Нативные скриптовые библиотеки пересобираются под ABI 12.
 
-## Current - 2026-12-12
+
+## Current - 2026-12-19
+
+### Добавлено
+
+- Серверный метод `Critter.LeaveOffMapGroup()` выделяет существо вне карты в отдельную группу. Нужно покрыть всю исходную группу. Одиночка остаётся в своей группе. При отделении срабатывает `OnOffMapCritterOut` без нового входа на карту, а клиент перестаёт видеть бывших участников.
+
+### Миграция
+
+- Менять существующие вызовы и сохранения не нужно. Перед использованием нового метода обновите привязки скриптов и пересоберите сервер. Если проект ведёт отдельный учёт поездок, после отделения зарегистрируйте новую поездку.
+
+## 2026.1.232-dev - 2026-12-18
+
+### Добавлено
+
+- Agent host: `resources/read` принимает `afterSeq` и `waitMs` (не больше 60000 мс), ждёт более новой версии ресурса и сообщает `timedOut`; `initialize` сообщает `capabilities.resourceWait`.
+- Agent host: настройка `Agent.MaxRunningOperations` (по умолчанию 32) ограничивает число выполняющихся операций основного цикла и рабочего потока (`-32002`); `AgentHost::CancelOperation` и `Game.AgentCancelOperation` завершают операцию статусом `cancelled`.
+- Managed agent tools: `AgentToolCall.CancellationToken`, `ThrowIfCancelRequested()` и `WaitUntilAsync(condition, timeoutMs, progressMessage)` для инструментов, которые завершаются по наблюдаемому эффекту на клиенте, в mapper и на сервере; `[AgentTool]` в сборке mapper задокументирован и покрыт тестом.
+- Managed agent tools: `AgentToolCall.CreateDetached(dryRun, reason)` запускает метод tool в процессе без операции host — для игровых тестов и tools, составленных из других tools; `RequestCancel()` отменяет такой вызов, а каждый вызов хранит свои последние `Progress` и `ProgressMessage`.
+- `BakingContext::ReportDiagnostic(file, line, severity, code, text)` даёт нативным и проектным запекателям структурированные диагностики: событие агента `diagnostic`, счётчики отчёта и `Diagnostics.Errors`/`Diagnostics.Warnings` в отчёте запекания.
+- `BakingContext::ReportStep(step)` называет долгий шаг запекателя для пакетного приложения, которое его запускает, через новую функцию `Step` из `BakingContextOptions`; контекст без неё пропускает шаг. `BatchAppAgent::ReportProgress` публикует `baker.progress` для пакетного приложения без `MasterBaker`.
+- Правила запекания текстов: `RawTextSource.Context` передаёт привязчику исходных текстов контекст запекателя, который читает файл, и привязчик сообщает о находке в содержимом у самой записи через `BakingContext::ReportDiagnostic`.
+- Сервер в каждой точке синхронизации забирает перерасходы скриптов, публикует `server.script_overrun` и хранит последние 16 в `server.status` как `recentScriptOverruns`; лог по-прежнему сообщает о них агрегированными строками о превышениях.
+- Agent MCP gateway: параллельная обработка запросов с `notifications/cancelled` и `notifications/progress`; `timeoutMs` у сгенерированных инструментов приложений и `fo_call`; `read_resource` ждёт более новой версии, когда host сообщает `resourceWait`.
+- Проектные модули Agent MCP gateway: сроки, отмена и ход в `ToolContext` (`deadline`, `raise_if_cancelled`, `report_progress`), `start_operation`/`await_operation`, проектные команды под владением шлюза с захватом вывода (`run_command`), именованные курсоры событий по эндпоинтам (`next_events`), `wait_resource`, `timeout_ms` у инструмента, наблюдатели вызовов для журналов сеанса с аннотациями инструмента, `set_app_tool_namer` для имён инструментов приложений по правилу и `registry.project_root`; обратные вызовы хода и отмена по тайм-ауту в `agent_mcp.runner`; `AgentClient.capabilities`.
+- Agent host Mapper: `mapper.export {path}` (scope `develop`) записывает текст показанной карты, нормализованный так же, как при сохранении, в относительный путь с расширением файла карт под `Common.UserWritablePath`, не меняя файл карты, её имя и признак несохранённых изменений. Скрипты Mapper читают текстовую форму свойства через `Game.GetEntityProperty(entity, propName)`, парный к `Game.SetEntityProperty`, и показ скрытых спрайтов через `Game.IsMapperHiddenSpritesVisible()`.
+- Agent MCP gateway: `fo_launch` принимает `selectEndpoint` с ролью приложения, например `client`, и выбирает первый запущенный endpoint этой роли вместо первого endpoint; рецепт клиентского сценария задаёт его, чтобы хостовые инструменты, которые есть и у сервера, и у его клиентов, по умолчанию доходили до клиента.
+
+### Изменено
+
+- Agent MCP gateway: запуск по рецепту сохраняет `subConfigs` рецепта и применяет `subConfigs` вызова после них, как уже объединял `settings` по ключам; раньше список вызова заменял список рецепта.
+- Снимки: `frontend.capture` при null-рендерере отказывает, а не возвращает пустое изображение; headless-сервер задаёт `Render.NullRenderer` своим встроенным клиентам, которые им и рисуют, чтобы их скрипты знали, что кадров нет. `Game.SaveScreenshot` и `Game.CaptureScreenshot` там по-прежнему возвращают пустую цель, поэтому игровой код, прикладывающий снимок, работает.
+- Операция, отмену которой запросил собеседник, завершается статусом `cancelled`, а не `failed`; managed-инструмент, результат которого не сериализуется, теперь проваливает операцию, а не остаётся `running`.
+- Логи шлюза следуют нативному правилу записываемого корня (`Common.UserWritablePath`); `stop_process` возвращает `finalLog`; CLI шлюза пишет в stderr в UTF-8.
+- `FOENTRY002` относит `[AgentTool]` к атрибутам регистрации: метод инструмента агента должен быть объявлен `internal`, как и другие методы, которые движок находит через отражение.
+
+### Исправлено
+
+- Разбор диагностик агента снимает все ведущие теги лога, поэтому путь файла больше не сохраняет префикс времени при включённых тегах.
+- `viewer.select` в GeometryViewer читает `dir` как индекс направления карты, который схема ограничивает числом направлений карты, и выбирает прототип в этом направлении. Раньше индекс передавался дальше как градусы, и любой индекс выбирал угол, ближайший к 0 градусов.
+- Вьюеры анимаций, частиц и геометрии отмечают цель предпросмотра ориентацией рендерера (`RenderTexture::FlippedHeight`) и показывают её по этому флагу. `frontend.capture` вьюера на рендерере с перевёрнутой по вертикали целью, например OpenGL, возвращал предпросмотр вверх ногами.
+- Agent MCP runner: `wait_ready` сохраняет свою ошибку `endpoint not ready`, когда шлюз умирает во время диагностики готовности. Раньше разорванный канал или оборванная строка JSON от шлюза подменяли эту ошибку; теперь диагностика сообщает `process list unavailable` с типом ошибки.
+- `run_command` в Agent MCP gateway задаёт команде `PYTHONUTF8=1` и `PYTHONIOENCODING=utf-8`, если `env` их не задаёт. Дочерний Python в Windows писал перенаправленный вывод в кодовой странице локали, и хвост `output` в UTF-8 искажал текст вне ASCII.
+- `wait_ready {processId}` в Agent MCP gateway сначала ждёт в пределах своего `timeoutMs` endpoint, которые запуск ещё не опубликовал, и перечисляет так и не опубликованные в `missingEndpoints`. Процесс, чей старт пережил ожидание `launch`, например вьюер с предварительным запеканием ресурсов, получал отказ `no endpoints to wait for`.
+- `frontend.input` во встроенный клиент делает его окно активным (`Application::FindChildWindow` находит дочернее окно по интерфейсу окна). Встроенный клиент, чьё окно не было активным, на следующем кадре вызывал `OnInputLost`, поэтому текстовое поле теряло фокус, полученный щелчком, и набранный текст никуда не попадал.
+- ManagedScriptBaker записывает свои этапы в отчёт о запуске как `baker.progress`: `metadata` и `scripts` для каждого пакета, затем `compile Server`, `compile Client` и `compile Mapper` для каждой пересобираемой цели. Раньше в его отчёте не было хода, и клиент, следивший за многоминутной компиляцией скриптов, не видел ни одного этапа.
+- Нативный аудит `smart-pointer-ast` больше не считает новыми сырыми указателями объявления, которые порождает компилятор: поле, хранящее `this` в лямбде с его захватом, и преобразование лямбды без захвата в указатель на функцию раньше валили `--diff-base` на каждой такой лямбде, добавленной изменением.
+
+### Миграция
+
+- Основные конфиги, которые перечисляют группу `Agent` явно, добавляют `Agent.MaxRunningOperations`; примеры движка перечисляют её со значением по умолчанию `32`.
+- Проектный модуль шлюза, который ждал хода или отмены операции хоста собственным опросом, может перейти на API сроков, отмены и хода `ToolContext`; прежний код модуля продолжает работать.
+
+## 2026.1.231-dev - 2026-12-18
+
+### Добавлено
+
+- `Common.ReportedErrorDialog` (`bool`, по умолчанию `true`) позволяет отключить системное окно при нефатальной ошибке в работающем интерактивном приложении. Запись в журнал и вызов обработчиков исключений сохраняются. При значении по умолчанию для показа окна по-прежнему нужен флаг `AppInitFlags::ShowMessageOnException`. При фатальной ошибке и до создания приложения окно открывается, если включён флаг или приложение не упаковано. Настройка не влияет на неинтерактивные процессы и прямые вызовы `Application::ShowErrorMessage`.
+
+### Миграция
+
+- Миграция данных и API проекта не требуется. Каждый основной конфиг с перечнем настроек `Common`, как в поставляемых примерах, должен добавить `Common.ReportedErrorDialog` после `Common.FatalOnReportedError`: выпечка конфига отклоняет конфиг с неинициализированной экспортируемой настройкой сообщением `Uninitialized server setting Common.ReportedErrorDialog`. Значение по умолчанию сохраняет окно для любого приложения; клиент, которому нельзя останавливаться на пережитой ошибке, задаёт в своём поставляемом профиле `Common.ReportedErrorDialog = False`. Имя настройки входит в генерируемую версию совместимости, поэтому клиент, собранный до этого изменения, отклоняется как устаревший и получает новую сборку через обновлялку; ручной маркер совместимости в `Common.h` не меняется.
+
+## 2026.1.230-dev - 2026-12-17
+
+### Изменено
+
+- Строки лога о превышениях времени script агрегируются по entry. Первое превышение entry по-прежнему записывается сразу как `Script execution overrun` / `Script lock wait overrun`; его повторы подсчитываются и записываются одной строкой `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)`, когда закрывается их окно. Окно начинается с одной минуты и удваивается после каждой сводки entry, которое продолжает превышать порог, до пятнадцати минут, а окно без повторов возвращает entry к немедленной записи. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` владеет строкой лога для обоих script backend, а `BaseEngine::FlushScriptOverrunLog()` двигает окна из `FrameAdvance`. Буфер и событие `OnScriptOverrun` не изменились.
+- Handler серверного удалённого вызова, бросивший исключение, записывается вместе со stack trace handler после строки ошибки `Remote call '<name>' handler failed for caller '<caller>': <exception>`.
+- Периодический time event, callback которого бросил исключение, записывается предупреждением `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; event по-прежнему удаляется.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` несёт id игрока, причину отключения и адрес соединения.
+- Загрузка карты клиентом называет карту: `Start load map <pid> <ident>` и `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` записывается на уровне warning; `Critical database failure` и `Database is not in valid state ...` — на уровне error.
+
+### Миграция
+
+- Инструмент, считающий превышения по строкам лога, теперь видит первое вхождение и одну строку сводки на окно; чтобы сохранять число вхождений, прибавляйте значение `repeats:` строк `Script overrun repeats`. Синтаксический анализатор, ожидающий имя игрока в конце строки `Disconnected player`, должен игнорировать добавленные поля в скобках.
+
+## 2026.1.229-dev - 2026-12-17
+
+### Исправлено
+
+- Сборка через Xcode выпускает архивы LibreSSL. `libcrypto.a`, `libssl.a` и `libtls.a` собираются только из входов object-библиотек, а генератор Xcode архивирует статическую библиотеку, лишь когда её цель сама компилирует исходник, поэтому серверное приложение macOS (`LF_ServerDaemon`) не линковалось: не находились `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. С генератором Xcode `BuildTools/cmake/stages/ThirdParty.cmake` теперь даёт каждой из трёх целей однострочный исходник-якорь в каталоге сборки. Остальные генераторы не затронуты.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только проект Xcode, создаваемый для сборок серверной библиотеки macOS и iOS; за пределами каталога сборки ничего не пишется.
+
+## 2026.1.228-dev - 2026-12-17
+
+### Исправлено
+
+- Запуск модульных тестов даёт каждому прогону собственный корень пользовательских данных. `BuildTools/cmake/RunTestExecutable.cmake` направляет `XDG_DATA_HOME` для test executable в `<build-dir>/Testing/UserData`, поэтому хранилища настроек `<name>.Tests` (например, `GeometryViewer.Tests`) больше не делятся между одновременными прогонами тестов одного пользователя на одном хосте. Раньше два sanitizer-задания на собственной машине оба переписывали `~/.local/share/<product>/GeometryViewer.Tests`, и в каждом из них `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` падал, когда сохранённый вид перезаписывали между сохранением и восстановлением. Windows сохраняет реестровое хранилище, которое это изменение не изолирует.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только запуск test executable командой `RunUnitTests`; за пределами каталога сборки ничего не пишется, а данные в прежнем пользовательском тестовом хранилище остаются неиспользуемыми.
+
+## 2026.1.227-dev - 2026-12-17
+
+### Исправлено
+
+- Тесты документации ожидают текущие размеры перечней: 2641 явный контрактный символ в модели движка (`BuildTools/tests/test_docs_api.py`), 5557 сгенерированных описаний всего и 2644 в домене `api` (`BuildTools/tests/test_docs_description_translations.py`). Подстраиваемая повторная отправка UDP заменила одну настройку двумя и добавила их описания, поэтому проверка документации падала на старых числах. Изменены только тесты; поведение движка не меняется.
+
+### Миграция
+
+- Миграция проекта не требуется. Изменились только тесты документации.
+
+## 2026.1.226-dev - 2026-12-16
+
+### Изменено
+
+- Надёжный канал UDP ждёт перед повторной отправкой столько, сколько нужно измеренному каналу, а не фиксированные 150 мс. `UdpOrderedChannel` берёт замер круговой задержки из каждого подтверждения, которое снимает пакет, отправленный один раз, пропускает повторно отправленные пакеты (правило Карна) и сглаживает замеры как в RFC 6298. Пакет отправляется повторно через сглаженную круговую задержку плюс четыре разброса, но не раньше, чем через `Network.UdpResendMargin` сверх сглаженной задержки, и не позже `Network.UdpMaxResendTimeout`; каждая следующая повторная отправка того же пакета удваивает его ожидание вплоть до этого предела, а первое ожидание до замеров равно одной секунде в тех же границах. Раньше на канале, очередь которого держала 64-КиБ окно отправки дольше 150 мс, каждый пакет из очереди отправлялся снова каждые 150 мс, и копии не давали очереди опустеть. В модульной модели канала 10 КБ/с с окном 32 пакета передача 20 КБ занимала в 33 раза больше пакетов и 40,8 с вместо 2,0 с. `Network.UdpResendTimeout` удалена. Нативный API: `UdpTransportOptions::ResendMargin` и `UdpTransportOptions::MaxResendTimeout` заменяют `ResendTimeout`, `UdpOrderedChannel::HandleIncomingPayload()` принимает время прихода, а `ValidateUdpTransportOptions()` отвергает неположительный запас или запас больше предела исключением `NetworkUdpException`; UDP-сервер проверяет границы до начала приёма соединений.
+
+### Миграция
+
+- **Вводящая версия и область.** Подстраиваемая повторная отправка UDP входит в версию, которая заменит заголовок `Current` этой записи, поверх `2026.1.225-dev`. Она затрагивает общие `UdpOrderedChannel`, `UdpTransportOptions` и `ValidateUdpTransportOptions()` (`Source/Common/NetworkUdp.h`), UDP-сервер (`Source/Server/NetworkServer-UdpSockets.cpp`) и UDP-клиент (`Source/Client/NetworkClient-UdpSockets.cpp`) на каждой платформе, которая использует UDP, и общие настройки `Network.UdpResendMargin` и `Network.UdpMaxResendTimeout`, которые заменяют `Network.UdpResendTimeout`. TCP, WebSockets и межпоточный транспорт, рукопожатие UDP, формат пакета и `UDP_PACKET_VERSION` 2, а также остальные настройки UDP не меняются.
+- **`Network.UdpResendTimeout`.** Прежний смысл: число миллисекунд `int32`, по умолчанию `150` (значения меньше `1` считались `1`), которое каждый неподтверждённый пакет ждал перед каждой повторной отправкой. Новый смысл: `Network.UdpResendMargin` (`int32`, миллисекунды, по умолчанию `150`) — наименьшее ожидание сверх сглаженной круговой задержки, а `Network.UdpMaxResendTimeout` (`int32`, миллисекунды, по умолчанию `5000`) ограничивает каждое ожидание, включая удвоенные ожидания пакета, отправляемого снова, и односекундное ожидание до первого замера. Единица измерения, надёжный порядок, окно отправки, `Network.UdpRedundancy` и формат подтверждений сохраняют смысл. Равные значения двух настроек закрепляют каждое ожидание на этом значении, то есть дают прежний фиксированный таймер.
+- **Обнаружение.** Основной конфиг, который инициализирует каждую экспортируемую настройку, как это делают поставляемые примеры, проваливает запекание конфига с `Uninitialized server setting Network.UdpResendMargin`, такой же строкой для `Network.UdpMaxResendTimeout` и соответствующими строками `Uninitialized client setting`. Оставшаяся `Network.UdpResendTimeout` появляется в журнале запекания только как `Unknown setting`, а нативный или скриптовый код, читающий `Settings.Network.UdpResendTimeout`, больше не компилируется. Неположительный запас или запас больше предела останавливает запуск сервера исключением `NetworkUdpException` (`UDP resend margin must be positive and not exceed the maximum resend timeout`); клиент сообщает о том же исключении и подключается по TCP. Найдите `UdpResendTimeout` в основном конфиге, профилях, подконфигах, командных строках запуска и скриптах, чтобы доказать, что больше нигде она не используется.
+- **Шаги.** В каждом конфиге, профиле, подконфиге и командной строке, где задана `Network.UdpResendTimeout = <значение>`, напишите `Network.UdpResendMargin = <значение>` и добавьте `Network.UdpMaxResendTimeout = 5000`; основной конфиг, сохранявший значение по умолчанию, пишет `Network.UdpResendMargin = 150` и `Network.UdpMaxResendTimeout = 5000`, как четыре конфига примеров. Чтобы сохранить прежний фиксированный таймер, задайте обеим настройкам прежнее значение. Нативный код, который собирает `UdpTransportOptions`, задаёт `ResendMargin` и `MaxResendTimeout` вместо `ResendTimeout` и передаёт время прихода в `UdpOrderedChannel::HandleIncomingPayload()`. Пересоберите сервер и каждый клиент, затем перезапеките конфиги и ресурсы, чтобы у сервера и клиентов была общая новая версия совместимости.
+- **Данные, сеть и откат.** Сохранённые данные, `MigrationRule`, идентичность Managed ABI, протокол обновлятора и формат ресурсов не меняются. Имена настроек входят в генерируемую версию совместимости, поэтому клиент, собранный до этого изменения, отклоняется как устаревший и получает новую сборку через обновлятор; ручной маркер совместимости в `Common.h` не меняется, потому что формат UDP на проводе тот же. Откат движка требует вернуть в конфиги `Network.UdpResendTimeout` вместо двух новых настроек.
+- **Приёмка.** `NetworkUdp::AdaptiveResend` проверяет тайм-аут после первого замера, запас сверх устойчивой и быстрой круговой задержки, правило Карна, удвоение для отдельного пакета вплоть до предела, отказ для неверных границ и передачу через узкое место, которая отправляет каждый пакет один раз, тогда как равные границы отправляют очередь повторно. `NetworkUdp::OrderedChannel` покрывает односекундное ожидание до первого замера, а интеграционные тесты UDP-клиента и сервера работают на новых настройках.
+
+## 2026.1.225-dev - 2026-12-16
+
+### Исправлено
+
+- Сервер подбирает размер каждого ответа обновлятора по тому, как быстро до клиента дошёл предыдущий, чтобы ответ уходил за четверть `ServerNetwork.ClientPingTime`. Раньше каждый ответ занимал весь `Network.UpdateFileMaxPortionSize`; на канале, который не успевал доставить такой ответ за интервал пинга, пинг сервера ждал за ним, и сервер отключал скачивающего клиента по `PingTimeout`. Первый ответ соединения проверяет канал размером 16 КиБ (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), а ограничение размера остаётся между этим размером и `Network.UpdateFileMaxPortionSize`. Нативный API: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Миграция
+
+- Миграция проекта не требуется. Сообщения протокола и настройки не изменились, а клиент и раньше дозапрашивал остаток диапазона после более короткого ответа, поэтому уже установленные клиенты скачивают обновление через исправленный сервер без обновления клиента. `Network.UpdateFileMaxPortionSize` остаётся верхней границей ответа; на быстром канале ответы достигают её за несколько запросов.
+
+## 2026.1.224-dev - 2026-12-16
+
+### Исправлено
+
+- При загрузке карты по кадрам клиент отвечает на пинги и обрабатывает ответы даже за отложенными игровыми сообщениями. Загрузка дольше интервала пинга не обрывает соединение, пока клиент продолжает обслуживать сеть.
+
+### Миграция
+
+- Миграция проекта не требуется. Формат сообщений, настройки тайм-аутов и порядок игровых сообщений не изменились.
+
+## 2026.1.223-dev - 2026-12-16
+
+### Исправлено
+
+- `Client.Language`, сохранённый в локальном конфиге (`LocalSettings.focfg`), применяется, только если его объявляет `Baking.BakeLanguages`. Раньше клиент принимал любой сохранённый код без проверки, поэтому код, которого нет в сборке (например, переименованный в проекте), запускал клиент вообще без текстов. Теперь клиент пишет в лог `Saved language '<code>' is not baked, using '<code>'` и переходит на первый язык `Baking.BakeLanguages`. Значение `--Client.Language` из командной строки по-прежнему переопределяет локальный конфиг и не проверяется.
+
+### Миграция
+
+- Миграция проекта не требуется: сохранённый язык, который собирает сборка, применяется как раньше. Проект, переименовывающий или убирающий код языка, по-прежнему переписывает сохранённый код в своём стартовом хуке, чтобы сохранить выбор игрока; без этого игрок получает первый язык `Baking.BakeLanguages`.
+
+## 2026.1.222-dev - 2026-12-16
+
+### Добавлено
+
+- Клиентская настройка `View.DepartedMapRetainTime` (миллисекунды, по умолчанию `0`). При положительном значении смена карты не уничтожает покидаемую карту, а сохраняет её как покинутую: её сущности продолжают двигаться по полученным путям и проигрывать анимации, камера остаётся там, где её последний раз видел игрок, `OnScreenScroll` для неё не вызывается, а выбранный персонаж на ней начинает обычное затухание. Движок уничтожает её, когда после `PlaceToGameComplete` истекает время удержания, при следующей смене карты, при отключении и при завершении работы.
+- Клиентские `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` и `Critter.IsOnDepartedMap()`. Обработчик отличает покинутую карту и её существ от текущих, даже если у них один ID сущности, а скрипт рисует покинутую карту через `Map.DrawMap()` для живого перехода и может завершить удержание раньше; карта уничтожается перед своей следующей обработкой, вне скриптового вызова. Нативный API: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` и `MapView::IsDeparted()`.
+- Клиентская настройка `View.MapArrivalFrameBudget` (миллисекунды на кадр, по умолчанию `0`). При положительном значении клиент создаёт статические предметы прибывающей карты и разбирает сообщения до её `PlaceToGameComplete` с этим сроком на кадр или столько, сколько занял остаток более медленного кадра, поэтому долгая загрузка карты распределяется на несколько кадров, а покинутая карта и интерфейс продолжают анимироваться. Сообщения после смены карты ждут, пока карта не получит все статические предметы, и после этого срабатывает `OnMapLoad`. Нативный API: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` и `ClientConnection::SetInboundDeadline()`.
+- Документация: руководство по клиентскому runtime описывает [покинутую карту](../explanation/runtime/client.md#покинутая-карта) и [бюджет прибытия на карту](../explanation/runtime/client.md#бюджет-прибытия-на-карту).
+
+### Изменено
+
+- `ClientEngine::CleanupSpriteCache()` чистит `CritterFramesCache`, только когда нет ни текущей, ни покинутой карты, потому что представления существ на карте заимствуют из него кадры.
+- `MapView::LoadStaticData()` заменён на `StartStaticDataLoading()` и `ContinueStaticDataLoading()`. `Net_OnLoadMap` теперь читает пользовательские сущности локации и карты до создания статических предметов, а `OnMapLoad` в любом случае срабатывает после статических предметов.
+
+### Исправлено
+
+- Ход, завершившийся на покинутой карте, больше не сообщает серверу о прибытии. Если выбранный персонаж шёл в момент ухода с карты на глобальную, конец этого хода на удерживаемой карте вызывал `No current map` в `ClientEngine::Net_SendMoveFinished`, а после перехода на другую карту называл существо покинутой карты на новой.
+
+### Миграция
+
+- Изменения контента, скриптов и сохранённых данных не требуются: при значении по умолчанию `View.DepartedMapRetainTime = 0` смена карты, как и прежде, сразу уничтожает карту. Проект, включающий удержание, проверяет свои обработчики событий отрисовки карты, событий анимации существ и обратных вызовов сущностей карты: теперь они вызываются и для покинутой карты и её существ, пока `Game.CurMap` уже новая карта; покинутая копия выбранного персонажа имеет тот же ID сущности, что и новый выбранный персонаж.
+- Нативный код, вызывавший `MapView::LoadStaticData()`, вызывает `StartStaticDataLoading()`, а затем `ContinueStaticDataLoading(std::nullopt)`. Проект, включающий `View.MapArrivalFrameBudget`, проверяет свои покадровые обработчики на `Game.CurMap` без выбранного персонажа и с частью статических предметов между `OnPreLoadMap` и `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
+
+### Исправлено
+
+- Тест прогресса серверного агента ждёт, пока скрипт сообщит прогресс: операция становится выполняемой чуть раньше сообщения, и проверка падала на медленном раннере. Тест пакетного агента объявляет пустой пакет ресурсов: сборка с отладочным выводом AngelScript читает список пакетов до первого этапа.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Исправлено
+
+- Исходники интерфейса агентов из `2026.1.218-dev` приведены к форматированию репозитория, и проверка форматирования проходит.
+- Значения JSON, созданные из другого значения JSON, объявляются пустыми скобками и присваиваются. Фигурные скобки давали массив из одного элемента на Clang 20 и новее, из-за чего `app.info` и тесты инструментов агента падали. Управляемые пробы build-tools подменяют `AgentTools`, а охранник настроек тестов viewer очищает и `ListWidth`.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.219-dev - 2026-12-15
+
+### Исправлено
+
+- `AgentHost::RegisterTool` регистрирует инструмент без схемы входа на любом компиляторе. Схема по умолчанию — пустой объект, которому добавляется ключ `type`; прежняя инициализация фигурными скобками давала массив на libstdc++ и отклоняла `app.info`.
+- Страница выведенного из эксплуатации русского маршрута `Examples/AiControlSample/README.ru.md` удалена: язык её отрисовки не мог совпасть с локалью маршрута, и проверка отрисованной документации падала.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.218-dev - 2026-12-13
+
+### Добавлено
+
+- Интерфейс агентов для каждой включённой роли приложения ([ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md)). Agent host, принадлежащий движку (`Source/Common/AgentHost.h/.cpp`, класс `AgentHost`), говорит на FOnline Agent Protocol `fonline-agent/1`: NDJSON JSON-RPC 2.0 поверх TCP на loopback с handshake `initialize`, `ping`, `status`, `tools/list`, `tools/call`, `operations/get`, `operations/cancel`, `resources/list`, `resources/read` и `events/read`. Tools объявляют один scope (`observe`, `control`, `develop`, `operate`) и контекст выполнения (`Immediate`, `MainLoop`, `Worker`); вызовы становятся операциями с прогрессом, отменой и событиями завершения; вызовы `develop` и `operate` аудируются до выполнения, вызовы `operate` требуют причину и ограничены по частоте для каждой метки токена (`-32006`), а нативная политика вызовов (`AgentHost::SetCallPolicy`, тип `AgentCallPolicy`) может отклонить любой вызов с причиной (`-32003`) до аудита и выполнения. Встроенные tools: `app.info`, `app.status` и `app.log` (последние 256 строк лога) на каждом host; `app.settings` (текущие значения, `Server.DbStorage` и имена, похожие на секретные, замаскированы) и деструктивный `app.quit` с `dryRun` на host каждого приложения, `control` у клиентов, mapper и viewers (кроме встроенных клиентов) и `operate` у сервера, без него, если маска сборки не содержит этот scope; `frontend.capture` (PNG цели отрисовки сцены, а во viewers — цели предпросмотра, inline или под `Common.UserWritablePath`), `frontend.window` и `frontend.window_set` на host клиента, mapper и viewers; `client.state` на host клиента и mapper и `frontend.input` (упорядоченные события мыши, колеса, клавиш и текста через `ClientEngine::ProcessInputEvent`) на host клиента; `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete` и `mapper.save` у mapper; `viewer.state` и `viewer.select` у viewers анимаций, частиц и геометрии; `baker.status` и `baker.cancel` у Baker; `server.status`, `server.players`, `server.maps` и `server.entity` на сервере. Канонический контракт — `BuildTools/AgentProtocol.json`, из которого `BuildTools/docs_agent_protocol.py` генерирует [справочник Agent Protocol](agent-protocol/index.md). Руководства: [Agent Protocol](../how-to/agent-protocol.md), [Встраивание agent host в приложения движка](../how-to/project/agent-host.md) и [Подключение ИИ-клиентов через MCP gateway агентов](../how-to/project/agent-mcp.md).
+- Параметр CMake `FO_AGENT_INTERFACE_ROLES` (строка, по умолчанию пустая) с записями `Role[:scopes]`, разделёнными пробелами или точками с запятой, по ролям `Client`, `Server`, `Mapper`, `Viewers` и `Baker`. На Windows, Linux и macOS он устанавливает `FO_HAVE_AGENT_INTERFACE`, `FO_HAVE_AGENT_<ROLE>` и `FO_AGENT_<ROLE>_SCOPES` (observe `1`, control `2`, develop `4`, operate `8`; `observe` добавляется всегда) и линкует новую `AgentLib` в перечисленные клиентскую, серверную и baker-библиотеки. `Mapper` и `Viewers` требуют `Client`; неизвестная роль или scope либо роль, указанная дважды, прерывают конфигурацию. `Baker` охватывает Baker, ASCompiler и ManagedScriptBaker.
+- Группа настроек `Agent` в наборах настроек клиента и сервера: `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.EmbeddedIndex` (только для чтения), `Agent.EndpointDir`, `Agent.Tokens`, `Agent.Scopes`, `Agent.AuditFile`, `Agent.AuditEveryCall`, `Agent.OperateCallsPerMinute`, `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` и `Agent.ReportFile`.
+- Клиентские и серверные скриптовые методы `Game.AgentAvailable`, `Game.AgentRegisterTool`, `Game.AgentRegisterResource`, `Game.AgentPublishResource`, `Game.AgentPushEvent`, `Game.AgentReportProgress`, `Game.AgentCompleteOperation`, `Game.AgentFailOperation`, `Game.AgentIsCancelRequested`, `Game.AgentGetCallInfo`, `Game.AgentSetReady` и `Game.AgentGetStatus` (`Client_Game_Agent*` и `Server_Game_Agent*`).
+- Agent host сервера: `ServerEngine::GetAgentHost()`, создаётся в конструкторе, запускается в `InitDoneJob`, останавливается в `Shutdown` до `OnFinish` и освобождается после него. Вызовы main loop выполняются в задаче пула воркеров нового типа `WorkerJobType::Agent`, которую пул никогда не удерживает, поэтому агенты продолжают работать, пока симуляция на паузе. `server.status` возвращает `sessionState`, `simulationPaused` и статистику, снимаемую раз в секунду; `server.players`, `server.maps` и `server.entity` читают игроков без сетевых адресов, карты с их счётчиками и нестандартные текстовые свойства одной сущности, маскируя значения свойств с именами по `Common.SecretSettingTokens`, и сами берут покрытие каждой сущности в задаче агента.
+- Agent host клиента: `ClientEngine::GetAgentHost()`, создаётся до инициализации клиентских модулей, запускается после неё, обслуживается раз в кадр перед `OnLoop` и освобождается после `OnFinish`. Mapper создаёт свой host с ролью `Mapper` и обслуживает вызовы main loop в `MapperEngine::MapperMainLoop` перед `OnLoop`. Viewers анимаций, частиц и геометрии создают движок с новым `ClientAgentRole::Viewer`, поэтому их скрипты не видят host, и запускают host роли `Viewers` через `ClientEngine::StartViewerAgentHost`, когда viewer создан; каждый кадр обслуживает вызовы main loop до отрисовки. Без роли `Viewers` они выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`) при запуске, если установлен `Agent.Enabled`. Серверные приложения дают каждому встроенному клиенту `Agent.EmbeddedIndex`, начиная с единицы; фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`.
+- Декларативные tools Managed C# в CoreScripts (`Source/Scripting/Managed/CoreScripts/AgentTools.cs`): `AgentToolAttribute` и `AgentToolScope` превращают статический метод сборки роли в tool, схема входа которого строится из параметров, `AgentToolArgAttribute` описывает и сужает один аргумент, параметр `AgentToolCall` получает вызов, возвращаемое значение сериализуется с именами членов в camelCase, а `AgentToolException` завершает операцию ошибкой как ожидаемый исход. `Initializator.Initialize` проверяет объявления до инициализаторов модулей и регистрирует их после них, если `Game.AgentAvailable` равно `true`; неверное объявление останавливает инициализацию с `InvalidOperationException`. См. [Объявление tools атрибутами в Managed C#](../how-to/project/agent-host.md#объявление-tools-атрибутами-в-managed-c).
+- `RegisterAgentAppTools` (`AgentHost.h`) регистрирует `app.settings` и `app.quit` на host приложения; `GlobalSettings::IsSecretSettingName` стал публичным, а `GlobalSettings::CollectSettingTexts` возвращает все настройки текстом с замаскированными секретными значениями; `ClientEngine::CaptureScreen` возвращает последний завершённый кадр, усреднённый до максимальной стороны, и обслуживает `Game.SaveScreenshot` и `Game.CaptureScreenshot`; `ClientEngine::CaptureTexture` делает то же для любой текстуры отрисовки.
+- Пакетные приложения роли `Baker` ([руководство](../how-to/project/agent-host.md#пакетные-приложения)): при заданном `Agent.ReportFile` Baker, ASCompiler и ManagedScriptBaker пишут отчёт о запуске в формате JSON lines (заголовок `report`, строки `event` в форме событий host, одна строка `result` со `status` `succeeded`, `failed` или `cancelled`, счётчиками диагностик и сводкой), сбрасывая его на диск построчно; строки компиляторов вида `file(line[,column]): error|warning [code]: text` становятся событиями `diagnostic`. Baker с `Agent.Enabled` поднимает живой host с `baker.status`, `baker.cancel` (разрушительный, `dryRun`) и событиями `baker.progress` и `baker.finished`. Сборка без роли `Baker` выбрасывает `AgentInterfaceException`, когда какая-либо из этих настроек его запрашивает. Новый native API: `AgentReport`, `ParseAgentDiagnostic` и `MakeAgentLogEvent` (`AgentHost.h`), `BatchAppAgent` (`Source/Tools/BatchAppAgent.h`), а также `MasterBaker::SetProgressCallback` с `MasterBakerProgress`, `MasterBaker::RequestCancel` и `MasterBaker::GetFailureMessage`. Шлюз добавляет `fo_report` для отчётов о запуске и стандартную роль запуска `baker`.
+- Защита релиза `BuildTools/agent_release_guard.py`: `config --cmake-cache <file> --allow <roles|none>` отвергает конфигурацию, чей `FO_AGENT_INTERFACE_ROLES` превышает разрешённые роли и scopes, а `binaries <paths> --expect <roles|none>` отвергает упакованные бинарники, чей маркер сборки агентов отличается от ожидаемых ролей, или любой host в поставляемом клиенте; пути без единого бинарника тоже не проходят. Каждый бинарник, который линкует host, несёт маркер `FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...;`, который идентичность host также сообщает как `buildMarker`. См. [Host вне поставляемых клиентов](../how-to/project/agent-host.md#host-вне-поставляемых-клиентов).
+- `AgentInterfaceException`, объявленное в каждой сборке, и `tcp_server::local_port()`, который сообщает привязанный порт, включая выбранный системой после прослушивания порта `0`.
+- `BuildTools/agent_client.py` (эталонный клиент), `BuildTools/agent_mcp` (MCP gateway, который создаёт по одному MCP tool на каждый tool приложения и запускает каждую роль приложения), `Examples/AgentSample` (нейтральный к проекту пример host и smoke), домен contract diff `agent-protocol` и их тесты.
+- Решение записано в [ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md).
+
+### Изменено
+
+- Серверное чтение изображений (`Game.LoadImage`, `ServerImage.GetSize`, `ServerImage.GetColor`) описано в разделе [Чтение собранных изображений на сервере](../how-to/content/image-format.md#read-baked-images-on-the-server); поведение не изменилось.
+- Описание `Common.FatalOnReportedError` называет запуски под управлением агентов вместо запусков AI-control; сама настройка не изменилась.
+- Инвентарь native-codegen `ApiContract` меняется с `SymbolCount=2603` на `2633` с новым `InventorySha256` (добавлены 24 скриптовых метода агентов и 15 настроек `Agent.*`, удалены 9 скриптовых методов AiControl).
+- `MasterBaker` больше не перемещается конструктором, потому что хранит флаг отмены; создавайте его на месте.
+
+### Исправлено
+
+- WebSocket-сервер отклоняет рукопожатие клиента, который не запросил подпротокол `binary`. `NetworkServer_WebSockets::OnValidate` выбирает подпротокол перегрузкой с `error_code` и возвращает `false` с предупреждением, где указан адрес клиента, поэтому клиент получает ответ HTTP 400, а `OnFail` сообщает об отклонённом рукопожатии. Раньше бросающая перегрузка выбрасывала `Selected subprotocol was not requested by the client` из `_server.run()`, и `Run()` через `report_and_continue` перезапускал весь цикл ввода-вывода на каждого такого клиента, не записывая его адрес. Клиенты, запросившие `binary`, принимаются как прежде. Маркер совместимости не менялся: соответствующий клиент ведёт себя так же.
+
+### Удалено
+
+- Клиентский listener и протокол AiControl: параметр CMake `FO_AI_CONTROL`, определение компиляции `FO_HAVE_AI_CONTROL`, `Source/Client/AiControlListener.h/.cpp` (`AiControlListener`, `AiControlListenerConfig`, `AiControlCommand`, `AiControlCommandResult`, `AiControlCommandHandler`, `AiControlException`), `ClientEngine::GetAiControl()`, клиентские скриптовые методы `Game.AiControlAvailable`, `Game.AiControlStart`, `Game.AiControlStop`, `Game.AiControlIsRunning`, `Game.AiControlPullCommand`, `Game.AiControlSetObservation`, `Game.AiControlPushEvent`, `Game.AiControlCompleteCommand` и `Game.AiControlGetStatus`, а также модульные тесты `AiControlListener*`.
+- Инструменты AiControl: `BuildTools/ai_control_client.py`, `BuildTools/ai_control_mcp`, `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py`, `Docs/generated/ai-control-protocol.json`, домен contract diff `ai-control-protocol` и исполняемые файлы `Examples/AiControlSample`. Старые адреса документации остаются указателями legacy route.
+
+### Миграция
+
+Записи ниже относятся к каждому проекту, который использовал что-либо, появившееся вместе с AiControl listener в `2026.1.133-dev` или позже, начиная с этой версии и до текущей. Они заменяют поверхность за один шаг: старых имён не остаётся, и каждое старое использование падает при конфигурации, компиляции, запекании или подключении. Маркер сетевой совместимости не меняется (`FO_COMPATIBILITY_VERSION` прежний), сохранённые данные не меняются и `MigrationRule` не нужен, форматы ресурсов не меняются; метаданные каждой роли меняются, поэтому пересоберите все роли и перезапеките все ресурсы и конфиги из одной ревизии. Проекту, который никогда не использовал AiControl, нужно лишь объявить группу настроек `Agent` (запись 5) и пересобраться.
+
+- **1. Параметр CMake `FO_AI_CONTROL` и определение `FO_HAVE_AI_CONTROL` → `FO_AGENT_INTERFACE_ROLES` и определения ролей.**
+  - Было: `FO_AI_CONTROL` (`BOOL`, по умолчанию `OFF`) компилировал listener в клиентские сборки и сборки Mapper для Windows, Linux и macOS и устанавливал `FO_HAVE_AI_CONTROL=1`. Стало: `FO_AGENT_INTERFACE_ROLES` перечисляет роли; `FO_AI_CONTROL=ON` соответствует `Client Mapper` со всеми scopes, а `OFF` — пустому значению. Поставляемые клиенты по-прежнему ничего не несут: не включайте в их значение `Client`. Сервер и другие роли — новый выбор, а не перевод старого параметра.
+  - До: `SetOption(FO_AI_CONTROL ${PROJECT_AI_CONTROL})`. После: `if(PROJECT_AGENT_INTERFACE)` + `SetOption(FO_AGENT_INTERFACE_ROLES "Client Mapper Server")` + `endif()` или передача строкового параметра проекта. Native-проверки меняются с `#if FO_HAVE_AI_CONTROL` на `#if FO_HAVE_AGENT_CLIENT` (или `FO_HAVE_AGENT_SERVER`, `FO_HAVE_AGENT_MAPPER`).
+  - Обнаружение: `git grep -nE "FO_AI_CONTROL|FO_HAVE_AI_CONTROL"` по файлам CMake, presets, CI workflows и native-исходникам. `SetOption` и `SetOptionValues` останавливают конфигурацию сообщением `SetOption: FO_AI_CONTROL was removed. List the roles that carry the agent host in FO_AGENT_INTERFACE_ROLES as Role[:scopes] entries, for example Client; leave Client out of shipping clients` (или в форме `SetOptionValues:`). Не перечисляйте `Viewers` или `Baker` ради замены чего-либо: `Viewers` добавляет host только viewers, а `Baker` добавляет только отчёты пакетных запусков и host Baker. Запись кеша `-DFO_AI_CONTROL=ON` не отклоняется; CMake лишь перечисляет её под `Manually-specified variables were not used by the project`. `#if FO_HAVE_AI_CONTROL` молча компилируется как ложь, потому что неопределённый макрос равен `0`, поэтому для него единственное средство обнаружения — grep.
+- **2. Native API listener → `AgentHost`.**
+  - Было: `ClientEngine::GetAiControl()` возвращал `AiControlListener`; `RegisterCommandHandler(type, handler)` со слотами `AiControlCommand` (`TargetId`, `ItemId`, `AuxId`, `X`, `Y`, `ScreenX`, `ScreenY`, `IntArg`, `StringArg`, `Append`, `ParamsJson`) и `AiControlCommandResult {Success, Message}`; пустой тип был запасным обработчиком; обработчики выполнялись раз в кадр перед `OnLoop`. Стало: `ClientEngine::GetAgentHost()` или `ServerEngine::GetAgentHost()` возвращает `nptr<AgentHost>`, равный null, пока `Agent.Enabled` выключен. Каждый тип команды становится одним tool: `AgentToolDesc` (имя, заголовок, описание, группа, JSON-схема входа, один scope, контекст выполнения, флаги) и `AgentToolHandler`, который получает `AgentCall` (`OperationId`, `ToolName`, `ArgumentsJson`, `ActorJson`, `Reason`, `TokenLabel`, `DryRun`) и возвращает `optional<AgentToolResult>` (`Success`, `ResultJson`, `Error`); пустой результат оставляет операцию выполняющейся до `CompleteOperation`. Запасного tool нет: неизвестное имя tool host отклоняет с `-32004` (`Tool not found: <name>`). Tools `MainLoop` сохраняют прежний момент выполнения раз в кадр перед `OnLoop`. `AiControlException` становится `AgentInterfaceException`. Полный пример `ClientInitHook` есть в [руководстве по agent host](../how-to/project/agent-host.md#register-tools-natively).
+  - Обнаружение: `git grep -nE "AiControl(Listener|ListenerConfig|Command|CommandResult|CommandHandler|Exception)|GetAiControl\(|AiControlListener\.h"` по `SourceExt/` и другому native-коду. Компилятор останавливается на отсутствующем заголовке `AiControlListener.h` или отсутствующем члене `GetAiControl` (MSVC `C1083`/`C2039`, Clang `file not found`/`no member named 'GetAiControl'`).
+- **3. Клиентские скриптовые методы `Game.AiControl*` → `Game.Agent*`.**
+  - `Game.AiControlAvailable` → `Game.AgentAvailable` (теперь `true` только когда роль скомпилирована и `Agent.Enabled` запустил host, а не просто при компиляции). `Game.AiControlStart(host, port, token, maxQueuedCommands, maxEvents)` и `Game.AiControlStop()` → удалены; движок запускает и останавливает host по настройкам `Agent.*` (запись 5). `Game.AiControlIsRunning()` → `Game.AgentAvailable`. `Game.AiControlSetObservation(json)` → один раз `Game.AgentRegisterResource(uri, descriptorJson)`, затем `Game.AgentPublishResource(uri, json)` с полным документом. `Game.AiControlPushEvent(json)` → `Game.AgentPushEvent(topic, dataJson)` с явной темой через точку. `Game.AiControlPullCommand(...)` и `Game.AiControlCompleteCommand(commandSeq, success, message)` → по одному `Game.AgentRegisterTool(name, descriptorJson, handler)` на тип команды, чей `handler(uint64 operationId, string argumentsJson)` завершает вызов через `Game.AgentCompleteOperation(operationId, resultJson)` или `Game.AgentFailOperation(operationId, error)`. `Game.AiControlGetStatus()` → `Game.AgentGetStatus()`.
+  - Инварианты: обработчики по-прежнему выполняются в потоке клиентского цикла между вызовами скриптов; наблюдения и события по-прежнему JSON-объекты; каждая принятая команда или вызов по-прежнему завершается ровно один раз. Изменилось: слоты команд больше не декодируются, поэтому tool объявляет свои аргументы в `inputSchema`, а host проверяет их до вызова обработчика; прежняя последовательность команды `uint32` становится id операции `uint64`.
+  - Серверная роль получает те же методы (`Server_Game_Agent*`).
+  - Обнаружение: `git grep -nE "Game\.AiControl[A-Za-z]+"` по скриптам AngelScript и Managed C#. Компиляция AngelScript останавливается с `No matching symbol '<name>'` или `'<name>' is not a member of '<type>'`; Managed C# — с `CS0117` (`'Game' does not contain a definition for 'AiControlStart'`). Полный скриптовый tool есть в [руководстве по agent host](../how-to/project/agent-host.md#register-tools-from-scripts).
+- **4. Строковый протокол AiControl → `fonline-agent/1`.**
+  - Старые методы → новые: `auth` → `initialize` с `protocolVersion` `fonline-agent/1`, запрошенными `scopes` и секретом в `params.token` (один раз на соединение); `ping` → `ping`; `status` → `status` или tool `app.status`; `observe` → `resources/read` ресурса проекта, заменившего наблюдение; `events` → `events/read` с курсором последовательности, фильтрами тем и `waitMs`; `act` → `tools/call` tool проекта, заменившего тип команды, затем `operations/get` или события `operation.*`. События `command_completed` → результаты операций и `operation.completed`; события `runtime_exception` → `app.log`. Порт по умолчанию `43011` убран: `Agent.Port = 0` выбирает свободный порт, о котором сообщает endpoint-файл в `Agent.EndpointDir`. Алиасов нет: старый клиент получает ошибки JSON-RPC, потому что первым должен идти `initialize`.
+  - Обнаружение: `git grep -nE "\"method\"\s*:\s*\"(auth|observe|act)\"|43011|FONLINE_AI_TOKEN"` по инструментам и тестам проекта. Подробности wire: [методы Agent Protocol](agent-protocol/methods.md).
+- **5. Проектные настройки `AiControl.*` → группа движка `Agent`.**
+  - Проекты объявляли собственные настройки (`///@ Setting` с именами вроде `AiControl.Enabled`, `Host`, `Port`, `PortStride`, `Token`, `MaxQueuedCommands`, `MaxEvents`, `ObservationInterval`) и передавали их в `Game.AiControlStart`. Сопоставьте их с `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.Tokens` (`label:scope,scope:secret`; храните секрет в `$TARGET_ENV{NAME}` или `$TARGET_FILE{path}`), `Agent.MaxQueuedOperations` и `Agent.MaxEvents`; интервал наблюдения остаётся выбором проекта, когда вызывать `Game.AgentPublishResource`. Затем удалите проектные объявления и их ключи в конфигах.
+  - Каждый главный конфиг, перечисляющий настройки, должен объявить всю группу, с этими значениями по умолчанию, если проект не выбрал другие:
+
+    ```ini
+    Agent.Enabled = False
+    Agent.Host = 127.0.0.1
+    Agent.Port = 0
+    Agent.PortStride = 1
+    Agent.EmbeddedIndex = 0
+    Agent.EndpointDir =
+    Agent.Tokens =
+    Agent.Scopes = observe control develop operate
+    Agent.AuditFile =
+    Agent.AuditEveryCall = False
+    Agent.OperateCallsPerMinute = 30
+    Agent.MaxConnections = 4
+    Agent.MaxQueuedOperations = 64
+    Agent.MaxEvents = 2048
+    Agent.ReportFile =
+    ```
+
+  - Обнаружение: config baker пишет `Uninitialized server setting Agent.<Name>` и `Uninitialized client setting Agent.<Name>` для каждого отсутствующего ключа и завершается ошибкой `Main config baking error`. Оставшиеся ключи удалённой проектной настройки записываются в лог как `Unknown setting AiControl.<Name> = <value>`; найдите их через `git grep -nE "^\s*AiControl\." -- "*.fomain"`.
+- **6. Порты агентов встроенных клиентов переходят в движок.**
+  - Было: проектный `ClientStartupSettingsHook` вычислял порт для каждого встроенного клиента (например, базовый порт плюс индекс клиента) для `Game.AiControlStart`. Стало: сервер задаёт `Agent.EmbeddedIndex`, начиная с единицы, до вызова hook, а фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`; с `Agent.Port = 0` каждый host пишет `client-<pid>-<index>.json`. Удалите проектное вычисление портов; hook не должен записывать `Agent.EmbeddedIndex`. Держите `Agent.Enabled` выключенным в настройках viewers анимаций, частиц и геометрии, которые отклоняют его при запуске. Настройки и auth identity, которые hook задаёт для других целей, не затрагиваются.
+  - Обнаружение: проверьте `ClientStartupSettingsHook` на вычисление портов из `client_index`.
+- **7. Переименования BuildTools и примера.**
+  - `BuildTools/ai_control_client.py` → `BuildTools/agent_client.py`: команды `ping`, `status`, `observe`, `events`, `act` → `ping`, `status`, `read <uri>`, `events`, `call <tool> --arguments <json>`, а также `endpoints`, `info`, `tools`, `operation`, `cancel` и `resources`; переменная токена — `FONLINE_AGENT_TOKEN` (`--token-env` остаётся).
+  - `BuildTools/ai_control_mcp` → `BuildTools/agent_mcp`: запуск `python3 Engine/BuildTools/agent_mcp --project-root . ...`; проектные модули импортируют `agent_mcp.registry` и `agent_mcp.schemas` вместо `ai_control_mcp.*`; `context.observe`/`context.act` становятся `context.read_resource`/`context.call`/`context.call_result`; tools приложений генерируются из каждого host, а профили, готовность и launch-рецепты задаются вызовами registry. См. [руководство по gateway](../how-to/project/agent-mcp.md), раздел «Проектные модули».
+  - `BuildTools/AiControlProtocol.json` → `BuildTools/AgentProtocol.json`; `BuildTools/docs_ai_control_protocol.py` → `BuildTools/docs_agent_protocol.py`; `Docs/generated/ai-control-protocol.json` → `Docs/generated/agent-protocol.json`; страницы справочника в `Docs/en/reference/agent-protocol/`; домен contract diff `ai-control-protocol` → `agent-protocol`; `Examples/AiControlSample` → `Examples/AgentSample` (`agent_sample.py`, `run_smoke.py`, `validate.py`).
+  - Обнаружение: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` по инструментам, задачам и CI проекта. Python падает с `No such file or directory` или `ModuleNotFoundError: No module named 'ai_control_mcp'`.
+- **8. Порядок и приёмка.** Обновите значение CMake (запись 1), перегенерируйте и пересоберите каждую роль, перенесите native-код (запись 2) и скрипты (запись 3), объявите группу `Agent` (запись 5), перезапеките конфиги и ресурсы, затем переведите инструменты (записи 4 и 7). Приёмка: конфигурация с `FO_AI_CONTROL` падает с сообщением выше; шаблоны grep ничего не находят; каждая роль компилируется и запекается; сборка для разработки отвечает на `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` для каждой включённой роли и каждого tool проекта; конфигурация поставляемого клиента без `Client` сообщает `Game.AgentAvailable == false`. Откат — полный возврат к предыдущей ревизии движка с её конфигами и сборками; смешанные наборы ресурсов не поддерживаются.
+- Менять проект, контент и сохранённые данные не нужно. Собственный WebSocket-клиент обязан указывать `binary` среди запрашиваемых подпротоколов.
+
+
+## 2026.1.217-dev - 2026-12-12
 
 ### Изменено
 

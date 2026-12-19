@@ -1505,7 +1505,8 @@ namespace ClientEngineTest
         return resources;
     }
 
-    inline auto MakeClientTestResources(vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
+    // Standard client fixtures with one script resource compiled against their metadata; an empty name adds no script
+    inline auto MakeClientTestResourcesWithScript(string_view script_resource, function<vector<uint8_t>(const FileSystem&)> make_script, vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
 
@@ -1523,17 +1524,15 @@ namespace ClientEngineTest
         critter_protos.emplace_back(string {"UnitTestClientCritter"}, [](ProtoCritter&) { });
         critter_protos.emplace_back(string {"UnitTestModelCritter"}, [&proto_engine](ProtoCritter& proto) { proto.SetModelName(proto_engine.Hashes.to_hashed_string("Models/RuntimeInstance.fo3d")); });
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, critter_protos)};
-#if FO_ANGELSCRIPT_SCRIPTING
-        auto script_blob {MakeClientScriptBinary(compiler_resources)};
-#endif
 
         auto runtime_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ClientEngineRuntimeResources")};
         runtime_source->AddFile("Metadata.fometa-client", metadata_blob);
         runtime_source->AddFile("ClientEngineTest.fopro-bin-client", proto_blob);
         runtime_source->AddDefaultFont();
-#if FO_ANGELSCRIPT_SCRIPTING
-        runtime_source->AddFile("ClientEngineTest.fos-bin-client", script_blob);
-#endif
+
+        if (!script_resource.empty()) {
+            runtime_source->AddFile(script_resource, make_script(compiler_resources));
+        }
 
         for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
@@ -1547,6 +1546,15 @@ namespace ClientEngineTest
         FileSystem resources {};
         resources.AddCustomSource(std::move(runtime_source));
         return resources;
+    }
+
+    inline auto MakeClientTestResources(vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
+    {
+#if FO_ANGELSCRIPT_SCRIPTING
+        return MakeClientTestResourcesWithScript("ClientEngineTest.fos-bin-client", [](const FileSystem& compiler_resources) { return MakeClientScriptBinary(compiler_resources); }, std::move(extra_resources));
+#else
+        return MakeClientTestResourcesWithScript({}, {}, std::move(extra_resources));
+#endif
     }
 
     inline auto MakeClientEngine(GlobalSettings& settings, FileSystem resources) -> refcount_ptr<ClientEngine>

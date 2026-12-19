@@ -103,6 +103,16 @@ ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         }
     }
 
+    // Scripts and native hooks register their agent tools while the starter initializes them
+#if FO_HAVE_AGENT_SERVER
+    CreateAgentHost();
+#else
+    // Not an error here: the setting may target the agent hosts of embedded clients
+    if (Settings->Agent.Enabled) {
+        logging::write("Agent.Enabled is set, but this build does not compile the agent interface into the server role");
+    }
+#endif
+
     _starter.set_exception_handler([this](const std::exception& ex) FO_DEFERRED {
         exceptions::report_and_continue(ex);
 
@@ -912,6 +922,10 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     }
     _workerPool->Resume();
 
+#if FO_HAVE_AGENT_SERVER
+    StartAgentHost();
+#endif
+
     // Set started flag AFTER workerPool is resumed and mainWorker has jobs queued so
     // external observers (tests, network OnNewConnection) only see a fully-running server
     FinishStartingUp();
@@ -973,6 +987,11 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     _stats.Uptime = cur_time - _stats.ServerStartTime;
     UpdateJobStats(cur_time);
     UpdateCpuStats(cur_time);
+    ReportScriptOverruns();
+
+#if FO_HAVE_AGENT_SERVER
+    UpdateAgentStatus(cur_time);
+#endif
 
 #if FO_TRACE_ENABLED
     TracyPlot("Server jobs per second", numeric_cast<int64_t>(_stats.JobsPerSecond));
@@ -995,6 +1014,19 @@ auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
     }
 
     return std::chrono::nanoseconds {Settings->Server.FrameTimePeriodNs};
+}
+
+// The engine already logs overruns with repeat summaries; the server drains the records so that an agent watching the
+// event stream sees them, since nothing else drains them on the server
+void ServerEngine::ReportScriptOverruns()
+{
+    vector<ScriptOverrunRecord> overruns {TakeScriptOverruns()};
+
+#if FO_HAVE_AGENT_SERVER
+    for (const ScriptOverrunRecord& overrun : overruns) {
+        PublishAgentScriptOverrun(overrun);
+    }
+#endif
 }
 
 void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
@@ -1276,6 +1308,12 @@ void ServerEngine::Shutdown()
 
     _connectionServers.clear();
 
+    // The agent host is network IO as well, and its wakeups reach the pool
+#if FO_HAVE_AGENT_SERVER
+    logging::write("Shutdown stage: agent host");
+    StopAgentHost();
+#endif
+
     // Pending time events are cancelled before the drain, because a periodic event keeps re-scheduling itself
     // and would never let the pool go idle
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (entityCount={})", EntityMngr.GetEntitiesCount());
@@ -1363,6 +1401,11 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: OnFinish.Fire");
     OnFinish.Fire();
+
+    // Script tool handlers hold script functions, so the host goes before the script teardown
+#if FO_HAVE_AGENT_SERVER
+    _agentHost.reset();
+#endif
 
     logging::write("Shutdown stage: UnsubscribeAllEvents");
     UnsubscribeAllEvents();
@@ -2855,7 +2898,9 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
     if (connection->IsHardDisconnected()) {
         ProcessPendingUnresolvedHash(connection);
 
-        logging::write("Disconnected player {}", player->GetName());
+        // The reason reaches analytics only while it is enabled, so the player's own line carries it with the
+        // ids and the address that join it to the connection's `Closed connection` line
+        logging::write("Disconnected player {} {} (reason {}, host {}:{})", player->GetName(), player->GetId(), GetDisconnectReasonName(connection->GetDisconnectReason()), connection->GetHost(), connection->GetPort());
 
         ValidateEntityAccess(player);
 
@@ -3052,10 +3097,14 @@ void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
 }
 
 // A handler faults on whatever payload a peer chooses to send, and a reported exception ends a headless server for
-// every other player, so the fault is logged only
+// every other player, so the fault is logged only, with the stack its engine exception carries
 void ServerEngine::ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept
 {
-    logging::write(logging::type::error, "Remote call '{}' handler failed for caller '{}': {}", name, caller ? caller->GetName() : string_view {}, ex.what());
+    safe_call([&] {
+        auto engine_exception {make_nptr(&ex).dyn_cast<const BaseEngineException>()};
+        stack_trace::catched_data fault_trace {engine_exception ? optional {engine_exception->stack_trace()} : std::nullopt, stack_trace::get()};
+        logging::write_message(logging::type::error, strex(strex::safe_format, "Remote call '{}' handler failed for caller '{}': {}", name, caller ? caller->GetName() : string_view {}, ex.what()), &fault_trace);
+    });
 }
 
 auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Properties> props) -> ptr<Critter>
@@ -3581,7 +3630,7 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
     connection->RegisterLoginProgress(nanotime::now());
 
     if (compatibility_outdated) {
-        logging::write("Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
+        logging::write(logging::type::warning, "Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
     }
     else if (metadata_outdated) {
         logging::write(logging::type::warning, "Connected client {} runs metadata version {} while the server runs {} - its synced resources do not match this server", connection->GetHost(), metadata_version, GetMetadataVersion());

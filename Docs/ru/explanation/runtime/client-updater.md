@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"674f79db65c4fbbfa10bbd9d2aff4e71a0f8f52f2897e12a0543ba3f22afb1d2"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"e0efbcd13254d874539992888d259325b4e1bce8b760f67d895154cfb5189ddf"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -381,6 +381,8 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 Сервер ограничивает portion настройкой `Network.UpdateFileMaxPortionSize` (по умолчанию 1 000 000 bytes) и отвергает неверные границы, несовпадение ожидаемого hash и ошибку чтения. Клиент запрашивает остаток ограниченного диапазона. Полная загрузка файла возобновляется от размера временного файла после reconnect без server-side состояния; ресурсный диапазон охватывает каталог либо целый закодированный ресурс, но не бинарную дельту внутри него.
 
+В пределах этого ограничения сервер подбирает размер каждого response по доставке предыдущего, `ServerConnection::TakeUpdatePortionSize()`. Ping сервера стоит в той же queue, что и updater responses, и должен получить ответ до следующего ping (см. [ping watchdog](../authority-and-networking/index.md#абстракция-серверного-соединения)), поэтому response рассчитывается так, чтобы при измеренной скорости уйти за четверть `ServerNetwork.ClientPingTime`. Клиент запрашивает следующую portion только после получения предыдущей, поэтому время от постановки response в queue до следующего запроса ограничивает его доставку сверху. Первый response соединения проверяет канал размером `ServerConnection::UPDATE_PORTION_PROBE_SIZE` (16 KiB), и ниже этого размера ограничение не опускается. Response полного размера меняет размер в обе стороны; более короткий хвост только уменьшает его, и только если пришёл с опозданием. Размер сохраняется для connection между файлами. Клиент, запросивший больше, просто дозапрашивает остаток, поэтому протокол не меняется.
+
 Когда первый `UpdateFileData` поставлен в очередь, сервер фиксирует plaintext output ceiling этого pre-login connection на уровне уже ожидающих bytes плюс один максимальный response и небольшой запас (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) под ping answers и time syncs, которые делят эту queue. Transport может удерживать один sealed batch, пока ожидает эта ограниченная plaintext queue, но следующий updater response, который в неё не помещается, завершает connection с `UpdaterError`. Успешный login снимает updater-only ceiling до отправки обычного player state.
 
 Updater connection участвует и в общем протоколе connection stages. После
@@ -446,7 +448,7 @@ version с версией, загруженной server. Server исполня�
 
 | Настройка | Область | Назначение |
 |-----------|---------|------------|
-| `Network.UpdateFileMaxPortionSize` | top-level | максимум bytes в одном `UpdateFileData`; влияет на throughput и память message, default 1 000 000 |
+| `Network.UpdateFileMaxPortionSize` | top-level | максимум bytes в одном `UpdateFileData`; медленный канал получает меньшие responses, рассчитанные по `ServerNetwork.ClientPingTime`; влияет на throughput и память message, default 1 000 000 |
 | `ServerNetwork.UpdateFilesInMemory` | top-level и `[SubConfig]` | `True` держит packaged payload в RAM, `False` читает portions с disk; default `False` |
 | `Network.ForceMetadataVersion` | top-level | только для tests: переопределяет metadata version, сообщаемую client, чтобы смоделировать mismatch без второй bake; в shipped configs должна быть empty |
 | `Common.PlatformBinariesPath` | top-level | каталог чтения и package staging target-specific runtime, default `PlatformBinaries` |

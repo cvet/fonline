@@ -142,9 +142,10 @@ balance, quests, dialog content, visual policy, and localization policy.
   [Testing](contributing/testing/index.md), [Debugging](troubleshooting/debugging.md),
   and [Profiling](how-to/quality/profiling.md) route changes to appropriate
   evidence.
-- [AiControl Protocol](how-to/ai-control-protocol.md) and the
-  [runnable protocol sample](../../Examples/AiControlSample/README.md) define the
-  project-neutral automation transport and its security boundary.
+- [Agent Protocol](how-to/agent-protocol.md), the
+  [runnable protocol sample](../../Examples/AgentSample/README.md), and the
+  [MCP gateway](how-to/project/agent-mcp.md) define the Engine agent interface
+  for automation and AI clients and its security boundary.
 
 ## Reference
 

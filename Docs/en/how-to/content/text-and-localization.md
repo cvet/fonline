@@ -302,7 +302,8 @@ void SetupBakersHook(const_span<string> request_bakers, vector<unique_ptr<BaseBa
 ```
 
 The binder receives each parsed entry with its `RawTextSource` (`Pack`, `Language`,
-`Path`) and answers with a `RawTextBinding`:
+`Path`, and `Context`, the context of the baker reading the file) and answers with a
+`RawTextBinding`:
 
 - `RawTextKind::PackText`: the entry belongs to the pack its file names, under its
   own key.
@@ -313,6 +314,11 @@ The binder receives each parsed entry with its `RawTextSource` (`Pack`, `Languag
 
 Without a binder every raw entry is a pack entry. A second binder throws
 `TextBakingRulesException` (`Raw text binder is already set`).
+
+A binder that finds a content error in an entry reports it at the entry with
+`source.Context->ReportDiagnostic(source.Path, entry.Line, severity, code, text)` before
+it throws. The log line, the agent `diagnostic` event and the bake report counters then
+name the file, the line and the code of the finding.
 
 The binder may decide by `RawTextSource.Pack` instead of the first key part. When
 `Baking.ProtoTextPacks` gives a pack to exactly one type, a binder can bind every entry
@@ -433,6 +439,12 @@ signatures. The important behavioral contract is:
 Startup `Client.Language` initializes live `Game.CurrentLanguage`/`GetLanguage()`
 state. `ChangeLanguage` validates no identifier and calls no GUI refresh callback.
 Projects own selection, persistence and GUI refresh/rebuild.
+
+A `Client.Language` read from the player's local config (`LocalSettings.focfg`)
+is applied only when `Baking.BakeLanguages` declares it. Otherwise the client
+logs a warning and falls back to the first `Baking.BakeLanguages` language, so a
+saved code the build no longer carries cannot start the client without texts.
+The command line overrides the local config afterwards and is not checked.
 
 The server initializes the same language state from `Client.Language`; scripts
 expose presence/count only, with no server-side `Game.GetText` overload.

@@ -81,8 +81,8 @@ class LocalizationDocumentationTests(unittest.TestCase):
         second = docs_localization.generate_localization_status(ENGINE_ROOT)
         self.assertEqual(first, second)
         self.assertGreater(first["summary"]["required_document_count"], 100)
-        self.assertEqual(first["summary"]["required_document_count"], 236)
-        self.assertEqual(first["summary"]["current_translation_count"], 236)
+        self.assertEqual(first["summary"]["required_document_count"], 237)
+        self.assertEqual(first["summary"]["current_translation_count"], 237)
         self.assertEqual(
             first["summary"]["missing_translation_count"],
             0,
@@ -96,14 +96,15 @@ class LocalizationDocumentationTests(unittest.TestCase):
         self.assertEqual(
             set(current),
             {
+                "adr-agent-interface-for-engine-applications",
                 "adr-documentation-version-locale-routing",
                 "adr-github-pages-markdown-publication",
                 "adr-manifest-backed-ai-documentation-delivery",
                 "adr-manifest-backed-site-navigation-search",
                 "adr-public-api-stability-contract",
                 "adr-public-example-repository-ownership",
-                "ai-control-protocol-guide",
-                "ai-control-sample-readme",
+                "agent-protocol-guide",
+                "agent-sample-readme",
                 "ai-documentation-evaluation",
                 "applications-entry-points",
                 "api-change-management",
@@ -170,12 +171,12 @@ class LocalizationDocumentationTests(unittest.TestCase):
                 "generated-audio-index",
                 "generated-audio-playback",
                 "generated-audio-validation",
-                "generated-ai-control-protocol-commands-events",
-                "generated-ai-control-protocol-index",
-                "generated-ai-control-protocol-integration-validation",
-                "generated-ai-control-protocol-methods",
-                "generated-ai-control-protocol-security",
-                "generated-ai-control-protocol-wire",
+                "generated-agent-protocol-index",
+                "generated-agent-protocol-integration-validation",
+                "generated-agent-protocol-methods",
+                "generated-agent-protocol-scopes-events",
+                "generated-agent-protocol-security",
+                "generated-agent-protocol-wire",
                 "generated-effect-format-baking",
                 "generated-effect-format-index",
                 "generated-effect-format-render-state",
@@ -303,13 +304,13 @@ class LocalizationDocumentationTests(unittest.TestCase):
                 "project-data-migrations",
                 "project-versioning-and-releases",
                 "project-ai-assisted-maintenance",
-                "project-ai-control-mcp",
+                "project-agent-mcp",
                 "project-content-and-diagnostics-tools",
                 "project-documentation-checks",
                 "project-engine-contract-analyzers",
                 "project-format-content",
                 "project-migration-guard",
-                "project-native-ai-bridge",
+                "project-agent-host",
                 "project-native-safety-audits",
                 "project-native-source-audits",
                 "project-reading-engine-formats",
