@@ -15,9 +15,6 @@
 
 FO_BEGIN_NAMESPACE
 
-auto CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) -> CritterVisibilityMode;
-auto CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) -> bool;
-
 Map::Map(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoMap> proto, nptr<Location> location, ptr<StaticMap> static_map, nptr<const Properties> props) :
     ServerEntity(engine, id, engine->GetPropertyRegistrar(ENTITY_TYPE_NAME), props ? props : nptr<const Properties> {proto->GetProperties()}, proto->GetProperties()),
     EntityWithProto(proto),
@@ -414,7 +411,7 @@ auto Map::GetSpectatorCritterVisibility(const SpectatorArea& area, ptr<const Cri
         return CritterVisibilityMode::None;
     }
 
-    return CheckViewMapCritterVisibilityHook(_engine, this, area.Context, area.Hex, cr);
+    return _engine->Hooks.CheckViewMapCritterVisibility(this, area.Context, area.Hex, cr);
 }
 
 auto Map::IsSpectatorItemVisible(const SpectatorArea& area, ptr<const Item> item) const -> bool
@@ -423,7 +420,7 @@ auto Map::IsSpectatorItemVisible(const SpectatorArea& area, ptr<const Item> item
         return false;
     }
 
-    return CheckViewMapItemVisibilityHook(_engine, this, area.Context, area.Hex, item);
+    return _engine->Hooks.CheckViewMapItemVisibility(this, area.Context, area.Hex, item);
 }
 
 void Map::ScheduleSpectatorRefresh(ptr<Player> player, shared_ptr<SpectatorArea> area)

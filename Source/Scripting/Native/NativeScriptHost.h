@@ -51,6 +51,35 @@ private:
     shared_ptr<std::atomic_bool> _hostAlive;
 };
 
+// A library hook of the engine catalog with the context the library handed over; destroying the record releases the
+// context. While it runs, the hosts on this thread refuse every change and every method that is not read-only
+class NativeScriptHook final
+{
+public:
+    NativeScriptHook(int32_t hook_id, FONativeHookCallback func, nptr<void> context, FONativeContextRelease release, shared_ptr<std::atomic_bool> host_alive);
+    NativeScriptHook(const NativeScriptHook&) = delete;
+    NativeScriptHook(NativeScriptHook&&) noexcept = delete;
+    auto operator=(const NativeScriptHook&) = delete;
+    auto operator=(NativeScriptHook&&) noexcept = delete;
+    ~NativeScriptHook();
+
+    [[nodiscard]] auto GetId() const noexcept -> int32_t { return _hookId; }
+
+    // Throws with the library message when the hook reports a failure
+    auto Invoke(const FONativeHookArgs& args) const -> int64_t;
+
+private:
+    int32_t _hookId;
+    FONativeHookCallback _func;
+    // Library state behind the callback, which the host passes through and never reads
+    mutable nptr<void> _context;
+    FONativeContextRelease _release;
+    shared_ptr<std::atomic_bool> _hostAlive;
+};
+
+// Handle of an entity the engine lends to a library for one call
+auto MakeNativeScriptEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity;
+
 // Engine side of the native script C boundary for one engine and library role. Operations throw; the C entry
 // points of its function table translate a failure into FO_NATIVE_SCRIPT_ERROR and the per-thread last error
 class NativeScriptHost final
@@ -67,6 +96,8 @@ public:
     [[nodiscard]] auto GetManifest() const noexcept -> const NativeScriptManifest& { return _manifest; }
     [[nodiscard]] auto GetMetadata() const noexcept -> ptr<EngineMetadata> { return _meta; }
     [[nodiscard]] auto GetScriptFuncs() const noexcept -> const NativeScriptFuncRegistry& { return _scriptFuncs; }
+    // Indexed by FO_NATIVE_HOOK_*, empty where the library claimed no hook
+    [[nodiscard]] auto GetHooks() const noexcept -> const vector<shared_ptr<NativeScriptHook>>& { return _hooks; }
 
     void SetLastError(string message);
     auto TakeLastError() -> string;
@@ -89,6 +120,7 @@ public:
     auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
     void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
     void GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data);
+    void GetPlainProperties(ptr<Entity> entity, const_span<int32_t> property_ids, span<uint8_t> data);
     void SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data);
 
     // The engine keeps property callbacks without synchronization, so they join only while the library initializes
@@ -127,7 +159,11 @@ public:
 
     auto GetSetting(int32_t setting_id) const -> string;
 
+    // A library claims hooks of its role only while it initializes, each once; the engine installs them afterwards
+    void SetHook(shared_ptr<NativeScriptHook> hook);
+
     auto MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>;
+    auto MakeHook(int32_t hook_id, FONativeHookCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptHook>;
 
 private:
     auto GetEngine() -> ptr<BaseEngine>;
@@ -136,6 +172,7 @@ private:
     auto ResolveHolderEntry(ptr<const Entity> holder, int32_t holder_entry_id) const -> const NativeScriptManifestHolderEntry&;
     auto ResolveProperty(ptr<const Entity> entity, int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolvePlainProperty(ptr<const Entity> entity, int32_t property_id, size_t size) const -> const NativeScriptManifestProperty&;
+    auto ResolvePlainRead(ptr<const Entity> entity, int32_t property_id) const -> ptr<const Property>;
     auto ResolveCallbackProperty(int32_t property_id) const -> const NativeScriptManifestProperty&;
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
     auto ResolveRefType(int32_t ref_type_id) const -> const NativeScriptManifestRefType&;
@@ -150,9 +187,13 @@ private:
     nptr<ScriptSystem> _scriptSys;
     nptr<GlobalSettings> _settings;
     NativeScriptManifest _manifest;
+    // What a plain read checks and copies, by property identifier; reads run on hot paths, so they take this compact
+    // table instead of the manifest entries with their names
+    vector<pair<nptr<const Property>, size_t>> _plainReads {};
     FONativeScriptHostApi _api {};
     shared_ptr<std::atomic_bool> _alive;
     NativeScriptFuncRegistry _scriptFuncs {};
+    vector<shared_ptr<NativeScriptHook>> _hooks {};
     bool _libraryInitializing {};
     mutex _lastErrorsLocker {};
     unordered_map<std::thread::id, string> _lastErrors {};

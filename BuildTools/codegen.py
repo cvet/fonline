@@ -34,10 +34,6 @@ ENGINE_HOOK_NAMES = (
     'ClientInitHook',
     'ClientStartupSettingsHook',
     'SetupBakersHook',
-    'CheckCritterVisibilityHook',
-    'CheckItemVisibilityHook',
-    'CheckViewMapCritterVisibilityHook',
-    'CheckViewMapItemVisibilityHook',
 )
 INTERNAL_CONFIG_CAPACITY = 40000
 
@@ -2385,29 +2381,6 @@ def generate_generic_code() -> None:
         global_lines.append('class BaseBaker;')
         global_lines.append('class BakingContext;')
         global_lines.append('void SetupBakersHook(span<const string>, vector<unique_ptr<BaseBaker>>&, shared_ptr<BakingContext>) { /* Stub */ }')
-    if not is_engine_hook_enabled('CheckCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; }')
-    if not is_engine_hook_enabled('CheckViewMapCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckViewMapItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; }')
     global_lines.append('')
     
     # Engine properties
@@ -2800,6 +2773,7 @@ def append_method_registration(extern_lines: list[str], helper_lines: list[str],
                     (', .PassOwnership = true' if 'PassOwnership' in method_tag.flags else '') +
                     (', .ReturnNullable = true' if method_tag.ret_nullable else '') +
                     (', .Async = true' if 'Async' in method_tag.flags else '') +
+                    (', .ReadOnly = true' if 'ReadOnly' in method_tag.flags else '') +
                     (', .ReturnProvidesCover = true' if method_tag.ret_provides_cover else '') +
                     (', .ReturnIsParent = true' if method_tag.ret_is_parent else '') +
                     (', .ReturnIsAncestor = true' if method_tag.ret_is_ancestor else '') +

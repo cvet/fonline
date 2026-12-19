@@ -14,6 +14,7 @@
 #include "ManagedScripting.h"
 #include "MetadataRegistration.h"
 #include "Movement.h"
+#include "NativeScriptBackend.h"
 #include "NativeScripting.h"
 #include "PropertiesSerializer.h"
 #include "ResourceDefaults.h"
@@ -21,6 +22,10 @@
 FO_BEGIN_NAMESPACE
 
 void ServerInitHook(ptr<ServerEngine>);
+
+#if FO_NATIVE_SCRIPTING
+static void InstallNativeScriptHooks(ptr<ServerEngine> server);
+#endif
 
 class FO_TSA_SCOPED_CAPABILITY ServerQuiescenceGuard final
 {
@@ -352,10 +357,75 @@ auto ServerEngine::InitScriptSystemJob() -> std::optional<timespan>
 #endif
 #if FO_NATIVE_SCRIPTING
     InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Server", GetLinkedNativeScriptLibrary("Server"));
+    InstallNativeScriptHooks(this);
 #endif
 
     return std::nullopt;
 }
+
+#if FO_NATIVE_SCRIPTING
+static void InstallNativeScriptHooks(ptr<ServerEngine> server)
+{
+    FO_TRACE_ZONE(Engine);
+
+    nptr<NativeScriptBackend> backend {server->GetBackend<NativeScriptBackend>(ScriptSystemBackend::NATIVE_BACKEND_INDEX)};
+
+    if (!backend) {
+        return;
+    }
+
+    const string& owner {backend->GetOrigin()};
+    const vector<shared_ptr<NativeScriptHook>>& hooks {backend->GetHost()->GetHooks()};
+
+    auto find_hook {[&hooks](int32_t hook_id) -> shared_ptr<NativeScriptHook> { return hooks.at(numeric_cast<size_t>(hook_id)); }};
+    auto to_visibility_mode {[](int64_t result) -> CritterVisibilityMode { return static_cast<CritterVisibilityMode>(numeric_cast<std::underlying_type_t<CritterVisibilityMode>>(result)); }};
+
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY)}) {
+        server->Hooks.SetCritterVisibility(owner, [hook, to_visibility_mode](ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) -> CritterVisibilityMode {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(observer);
+            args.Entities[2] = MakeNativeScriptEntityHandle(target);
+
+            return to_visibility_mode(hook->Invoke(args));
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY)}) {
+        server->Hooks.SetItemVisibility(owner, [hook](ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(observer);
+            args.Entities[2] = MakeNativeScriptEntityHandle(item);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY)}) {
+        server->Hooks.SetViewMapCritterVisibility(owner, [hook, to_visibility_mode](ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Critter> target) -> CritterVisibilityMode {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(context);
+            args.Entities[2] = MakeNativeScriptEntityHandle(target);
+            args.Values[0] = numeric_cast<int32_t>(hex.x);
+            args.Values[1] = numeric_cast<int32_t>(hex.y);
+
+            return to_visibility_mode(hook->Invoke(args));
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY)}) {
+        server->Hooks.SetViewMapItemVisibility(owner, [hook](ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(context);
+            args.Entities[2] = MakeNativeScriptEntityHandle(item);
+            args.Values[0] = numeric_cast<int32_t>(hex.x);
+            args.Values[1] = numeric_cast<int32_t>(hex.y);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
+}
+#endif
 
 auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
 {
@@ -731,6 +801,8 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         logging::write("Init script modules");
 
         ServerInitHook(this);
+        // A native script library claimed its hooks at startup and a native extension in ServerInitHook
+        Hooks.Seal();
         InitModules();
 
         // Snapshot timers exist before every init event, so a handler that re-arms behind CountTimeEvent finds the

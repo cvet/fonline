@@ -895,8 +895,8 @@ Project/native extension code can mark selected C++ functions with `///@ EngineH
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 - `SetupBakersHook(...)`
-- `CheckCritterVisibilityHook(...)`
-- `CheckItemVisibilityHook(...)`
+
+Visibility policy is not a link-time hook: the server asks it through `ServerEngine::Hooks`, which a native script module or `ServerInitHook` owns.
 
 `ClientStartupSettingsHook` is called by app entry points immediately before constructing a client engine. Use it for project-owned startup setting adjustments; do not use it as a gameplay authority bypass.
 

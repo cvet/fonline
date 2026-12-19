@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 11u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 12u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -22,6 +22,21 @@
 // Receivers of an outbound remote call: the client or server of the caller, or every observer of a server critter
 #define FO_NATIVE_REMOTE_CALL_OWNER 0
 #define FO_NATIVE_REMOTE_CALL_OBSERVERS 1
+
+// Hooks of the engine catalog, each owned in one role by at most one provider. The engine passes borrowed entity
+// handles and plain values in the listed order and reads the result; the host accepts only reads during the call
+// Server: map, observer critter, target critter -> CritterVisibilityMode
+#define FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY 0
+// Server: map, observer critter, item on the map -> bool
+#define FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY 1
+// Server: map, nullable view context, target critter; view hex x, y -> CritterVisibilityMode
+#define FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY 2
+// Server: map, nullable view context, item on the map; view hex x, y -> bool
+#define FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY 3
+#define FO_NATIVE_HOOK_COUNT 4
+
+#define FO_NATIVE_HOOK_MAX_ENTITIES 4
+#define FO_NATIVE_HOOK_MAX_VALUES 4
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,6 +75,16 @@ typedef int32_t (*FONativeCallback)(void* context, FONativeBuffer args, FONative
 // Releases a callback context when the host drops the subscription, handler or script function. The host owns a
 // context from the call that receives it and releases it exactly once, also when that call fails
 typedef void (*FONativeContextRelease)(void* context);
+
+// Arguments of a hook call; slots the hook does not use are null or zero
+typedef struct FONativeHookArgs
+{
+    FONativeEntity Entities[FO_NATIVE_HOOK_MAX_ENTITIES];
+    int32_t Values[FO_NATIVE_HOOK_MAX_VALUES];
+} FONativeHookArgs;
+
+// Library hook; writes the result of the hook into `result`, on failure the error message into `error`
+typedef int32_t (*FONativeHookCallback)(void* context, const FONativeHookArgs* args, int64_t* result, FONativeSink* error);
 
 typedef struct FONativeEntityInfo
 {
@@ -110,6 +135,8 @@ typedef struct FONativeScriptHostApi
     // A scalar property the manifest marks plain travels as its `size` raw bytes, without an encoded value
     int32_t (*GetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size);
     int32_t (*SetPlainProperty)(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size);
+    // Plain properties of one entity read at once: their raw bytes in `property_ids` order without padding
+    int32_t (*GetPlainProperties)(void* host, FONativeEntity entity, const int32_t* property_ids, int32_t count, void* data, uint64_t size);
 
     // Accepted only while the library initializes; arguments are the borrowed entity handle, then for a setter the
     // incoming value. A getter writes the value of a virtual property, a setter the value to store
@@ -152,6 +179,9 @@ typedef struct FONativeScriptHostApi
 
     // Settings are read-only configuration and travel as their configuration text
     int32_t (*GetSetting)(void* host, int32_t setting_id, FONativeSink* result);
+
+    // Claims an FO_NATIVE_HOOK_* hook of the library role; accepted only while the library initializes, once per hook
+    int32_t (*SetHook)(void* host, int32_t hook_id, FONativeHookCallback callback, void* context, FONativeContextRelease release);
 } FONativeScriptHostApi;
 
 // One library serves every engine of the process: Init creates the state of one engine and Shutdown releases it

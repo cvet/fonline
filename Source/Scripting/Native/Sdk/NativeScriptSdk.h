@@ -62,6 +62,85 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         uint64_t _hash {};
     };
 
+    // Grid geometry of the engine build the API comes from, with the arithmetic of the engine GeometryHelper. The
+    // generated module defines FO_NATIVE_SDK_SQUARE_GEOMETRY for a square grid; a hex grid is the default
+    namespace Geometry
+    {
+        // Steps between two cells
+        constexpr auto GetDistance(int32_t x1, int32_t y1, int32_t x2, int32_t y2) noexcept -> int32_t
+        {
+#ifdef FO_NATIVE_SDK_SQUARE_GEOMETRY
+            int32_t dx {x2 > x1 ? x2 - x1 : x1 - x2};
+            int32_t dy {y2 > y1 ? y2 - y1 : y1 - y2};
+
+            return dx > dy ? dx : dy;
+#else
+            int32_t dx {x1 > x2 ? x1 - x2 : x2 - x1};
+
+            if ((x1 % 2) == 0) {
+                int32_t rx {y2 <= y1 ? y1 - y2 - dx / 2 : y2 - y1 - (dx + 1) / 2};
+
+                return dx + (rx > 0 ? rx : 0);
+            }
+
+            int32_t rx {y2 >= y1 ? y2 - y1 - dx / 2 : y1 - y2 - (dx + 1) / 2};
+
+            return dx + (rx > 0 ? rx : 0);
+#endif
+        }
+
+        template<typename Hex>
+            requires requires(const Hex& hex) {
+                hex.x;
+                hex.y;
+            }
+        constexpr auto GetDistance(const Hex& from, const Hex& to) noexcept -> int32_t
+        {
+            return GetDistance(from.x, from.y, to.x, to.y);
+        }
+
+        // Direction from the first cell to the second in degrees within [0, 360), measured as a facing angle
+        inline auto GetDirAngle(int32_t x1, int32_t y1, int32_t x2, int32_t y2) noexcept -> float
+        {
+            constexpr float sqrt3 {std::numbers::sqrt3_v<float>};
+            constexpr float sqrt3_x2 {std::numbers::sqrt3_v<float> * 2.0f};
+            constexpr float rad_to_deg {180.0f / std::numbers::pi_v<float>};
+
+            float hx {static_cast<float>(x1)};
+            float hy {static_cast<float>(y1)};
+            float tx {static_cast<float>(x2)};
+            float ty {static_cast<float>(y2)};
+            float nx {3 * (tx - hx)};
+            float ny {(ty - hy) * sqrt3_x2 - (static_cast<float>(std::abs(x2 % 2)) - static_cast<float>(std::abs(x1 % 2))) * sqrt3};
+            float r {-(180.0f + rad_to_deg * std::atan2(ny, nx)) + 60.0f};
+
+            if (r < 0.0f) {
+                r += 360.0f;
+            }
+            if (r >= 360.0f) {
+                r -= 360.0f;
+            }
+
+            return r;
+        }
+
+        template<typename Hex>
+            requires requires(const Hex& hex) {
+                hex.x;
+                hex.y;
+            }
+        auto GetDirAngle(const Hex& from, const Hex& to) noexcept -> float
+        {
+            return GetDirAngle(from.x, from.y, to.x, to.y);
+        }
+
+        // Unsigned difference of two angles in degrees within [0, 180]
+        inline auto GetDirAngleDiff(float a1, float a2) noexcept -> float
+        {
+            return 180.0f - std::abs(std::abs(a1 - a2) - 180.0f);
+        }
+    }
+
     namespace Detail
     {
         static_assert(std::endian::native == std::endian::little, "Native script values travel little-endian");
@@ -350,6 +429,15 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             CallbackFunc Func {};
         };
 
+        // A hook takes its arguments straight from the host call: entity handles the host lends and plain values
+        using HookFunc = std::function<int64_t(InstanceState*, const FONativeHookArgs&)>;
+
+        struct HookShell
+        {
+            std::shared_ptr<InstanceState> Owner {};
+            HookFunc Func {};
+        };
+
         // State of one engine the library serves. Host-held callback shells outlive Shutdown, which drops their
         // captures and the module states while the host can still take back references
         class InstanceState final : public std::enable_shared_from_this<InstanceState>
@@ -389,6 +477,29 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             {
                 std::scoped_lock locker {_locker};
                 _shells.erase(shell);
+            }
+
+            // The host owns the returned shell once a call receives it and gives it back through ReleaseHookShell
+            auto MakeHookShell(HookFunc func) -> HookShell*
+            {
+                auto shell {std::make_unique<HookShell>()};
+                shell->Owner = shared_from_this();
+                shell->Func = std::move(func);
+
+                std::scoped_lock locker {_locker};
+
+                if (!_alive) {
+                    throw ScriptError("Native script library instance is shut down");
+                }
+
+                _hookShells.emplace(shell.get());
+                return shell.release();
+            }
+
+            void ForgetHookShell(HookShell* shell) noexcept
+            {
+                std::scoped_lock locker {_locker};
+                _hookShells.erase(shell);
             }
 
             // Created on first request; the reference stays valid until Shutdown
@@ -432,15 +543,21 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             void Shutdown() noexcept
             {
                 std::vector<CallbackFunc> funcs {};
+                std::vector<HookFunc> hook_funcs {};
                 std::unordered_map<const void*, std::shared_ptr<void>> module_states {};
 
                 {
                     std::scoped_lock locker {_locker};
                     _alive = false;
                     funcs.reserve(_shells.size());
+                    hook_funcs.reserve(_hookShells.size());
 
                     for (CallbackShell* shell : _shells) {
                         funcs.emplace_back(std::move(shell->Func));
+                        shell->Func = nullptr;
+                    }
+                    for (HookShell* shell : _hookShells) {
+                        hook_funcs.emplace_back(std::move(shell->Func));
                         shell->Func = nullptr;
                     }
 
@@ -449,6 +566,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
                 // Captured entities return their references here, while the host still accepts them
                 funcs.clear();
+                hook_funcs.clear();
                 module_states.clear();
             }
 
@@ -456,6 +574,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             const FONativeScriptHostApi* _host;
             std::mutex _locker {};
             std::unordered_set<CallbackShell*> _shells {};
+            std::unordered_set<HookShell*> _hookShells {};
             std::unordered_map<const void*, std::shared_ptr<void>> _moduleStates {};
             std::shared_mutex _settingsLocker {};
             std::unordered_map<int32_t, std::any> _settings {};
@@ -492,6 +611,36 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             CallbackShell* shell {static_cast<CallbackShell*>(context)};
             std::shared_ptr<InstanceState> owner {std::move(shell->Owner)};
             owner->ForgetShell(shell);
+            delete shell;
+        }
+
+        inline auto InvokeHookShell(void* context, const FONativeHookArgs* args, int64_t* result, FONativeSink* error) noexcept -> int32_t
+        {
+            HookShell* shell {static_cast<HookShell*>(context)};
+
+            try {
+                if (!shell->Func) {
+                    throw ScriptError("Native script hook runs after its library instance shut down");
+                }
+
+                *result = shell->Func(shell->Owner.get(), *args);
+                return FO_NATIVE_SCRIPT_OK;
+            }
+            catch (const std::exception& ex) {
+                WriteSinkText(error, ex.what());
+                return FO_NATIVE_SCRIPT_ERROR;
+            }
+            catch (...) {
+                WriteSinkText(error, "Native script hook threw a non-standard exception");
+                return FO_NATIVE_SCRIPT_ERROR;
+            }
+        }
+
+        inline void ReleaseHookShell(void* context) noexcept
+        {
+            HookShell* shell {static_cast<HookShell*>(context)};
+            std::shared_ptr<InstanceState> owner {std::move(shell->Owner)};
+            owner->ForgetHookShell(shell);
             delete shell;
         }
 
@@ -646,9 +795,39 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 return entity;
             }
 
+            // Forgets the handle without giving a reference back, for a wrapper over a lent handle
+            static void Disown(Entity& entity) noexcept
+            {
+                entity._instance = nullptr;
+                entity._handle = nullptr;
+            }
+
             [[nodiscard]] static auto GetHandle(const Entity& entity) noexcept -> FONativeEntity { return entity._handle; }
             [[nodiscard]] static auto GetInstance(const Entity& entity) noexcept -> InstanceState* { return entity._instance; }
             [[nodiscard]] static auto GetHost(const Entity& entity) -> const FONativeScriptHostApi* { return entity.GetHost(); }
+        };
+
+        // Wrapper over a handle the host lends for one call, which takes no reference and gives none back; a copy the
+        // library keeps takes its own reference
+        template<typename T>
+        class LentEntity final
+        {
+        public:
+            LentEntity(InstanceState* instance, FONativeEntity handle) noexcept :
+                _entity {EntityAccess::Adopt(instance, handle)}
+            {
+            }
+
+            LentEntity(const LentEntity&) = delete;
+            LentEntity(LentEntity&&) = delete;
+            auto operator=(const LentEntity&) -> LentEntity& = delete;
+            auto operator=(LentEntity&&) -> LentEntity& = delete;
+            ~LentEntity() { EntityAccess::Disown(_entity); }
+
+            [[nodiscard]] auto Get() const noexcept -> const T& { return _entity; }
+
+        private:
+            T _entity;
         };
     }
 
@@ -1213,12 +1392,15 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             CheckHost(host, host->SetProperty(host->Host, EntityAccess::GetHandle(entity), property_id, writer.GetBuffer()));
         }
 
-        // A plain property holds the bytes of its value: a bool as one byte, an enumeration as its underlying integer
-        // and a hashed name as its hash
+        // A plain property holds the bytes of its value: a bool as one byte, an enumeration as its underlying integer,
+        // a hashed name as its hash and a value type as its fields, which the engine packs without padding
+        template<typename T>
+        inline constexpr bool IsPlainValue {std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, HString> || (std::is_class_v<T> && std::is_trivially_copyable_v<T>)};
+
         template<typename T>
         auto GetPlainProperty(const Entity& entity, int32_t property_id) -> T
         {
-            static_assert(std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, HString>, "Native script plain property type");
+            static_assert(IsPlainValue<T>, "Native script plain property type");
 
             const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
 
@@ -1237,7 +1419,7 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         template<typename T>
         void SetPlainProperty(const Entity& entity, int32_t property_id, const T& value)
         {
-            static_assert(std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, HString>, "Native script plain property type");
+            static_assert(IsPlainValue<T>, "Native script plain property type");
 
             const FONativeScriptHostApi* host {EntityAccess::GetHost(entity)};
 
@@ -1248,6 +1430,34 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
             else {
                 CheckHost(host, host->SetPlainProperty(host->Host, EntityAccess::GetHandle(entity), property_id, &value, sizeof(value)));
             }
+        }
+
+        // Bytes a plain value takes in a batch read: a bool takes one, as the engine stores it
+        template<typename T>
+        inline constexpr size_t PlainSizeOf {std::is_same_v<T, bool> ? 1 : sizeof(T)};
+
+        template<typename T>
+        auto ReadPlainAt(const uint8_t* data, size_t& offset) -> T
+        {
+            T value {};
+
+            if constexpr (std::is_same_v<T, bool>) {
+                value = data[offset] != 0;
+            }
+            else {
+                std::memcpy(&value, data + offset, sizeof(T));
+            }
+
+            offset += PlainSizeOf<T>;
+            return value;
+        }
+
+        // A braced list evaluates in order, so the values come out in the order the host packed them
+        template<typename... Ts>
+        auto UnpackPlainValues(const uint8_t* data) -> std::tuple<Ts...>
+        {
+            size_t offset {};
+            return std::tuple<Ts...> {ReadPlainAt<Ts>(data, offset)...};
         }
 
         // Mutable arguments arrive as std::reference_wrapper and receive the values the engine wrote back
@@ -1578,6 +1788,23 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         }
     }
 
+    // Plain properties of one entity in one host call, as a tuple in the order of their `<Owner>Props::<Name>` tags.
+    // A hot path that reads several properties of an entity takes them this way rather than through one getter each
+    template<typename... Props, typename Owner>
+    auto ReadProperties(const Owner& entity) -> std::tuple<typename Props::Value...>
+    {
+        static_assert(sizeof...(Props) != 0, "ReadProperties needs at least one property");
+        static_assert((std::is_base_of_v<typename Props::Owner, Owner> && ...), "ReadProperties reads properties of the entity type");
+        static_assert((Detail::IsPlainValue<typename Props::Value> && ...), "ReadProperties reads plain properties");
+
+        constexpr std::array<int32_t, sizeof...(Props)> ids {Props::Id...};
+        std::array<uint8_t, (Detail::PlainSizeOf<typename Props::Value> + ...)> data {};
+        const FONativeScriptHostApi* host {Detail::EntityAccess::GetHost(entity)};
+        Detail::CheckHost(host, host->GetPlainProperties(host->Host, Detail::EntityAccess::GetHandle(entity), ids.data(), static_cast<int32_t>(ids.size()), data.data(), data.size()));
+
+        return Detail::UnpackPlainValues<typename Props::Value...>(data.data());
+    }
+
     // Event of the global entity; handlers receive the declared arguments
     template<typename... Args>
     class GlobalEvent
@@ -1763,6 +1990,14 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
                 Writer writer {};
                 (Encode(writer, args), ...);
                 CheckHost(host, host->LoopbackRemoteCall(host->Host, remote_call_id, EntityAccess::GetHandle(caller), writer.GetBuffer()));
+            }
+
+            // The generated hook setters claim an FO_NATIVE_HOOK_* hook with a function over the raw call arguments
+            void BindHook(int32_t hook_id, HookFunc func) const
+            {
+                const FONativeScriptHostApi* host {GetHost()};
+                HookShell* shell {_state->MakeHookShell(std::move(func))};
+                CheckHost(host, host->SetHook(host->Host, hook_id, &InvokeHookShell, shell, &ReleaseHookShell));
             }
 
             auto AcquireGlobalEntity() const -> Entity

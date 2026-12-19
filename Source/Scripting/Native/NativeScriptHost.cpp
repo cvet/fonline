@@ -51,6 +51,7 @@ static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t;
 static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t;
 static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size) noexcept -> int32_t;
+static auto HostGetPlainProperties(void* host, FONativeEntity entity, const int32_t* property_ids, int32_t count, void* data, uint64_t size) noexcept -> int32_t;
 static auto HostSetPropertyGetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostAddPropertySetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostAddPropertyPostSetter(void* host, int32_t property_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
@@ -71,6 +72,13 @@ static auto HostSendRemoteCall(void* host, int32_t remote_call_id, FONativeEntit
 static auto HostBindRemoteCall(void* host, int32_t remote_call_id, FONativeCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
 static auto HostLoopbackRemoteCall(void* host, int32_t remote_call_id, FONativeEntity caller, FONativeBuffer args) noexcept -> int32_t;
 static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result) noexcept -> int32_t;
+static auto HostSetHook(void* host, int32_t hook_id, FONativeHookCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t;
+
+// Arguments of the hook call running on this thread. It follows the call stack, not an engine: a hook and the host
+// calls it makes run on one thread, and a hook may read entities of no other engine
+static thread_local nptr<const FONativeHookArgs> CurrentHookArgs {};
+static void VerifyNotInHook(string_view operation);
+static void ValidateReadAccess(ptr<Entity> entity);
 
 // Every library callback runs as a script entry: the server gives it a nested synchronization context, and the run
 // is measured against NativeScript.OverrunReportTime the way the other backends measure theirs
@@ -79,6 +87,7 @@ static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_
 
 // Property values travel in the encoding of NativeScriptPropertyCodec
 static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData;
+static void ReadPlainValue(ptr<Entity> entity, ptr<const Property> prop, span<uint8_t> data);
 static auto MakePropertyCallbackArgs(nptr<const Entity> entity, const_span<uint8_t> value) -> vector<uint8_t>;
 static auto EncodePropertyValue(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
 static auto DecodePropertyValue(ptr<const Property> prop, const_span<uint8_t> value, hash_resolver& hashes, NameResolver& names) -> vector<uint8_t>;
@@ -145,6 +154,50 @@ auto NativeScriptCallback::Invoke(const_span<uint8_t> args) -> vector<uint8_t>
     return result;
 }
 
+NativeScriptHook::NativeScriptHook(int32_t hook_id, FONativeHookCallback func, nptr<void> context, FONativeContextRelease release, shared_ptr<std::atomic_bool> host_alive) :
+    _hookId {hook_id},
+    _func {func},
+    _context {context},
+    _release {release},
+    _hostAlive {std::move(host_alive)}
+{
+}
+
+NativeScriptHook::~NativeScriptHook()
+{
+    if (_release != nullptr) {
+        _release(_context.get());
+    }
+}
+
+auto NativeScriptHook::Invoke(const FONativeHookArgs& args) const -> int64_t
+{
+    if (!_hostAlive->load(std::memory_order_acquire)) {
+        throw NativeScriptHostException("Native script hook invoked after its library shut down", _hookId);
+    }
+
+    vector<uint8_t> error {};
+    FONativeSink error_sink {MakeNativeScriptSink(error)};
+    int64_t result {};
+
+    nptr<const FONativeHookArgs> outer_args {CurrentHookArgs};
+    CurrentHookArgs = &args;
+    auto leave_hook {scope_exit([outer_args]() noexcept { CurrentHookArgs = outer_args; })};
+    int32_t status {_func(_context.get(), &args, &result, &error_sink)};
+
+    if (status != FO_NATIVE_SCRIPT_OK) {
+        string message {error.begin(), error.end()};
+        throw NativeScriptHostException("Native script hook failed", _hookId, message);
+    }
+
+    return result;
+}
+
+auto MakeNativeScriptEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity
+{
+    return ToEntityHandle(entity);
+}
+
 NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, NativeScriptManifest manifest) :
     _meta {meta},
     _engine {meta.dyn_cast<BaseEngine>()},
@@ -176,6 +229,7 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.SetProperty = &HostSetProperty;
     _api.GetPlainProperty = &HostGetPlainProperty;
     _api.SetPlainProperty = &HostSetPlainProperty;
+    _api.GetPlainProperties = &HostGetPlainProperties;
     _api.SetPropertyGetter = &HostSetPropertyGetter;
     _api.AddPropertySetter = &HostAddPropertySetter;
     _api.AddPropertyPostSetter = &HostAddPropertyPostSetter;
@@ -196,6 +250,15 @@ NativeScriptHost::NativeScriptHost(ptr<EngineMetadata> meta, nptr<GlobalSettings
     _api.BindRemoteCall = &HostBindRemoteCall;
     _api.LoopbackRemoteCall = &HostLoopbackRemoteCall;
     _api.GetSetting = &HostGetSetting;
+    _api.SetHook = &HostSetHook;
+
+    _hooks.resize(numeric_cast<size_t>(FO_NATIVE_HOOK_COUNT));
+
+    _plainReads.reserve(_manifest.Properties.size());
+
+    for (const NativeScriptManifestProperty& entry : _manifest.Properties) {
+        _plainReads.emplace_back(entry.PlainSize != 0 ? nptr<const Property> {entry.Prop} : nullptr, entry.PlainSize);
+    }
 }
 
 NativeScriptHost::~NativeScriptHost()
@@ -357,6 +420,8 @@ auto NativeScriptHost::GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_i
 
 auto NativeScriptHost::CreateInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t proto_id) -> ptr<Entity>
 {
+    VerifyNotInHook("CreateInnerEntity");
+
     const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
     nptr<EntityManagerApi> entity_mngr {_meta.dyn_cast<EntityManagerApi>()};
     FO_VERIFY_AND_THROW(entity_mngr, "Native script inner entities are created only where an entity manager exists", entry.Owner, entry.Name);
@@ -378,7 +443,7 @@ auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> v
     entity->LockForPropertyAccessShared();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
 
-    entity->ValidateAccess();
+    ValidateReadAccess(entity);
     PropertyRawData raw_data {ReadPropertyRawData(entity, entry.Prop)};
     const_span<uint8_t> raw_bytes {raw_data.GetPtrAs<uint8_t>().get(), raw_data.GetSize()};
     return EncodePropertyValue(entry.Prop, raw_bytes, _meta->Hashes, *_meta);
@@ -386,6 +451,8 @@ auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> v
 
 void NativeScriptHost::SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value)
 {
+    VerifyNotInHook("SetProperty");
+
     const NativeScriptManifestProperty& entry {ResolveProperty(entity, property_id)};
     FO_VERIFY_AND_THROW(entry.Writable, "Native script property is read-only", entry.Owner, entry.Name);
 
@@ -403,27 +470,40 @@ void NativeScriptHost::SetProperty(ptr<Entity> entity, int32_t property_id, cons
 
 void NativeScriptHost::GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data)
 {
-    const NativeScriptManifestProperty& entry {ResolvePlainProperty(entity, property_id, data.size())};
+    ptr<const Property> prop {ResolvePlainRead(entity, property_id)};
+    FO_VERIFY_AND_THROW(data.size() == _plainReads[numeric_cast<size_t>(property_id)].second, "Native script plain property size mismatch", prop->GetName(), data.size());
 
     entity->LockForPropertyAccessShared();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
 
-    entity->ValidateAccess();
-    PropertyRawData raw_data {ReadPropertyRawData(entity, entry.Prop)};
+    ValidateReadAccess(entity);
+    ReadPlainValue(entity, prop, data);
+}
 
-    if (raw_data.GetSize() == 0) {
-        // An unset nullable reference reads as the zero hash
-        FO_VERIFY_AND_THROW(entry.Prop->IsNullable(), "Native script plain property has no data", entry.Owner, entry.Name);
-        memory::fill(make_ptr(data.data()), 0, data.size());
-        return;
+void NativeScriptHost::GetPlainProperties(ptr<Entity> entity, const_span<int32_t> property_ids, span<uint8_t> data)
+{
+    entity->LockForPropertyAccessShared();
+    auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
+
+    ValidateReadAccess(entity);
+    size_t offset {};
+
+    for (int32_t property_id : property_ids) {
+        ptr<const Property> prop {ResolvePlainRead(entity, property_id)};
+        size_t size {_plainReads[numeric_cast<size_t>(property_id)].second};
+        FO_VERIFY_AND_THROW(offset + size <= data.size(), "Native script plain properties size mismatch", prop->GetName(), data.size());
+
+        ReadPlainValue(entity, prop, data.subspan(offset, size));
+        offset += size;
     }
 
-    FO_VERIFY_AND_THROW(raw_data.GetSize() == data.size(), "Native script plain property size mismatch", entry.Owner, entry.Name, raw_data.GetSize());
-    memory::copy(make_ptr(data.data()), raw_data.GetPtr(), data.size());
+    FO_VERIFY_AND_THROW(offset == data.size(), "Native script plain properties size mismatch", data.size(), offset);
 }
 
 void NativeScriptHost::SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data)
 {
+    VerifyNotInHook("SetPlainProperty");
+
     const NativeScriptManifestProperty& entry {ResolvePlainProperty(entity, property_id, data.size())};
     FO_VERIFY_AND_THROW(entry.Writable, "Native script property is read-only", entry.Owner, entry.Name);
 
@@ -515,6 +595,8 @@ void NativeScriptHost::ReleaseRefObjectRef(int32_t ref_type_id, ptr<void> object
 
 auto NativeScriptHost::CreateRefObject(int32_t ref_type_id) -> ptr<void>
 {
+    VerifyNotInHook("CreateRefObject");
+
     const NativeScriptManifestRefType& entry {ResolveRefType(ref_type_id)};
     FO_VERIFY_AND_THROW(entry.Factory, "Native script RefType has no factory", entry.Name);
     FO_VERIFY_AND_THROW(entry.Factory->Call, "Native script RefType factory has no implementation", entry.Name);
@@ -544,6 +626,10 @@ auto NativeScriptHost::InvokeMethod(const NativeScriptManifestMethod& entry, ptr
     const MethodDesc& method {*entry.Method};
     FO_VERIFY_AND_THROW(method.Call, "Native script method has no implementation", entry.Owner, method.Name);
     FO_VERIFY_AND_THROW(method.Args.size() + 1 <= MAX_CALL_ARGS, "Native script method has too many arguments", entry.Owner, method.Name);
+
+    if (!method.ReadOnly) {
+        VerifyNotInHook(method.Name);
+    }
 
     NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
@@ -585,6 +671,8 @@ auto NativeScriptHost::InvokeMethod(const NativeScriptManifestMethod& entry, ptr
 
 auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t
 {
+    VerifyNotInHook("SubscribeEvent");
+
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     ptr<const EntityEventDesc> event {entry.Event};
     bool is_global {entry.IsGlobal};
@@ -637,12 +725,16 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
 
 void NativeScriptHost::UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, uint64_t subscription)
 {
+    VerifyNotInHook("UnsubscribeEvent");
+
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription));
 }
 
 auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
 {
+    VerifyNotInHook("FireEvent");
+
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     const EntityEventDesc& event {*entry.Event};
     FO_VERIFY_AND_THROW(event.Args.size() + 1 <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
@@ -685,6 +777,8 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
 auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>
 {
+    VerifyNotInHook("CreateScriptFunc");
+
     FO_VERIFY_AND_THROW(!name.empty(), "Native script function name is empty");
 
     ComplexTypeDesc callback_type {ResolveCallbackSignature(signature)};
@@ -753,6 +847,8 @@ auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -
 
 auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>
 {
+    VerifyNotInHook("CallScriptFunc");
+
     FO_VERIFY_AND_THROW(func->Call, "Native script function has no implementation", func->Name);
     FO_VERIFY_AND_THROW(func->Args.size() <= MAX_CALL_ARGS, "Native script function has too many arguments", func->Name);
 
@@ -805,6 +901,8 @@ void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
 
 void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args, int32_t audience)
 {
+    VerifyNotInHook("SendRemoteCall");
+
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, false)};
     FO_VERIFY_AND_THROW(caller, "Native script remote call has no caller", entry.Name);
     FO_VERIFY_AND_THROW(audience == FO_NATIVE_REMOTE_CALL_OWNER || audience == FO_NATIVE_REMOTE_CALL_OBSERVERS, "Native script remote call audience is unknown", entry.Name, audience);
@@ -822,6 +920,8 @@ void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> calle
 
 void NativeScriptHost::BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback)
 {
+    VerifyNotInHook("BindRemoteCall");
+
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
     ptr<BaseEngine> engine {GetEngine()};
     ptr<const RemoteCallDesc> call {entry.Call};
@@ -880,6 +980,8 @@ void NativeScriptHost::VerifyRemoteCallHandlers()
 
 void NativeScriptHost::LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args)
 {
+    VerifyNotInHook("LoopbackRemoteCall");
+
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
 
     // The handler may keep reading the payload, so it gets its own copy rather than the library buffer
@@ -895,6 +997,21 @@ auto NativeScriptHost::GetSetting(int32_t setting_id) const -> string
     return _settings->GetRuntimeSetting(entry.Name);
 }
 
+void NativeScriptHost::SetHook(shared_ptr<NativeScriptHook> hook)
+{
+    int32_t hook_id {hook->GetId()};
+    const auto& catalog {GetNativeScriptHooks()};
+    auto desc {std::ranges::find_if(catalog, [hook_id](const NativeScriptHookDesc& entry) { return entry.Id == hook_id; })};
+    FO_VERIFY_AND_THROW(desc != catalog.end(), "Native script hook is not in the engine catalog", hook_id);
+    FO_VERIFY_AND_THROW(_libraryInitializing, "Native script hooks are claimed only while the library initializes", desc->Name);
+    FO_VERIFY_AND_THROW(desc->Role == _manifest.Role, "Native script hook belongs to another role", desc->Name, desc->Role, _manifest.Role);
+
+    shared_ptr<NativeScriptHook>& slot {_hooks.at(numeric_cast<size_t>(hook_id))};
+    FO_VERIFY_AND_THROW(!slot, "Native script hook is already claimed", desc->Name);
+
+    slot = std::move(hook);
+}
+
 auto NativeScriptHost::MakeCallback(FONativeCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptCallback>
 {
     // The context belongs to the host from the call on, so even a rejected callback hands it back
@@ -907,6 +1024,20 @@ auto NativeScriptHost::MakeCallback(FONativeCallback func, nptr<void> context, F
     }
 
     return safe_alloc::make_shared<NativeScriptCallback>(func, context, release, _alive);
+}
+
+auto NativeScriptHost::MakeHook(int32_t hook_id, FONativeHookCallback func, nptr<void> context, FONativeContextRelease release) const -> shared_ptr<NativeScriptHook>
+{
+    // The context belongs to the host from the call on, so even a rejected hook hands it back
+    if (func == nullptr) {
+        if (release != nullptr) {
+            release(context.get());
+        }
+
+        throw NativeScriptHostException("Native script hook function is null", hook_id);
+    }
+
+    return safe_alloc::make_shared<NativeScriptHook>(hook_id, func, context, release, _alive);
 }
 
 auto NativeScriptHost::GetEngine() -> ptr<BaseEngine>
@@ -958,6 +1089,21 @@ auto NativeScriptHost::ResolvePlainProperty(ptr<const Entity> entity, int32_t pr
     FO_VERIFY_AND_THROW(size == entry.PlainSize, "Native script plain property size mismatch", entry.Owner, entry.Name, size, entry.PlainSize);
 
     return entry;
+}
+
+auto NativeScriptHost::ResolvePlainRead(ptr<const Entity> entity, int32_t property_id) const -> ptr<const Property>
+{
+    FO_VERIFY_AND_THROW(property_id >= 0 && numeric_cast<size_t>(property_id) < _plainReads.size(), "Native script property id is out of range", property_id);
+
+    const auto& [prop, size] {_plainReads[numeric_cast<size_t>(property_id)]};
+
+    if (!prop || prop->GetRegistrar() != entity->GetProperties()->GetRegistrar()) {
+        // The manifest entry names the refused property
+        const NativeScriptManifestProperty& entry {ResolveProperty(entity, property_id)};
+        throw NativeScriptHostException("Native script property is not plain data", entry.Owner, entry.Name);
+    }
+
+    return prop.as_ptr();
 }
 
 auto NativeScriptHost::ResolveCallbackProperty(int32_t property_id) const -> const NativeScriptManifestProperty&
@@ -1261,6 +1407,15 @@ static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t prop
     });
 }
 
+static auto HostGetPlainProperties(void* host, FONativeEntity entity, const int32_t* property_ids, int32_t count, void* data, uint64_t size) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        FO_VERIFY_AND_THROW(property_ids != nullptr && count > 0, "Native script plain properties list is empty");
+        FO_VERIFY_AND_THROW(data != nullptr, "Native script plain properties output is null");
+        self->GetPlainProperties(RequireEntity(entity), {property_ids, numeric_cast<size_t>(count)}, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
+    });
+}
+
 static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, const void* data, uint64_t size) noexcept -> int32_t
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
@@ -1441,6 +1596,36 @@ static auto HostGetSetting(void* host, int32_t setting_id, FONativeSink* result)
     });
 }
 
+static auto HostSetHook(void* host, int32_t hook_id, FONativeHookCallback callback, void* context, FONativeContextRelease release) noexcept -> int32_t
+{
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
+        auto record {self->MakeHook(hook_id, callback, context, release)};
+        self->SetHook(std::move(record));
+    });
+}
+
+static void VerifyNotInHook(string_view operation)
+{
+    if (CurrentHookArgs) {
+        throw NativeScriptHostException("Native script hook may only read engine state", operation);
+    }
+}
+
+// The engine covers the entities it lends to a hook for the whole call, and a hook can release no cover, so a read of
+// one skips the access check, which otherwise walks the parent chain of the entity on every read
+static void ValidateReadAccess(ptr<Entity> entity)
+{
+    if (CurrentHookArgs) {
+        FONativeEntity handle {ToEntityHandle(entity)};
+
+        if (std::ranges::find(CurrentHookArgs->Entities, handle) != std::end(CurrentHookArgs->Entities)) {
+            return;
+        }
+    }
+
+    entity->ValidateAccess();
+}
+
 static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body)
 {
     FO_TRACE_ZONE(Script);
@@ -1503,6 +1688,31 @@ static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) ->
     }
 
     return prop_data;
+}
+
+// The raw bytes of a plain value of the entity, which is locked and validated and owns the property. A stored value
+// is read in place, because hooks read several plain properties of every map item on each step
+static void ReadPlainValue(ptr<Entity> entity, ptr<const Property> prop, span<uint8_t> data)
+{
+    auto copy_value {[prop, data](const_span<uint8_t> raw_bytes) {
+        if (raw_bytes.empty()) {
+            // An unset nullable reference reads as the zero hash
+            FO_VERIFY_AND_THROW(prop->IsNullable(), "Native script plain property has no data", prop->GetName());
+            memory::fill(make_ptr(data.data()), 0, data.size());
+            return;
+        }
+
+        FO_VERIFY_AND_THROW(raw_bytes.size() == data.size(), "Native script plain property size mismatch", prop->GetName(), raw_bytes.size());
+        memory::copy(make_ptr(data.data()), make_ptr(raw_bytes.data()), data.size());
+    }};
+
+    if (prop->IsVirtual()) {
+        PropertyRawData raw_data {ReadPropertyRawData(entity, prop)};
+        copy_value({raw_data.GetPtrAs<uint8_t>().get(), raw_data.GetSize()});
+        return;
+    }
+
+    copy_value(entity->GetProperties()->GetRawData(prop));
 }
 
 // The entity of a callback is borrowed for the call; a setter also passes the incoming value

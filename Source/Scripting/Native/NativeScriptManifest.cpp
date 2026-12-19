@@ -35,6 +35,18 @@ auto GetNativeScriptLibraryRoles() -> const vector<string>&
     return roles;
 }
 
+auto GetNativeScriptHooks() -> const vector<NativeScriptHookDesc>&
+{
+    static const vector<NativeScriptHookDesc> hooks {
+        {.Id = FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY, .Role = "Server", .Name = "CritterVisibility", .Result = "CritterVisibilityMode", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Critter", .Name = "observer"}, {.Type = "Critter", .Name = "target"}}},
+        {.Id = FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY, .Role = "Server", .Name = "ItemVisibility", .Result = "bool", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Critter", .Name = "observer"}, {.Type = "Item", .Name = "item"}}},
+        {.Id = FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY, .Role = "Server", .Name = "ViewMapCritterVisibility", .Result = "CritterVisibilityMode", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Entity", .Name = "context", .Nullable = true}, {.Type = "mpos", .Name = "hex"}, {.Type = "Critter", .Name = "target"}}},
+        {.Id = FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY, .Role = "Server", .Name = "ViewMapItemVisibility", .Result = "bool", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Entity", .Name = "context", .Nullable = true}, {.Type = "mpos", .Name = "hex"}, {.Type = "Item", .Name = "item"}}},
+    };
+
+    return hooks;
+}
+
 auto GetNativeScriptHostTarget() noexcept -> string_view
 {
 #if FO_WINDOWS
@@ -648,14 +660,14 @@ static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callb
     return type.Kind != ComplexTypeKind::DictOfArray && IsNativeScriptAbiType(type, allow_callback);
 }
 
-// Numbers, enumerations and names stored as their hash keep the same bytes in a property and on the wire, while a
-// value type lays its fields out with padding
+// Numbers, enumerations, names stored as their hash and value types, which are packed without padding, keep the same
+// bytes in a property and in the library
 static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t
 {
-    if (!prop->IsPlainData() || prop->IsBaseTypeStruct()) {
+    if (!prop->IsPlainData()) {
         return 0;
     }
-    if (prop->IsBaseTypePrimitive() || prop->IsBaseTypeEnum() || prop->IsBaseTypeHash() || prop->IsBaseTypeProtoReference()) {
+    if (prop->IsBaseTypePrimitive() || prop->IsBaseTypeEnum() || prop->IsBaseTypeHash() || prop->IsBaseTypeProtoReference() || prop->IsBaseTypeStruct()) {
         return prop->GetBaseSize();
     }
 

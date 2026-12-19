@@ -21648,6 +21648,90 @@
       "release_note": "Docs/en/reference/changelog.md Current and the matching Russian entry document the NativeScript settings group, the baker and the required config lines.",
       "compatibility": "The strict native-codegen inventory changes and the compatibility version hashes the new settings group, so clients and servers are rebuilt and rebaked together. Data formats and saved data retain their semantics.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.5c7890bde907acfd",
+      "baseline_contract_sha256": "108c05770aa8f721dcf3b6092cba4d95304c443ce88e137da7c66bfd40580c74",
+      "current_contract_sha256": "6ef8e6a92207ca66f4fdc65028740bd5948c8058645bef08177125a7525da5ab",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows from 2610 to 2611 symbols with the server method Map.TraceShootableLine, which a read-only visibility rule uses to trace the shootable line. SymbolCount and InventorySha256 are updated for owner review; existing symbols keep their identities.",
+      "migration": "No script or content conversion is required. Regenerate script bindings and API artifacts and rebuild every role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Native-codegen inventory changes; existing symbols and data formats keep their meaning. Generated metadata and baked resources still come from one build.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.parser-contract.6c982613a41a34fa",
+      "baseline_contract_sha256": "108c05770aa8f721dcf3b6092cba4d95304c443ce88e137da7c66bfd40580c74",
+      "current_contract_sha256": "6ef8e6a92207ca66f4fdc65028740bd5948c8058645bef08177125a7525da5ab",
+      "classification": "breaking",
+      "rationale": "The parser-exposed engine hook names lose CheckCritterVisibilityHook, CheckItemVisibilityHook, CheckViewMapCritterVisibilityHook and CheckViewMapItemVisibilityHook, and ExportMethod accepts the ReadOnly flag. The visibility rules become gameplay hooks of the server: ServerEngine::Hooks holds one owner per rule, so a project native extension or a Server native script library supplies it, and codegen hooks no longer carry gameplay policy.",
+      "migration": "Delete the old hook implementation. Claim the rule in ServerInitHook with server->Hooks.SetCritterVisibility, SetItemVisibility, SetViewMapCritterVisibility or SetViewMapItemVisibility (owner, fn), where fn takes the old arguments without the server, or in a Server native script module with ctx.Set<Name>Hook(fn); rebuild every native role. Mark queries a gameplay hook may call with ///@ ExportMethod ReadOnly.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source and native-extension compatibility break with no save, network or baked-content schema impact; Engine, embedding-project native code and native script libraries (ABI 12) rebuild together.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.a224defe80b25640",
+      "baseline_contract_sha256": "108c05770aa8f721dcf3b6092cba4d95304c443ce88e137da7c66bfd40580c74",
+      "current_contract_sha256": "6ef8e6a92207ca66f4fdc65028740bd5948c8058645bef08177125a7525da5ab",
+      "classification": "breaking",
+      "rationale": "Critter.IsMoving gains the ReadOnly flag, so a gameplay hook may call it; its signature and behavior are unchanged.",
+      "migration": "No change is required for existing callers.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Signature, result and runtime behavior are unchanged; only the metadata flag that permits calls from gameplay hooks is added.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.removed.698070a3a921f969",
+      "baseline_contract_sha256": "bc9e3c94a2a699f332388c8e00e36015637c92c6148e7a00dcd4e741bc1c0218",
+      "current_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "classification": "breaking",
+      "rationale": "The visibility rules become gameplay hooks of the server: ServerEngine::Hooks holds one owner per rule, so a project native extension or a Server native script library supplies it, and codegen hooks no longer carry gameplay policy.",
+      "migration": "Delete the old hook implementation. Claim the rule in ServerInitHook with server->Hooks.SetCritterVisibility, SetItemVisibility, SetViewMapCritterVisibility or SetViewMapItemVisibility (owner, fn), where fn takes the old arguments without the server, or in a Server native script module with ctx.Set<Name>Hook(fn); rebuild every native role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source and native-extension compatibility break with no save, network or baked-content schema impact; Engine, embedding-project native code and native script libraries (ABI 12) rebuild together.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.removed.44d3e18de28bba09",
+      "baseline_contract_sha256": "bc9e3c94a2a699f332388c8e00e36015637c92c6148e7a00dcd4e741bc1c0218",
+      "current_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "classification": "breaking",
+      "rationale": "The visibility rules become gameplay hooks of the server: ServerEngine::Hooks holds one owner per rule, so a project native extension or a Server native script library supplies it, and codegen hooks no longer carry gameplay policy.",
+      "migration": "Delete the old hook implementation. Claim the rule in ServerInitHook with server->Hooks.SetCritterVisibility, SetItemVisibility, SetViewMapCritterVisibility or SetViewMapItemVisibility (owner, fn), where fn takes the old arguments without the server, or in a Server native script module with ctx.Set<Name>Hook(fn); rebuild every native role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source and native-extension compatibility break with no save, network or baked-content schema impact; Engine, embedding-project native code and native script libraries (ABI 12) rebuild together.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.removed.ef35a7637cc8cc0e",
+      "baseline_contract_sha256": "bc9e3c94a2a699f332388c8e00e36015637c92c6148e7a00dcd4e741bc1c0218",
+      "current_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "classification": "breaking",
+      "rationale": "The visibility rules become gameplay hooks of the server: ServerEngine::Hooks holds one owner per rule, so a project native extension or a Server native script library supplies it, and codegen hooks no longer carry gameplay policy.",
+      "migration": "Delete the old hook implementation. Claim the rule in ServerInitHook with server->Hooks.SetCritterVisibility, SetItemVisibility, SetViewMapCritterVisibility or SetViewMapItemVisibility (owner, fn), where fn takes the old arguments without the server, or in a Server native script module with ctx.Set<Name>Hook(fn); rebuild every native role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source and native-extension compatibility break with no save, network or baked-content schema impact; Engine, embedding-project native code and native script libraries (ABI 12) rebuild together.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.removed.54f95c15ca459f8f",
+      "baseline_contract_sha256": "bc9e3c94a2a699f332388c8e00e36015637c92c6148e7a00dcd4e741bc1c0218",
+      "current_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "classification": "breaking",
+      "rationale": "The visibility rules become gameplay hooks of the server: ServerEngine::Hooks holds one owner per rule, so a project native extension or a Server native script library supplies it, and codegen hooks no longer carry gameplay policy.",
+      "migration": "Delete the old hook implementation. Claim the rule in ServerInitHook with server->Hooks.SetCritterVisibility, SetItemVisibility, SetViewMapCritterVisibility or SetViewMapItemVisibility (owner, fn), where fn takes the old arguments without the server, or in a Server native script module with ctx.Set<Name>Hook(fn); rebuild every native role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source and native-extension compatibility break with no save, network or baked-content schema impact; Engine, embedding-project native code and native script libraries (ABI 12) rebuild together.",
+      "owner": "scripting-runtime"
     }
   ]
 }

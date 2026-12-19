@@ -23,6 +23,7 @@
 #include "ProtoManager.h"
 #include "ScriptSystem.h"
 #include "ServerConnection.h"
+#include "ServerHooks.h"
 #include "ServerImage.h"
 #include "Settings.h"
 #include "UpdaterBackend.h"
@@ -331,6 +332,7 @@ public:
     MapManager MapMngr;
     CritterManager CrMngr;
     ItemManager ItemMngr;
+    ServerHooks Hooks {};
 
     DataBase DbStorage {};
     const hstring GameCollectionName {Hashes.to_hashed_string("Game")};

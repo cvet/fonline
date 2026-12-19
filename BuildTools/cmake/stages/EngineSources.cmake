@@ -269,6 +269,8 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/ServerConnection.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerEntity.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ServerEntity.h"
+    "${FO_ENGINE_ROOT}/Source/Server/ServerHooks.cpp"
+    "${FO_ENGINE_ROOT}/Source/Server/ServerHooks.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerImage.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ServerImage.h"
     "${FO_ENGINE_ROOT}/Source/Server/StaticMap.cpp"

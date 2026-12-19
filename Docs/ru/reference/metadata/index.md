@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"0099dffdb9c0559f9e7bb566ce49b9d7c175f364233fa3d08cb03be344580de0"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"d9772b3b09b0925aa47f1e3313652f5e5aa25c809a4cc30c4f693ede71194745"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -882,8 +882,8 @@ Hand-authored declarations находятся в `Source/Common/MetadataRegistra
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 - `SetupBakersHook(...)`
-- `CheckCritterVisibilityHook(...)`
-- `CheckItemVisibilityHook(...)`
+
+Политика видимости не является hook времени линковки: сервер спрашивает её через `ServerEngine::Hooks`, владельцем которого становится нативный скриптовый модуль или `ServerInitHook`.
 
 `ClientStartupSettingsHook` вызывается entry points приложения непосредственно перед созданием client engine. Используйте его для project-owned корректировок startup settings, а не для обхода gameplay authority.
 

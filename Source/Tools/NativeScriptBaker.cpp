@@ -83,6 +83,7 @@ static void AppendClass(string& out, const NativeScriptClassText& cls);
 static void AppendPropertyTags(string& out, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
 static void AppendSettings(string& out, string& definitions, const NativeScriptManifest& manifest);
 static void AppendModuleContext(string& out, string& definitions, const NativeScriptManifest& manifest);
+static void AppendHookSetters(string& out, const NativeScriptManifest& manifest);
 static auto FindGlobalEntity(const NativeScriptManifest& manifest) -> nptr<const NativeScriptManifestEntity>;
 static auto IsCppIdentifier(string_view name) noexcept -> bool;
 static auto CollectNativeScriptModules(const FileCollection& files) -> map<string, vector<NativeScriptModuleSource>>;
@@ -114,6 +115,9 @@ auto GenerateNativeScriptApi(const EngineMetadata& meta, const NativeScriptManif
     out += "#include \"NativeScriptSdkDeps.h\"\n\n";
     out += "export module NativeApi;\n\n";
     out += "#define FO_NATIVE_SDK_EXPORT export\n";
+#if FO_GEOMETRY == 2
+    out += "#define FO_NATIVE_SDK_SQUARE_GEOMETRY 1\n";
+#endif
     out += "#include \"NativeScriptSdk.h\"\n\n";
 
     out += "export namespace NativeApi\n";
@@ -1160,6 +1164,8 @@ static void AppendValueType(string& out, const EngineMetadata& meta, const strin
     out += strex("        friend auto operator<=>(const {}& left, const {}& right) = default;\n", cpp_name, cpp_name).str();
     AppendValueTypeOperators(out, name, layout);
     out += "    };\n\n";
+    // A plain property of the type crosses as these bytes, so the fields must pack as the engine packs them
+    out += strex("    static_assert(sizeof({}) == {});\n\n", cpp_name, layout.Size).str();
 
     if (name == "timespan") {
         AppendTimeHelpers(out);
@@ -1772,7 +1778,73 @@ static void AppendModuleContext(string& out, string& definitions, const NativeSc
         }
     }
 
+    AppendHookSetters(out, manifest);
+
     out += "    };\n\n";
+}
+
+// A setter per catalog hook of the role. The function receives entities the host lends for the call, so a reference
+// to one is valid until it returns and a copy keeps its own
+static void AppendHookSetters(string& out, const NativeScriptManifest& manifest)
+{
+    for (const NativeScriptHookDesc& hook : GetNativeScriptHooks()) {
+        if (hook.Role != manifest.Role) {
+            continue;
+        }
+
+        if (hook.Result != "bool" && std::ranges::find(manifest.Enums, hook.Result) == manifest.Enums.end()) {
+            throw NativeScriptBakerException("Native script hook result type is not in the role API", hook.Name, hook.Result);
+        }
+
+        vector<string> param_types {};
+        vector<string> param_names {};
+        string unpack {};
+        int32_t entity_slot {0};
+        int32_t value_slot {0};
+
+        for (const NativeScriptHookParam& param : hook.Params) {
+            string name {MakeCppIdentifier(param.Name)};
+
+            if (param.Type == "mpos") {
+                param_types.emplace_back("const mpos&");
+                unpack += strex("                mpos {} {{.x = static_cast<int16_t>(args.Values[{}]), .y = static_cast<int16_t>(args.Values[{}])}};\n", name, value_slot, value_slot + 1).str();
+                value_slot += 2;
+            }
+            else {
+                string type {MakeCppIdentifier(param.Type)};
+                bool known_type {param.Type == "Entity" || std::ranges::any_of(manifest.Entities, [&](const NativeScriptManifestEntity& entity) { return entity.Name == param.Type; })};
+
+                if (!known_type) {
+                    throw NativeScriptBakerException("Native script hook parameter type is not in the role API", hook.Name, param.Type);
+                }
+
+                param_types.emplace_back(strex("const {}&", type).str());
+                unpack += strex("                Detail::LentEntity<{}> {} {{instance, args.Entities[{}]}};\n", type, name, entity_slot).str();
+                name += ".Get()";
+                entity_slot++;
+            }
+
+            param_names.emplace_back(std::move(name));
+        }
+
+        FO_VERIFY_AND_THROW(entity_slot <= FO_NATIVE_HOOK_MAX_ENTITIES && value_slot <= FO_NATIVE_HOOK_MAX_VALUES, "Native script hook has more arguments than a call carries", hook.Name);
+
+        string signature {strex(", ").join(param_types).str()};
+        string call {strex("fn({})", strex(", ").join(param_names).str()).str()};
+        string result {hook.Result == "bool" ? strex("{} ? 1 : 0", call).str() : strex("static_cast<int64_t>({})", call).str()};
+
+        out += "\n";
+        out += strex("        // `fn({})` returns {}; it runs read-only and on any server thread\n", signature, hook.Result).str();
+        out += "        template<typename Fn>\n";
+        out += strex("        void Set{}Hook(Fn fn) const\n", hook.Name).str();
+        out += "        {\n";
+        out += strex("            static_assert(std::is_same_v<std::invoke_result_t<const Fn&, {}>, {}>, \"The {} hook returns {}\");\n", signature, hook.Result, hook.Name, hook.Result).str();
+        out += strex("            BindHook({}, [fn = std::move(fn)](Detail::InstanceState* instance, const FONativeHookArgs& args) -> int64_t {{\n", hook.Id).str();
+        out += unpack;
+        out += strex("                return {};\n", result).str();
+        out += "            });\n";
+        out += "        }\n";
+    }
 }
 
 static auto FindGlobalEntity(const NativeScriptManifest& manifest) -> nptr<const NativeScriptManifestEntity>

@@ -8466,6 +8466,10 @@
           "source_sha256": "da5aa854ca47504455b0b8fafb98ee0d2dc66a6fa9a0f437dcf31fdcd7b784d4",
           "translation": "Запускает именованный init-скрипт и сохраняет его имя"
         },
+        "/symbols/@id=script.method.server.Map.TraceShootableLine/description": {
+          "source_sha256": "4150fd6180acd1efb5723e5386ba5564a39eddbbcc170a55a7272faf423d56a8",
+          "translation": "Трассирует линию выстрела до гекса: возвращает, свободна ли она, и записывает последний гекс перед первым препятствием"
+        },
         "/symbols/@id=script.method.server.Map.UnblockHex/description": {
           "source_sha256": "165a5021fe48753a5c87f52c6afd59beda2e55aeb1a93205106fcb2083846bea",
           "translation": "Снимает ручную блокировку допустимого гекса карты"
@@ -17938,38 +17942,6 @@
         "/hooks/@id=native-extension.hook.ApplicationShutdownHook/description": {
           "source_sha256": "402d0589e454dc84c59bcc4f788c9d0e93d3e936df9095ab4848256025122b15",
           "translation": "Освобождает принадлежащие проекту общепроцессные сервисы при завершении приложения."
-        },
-        "/hooks/@id=native-extension.hook.CheckCritterVisibilityHook/default_behavior": {
-          "source_sha256": "71c485e717450f4ed5eb72fb1a9fbaddfbba702a7825e7fc9cb8de1af2269c59",
-          "translation": "Возвращает CritterVisibilityMode::Full."
-        },
-        "/hooks/@id=native-extension.hook.CheckCritterVisibilityHook/description": {
-          "source_sha256": "065c7b355a5ef8baf8ce3a44f7d672e81632aa70a72ae69e2568a213a436d553",
-          "translation": "Применяет проектную политику видимости между наблюдателем и целевым существом."
-        },
-        "/hooks/@id=native-extension.hook.CheckItemVisibilityHook/default_behavior": {
-          "source_sha256": "f8df8ad98236e18212def7cb864721963b62e315dc2c47cd8f54fe4a299ba076",
-          "translation": "Возвращает true."
-        },
-        "/hooks/@id=native-extension.hook.CheckItemVisibilityHook/description": {
-          "source_sha256": "3de105d7f50aadbc323be41a4d32db540b8a55b1089e7a785a8be9b95a6fc37e",
-          "translation": "Применяет проектную политику видимости между существом-наблюдателем и предметом на карте."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapCritterVisibilityHook/default_behavior": {
-          "source_sha256": "71c485e717450f4ed5eb72fb1a9fbaddfbba702a7825e7fc9cb8de1af2269c59",
-          "translation": "Возвращает CritterVisibilityMode::Full."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapCritterVisibilityHook/description": {
-          "source_sha256": "12fb3f1fee2e653ebd6fe850cf2fd7449602b39f65f985bdf2a8b3575addc2bc",
-          "translation": "Применяет проектные правила видимости существ при просмотре карты с непрозрачным nullable-контекстом сущности и центром обзора. Хуки — синхронные читающие проверки с полным покрытием сущностей; смысл null задаёт проект."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapItemVisibilityHook/default_behavior": {
-          "source_sha256": "f8df8ad98236e18212def7cb864721963b62e315dc2c47cd8f54fe4a299ba076",
-          "translation": "Возвращает true."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapItemVisibilityHook/description": {
-          "source_sha256": "6e2a08db7f164fa3637bb6e9e569ac799b653ec6821fe9b52125daaee0890676",
-          "translation": "Применяет проектные правила видимости предметов при просмотре карты с непрозрачным nullable-контекстом сущности и центром обзора. Хуки — синхронные читающие проверки с полным покрытием сущностей; смысл null задаёт проект."
         },
         "/hooks/@id=native-extension.hook.ClientInitHook/default_behavior": {
           "source_sha256": "276bd557202f6c382534fe2af257c224f897618c74b825f5eef821d44b18c606",

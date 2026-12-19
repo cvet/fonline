@@ -130,6 +130,28 @@ struct NativeScriptManifest
 
 auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> NativeScriptManifest;
 
+// A parameter of a catalog hook: an entity type name, `Entity` for an opaque entity, or `mpos`
+struct NativeScriptHookParam
+{
+    string Type {};
+    string Name {};
+    bool Nullable {};
+};
+
+// A hook of the engine catalog, `FO_NATIVE_HOOK_*`, that a library of its role may own. Entity parameters take the
+// entity slots of the call in order, an `mpos` the next two value slots
+struct NativeScriptHookDesc
+{
+    int32_t Id {};
+    string Role {};
+    string Name {};
+    // An enumeration name or `bool`
+    string Result {};
+    vector<NativeScriptHookParam> Params {};
+};
+
+auto GetNativeScriptHooks() -> const vector<NativeScriptHookDesc>&;
+
 // Whether a value of this type can cross the script library boundary
 auto IsNativeScriptAbiType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
 auto IsNativeScriptAbiMethod(const MethodDesc& method) noexcept -> bool;

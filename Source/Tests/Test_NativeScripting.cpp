@@ -272,7 +272,60 @@ namespace NativeScriptingTests
     public:
         using ContextBase::ContextBase;
         using ContextBase::BindRemoteCall;
+        using ContextBase::BindHook;
     };
+
+    // What the hook probe library does inside its item visibility hook
+    struct HookProbe
+    {
+        int32_t ScoreId {-1};
+        int32_t DeclaredCallId {-1};
+        bool ClaimTwice {};
+        bool WriteInHook {};
+        bool ThrowInHook {};
+    };
+
+    inline auto GetHookProbe() -> HookProbe&
+    {
+        static HookProbe probe {};
+        return probe;
+    }
+
+    // The item visibility hook answers the plain score of its observer plus the first value slot
+    inline auto RunItemVisibilityProbe(NativeApi::Detail::InstanceState* instance, const FONativeHookArgs& args) -> int64_t
+    {
+        HookProbe& probe {GetHookProbe()};
+        NativeApi::Detail::LentEntity<NativeApi::Entity> observer {instance, args.Entities[1]};
+
+        if (probe.WriteInHook) {
+            NativeApi::Detail::SetPlainProperty<int32_t>(observer.Get(), probe.ScoreId, 1);
+        }
+        if (probe.ThrowInHook) {
+            throw NativeApi::ScriptError("Probe hook refused");
+        }
+
+        return NativeApi::Detail::GetPlainProperty<int32_t>(observer.Get(), probe.ScoreId) + args.Values[0];
+    }
+
+    inline auto InitHookProbe(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
+    {
+        return NativeApi::Detail::InitInstance<RemoteCallProbeContext>(host, instance, error, [](RemoteCallProbeContext& context) {
+            // The remote call of the probe module must have its handler for the library to start
+            context.BindRemoteCall<int32_t>(GetHookProbe().DeclaredCallId, [](const NativeApi::Entity& caller, int32_t value) { ignore_unused(caller, value); });
+            context.BindHook(FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY, &RunItemVisibilityProbe);
+
+            if (GetHookProbe().ClaimTwice) {
+                context.BindHook(FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY, &RunItemVisibilityProbe);
+            }
+        });
+    }
+
+    inline auto RunEmptyHook(void* context, const FONativeHookArgs* args, int64_t* result, FONativeSink* error) noexcept -> int32_t
+    {
+        ignore_unused(context, args, error);
+        *result = 0;
+        return FO_NATIVE_SCRIPT_OK;
+    }
 
     inline auto RunSdkProbe(NativeApi::Detail::ContextBase& context) -> void
     {
@@ -687,6 +740,13 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("Set_NativeTest_Magic(") == string::npos);
         CHECK(api.find("Set_Common_GameName(") == string::npos);
 
+        // The hooks of the role get typed setters over lent entities, and value types keep the engine layout
+        CHECK(api.find("void SetCritterVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("void SetViewMapItemVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("Detail::LentEntity<Critter> observer {instance, args.Entities[1]};") != string::npos);
+        CHECK(api.find("mpos hex {.x = static_cast<int16_t>(args.Values[0]), .y = static_cast<int16_t>(args.Values[1])};") != string::npos);
+        CHECK(api.find("static_assert(sizeof(mpos) == 4);") != string::npos);
+
         // Getters form the upper information block and alone carry the attribute; free functions go without it
         size_t critter_pos {api.find("class Critter : public Entity")};
         size_t last_getter {std::max(api.find("[[nodiscard]] auto GetNativeTestCounter() const", critter_pos), api.find("[[nodiscard]] auto GetNativeTestLabels() const", critter_pos))};
@@ -1021,6 +1081,110 @@ TEST_CASE("NativeScriptRemoteCallOwnership", "[native][scripting]")
     }
 }
 
+TEST_CASE("NativeScriptHooks", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> score {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestScore")};
+    REQUIRE(score);
+    engine.GetPropertiesForEdit()->SetValue<int32_t>(score->Prop, 40);
+
+    FONativeScriptModuleInfo module_info {NativeScriptingTests::MakeProbeModuleInfo(manifest)};
+    module_info.Init = &NativeScriptingTests::InitHookProbe;
+    NativeScriptingTests::HookProbe& probe {NativeScriptingTests::GetHookProbe()};
+    probe = {};
+    probe.ScoreId = score->Id;
+    auto declared {std::ranges::find_if(manifest.RemoteCalls, [](const NativeScriptManifestRemoteCall& call) { return call.Name == "NativeTestDeclared" && call.Inbound; })};
+    REQUIRE(declared != manifest.RemoteCalls.end());
+    probe.DeclaredCallId = declared->Id;
+
+    // The engine lends its entities to the call without a reference and passes hexes as plain values
+    FONativeHookArgs args {};
+    args.Entities[0] = MakeNativeScriptEntityHandle(&engine);
+    args.Entities[1] = MakeNativeScriptEntityHandle(&engine);
+    args.Values[0] = 2;
+
+    SECTION("A library claims a hook of its role from its initializers and answers through it")
+    {
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        backend.Start(module_info, "probe");
+
+        const vector<shared_ptr<NativeScriptHook>>& hooks {backend.GetHost()->GetHooks()};
+        REQUIRE(hooks.size() == FO_NATIVE_HOOK_COUNT);
+        REQUIRE(hooks[FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY]);
+        CHECK_FALSE(hooks[FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY]);
+        CHECK(hooks[FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY]->Invoke(args) == 42);
+
+        // Hooks are claimed only while the library initializes
+        ptr<const FONativeScriptHostApi> api {backend.GetHost()->GetApi()};
+        CHECK(api->SetHook(api->Host, FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY, &NativeScriptingTests::RunEmptyHook, nullptr, nullptr) == FO_NATIVE_SCRIPT_ERROR);
+    }
+
+    SECTION("A hook reads but never changes engine state, and its failure carries the library message")
+    {
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        backend.Start(module_info, "probe");
+        shared_ptr<NativeScriptHook> hook {backend.GetHost()->GetHooks()[FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY]};
+
+        probe.WriteInHook = true;
+        CHECK_THROWS_WITH(hook->Invoke(args), Catch::Matchers::ContainsSubstring("may only read engine state"));
+        CHECK(engine.GetProperties()->GetValue<int32_t>(score->Prop) == 40);
+
+        probe.WriteInHook = false;
+        probe.ThrowInHook = true;
+        CHECK_THROWS_WITH(hook->Invoke(args), Catch::Matchers::ContainsSubstring("Probe hook refused"));
+
+        // Outside a hook the same write goes through
+        probe.ThrowInHook = false;
+        ptr<const FONativeScriptHostApi> api {backend.GetHost()->GetApi()};
+        int32_t value {1};
+        CHECK(api->SetPlainProperty(api->Host, args.Entities[1], score->Id, &value, sizeof(value)) == FO_NATIVE_SCRIPT_OK);
+        CHECK(hook->Invoke(args) == 3);
+    }
+
+    SECTION("A hook has one owner, and a hook of another role or outside the catalog is refused")
+    {
+        probe.ClaimTwice = true;
+
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("already"));
+
+        NativeScriptManifest client_manifest {BuildNativeScriptManifest(engine, "Client")};
+        NativeScriptHost client_host {&engine, &settings, client_manifest};
+        ptr<const FONativeScriptHostApi> client_api {client_host.GetApi()};
+        CHECK(client_api->SetHook(client_api->Host, FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY, &NativeScriptingTests::RunEmptyHook, nullptr, nullptr) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(client_api->SetHook(client_api->Host, FO_NATIVE_HOOK_COUNT, &NativeScriptingTests::RunEmptyHook, nullptr, nullptr) == FO_NATIVE_SCRIPT_ERROR);
+    }
+}
+
+TEST_CASE("NativeScriptGeometry", "[native][scripting]")
+{
+    // The library arithmetic matches the engine on every pair of a small grid, including odd and even columns
+    for (int32_t x1 {0}; x1 < 6; x1++) {
+        for (int32_t y1 {0}; y1 < 6; y1++) {
+            for (int32_t x2 {0}; x2 < 6; x2++) {
+                for (int32_t y2 {0}; y2 < 6; y2++) {
+                    mpos from {numeric_cast<int16_t>(x1), numeric_cast<int16_t>(y1)};
+                    mpos to {numeric_cast<int16_t>(x2), numeric_cast<int16_t>(y2)};
+
+                    CHECK(NativeApi::Geometry::GetDistance(x1, y1, x2, y2) == GeometryHelper::GetDistance(from, to));
+
+                    if (from != to) {
+                        CHECK(NativeApi::Geometry::GetDirAngle(x1, y1, x2, y2) == GeometryHelper::GetDirAngle(from, to));
+                    }
+                }
+            }
+        }
+    }
+
+    CHECK(NativeApi::Geometry::GetDirAngleDiff(350.0f, 10.0f) == GeometryHelper::GetDirAngleDiff(350.0f, 10.0f));
+    CHECK(NativeApi::Geometry::GetDirAngleDiff(0.0f, 180.0f) == GeometryHelper::GetDirAngleDiff(0.0f, 180.0f));
+}
+
 TEST_CASE("NativeScriptPlainProperty", "[native][scripting]")
 {
     GlobalSettings settings {false};
@@ -1066,6 +1230,22 @@ TEST_CASE("NativeScriptPlainProperty", "[native][scripting]")
         CHECK(NativeApi::Detail::GetPlainProperty<bool>(game, flag->Id));
         CHECK(NativeApi::Detail::GetProperty<int32_t>(game, score->Id) == 42);
         CHECK(engine.GetProperties()->GetValue<int32_t>(score->Prop) == 42);
+    }
+
+    SECTION("Several plain properties come in one call, packed in the requested order")
+    {
+        NativeApi::Detail::SetPlainProperty<int32_t>(game, score->Id, 42);
+        NativeApi::Detail::SetPlainProperty<bool>(game, flag->Id, true);
+
+        array<int32_t, 2> ids {flag->Id, score->Id};
+        array<uint8_t, 5> data {};
+        REQUIRE(api->GetPlainProperties(api->Host, handle, ids.data(), 2, data.data(), data.size()) == FO_NATIVE_SCRIPT_OK);
+        CHECK(NativeApi::Detail::UnpackPlainValues<bool, int32_t>(data.data()) == std::tuple<bool, int32_t> {true, 42});
+
+        // The packed size must match the properties, which must all be plain
+        array<int32_t, 1> note_ids {note->Id};
+        CHECK(api->GetPlainProperties(api->Host, handle, ids.data(), 2, data.data(), 4) == FO_NATIVE_SCRIPT_ERROR);
+        CHECK(api->GetPlainProperties(api->Host, handle, note_ids.data(), 1, data.data(), data.size()) == FO_NATIVE_SCRIPT_ERROR);
     }
 
     SECTION("Another size, an encoded property or an unregistered name is refused")
